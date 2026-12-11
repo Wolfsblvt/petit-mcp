@@ -16,10 +16,8 @@ from .journal import Journal
 from .collection import Category, CollectionEntry, EntryState, Name, Note, target_suggestion
 from .ingredients import ItemCount, ItemId, PlanetUid, Region, compare_stock, plan_from_records
 from .market import bids_for, home_crop, latest_market, stock_matches, unix_seconds, watch_result
-from .card import CARD_PAGE
 from .planning import plan_goals
 from .progress import collection_suggestion
-from .market import MARKET_PAGE
 
 mcp = FastMCP("Petit Planet", instructions=(
     "Start with what_should_i_do_next and the player's priorities. Distinguish observed facts, "
@@ -72,7 +70,7 @@ def get_connection_status() -> dict:
             market[kind]["crop_period_expired"] = view.get("crop_period_expired")
     readings = bool(cards) or any(row["status"] == "saved_observation" for row in market.values())
     return {"status": "has_observations" if readings else "no_saved_observations",
-            "planet_cards": cards, "market_views": market,
+            "planet_cards": cards, "market_views": market, "local_refresh": book.refresh_status(),
             "local_browser_profile_present": (directory / "browser").is_dir(),
             "sdk_connection_configured": bool(os.environ.get("PETIT_HOYOLAB_SESSION")),
             "coverage": "Saved observations confirm previous reads. A new source read is required to confirm a sign-in still works."}
@@ -108,24 +106,19 @@ def get_saved_planet(uid: str | None = None, server: str | None = None) -> dict:
 async def refresh_player_data(source: Literal["market", "planet_card"]) -> dict:
     """Refresh dated observations from an already connected dedicated browser on this host."""
     directory = private_dir()
-    if not (directory / "browser").is_dir():
-        return {"status": "not_connected", "source": source, "action": "Use petit-connect on the collector host."}
     if _browser_lock.locked():
         return {"status": "refresh_in_progress", "source": source}
-    try:
-        from playwright.async_api import Error as BrowserError
-    except ImportError:
-        return {"status": "browser_extra_required", "source": source}
-    from .connect import collect
+    from .connect import refresh_once
     async with _browser_lock:
-        try:
-            ok = await collect(directory, os.environ.get("PETIT_BROWSER_CHANNEL", "msedge" if sys.platform == "win32" else "chrome"),
-                               True, page_url=MARKET_PAGE if source == "market" else CARD_PAGE)
-        except (BrowserError, OSError):
-            return {"status": "browser_unavailable", "source": source,
-                    "action": "Check the dedicated browser installation and close an open connector window."}
-    return {"status": "refreshed" if ok else "no_complete_observation", "source": source,
-            "read_with": "get_market_observation" if source == "market" else "get_saved_planet"}
+        channel = os.environ.get("PETIT_BROWSER_CHANNEL", "msedge" if sys.platform == "win32" else "chrome")
+        result = await refresh_once(directory, channel, source)
+    actions = {"not_connected": "Use petit-connect on the collector host.",
+               "browser_unavailable": "Check the dedicated browser installation and close an open connector window.",
+               "browser_extra_required": "Install this package with its browser extra.",
+               "no_complete_observation": "Reopen the connector and check sign-in and role selection."}
+    if result["status"] in actions:
+        return {**result, "action": actions[result["status"]]}
+    return {**result, "read_with": "get_market_observation" if source == "market" else "get_saved_planet"}
 
 
 @mcp.tool(annotations=READ_LOCAL)

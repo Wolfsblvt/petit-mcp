@@ -24,6 +24,10 @@ The private market path has now also been exercised with a signed-in global acco
 
 Use `petit-connect --all --state-dir PATH` to connect both official pages in sequence. Windows defaults to Edge and Linux to Chrome. Set `PETIT_BROWSER_CHANNEL` in the MCP environment if the collector uses a different installed channel. Once connected, `refresh_player_data` refreshes a selected source without showing a window. `get_saved_planet` reads the last saved card when the collector is offline.
 
+To keep both readings fresh while you play, close the sign-in window and run `petit-connect --refresh --all --interval-minutes 30 --state-dir PATH` on the collector host. It checks each source immediately, waits 30 minutes after both attempts finish, and repeats until you press Ctrl+C. Omit the interval for a single pass. If a browser session expires, the last saved readings remain available. Stop the repeating command, reconnect in the visible official page, and restart it.
+
+Ask “When did my collector last succeed?” on an MCP installation using that directory. `get_connection_status` reports the latest completed headless attempt and last successful refresh per source. Each reading still has its own observation time. An empty refresh history means this installation has no recorded headless attempt. These device-local results stay on the collector host when moving player readings to another installation.
+
 ### Configure Chronicle reads
 
 Use the same connector with `--planet-card`. It opens the official [HoYoLAB Planet Card](https://act.hoyolab.com/app/hyg-game-record/index.html) in the dedicated profile. Sign in there and select your role. Each successful data section is saved to your local journal immediately. `get_planet_snapshot` can read the saved facts after the browser closes. `--planet-card --refresh` requests another observation from the same profile. A signed-in global player has verified the profile and aggregate Omnidex path. Neighbor data depends on what the official page returns.

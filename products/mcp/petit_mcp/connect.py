@@ -144,26 +144,64 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
     return expected in saved
 
 
+async def refresh_once(directory: Path, channel: str, source: str) -> dict:
+    """Try one headless visit and preserve the outcome for the next assistant session."""
+    book = Journal(directory / "companion.sqlite3")
+    if not (directory / "browser").is_dir():
+        return book.finish_refresh(source, "not_connected")
+    try:
+        from playwright.async_api import Error as BrowserError
+    except ImportError:
+        return book.finish_refresh(source, "browser_extra_required")
+    try:
+        saved = await collect(directory, channel, True, page_url=CARD_PAGE if source == "planet_card" else MARKET_PAGE)
+    except (BrowserError, OSError):
+        return book.finish_refresh(source, "browser_unavailable")
+    return book.finish_refresh(source, "refreshed" if saved else "no_complete_observation")
+
+
+async def refresh_sources(directory: Path, channel: str, sources: list[str], interval_minutes: int | None):
+    """Refresh each selected page in sequence, optionally repeating until the operator stops it."""
+    while True:
+        results = []
+        for source in sources:
+            result = await refresh_once(directory, channel, source)
+            print(json.dumps(result), flush=True)
+            results.append(result["status"])
+        if interval_minutes is None:
+            return all(status == "refreshed" for status in results)
+        await asyncio.sleep(interval_minutes * 60)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state-dir", type=Path, required=True, help="Private directory for this one player's dedicated browser profile and market observations")
     parser.add_argument("--channel", choices=("msedge", "chrome", "chromium"),
                         default="msedge" if sys.platform == "win32" else "chrome")
     parser.add_argument("--refresh", action="store_true", help="Refresh your shop without opening a window, using this profile")
+    parser.add_argument("--interval-minutes", type=int, help="With --refresh, repeat after this many minutes until stopped")
     sources = parser.add_mutually_exclusive_group()
     sources.add_argument("--planet-card", action="store_true", help="Open the official HoYoLAB Planet Card for profile, progress and available Neighbor data")
     sources.add_argument("--all", action="store_true", help="Connect or refresh the shop and Planet Card in sequence. Each page closes after its observation is saved.")
     args = parser.parse_args()
+    if args.interval_minutes is not None and (not args.refresh or args.interval_minutes < 1):
+        parser.error("--interval-minutes requires --refresh and a positive whole number of minutes")
     pages = [MARKET_PAGE, CARD_PAGE] if args.all else [CARD_PAGE if args.planet_card else MARKET_PAGE]
     try:
-        results = []
-        for page_url in pages:
-            results.append(asyncio.run(collect(args.state_dir.resolve(), args.channel, args.refresh,
-                                               page_url=page_url, advance_when_saved=args.all)))
+        directory = args.state_dir.resolve()
+        if args.refresh:
+            sources = ["planet_card" if page == CARD_PAGE else "market" for page in pages]
+            complete = asyncio.run(refresh_sources(directory, args.channel, sources, args.interval_minutes))
+        else:
+            results = [asyncio.run(collect(directory, args.channel, False, page_url=page, advance_when_saved=args.all))
+                       for page in pages]
+            complete = all(results)
+    except KeyboardInterrupt:
+        parser.exit(130, "Collector stopped. Saved readings remain available.\n")
     except ModuleNotFoundError:
         parser.exit(2, "Install the browser extra first: uv sync --extra browser\n")
-    except (OSError, RuntimeError):
+    except (OSError, RuntimeError, sqlite3.Error):
         parser.exit(1, "Could not open private storage or the dedicated browser. Check the directory and browser installation.\n")
-    if not all(results):
+    if not complete:
         parser.exit(1, "No complete new observation. Saved sections remain available. Reopen the connection to check sign-in and role selection.\n")
     print("Observation saved. Your MCP can read it from this private directory.")

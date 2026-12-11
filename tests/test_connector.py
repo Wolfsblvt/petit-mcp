@@ -6,8 +6,10 @@ from pathlib import Path
 import tempfile
 import unittest
 import sys
+from unittest.mock import AsyncMock, patch
 
-from petit_mcp.connect import collect
+from petit_mcp.connect import collect, refresh_once, refresh_sources
+from petit_mcp.server import get_connection_status
 from petit_mcp.card import CARD_PAGE
 from petit_mcp.journal import Journal
 from petit_mcp.market import API_HOST, API_PREFIX, MARKET_PAGE, observation, response_kind
@@ -27,6 +29,34 @@ class MarketTests(unittest.TestCase):
         self.assertIsNone(response_kind(f"https://{API_HOST}{API_PREFIX}/market/publish"))
 
 
+class RefreshTests(unittest.IsolatedAsyncioTestCase):
+    async def test_source_failure_preserves_previous_success_across_sessions(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            book = Journal(path / "companion.sqlite3")
+            success = book.finish_refresh("market", "refreshed")
+            failed = await refresh_once(path, "chromium", "market")
+            self.assertEqual(failed["status"], "not_connected")
+            self.assertEqual(failed["last_success_at"], success["finished_at"])
+            with patch("petit_mcp.server.private_dir", return_value=path):
+                result = get_connection_status()
+            self.assertEqual(result["local_refresh"], {"market": failed})
+            self.assertEqual(result["status"], "no_saved_observations")
+
+    async def test_repeat_visits_each_source_after_a_failed_pass(self):
+        sources = ["market", "planet_card"]
+        statuses = ["browser_unavailable", "refreshed", "refreshed", "no_complete_observation"]
+        with patch("petit_mcp.connect.refresh_once", new_callable=AsyncMock) as visit, \
+                patch("petit_mcp.connect.asyncio.sleep", new_callable=AsyncMock) as delay, \
+                patch("builtins.print"):
+            visit.side_effect = [{"status": status} for status in statuses]
+            delay.side_effect = [None, asyncio.CancelledError]
+            with self.assertRaises(asyncio.CancelledError):
+                await refresh_sources(Path("fixture"), "chromium", sources, 30)
+            self.assertEqual([call.args[2] for call in visit.await_args_list], sources * 2)
+            self.assertEqual([call.args for call in delay.await_args_list], [(1800,), (1800,)])
+
+
 async def browser_specimen():
     """The owner entry point's browser/storage path with a synthetic first-party response."""
     api = f"https://{API_HOST}{API_PREFIX}/shop/home"
@@ -42,7 +72,12 @@ async def browser_specimen():
         path = Path(root)
         (path / "shop.json").write_text(json.dumps({"observed_at": "2026-01-01T00:00:00Z", "source": "Starmigo",
             "kind": "shop", "facts": {"crops": [{"id": 41, "name": "Test crop", "unit_price": 7}]}}))
-        assert await collect(path, channel, True, fixture=fixture)
+        (path / "browser").mkdir()
+        async def fixture_collect(*args, **kwargs):
+            return await collect(*args, **kwargs, fixture=fixture)
+        with patch("petit_mcp.connect.collect", side_effect=fixture_collect):
+            receipt = await refresh_once(path, channel, "market")
+        assert receipt["status"] == "refreshed" and receipt["last_success_at"] == receipt["finished_at"]
         content = (path / "shop.json").read_text(encoding="utf-8")
         assert "private-fixture" not in content
         assert json.loads(content)["facts"]["crops"][0]["unit_price"] == 13

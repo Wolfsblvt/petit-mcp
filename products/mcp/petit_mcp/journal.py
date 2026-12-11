@@ -32,6 +32,10 @@ class Journal:
                     CREATE TABLE IF NOT EXISTS market_imports (
                         kind TEXT PRIMARY KEY, at TEXT NOT NULL, payload TEXT NOT NULL
                     );
+                    CREATE TABLE IF NOT EXISTS collector_refresh (
+                        source TEXT PRIMARY KEY, status TEXT NOT NULL, finished_at TEXT NOT NULL,
+                        last_success_at TEXT
+                    );
                     CREATE TABLE IF NOT EXISTS home_price_history (
                         at TEXT PRIMARY KEY, payload TEXT NOT NULL
                     );
@@ -52,6 +56,24 @@ class Journal:
                 yield db
         finally:
             db.close()
+
+    def finish_refresh(self, source: str, status: str):
+        """Record a completed local headless attempt independently of its saved observations."""
+        with self.open() as db:
+            db.execute("BEGIN IMMEDIATE")
+            finished = datetime.now(UTC).isoformat()
+            db.execute("""INSERT INTO collector_refresh(source,status,finished_at,last_success_at)
+                VALUES(?,?,?,?) ON CONFLICT(source) DO UPDATE SET status=excluded.status,
+                finished_at=excluded.finished_at,
+                last_success_at=coalesce(excluded.last_success_at,collector_refresh.last_success_at)""",
+                       (source, status, finished, finished if status == "refreshed" else None))
+            return dict(db.execute("SELECT * FROM collector_refresh WHERE source=?", (source,)).fetchone())
+
+    def refresh_status(self):
+        if not self.path.is_file():
+            return {}
+        with self.open() as db:
+            return {r["source"]: dict(r) for r in db.execute("SELECT * FROM collector_refresh")}
 
     def save_goal(self, key: str, title: str, priority: int, minutes: int | None, done: bool):
         with self.open() as db:
