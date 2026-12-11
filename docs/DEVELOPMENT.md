@@ -20,6 +20,8 @@ With Microsoft Edge installed, use `uv sync --locked --extra browser`, then `uv 
 
 The private market path has now also been exercised with a signed-in global account. The displayed crop prices matched the local MCP observation. The board returned crop listings and an empty seed list. Other accounts, languages and regions still need qualification. Use `find_crop_buyers` with a crop and quantity after a joint shop and board refresh. The tool reports the number of listings examined and preserves a visit code when a listing shares one.
 
+Use `petit-connect --all --state-dir PATH` to connect both official pages in sequence. Windows defaults to Edge and Linux to Chrome. Set `PETIT_BROWSER_CHANNEL` in the MCP environment if the collector uses a different installed channel. Once connected, `refresh_player_data` refreshes a selected source without showing a window. `get_saved_planet` reads the last saved card when the collector is offline.
+
 ### Configure Chronicle reads
 
 Use the same connector with `--planet-card`. It opens the official [HoYoLAB Planet Card](https://act.hoyolab.com/app/hyg-game-record/index.html) in the dedicated profile. Sign in there and select your role. Each successful data section is saved to your local journal immediately. `get_planet_snapshot` can read the saved facts after the browser closes. `--planet-card --refresh` requests another observation from the same profile. A signed-in global player has verified the profile and aggregate Omnidex path. Neighbor data depends on what the official page returns.

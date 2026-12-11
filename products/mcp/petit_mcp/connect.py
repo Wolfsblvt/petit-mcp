@@ -5,6 +5,7 @@ import asyncio
 import json
 import os
 from pathlib import Path
+import sqlite3
 import tempfile
 import sys
 from uuid import uuid4
@@ -32,7 +33,8 @@ def save(path: Path, payload: dict) -> None:
         temp.unlink(missing_ok=True)
 
 
-async def collect(directory: Path, channel: str, refresh: bool, page_url: str = MARKET_PAGE, fixture=None) -> bool:
+async def collect(directory: Path, channel: str, refresh: bool, page_url: str = MARKET_PAGE,
+                  fixture=None, advance_when_saved: bool = False) -> bool:
     from playwright.async_api import Error, async_playwright
 
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -75,7 +77,7 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
                         sections = card.record(request, await response.json())
                         if sections:
                             saved.update(sections)
-                            print(f"Saved Planet Card {request[0]}.", flush=True)
+                            print(f"Saved Planet Card {request[0]}.", file=sys.stderr, flush=True)
                             changed.set()
                         return
                     record = observation(kind, await response.json())
@@ -84,10 +86,10 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
                     record["visit"] = visit
                     save(directory / (kind + ".json"), record)
                     saved.add(kind)
-                    print(f"Saved {kind} observation.", flush=True)
+                    print(f"Saved {kind} observation.", file=sys.stderr, flush=True)
                     changed.set()
-                except (Error, ValueError, OSError):
-                    errors.append("Could not read or save a market response.")
+                except (Error, ValueError, OSError, sqlite3.Error):
+                    errors.append("Could not read or save an observation.")
                     changed.set()
 
             def received(response):
@@ -100,8 +102,8 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
             context.on("close", lambda *_: changed.set())
             try:
                 await page.goto(page_url, wait_until="domcontentloaded", timeout=45000)
-                if refresh:
-                    async with asyncio.timeout(45):
+                if refresh or advance_when_saved:
+                    async with asyncio.timeout(45 if refresh else None):
                         while expected not in saved and not page.is_closed() and not errors:
                             changed.clear()
                             await changed.wait()
@@ -132,7 +134,7 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
         finally:
             await context.close()
     if errors:
-        print(errors[0], flush=True)
+        print(errors[0], file=sys.stderr, flush=True)
     return expected in saved
 
 
@@ -142,15 +144,20 @@ def main():
     parser.add_argument("--channel", choices=("msedge", "chrome", "chromium"),
                         default="msedge" if sys.platform == "win32" else "chrome")
     parser.add_argument("--refresh", action="store_true", help="Refresh your shop without opening a window, using this profile")
-    parser.add_argument("--planet-card", action="store_true", help="Open the official HoYoLAB Planet Card for profile, progress and available Neighbor data")
+    sources = parser.add_mutually_exclusive_group()
+    sources.add_argument("--planet-card", action="store_true", help="Open the official HoYoLAB Planet Card for profile, progress and available Neighbor data")
+    sources.add_argument("--all", action="store_true", help="Connect or refresh the shop and Planet Card in sequence. Each page closes after its observation is saved.")
     args = parser.parse_args()
+    pages = [MARKET_PAGE, CARD_PAGE] if args.all else [CARD_PAGE if args.planet_card else MARKET_PAGE]
     try:
-        success = asyncio.run(collect(args.state_dir.resolve(), args.channel, args.refresh,
-                                      page_url=CARD_PAGE if args.planet_card else MARKET_PAGE))
+        results = []
+        for page_url in pages:
+            results.append(asyncio.run(collect(args.state_dir.resolve(), args.channel, args.refresh,
+                                               page_url=page_url, advance_when_saved=args.all)))
     except ModuleNotFoundError:
         parser.exit(2, "Install the browser extra first: uv sync --extra browser\n")
     except (OSError, RuntimeError):
         parser.exit(1, "Could not open private storage or the dedicated browser. Check the directory and browser installation.\n")
-    if not success:
+    if not all(results):
         parser.exit(1, "No complete new observation. Saved sections remain available. Reopen the connection to check sign-in and role selection.\n")
     print("Observation saved. Your MCP can read it from this private directory.")

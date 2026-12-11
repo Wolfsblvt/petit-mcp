@@ -8,6 +8,14 @@ from .journal import Journal
 CARD_PAGE = "https://act.hoyolab.com/app/hyg-game-record/index.html"
 CARD_PATH = "/event/game_record_hyg/api/hyg/"
 SECTIONS = {"role/basicInfo": "profile", "index": "omnidex", "npc/basic": "neighbors"}
+CATEGORY_NAMES = {1: "creatures", 2: "plants", 3: "dishes", 4: "furniture", 5: "clothing", 6: "miscellaneous"}
+
+
+def count(value):
+    """Some Planet Card counters arrive as decimal strings, including zero."""
+    if isinstance(value, str) and value.isascii() and value.isdecimal():
+        return int(value)
+    return value if type(value) is int and value >= 0 else None
 
 
 def card_request(url: str):
@@ -32,9 +40,10 @@ def section_facts(section, data):
         codex = data["codex"]
         total = codex.get("total_progress") or {}
         categories = codex.get("list")
-        return {"collected": total.get("cur"), "total": total.get("total"), "score": codex.get("codex_score"),
+        return {"collected": count(total.get("cur")), "total": count(total.get("total")), "score": count(codex.get("codex_score")),
                 "categories": [{"id": c.get("id"), "type_id": c.get("codex_type"),
-                                "collected": c.get("cur"), "total": c.get("total")}
+                                "type": CATEGORY_NAMES.get(count(c.get("codex_type")), "unknown"),
+                                "collected": count(c.get("cur")), "total": count(c.get("total"))}
                                for c in categories if isinstance(c, dict)] if isinstance(categories, list) else None}
     if section == "neighbors" and isinstance(data.get("nap_list"), list):
         rows = data["nap_list"]

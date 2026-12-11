@@ -1,17 +1,22 @@
 """Stdio MCP server for one player's local assistant."""
 
+import asyncio
 import json
 import os
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Literal
 
 from mcp.server.fastmcp import FastMCP
+from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from . import account, catalogue
 from .journal import Journal
 from .market import unix_seconds
+from .card import CARD_PAGE, CATEGORY_NAMES, count
+from .market import MARKET_PAGE
 
 mcp = FastMCP("Petit Planet", instructions=(
     "Start with what_should_i_do_next and the player's priorities. Distinguish observed facts, "
@@ -21,6 +26,9 @@ mcp = FastMCP("Petit Planet", instructions=(
 GoalId = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")]
 Minutes = Annotated[int, Field(ge=1, le=1440)]
 Language = Annotated[str, Field(pattern=r"^[a-z]{2,5}$")]
+READ_LOCAL = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
+READ_SOURCE = ToolAnnotations(readOnlyHint=True, openWorldHint=True)
+_browser_lock = asyncio.Lock()
 
 
 def private_dir() -> Path:
@@ -31,7 +39,7 @@ def journal() -> Journal:
     return Journal(private_dir() / "companion.sqlite3")
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_SOURCE)
 async def list_planets() -> dict:
     """Discover Petit Planet roles bound to this installation's HoYoLAB connection."""
     client = account.connected_client()
@@ -41,19 +49,12 @@ async def list_planets() -> dict:
     return {"status": "observed_roles" if roles else "not_connected", "roles": roles}
 
 
-@mcp.tool()
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True))
 async def get_planet_snapshot(uid: str | None = None, server: str | None = None) -> dict:
     """Read live planet and aggregate Omnidex data. Save a successful observation for comparison."""
     client = account.connected_client()
     if not client:
-        roles = journal().saved_roles()
-        if not roles:
-            return {"status": "not_connected", "action": "Use petit-connect --planet-card to read your own Planet Card."}
-        matches = [r for r in roles if (uid is None or uid == r["uid"]) and (server is None or server == r["server"])]
-        if len(matches) != 1:
-            return {"status": "choose_role" if matches else "role_unavailable", "roles": roles}
-        saved = journal().latest(matches[0]["uid"], matches[0]["server"])
-        return {**saved, "retrieval": "saved_observation"}
+        return get_saved_planet(uid, server)
     result = await account.snapshot(client, uid)
     if server and result.get("role", {}).get("server") != server:
         return {"status": "role_unavailable"}
@@ -62,13 +63,51 @@ async def get_planet_snapshot(uid: str | None = None, server: str | None = None)
     return result
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_LOCAL)
+def get_saved_planet(uid: str | None = None, server: str | None = None) -> dict:
+    """Read the latest locally observed planet without contacting the provider or changing history."""
+    book = journal()
+    roles = book.saved_roles()
+    if not roles:
+        return {"status": "not_connected", "action": "Use petit-connect --planet-card to read your own Planet Card."}
+    matches = [r for r in roles if (uid is None or uid == r["uid"]) and (server is None or server == r["server"])]
+    if len(matches) != 1:
+        return {"status": "choose_role" if matches else "role_unavailable", "roles": roles}
+    saved = book.latest(matches[0]["uid"], matches[0]["server"])
+    return {**saved, "retrieval": "saved_observation"}
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True))
+async def refresh_player_data(source: Literal["market", "planet_card"]) -> dict:
+    """Refresh dated observations from an already connected dedicated browser on this host."""
+    directory = private_dir()
+    if not (directory / "browser").is_dir():
+        return {"status": "not_connected", "source": source, "action": "Use petit-connect on the collector host."}
+    if _browser_lock.locked():
+        return {"status": "refresh_in_progress", "source": source}
+    try:
+        from playwright.async_api import Error as BrowserError
+    except ImportError:
+        return {"status": "browser_extra_required", "source": source}
+    from .connect import collect
+    async with _browser_lock:
+        try:
+            ok = await collect(directory, os.environ.get("PETIT_BROWSER_CHANNEL", "msedge" if sys.platform == "win32" else "chrome"),
+                               True, page_url=MARKET_PAGE if source == "market" else CARD_PAGE)
+        except (BrowserError, OSError):
+            return {"status": "browser_unavailable", "source": source,
+                    "action": "Check the dedicated browser installation and close an open connector window."}
+    return {"status": "refreshed" if ok else "no_complete_observation", "source": source,
+            "read_with": "get_market_observation" if source == "market" else "get_saved_planet"}
+
+
+@mcp.tool(annotations=READ_LOCAL)
 def get_observed_changes(uid: str, server: str) -> dict:
     """Compare the last two saved Chronicle reads for this exact role and server."""
     return journal().changes(uid, server)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_SOURCE)
 async def search_catalogue(query: Annotated[str, Field(min_length=1, max_length=100)],
                            limit: Annotated[int, Field(ge=1, le=25)] = 8,
                            language: Language = "eng") -> dict:
@@ -76,13 +115,13 @@ async def search_catalogue(query: Annotated[str, Field(min_length=1, max_length=
     return await catalogue.search(query, limit, language)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_SOURCE)
 async def get_catalogue_entry(kind: str, slug: str, language: Language = "eng") -> dict:
     """Look up one recipe, crop, creature or other reference entry using a search result."""
     return await catalogue.detail(kind, slug, language)
 
 
-@mcp.tool()
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
 def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=300)],
               priority: Annotated[int, Field(ge=1, le=5)] = 3,
               minutes: Minutes | None = None, done: bool = False) -> dict:
@@ -92,19 +131,19 @@ def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=3
     return journal().save_goal(id, title.strip(), priority, minutes, done)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_LOCAL)
 def list_goals() -> dict:
     """List this player's recorded plans, including completed goals."""
     return {"source": "player journal", "goals": journal().list_goals()}
 
 
-@mcp.tool()
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
 def delete_goal(id: GoalId) -> dict:
     """Remove one local player goal by its stable ID."""
     return journal().delete_goal(id)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_LOCAL)
 def get_market_observation(kind: Literal["shop", "crop_list", "seed_list"] = "shop") -> dict:
     """Read a saved first-party Starmigo observation and its age. Use petit-connect to refresh."""
     path = private_dir() / (kind + ".json")
@@ -124,7 +163,7 @@ def get_market_observation(kind: Literal["shop", "crop_list", "seed_list"] = "sh
     return {**record, "status": "saved_observation", "age_seconds": round(age), "crop_period_expired": expired}
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_LOCAL)
 def find_crop_buyers(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
                      limit: Annotated[int, Field(ge=1, le=20)] = 5) -> dict:
     """Compare your own current-period Starmigo crop bid with the matching displayed board listings."""
@@ -153,7 +192,7 @@ def find_crop_buyers(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
             "coverage": "Best among matching returned listings. Check availability before visiting."}
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_LOCAL)
 def compare_crop_bids(crop: str, quantity: Annotated[int, Field(ge=1)], currency: str,
                       home_unit_bid: Annotated[int, Field(ge=0)], visiting_unit_bid: Annotated[int, Field(ge=0)]) -> dict:
     """Compare two player-supplied bids for identical crop, quality, unit, period and currency."""
@@ -163,19 +202,46 @@ def compare_crop_bids(crop: str, quantity: Annotated[int, Field(ge=1)], currency
             "coverage": "Two supplied bids. Travel availability and freshness need separate observations."}
 
 
-@mcp.tool()
-def what_should_i_do_next(minutes: Minutes | None = None) -> dict:
+@mcp.tool(annotations=READ_LOCAL)
+def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None = None,
+                         quantity: Annotated[int, Field(ge=1)] = 1, uid: str | None = None) -> dict:
     """Choose among recorded goals that fit this session and surface time-sensitive shop evidence."""
-    active = [g for g in journal().list_goals() if not g["done"]]
+    book = journal()
+    active = [g for g in book.list_goals() if not g["done"]]
     fitting = [g for g in active if minutes is None or g["minutes"] is not None and g["minutes"] <= minutes]
     suggestions = [{"action": g["title"], "source": "player goal", "goal_id": g["id"],
                     "reason": f"Player priority {g['priority']}/5.", "estimated_minutes": g["minutes"]}
                    for g in fitting[:3]]
     shop = get_market_observation()
-    if shop.get("crop_period_expired") is False and shop["facts"].get("crops"):
+    comparison = find_crop_buyers(crop, quantity, 1) if crop else {}
+    offers = comparison.get("alternatives") or []
+    if offers and offers[0]["gain_over_home"] > 0:
+        offer = offers[0]
+        suggestions.insert(0, {"action": f"Check the listed buyer for {quantity} {comparison['crop']}.",
+                               "source": "Starmigo Greenmarket", "reason": f"The listed bid would pay {offer['gain_over_home']} more than selling at home.",
+                               "unit_bid": offer["unit_bid"], "visit_code": offer["visit_code"],
+                               "observed_at": comparison["observed_at"], "rows_examined": comparison["board_rows_seen"]})
+    elif shop.get("crop_period_expired") is False and shop["facts"].get("crops"):
         suggestions.append({"action": "Compare today's crop bids with the harvest you have.",
                             "source": "Starmigo shop", "reason": "The observed crop period is still open.",
                             "observed_at": shop["observed_at"], "expires_unix": shop["facts"]["crop_refresh_end_unix"]})
+    roles = [role for role in book.saved_roles() if uid is None or uid == role["uid"]]
+    if len(roles) == 1:
+        card = book.latest(roles[0]["uid"], roles[0]["server"])
+        categories = card["facts"].get("omnidex", {}).get("categories") or []
+        candidates = []
+        for category in categories:
+            have, total = count(category.get("collected")), count(category.get("total"))
+            if have is not None and total is not None and have < total:
+                name = category.get("type") or CATEGORY_NAMES.get(count(category.get("type_id")), "unknown")
+                if name != "unknown":
+                    candidates.append((total - have, name, have, total))
+        if candidates:
+            missing, name, have, total = min(candidates)
+            suggestions.append({"action": f"Open the {name} category in your Omnidex.",
+                                "source": card["source"], "observed_at": card["observed_at"],
+                                "reason": f"It has the fewest discoveries left: {have} of {total} recorded, {missing} remaining.",
+                                "coverage": "The card does not identify which entries remain."})
     if not suggestions:
         action = "Pick a collection, crop sale or recipe to work on." if not active else "Choose a goal to split into a shorter step or give it a time estimate."
         suggestions.append({"action": action, "source": "planning suggestion",

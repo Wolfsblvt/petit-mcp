@@ -4,7 +4,7 @@
 > **EARLY DEVELOPMENT — THERE IS NO HOSTED SERVICE OR PLAYER SIGN-UP YET.**
 > The project is taking shape in public. Account coverage and client compatibility are still being tested. Please keep player IDs, screenshots with identifying details, and login material out of public issues.
 
-![Development stage: pre-alpha](https://img.shields.io/badge/stage-pre--alpha-da692b) [![Product direction](https://img.shields.io/badge/read-product_direction-406d62)](docs/VISION.md)
+![Development stage: pre-alpha](https://img.shields.io/badge/stage-pre--alpha-da692b) [![Test player companion](https://github.com/Wolfsblvt/petit-mcp/actions/workflows/test.yml/badge.svg)](https://github.com/Wolfsblvt/petit-mcp/actions/workflows/test.yml)
 
 **What should I do first when I land on my planet?** Petit Planet MCP is an unofficial companion that aims to help your assistant answer that with your own planet, your plans, and the opportunities available today. A harvest to sell and a collection you want to finish deserve different answers.
 
