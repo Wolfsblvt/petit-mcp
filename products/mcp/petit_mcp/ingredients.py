@@ -38,8 +38,16 @@ def bag_receipt(counts: dict[str, int], recorded: set[str], stamp: str) -> dict:
 def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict]) -> dict:
     """Include just the dated records used by this recipe in the player's answer."""
     slots = recipe["requirements"]
-    relevant = {item["id"] for slot in slots for item in slot["alternatives"]}
-    selected = [row for row in records if row["item_id"] in relevant]
+    relevant = {}
+    for slot in slots:
+        for item in slot["alternatives"]:
+            item_id = item["id"]
+            relevant[item_id] = item.get("name") or relevant.get(item_id)
+    selected = []
+    for row in records:
+        item_id = row["item_id"]
+        if item_id in relevant:
+            selected.append({**row, "name": relevant[item_id]} if relevant[item_id] else row)
     counts = {row["item_id"]: row["quantity"] for row in selected}
     return {**recipe, "stock_comparison": {"source": "player-recorded counts", "role": {"uid": uid, "server": server},
             "records_used": selected, **compare_stock(slots, counts)}}

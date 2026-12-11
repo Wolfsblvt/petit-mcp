@@ -53,7 +53,10 @@ def display(plan: dict) -> str:
             if dish.get("cookware"):
                 details.append(plain(dish["cookware"]))
             lines.extend(["   Try " + " | ".join(details), "   " + dish["check"]])
+            names = {row["item_id"]: row.get("name") or row["item_id"] for row in dish.get("counts_used", [])}
             for slot in dish.get("slots", []):
+                for item_id, quantity in slot["use"].items():
+                    lines.append(f"   {plain(slot['ingredient'] or 'Ingredient')}: {quantity} × {plain(names.get(item_id, item_id))}")
                 if slot["unfilled"]:
                     lines.append(f"   {plain(slot['ingredient'] or 'Ingredient slot')}: {slot['unfilled']} still to account for.")
             for grade in dish.get("check_grades_for", []):

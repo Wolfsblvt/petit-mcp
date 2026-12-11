@@ -46,7 +46,8 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
                   {"item_id": "crop.2", "quantity": 2, "observed_at": "2026-03-02T10:00:00Z"}]
         def recipe(slug, crafts, language):
             item = "crop.2" if slug == "dish-3" else "crop.1"
-            return {"status": "ok", "requirements": [{"label": "Fruit", "quantity": 2, "alternatives": [{"id": item}]}]}
+            return {"status": "ok", "requirements": [{"label": "Fruit", "quantity": 2,
+                    "alternatives": [{"id": item, "name": "Apple" if item == "crop.2" else None}]}]}
         with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {
                 "status": "ok", "source": "fixture", "data": {"sections": [{"id": "dishes", "rows": rows}]}}), \
                 patch("petit_mcp.catalogue.describe_items", return_value=items), patch("petit_mcp.recipes.plan", side_effect=recipe) as lookup:
@@ -54,7 +55,7 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
             choice = await recipes.reward_dish(states, "eng", counts, "42", "test")
             self.assertEqual(choice["name"], "Fruit Tea")
             self.assertEqual(choice["stock_status"], "covered_by_recorded_counts")
-            self.assertEqual(choice["counts_used"], counts[1:])
+            self.assertEqual(choice["counts_used"], [{**counts[1], "name": "Apple"}])
             self.assertEqual((choice["dishes_compared"], choice["eligible_dishes"]), (2, 3))
             self.assertEqual([call.args[0] for call in lookup.await_args_list], ["dish-2", "dish-3"])
             states["recipe.3"] = "discovered"
