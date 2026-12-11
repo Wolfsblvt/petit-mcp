@@ -6,10 +6,44 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 from petit_mcp.journal import Journal
+from petit_mcp.planning import PlayPreferences
+from petit_mcp.collection import CollectionPage
 from petit_mcp.server import plan_omnidex_rewards, what_should_i_do_next
 
 
 class OmnidexRewards(unittest.IsolatedAsyncioTestCase):
+    async def test_saved_reward_plan_offers_a_wanted_dish_and_honors_one_session_overrides(self):
+        role = {"uid": "42", "server": "test"}
+        sections = [{"id": "collection-milestones", "rows": [{"category": {"eng": "Dishes"}, "count": 10}]},
+                    {"id": "archivist-ranks", "rows": [{"rank": 1, "score": 0}]}]
+        dishes = [{"id": "dishes", "rows": [{"chef": 1, "cookware": {"eng": "Pot"},
+                  "dish": [{"ref": f"recipe.{i}", "name": {"eng": name}} for i, name in enumerate(("Broth", "Pie", "Tea"))]}]}]
+        data = {"/datasets/omnidex": {"sections": sections}, "/datasets/cooking": {"sections": dishes}, "/entities": []}
+        with TemporaryDirectory() as state, patch("petit_mcp.server.private_dir", return_value=Path(state)), patch(
+                "petit_mcp.catalogue.fetch", new_callable=AsyncMock) as fetch:
+            fetch.side_effect = lambda path, **params: {"status": "ok", "source": "public fixture", "data": data[path]}
+            journal = Journal(Path(state) / "companion.sqlite3")
+            journal.remember({"role": {**role, "nickname": "private fixture"}, "source": "card", "observed_at": "2026-03-01T10:00:00Z",
+                              "facts": {"omnidex": {"categories": [{"type_id": 3, "collected": 9, "total": 25}]}}})
+            journal.record_collection_page(CollectionPage(**role, observed_at="2026-03-01T10:00:00Z", category="dishes",
+                                                         state="wanted", entries={"recipe.2": "Tea"}))
+            journal.update_preferences(PlayPreferences(prioritize_reward=True))
+            result = await what_should_i_do_next()
+            self.assertEqual(result["session_settings"]["prioritize_reward_source"], "saved")
+            choice = result["recommendations"][0]["dish_to_check"]
+            self.assertEqual((choice["name"], choice["chef_level"], choice["cookware"], choice["journal_state"]), ("Tea", 1, "Pot", "wanted"))
+            fetch.reset_mock()
+            for args in ({"prioritize_reward": False}, {"use_saved_preferences": False}):
+                ordinary = await what_should_i_do_next(**args)
+                self.assertNotIn("reward_status", ordinary)
+                self.assertFalse(ordinary["session_settings"]["prioritize_reward"])
+            fetch.assert_not_awaited()
+            fetch.side_effect = lambda path, **params: ({"status": "ok", "data": data[path], "source": "table"}
+                if path == "/datasets/omnidex" else {"status": "rate_limited", "source": "table"})
+            unavailable = (await what_should_i_do_next())["recommendations"][0]
+            self.assertEqual(unavailable["milestones"][0]["remaining"], 1)
+            self.assertEqual(unavailable["dish_to_check"]["status"], "rate_limited")
+
     async def test_thresholds_use_their_own_measure_and_day(self):
         role = {"uid": "1", "server": "test"}
         sections = [{"id": "collection-milestones", "rows": [

@@ -46,7 +46,9 @@ Ask “Which Omnidex category is closest to finished?” or “Which category ha
 
 If a newer card includes only a profile or overall score, the planner uses the most recent category list for that planet. The result gives both the category observation time and the latest card time. An explicitly empty category list replaces the earlier list.
 
-Say “Remember that I usually have 20 minutes and want to work on my least-complete collections.” The assistant can save either choice with `update_play_preferences`. Your next plan uses those defaults, and you can still say “I have ten minutes today” for one session. Ask what the companion remembers or ask it to forget either choice. The collection focus also applies when you ask for progress directly.
+Say “Remember that I usually have 20 minutes and want to work on my least-complete collections.” The assistant can save those choices with `update_play_preferences`. You can also ask it to remember “Put the next Omnidex reward first.” When dishes are the closest known reward track, the planner suggests a specific recipe to check. Wanted dishes come first and dishes you marked discovered are excluded. Check its discovery mark, cookware and ingredients before cooking.
+
+Your next plan uses those preferences. Say “I have ten minutes today” or “Skip reward hunting this time” to override one for a single session. You can ask what the companion remembers or ask it to forget a choice. The collection focus also applies when you ask for progress directly.
 
 Ask “What dish could I try discovering with my Cooking Pot at Chef Level 2?” `plan_dish_discoveries` compares the catalogue’s cooking table with the recipe IDs you have marked wanted or discovered on this planet. It lists wanted dishes first among confirmed matches and shows uncertain requirements separately on each suggestion. Unrecorded dishes can already be known in-game. Use the returned slug to check a dish’s ingredient slots against your bag with `plan_recipe_from_journal`. [Miracle Parade cooking data](https://api.miracleparade.com/v1/datasets/cooking?langs=eng)
 

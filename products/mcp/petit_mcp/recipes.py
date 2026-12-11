@@ -70,6 +70,17 @@ async def discoveries(states: dict[str, str], chef_level: int | None, cookware: 
                         "A listed discovery level does not confirm recipe unlocks, ingredient stock or cookware ownership."}
 
 
+async def reward_dish(states: dict[str, str], language: str) -> dict:
+    """Choose one dish to check in game when cooking is the nearest reward track."""
+    options = await discoveries(states, None, None, language, 1, 0)
+    if options["status"] != "ok":
+        return options
+    if not options["dishes"]:
+        return {"status": "no_candidate", "source": options["source"]}
+    return {"status": "candidate", "source": options["source"], **options["dishes"][0],
+            "check": "Check the discovery mark, cookware and ingredients in game before cooking."}
+
+
 def quantity(value, crafts: int) -> int | None:
     return value * crafts if type(value) is int and value > 0 else None
 

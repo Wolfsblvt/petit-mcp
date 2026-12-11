@@ -525,13 +525,14 @@ def update_play_preferences(preferences: PlayPreferences) -> dict:
 async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None = None,
                                quantity: Annotated[int, Field(ge=1)] = 1, uid: str | None = None, server: Region | None = None,
                                collection_focus: CollectionFocus | None = None, use_saved_preferences: bool = True,
-                               harvest: Harvest | None = None, prioritize_reward: bool = False,
+                               harvest: Harvest | None = None, prioritize_reward: bool | None = None,
                                language: Language = "eng") -> dict:
     """Choose a first activity. Supply a harvest to compare sales or prioritize_reward to seek the closest known Omnidex reward."""
     if harvest is not None and crop is not None:
         raise ValueError("Include the crop and its quantity in the harvest, or provide the single crop separately.")
     book = journal()
-    settings = session_settings(book.play_preferences() if use_saved_preferences else {}, minutes, collection_focus)
+    settings = session_settings(book.play_preferences() if use_saved_preferences else {}, minutes, collection_focus, prioritize_reward)
+    prioritize_reward = settings["prioritize_reward"]
     minutes, collection_focus = settings["minutes"], settings["collection_focus"]
     active = [g for g in book.list_goals() if not g["done"]]
     suggestions, session_plan = plan_goals(active, minutes)
@@ -587,6 +588,9 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
         reward = (await plan_omnidex_rewards(uid, server, language=language)
                   if len(roles) <= 1 else {"status": "choose_role"})
         reward_status = omnidex_rewards.prioritize(suggestions, reward)
+        if reward.get("nearest_known_collection_rewards") == ["dishes"]:
+            states = book.recipe_collection_states(reward["role"]["uid"], reward["role"]["server"])
+            suggestions[0]["dish_to_check"] = await recipes.reward_dish(states, language)
     if not suggestions:
         action = "Pick a collection, crop sale or recipe to work on." if not active else "Choose a goal to split into a shorter step or give it a time estimate."
         suggestions.append({"action": action, "source": "planning suggestion",

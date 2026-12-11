@@ -66,6 +66,15 @@ class PlayerTransfer(unittest.TestCase):
                 restore_player(full, root / "invalid")
             self.assertFalse((root / "invalid").exists())
 
+            choices = original.update_preferences(PlayPreferences(prioritize_reward=False))
+            new_full = root / "reward-preferences.json"
+            counts = export_player(source, new_full)
+            self.assertEqual(json.loads(new_full.read_text())["format"], "petit-player-v10")
+            self.assertEqual(restore_player(new_full, root / "reward-restored"), counts)
+            self.assertEqual(Journal(root / "reward-restored" / "companion.sqlite3").play_preferences(), choices)
+            ingest_readings(new_full, receiver)
+            self.assertEqual(target.play_preferences(), {"default_minutes": 30})
+
     def test_move_player_context_without_browser_session(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from .progress import CollectionFocus
 
@@ -15,18 +15,23 @@ class PlayPreferences(BaseModel):
     model_config = ConfigDict(extra="forbid")
     default_minutes: Minutes | None = None
     collection_focus: CollectionFocus | None = None
+    prioritize_reward: StrictBool | None = None
 
 
-def session_settings(saved: dict, minutes: int | None, focus: CollectionFocus | None) -> dict:
+def session_settings(saved: dict, minutes: int | None, focus: CollectionFocus | None, prioritize_reward: bool | None = None) -> dict:
     """Identify both the effective settings and where this play session got them."""
     settings = {"minutes": saved.get("default_minutes"),
                 "minutes_source": "saved" if "default_minutes" in saved else "unspecified",
                 "collection_focus": saved.get("collection_focus", "nearest_finish"),
-                "collection_focus_source": "saved" if "collection_focus" in saved else "default"}
+                "collection_focus_source": "saved" if "collection_focus" in saved else "default",
+                "prioritize_reward": saved.get("prioritize_reward", False),
+                "prioritize_reward_source": "saved" if "prioritize_reward" in saved else "default"}
     if minutes is not None:
         settings.update(minutes=minutes, minutes_source="session")
     if focus is not None:
         settings.update(collection_focus=focus, collection_focus_source="session")
+    if prioritize_reward is not None:
+        settings.update(prioritize_reward=prioritize_reward, prioritize_reward_source="session")
     return settings
 
 

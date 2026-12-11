@@ -97,7 +97,7 @@ The container user (UID 10001 on Linux) needs permission to read the mounted pac
 
 ## Export or restore a player
 
-A full backup with player-reported Neighbor visits uses `petit-player-v9`. It restores each dated report, gift and note to its planet. Readings-only exports and reading imports omit this private journal, including when a full backup is used as the input to an import.
+A full backup with player-reported Neighbor visits uses `petit-player-v9` or later. It restores each dated report, gift and note to its planet. Readings-only exports and reading imports omit this private journal, including when a full backup is used as the input to an import.
 
 Use `petit-data export --state-dir PATH --file player.json` in the installed environment. Save the export in a private location. It contains your goals, crop price watches, dated ingredient counts, named collection entries and notes, Chronicle history and latest market observations, including any visit codes shared on the board. The command refuses to overwrite an existing export. A full export containing collection entries uses `petit-player-v5` and needs a receiver that supports that format. Readings-only exports leave player notes, discoveries, targets and bag counts on the original device.
 
@@ -105,7 +105,7 @@ Use `petit-data restore --file player.json --state-dir NEW_PATH` to restore to a
 
 ### Refresh a private server from a separate collector
 
-Full player backups include any saved session length or collection focus. Use a version that supports `petit-player-v6` when restoring these backups. A readings export omits preferences. Ingesting readings from a full backup also preserves the receiving player's own preferences.
+Full player backups include saved play preferences. Session length and collection focus first appeared in `petit-player-v6`. Saving a reward priority selects `petit-player-v10`, including when the choice is false. Use a companion that supports the format named in your backup. A readings export omits preferences. Ingesting readings from a full backup also preserves the receiving player's own preferences.
 
 After collecting, run `petit-data export-readings --state-dir COLLECTOR_PATH --file readings.json` with a fresh private output filename. Transfer that file through your own private channel. On the server, run `petit-data ingest-readings --file readings.json --state-dir SERVER_PATH` as the service user. Choose the directory belonging to the same player. This local operator command has no public upload endpoint.
 

@@ -19,7 +19,7 @@ from .planning import PlayPreferences
 from .visits import Visit
 
 MARKETS = ("shop", "crop_list", "seed_list")
-PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 10))
+PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 11))
 READING_FORMATS = ("petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4")
 
 
@@ -90,8 +90,9 @@ def export_player(directory: Path, destination: Path, *, readings_only: bool = F
         if not readings_only:
             backup.update(crop_watches=watches, ingredient_counts=ingredients, collection_entries=collection,
                           play_preferences=preferences)
-    if visits:
-        backup.update(format="petit-player-v9", crop_watches=watches, ingredient_counts=ingredients,
+    if visits or "prioritize_reward" in preferences:
+        backup.update(format="petit-player-v10" if "prioritize_reward" in preferences else "petit-player-v9",
+                      crop_watches=watches, ingredient_counts=ingredients,
                       collection_entries=collection, play_preferences=preferences, home_price_history=history,
                       home_stock_history=stock, neighbor_visits=visits)
     # Create the private file exclusively. A previous export remains usable on a failed retry.
