@@ -20,6 +20,8 @@ The assistant can also help you gather ingredients or choose a gift for a Neighb
 
 Ask “What changed since I last played?” to compare your latest two shared cards for one planet. If you give a date and time with a timezone, `get_observed_changes` uses the last card observed at or before that moment as its baseline. The answer gives both dates and shows which profile and Omnidex counters changed. A counter seen on just one card is listed separately. With only one reading the assistant can tell you when it was taken.
 
+Want to try a less explored part of the game? Ask which category has the lowest completion percentage. `get_collection_progress` ranks the categories in your shared card, including counts and observation time. For a play plan that uses this choice, ask for `collection_focus="least_complete"`. The default recommends the category with the fewest discoveries left.
+
 ## Share a home shop
 
 Ask “What did my home shop have?” or “How has my Wheat bid changed?” after sharing a Starmigo reading. A shop has no provider-supplied planet UID. Give it a label and keep a separate collector directory for each player. Use the same label on later shares to extend its history.

@@ -28,7 +28,7 @@ from .collector_metadata import DOCUMENT_PATH, document
 from .collection import Category, CollectionEntry, EntryState, Name, Note, target_suggestion
 from .ingredients import ItemCount, ItemId, PlanetUid, Region, plan_from_records
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedCard, SubmittedShop
-from .progress import collection_suggestion, compare_readings
+from .progress import CollectionFocus, collection_progress, collection_suggestion, compare_readings
 from .planning import plan_goals
 from .server import (GoalId, Language, Minutes, READ_LOCAL, READ_SOURCE, get_catalogue_entry,
                      plan_neighbor_visit, plan_recipe, search_catalogue)
@@ -589,6 +589,14 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
         return {"source": "player-shared collector readings", "roles": await journal.planets(player_subject())}
 
     @app.tool(annotations=READ_LOCAL)
+    async def get_collection_progress(uid: PlanetUid, server: Region, focus: CollectionFocus = "nearest_finish") -> dict:
+        """Rank unfinished Omnidex categories from your latest shared reading for this planet."""
+        card = await journal.latest_card(player_subject(), uid, server)
+        if card["status"] != "saved_observation":
+            return card
+        return {**collection_progress(card, focus), "role": card["role"], "reported_source": card["reported_source"]}
+
+    @app.tool(annotations=READ_LOCAL)
     async def get_observed_changes(uid: PlanetUid, server: Region, since: AwareDatetime | None = None) -> dict:
         """Compare your latest shared Planet Card with the previous reading or the last on or before a given time."""
         return await journal.changes(player_subject(), uid, server, since)
@@ -605,7 +613,8 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
 
     @app.tool(annotations=READ_LOCAL)
     async def what_should_i_do_next(minutes: Minutes | None = None, uid: PlanetUid | None = None,
-                                    server: Region | None = None, shop_label: ShopLabel | None = None) -> dict:
+                                    server: Region | None = None, shop_label: ShopLabel | None = None,
+                                    collection_focus: CollectionFocus = "nearest_finish") -> dict:
         """Plan from your goals, collection progress and a shared home shop's dated crop bids."""
         player = player_subject()
         active = [g for g in await journal.list(player) if not g["done"]]
@@ -617,7 +626,7 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
             if wanted["entries"]:
                 suggestions.append(target_suggestion(wanted["entries"][0]))
             card = await journal.latest_card(player, roles[0]["uid"], roles[0]["server"])
-            if suggestion := collection_suggestion(card or {}):
+            if suggestion := collection_suggestion(card or {}, collection_focus):
                 suggestions.append(suggestion)
         if shop_label is None and uid is None and server is None:
             shops = await journal.shops(player)

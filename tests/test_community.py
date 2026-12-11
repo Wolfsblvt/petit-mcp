@@ -295,7 +295,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await answer(bob, "list_goals"))["goals"][0]["title"], "Place table")
                 card = {"role": {"uid": "42", "server": "test"}, "source": "HoYoLAB Planet Card",
                         "observed_at": "2026-01-02T00:00:00Z", "facts": {"omnidex": {"collected": "8",
-                            "categories": [{"type_id": 2, "collected": 4, "total": 5}]}}}
+                            "categories": [{"type_id": 2, "collected": 4, "total": 5},
+                                           {"type_id": 1, "collected": 2, "total": 30}]}}}
                 other_workspace = (await answer(bob, "get_workspace"))["workspace_id"]
                 mismatch = await self.call(alice, "share_planet_observation", {"card": card, "expected_workspace": other_workspace})
                 self.assertTrue(mismatch["isError"])
@@ -325,6 +326,11 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 suggestion = (await answer(alice, "what_should_i_do_next"))["recommendations"][0]
                 self.assertEqual(suggestion["source"], "player-shared collector reading")
                 self.assertIn("plants", suggestion["action"])
+                ranking = await answer(alice, "get_collection_progress", {**card["role"], "focus": "least_complete"})
+                self.assertEqual(ranking["unfinished"][0]["category"], "creatures")
+                self.assertEqual((await answer(bob, "get_collection_progress", card["role"]))["status"], "no_saved_observation")
+                rare = await answer(alice, "what_should_i_do_next", {"collection_focus": "least_complete"})
+                self.assertIn("creatures", rare["recommendations"][0]["action"])
                 self.assertEqual((await answer(bob, "remove_shared_planet", card["role"]))["removed_observations"], 0)
                 second = {**card, "facts": {"profile": {"level": 9}}}
                 self.assertEqual((await answer(bob, "share_planet_observation", {"card": second}))["status"], "saved")
