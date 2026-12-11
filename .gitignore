@@ -1,0 +1,12 @@
+# Leitsatz: product-owned generated output
+/artifacts/
+.venv/
+__pycache__/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.env
+.env.*
+*.sqlite*
+*.db
