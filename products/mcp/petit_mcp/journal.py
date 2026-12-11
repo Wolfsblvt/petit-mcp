@@ -7,7 +7,7 @@ from pathlib import Path
 import sqlite3
 
 from .progress import counters
-from .collection import CollectionEntry
+from .collection import CollectionEntry, CollectionPage
 from .ingredients import bag_receipt
 from .planning import PlayPreferences
 
@@ -182,6 +182,20 @@ class Journal:
                 category=excluded.category, note=excluded.note, observed_at=excluded.observed_at
                 WHERE excluded.observed_at >= collection_entries.observed_at""", entry.values()).rowcount
         return {"entry_id": entry.entry_id, "status": "recorded" if changed else "newer_entry_preserved"}
+
+    def record_collection_page(self, page: CollectionPage) -> dict:
+        recorded = set()
+        stamp = page.stamp
+        with self.open() as db:
+            for entry_id, name in page.entries.items():
+                changed = db.execute("""INSERT INTO collection_entries VALUES (?,?,?,?,?,?,'',?)
+                    ON CONFLICT(uid,server,entry_id) DO UPDATE SET name=excluded.name, state=excluded.state,
+                    category=excluded.category, observed_at=excluded.observed_at
+                    WHERE excluded.observed_at >= collection_entries.observed_at""",
+                    (page.uid, page.server, entry_id, name, page.state, page.category, stamp)).rowcount
+                if changed:
+                    recorded.add(entry_id)
+        return page.receipt(recorded)
 
     def collection_entries(self, uid: str, server: str, state: str | None, category: str | None,
                            limit: int, offset: int, *, creatures_only: bool = False) -> dict:

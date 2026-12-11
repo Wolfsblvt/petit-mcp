@@ -3,7 +3,7 @@
 from datetime import UTC
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, StringConstraints
+from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
 
 from .ingredients import ItemId, PlanetUid, Region
 
@@ -11,6 +11,27 @@ EntryState = Literal["wanted", "discovered"]
 Category = Literal["creatures", "plants", "dishes", "furniture", "clothing", "miscellaneous"]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
 Note = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1500)]
+EntryNames = Annotated[dict[ItemId, Name], Field(min_length=1, max_length=500)]
+
+
+class CollectionPage(BaseModel):
+    """Named entries the player reports together, from one category on one planet."""
+
+    uid: PlanetUid
+    server: Region
+    category: Category
+    state: EntryState
+    entries: EntryNames
+    observed_at: AwareDatetime
+
+    @property
+    def stamp(self) -> str:
+        return self.observed_at.astimezone(UTC).isoformat(timespec="microseconds")
+
+    def receipt(self, recorded: set[str]) -> dict:
+        return {"role": {"uid": self.uid, "server": self.server}, "category": self.category, "state": self.state,
+                "observed_at": self.stamp, "recorded": sorted(recorded),
+                "newer_entries_preserved": sorted(self.entries.keys() - recorded)}
 
 
 class CollectionEntry(BaseModel):

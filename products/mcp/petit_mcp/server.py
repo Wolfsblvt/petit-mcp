@@ -14,7 +14,7 @@ from pydantic import AwareDatetime, Field
 from . import account, catalogue, checkin, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes
 from .journal import Journal
 from .harvest import Harvest, harvest_sale, include_harvest
-from .collection import Category, CollectionEntry, EntryState, Name, Note, target_suggestion
+from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
 from .ingredients import BagCounts, ItemCount, ItemId, PlanetUid, Region, compare_stock, plan_from_records
 from .market import crop_quotes, latest_market, saved_market, stock_matches, unix_seconds, watch_result
 from .planning import Minutes, PlayPreferences, plan_goals, session_settings
@@ -225,6 +225,16 @@ def record_collection_entry(uid: PlanetUid, server: Region, entry_id: ItemId, na
     """
     return journal().record_collection(CollectionEntry(uid=uid, server=server, entry_id=entry_id, name=name,
         state=state, category=category, note=note, observed_at=observed_at or datetime.now(UTC)))
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
+def record_collection_page(uid: PlanetUid, server: Region, category: Category, state: EntryState, entries: EntryNames,
+                           observed_at: AwareDatetime | None = None) -> dict:
+    """Record named discoveries or wants the player identified together. Supply catalogue or stable local IDs mapped to names.
+    Preserve notes and omitted entries. Never fill this page from an aggregate Omnidex count.
+    """
+    return journal().record_collection_page(CollectionPage(uid=uid, server=server, category=category, state=state,
+                                            entries=entries, observed_at=observed_at or datetime.now(UTC)))
 
 
 @mcp.tool(annotations=READ_LOCAL)

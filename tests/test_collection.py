@@ -5,11 +5,35 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
+from pydantic import ValidationError
+
 from petit_mcp import server
 from petit_mcp.transfer import export_player, ingest_readings, restore_player
 
 
 class PlayerCollection(unittest.TestCase):
+    def test_collection_page_updates_only_reported_entries_and_preserves_private_notes(self):
+        with tempfile.TemporaryDirectory() as work, patch.dict("os.environ", {"PETIT_STATE_DIR": work}):
+            stamp = datetime(2026, 3, 10, tzinfo=UTC)
+            for entry_id, offset in (("local.lantern", -1), ("local.chair", 1), ("local.pond", -1)):
+                server.record_collection_entry("42", "one", entry_id, entry_id, "wanted", "furniture", "Find oak",
+                                               stamp + timedelta(days=offset))
+            names = {"local.lantern": "Lantern", "local.chair": "Chair", "local.shelf": "Shelf"}
+            args = ("42", "one", "furniture", "discovered")
+            receipt = server.record_collection_page(*args, names, stamp)
+            self.assertEqual(receipt["recorded"], ["local.lantern", "local.shelf"])
+            self.assertEqual(receipt["newer_entries_preserved"], ["local.chair"])
+            self.assertEqual(server.record_collection_page(*args, names, stamp), receipt)
+            with self.assertRaises(ValidationError):
+                server.record_collection_page(*args, {"local.unwritten": "New", "local.bad": "  "}, stamp)
+            all_rows = server.list_collection_entries("42", "one")["entries"]
+            rows = {r["entry_id"]: r for r in all_rows}
+            self.assertEqual(set(rows), {*names, "local.pond"})
+            self.assertEqual((rows["local.lantern"]["state"], rows["local.lantern"]["note"]), ("discovered", "Find oak"))
+            self.assertEqual((rows["local.chair"]["state"], rows["local.pond"]["state"]), ("wanted", "wanted"))
+            self.assertEqual(rows["local.shelf"]["observed_at"], rows["local.lantern"]["observed_at"])
+            self.assertEqual(server.list_collection_entries("42", "two")["entries"], [])
+
     def test_remember_find_correct_and_forget_on_one_planet(self):
         with tempfile.TemporaryDirectory() as work, patch.dict("os.environ", {"PETIT_STATE_DIR": work}):
             before = datetime(2026, 12, 1, tzinfo=UTC)
