@@ -34,6 +34,8 @@ For example, ask “I have one Strange Carrot, no Plump Carrots, and three Meat.
 
 You can count several stacks in one sentence, for example “My bag has two Apples, a White Daisy and zero Wheat.” The assistant can resolve their catalogue IDs and call `record_bag_counts` once for that planet. Include only quantities you actually checked. Other stacks keep their previous counts, and a newer observation takes precedence over an older one for the same item. Cooking and gift plans can use the updated bag immediately.
 
+Ask “I want three White Daisies and two Pink Mooncycle Roses in my bag. Where could I gather both?” The assistant can use `plan_gathering_trip` with the desired final quantities. It subtracts dated counts, groups known shortages by listed location and flags stacks to check before travelling. If the catalogue gives a growing or picking method without a location, the item keeps that detail. Current spawns, plant maturity and access to a listed planet still need checking in game.
+
 Ask “Which Omnidex category is closest to finished?” or “Which category have I explored least?” The assistant can rank unfinished categories by the number of discoveries left or by the fraction collected. `get_collection_progress` returns the counts, percentages and observation time. Complete categories and categories with insufficient counts have separate lists.
 
 If a newer card includes only a profile or overall score, the planner uses the most recent category list for that planet. The result gives both the category observation time and the latest card time. An explicitly empty category list replaces the earlier list.

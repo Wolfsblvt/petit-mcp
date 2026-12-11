@@ -11,7 +11,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import AwareDatetime, Field
 
-from . import account, catalogue, checkin, hunting, neighbors, price_history, recipes
+from . import account, catalogue, checkin, gathering, hunting, neighbors, price_history, recipes
 from .journal import Journal
 from .harvest import HarvestStack, harvest_sale
 from .collection import Category, CollectionEntry, EntryState, Name, Note, target_suggestion
@@ -263,6 +263,12 @@ def record_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId, qua
 def list_ingredient_counts(uid: PlanetUid, server: Region) -> dict:
     """List dated, player-recorded bag counts for one planet."""
     return {"source": "player-recorded counts", "counts": journal().ingredient_counts(uid, server)}
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_gathering_trip(uid: PlanetUid, server: Region, targets: gathering.Targets, language: Language = "eng") -> dict:
+    """Compare desired final bag quantities with this planet's dated counts and group items by catalogue location."""
+    return await gathering.plan(targets, journal().ingredient_counts(uid, server), language)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
