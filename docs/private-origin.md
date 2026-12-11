@@ -30,3 +30,11 @@ OpenAI documents custom MCP connection setup as web-only. The mobile app has a p
 ## State and recovery
 
 The single-player journal contains personal observations and player goals. The shop and board files contain the last observations, which can include a published visit code. Keep them private and back up the journal through SQLite's backup API or with all writers stopped. Use a separate data directory for each installation. The dedicated browser profile lives with the player or collector and holds that device's upstream sign-in. A database restore alone cannot restore the first-party sign-in. Reconnect in the official page when the session expires.
+
+## Optional OpenAI private tunnel
+
+An operator with a single-player ChatGPT workspace can also consider OpenAI's outbound Secure MCP Tunnel. The stdio companion opens one private journal and gives every caller access to that player's tools. Use this route only when everyone who can invoke the tunnel and plugin is authorized for the same journal, including edits and exports. A shared installation needs per-player authorization. [OpenAI tunnel permissions and workspace association](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels)
+
+Set `PETIT_STATE_DIR` for the process that launches the companion. Use the official client's `sample_mcp_stdio_local` profile with the operator's assigned tunnel ID and the installed interpreter and module as the MCP command. For example, on Windows the command string can be `"D:/Petit Planet/.venv/Scripts/python.exe" -m petit_mcp.server`. Use forward slashes inside this string because the tunnel client parses backslashes as escapes. Supply the tunnel runtime key through the operator's secret store. The runtime key and the player's game login serve different purposes. [Official client and current downloads](https://github.com/openai/tunnel-client/releases/latest)
+
+Client 0.0.22 generated a local profile pointing to this project's stdio command and passed `doctor --explain` with synthetic settings. The doctor skips MCP network probing for stdio. To verify a real deployment, keep the tunnel client running, select the associated tunnel in ChatGPT web, and ask for a dated reading from the intended journal. Successful setup and calls from a real ChatGPT account remain unverified for this route.
