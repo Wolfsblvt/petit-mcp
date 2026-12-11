@@ -32,6 +32,37 @@ Operators with an existing authorized HoYoLAB session may alternatively inject `
 
 The optional SDK connection uses HoYoLAB's connected account for the record-card request. Game UID and server select the planet within that account. The separate first-party browser connection continues to read the Planet Card and Starmigo display. A successful browser sign-in alone establishes no SDK session.
 
+## Run the local MCP server in a container
+
+From the source checkout, build with `docker build -t petit-planet:local .`. The image installs the locked Python environment and runs as an unprivileged user. Configure a stdio MCP client on the same computer to launch this command:
+
+```sh
+docker run --rm -i --mount type=volume,source=petit-player,target=/var/lib/petit-planet petit-planet:local
+```
+
+Clients using an `mcpServers` configuration can launch it directly.
+
+```json
+{
+  "mcpServers": {
+    "petit-planet": {
+      "command": "docker",
+      "args": ["run", "--rm", "-i", "--mount", "type=volume,source=petit-player,target=/var/lib/petit-planet", "petit-planet:local"]
+    }
+  }
+}
+```
+
+Docker creates the named volume the first time you use it. A new container with the same volume will remember your goals and observations. Choose a different volume name for another player. Try asking the assistant to remember a ten-minute garden goal, reconnect, and ask what fits a fifteen-minute session.
+
+The browser collector runs on the player's desktop. To bring a private readings packet into a container, mount the packet read-only and use the same named volume:
+
+```sh
+docker run --rm --mount type=volume,source=petit-player,target=/var/lib/petit-planet --mount type=bind,source=/absolute/path/readings.json,target=/input/readings.json,readonly petit-planet:local petit-data ingest-readings --state-dir /var/lib/petit-planet --file /input/readings.json
+```
+
+The container user (UID 10001 on Linux) needs permission to read the mounted packet. Keep the packet private. Rebuilding the image from an updated checkout and restarting the client uses the same player volume.
+
 ## Export or restore a player
 
 Use `petit-data export --state-dir PATH --file player.json` in the installed environment. Save the export in a private location. It contains your goals, crop price watches, dated ingredient counts, Chronicle history and latest market observations, including any visit codes shared on the board. Only a full player export carries your ingredient records. The command refuses to overwrite an existing export.

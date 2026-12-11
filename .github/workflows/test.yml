@@ -23,3 +23,9 @@ jobs:
         run: uv run --locked python -m unittest discover -s tests
       - name: Build source and wheel
         run: uv build
+      - name: Build the Linux server image
+        run: docker build --tag petit-planet:test .
+      - name: Play a session across two containers
+        env:
+          PETIT_TEST_IMAGE: petit-planet:test
+        run: uv run --locked python -m unittest discover -s tests -p test_player_journey.py

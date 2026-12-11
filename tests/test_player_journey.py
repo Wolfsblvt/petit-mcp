@@ -1,9 +1,12 @@
 """Run a real stdio client through a short player session and a server restart."""
 
 import json
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
+from uuid import uuid4
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
@@ -14,6 +17,16 @@ class PlayerJourney(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as state:
             params = StdioServerParameters(command=sys.executable, args=["-m", "petit_mcp.server"],
                                            env={"PETIT_STATE_DIR": state, "PETIT_HOYOLAB_SESSION": ""})
+            image = os.environ.get("PETIT_TEST_IMAGE")
+            if image:
+                # The generated volume belongs only to these two disposable containers.
+                volume = f"petit-journey-{uuid4().hex}"
+                flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                subprocess.run(["docker", "volume", "create", volume], check=True, capture_output=True, creationflags=flags)
+                self.addCleanup(subprocess.run, ["docker", "volume", "rm", volume], check=True, capture_output=True,
+                                creationflags=flags)
+                params = StdioServerParameters(command="docker", args=["run", "--rm", "-i", "--network", "none",
+                    "--mount", f"type=volume,source={volume},target=/var/lib/petit-planet", image])
             for visit in range(2):
                 async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
                     await client.initialize()

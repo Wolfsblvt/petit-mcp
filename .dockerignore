@@ -1,0 +1,10 @@
+**
+!Dockerfile
+!pyproject.toml
+!uv.lock
+!LICENSE
+!README.md
+!products/
+!products/mcp/
+!products/mcp/petit_mcp/
+!products/mcp/petit_mcp/*.py

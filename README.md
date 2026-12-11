@@ -33,6 +33,8 @@ In a client that supports MCP stdio servers, add this configuration. Replace the
 
 Ask **“Remember that planning my garden is a high-priority ten-minute goal. I have fifteen minutes. What should I do first?”** The assistant can save the goal, recommend it and recover it after a restart. Ask it to look up a crop or recipe to see reference data from [Miracle Parade](https://miracleparade.com).
 
+If you already use Docker, you can build the server from source and keep your player journal in a named volume. [Local Docker setup](docs/DEVELOPMENT.md#run-the-local-mcp-server-in-a-container).
+
 | What you can ask | Where the answer comes from |
 | --- | --- |
 | What fits the time I have? | Your saved goals, priorities and time estimates |
