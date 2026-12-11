@@ -40,9 +40,9 @@ Ask **“Remember that planning my garden is a high-priority ten-minute goal. I 
 | What would this harvest earn at these two prices? | Your supplied quantities and bids |
 | What did my shop show? | A dated observation from the optional Starmigo connector |
 | Where could I sell this harvest? | Your home bid compared with matching non-stale listings returned by the Greenmarket Board |
-| How has my planet progressed? | Bound HoYoLAB Chronicle reads when privately configured. Aggregate totals have no item-level ownership information. |
+| How has my planet progressed? | Your first-party Planet Card profile and Omnidex observations. Aggregate totals have no item-level ownership information. |
 
-[Connect a local source and run the checks](docs/DEVELOPMENT.md). The longer-term destination includes a hosted service for players who want to connect without running a server. [Read the product direction](docs/VISION.md).
+[Connect a local source and run the checks](docs/DEVELOPMENT.md). See [source coverage](docs/source-coverage.md) for what each answer can tell you. The longer-term destination includes a hosted service for players who want to connect without running a server. [Read the product direction](docs/VISION.md).
 
 Petit Planet and its game content belong to their respective owners. This independent project has no affiliation with HoYoverse.
 

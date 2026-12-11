@@ -9,3 +9,5 @@ This map points to the durable product and engineering decisions behind the play
 - [README](../README.md) is the player and developer entrance.
 - [Architecture](ARCHITECTURE.md) maps the modules in `products/mcp/petit_mcp/`.
 - [Development](DEVELOPMENT.md) covers local setup, tests, and source connections.
+- [Source coverage](source-coverage.md) explains what account, market and catalogue answers mean.
+- [Private origin](private-origin.md) describes the single-player remote MCP deployment contract.

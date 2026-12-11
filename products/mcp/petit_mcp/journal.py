@@ -70,3 +70,13 @@ class Journal:
                     changes.append({"field": f"{section}.{key}", "from": before[key], "to": after[key]})
         return {"status": "ok", "since": earlier["observed_at"], "until": latest["observed_at"],
                 "changes": changes, "coverage": "Comparable observed totals across the two reads. No intervening event history."}
+
+    def saved_roles(self):
+        with self.open() as db:
+            return [dict(row) for row in db.execute("SELECT uid, server, MAX(at) AS last_seen FROM observations GROUP BY uid, server ORDER BY uid, server")]
+
+    def latest(self, uid: str, server: str):
+        with self.open() as db:
+            row = db.execute("SELECT payload FROM observations WHERE uid=? AND server=? ORDER BY at DESC LIMIT 1",
+                             (uid, server)).fetchone()
+        return json.loads(row[0]) if row else None

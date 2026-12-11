@@ -17,3 +17,5 @@ Wolf wanted agents to make playing Petit Planet easier, both for his own play an
 - Carry these operations into a later native iOS companion, including independent browsing, notifications and layouts for larger screens.
 
 The first delivery targets one private player connection through an MCP client. Hosted linking, tenant isolation, public operation and native distribution each need their own working player journey.
+
+Wolf selected ChatGPT on the web and on mobile as his intended everyday assistant. A local stdio client supplies development evidence while the remote connection is built and tested.

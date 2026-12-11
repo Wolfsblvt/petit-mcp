@@ -6,9 +6,12 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import sys
 from uuid import uuid4
 
 from .market import MARKET_PAGE, observation, response_kind
+from .card import CARD_PAGE, CardVisit, card_request
+from .journal import Journal
 
 
 def save(path: Path, payload: dict) -> None:
@@ -44,10 +47,18 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
     errors: list[str] = []
     pending = set()
     visit = uuid4().hex
+    card_mode = page_url == CARD_PAGE
+    expected = "card" if card_mode else "shop"
+    card = CardVisit(Journal(directory / "companion.sqlite3"))
+    if card_mode:
+        # Prove the journal can commit before opening the sign-in surface.
+        with card.journal.open() as db:
+            db.execute("BEGIN IMMEDIATE")
     async with async_playwright() as driver:
         context = await driver.chromium.launch_persistent_context(
             str(directory / "browser"), channel=channel, headless=refresh,
-            accept_downloads=False, args=["--disable-sync"],
+            accept_downloads=False, args=["--disable-sync"], chromium_sandbox=True,
+            ignore_default_args=["--password-store=basic", "--use-mock-keychain"],
         )
         try:
             page = context.pages[0] if context.pages else await context.new_page()
@@ -56,9 +67,17 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
 
             async def capture(response):
                 kind = response_kind(response.url)
-                if not kind or response.request.method != "GET" or response.status != 200:
+                request = card_request(response.url) if card_mode else None
+                if (not kind and not request) or response.request.method != "GET" or response.status != 200:
                     return
                 try:
+                    if request:
+                        sections = card.record(request, await response.json())
+                        if sections:
+                            saved.update(sections)
+                            print(f"Saved Planet Card {request[0]}.", flush=True)
+                            changed.set()
+                        return
                     record = observation(kind, await response.json())
                     if record is None:
                         return
@@ -83,10 +102,15 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
                 await page.goto(page_url, wait_until="domcontentloaded", timeout=45000)
                 if refresh:
                     async with asyncio.timeout(45):
-                        while "shop" not in saved and not page.is_closed() and not errors:
+                        while expected not in saved and not page.is_closed() and not errors:
                             changed.clear()
                             await changed.wait()
-                    if "shop" in saved:
+                    if card_mode and expected in saved and "neighbors" not in saved:
+                        async with asyncio.timeout(5):
+                            while "neighbors" not in saved and not page.is_closed() and not errors:
+                                changed.clear()
+                                await changed.wait()
+                    if not card_mode and "shop" in saved:
                         board = page.get_by_text("Greenmarket Board", exact=True).first
                         if await board.is_visible():
                             await board.click(timeout=5000)
@@ -95,7 +119,9 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
                                     changed.clear()
                                     await changed.wait()
                 else:
-                    print("Sign in on the official page and open your shop. Open the crop board for listings. Close this window when finished.", flush=True)
+                    print("Sign in on the official Planet Card and choose your role." if card_mode else
+                          "Sign in on the official page and open your shop. Open the crop board for listings.", flush=True)
+                    print("Close this dedicated window when finished.", flush=True)
                     while not page.is_closed() and not errors:
                         changed.clear()
                         await changed.wait()
@@ -107,21 +133,24 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
             await context.close()
     if errors:
         print(errors[0], flush=True)
-    return "shop" in saved
+    return expected in saved
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state-dir", type=Path, required=True, help="Private directory for this one player's dedicated browser profile and market observations")
-    parser.add_argument("--channel", choices=("msedge", "chrome", "chromium"), default="msedge")
+    parser.add_argument("--channel", choices=("msedge", "chrome", "chromium"),
+                        default="msedge" if sys.platform == "win32" else "chrome")
     parser.add_argument("--refresh", action="store_true", help="Refresh your shop without opening a window, using this profile")
+    parser.add_argument("--planet-card", action="store_true", help="Open the official HoYoLAB Planet Card for profile, progress and available Neighbor data")
     args = parser.parse_args()
     try:
-        success = asyncio.run(collect(args.state_dir.resolve(), args.channel, args.refresh))
+        success = asyncio.run(collect(args.state_dir.resolve(), args.channel, args.refresh,
+                                      page_url=CARD_PAGE if args.planet_card else MARKET_PAGE))
     except ModuleNotFoundError:
         parser.exit(2, "Install the browser extra first: uv sync --extra browser\n")
     except (OSError, RuntimeError):
         parser.exit(1, "Could not open private storage or the dedicated browser. Check the directory and browser installation.\n")
     if not success:
-        parser.exit(1, "No new shop observation. Existing observations are preserved. Reopen the player connection to check sign-in and role selection.\n")
-    print("Shop observation saved. Your MCP can read it from this private directory.")
+        parser.exit(1, "No complete new observation. Saved sections remain available. Reopen the connection to check sign-in and role selection.\n")
+    print("Observation saved. Your MCP can read it from this private directory.")

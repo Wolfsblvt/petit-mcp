@@ -34,13 +34,29 @@ def journal() -> Journal:
 @mcp.tool()
 async def list_planets() -> dict:
     """Discover Petit Planet roles bound to this installation's HoYoLAB connection."""
-    return await account.roles(account.connected_client())
+    client = account.connected_client()
+    if client:
+        return await account.roles(client)
+    roles = journal().saved_roles()
+    return {"status": "observed_roles" if roles else "not_connected", "roles": roles}
 
 
 @mcp.tool()
-async def get_planet_snapshot(uid: str | None = None) -> dict:
+async def get_planet_snapshot(uid: str | None = None, server: str | None = None) -> dict:
     """Read live planet and aggregate Omnidex data. Save a successful observation for comparison."""
-    result = await account.snapshot(account.connected_client(), uid)
+    client = account.connected_client()
+    if not client:
+        roles = journal().saved_roles()
+        if not roles:
+            return {"status": "not_connected", "action": "Use petit-connect --planet-card to read your own Planet Card."}
+        matches = [r for r in roles if (uid is None or uid == r["uid"]) and (server is None or server == r["server"])]
+        if len(matches) != 1:
+            return {"status": "choose_role" if matches else "role_unavailable", "roles": roles}
+        saved = journal().latest(matches[0]["uid"], matches[0]["server"])
+        return {**saved, "retrieval": "saved_observation"}
+    result = await account.snapshot(client, uid)
+    if server and result.get("role", {}).get("server") != server:
+        return {"status": "role_unavailable"}
     if result.get("facts"):
         journal().remember(result)
     return result
