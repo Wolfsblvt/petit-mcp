@@ -12,7 +12,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from . import account, catalogue, recipes
+from . import account, catalogue, checkin, recipes
 from .journal import Journal
 from .market import unix_seconds
 from .card import CARD_PAGE
@@ -106,6 +106,12 @@ async def refresh_player_data(source: Literal["market", "planet_card"]) -> dict:
 def get_observed_changes(uid: str, server: str, since: datetime | None = None) -> dict:
     """Compare the latest two observations, or compare the latest with the last saved at or before a time with timezone."""
     return journal().changes(uid, server, since)
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def get_web_check_in(history_limit: Annotated[int, Field(ge=0, le=31)] = 0) -> dict:
+    """Read the public monthly web reward calendar and, with an SDK connection, today's status and recent claims."""
+    return await checkin.overview(account.connected_client(), history_limit)
 
 
 @mcp.tool(annotations=READ_SOURCE)
