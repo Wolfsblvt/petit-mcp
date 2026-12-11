@@ -10,6 +10,8 @@
 
 ## Try a short play session
 
+On Windows x64, the portable build includes **Connect Petit Planet.cmd** and **My Play Plan.cmd**. Connect once, then open My Play Plan to see a suggested first move, why it matters, and when its supporting data was observed. The development build is available from source. [Windows build and player setup](docs/DEVELOPMENT.md#portable-windows-build).
+
 With [uv](https://docs.astral.sh/uv/) and Python 3.12+ installed, clone the repository and prepare the local server.
 
 ```sh
@@ -34,8 +36,6 @@ In a client that supports MCP stdio servers, add this configuration. Replace the
 Ask **“Remember that planning my garden is a high-priority ten-minute goal. I have fifteen minutes. What should I do first?”** The assistant can save the goal, recommend it and recover it after a restart. Ask it to look up a crop or recipe to see reference data from [Miracle Parade](https://miracleparade.com).
 
 If you already use Docker, you can build the server from source and keep your player journal in a named volume. [Local Docker setup](docs/DEVELOPMENT.md#run-the-local-mcp-server-in-a-container).
-
-On Windows x64, maintainers can build a portable folder that includes Python, the local MCP server and a double-click collector for Microsoft Edge. [Windows build and player setup](docs/DEVELOPMENT.md#portable-windows-build).
 
 | What you can ask | Where the answer comes from |
 | --- | --- |
