@@ -6,6 +6,8 @@ This development server lets two authenticated players maintain separate plans a
 
 ## Plan from a shared planet
 
+Ask “What does my next Luca Arbor level award?” The planner uses the latest tree level you shared for that planet, even when a newer card only contains Omnidex data. You can also name a milestone and give your available Luca to check the remaining cost. [Arbor source coverage](source-coverage.md)
+
 ### Read your account from a native client
 
 A client can use the development origin directly over HTTPS. Request an OAuth access token for this installation’s exact `/mcp` resource, then send it in the `Authorization: Bearer` header. The server selects the workspace from the signed-in account. The endpoints below return JSON.

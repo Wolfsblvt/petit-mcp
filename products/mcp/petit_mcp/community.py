@@ -25,7 +25,7 @@ from starlette.middleware import Middleware
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
-from . import checkin, crop_prices, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, visits, wallet
+from . import arbor, checkin, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, visits, wallet
 from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
@@ -546,6 +546,18 @@ class CommunityJournal:
                 FROM petit_submitted_cards WHERE issuer=%s AND player=%s GROUP BY uid, server ORDER BY uid, server""",
                 (self.settings.issuer, player))
             return [{**row, "last_seen": row["last_seen"].isoformat()} for row in await result.fetchall()]
+
+    async def tree_level(self, player: str, uid: str, server: str) -> dict:
+        async with self.connect() as conn:
+            result = await conn.execute("""SELECT observed_at, reported_source, facts->'profile'->'tree_level' AS level
+                FROM petit_submitted_cards WHERE issuer=%s AND player=%s AND uid=%s AND server=%s
+                AND (facts->'profile'->>'tree_level')::numeric > 0 ORDER BY observed_at DESC LIMIT 1""",
+                (self.settings.issuer, player, uid, server))
+            row = await result.fetchone()
+        if row is None:
+            return {"status": "level_unknown"}
+        return {"source": "player-shared collector reading", "reported_source": row["reported_source"],
+                "observed_at": row["observed_at"].isoformat(), "level": row["level"]}
 
     async def latest_card(self, player: str, uid: str, region: str, *, prefer_categories: bool = False) -> dict:
         _, selected = await self.card_readings(player, uid, region, prefer_categories=prefer_categories)
@@ -1082,6 +1094,18 @@ def server(settings: CommunitySettings, keys=None, *, journal: CommunityJournal 
         if focus is None:
             focus = (await journal.preferences(player)).get("collection_focus", "nearest_finish")
         return {**collection_progress(card, focus), "role": card["role"], "reported_source": card["reported_source"]}
+
+    @app.tool(annotations=READ_SOURCE)
+    async def plan_luca_arbor(planet: Role | None = None, current_level: farming.SkillLevel | None = None,
+                              node: Name | None = None, available_luca: ItemCount | None = None, language: Language = "eng") -> dict:
+        """Find the next reward from your shared tree level and compare a named milestone with your Luca budget."""
+        player = player_subject()
+        if current_level is not None:
+            level = {"level": current_level, "source": "player_report"}
+        else:
+            role, choice = arbor.select_planet(await journal.planets(player) if planet is None else [], planet)
+            level = {**await journal.tree_level(player, **role), "role": role} if role else choice or {"status": "level_unknown"}
+        return await arbor.plan(level, node, available_luca, language)
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_omnidex_rewards(uid: PlanetUid, server: Region, subgroup_counts: omnidex_rewards.SubgroupCounts | None = None,

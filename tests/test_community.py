@@ -788,6 +788,16 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertLess(mine["category_card_at"], mine["latest_card_at"])
                 self.assertEqual(mine["archivist_score"]["next_threshold"]["remaining"], 10)
                 self.assertIsNone(theirs["archivist_score"]["current"])
+                await share(writer, role, 12, {"profile": {"tree_level": 5}})
+                await share(other, role, 12, {"profile": {"tree_level": 8}})
+                await share(writer, role, 13, {"profile": {"level": 42}})
+                with patch("petit_mcp.catalogue.fetch", return_value={"status": "source_unavailable"}):
+                    for token, expected in ((reader, 5), (other, 8)):
+                        evidence = (await answer(token, "plan_luca_arbor", {"planet": role}))["level_evidence"]
+                        self.assertEqual(evidence["level"], expected)
+                        self.assertEqual(evidence["observed_at"], "2026-03-12T12:00:00+00:00")
+                    choice = await answer(reader, "plan_luca_arbor", {})
+                    self.assertEqual(choice["level_evidence"]["status"], "choose_planet")
             finally:
                 for token, item in ((writer, "crop.1"), (other, "crop.2")):
                     await answer(token, "forget_ingredient_count", {**role, "item_id": item})
