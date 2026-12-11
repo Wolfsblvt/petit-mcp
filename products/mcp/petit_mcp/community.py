@@ -332,6 +332,13 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
             return recipe
         return plan_from_records(recipe, uid, server, await journal.ingredient_counts(player, uid, server))
 
+    @app.tool(annotations=READ_SOURCE)
+    async def plan_crafting_session(uid: PlanetUid, server: Region, crafts_by_recipe: recipes.CraftingList,
+                                    language: Language = "eng") -> dict:
+        """Plan several recipes from the dated counts recorded in this player's workspace."""
+        records = await journal.ingredient_counts(player_subject(), uid, server)
+        return await recipes.plan_session(crafts_by_recipe, language, uid, server, records)
+
     @app.tool(annotations=READ_LOCAL)
     async def get_workspace(include_data_summary: bool = False) -> dict:
         """Identify the authenticated workspace before sharing a planet or changing plans."""

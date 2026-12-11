@@ -50,6 +50,8 @@ On the first share, sign in to the companion service in your browser. Then check
 
 The collector protects its service authorization with Windows Credential Manager, macOS Keychain or Linux Secret Service. Run `petit-share` with the same server and directory plus `--forget` to clear the local sign-in and sharing permissions for that service. To remove existing hosted readings, use `remove_shared_planet` in your workspace. To revoke the service grant at its source, use the authorization provider's connected-app settings.
 
+For several recipes, ask the assistant to use `plan_crafting_session` with the quantities you want to make. It shares the bag counts from your selected planet across the whole list and reports how much of each ingredient still needs gathering or checking.
+
 ## Run a development installation
 
 On Linux, install the source checkout with `uv sync --locked --extra community`. Supply a dedicated PostgreSQL database and a role with permission to create the application's table. Use your secret manager for the database connection string. The service uses the Python MCP SDK's OAuth resource-server support and an independently operated authorization server.
