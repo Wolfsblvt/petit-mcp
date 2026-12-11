@@ -1,9 +1,10 @@
+from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from petit_mcp import neighbors
+from petit_mcp import neighbors, server
 from petit_mcp.journal import Journal
 
 
@@ -34,6 +35,28 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
         with patch("petit_mcp.catalogue.detail", return_value={"status": "ok", "data": person}), patch(
                 "petit_mcp.catalogue.fetch", return_value=names):
             return await neighbors.visit("fixture", "eng", candidate_ids)
+
+    async def test_journal_gifts_keep_positive_zero_unknown_and_other_planets_separate(self):
+        favorites = [{"id": f"forage.{i}"} for i in range(1, 5)]
+        person = {"kind": "neighbor", "name": {"eng": "Fixture"}, "lovedGifts": favorites[:3],
+                  "likedGifts": favorites[3:], "dislikedGifts": [favorites[1]]}
+        at = datetime.fromisoformat("2026-03-01T10:00:00+00:00")
+        with TemporaryDirectory() as tmp, patch.dict("os.environ", {"PETIT_STATE_DIR": tmp}), \
+                patch("petit_mcp.catalogue.detail", side_effect=lambda *_: {
+                    "status": "ok", "source": "fixture", "observed_at": at.isoformat(), "data": person}), \
+                patch("petit_mcp.catalogue.describe_items", return_value={}) as lookup:
+            for item, amount in (("forage.1", 0), ("forage.2", 7), ("forage.4", 2), ("local.private-note", 4)):
+                server.record_ingredient_count("42", "one", item, amount, at)
+            server.record_ingredient_count("42", "two", "forage.3", 5, at)
+            gift = await server.plan_neighbor_gift_from_journal("42", "one", "fixture")
+            self.assertEqual(gift["suggestion"], {"id": "forage.4", "reaction": "liked", "quantity": 2,
+                                                 "counted_at": at.isoformat(timespec="microseconds")})
+            self.assertEqual([r["id"] for r in gift["check_bag_for"]], ["forage.3"])
+            self.assertEqual([r["id"] for r in gift["recorded_zero"]], ["forage.1"])
+            self.assertEqual([r["id"] for r in gift["recorded_choices"]], ["forage.4"])
+            self.assertNotIn("local.private-note", str(lookup.await_args))
+            server.record_ingredient_count("42", "one", "forage.1", 1, at)
+            self.assertEqual((await server.plan_neighbor_gift_from_journal("42", "one", "fixture"))["suggestion"]["reaction"], "loved")
 
     async def test_only_offer_a_positive_match_from_supplied_items(self):
         result = await self.plan(["furniture.2", "furniture.9", "furniture.1"], loves=["furniture.1", "furniture.3"],

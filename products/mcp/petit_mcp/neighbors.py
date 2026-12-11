@@ -39,3 +39,29 @@ async def visit(slug: str, language: str, candidates: list[str] | None) -> dict:
             "suggestion": best[0] if best else None,
             "selection": "player-supplied candidates" if candidates is not None else "catalogue-listed gifts",
             "coverage": "Reference preferences for the named Neighbor. Unlisted gifts have unknown reactions. Your roster, Bond and today's gift status are unknown."}
+
+
+async def gift_from_records(slug: str, language: str, records: list[dict]) -> dict:
+    """Match listed favorites to dated bag counts, keeping journal data on this installation."""
+    plan = await visit(slug, language, None)
+    if plan["status"] != "ok":
+        return plan
+    counts = {row["item_id"]: row for row in records}
+    available, unchecked, counted_zero = [], [], []
+    for reaction in ("loved", "liked"):
+        for item in plan["gifts"][reaction]:
+            gift = {**item, "reaction": reaction}
+            count = counts.get(item["id"])
+            if count is None:
+                unchecked.append(gift)
+                continue
+            gift.update(quantity=count["quantity"], counted_at=count["observed_at"])
+            if count["quantity"] > 0:
+                available.append(gift)
+            else:
+                counted_zero.append(gift)
+    return {"status": "ok", "source": plan["source"], "observed_at": plan["observed_at"],
+            "neighbor": plan["neighbor"], "birthday": plan["birthday"], "stock_source": "player-recorded bag counts",
+            "suggestion": available[0] if available else None, "recorded_choices": available,
+            "check_bag_for": unchecked, "recorded_zero": counted_zero,
+            "coverage": "Positive stock is from the last count. Confirm it before visiting. Daily gift availability and Bond are unknown."}

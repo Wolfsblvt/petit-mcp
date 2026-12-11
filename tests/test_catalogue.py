@@ -9,6 +9,26 @@ from petit_mcp import catalogue
 
 
 class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
+    async def test_reported_item_uses_are_paged_by_relation_and_local_ids_stay_local(self):
+        def result(*_, **params):
+            self.assertEqual(params, {"langs": "eng"})
+            return {"status": "ok", "source": "fixture", "data": [
+                {"relation": "lovedBy", "entities": [{"id": "neighbor.12", "name": {"eng": "Medowlyn"}}]},
+                {"relation": "usedIn", "entities": [{"id": f"recipe.{i}", "slug": f"dish-{i}"} for i in range(3)]}]}
+        with patch.object(catalogue, "fetch", side_effect=result) as lookup:
+            with self.assertRaises(ValueError):
+                await catalogue.item_uses("local.bag-note", "eng", None, 2, 0)
+            lookup.assert_not_awaited()
+            page = await catalogue.item_uses("forage.50000", "eng", None, 2, 0)
+            lookup.assert_awaited_once_with("/forage/forage.50000/backlinks", langs="eng")
+            gifts, recipes = page["uses"]
+            self.assertEqual(gifts["entries"][0]["name"], "Medowlyn")
+            self.assertEqual(recipes["next_offset"], 2)
+            end = await catalogue.item_uses("forage.50000", "eng", "usedIn", 2, 2)
+            self.assertEqual(len(end["uses"]), 1)
+            self.assertEqual(end["uses"][0]["entries"][0]["slug"], "dish-2")
+            self.assertIsNone(end["uses"][0]["next_offset"])
+
     async def test_source_max_age_and_endpoint_retry_after(self):
         calls = []
 

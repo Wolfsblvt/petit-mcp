@@ -158,6 +158,13 @@ async def get_catalogue_entry(kind: str, slug: str, language: Language = "eng") 
 
 
 @mcp.tool(annotations=READ_SOURCE)
+async def find_item_uses(item_id: ItemId, language: Language = "eng", relation: Annotated[str, Field(min_length=1, max_length=80)] | None = None,
+                         limit: Annotated[int, Field(ge=1, le=50)] = 10, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
+    """Find who loves an item or what uses it. Page within a returned relation, such as lovedBy or usedIn."""
+    return await catalogue.item_uses(item_id, language, relation, limit, offset)
+
+
+@mcp.tool(annotations=READ_SOURCE)
 async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None, language: Language = "eng") -> dict:
     """Look up a Neighbor's birthday and gift preferences. Supply candidate item IDs to choose among gifts you have."""
     return await neighbors.visit(slug, language, candidates)
@@ -167,6 +174,12 @@ async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None,
 def get_observed_neighbors(uid: PlanetUid, server: Region) -> dict:
     """Read the latest saved Neighbor rows for a planet, even when a newer card only returned progress."""
     return journal().observed_neighbors(uid, server)
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: str, language: Language = "eng") -> dict:
+    """Pick a loved or liked gift from this planet's dated bag counts and list favorites to check."""
+    return await neighbors.gift_from_records(slug, language, journal().ingredient_counts(uid, server))
 
 
 @mcp.tool(annotations=READ_SOURCE)

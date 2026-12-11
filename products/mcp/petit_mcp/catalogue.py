@@ -15,6 +15,7 @@ from .account import now
 BASE = "https://api.miracleparade.com/v1"
 SOURCE = "https://miracleparade.com"
 SEGMENT = re.compile(r"[a-z0-9][a-z0-9-]{0,119}")
+PUBLIC_ITEM = re.compile(r"(forage|item|recipe|clothing|furniture|crop|critter|currency)\.[0-9]{1,24}")
 _responses: OrderedDict[tuple, tuple[float, dict]] = OrderedDict()
 _retry_at: dict[str, float] = {}
 
@@ -51,6 +52,10 @@ async def fetch(path: str, **params) -> dict[str, Any]:
     # The source counts calls by endpoint. Varying a query or an entity slug
     # should not cause the assistant to immediately repeat a throttled request.
     endpoint = "/{kind}/{slug}" if path.count("/") == 2 else path
+    if path.endswith("/backlinks"):
+        endpoint = "/{kind}/{id}/backlinks"
+    elif path.startswith("/datasets/"):
+        endpoint = "/datasets/{key}"
     delay = _retry_at.get(endpoint, 0) - monotonic()
     if delay > 0:
         return {"status": "rate_limited", "source": SOURCE, "retry_after": str(math.ceil(delay))}
@@ -111,6 +116,34 @@ def localized(value, language: str) -> str | None:
 def item_summary(item: dict, language: str) -> dict:
     return {"id": item.get("id"), "slug": item.get("slug"), "kind": item.get("kind"),
             "name": localized(item.get("name"), language)}
+
+
+async def item_uses(item_id: str, language: str, relation: str | None, limit: int, offset: int) -> dict:
+    """Look up gift recipients, recipes and other published links to one public inventory item."""
+    identity = PUBLIC_ITEM.fullmatch(item_id)
+    if not identity:
+        raise ValueError("Choose a public item ID from catalogue search, such as forage.50000.")
+    result = await fetch(f"/{identity[1]}/{item_id}/backlinks", langs=language)
+    if result["status"] != "ok":
+        return result
+    groups = result.pop("data")
+    if not isinstance(groups, list):
+        return {"status": "source_schema_changed", "source": SOURCE}
+    uses = []
+    for group in groups:
+        if not isinstance(group, dict) or not isinstance(group.get("relation"), str) or not isinstance(group.get("entities"), list):
+            return {"status": "source_schema_changed", "source": SOURCE}
+        if relation and group["relation"] != relation:
+            continue
+        rows = group["entities"]
+        if any(not isinstance(row, dict) or not row.get("id") for row in rows):
+            return {"status": "source_schema_changed", "source": SOURCE}
+        uses.append({"relation": group["relation"], "reported_count": len(rows),
+                     "entries": [item_summary(row, language) for row in rows[offset:offset + limit]],
+                     "next_offset": offset + limit if offset + limit < len(rows) else None})
+    return {**result, "item_id": item_id, "uses": uses,
+            "coverage": "Relationships reported by the catalogue. An empty result leaves other uses unknown. "
+                        "A listed use does not establish a recipe unlock, a Neighbor encounter or stock."}
 
 
 async def describe_items(refs: list[dict], language: str) -> dict:
