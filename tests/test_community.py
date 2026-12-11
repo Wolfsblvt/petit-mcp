@@ -109,6 +109,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                                                     "ingredient_counts": 1, "home_shop_readings": 1, "collection_entries": 1})
                 self.assertEqual(export["records"]["collection_entries"][0]["note"], "Try my pond")
                 self.assertEqual(export["records"]["home_shop_readings"][0]["facts"], {"goods": []})
+                for key in ("home_shop_readings", "shared_planet_observations"):
+                    self.assertIsNotNone(export["records"][key][0]["first_received_at"])
                 self.assertEqual(export["records"]["goals"][0]["title"], "My garden")
                 self.assertEqual(export["records"]["shared_planet_observations"][0]["facts"], card["facts"])
                 self.assertEqual(export["records"]["ingredient_counts"][0]["quantity"], 0)
@@ -262,6 +264,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await answer(bob, "list_planets"))["roles"], [])
                 self.assertEqual((await answer(bob, "get_saved_planet", card["role"]))["status"], "no_saved_observation")
                 self.assertEqual((await answer(alice, "get_saved_planet", card["role"]))["facts"]["omnidex"]["collected"], 8)
+                self.assertIsNotNone((await answer(alice, "get_saved_planet", card["role"]))["first_received_at"])
                 suggestion = (await answer(alice, "what_should_i_do_next"))["recommendations"][0]
                 self.assertEqual(suggestion["source"], "player-shared collector reading")
                 self.assertIn("plants", suggestion["action"])

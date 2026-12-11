@@ -128,8 +128,10 @@ async def browser_specimen():
         async def fixture_collect(*args, **kwargs):
             return await collect(*args, **kwargs, fixture=fixture)
         with patch("petit_mcp.connect.collect", side_effect=fixture_collect):
-            receipt = await refresh_once(path, channel, "market")
+            completed = []
+            receipt = await refresh_once(path, channel, "market", completed_readings=completed)
         assert receipt["status"] == "refreshed" and receipt["last_success_at"] == receipt["finished_at"]
+        assert len(completed) == 1 and completed[0]["facts"]["crops"][0]["unit_price"] == 13
         content = (path / "shop.json").read_text(encoding="utf-8")
         assert "private-fixture" not in content
         assert json.loads(content)["facts"]["crops"][0]["unit_price"] == 13
@@ -166,8 +168,10 @@ async def browser_specimen():
 
     with tempfile.TemporaryDirectory() as root:
         path = Path(root)
-        assert await collect(path, channel, True, page_url=CARD_PAGE, fixture=card_fixture)
+        completed = []
+        assert await collect(path, channel, True, page_url=CARD_PAGE, fixture=card_fixture, completed_readings=completed)
         saved = Journal(path / "companion.sqlite3").latest("42", "fixture")
+        assert completed == [saved]
         assert saved["facts"]["profile"]["level"] == 7
         assert saved["facts"]["omnidex"]["collected"] == 10
         assert saved["facts"]["neighbors"]["returned_count"] == 1

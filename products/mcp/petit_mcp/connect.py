@@ -82,7 +82,7 @@ async def displayed_neighbor_names(page, uid: str) -> list[str]:
 
 
 async def collect(directory: Path, channel: str, refresh: bool, page_url: str = MARKET_PAGE,
-                  fixture=None, advance_when_saved: bool = False) -> bool:
+                  fixture=None, advance_when_saved: bool = False, completed_readings: list[dict] | None = None) -> bool:
     from playwright.async_api import Error, async_playwright
 
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -101,6 +101,7 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
     expected = "card" if card_mode else "shop"
     card = CardVisit(Journal(directory / "companion.sqlite3"))
     roster_attempted = set()
+    home_shop = None
     # Both the Planet Card and historical home bids commit to the journal.
     with card.journal.open() as db:
         db.execute("BEGIN IMMEDIATE")
@@ -112,6 +113,7 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
                 await fixture(page)
 
             async def capture(response):
+                nonlocal home_shop
                 kind = response_kind(response.url)
                 request = card_request(response.url) if card_mode else None
                 if (not kind and not request) or response.request.method != "GET" or response.status != 200:
@@ -145,6 +147,8 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
                             price_history.remember(db, record)
                             shop_stock.remember(db, shop_stock.from_shop(record))
                     save(path, record)
+                    if kind == "shop":
+                        home_shop = record
                     saved.add(kind)
                     print(f"Saved {kind} observation.", file=sys.stderr, flush=True)
                     changed.set()
@@ -195,10 +199,15 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
             await context.close()
     if errors:
         print(errors[0], file=sys.stderr, flush=True)
+    if completed_readings is not None and expected in saved:
+        if card_mode:
+            completed_readings.extend(row for row in card.records.values() if row["status"] == "ok")
+        elif home_shop is not None:
+            completed_readings.append(home_shop)
     return expected in saved
 
 
-async def refresh_once(directory: Path, channel: str, source: str) -> dict:
+async def refresh_once(directory: Path, channel: str, source: str, *, completed_readings: list[dict] | None = None) -> dict:
     """Try one headless visit and preserve the outcome for the next assistant session."""
     book = Journal(directory / "companion.sqlite3")
     if not (directory / "browser").is_dir():
@@ -218,7 +227,8 @@ async def refresh_once(directory: Path, channel: str, source: str) -> dict:
     except ImportError:
         return book.finish_refresh(source, "browser_extra_required")
     try:
-        saved = await collect(directory, channel, True, page_url=CARD_PAGE if source == "planet_card" else MARKET_PAGE)
+        saved = await collect(directory, channel, True, page_url=CARD_PAGE if source == "planet_card" else MARKET_PAGE,
+                              completed_readings=completed_readings)
     except CollectorBrowserError as error:
         return {**book.finish_refresh(source, error.status), "action": str(error)}
     except (BrowserError, OSError):

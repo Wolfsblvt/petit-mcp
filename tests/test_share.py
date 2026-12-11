@@ -9,13 +9,13 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
 from petit_mcp.collector_metadata import CALLBACK, client_metadata, document
 from petit_mcp.journal import Journal
-from petit_mcp.share import ShareError, local_card
+from petit_mcp.share import ShareError, fresh_reading, local_card, share_to_workspace
 from petit_mcp.share_auth import BrowserConsent, CollectorLogin, CollectorOAuth
 
 RESOURCE = "https://companion.example.test/mcp"
@@ -58,6 +58,39 @@ class CollectorJourney(unittest.IsolatedAsyncioTestCase):
             local_card(self.directory, None, None)
         card = local_card(self.directory, "42", None)
         self.assertEqual(card.projected_facts(), {"profile": {"level": 9}})
+
+    async def test_repeat_share_uses_only_readings_from_the_approved_role_in_this_visit(self):
+        selected = local_card(self.directory, "42", "test")
+        role = selected.role.model_dump()
+        other = {**CARD, "role": {**role, "uid": "99"}}
+        fresh = {**CARD, "observed_at": "2026-03-05T10:00:00Z", "facts": {"profile": {"level": 10}}}
+        returned = [other]
+        async def visit(*_, completed_readings):
+            completed_readings.extend(returned)
+            return {"status": "refreshed"}
+        destination = {"workspace_id": "a" * 64, "write_allowed": True}
+        login = CollectorLogin(self.database, RESOURCE, self.vault)
+        with patch("petit_mcp.share.refresh_once", side_effect=visit) as refresh, \
+                patch("petit_mcp.share.tool", new_callable=AsyncMock) as call:
+            call.return_value = destination
+            self.assertEqual(await share_to_workspace(None, login, selected, lambda *_: False,
+                                                      refresh_directory=self.directory), "cancelled")
+            refresh.assert_not_awaited()
+            login.approve(destination["workspace_id"], selected.role)
+            with self.assertRaisesRegex(ShareError, "selected reading"):
+                await share_to_workspace(None, login, selected, lambda *_: False, refresh_directory=self.directory)
+            self.assertEqual([entry.args[1] for entry in call.await_args_list], ["get_workspace"] * 2)
+            returned.append(fresh)
+            call.side_effect = [destination, {"status": "saved"}]
+            self.assertEqual(await share_to_workspace(None, login, selected, lambda *_: False,
+                                                      refresh_directory=self.directory), "saved")
+            payload = call.await_args.args[2]
+            self.assertEqual(payload["expected_workspace"], destination["workspace_id"])
+            self.assertEqual(payload["card"]["role"], role)
+            self.assertEqual(payload["card"]["facts"], fresh["facts"])
+        with patch("petit_mcp.share.refresh_once", return_value={"status": "no_complete_observation"}):
+            with self.assertRaisesRegex(ShareError, "no_complete_observation"):
+                await fresh_reading(self.directory, selected)
 
     async def test_browser_callback_accepts_the_current_consent(self):
         consent = BrowserConsent()

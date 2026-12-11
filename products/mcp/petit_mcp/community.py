@@ -123,6 +123,9 @@ class CommunityJournal:
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_home_shops (
                 issuer text NOT NULL, player text NOT NULL, label text NOT NULL, observed_at timestamptz NOT NULL,
                 facts jsonb NOT NULL, PRIMARY KEY (issuer, player, label, observed_at))""")
+            # Older readings have an observation time but no evidence of when this service received them.
+            await conn.execute("ALTER TABLE petit_submitted_cards ADD COLUMN IF NOT EXISTS first_received_at timestamptz")
+            await conn.execute("ALTER TABLE petit_home_shops ADD COLUMN IF NOT EXISTS first_received_at timestamptz")
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_ingredient_counts (
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 item_id text NOT NULL, quantity bigint NOT NULL CHECK(quantity >= 0), observed_at timestamptz NOT NULL,
@@ -198,7 +201,9 @@ class CommunityJournal:
         key = (self.settings.issuer, player, card.role.uid, card.role.server, card.observed_at)
         facts = card.projected_facts()
         async with self.connect() as conn:
-            insert = await conn.execute("""INSERT INTO petit_submitted_cards VALUES (%s,%s,%s,%s,%s,%s,%s)
+            insert = await conn.execute("""INSERT INTO petit_submitted_cards
+                (issuer,player,uid,server,observed_at,reported_source,facts,first_received_at)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,clock_timestamp())
                 ON CONFLICT DO NOTHING""", (*key, card.source, Jsonb(facts)))
             if insert.rowcount:
                 return {"status": "saved"}
@@ -223,7 +228,8 @@ class CommunityJournal:
         key = (self.settings.issuer, player, shop.label, shop.observed_at)
         facts = shop.facts.model_dump(exclude_none=True)
         async with self.connect() as conn:
-            inserted = await conn.execute("""INSERT INTO petit_home_shops VALUES (%s,%s,%s,%s,%s)
+            inserted = await conn.execute("""INSERT INTO petit_home_shops (issuer,player,label,observed_at,facts,first_received_at)
+                VALUES (%s,%s,%s,%s,%s,clock_timestamp())
                 ON CONFLICT DO NOTHING""", (*key, Jsonb(facts)))
             if inserted.rowcount:
                 return {"status": "saved"}
@@ -241,11 +247,12 @@ class CommunityJournal:
 
     async def shop_readings(self, player, label, limit, *, crops_only=False, before=None):
         async with self.connect() as conn:
-            result = await conn.execute("""SELECT observed_at,facts FROM petit_home_shops
+            result = await conn.execute("""SELECT observed_at,facts,first_received_at FROM petit_home_shops
                 WHERE issuer=%s AND player=%s AND label=%s AND (NOT %s OR facts ? 'crops')
                 AND (%s::timestamptz IS NULL OR observed_at < %s)
                 ORDER BY observed_at DESC LIMIT %s""", (self.settings.issuer, player, label, crops_only, before, before, limit))
             return [{"kind": "shop", "source": "Starmigo", "observed_at": row["observed_at"].astimezone(UTC).isoformat(),
+                     "first_received_at": row["first_received_at"].isoformat() if row["first_received_at"] else None,
                      "facts": row["facts"]} for row in await result.fetchall()]
 
     async def remove_shop(self, player, label):
@@ -263,7 +270,7 @@ class CommunityJournal:
 
     async def latest_card(self, player: str, uid: str, region: str) -> dict:
         async with self.connect() as conn:
-            result = await conn.execute("""SELECT observed_at, reported_source, facts FROM petit_submitted_cards
+            result = await conn.execute("""SELECT observed_at, reported_source, facts, first_received_at FROM petit_submitted_cards
                 WHERE issuer=%s AND player=%s AND uid=%s AND server=%s ORDER BY observed_at DESC LIMIT 1""",
                 (self.settings.issuer, player, uid, region))
             row = await result.fetchone()
@@ -271,6 +278,7 @@ class CommunityJournal:
                 return {"status": "no_saved_observation"}
             return {"status": "saved_observation", "role": {"uid": uid, "server": region},
                     "source": "player-shared collector reading", "reported_source": row["reported_source"],
+                    "first_received_at": row["first_received_at"].isoformat() if row["first_received_at"] else None,
                     "observed_at": row["observed_at"].isoformat(), "facts": row["facts"]}
 
     async def remove_planet(self, player: str, uid: str, region: str) -> dict:
@@ -308,9 +316,9 @@ class CommunityJournal:
                 WHERE issuer=%s AND player=%s ORDER BY id""", owner)
             items = await conn.execute("""SELECT uid,server,item_id,quantity,observed_at FROM petit_ingredient_counts
                 WHERE issuer=%s AND player=%s ORDER BY uid,server,item_id""", owner)
-            cards = await conn.execute("""SELECT uid,server,observed_at,reported_source,facts FROM petit_submitted_cards
+            cards = await conn.execute("""SELECT uid,server,observed_at,reported_source,facts,first_received_at FROM petit_submitted_cards
                 WHERE issuer=%s AND player=%s ORDER BY uid,server,observed_at""", owner)
-            shops = await conn.execute("""SELECT label,observed_at,facts FROM petit_home_shops
+            shops = await conn.execute("""SELECT label,observed_at,facts,first_received_at FROM petit_home_shops
                 WHERE issuer=%s AND player=%s ORDER BY label,observed_at""", owner)
             entries = await conn.execute("""SELECT uid,server,entry_id,name,state,category,note,observed_at
                 FROM petit_collection_entries WHERE issuer=%s AND player=%s ORDER BY uid,server,entry_id""", owner)
@@ -320,6 +328,8 @@ class CommunityJournal:
             for rows in (data["ingredient_counts"], data["shared_planet_observations"], data["home_shop_readings"], data["collection_entries"]):
                 for row in rows:
                     row["observed_at"] = row["observed_at"].astimezone(UTC).isoformat()
+                    if row.get("first_received_at"):
+                        row["first_received_at"] = row["first_received_at"].astimezone(UTC).isoformat()
             workspace = workspace_id(*owner)
             content = {"format": "petit-workspace-v1", "workspace_id": workspace, "records": data}
             revision = sha256(json.dumps(content, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
@@ -490,7 +500,7 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
         record = rows[0]
         end = record["facts"].get("crop_refresh_end_unix")
         return {"status": "saved_observation", "label": label, "source": "player-shared Starmigo shop",
-                "observed_at": record["observed_at"], "facts": record["facts"],
+                "observed_at": record["observed_at"], "first_received_at": record["first_received_at"], "facts": record["facts"],
                 "crop_period_expired": datetime.now(UTC).timestamp() >= end if end else None}
 
     @app.tool(annotations=READ_LOCAL)

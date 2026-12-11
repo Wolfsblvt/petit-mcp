@@ -54,6 +54,16 @@ On the first share, sign in to the companion service in your browser. Then check
 
 The collector protects its service authorization with Windows Credential Manager, macOS Keychain or Linux Secret Service. Run `petit-share` with the same server and directory plus `--forget` to clear the local sign-in and sharing permissions for that service. To remove existing hosted readings, use `remove_shared_planet` in your workspace. To revoke the service grant at its source, use the authorization provider's connected-app settings.
 
+After confirming a share, you can have that computer refresh and upload a new reading while you play. Close the dedicated sign-in window first. For the home shop example above:
+
+```sh
+uv run --locked --extra browser --extra sharing petit-share --state-dir /path/to/private-state --server https://companion.example.org/mcp --home-shop garden --non-interactive --refresh-first --interval-minutes 30
+```
+
+For a Planet Card, replace `--home-shop garden` with the approved `--uid` and `--region`. Omit the interval for one attempt. Each pass checks the destination and current local permission before visiting the official source. An unavailable source or a visit returning another role leaves the hosted reading in place. Press Ctrl+C to stop the loop.
+
+Ask the hosted assistant when a reading was taken and when it first reached the workspace. Both the latest card and shop expose those times. Older readings can have an unknown receipt time. The collector reports a failed attempt on its own host. If it cannot reach the workspace, the service can only show the last reading it received.
+
 For several recipes, ask the assistant to use `plan_crafting_session` with the quantities you want to make. It shares the bag counts from your selected planet across the whole list and reports how much of each ingredient still needs gathering or checking.
 
 ## Run a development installation
