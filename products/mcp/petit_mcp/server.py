@@ -13,7 +13,7 @@ from pydantic import AwareDatetime, Field
 
 from . import account, catalogue, checkin, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
 from .journal import Journal
-from . import arbor, memos, seed_shopping, wallet
+from . import arbor, daily_tasks, memos, seed_shopping, wallet
 from .connection_status import connection_status, saved_check_in
 from .harvest import Harvest, harvest_sale, include_harvest
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
@@ -564,8 +564,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                quantity: Annotated[int, Field(ge=1)] = 1, uid: str | None = None, server: Region | None = None,
                                collection_focus: CollectionFocus | None = None, use_saved_preferences: bool = True,
                                harvest: Harvest | None = None, prioritize_reward: bool | None = None,
-                               language: Language = "eng") -> PrivatePlayPlan:
-    """Choose what to do first from saved goals, dated planet readings and the time you have. Supply a harvest to compare sales or prioritize_reward for the nearest known Omnidex reward."""
+                               language: Language = "eng", checklist: daily_tasks.Checklist | None = None) -> PrivatePlayPlan:
+    """Choose what to do first from goals, dated readings and your time. Supply a checklist of visible tasks, a harvest to compare sales, or prioritize_reward for an Omnidex milestone."""
     if harvest is not None and crop is not None:
         raise ValueError("Include the crop and its quantity in the harvest, or provide the single crop separately.")
     book = journal()
@@ -574,6 +574,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     minutes, collection_focus = settings["minutes"], settings["collection_focus"]
     active = [g for g in book.list_goals() if not g["done"]]
     suggestions, session_plan = plan_goals(active, minutes)
+    daily = await daily_tasks.include(suggestions, checklist, language) if checklist is not None else None
     shop = get_market_observation()
     watches = book.crop_watches()
     board = get_market_observation("crop_list") if watches or harvest is not None else {}
@@ -637,9 +638,11 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                             "reason": "No recorded goal fits the supplied time." if active else "Your journal has no open goals yet."})
     return {"recommendations": suggestions, "session_plan": session_plan, "session_settings": settings,
             "open_goals": len(active), "market_status": shop["status"],
+            **({"daily_plan": daily} if daily is not None else {}),
             **({"reward_status": reward_status} if prioritize_reward else {}),
             "matching_planets": roles, **({"harvest_comparison": sale} if sale is not None else {}),
-            "coverage": "Recorded goals and observed shop period. Inventory, daily chores and quest completion are unknown."}
+            "coverage": "Recorded goals and observed shop period. Daily tasks come from the supplied checklist. "
+                        "Unreported inventory, task progress and quest completion are unknown."}
 
 
 @mcp.resource("petit://guide")

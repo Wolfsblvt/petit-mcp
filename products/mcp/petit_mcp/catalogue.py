@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 import math
 import re
+import unicodedata
 from time import monotonic
 from typing import Any
 
@@ -125,6 +126,15 @@ def localized(value, language: str) -> str | None:
     if isinstance(value, dict):
         return value.get(language) or value.get("eng")
     return value if isinstance(value, str) else None
+
+
+def name_key(text):
+    """Compare catalogue names in player input, including typographic apostrophes."""
+    return unicodedata.normalize("NFKC", text or "").strip().casefold().replace("’", "'")
+
+
+def title_keys(value, language):
+    return {name_key(localized(value, lang)) for lang in (language, "eng")} - {""}
 
 
 def item_summary(item: dict, language: str) -> dict:

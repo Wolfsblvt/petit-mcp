@@ -1,18 +1,10 @@
 """Find sourced Memo instructions and the features that explicitly require them."""
 
 import re
-import unicodedata
 
 from . import catalogue
+from .catalogue import name_key as key, title_keys
 from .farming import named, rows
-
-
-def key(text):
-    return unicodedata.normalize("NFKC", text or "").strip().casefold().replace("’", "'")
-
-
-def title_keys(value, language):
-    return {key(catalogue.localized(value, lang)) for lang in (language, "eng")} - {""}
 
 
 def memo_link(feature):

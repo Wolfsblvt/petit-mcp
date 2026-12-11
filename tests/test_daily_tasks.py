@@ -1,0 +1,63 @@
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from petit_mcp import daily_tasks, server
+
+
+def row(title, goal, set_number=None):
+    return {"task": {"eng": title}, "goal": {"eng": goal},
+            **({"set": set_number} if set_number is not None else {})}
+
+
+TABLE = {"sections": [
+    {"id": "footprints", "rows": [row("Pond", "Catch fish", 1), row("Wheel", "Play the wheel", 1),
+                                  row("Wheel", "Play the wheel", 3)]},
+    {"id": "footprints-starter", "rows": [row("Sell Creatures", "Sell fish", 1), row("Sell Creatures", "Sell insects", 2)]},
+    {"id": "bazaar-first-tasks", "rows": [row("A Bazaar ride", "Play the wheel")]},
+    {"id": "mingle", "rows": [{"task": {"eng": "Visit the port", "deu": "Besuche den Hafen"},
+                                "reward": [{"name": {"eng": "Jelly", "deu": "Gelee"}, "qty": 5}]}]},
+    {"id": "bazaar-first-rewards", "rows": [{"count": 3, "reward": [{"name": {"eng": "Ticket"}, "qty": 2}]}]}]}
+
+
+def task(board, title, **fields):
+    return {"board": board, "title": title, **fields}
+
+
+class DailyTaskPlan(unittest.IsolatedAsyncioTestCase):
+    async def test_real_plan_groups_matching_tasks_and_excludes_completed_reports(self):
+        data = daily_tasks.Checklist(tasks=[task("footprints", "Pond"), task("footprints", "Wheel"),
+            task("bazaar-first-tasks", "A Bazaar ride"), task("mingle", "Visit the port", done=True),
+            task("mingle", "Besuche den Hafen")], bazaar_first_completed=2)
+        with TemporaryDirectory() as state, patch.object(server, "private_dir", return_value=Path(state)), patch(
+                "petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": TABLE}) as fetch:
+            response = await server.what_should_i_do_next(minutes=15, language="deu", checklist=data)
+            fetch.assert_awaited_once_with("/datasets/daily-tasks", langs="deu,eng")
+            first = response["recommendations"][0]
+            self.assertEqual(first["action"], "Play the wheel")
+            self.assertEqual([item["title"] for item in first["daily_tasks"]], ["Wheel", "A Bazaar ride"])
+            self.assertEqual(first["daily_tasks"][0]["listed_sets"], [1, 3])
+            daily = response["daily_plan"]
+            self.assertEqual([g["action"] for g in daily["activities"]], ["Play the wheel", "Catch fish"])
+            self.assertEqual(daily["reported_done"][0]["listed_rewards"], [{"name": "Gelee", "qty": 5}])
+            self.assertEqual(daily["one_time_bazaar_milestones"]["next_threshold"]["remaining"], 1)
+            self.assertEqual(response["session_plan"]["remaining_minutes"], 15)
+            self.assertNotIn("daily_plan", await server.what_should_i_do_next())
+            self.assertEqual(fetch.await_count, 1)
+
+    async def test_uncertain_tasks_require_a_visible_variant_and_unknowns_stay_unknown(self):
+        selections = [task("footprints-starter", "Sell Creatures"), task("mingle", "private handwritten title")]
+        suggestions = []
+        with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": TABLE}):
+            daily = await daily_tasks.include(suggestions, daily_tasks.Checklist(tasks=selections), "eng")
+            self.assertEqual(suggestions[0]["task_to_check"]["status"], "choose_objective")
+            self.assertEqual([r["status"] for r in daily["unresolved"]], ["choose_objective", "no_match"])
+            self.assertEqual([c["listed_sets"] for c in daily["unresolved"][0]["choices"]], [[1], [2]])
+            selections[0]["set_number"] = 2
+            await daily_tasks.include(suggestions, daily_tasks.Checklist(tasks=selections), "eng")
+            self.assertEqual(suggestions[0]["action"], "Sell insects")
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "rate_limited", "retry_after": "7"}):
+            daily = await daily_tasks.include([], daily_tasks.Checklist(tasks=selections), "eng")
+            self.assertEqual(daily["retry_after"], "7")
+            self.assertEqual(daily["player_report"]["tasks"][0]["set_number"], 2)

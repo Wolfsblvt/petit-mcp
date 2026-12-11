@@ -50,6 +50,7 @@ class PlayPlan(TypedDict):
     coverage: str
     reward_status: NotRequired[str | None]
     harvest_comparison: NotRequired[dict[str, Any] | None]
+    daily_plan: NotRequired[dict[str, Any] | None]
 
 
 class PrivatePlayPlan(PlayPlan):
