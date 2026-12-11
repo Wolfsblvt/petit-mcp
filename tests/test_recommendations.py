@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from petit_mcp.connect import save
+from petit_mcp import checkin
 from petit_mcp.journal import Journal
 from petit_mcp.harvest import HarvestStack
 from petit_mcp.planning import PlayPreferences
@@ -114,6 +115,16 @@ class Recommendations(unittest.TestCase):
         for end in (None, "2"):
             self.market(end=end)
             self.assertEqual(find_crop_buyers("Test crop")["status"], "needs_fresh_prices")
+
+    def test_standalone_web_reading_counts_as_a_previous_connection(self):
+        book = Journal(self.root / "companion.sqlite3")
+        with book.open() as db:
+            checkin.remember(db, {"observed_at": "2026-03-01T10:00:00Z", "checked_in": False, "days_claimed": 4})
+        status = get_connection_status()
+        self.assertEqual(status["status"], "has_observations")
+        self.assertEqual(status["web_check_in_observed_at"], "2026-03-01T10:00:00.000000+00:00")
+        self.assertFalse(status["local_browser_profile_present"])
+        self.assertEqual(status["planet_cards"], [])
 
     def test_connection_status_separates_profile_presence_and_saved_data(self):
         (self.root / "browser").mkdir()

@@ -40,6 +40,13 @@ def journal() -> Journal:
     return Journal(private_dir() / "companion.sqlite3")
 
 
+def saved_check_in(book: Journal) -> dict | None:
+    if not book.path.is_file():
+        return None
+    with book.open() as db:
+        return checkin.saved(db)
+
+
 @mcp.tool(annotations=READ_SOURCE)
 async def list_planets() -> dict:
     """Discover Petit Planet roles bound to this installation's HoYoLAB connection."""
@@ -68,9 +75,11 @@ def get_connection_status() -> dict:
         market[kind] = {k: view[k] for k in ("status", "observed_at", "age_seconds") if k in view}
         if kind == "shop":
             market[kind]["crop_period_expired"] = view.get("crop_period_expired")
-    readings = bool(cards) or any(row["status"] == "saved_observation" for row in market.values())
+    web = saved_check_in(book)
+    readings = bool(cards) or web is not None or any(row["status"] == "saved_observation" for row in market.values())
     return {"status": "has_observations" if readings else "no_saved_observations",
-            "planet_cards": cards, "market_views": market, "local_refresh": book.refresh_status(),
+            "planet_cards": cards, "market_views": market,
+            "web_check_in_observed_at": web["observed_at"] if web else None, "local_refresh": book.refresh_status(),
             "local_browser_profile_present": (directory / "browser").is_dir(),
             "sdk_connection_configured": bool(os.environ.get("PETIT_HOYOLAB_SESSION")),
             "coverage": "Saved observations confirm previous reads. A new source read is required to confirm a sign-in still works."}
@@ -144,11 +153,7 @@ def get_observed_changes(uid: str, server: str, since: datetime | None = None) -
 async def get_web_check_in(history_limit: Annotated[int, Field(ge=0, le=31)] = 0) -> dict:
     """Read the web reward calendar, live SDK status when connected, and the last dated private browser reading."""
     overview = await checkin.overview(account.connected_client(), history_limit)
-    book = journal()
-    overview["last_browser_reading"] = None
-    if book.path.is_file():
-        with book.open() as db:
-            overview["last_browser_reading"] = checkin.saved(db)
+    overview["last_browser_reading"] = saved_check_in(journal())
     return overview
 
 
