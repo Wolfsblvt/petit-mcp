@@ -183,6 +183,18 @@ async def search_catalogue(query: Annotated[str, Field(min_length=1, max_length=
 
 
 @mcp.tool(annotations=READ_SOURCE)
+async def match_catalogue_names(names: Annotated[list[Name], Field(min_length=1, max_length=500)],
+                                language: Language = "eng",
+                                kind: Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,119}$")] | None = None) -> dict:
+    """Match names transcribed from an Omnidex page locally. Supply a known catalogue kind to narrow homonyms.
+    Pass confirmed entries to record_collection_page with the player's reported state. Matching alone saves nothing."""
+    result = await catalogue.match_names(names, language, kind=kind)
+    if result["status"] == "ok":
+        result["entries"] = {row["id"]: row["name"] for row in result["matched"].values()}
+    return result
+
+
+@mcp.tool(annotations=READ_SOURCE)
 async def get_catalogue_entry(kind: str, slug: str, language: Language = "eng") -> dict:
     """Look up one recipe, crop, creature or other reference entry using a search result."""
     return await catalogue.detail(kind, slug, language)

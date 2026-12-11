@@ -133,6 +133,43 @@ def name_key(text):
     return unicodedata.normalize("NFKC", text or "").strip().casefold().replace("’", "'")
 
 
+async def match_names(names: list[str], language: str, *, kind: str | None = None, inventory_only: bool = False) -> dict:
+    """Resolve displayed names against a language index without sending player text to the source."""
+    reference = await fetch("/search-index", lang=language)
+    if reference["status"] != "ok":
+        return reference
+    rows = reference.pop("data")
+    if not isinstance(rows, list) or not rows:
+        return {"status": "source_schema_changed", "source": SOURCE}
+
+    labels = dict.fromkeys(names)
+    index = {name_key(label): {} for label in labels}
+    for row in rows:
+        if not isinstance(row, dict) or not isinstance(row.get("id"), str):
+            return {"status": "source_schema_changed", "source": SOURCE}
+        item_id = row["id"]
+        if kind is not None and row.get("kind") != kind:
+            continue
+        if inventory_only and not PUBLIC_ITEM.fullmatch(item_id):
+            continue
+        if not isinstance(row.get("name"), str) or not row["name"].strip():
+            return {"status": "source_schema_changed", "source": SOURCE}
+        for alias in (row["name"], row.get("alt")):
+            if isinstance(alias, str) and (key := name_key(alias)) in index:
+                index[key][item_id] = {field: row[field] for field in ("id", "name", "alt", "kind", "slug", "catalogNo")
+                                       if field in row}
+
+    matched, unresolved = {}, []
+    for label in labels:
+        options = index[name_key(label)]
+        if len(options) == 1:
+            matched[label] = next(iter(options.values()))
+        else:
+            unresolved.append({"name": label, "reason": "ambiguous" if options else "no_exact_match",
+                               "candidates": list(options.values())})
+    return {**reference, "matched": matched, "unresolved": unresolved}
+
+
 def title_keys(value, language):
     return {name_key(localized(value, lang)) for lang in (language, "eng")} - {""}
 

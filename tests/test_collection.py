@@ -12,6 +12,24 @@ from petit_mcp.transfer import export_player, ingest_readings, restore_player
 
 
 class PlayerCollection(unittest.IsolatedAsyncioTestCase):
+    async def test_transcribed_names_lead_to_a_specific_wanted_entry_without_sending_the_page(self):
+        rows = [{"kind": "critter", "id": "critter.1", "name": "Falter", "alt": "Moth"},
+                {"kind": "furniture", "id": "furniture.2", "name": "Falter", "alt": "Moth"},
+                {"kind": "critter", "id": "critter.3", "name": "Käfer", "alt": "Beetle"}]
+        with tempfile.TemporaryDirectory() as work, patch.dict("os.environ", {"PETIT_STATE_DIR": work}), \
+                patch.object(server.catalogue, "fetch", side_effect=lambda *a, **k: {"status": "ok", "data": rows}) as fetch:
+            page = await server.match_catalogue_names(["Moth", "Käfer", "Beetle", "Unreadable"], "deu")
+            fetch.assert_awaited_once_with("/search-index", lang="deu")
+            self.assertEqual(page["entries"], {"critter.3": "Käfer"})
+            self.assertEqual([x["reason"] for x in page["unresolved"]], ["ambiguous", "no_exact_match"])
+            self.assertEqual(server.list_collection_entries("1", "test")["entries"], [])
+            known = await server.match_catalogue_names(["Falter"], "deu", "critter")
+            self.assertEqual(known["entries"], {"critter.1": "Falter"})
+            server.record_collection_page("1", "test", "creatures", "wanted", known["entries"])
+            move, = (await server.what_should_i_do_next())["recommendations"]
+            self.assertEqual((move["action"], move["entry_id"]), ("Look for Falter.", "critter.1"))
+            self.assertEqual(server.list_collection_entries("1", "test", state="discovered")["entries"], [])
+
     def test_collection_page_updates_only_reported_entries_and_preserves_private_notes(self):
         with tempfile.TemporaryDirectory() as work, patch.dict("os.environ", {"PETIT_STATE_DIR": work}):
             stamp = datetime(2026, 3, 10, tzinfo=UTC)
