@@ -15,7 +15,8 @@ from pydantic import Field
 from . import account, catalogue, recipes
 from .journal import Journal
 from .market import unix_seconds
-from .card import CARD_PAGE, CATEGORY_NAMES, count
+from .card import CARD_PAGE
+from .progress import CATEGORY_NAMES, count
 from .market import MARKET_PAGE
 
 mcp = FastMCP("Petit Planet", instructions=(
@@ -102,9 +103,9 @@ async def refresh_player_data(source: Literal["market", "planet_card"]) -> dict:
 
 
 @mcp.tool(annotations=READ_LOCAL)
-def get_observed_changes(uid: str, server: str) -> dict:
-    """Compare the last two saved Chronicle reads for this exact role and server."""
-    return journal().changes(uid, server)
+def get_observed_changes(uid: str, server: str, since: datetime | None = None) -> dict:
+    """Compare the latest two observations, or compare the latest with the last saved at or before a time with timezone."""
+    return journal().changes(uid, server, since)
 
 
 @mcp.tool(annotations=READ_SOURCE)

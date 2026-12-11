@@ -7,7 +7,7 @@ This table states what the companion can support from each source and where a pl
 | Question | Current evidence | Limit |
 | --- | --- | --- |
 | Which planet and how far along? | The official Planet Card produced personal profile, total Omnidex and six category totals for a consenting global player. | Upstream update time was unavailable. Discovery counts do not identify individual entries. |
-| What changed? | Two saved reads for the same UID and server can be compared. | An interval between reads contains no record of intervening events. |
+| What changed since last time or a given date? | Compare two saved reads for the same UID and server, including per-category discoveries. Supplying a timestamp selects the last observation on or before that instant. The answer gives the actual observation dates. | Fields recorded at only one end are marked incomparable. Events between reads and the names of individual discoveries remain unknown. |
 | What are today's crop bids? | A real Starmigo shop showed three crop bids, each matching the MCP reading. A headless refresh recovered the shop and market boards. | Bid period and time observed matter. An empty board is a valid observation. |
 | Where should I sell? | Match the shop's crop ID against current rows returned by the Greenmarket Board, then compare proceeds for a supplied quantity. | A listed visit code may cease to work. Results cover the returned board only. |
 | What does my shop stock? | The first-party shop supplies seed and goods lists when available. | The connector currently returns display names and IDs. A listing is distinct from inventory. |

@@ -4,18 +4,11 @@ from urllib.parse import parse_qs, urlsplit
 
 from .account import now
 from .journal import Journal
+from .progress import CATEGORY_NAMES, count
 
 CARD_PAGE = "https://act.hoyolab.com/app/hyg-game-record/index.html"
 CARD_PATH = "/event/game_record_hyg/api/hyg/"
 SECTIONS = {"role/basicInfo": "profile", "index": "omnidex", "npc/basic": "neighbors"}
-CATEGORY_NAMES = {1: "creatures", 2: "plants", 3: "dishes", 4: "furniture", 5: "clothing", 6: "miscellaneous"}
-
-
-def count(value):
-    """Some Planet Card counters arrive as decimal strings, including zero."""
-    if isinstance(value, str) and value.isascii() and value.isdecimal():
-        return int(value)
-    return value if type(value) is int and value >= 0 else None
 
 
 def card_request(url: str):

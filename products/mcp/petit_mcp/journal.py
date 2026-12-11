@@ -1,9 +1,12 @@
 """Single-player on-device plans and role-scoped Chronicle observations."""
 
 from contextlib import contextmanager
+from datetime import UTC, datetime
 import json
 from pathlib import Path
 import sqlite3
+
+from .progress import counters
 
 class Journal:
     def __init__(self, path: Path):
@@ -52,24 +55,36 @@ class Journal:
             db.execute("INSERT OR REPLACE INTO observations VALUES (?, ?, ?, ?)",
                        (role["uid"], role["server"], snap["observed_at"], json.dumps(snap)))
 
-    def changes(self, uid: str, server: str):
+    def changes(self, uid: str, server: str, since: datetime | None = None):
+        """Compare dated snapshots, using the last baseline at or before a requested instant."""
+        if since is not None and since.utcoffset() is None:
+            raise ValueError("Include a timezone offset in the comparison date.")
         with self.open() as db:
-            rows = db.execute("SELECT payload FROM observations WHERE uid=? AND server=? ORDER BY at DESC LIMIT 2",
+            rows = db.execute("SELECT at, payload FROM observations WHERE uid=? AND server=? ORDER BY at DESC LIMIT 2",
                               (uid, server)).fetchall()
-        observations = [json.loads(row[0]) for row in rows]
-        if len(observations) < 2:
-            return {"status": "needs_baseline" if not rows else "first_observation",
-                    "available_observations": len(rows)}
-        latest, earlier = observations
-        changes = []
-        for section, keys in {"profile": ("level", "tree_level", "active_days"), "omnidex": ("collected", "total", "score")}.items():
-            before = earlier["facts"].get(section, {})
-            after = latest["facts"].get(section, {})
-            for key in keys:
-                if key in before and key in after and before[key] != after[key]:
-                    changes.append({"field": f"{section}.{key}", "from": before[key], "to": after[key]})
+            if not rows:
+                return {"status": "needs_baseline", "available_observations": 0}
+            if since is None:
+                if len(rows) < 2:
+                    return {"status": "first_observation", "available_observations": 1}
+                baseline = rows[1]
+            else:
+                baseline = db.execute("""SELECT at, payload FROM observations WHERE uid=? AND server=?
+                    AND at<=? ORDER BY at DESC LIMIT 1""",
+                    (uid, server, since.astimezone(UTC).isoformat())).fetchone()
+                if baseline is None:
+                    return {"status": "no_baseline_at_requested_time", "requested_since": since.isoformat()}
+                if baseline["at"] == rows[0]["at"]:
+                    return {"status": "no_later_observation", "last_seen": baseline["at"]}
+        latest, earlier = json.loads(rows[0]["payload"]), json.loads(baseline["payload"])
+        before, after = counters(earlier["facts"]), counters(latest["facts"])
+        comparable = sorted(before.keys() & after.keys())
+        changes = [{"field": key, "from": before[key], "to": after[key], "delta": after[key] - before[key]}
+                   for key in comparable if before[key] != after[key]]
         return {"status": "ok", "since": earlier["observed_at"], "until": latest["observed_at"],
-                "changes": changes, "coverage": "Comparable observed totals across the two reads. No intervening event history."}
+                "changes": changes, "compared_fields": comparable,
+                "incomparable_fields": sorted(before.keys() ^ after.keys()),
+                "coverage": "Comparable observed totals across the two reads. No intervening event history."}
 
     def saved_roles(self):
         with self.open() as db:
