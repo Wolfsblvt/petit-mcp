@@ -252,6 +252,17 @@ class Journal:
                              (uid, server)).fetchone()
         return json.loads(row[0]) if row else None
 
+    def collection_card(self, latest: dict) -> dict:
+        """Use the last observed category list when a newer card only reports other fields."""
+        if not latest or isinstance((latest["facts"].get("omnidex") or {}).get("categories"), list):
+            return latest
+        role = latest["role"]
+        with self.open() as db:
+            row = db.execute("""SELECT payload FROM observations WHERE uid=? AND server=? AND at<=?
+                AND json_type(payload, '$.facts.omnidex.categories')='array' ORDER BY at DESC LIMIT 1""",
+                (role["uid"], role["server"], latest["observed_at"])).fetchone()
+        return {**json.loads(row[0]), "latest_card_at": latest["observed_at"]} if row else latest
+
     def observed_neighbors(self, uid: str, server: str) -> dict:
         """Find the last card that actually included a Neighbor section for this role."""
         with self.open() as db:

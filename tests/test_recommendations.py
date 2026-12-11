@@ -65,6 +65,25 @@ class Recommendations(unittest.TestCase):
         self.assertEqual(get_collection_progress(**role)["unfinished"][0]["category"], "creatures")
         self.assertEqual(get_collection_progress(**role, focus="nearest_finish")["unfinished"][0]["category"], "plants")
 
+    def test_partial_card_preserves_last_category_reading_until_an_empty_list_is_observed(self):
+        book = Journal(self.root / "companion.sqlite3")
+        role = {"uid": "42", "server": "test"}
+        def remember(day, facts, planet=role):
+            book.remember({"role": planet, "source": "synthetic Planet Card",
+                           "observed_at": f"2026-03-0{day}T12:00:00+00:00", "facts": facts})
+        counts = {"type_id": 1, "collected": 4, "total": 10}
+        remember(1, {"omnidex": {"categories": [counts]}})
+        remember(2, {"omnidex": {"categories": [{**counts, "collected": 8}]}}, {**role, "uid": "99"})
+        remember(3, {"profile": {"level": 9}, "omnidex": {"score": 40}})
+        report = get_collection_progress(**role)
+        self.assertEqual(report["unfinished"][0]["remaining"], 6)
+        self.assertLess(report["observed_at"], report["latest_card_at"])
+        action, = what_should_i_do_next(**role)["recommendations"]
+        self.assertEqual((action["observed_at"], action["latest_card_at"]), (report["observed_at"], report["latest_card_at"]))
+        remember(4, {"omnidex": {"categories": []}})
+        self.assertEqual(get_collection_progress(**role)["unfinished"], [])
+        self.assertEqual(get_collection_progress(**role)["status"], "observed")
+
     def test_comparison_requires_same_visit_and_known_active_period(self):
         self.market(visit="earlier")
         self.assertEqual(find_crop_buyers("Test crop")["status"], "needs_joint_refresh")

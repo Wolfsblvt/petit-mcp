@@ -129,8 +129,9 @@ def get_collection_progress(uid: str | None = None, server: Region | None = None
     card = get_saved_planet(uid, server)
     if card.get("retrieval") != "saved_observation":
         return card
-    focus = focus or journal().play_preferences().get("collection_focus", "nearest_finish")
-    return {**collection_progress(card, focus), "role": card["role"]}
+    book = journal()
+    focus = focus or book.play_preferences().get("collection_focus", "nearest_finish")
+    return {**collection_progress(book.collection_card(card), focus), "role": card["role"]}
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -495,7 +496,8 @@ def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None = Non
         wanted = book.collection_entries(**role, state="wanted", category=None, limit=1, offset=0)["entries"]
         if wanted:
             suggestions.append(target_suggestion(wanted[0]))
-        if suggestion := collection_suggestion(book.latest(**role) or {}, collection_focus):
+        card = book.collection_card(book.latest(**role) or {})
+        if suggestion := collection_suggestion(card, collection_focus):
             suggestions.append(suggestion)
     if not suggestions:
         action = "Pick a collection, crop sale or recipe to work on." if not active else "Choose a goal to split into a shorter step or give it a time estimate."

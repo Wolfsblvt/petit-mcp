@@ -56,6 +56,7 @@ def collection_progress(card: dict, focus: CollectionFocus) -> dict:
         unfinished.sort(key=lambda r: (r["remaining"], r["category"]))
     return {"status": "observed" if omnidex.get("categories") is not None else "categories_unavailable",
             "source": card.get("source"), "observed_at": card.get("observed_at"), "focus": focus,
+            "latest_card_at": card.get("latest_card_at", card.get("observed_at")),
             "unfinished": unfinished, "complete": complete, "unranked": unranked,
             "coverage": "Category totals from this reading. Individual discoveries and play time are unknown."}
 
@@ -69,5 +70,6 @@ def collection_suggestion(card: dict, focus: CollectionFocus = "nearest_finish")
     reason = "It has the lowest completion percentage" if focus == "least_complete" else "It has the fewest discoveries left"
     return {"action": f"Open the {entry['category']} category in your Omnidex.",
             "source": card["source"], "observed_at": card["observed_at"],
+            "latest_card_at": card.get("latest_card_at", card["observed_at"]),
             "reason": f"{reason}. {entry['collected']} of {entry['total']} recorded, {entry['remaining']} remaining.",
             "coverage": "The card does not identify which entries remain."}
