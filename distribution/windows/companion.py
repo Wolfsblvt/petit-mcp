@@ -28,8 +28,10 @@ def choose_share(directory: Path) -> list[str]:
         board = latest_market(directory, "crop_list", book.imported_market("crop_list"))
         if board and shop.get("visit") and shop["visit"] == board.get("visit"):
             choices.append(("Home bids and Greenmarket Board, including listed visit codes", ["--crop-board"]))
+    if latest_market(directory, "seed_list", book.imported_market("seed_list")):
+        choices.append(("Seed board, including listed visit codes", ["--seed-board"]))
     if not choices:
-        raise SystemExit("Open Connect Petit Planet first to save a Planet Card or home shop.")
+        raise SystemExit("Open Connect Petit Planet first to save a Planet Card, shop or seed board.")
     numbered = {str(index): option for index, option in enumerate(choices, 1)}
     for index, (name, _) in numbered.items():
         print(f"{index}. {name}")
@@ -39,7 +41,7 @@ def choose_share(directory: Path) -> list[str]:
     if choice not in numbered:
         raise SystemExit("Choose a listed number.")
     _, selection = numbered[choice]
-    if selection in (["--home-shop"], ["--crop-board"]):
+    if selection in (["--home-shop"], ["--crop-board"], ["--seed-board"]):
         label = input("Name this shop for your assistant (for example garden): ").strip()
         if not label:
             raise SystemExit("Cancelled.")

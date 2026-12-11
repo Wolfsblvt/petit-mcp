@@ -29,6 +29,23 @@ class BoardBid(CropBid):
     stale_period: StrictBool | None = None
 
 
+class SeedListing(ShopItem):
+    visit_code: str | None = Field(default=None, max_length=100)
+    stale_period: StrictBool | None = None
+
+
+class SubmittedSeedBoard(BaseModel):
+    """Only the seed listings the player selected, including codes displayed on those listings."""
+
+    label: ShopLabel
+    board_observed_at: AwareDatetime
+    listings: list[SeedListing] = Field(max_length=1000)
+
+    def shopping_input(self) -> dict:
+        return {"observed_at": self.board_observed_at.isoformat(),
+                "facts": {"entries": [row.model_dump(exclude_none=True) for row in self.listings]}}
+
+
 class SubmittedBoard(BaseModel):
     """A player's paired home bids and displayed Greenmarket Board, under a private shop label."""
 

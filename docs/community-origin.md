@@ -12,12 +12,12 @@ A client can use the development origin directly over HTTPS. Request an OAuth ac
 
 | Request | Required scopes | Result |
 | --- | --- | --- |
-| `GET /mcp/v1/workspace` | `planet.read` | Workspace ID, display label, write permission, saved play preferences, shared planets, home shops and paired crop boards |
+| `GET /mcp/v1/workspace` | `planet.read` | Workspace ID, display label, write permission, saved play preferences, shared planets, home shops, crop boards and seed boards |
 | `GET /mcp/v1/planets/{server}/{uid}` | `planet.read` | Latest shared Planet Card, its observation and receipt times, reported source and available facts |
 | `GET /mcp/v1/shops/{label}` | `planet.read` | Latest shared home shop, its observation and receipt times, stock sections and crop price expiry |
 | `PATCH /mcp/v1/preferences` | `planet.read planet.write` | The player's preferences after the change |
 
-Planet entries include the UID, region (`server`) and `last_seen` observation time. Shops include the player's label, `last_seen` and the number of readings. Crop boards include the label and `board_observed_at`. An empty list means the player has not shared that kind of reading. Each market label belongs to its player, who can say which planet it describes.
+Planet entries include the UID, region (`server`) and `last_seen` observation time. Shops include the player's label, `last_seen` and the number of readings. Crop and seed boards include the label and `board_observed_at`. An empty list means the player has not shared that kind of reading. Each market label belongs to its player, who can say which planet it describes.
 
 Use the identifiers from the overview to open a reading. For example, a planet with region `test` and UID `42` is at `/mcp/v1/planets/test/42`. An unshared or removed reading returns HTTP 404. A saved shop can have an expired crop period. Its prices describe the observation time.
 
@@ -82,7 +82,15 @@ Use `list_shared_shops` to see the labels in your workspace. `get_shared_shop` r
 
 Ask “Which seeds appeared since my last visit?” with `get_shop_stock_changes`, your shop label, and either `seeds` or `goods`. Give a date with its timezone to look farther back. The companion compares two saved displays for that shelf and shows their dates. With a single reading it shows what was there and says that the earlier display is missing.
 
-Ask “How much Dough should I bring for three Wheat Seeds and four Rice Seeds?” with `plan_seed_shopping`. Give your shop label to see which seeds appeared on your most recently shared home shelf. You can get the catalogue estimate before sharing any shop. Visiting players’ seed listings are available through the local companion.
+Ask “How much Dough should I bring for three Wheat Seeds and four Rice Seeds, and can I buy both in one visit?” with `plan_seed_shopping`. Give your market label to see the home shelf and seed listings you shared under it. The planner groups matching listings by visit code and shows when the board was read. A code can cover several requested seeds. Check the listing in game before traveling. You can get the catalogue estimate before sharing a market.
+
+To include visiting players’ seed listings, open the seed board in the local collector and preview it:
+
+```sh
+uv run --locked --extra sharing petit-share --state-dir /path/to/private-state --server https://companion.example.org/mcp --seed-board garden --preview
+```
+
+The preview shows the names, item IDs, visit codes, observation time and any reported stale flags. Repeat without `--preview` to approve this board for the displayed workspace. Home shops, crop boards and seed boards each have separate approvals. The workspace keeps the latest seed board for each label, including an observed empty board. Ask for `list_seed_boards` to see the dates. Use `--seed-board garden --forget` to stop repeat sharing and `remove_seed_board` to erase that label’s hosted seed listings and codes. A full export includes the retained listings.
 
 To check whether you can afford that trip, supply a Dough budget or select the planet whose balance you recorded. `get_recorded_wallet` reads that planet’s dated currency counts. A shop label identifies a market, so selecting a shop and selecting the planet paying for the seeds are separate choices.
 

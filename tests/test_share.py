@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 from petit_mcp.collector_metadata import CALLBACK, client_metadata, document
 from petit_mcp.journal import Journal
-from petit_mcp.share import ShareError, fresh_reading, local_card, paired_board, share_to_workspace
+from petit_mcp.share import ShareError, fresh_reading, local_card, paired_board, seed_board, share_to_workspace
 from petit_mcp.share_auth import BrowserConsent, CollectorLogin, CollectorOAuth
 
 RESOURCE = "https://companion.example.test/mcp"
@@ -180,6 +180,35 @@ class CollectorJourney(unittest.IsolatedAsyncioTestCase):
         CollectorLogin.forget_shop(self.database, RESOURCE, "board:garden")
         self.assertTrue(login.shop_approved(mine["workspace_id"], "garden"))
         self.assertFalse(login.shop_approved(mine["workspace_id"], "board:garden"))
+
+    async def test_seed_board_shares_only_the_approved_display_and_requires_a_new_seed_reading_for_refresh(self):
+        display = {"source": "Starmigo", "kind": "seed_list", "observed_at": CARD["observed_at"],
+                   "facts": {"entries": [{"name": "Wheat Seeds", "id": 13, "visit_code": "seed-fixture",
+                                          "stale_period": False, "seller": "unshared", "unit_price": 88}]}}
+        selected = seed_board("garden", display)
+        workspace = {"workspace_id": "a" * 64, "write_allowed": True}
+        login = CollectorLogin(self.database, RESOURCE, self.vault)
+        for key in ("garden", "board:garden"):
+            login.approve_shop(workspace["workspace_id"], key)
+        with patch("petit_mcp.share.tool", new_callable=AsyncMock) as call:
+            call.return_value = workspace
+            self.assertEqual(await share_to_workspace(None, login, selected, lambda *_: False), "cancelled")
+            call.side_effect = [workspace, {"status": "saved"}]
+            self.assertEqual(await share_to_workspace(None, login, selected, lambda *_: True), "saved")
+            _, name, payload = call.await_args.args
+            self.assertEqual(name, "share_seed_board")
+            self.assertEqual(payload["board"]["listings"], [{"name": "Wheat Seeds", "id": 13, "visit_code": "seed-fixture", "stale_period": False}])
+        async def refresh(directory, channel, source, *, completed_readings):
+            completed_readings.append({**display, "facts": {"entries": []}})
+            return {"status": "refreshed"}
+        with patch("petit_mcp.share.refresh_once", side_effect=refresh):
+            self.assertEqual((await fresh_reading(self.directory, selected)).listings, [])
+        with patch("petit_mcp.share.refresh_once", return_value={"status": "refreshed"}):
+            with self.assertRaises(ShareError):
+                await fresh_reading(self.directory, selected)
+        CollectorLogin.forget_shop(self.database, RESOURCE, "seed:garden")
+        self.assertFalse(login.shop_approved(workspace["workspace_id"], "seed:garden"))
+        self.assertTrue(login.shop_approved(workspace["workspace_id"], "board:garden"))
 
     async def test_authorize_with_pkce_and_refresh_after_restart_without_browser(self):
         await self.exercise_grant(cimd=False)

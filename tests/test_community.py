@@ -255,6 +255,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     await answer(writer, "share_crop_board", {"expected_workspace": workspace, "board": {
                         "label": "garden", "home_observed_at": "2026-03-01T10:00:00Z",
                         "board_observed_at": "2026-03-01T10:01:00Z", "listings": [{"visit_code": player}]}})
+                    await answer(writer, "share_seed_board", {"expected_workspace": workspace, "board": {
+                        "label": "garden", "board_observed_at": "2026-03-01T10:02:00Z",
+                        "listings": [{"name": "Wheat Seeds", "visit_code": player + "-seeds"}]}})
                 exported = await answer(reader, "export_workspace_data")
                 records = exported["records"]
                 self.assertEqual([r["title"] for r in records["goals"]], [goal])
@@ -267,6 +270,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(records["play_preferences"]["default_minutes"], quantity + 10)
                 self.assertEqual(records["home_shop_readings"][0]["label"], "garden")
                 self.assertEqual(records["crop_boards"][0]["listings"][0]["visit_code"], player)
+                self.assertEqual(records["seed_boards"][0]["listings"][0]["visit_code"], player + "-seeds")
                 self.assertEqual(records["crop_watches"], [{"label": "garden", "crop": "Wheat", "minimum_unit_bid": quantity + 1}])
                 self.assertEqual((await answer(reader, "list_crop_watches"))["watches"][0]["minimum_unit_bid"], quantity + 1)
                 self.assertEqual(records["shared_planet_observations"][0]["facts"]["profile"]["level"], quantity + 1)
@@ -330,11 +334,14 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                                 "observed_at": "2026-03-01T10:00:00Z", "facts": {"goods": []}}
                 my_workspace = (await answer(alice, "get_workspace"))["workspace_id"]
                 await answer(alice, "share_home_shop", {"shop": example_shop, "expected_workspace": my_workspace})
+                await answer(alice, "share_seed_board", {"expected_workspace": my_workspace, "board": {
+                    "label": "garden", "board_observed_at": example_shop["observed_at"], "listings": [{"visit_code": "Garden"}]}})
                 export = await answer(reader, "export_workspace_data")
                 self.assertEqual(export["format"], "petit-workspace-v1")
                 self.assertEqual(export["counts"], {"goals": 1, "shared_planet_observations": 1,
                                                     "ingredient_counts": 1, "home_shop_readings": 1, "collection_entries": 1,
-                                                    "play_preferences": 2, "crop_boards": 0, "neighbor_visits": 1, "crop_watches": 0})
+                                                    "play_preferences": 2, "crop_boards": 0, "seed_boards": 1,
+                                                    "neighbor_visits": 1, "crop_watches": 0})
                 self.assertEqual(export["records"]["play_preferences"], {"default_minutes": 20, "collection_focus": "least_complete"})
                 self.assertEqual(export["records"]["collection_entries"][0]["note"], "Try my pond")
                 self.assertEqual(export["records"]["home_shop_readings"][0]["facts"], {"goods": []})
@@ -450,6 +457,22 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(budget["seeds"][0]["home"]["status"], expected)
                         self.assertEqual(budget["seeds"][0]["board"]["status"], "seed_board_not_shared")
                         fetch.assert_awaited_with("/datasets/crop-grades", langs="eng")
+                    board = {"label": "garden", "board_observed_at": "2026-03-02T07:00:00Z",
+                             "listings": [{"name": "Red seed", "visit_code": "Hill", "stale_period": False},
+                                          {"name": "Red seed", "visit_code": "Old", "stale_period": True}]}
+                    payload = {"board": board, "expected_workspace": mine}
+                    self.assertTrue((await self.call(reader, "share_seed_board", payload))["isError"])
+                    self.assertTrue((await self.call(bob, "share_seed_board", payload))["isError"])
+                    self.assertEqual((await answer(alice, "share_seed_board", payload))["status"], "saved")
+                    self.assertEqual((await answer(alice, "share_seed_board", payload))["status"], "already_saved")
+                    options = {"crops": {"Red": 3}, "shop_label": "garden"}
+                    self.assertEqual((await answer(reader, "plan_seed_shopping", options))["listed_stops"],
+                                     [{"visit_code": "Hill", "requests": ["Red"]}])
+                    self.assertEqual((await answer(bob, "plan_seed_shopping", options))["listed_stops"], [])
+                    older = {**board, "board_observed_at": "2026-03-01T07:00:00Z", "listings": []}
+                    self.assertEqual((await answer(alice, "share_seed_board", {**payload, "board": older}))["status"], "newer_board_preserved")
+                    self.assertTrue((await answer(alice, "remove_seed_board", {"label": "garden"}))["removed"])
+                    self.assertEqual((await answer(reader, "list_seed_boards"))["boards"], [])
                     role = {"server": "test", "uid": "42"}
                     for who, balance in ((alice, 0), (bob, 9)):
                         await answer(who, "record_bag_counts", {**role, "counts": {"currency.200002": balance}})
