@@ -72,7 +72,7 @@ async def browser_status(directory: Path, channel: str, *, fixture=None) -> dict
         from playwright.async_api import Error, TimeoutError as BrowserTimeout, async_playwright
     except ImportError:
         return {**source, "status": "browser_extra_required", "action": "Install the browser extra on the collector host."}
-    from .connect import open_profile
+    from .connect import CollectorBrowserError, open_profile
 
     async def read_only(route):
         if route.request.method in {"GET", "HEAD", "OPTIONS"}:
@@ -97,10 +97,12 @@ async def browser_status(directory: Path, channel: str, *, fixture=None) -> dict
                 return {**source, **reading, "observed_at": account.now()}
             finally:
                 await context.close()
+    except CollectorBrowserError as error:
+        return {**source, "status": error.status, "action": str(error)}
     except BrowserTimeout:
         return {**source, "status": "no_personal_reading", "action": "Check the dedicated HoYoLAB sign-in on this host."}
     except (Error, OSError):
-        return {**source, "status": "browser_unavailable", "action": "Close the dedicated sign-in window before retrying."}
+        return {**source, "status": "browser_unavailable", "action": "Retry the web check-in reader on the collector host."}
     except ValueError:
         return {**source, "status": "source_schema_changed"}
 

@@ -8,7 +8,7 @@ import unittest
 import sys
 from unittest.mock import AsyncMock, patch
 
-from petit_mcp.connect import collect, refresh_once, refresh_sources
+from petit_mcp.connect import collect, main, refresh_once, refresh_sources
 from petit_mcp.server import get_connection_status, get_shop_stock_changes
 from petit_mcp.card import CARD_PAGE
 from petit_mcp.journal import Journal
@@ -31,6 +31,22 @@ class MarketTests(unittest.TestCase):
 
 
 class RefreshTests(unittest.IsolatedAsyncioTestCase):
+    def test_status_command_reads_saved_sections_without_identifying_the_player(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "collector"
+            with patch.object(sys, "argv", ["petit-connect", "--status", "--state-dir", str(path)]), patch("builtins.print") as output:
+                main()
+                self.assertEqual(json.loads(output.call_args.args[0])["status"], "no_saved_observations")
+                self.assertFalse(path.exists())
+                Journal(path / "companion.sqlite3").remember({
+                    "role": {"uid": "fixture-private-uid", "server": "fixture-private-region"}, "source": "card",
+                    "observed_at": "2026-03-01T10:00:00Z", "facts": {"profile": {"level": 7}}})
+                main()
+                receipt = output.call_args.args[0]
+                self.assertEqual(json.loads(receipt)["planet_cards"], [
+                    {"observed_at": "2026-03-01T10:00:00Z", "sections": ["profile"]}])
+                self.assertNotIn("fixture-private", receipt)
+
     async def test_source_failure_preserves_previous_success_across_sessions(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root)
@@ -71,6 +87,9 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
 
 async def browser_specimen():
     """The owner entry point's browser/storage path with a synthetic first-party response."""
+    from playwright.async_api import async_playwright
+    from petit_mcp.connect import open_profile
+
     api = f"https://{API_HOST}{API_PREFIX}/shop/home"
     channel = "msedge" if sys.platform == "win32" else "chrome"
 
@@ -83,10 +102,18 @@ async def browser_specimen():
 
     with tempfile.TemporaryDirectory() as root:
         path = Path(root)
+        async with async_playwright() as driver:
+            owner = await open_profile(driver, path, channel, headless=True)
+            try:
+                status = await refresh_once(path, channel, "market")
+                assert status["status"] == "profile_in_use", status["status"]
+                assert not owner.pages[0].is_closed()
+            finally:
+                await owner.close()
         (path / "shop.json").write_text(json.dumps({"observed_at": "2026-01-01T00:00:00Z", "source": "Starmigo",
             "kind": "shop", "facts": {"crops": [{"id": 41, "name": "Test crop", "unit_price": 7}],
                                       "seeds": [{"id": 71, "name": "Red seed"}], "goods": [{"id": 81, "name": "Pot"}]}}))
-        (path / "browser").mkdir()
+        (path / "browser").mkdir(exist_ok=True)
         async def fixture_collect(*args, **kwargs):
             return await collect(*args, **kwargs, fixture=fixture)
         with patch("petit_mcp.connect.collect", side_effect=fixture_collect):

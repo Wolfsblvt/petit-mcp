@@ -16,6 +16,14 @@ from .journal import Journal
 from . import price_history, shop_stock
 
 
+class CollectorBrowserError(RuntimeError):
+    """A browser launch outcome and safe recovery message for a player."""
+
+    def __init__(self, status: str, action: str):
+        self.status = status
+        super().__init__(action)
+
+
 def save(path: Path, payload: dict) -> None:
     """Publish a complete file even if a later page interaction fails."""
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as handle:
@@ -36,10 +44,19 @@ def save(path: Path, payload: dict) -> None:
 
 async def open_profile(driver, directory: Path, channel: str, *, headless: bool, block_workers: bool = False):
     """Open the collector's dedicated profile with the browser's normal credential protection."""
-    return await driver.chromium.launch_persistent_context(
-        str(directory / "browser"), channel=channel, headless=headless, accept_downloads=False,
-        args=["--disable-sync"], chromium_sandbox=True, service_workers="block" if block_workers else "allow",
-        ignore_default_args=["--password-store=basic", "--use-mock-keychain"])
+    from playwright.async_api import Error
+
+    try:
+        return await driver.chromium.launch_persistent_context(
+            str(directory / "browser"), channel=channel, headless=headless, accept_downloads=False,
+            args=["--disable-sync"], chromium_sandbox=True, service_workers="block" if block_workers else "allow",
+            ignore_default_args=["--password-store=basic", "--use-mock-keychain"])
+    except Error as error:
+        # Chromium 21 means PROFILE_IN_USE and 24 means an existing browser received the launch.
+        if any(f"<process did exit: exitCode={code}," in str(error) for code in (21, 24)):
+            raise CollectorBrowserError("profile_in_use", "The dedicated collector profile is in use. "
+                "Finish the open sign-in or refresh, then retry. Saved readings are available in the meantime.") from None
+        raise CollectorBrowserError("browser_unavailable", "Check the selected browser installation on the collector host.") from None
 
 
 async def collect(directory: Path, channel: str, refresh: bool, page_url: str = MARKET_PAGE,
@@ -172,6 +189,8 @@ async def refresh_once(directory: Path, channel: str, source: str) -> dict:
         return book.finish_refresh(source, "browser_extra_required")
     try:
         saved = await collect(directory, channel, True, page_url=CARD_PAGE if source == "planet_card" else MARKET_PAGE)
+    except CollectorBrowserError as error:
+        return {**book.finish_refresh(source, error.status), "action": str(error)}
     except (BrowserError, OSError):
         return book.finish_refresh(source, "browser_unavailable")
     return book.finish_refresh(source, "refreshed" if saved else "no_complete_observation")
@@ -210,10 +229,13 @@ def main():
     parser.add_argument("--notify-watches", action="store_true",
                         help="Send matching market watches to your configured ntfy topic. Alone, check saved prices once.")
     sources = parser.add_mutually_exclusive_group()
+    sources.add_argument("--status", action="store_true", help="Show what this collector saved and when, without opening a browser")
     sources.add_argument("--planet-card", action="store_true", help="Open the official HoYoLAB Planet Card for profile, progress and available Neighbor data")
     sources.add_argument("--all", action="store_true", help="Connect or refresh the shop and Planet Card in sequence. Each page closes after its observation is saved.")
     sources.add_argument("--web-check-in", action="store_true", help="Read personal web check-in status from the existing dedicated sign-in")
     args = parser.parse_args()
+    if args.status and (args.refresh or args.notify_watches or args.interval_minutes is not None):
+        parser.error("--status reads saved observations and cannot be combined with refresh or notifications")
     if args.interval_minutes is not None and (not (args.refresh or args.notify_watches) or args.interval_minutes < 1):
         parser.error("--interval-minutes requires --refresh or --notify-watches and a positive whole number of minutes")
     destination = None
@@ -228,6 +250,15 @@ def main():
     pages = [MARKET_PAGE, CARD_PAGE] if args.all else [CARD_PAGE if args.planet_card else MARKET_PAGE]
     try:
         directory = args.state_dir.resolve()
+        if args.status:
+            from .connection_status import connection_status
+            result = connection_status(directory)
+            # A console receipt needs the reading times and sections, without account identifiers.
+            cards = [{"observed_at": card["last_seen"], "sections": card["sections"]} for card in result["planet_cards"]]
+            print(json.dumps({"status": result["status"], "planet_cards": cards, "market_views": result["market_views"],
+                              "web_check_in_observed_at": result["web_check_in_observed_at"],
+                              "local_refresh": result["local_refresh"]}, indent=2))
+            return
         if args.refresh or args.web_check_in or destination is not None:
             sources = ["web_check_in"] if args.web_check_in else ["planet_card" if page == CARD_PAGE else "market" for page in pages]
             if destination is not None and not args.refresh:
@@ -241,11 +272,13 @@ def main():
         parser.exit(130, "Collector stopped. Saved readings remain available.\n")
     except ModuleNotFoundError:
         parser.exit(2, "Install the browser extra first: uv sync --extra browser\n")
+    except CollectorBrowserError as error:
+        parser.exit(1, f"{error}\n")
     except (OSError, RuntimeError, sqlite3.Error):
         parser.exit(1, "Could not open private storage or the dedicated browser. Check the directory and browser installation.\n")
     if not complete:
-        if destination is not None:
-            parser.exit(1, "Check the refresh and notification results above. Saved readings remain available.\n")
+        if destination is not None or args.refresh or args.web_check_in:
+            parser.exit(1, "Check the collector result above. Saved readings remain available.\n")
         parser.exit(1, "No complete new observation. Saved sections remain available. Reopen the connection to check sign-in and role selection.\n")
     if destination is None or args.refresh:
         print("Observation saved. Your MCP can read it from this private directory.")

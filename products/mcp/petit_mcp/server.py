@@ -13,6 +13,7 @@ from pydantic import AwareDatetime, Field
 
 from . import account, catalogue, checkin, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
 from .journal import Journal
+from .connection_status import connection_status, saved_check_in
 from .harvest import Harvest, harvest_sale, include_harvest
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
 from .ingredients import BagCounts, ItemCount, ItemId, PlanetUid, Region, compare_stock, plan_from_records
@@ -42,13 +43,6 @@ def journal() -> Journal:
     return Journal(private_dir() / "companion.sqlite3")
 
 
-def saved_check_in(book: Journal) -> dict | None:
-    if not book.path.is_file():
-        return None
-    with book.open() as db:
-        return checkin.saved(db)
-
-
 @mcp.tool(annotations=READ_SOURCE)
 async def list_planets() -> dict:
     """Discover Petit Planet roles bound to this installation's HoYoLAB connection."""
@@ -62,29 +56,7 @@ async def list_planets() -> dict:
 @mcp.tool(annotations=READ_LOCAL)
 def get_connection_status() -> dict:
     """Report what was actually saved, its age, and which readings this host could attempt to refresh."""
-    directory = private_dir()
-    book = journal()
-    roles = book.saved_roles() if book.path.is_file() else []
-    cards = []
-    for role in roles:
-        snapshot = book.latest(role["uid"], role["server"])
-        if snapshot:
-            cards.append({**role, "source": snapshot["source"], "sections": sorted(snapshot["facts"]),
-                          "snapshot_status": snapshot.get("status", "observed")})
-    market = {}
-    for kind in ("shop", "crop_list", "seed_list"):
-        view = get_market_observation(kind)
-        market[kind] = {k: view[k] for k in ("status", "observed_at", "age_seconds") if k in view}
-        if kind == "shop":
-            market[kind]["crop_period_expired"] = view.get("crop_period_expired")
-    web = saved_check_in(book)
-    readings = bool(cards) or web is not None or any(row["status"] == "saved_observation" for row in market.values())
-    return {"status": "has_observations" if readings else "no_saved_observations",
-            "planet_cards": cards, "market_views": market,
-            "web_check_in_observed_at": web["observed_at"] if web else None, "local_refresh": book.refresh_status(),
-            "local_browser_profile_present": (directory / "browser").is_dir(),
-            "sdk_connection_configured": bool(os.environ.get("PETIT_HOYOLAB_SESSION")),
-            "coverage": "Saved observations confirm previous reads. A new source read is required to confirm a sign-in still works."}
+    return connection_status(private_dir())
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True))
@@ -123,6 +95,8 @@ async def refresh_player_data(source: Literal["market", "planet_card", "web_chec
     async with _browser_lock:
         channel = os.environ.get("PETIT_BROWSER_CHANNEL", "msedge" if sys.platform == "win32" else "chrome")
         result = await refresh_once(directory, channel, source)
+    if result.get("action"):
+        return result
     actions = {"not_connected": "Use petit-connect on the collector host.",
                "browser_unavailable": "Check the dedicated browser installation and close an open connector window.",
                "browser_extra_required": "Install this package with its browser extra.",
