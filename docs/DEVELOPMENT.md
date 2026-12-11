@@ -28,6 +28,12 @@ Use the same connector with `--planet-card`. It opens the official [HoYoLAB Plan
 
 Operators with an existing authorized HoYoLAB session may alternatively inject `PETIT_HOYOLAB_SESSION` from a private credential manager into the server process. The Chronicle adapter passes this value to genshin.py. It discovers bound Petit Planet roles, then reads profile and Omnidex for the selected UID. Multiple roles require a choice. Keep this secret out of tool arguments, chat transcripts, source and shared configuration.
 
-## Reference data
+## Export or restore a player
+
+Use `petit-data export --state-dir PATH --file player.json` in the installed environment. Save the export in a private location. It contains your goals, Chronicle history and latest market observations, including any visit codes shared on the board. The command refuses to overwrite an existing export.
+
+Use `petit-data restore --file player.json --state-dir NEW_PATH` to restore to a fresh directory, then point the MCP client at that directory. Browser profiles and upstream sessions stay on their original device. Reconnect there or sign in on the destination for new reads.
+
+## Catalogue provider
 
 Catalogue tools read the documented [Miracle Parade community API](https://api.miracleparade.com/docs). Search returns source IDs, kinds and slugs. Pass the kind and slug to the detail tool to read the entry. Static sell values, market bids and player-supplied quantities carry different meanings. [API terms](https://github.com/ptrlrd/miracle-parade/blob/main/API_TERMS.md).

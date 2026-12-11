@@ -24,6 +24,7 @@ browser = ["playwright==1.66.0"]
 petit-mcp = "petit_mcp.server:main"
 petit-connect = "petit_mcp.connect:main"
 petit-private-http = "petit_mcp.remote:main"
+petit-data = "petit_mcp.transfer:main"
 
 [tool.hatch.metadata]
 allow-direct-references = true
