@@ -54,9 +54,12 @@ def display(plan: dict) -> str:
                 details.append(plain(dish["cookware"]))
             lines.extend(["   Try " + " | ".join(details), "   " + dish["check"]])
             names = {row["item_id"]: row.get("name") or row["item_id"] for row in dish.get("counts_used", [])}
-            for slot in dish.get("slots", []):
+            for slot_index, slot in enumerate(dish.get("slots", []), 1):
+                if not dish.get("counts_used") and slot.get("needed") is not None:
+                    lines.append(f"   Recipe slot {slot_index}: {slot['needed']} x {plain(slot['ingredient'] or 'unspecified ingredient')}")
+                    continue
                 for item_id, quantity in slot["use"].items():
-                    lines.append(f"   {plain(slot['ingredient'] or 'Ingredient')}: {quantity} × {plain(names.get(item_id, item_id))}")
+                    lines.append(f"   {plain(slot['ingredient'] or 'Ingredient')}: {quantity} x {plain(names.get(item_id, item_id))}")
                 if slot["unfilled"]:
                     lines.append(f"   {plain(slot['ingredient'] or 'Ingredient slot')}: {slot['unfilled']} still to account for.")
             for grade in dish.get("check_grades_for", []):

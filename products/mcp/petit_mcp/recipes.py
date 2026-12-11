@@ -77,15 +77,12 @@ async def reward_dish(states: dict[str, str], language: str, records: list[dict]
         return options
     if not options["dishes"]:
         return {"status": "no_candidate", "source": options["source"]}
-    if not records:
-        return {"status": "candidate", "source": options["source"], **options["dishes"][0],
-                "check": "Check the discovery mark, cookware and ingredients in game before cooking."}
     ranked = await compare_dishes(options["dishes"], records, uid, server, language, first_covered=True)
     chosen = ranked[0]
     checks = {
         "covered_by_recorded_counts": "Your recorded quantities cover one dish. Check the discovery mark, Chef Level and cookware in game.",
         "check_ingredient_grades": "Your quantities cover one dish. Check the ingredient grades, discovery mark, Chef Level and cookware.",
-        "check_unrecorded_counts": "Check the uncounted ingredients in your bag before choosing this dish.",
+        "check_unrecorded_counts": "Check your bag against the recipe slots, then confirm the discovery mark, Chef Level and cookware in game.",
         "need_more_ingredients": "Your recorded bag is short. Check the missing quantities before cooking.",
         "incomplete_recipe": "The published ingredient list is incomplete. Check the recipe in game.",
         "recipe_unavailable": "The ingredient list could not be checked. Confirm it in game.",

@@ -58,6 +58,11 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(choice["counts_used"], [{**counts[1], "name": "Apple"}])
             self.assertEqual((choice["dishes_compared"], choice["eligible_dishes"]), (2, 3))
             self.assertEqual([call.args[0] for call in lookup.await_args_list], ["dish-2", "dish-3"])
+            first_visit = await recipes.reward_dish(states, "eng", [], "42", "test")
+            self.assertEqual((first_visit["name"], first_visit["stock_status"]), ("Berry Pie", "check_unrecorded_counts"))
+            self.assertEqual(first_visit["counts_used"], [])
+            self.assertEqual([(s["ingredient"], s["needed"], s["use"]) for s in first_visit["slots"]],
+                             [("Fruit", 2, {})])
             states["recipe.3"] = "discovered"
             short = await recipes.reward_dish(states, "eng", counts[:1], "42", "test")
             self.assertEqual((short["name"], short["stock_status"], short["slots"][0]["unfilled"]),
