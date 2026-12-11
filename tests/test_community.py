@@ -69,6 +69,53 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             workspace = await self.call(self.token("reader", READ), "get_workspace")
             self.assertFalse(json.loads(workspace["content"][0]["text"])["write_allowed"])
 
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_RECOVERY_PHASE"), "requires the isolated database recovery exercise")
+    async def test_workspace_recovery(self):
+        phase = os.environ["PETIT_TEST_RECOVERY_PHASE"]
+        self.assertIn(phase, ("capture", "restore"))
+        manifest = Path(os.environ["PETIT_TEST_RECOVERY_MANIFEST"])
+        await CommunityJournal(self.settings).prepare()
+
+        async def answer(token, name, args=None):
+            result = await self.call(token, name, args)
+            self.assertFalse(result["isError"], result["content"])
+            return json.loads(result["content"][0]["text"])
+
+        role = {"uid": "42", "server": "test"}
+        revisions = {}
+        async with self.running():
+            for player, goal, quantity in (("recovery-alice", "Go fishing", 0), ("recovery-bob", "Cook soup", 7)):
+                reader = self.token(player, READ)
+                if phase == "capture":
+                    writer = self.token(player, f"{READ} {WRITE}")
+                    await answer(writer, "save_goal", {"id": "evening", "title": goal})
+                    await answer(writer, "record_bag_counts", {**role, "counts": {"crop.1": quantity}})
+                    await answer(writer, "record_collection_entry", {**role, "entry_id": "creature.1",
+                        "name": "Pond fish", "state": "wanted", "category": "creatures", "note": goal})
+                    await answer(writer, "update_play_preferences", {"preferences": {"default_minutes": quantity + 10}})
+                    workspace = (await answer(reader, "get_workspace"))["workspace_id"]
+                    await answer(writer, "share_home_shop", {"expected_workspace": workspace, "shop": {
+                        "source": "Starmigo", "kind": "shop", "label": "garden",
+                        "observed_at": "2026-03-01T10:00:00Z", "facts": {"goods": []}}})
+                    await answer(writer, "share_planet_observation", {"card": {
+                        "role": role, "source": "HoYoLAB Planet Card", "observed_at": "2026-03-01T10:00:00Z",
+                        "facts": {"profile": {"level": quantity + 1}}}})
+                exported = await answer(reader, "export_workspace_data")
+                records = exported["records"]
+                self.assertEqual([r["title"] for r in records["goals"]], [goal])
+                self.assertEqual([r["quantity"] for r in records["ingredient_counts"]], [quantity])
+                self.assertEqual(records["collection_entries"][0]["note"], goal)
+                self.assertEqual(records["play_preferences"]["default_minutes"], quantity + 10)
+                self.assertEqual(records["home_shop_readings"][0]["label"], "garden")
+                self.assertEqual(records["shared_planet_observations"][0]["facts"]["profile"]["level"], quantity + 1)
+                revisions[player] = exported["revision"]
+
+        if phase == "capture":
+            with manifest.open("x", encoding="utf-8") as file:
+                json.dump(revisions, file)
+        else:
+            self.assertEqual(revisions, json.loads(manifest.read_text(encoding="utf-8")))
+
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_export_and_clear_only_the_reviewed_workspace_data(self):
         await CommunityJournal(self.settings).prepare()

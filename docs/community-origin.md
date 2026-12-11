@@ -106,6 +106,26 @@ Configure the resource for delegated human users. Its access tokens must carry t
 
 Reading requires `planet.read`. Adding, replacing or deleting a goal also requires `planet.write`. Personal data is selected from the verified request. Reusing the same goal ID in two workspaces creates independent goals. Catalogue lookups are shared public reference data.
 
+## Recover hosted journals after a database loss
+
+The community database holds every player's goals, bag counts, collection notes, play preferences, Planet Cards and shop history. Capture the dedicated database with a PostgreSQL role that can read all those tables. Use an operator-only archive directory and store completed archives under your backup access and retention policy. The archive contains private player data. Use a new filename for each capture.
+
+```sh
+umask 077
+pg_dump --format=custom --dbname=service=petit_source --file=player-journals.dump
+pg_restore --list player-journals.dump
+```
+
+Here `petit_source` is a libpq service configured for the source database. For a recovery drill, create an empty isolated database from `template0` and configure a different service, `petit_recovery`, for that target. Connect as the intended owner of the restored tables. Keep the recovery service off the public ingress and use a trusted archive.
+
+```sh
+pg_restore --single-transaction --no-owner --no-acl --dbname=service=petit_recovery player-journals.dump
+```
+
+Start the matching companion version against the recovered database. Keep the configured OAuth issuer and stable player subjects so sign-in resolves the same workspaces. Reapply the target's database permissions. Using an authorized test account, read a known goal, count and dated observation through MCP, then compare the revision returned by `export_workspace_data` to a revision recorded at capture time for that workspace. Writes made after the capture belong to a later recovery point.
+
+The Linux CI exercise captures two synthetic players, restores the archive into a different database, and checks each player's complete exported revision and records through authenticated MCP. A production recovery also needs the identity provider, operator access, service settings and an archive available after the host is lost. The database archive covers the journals. The collector's browser sign-in stays on the player's device. [PostgreSQL backup](https://www.postgresql.org/docs/17/app-pgdump.html) · [PostgreSQL restore](https://www.postgresql.org/docs/17/app-pgrestore.html).
+
 ## Exercise two players
 
 Set `PETIT_TEST_DATABASE_URL` to a disposable PostgreSQL database and run `uv run --locked --extra community python -m unittest discover -s tests -p test_community.py`. The test uses a local signing key and two synthetic users, saves a differently named goal under the same ID for each, and compares their answers over Streamable HTTP. It also checks discovery, the read-only grant and clearing reviewed journal data.
