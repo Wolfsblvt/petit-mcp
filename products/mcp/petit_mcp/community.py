@@ -26,7 +26,7 @@ from starlette.routing import Route
 from . import checkin, hunting, neighbors, price_history, recipes
 from .collector_metadata import DOCUMENT_PATH, document
 from .collection import Category, CollectionEntry, EntryState, Name, Note, target_suggestion
-from .ingredients import ItemCount, ItemId, PlanetUid, Region, plan_from_records
+from .ingredients import BagCounts, ItemCount, ItemId, PlanetUid, Region, bag_receipt, plan_from_records
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedCard, SubmittedShop
 from .progress import CollectionFocus, collection_progress, collection_suggestion, compare_readings
 from .planning import Minutes, PlayPreferences, plan_goals, session_settings
@@ -207,13 +207,20 @@ class CommunityJournal:
             return [{**r, "last_seen": r["last_seen"].isoformat() if r["last_seen"] else None} for r in await result.fetchall()]
 
     async def record_ingredient(self, player, uid, server, item_id, quantity, observed_at):
+        result = await self.record_bag_counts(player, uid, server, {item_id: quantity}, observed_at)
+        return {"status": "recorded" if result["recorded"] else "newer_count_preserved", "item_id": item_id}
+
+    async def record_bag_counts(self, player, uid, server, counts, observed_at):
         async with self.connect() as conn:
-            result = await conn.execute("""INSERT INTO petit_ingredient_counts VALUES (%s,%s,%s,%s,%s,%s,%s)
+            result = await conn.execute("""INSERT INTO petit_ingredient_counts
+                SELECT %s,%s,%s,%s,stack.item_id,stack.quantity,%s
+                FROM unnest(%s::text[],%s::bigint[]) AS stack(item_id,quantity) ORDER BY stack.item_id
                 ON CONFLICT(issuer,player,uid,server,item_id) DO UPDATE SET
                 quantity=excluded.quantity, observed_at=excluded.observed_at
-                WHERE excluded.observed_at >= petit_ingredient_counts.observed_at""",
-                (self.settings.issuer, player, uid, server, item_id, quantity, observed_at))
-            return {"status": "recorded" if result.rowcount else "newer_count_preserved", "item_id": item_id}
+                WHERE excluded.observed_at >= petit_ingredient_counts.observed_at RETURNING item_id""",
+                (self.settings.issuer, player, uid, server, observed_at, list(counts), list(counts.values())))
+            recorded = {row["item_id"] for row in await result.fetchall()}
+        return bag_receipt(counts, recorded, observed_at.astimezone(UTC).isoformat(timespec="microseconds"))
 
     async def ingredient_counts(self, player, uid, server):
         async with self.connect() as conn:
@@ -494,6 +501,11 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
         """Record one absolute bag count the player reports for this planet in their workspace."""
         return await journal.record_ingredient(player_subject(write=True), uid, server, item_id, quantity,
                                                observed_at or datetime.now(UTC))
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
+    async def record_bag_counts(uid: PlanetUid, server: Region, counts: BagCounts, observed_at: AwareDatetime | None = None) -> dict:
+        """Record several absolute counts from one observation. Other stacks in this workspace keep their last count."""
+        return await journal.record_bag_counts(player_subject(write=True), uid, server, counts, observed_at or datetime.now(UTC))
 
     @app.tool(annotations=READ_LOCAL)
     async def list_ingredient_counts(uid: PlanetUid, server: Region) -> dict:

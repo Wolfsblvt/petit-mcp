@@ -243,6 +243,12 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 await answer(alice, "forget_ingredient_count", item)
                 self.assertEqual((await answer(reader, "list_ingredient_counts", role))["counts"], [])
                 self.assertEqual((await answer(bob, "list_ingredient_counts", role))["counts"][0]["quantity"], 8)
+                batch = {**role, "counts": {"material.wood": 1, "forage.1": 0}, "observed_at": "2025-03-01T10:00:00Z"}
+                self.assertTrue((await self.call(reader, "record_bag_counts", batch))["isError"])
+                receipt = await answer(bob, "record_bag_counts", batch)
+                self.assertEqual((receipt["recorded"], receipt["newer_counts_preserved"]), (["forage.1"], ["material.wood"]))
+                self.assertEqual((await answer(reader, "list_ingredient_counts", role))["counts"], [])
+                await answer(bob, "forget_ingredient_count", {**role, "item_id": "forage.1"})
                 def gift_reference(*_):
                     return {"status": "ok", "source": "fixture", "observed_at": "2026-03-01T10:00:00Z",
                             "data": {"kind": "neighbor", "name": {"eng": "Fixture"}, "lovedGifts": [{"id": item["item_id"]}]}}
