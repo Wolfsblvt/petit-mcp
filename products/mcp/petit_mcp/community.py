@@ -19,7 +19,7 @@ from mcp.server.auth.settings import AuthSettings
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import Tool, ToolAnnotations
-from pydantic import AnyHttpUrl, AwareDatetime, Field, StringConstraints, ValidationError
+from pydantic import AnyHttpUrl, AwareDatetime, Field, StringConstraints, TypeAdapter, ValidationError
 import uvicorn
 from starlette.middleware import Middleware
 from starlette.responses import HTMLResponse, JSONResponse
@@ -458,6 +458,18 @@ class CommunityJournal:
                 FROM petit_home_shops WHERE issuer=%s AND player=%s GROUP BY label ORDER BY label""",
                 (self.settings.issuer, player))
             return [{**row, "last_seen": row["last_seen"].isoformat()} for row in await result.fetchall()]
+
+    async def latest_shop(self, player: str, label: str) -> dict:
+        """Return the last shared home shop and the expiry of its own crop period."""
+        rows = await self.shop_readings(player, label, 1)
+        if not rows:
+            return {"status": "no_saved_observation", "label": label}
+        record = rows[0]
+        end = record["facts"].get("crop_refresh_end_unix")
+        return {"status": "saved_observation", "label": label, "source": "player-shared Starmigo shop",
+                "observed_at": record["observed_at"], "first_received_at": record["first_received_at"], "facts": record["facts"],
+                "last_reported_failure": record["last_reported_failure"],
+                "crop_period_expired": datetime.now(UTC).timestamp() >= end if end else None}
 
     async def shop_readings(self, player, label, limit, *, crops_only=False, before=None):
         async with self.connect() as conn:
@@ -933,15 +945,7 @@ def server(settings: CommunitySettings, keys=None, *, journal: CommunityJournal 
     @app.tool(annotations=READ_LOCAL)
     async def get_shared_shop(label: ShopLabel) -> dict:
         """Read the latest home shop shared under this label, including the reported crop price deadline."""
-        rows = await journal.shop_readings(player_subject(), label, 1)
-        if not rows:
-            return {"status": "no_saved_observation", "label": label}
-        record = rows[0]
-        end = record["facts"].get("crop_refresh_end_unix")
-        return {"status": "saved_observation", "label": label, "source": "player-shared Starmigo shop",
-                "observed_at": record["observed_at"], "first_received_at": record["first_received_at"], "facts": record["facts"],
-                "last_reported_failure": record["last_reported_failure"],
-                "crop_period_expired": datetime.now(UTC).timestamp() >= end if end else None}
+        return await journal.latest_shop(player_subject(), label)
 
     @app.tool(annotations=READ_LOCAL)
     async def get_shop_stock_changes(label: ShopLabel, section: shop_stock.Shelf, since: AwareDatetime | None = None) -> dict:
@@ -1108,6 +1112,8 @@ def application(settings: CommunitySettings, keys=None):
     app = server(settings, keys, journal=journal).streamable_http_app()
     metadata_url = build_resource_metadata_url(AnyHttpUrl(settings.resource))
     private = {"Cache-Control": "private, no-store"}
+    require_read = Middleware(RequireAuthMiddleware, required_scopes=[READ], resource_metadata_url=metadata_url)
+    shop_label = TypeAdapter(ShopLabel)
 
     async def workspace_overview(request):
         player = player_subject()
@@ -1126,9 +1132,27 @@ def application(settings: CommunitySettings, keys=None):
                                 status_code=422, headers=private)
         return JSONResponse({"preferences": await journal.update_preferences(player, preferences)}, headers=private)
 
+    def reading_response(reading):
+        return JSONResponse(reading, status_code=404 if reading["status"] == "no_saved_observation" else 200, headers=private)
+
+    async def planet_reading(request):
+        try:
+            role = Role.model_validate(request.path_params)
+        except ValidationError:
+            return reading_response({"status": "no_saved_observation"})
+        return reading_response(await journal.latest_card(player_subject(), role.uid, role.server))
+
+    async def shop_reading(request):
+        try:
+            label = shop_label.validate_python(request.path_params["label"])
+        except ValidationError:
+            return reading_response({"status": "no_saved_observation"})
+        return reading_response(await journal.latest_shop(player_subject(), label))
+
     app.router.routes.extend([
-        Route("/mcp/v1/workspace", workspace_overview, methods=["GET"],
-              middleware=[Middleware(RequireAuthMiddleware, required_scopes=[READ], resource_metadata_url=metadata_url)]),
+        Route("/mcp/v1/workspace", workspace_overview, methods=["GET"], middleware=[require_read]),
+        Route("/mcp/v1/planets/{server}/{uid}", planet_reading, methods=["GET"], middleware=[require_read]),
+        Route("/mcp/v1/shops/{label}", shop_reading, methods=["GET"], middleware=[require_read]),
         Route("/mcp/v1/preferences", change_preferences, methods=["PATCH"],
               middleware=[Middleware(RequireAuthMiddleware, required_scopes=[READ, WRITE], resource_metadata_url=metadata_url)]),
     ])

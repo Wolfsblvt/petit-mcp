@@ -8,14 +8,18 @@ This development server lets two authenticated players maintain separate plans a
 
 ### Read your account from a native client
 
-A client can use the development origin directly over HTTPS. Request an OAuth access token for this installation’s exact `/mcp` resource, then send it in the `Authorization: Bearer` header. The server selects the workspace from the signed-in account. Both requests below return JSON.
+A client can use the development origin directly over HTTPS. Request an OAuth access token for this installation’s exact `/mcp` resource, then send it in the `Authorization: Bearer` header. The server selects the workspace from the signed-in account. The endpoints below return JSON.
 
 | Request | Required scopes | Result |
 | --- | --- | --- |
 | `GET /mcp/v1/workspace` | `planet.read` | Workspace ID, display label, write permission, saved play preferences, shared planets, home shops and paired crop boards |
+| `GET /mcp/v1/planets/{server}/{uid}` | `planet.read` | Latest shared Planet Card, its observation and receipt times, reported source and available facts |
+| `GET /mcp/v1/shops/{label}` | `planet.read` | Latest shared home shop, its observation and receipt times, stock sections and crop price expiry |
 | `PATCH /mcp/v1/preferences` | `planet.read planet.write` | The player's preferences after the change |
 
 Planet entries include the UID, region (`server`) and `last_seen` observation time. Shops include the player's label, `last_seen` and the number of readings. Crop boards include the label and `board_observed_at`. An empty list means the player has not shared that kind of reading. Each market label belongs to its player, who can say which planet it describes.
+
+Use the identifiers from the overview to open a reading. For example, a planet with region `test` and UID `42` is at `/mcp/v1/planets/test/42`. An unshared or removed reading returns HTTP 404. A saved shop can have an expired crop period. Its prices describe the observation time.
 
 For example, send `{"default_minutes": 20}` as JSON to save a twenty-minute session. The assistant uses that budget on its next play plan. Omit a setting to keep it or supply `null` to clear it. Session length ranges from 1 to 1440 minutes and `collection_focus` accepts `nearest_finish` or `least_complete`. A missing or invalid token returns HTTP 401, missing permission returns 403, and invalid preferences return 422.
 

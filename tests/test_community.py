@@ -139,11 +139,16 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 empty = await self.http.get("/mcp/v1/workspace", headers=reader)
                 self.assertEqual(empty.json()["planets"], [])
                 self.assertEqual(empty.json()["preferences"], {})
+                for path in ("/mcp/v1/planets/test/42", "/mcp/v1/shops/garden"):
+                    absent = await self.http.get(path, headers=reader)
+                    self.assertEqual(absent.status_code, 404)
+                    self.assertEqual(absent.json()["status"], "no_saved_observation")
                 observed = f"2026-03-0{day}T10:00:00+00:00"
                 await mcp("share_planet_observation", {"card": {"role": role, "source": "HoYoLAB Planet Card",
                           "observed_at": observed, "facts": {"profile": {"level": day}}}})
                 await mcp("share_home_shop", {"expected_workspace": workspace, "shop": {"label": "garden",
-                          "kind": "shop", "source": "Starmigo", "observed_at": observed, "facts": {"goods": []}}})
+                          "kind": "shop", "source": "Starmigo", "observed_at": observed,
+                          "facts": {"crop_refresh_end_unix": 1700000000, "crops": [{"name": "Wheat", "unit_price": day}]}}})
                 await mcp("share_crop_board", {"expected_workspace": workspace, "board": {"label": "garden",
                           "home_observed_at": observed, "board_observed_at": observed, "listings": [{"visit_code": "fixture"}]}})
                 await mcp("update_play_preferences", {"preferences": {"collection_focus": "least_complete"}})
@@ -160,6 +165,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(overview["shops"], [{"label": "garden", "last_seen": observed, "readings": 1}])
                 self.assertEqual(overview["crop_boards"], [{"label": "garden", "board_observed_at": observed}])
                 self.assertNotIn("visit_code", result.text)
+                card = await self.http.get("/mcp/v1/planets/test/42", headers=reader)
+                self.assertEqual(card.json(), await mcp("get_saved_planet", role))
+                self.assertEqual(card.json()["facts"]["profile"]["level"], day)
+                shop = await self.http.get("/mcp/v1/shops/garden", headers=reader)
+                self.assertEqual(shop.json(), await mcp("get_shared_shop", {"label": "garden"}))
+                self.assertEqual(shop.json()["facts"]["crops"][0]["unit_price"], day)
+                self.assertTrue(shop.json()["crop_period_expired"])
                 connections.append((writer, reader))
             cleared = await self.http.patch("/mcp/v1/preferences", headers=connections[0][0], json={"default_minutes": None})
             self.assertEqual(cleared.json(), {"preferences": {"collection_focus": "least_complete"}})
