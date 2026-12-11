@@ -462,6 +462,16 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(outing["targets"][0]["player_note"], "Try my pond")
                     self.assertEqual((await answer(bob, "plan_creature_outing", role))["targets"], [])
                     public_lookup.assert_not_awaited()
+                await answer(alice, "record_collection_entry", {**role, "state": "wanted", "category": "creatures",
+                             "name": "Koi", "entry_id": "critter.41001"})
+                catalogue_rows = {"/entities": [{"id": "critter.41001", "kind": "critter"}],
+                                  "/islet": [{"id": "islet.lake", "kind": "islet", "name": "Lake",
+                                              "creatures": [{"id": "critter.41001"}]}]}
+                with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **_: {"status": "ok", "data": catalogue_rows[path]}):
+                    outing = await answer(reader, "plan_creature_outing", role)
+                    self.assertEqual(outing["islet_stops"]["stops"][0]["targets"], ["critter.41001"])
+                    self.assertEqual((await answer(bob, "plan_creature_outing", role))["islet_stops"]["stops"], [])
+                await answer(alice, "forget_collection_entry", {**role, "entry_id": "critter.41001"})
                 example_shop = {"source": "Starmigo", "kind": "shop", "label": "garden",
                                 "observed_at": "2026-03-01T10:00:00Z", "facts": {"goods": []}}
                 my_workspace = (await answer(alice, "get_workspace"))["workspace_id"]

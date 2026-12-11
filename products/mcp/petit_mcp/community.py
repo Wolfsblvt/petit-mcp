@@ -887,7 +887,7 @@ def application(settings: CommunitySettings, keys=None):
     async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | None = None,
                                   season: hunting.Season | None = None, planet_hour: hunting.Hour | None = None,
                                   language: Language = "eng", offset: Annotated[int, Field(ge=0)] = 0) -> dict:
-        """Look up spawn conditions for the wanted creatures on this workspace's selected planet."""
+        """Find islets for your wanted creatures, catch clues, and matches for the supplied in-game biome, season or hour."""
         page = await journal.collection_entries(player_subject(), uid, server, "wanted", None, 25, offset, creatures_only=True)
         return await hunting.outing(page, biome, season, planet_hour, language)
 
