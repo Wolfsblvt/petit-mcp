@@ -1,6 +1,9 @@
-"""Plan a named Season of Snowfall Keepsake from published stage costs and player-reported progress."""
+"""Plan Keepsakes and seasonal Neighbor invitations from published rules and player reports."""
 
 from datetime import UTC, datetime
+from typing import Annotated, Literal
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from . import catalogue, daily_tasks
 from .farming import named, rows
@@ -8,6 +11,49 @@ from .farming import named, rows
 NOTICE = "https://planet.hoyoverse.com/en-us/news/168255"
 START = datetime(2026, 12, 10, 22, tzinfo=UTC)
 END = datetime(2027, 2, 21, 22, tzinfo=UTC)
+BOND_TABLE = "https://api.miracleparade.com/v1/datasets/bond-levels?langs=eng"
+
+
+class Invitation(BaseModel):
+    """Progress for one seasonal Neighbor. Use observed_at for a past in-game reading."""
+
+    model_config = ConfigDict(extra="forbid")
+    neighbor: Literal["Heyu", "Medowlyn", "Rebella"]
+    starsea_encounters: Annotated[int, Field(ge=0, strict=True)] | None = None
+    bond_level: Annotated[int, Field(ge=0, strict=True)] | None = None
+    observed_at: AwareDatetime | None = None
+
+
+def invitation_move(report: Invitation, now: datetime) -> dict:
+    """Choose the first move for the named Neighbor without inferring encounters from ordinary visits."""
+    name = report.neighbor
+    at = report.observed_at or now
+    if at > now:
+        raise ValueError("Give the time you observed this progress, which must be in the past or present.")
+    encounters = None if report.starsea_encounters is None else max(0, 2 - report.starsea_encounters)
+    bond = None if report.bond_level is None else max(0, 2 - report.bond_level)
+    ready = encounters == 0 and bond == 0 and START <= at < END
+    if now < START:
+        status, action = "upcoming", f"Look for {name} in the Starsea when the Season of Snowfall begins."
+    elif ready:
+        status, action = "requirements_reported_met", f"Check the move-in invitation for {name} in game."
+    elif now >= END:
+        status, action = "season_ended", f"Check whether you had two Starsea encounters and Bond Level 2 with {name} before the season ended."
+    elif at < START:
+        status, action = "check_progress", f"Check your progress with {name} since the season began."
+    elif encounters:
+        status, action = "seek_encounter", f"Look for {name} in the Starsea for your next encounter."
+    elif bond is not None and bond > 0:
+        status, action = "raise_bond", f"Check {name}'s Bond Level 2 reunion objective in the Starsea."
+    else:
+        missing = "Starsea encounter count" if encounters is None else "Bond level"
+        status, action = "check_progress", f"Check your {missing} for {name}."
+    return {"action": action, "source": "official season rules and player report",
+            "reason": f"To invite {name}, the season requires two Starsea encounters and Bond Level 2 before it ends.",
+            "snowfall_invitation": {"status": status, "player_report": report.model_dump(mode="json", exclude_none=True),
+                "report_as_of": at.isoformat(), "season_ends_exclusive_utc": END.isoformat(),
+                "encounters_missing_at_reading": encounters, "bond_levels_missing_at_reading": bond,
+                "official_notice": NOTICE, "bond_reference": BOND_TABLE}}
 
 
 def matches_item(items, query, language):

@@ -1,8 +1,11 @@
 import unittest
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from petit_mcp import daily_tasks, snowfall
+from petit_mcp import server
 from petit_mcp.server import plan_snowfall_keepsake
 
 
@@ -20,6 +23,35 @@ TRACK = [entry(1, "Free", "Blue scarf", cost=6), entry(1, "Travel Pass", "Winter
 
 
 class SnowfallPlanner(unittest.IsolatedAsyncioTestCase):
+    async def test_first_move_for_invitation_does_not_count_journaled_visits_as_starsea_encounters(self):
+        during = snowfall.START + timedelta(days=1)
+        with TemporaryDirectory() as state, patch.object(server, "private_dir", return_value=Path(state)), patch.object(
+                server, "datetime", wraps=datetime) as clock:
+            clock.now.return_value = during
+            server.record_neighbor_visit("1", "test", "Rebella", during - timedelta(hours=2))
+            server.record_neighbor_visit("1", "test", "Rebella", during - timedelta(hours=1))
+            for encounters, level, status in [(None, 2, "check_progress"), (1, 2, "seek_encounter"),
+                                             (2, 1, "raise_bond"), (2, 2, "requirements_reported_met")]:
+                target = snowfall.Invitation(neighbor="Rebella", starsea_encounters=encounters, bond_level=level)
+                plan = await server.what_should_i_do_next(snowfall_invitation=target)
+                move = plan["recommendations"][0]
+                self.assertIn("Rebella", move["action"])
+                self.assertEqual(move["snowfall_invitation"]["status"], status)
+                self.assertEqual(move["snowfall_invitation"]["encounters_missing_at_reading"],
+                                 None if encounters is None else 2 - encounters)
+
+    def test_postseason_invitation_requires_evidence_from_the_season(self):
+        target = snowfall.Invitation(neighbor="Heyu", starsea_encounters=2, bond_level=4)
+        for at, now, status in [(None, snowfall.START - timedelta(seconds=1), "upcoming"),
+                                (None, snowfall.START, "requirements_reported_met"),
+                                (None, snowfall.END, "season_ended"),
+                                (snowfall.START, snowfall.END, "requirements_reported_met"),
+                                (snowfall.START - timedelta(seconds=1), snowfall.START, "check_progress")]:
+            move = snowfall.invitation_move(target.model_copy(update={"observed_at": at}), now)
+            self.assertEqual(move["snowfall_invitation"]["status"], status)
+        with self.assertRaises(ValueError):
+            snowfall.invitation_move(target.model_copy(update={"observed_at": snowfall.END}), snowfall.START)
+
     async def test_pass_rows_share_stage_cost_and_earnings_remain_conditional(self):
         footprints = {"task": {"eng": "Catch", "deu": "Fang"}, "goal": {"eng": "Catch fish"},
                       "reward": [{"qty": 1, "name": {"eng": "Snowspring Archiboo", "deu": "Schneefigur"}}]}

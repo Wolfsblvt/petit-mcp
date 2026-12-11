@@ -574,8 +574,9 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                quantity: Annotated[int, Field(ge=1)] = 1, uid: str | None = None, server: Region | None = None,
                                collection_focus: CollectionFocus | None = None, use_saved_preferences: bool = True,
                                harvest: Harvest | None = None, prioritize_reward: bool | None = None,
-                               language: Language = "eng", checklist: daily_tasks.Checklist | None = None) -> PrivatePlayPlan:
-    """Choose what to do first from goals, dated readings and your time. Supply a checklist of visible tasks, a harvest to compare sales, or prioritize_reward for an Omnidex milestone."""
+                               language: Language = "eng", checklist: daily_tasks.Checklist | None = None,
+                               snowfall_invitation: snowfall.Invitation | None = None) -> PrivatePlayPlan:
+    """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, Omnidex reward priority or a seasonal Neighbor invitation target."""
     if harvest is not None and crop is not None:
         raise ValueError("Include the crop and its quantity in the harvest, or provide the single crop separately.")
     book = journal()
@@ -642,6 +643,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
             states = book.recipe_collection_states(role["uid"], role["server"])
             records = book.ingredient_counts(role["uid"], role["server"])
             suggestions[0]["dish_to_check"] = await recipes.reward_dish(states, language, records, role["uid"], role["server"])
+    if snowfall_invitation is not None:
+        suggestions.insert(0, snowfall.invitation_move(snowfall_invitation, datetime.now(UTC)))
     if not suggestions:
         action = "Pick a collection, crop sale or recipe to work on." if not active else "Choose a goal to split into a shorter step or give it a time estimate."
         suggestions.append({"action": action, "source": "planning suggestion",

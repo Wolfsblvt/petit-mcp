@@ -14,7 +14,7 @@ One Python application serves a single player's journal over MCP. Local assistan
 | `arbor.py` | Match a dated tree level to its next reward and compare named milestones with a player's Luca budget |
 | `memos.py` | Find Memo instructions, match explicitly named prerequisites to their feature unlocks and filter by Neighbor |
 | `daily_tasks.py` | Match player-reported board tasks with their published objectives and identify activities shared by several open tasks |
-| `snowfall.py` | Budget Snowspring Archiboos for a Neighbor Keepsake and compare the shortfall with potential rewards from reported Footprints |
+| `snowfall.py` | Budget Snowspring Archiboos for a Keepsake and use reported Starsea encounters and Bond levels to plan a seasonal invitation |
 | `ingredients.py` | Compare cooking slots and alternatives with recorded item counts, tracking how much of each stack remains available |
 | `journal.py` | Local goals and observations scoped to a verified role |
 | `server.py` | MCP operations, recommendation ordering and evidence accompanying an answer |
