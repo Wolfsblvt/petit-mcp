@@ -1,0 +1,46 @@
+name: Test portable Windows companion
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-bundle.yml'
+      - 'distribution/windows/**'
+      - 'tools/build_windows_bundle.py'
+      - 'tools/test_windows_bundle.py'
+      - 'tests/test_connector.py'
+      - 'tests/test_player_journey.py'
+      - 'pyproject.toml'
+      - 'uv.lock'
+  pull_request:
+    paths:
+      - '.github/workflows/windows-bundle.yml'
+      - 'distribution/windows/**'
+      - 'tools/build_windows_bundle.py'
+      - 'tools/test_windows_bundle.py'
+      - 'tests/test_connector.py'
+      - 'tests/test_player_journey.py'
+      - 'pyproject.toml'
+      - 'uv.lock'
+
+permissions:
+  contents: read
+
+jobs:
+  portable:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: Build and extract into a path with spaces
+        run: |
+          python -m pip install uv==0.13.14
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tools/build_windows_bundle.py --output artifacts/portable.zip
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m zipfile -e artifacts/portable.zip 'artifacts/Portable player'
+      - name: Restart the packaged MCP and read synthetic views in Edge
+        run: |
+          & 'artifacts/Portable player/Runtime/python.exe' tools/test_windows_bundle.py

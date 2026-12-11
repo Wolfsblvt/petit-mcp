@@ -1,0 +1,25 @@
+Petit Planet MCP for Windows x64 | Development build
+
+Extract the whole ZIP into a private folder you plan to keep. Avoid shared or
+cloud-synced folders. The included Python runtime works directly from this
+folder. Microsoft Edge must already be installed.
+
+Open "Connect Petit Planet.cmd". Sign in on the official Starmigo market and
+Planet Card pages in the dedicated browser. Keep the console open until it
+reports what was saved. You can close it afterward. The Player folder holds
+your sign-in profile and your journal. Keep it private.
+
+To use the data with a local MCP client that supports stdio, set its command
+to the full path of Runtime\python.exe in this folder. Set the first argument
+to the full path of companion.py and the second to serve. For example:
+
+  command: D:\Petit Planet\Runtime\python.exe
+  arguments: ["D:\\Petit Planet\\companion.py", "serve"]
+
+Ask "What should I do first on my planet?" To update the readings, ask the
+assistant to refresh your player data or open Connect Petit Planet again.
+A ChatGPT web or mobile connection requires an authenticated remote service.
+
+When replacing the software, preserve Player. To use an existing private
+journal, set PETIT_STATE_DIR for both the collector and the MCP client.
+Never include Player when sharing this software or reporting an issue.

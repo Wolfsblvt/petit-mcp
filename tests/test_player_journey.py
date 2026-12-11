@@ -17,6 +17,9 @@ class PlayerJourney(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as state:
             params = StdioServerParameters(command=sys.executable, args=["-m", "petit_mcp.server"],
                                            env={"PETIT_STATE_DIR": state, "PETIT_HOYOLAB_SESSION": ""})
+            portable = os.environ.get("PETIT_TEST_WINDOWS_ENTRY")
+            if portable:
+                params.args = [portable, "serve"]
             image = os.environ.get("PETIT_TEST_IMAGE")
             if image:
                 # The generated volume belongs only to these two disposable containers.

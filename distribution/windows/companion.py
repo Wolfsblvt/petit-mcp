@@ -1,0 +1,35 @@
+"""Player entry point inside the portable Windows folder."""
+
+import os
+from pathlib import Path
+import site
+import sys
+
+
+def load_packages():
+    """Run the bundled wheels' .pth setup without loading a user's other Python packages."""
+    site.addsitedir(str(Path(sys.executable).parent / "Lib" / "site-packages"))
+
+
+def main():
+    load_packages()
+    root = Path(__file__).resolve().parent
+    directory = Path(os.environ.get("PETIT_STATE_DIR", root / "Player")).resolve()
+    if len(sys.argv) != 2 or sys.argv[1] not in {"connect", "refresh", "serve"}:
+        raise SystemExit("Choose connect, refresh or serve.")
+    operation = sys.argv[1]
+    os.environ["PETIT_STATE_DIR"] = str(directory)
+    if operation == "serve":
+        from petit_mcp.server import main as serve
+        serve()
+        return
+    from petit_mcp.connect import main as collect
+    print(f"Your private player folder: {directory}", flush=True)
+    sys.argv = ["petit-connect", "--all", "--state-dir", str(directory)]
+    if operation == "refresh":
+        sys.argv.append("--refresh")
+    collect()
+
+
+if __name__ == "__main__":
+    main()

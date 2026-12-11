@@ -83,6 +83,12 @@ The collector sends Chronicle observations, the latest market views and dated ho
 
 The server keeps goals created through MCP. Replaying a packet adds each dated snapshot once. Older packets can fill historical gaps while preserving the newest market view. Conflicting readings at the same timestamp abort the import. Read `get_saved_planet`, `get_market_observation` and `get_crop_price_history` through the server to check the result. A state directory is private to one player. Use a separate directory before switching game accounts.
 
+## Portable Windows build
+
+On Windows x64, run `python tools/build_windows_bundle.py --output artifacts/Petit-Planet-Windows-x64.zip` using Python 3.14 and uv. The builder checks the official CPython 3.14.11 embedded archive against its published SHA-256, installs the locked browser dependencies and includes the local stdio server. The resulting ZIP runs on Windows x64 with Microsoft Edge installed. The player can extract it into a private folder and open **Connect Petit Planet.cmd**. The build is unsigned.
+
+The extracted folder contains `read-me.txt` with the local MCP client configuration. The collector and server use the same adjacent `Player` folder, or an explicit `PETIT_STATE_DIR`. Keep that folder when replacing the software. The distribution build takes application sources from the checkout and never needs a player's directory. This is a local Windows route. ChatGPT web and mobile still require remote service access.
+
 ## Catalogue provider
 
 Catalogue tools read the documented [Miracle Parade community API](https://api.miracleparade.com/docs). Search returns source IDs, kinds and slugs. Pass the kind and slug to the detail tool to read the entry. Static sell values, market bids and player-supplied quantities carry different meanings. [API terms](https://github.com/ptrlrd/miracle-parade/blob/main/API_TERMS.md).
