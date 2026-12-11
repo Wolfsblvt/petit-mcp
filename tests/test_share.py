@@ -100,8 +100,12 @@ class CollectorJourney(unittest.IsolatedAsyncioTestCase):
         async def open_ephemeral_port(callback, host, port, **opts):
             return await start_server(callback, host, 0, **opts)
         with patch("petit_mcp.share_auth.asyncio.start_server", new=open_ephemeral_port), patch(
-                "petit_mcp.share_auth.webbrowser.open", return_value=True):
-            await consent.redirect(ISSUER + "authorize?state=synthetic-state")
+                "petit_mcp.share_auth.webbrowser.open", return_value=True) as browser:
+            await consent.redirect(ISSUER + "authorize?state=synthetic-state&scope=openid+offline_access")
+            self.assertEqual(parse_qs(urlsplit(browser.call_args.args[0]).query),
+                             {"state": ["synthetic-state"], "scope": ["openid offline_access"], "prompt": ["consent"]})
+            ordinary = ISSUER + "authorize?state=synthetic-state&scope=planet.read"
+            self.assertEqual(BrowserConsent.authorization_url(ordinary), ordinary)
         try:
             port = consent.listener.sockets[0].getsockname()[1]
             async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}", trust_env=False) as client:
@@ -225,6 +229,7 @@ class CollectorJourney(unittest.IsolatedAsyncioTestCase):
             if url == ISSUER + "oauth/token":
                 params = parse_qs(request.content.decode())
                 grant, = params["grant_type"]
+                self.assertEqual(params.get("resource"), [RESOURCE], grant)
                 requests.append(grant)
                 if grant == "authorization_code":
                     verifier = params["code_verifier"][0]
@@ -260,6 +265,14 @@ class CollectorJourney(unittest.IsolatedAsyncioTestCase):
             await use_collector(CollectorLogin(self.database, RESOURCE, self.vault), unexpected_browser, unexpected_browser)
         self.assertEqual(requests, ["authorization_code", "refresh_token", "refresh_token"])
         self.assertNotIn(refresh_marker.encode(), self.database.read_bytes())
+        # A previous installation stored just issuer metadata with the existing grant.
+        with login.database() as conn:
+            previous_format = login.cipher.encrypt(login.issuer_metadata.model_dump_json().encode())
+            conn.execute("UPDATE login SET metadata=? WHERE resource=?", (previous_format, RESOURCE))
+        existing = CollectorLogin(self.database, RESOURCE, self.vault)
+        self.assertIsNotNone(await existing.get_tokens())
+        self.assertEqual(str(existing.issuer_metadata.issuer), ISSUER)
+        self.assertIsNone(existing.resource_metadata)
         other = CollectorLogin(self.database, "https://other.example.test/mcp", self.vault)
         other.approve("workspace-a", role)
         self.assertTrue(CollectorLogin.forget(self.database, RESOURCE, self.vault))

@@ -15,12 +15,13 @@ class NativeClientMetadata(OAuthClientMetadata):
     application_type: Literal["native"] = "native"
 
 
-def client_metadata() -> NativeClientMetadata:
+def client_metadata(*, offline_access: bool = False) -> NativeClientMetadata:
     return NativeClientMetadata(client_name="Petit Planet collector", redirect_uris=[CALLBACK],
-        token_endpoint_auth_method="none", scope="planet.read planet.write",
+        token_endpoint_auth_method="none",
+        scope="planet.read planet.write" + (" openid offline_access" if offline_access else ""),
         client_uri="https://github.com/Wolfsblvt/petit-mcp")
 
 
-def document(resource: str) -> dict:
-    return {**client_metadata().model_dump(mode="json", exclude_none=True),
+def document(resource: str, *, offline_access: bool = False) -> dict:
+    return {**client_metadata(offline_access=offline_access).model_dump(mode="json", exclude_none=True),
             "client_id": urljoin(resource, DOCUMENT_PATH)}

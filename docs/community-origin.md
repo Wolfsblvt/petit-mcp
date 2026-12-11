@@ -111,6 +111,7 @@ On Linux, install the source checkout with `uv sync --locked --extra community`.
 | `PETIT_PUBLIC_URL` | HTTPS resource identifier ending in `/mcp` |
 | `PETIT_OAUTH_ISSUER` | Exact issuer of the OAuth user access tokens |
 | `PETIT_OAUTH_JWKS` | Fixed HTTPS signing-key endpoint for that issuer |
+| `PETIT_OIDC_OFFLINE_ACCESS` | Set to `1` when your OpenID Connect issuer requires explicit offline consent to renew a player's session. Enable the `openid` and `offline_access` scopes on that issuer first. |
 | `PETIT_PORT` | Optional loopback port, default 8187 |
 
 On a Linux host with Docker Engine, build the image from this checkout with `docker build -t petit-planet:local .`. Keep the settings above in a private environment file outside the checkout. The command below uses the host network so the service can reach a host-local PostgreSQL instance and listen on the host’s loopback address. Run your HTTPS ingress on that host. PostgreSQL holds the player workspaces across container replacement.
@@ -124,6 +125,8 @@ Start with `uv run --locked --extra community petit-community-http`. It creates 
 The desktop collector publishes its public client metadata at `/oauth/desktop-collector.json` on the configured service origin. An issuer advertising `client_id_metadata_document_supported` can use that HTTPS URL as the client ID. Otherwise the collector requests dynamic client registration. Configure the issuer for native public clients, authorization code with S256 PKCE, the IPv4 loopback redirect `http://127.0.0.1:41283/callback`, and renewable user grants. The issuer must support one of these registration methods.
 
 Configure the resource for delegated human users. Its access tokens must carry the configured resource as audience, the player's stable subject, the OAuth client ID and a space-separated scope grant in a signed RS256 access JWT. Issuer and subject together identify the workspace.
+
+With offline access enabled, the collector asks for consent when it first opens the authorization page. A returning collector uses its saved refresh grant for this service's exact MCP URL. These permissions apply to the companion workspace. Players separately choose which game readings to share. Issuers that already provide renewable grants with the two planet scopes can keep the default settings. [OpenID Connect offline access](https://openid.net/specs/openid-connect-core-1_0.html#OfflineAccess).
 
 Reading requires `planet.read`. Adding, replacing or deleting a goal also requires `planet.write`. Personal data is selected from the verified request. Reusing the same goal ID in two workspaces creates independent goals. Catalogue lookups are shared public reference data.
 
@@ -151,4 +154,4 @@ The Linux CI exercise captures two synthetic players, restores the archive into 
 
 Set `PETIT_TEST_DATABASE_URL` to a disposable PostgreSQL database and run `uv run --locked --extra community python -m unittest discover -s tests -p test_community.py`. The test uses a local signing key and two synthetic users, saves a differently named goal under the same ID for each, and compares their answers over Streamable HTTP. It also checks discovery, the read-only grant and clearing reviewed journal data.
 
-A separate loopback exercise with `oidc-provider` 9.16.1 used dynamic registration, synthetic player consent, S256 PKCE and a resource-specific JWT to call `get_workspace`. A fresh collector renewed the grant and read the same workspace. URL-based client identification is covered by the offline suite. Public ingress, the deployed issuer, ChatGPT consent, game-account linking, identity-account deletion and recovery still require qualification for a public installation.
+A loopback exercise with `oidc-provider` 9.16.1 used its default refresh-token policy, dynamic registration, synthetic player consent, S256 PKCE and a resource-specific JWT to call `get_workspace`. After the local access grant expired, a fresh collector renewed it for the same MCP resource and read the same workspace without opening a browser. URL-based client identification is covered by the offline suite. Public ingress, the deployed issuer, ChatGPT consent, game-account linking, identity-account deletion and recovery still require qualification for a public installation.

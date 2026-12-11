@@ -2,6 +2,7 @@
 
 import asyncio
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 import json
 import os
@@ -73,6 +74,14 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertIn("planet.write", result["content"][0]["text"])
             workspace = await self.call(self.token("reader", READ), "get_workspace")
             self.assertFalse(json.loads(workspace["content"][0]["text"])["write_allowed"])
+
+    async def test_offline_access_discovery_matches_native_client_registration(self):
+        self.app = application(replace(self.settings, offline_access=True))
+        async with self.running():
+            resource = await self.http.get("/.well-known/oauth-protected-resource/mcp")
+            native = await self.http.get("/oauth/desktop-collector.json")
+            self.assertEqual(resource.json()["scopes_supported"], [READ, WRITE, "openid", "offline_access"])
+            self.assertEqual(native.json()["scope"].split(), resource.json()["scopes_supported"])
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_RECOVERY_PHASE"), "requires the isolated database recovery exercise")
     async def test_workspace_recovery(self):

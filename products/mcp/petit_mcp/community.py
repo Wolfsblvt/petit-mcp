@@ -45,6 +45,7 @@ class CommunitySettings:
     jwks_url: str
     resource: str
     database: str
+    offline_access: bool = False
 
     def __post_init__(self):
         for value in (self.issuer, self.jwks_url, self.resource):
@@ -846,13 +847,14 @@ def application(settings: CommunitySettings, keys=None):
     async def connect_page(request):
         return HTMLResponse(instructions, headers={"Referrer-Policy": "no-referrer"})
     app.router.routes.append(Route("/", connect_page, methods=["GET"]))
-    # FastMCP 1.x advertises only the scopes required for every request. Writes
-    # are optional here, so publish both supported grants at its discovery path.
+    # FastMCP 1.x advertises only required scopes. Publish the optional scopes
+    # to clients that discover the service before registering with the issuer.
+    collector = document(settings.resource, offline_access=settings.offline_access)
     metadata, = create_protected_resource_routes(AnyHttpUrl(settings.resource), [AnyHttpUrl(settings.issuer)],
-                                                  scopes_supported=[READ, WRITE], resource_name="Petit Planet Community")
+                                                  scopes_supported=collector["scope"].split(), resource_name="Petit Planet Community")
     app.router.routes = [metadata if route.path == metadata.path else route for route in app.router.routes]
     async def desktop_collector(request):
-        return JSONResponse(document(settings.resource), headers={"Cache-Control": "public, max-age=3600"})
+        return JSONResponse(collector, headers={"Cache-Control": "public, max-age=3600"})
     app.router.routes.append(Route(DOCUMENT_PATH, desktop_collector, methods=["GET"]))
     return app
 
@@ -860,7 +862,8 @@ def application(settings: CommunitySettings, keys=None):
 def main():
     try:
         settings = CommunitySettings(*(os.environ[k] for k in (
-            "PETIT_OAUTH_ISSUER", "PETIT_OAUTH_JWKS", "PETIT_PUBLIC_URL", "PETIT_DATABASE_URL")))
+            "PETIT_OAUTH_ISSUER", "PETIT_OAUTH_JWKS", "PETIT_PUBLIC_URL", "PETIT_DATABASE_URL")),
+            offline_access=os.environ.get("PETIT_OIDC_OFFLINE_ACCESS") == "1")
         asyncio.run(CommunityJournal(settings).prepare())
     except (KeyError, ValueError, ImportError):
         raise SystemExit("Install the community extra and configure the OAuth issuer, JWKS, resource and PostgreSQL.") from None

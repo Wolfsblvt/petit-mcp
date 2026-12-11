@@ -2,15 +2,17 @@
 
 import asyncio
 from contextlib import closing, contextmanager
+import json
 import sqlite3
 import time
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 import webbrowser
 
+import httpx
 from cryptography.fernet import Fernet
 from mcp.client.auth import OAuthClientProvider
-from mcp.shared.auth import OAuthClientInformationFull, OAuthMetadata, OAuthToken
+from mcp.shared.auth import OAuthClientInformationFull, OAuthMetadata, OAuthToken, ProtectedResourceMetadata
 from .collector_metadata import CALLBACK
 
 VAULT_LABEL = "Petit Planet collector OAuth"
@@ -22,6 +24,7 @@ class CollectorLogin:
     def __init__(self, path, resource: str, vault):
         self.path, self.resource = path, resource
         self.issuer_metadata = None
+        self.resource_metadata = None
         self.expires_at = None
         self.refresh_in_progress = None
         with self.database() as conn:
@@ -72,7 +75,11 @@ class CollectorLogin:
         sealed = self.cipher.encrypt(tokens.model_dump_json().encode())
         expiry = None if tokens.expires_in is None else time.time() + tokens.expires_in
         with self.database() as conn:
-            metadata = self.cipher.encrypt(self.issuer_metadata.model_dump_json().encode()) if self.issuer_metadata else None
+            metadata = None
+            if self.issuer_metadata:
+                discovery = {"authorization_server": self.issuer_metadata.model_dump(mode="json"),
+                             "protected_resource": self.resource_metadata.model_dump(mode="json") if self.resource_metadata else None}
+                metadata = self.cipher.encrypt(json.dumps(discovery).encode())
             conn.execute("UPDATE login SET tokens=?, expires=?, metadata=? WHERE resource=?",
                          (sealed, expiry, metadata, self.resource))
 
@@ -84,7 +91,13 @@ class CollectorLogin:
             return None
         token = OAuthToken.model_validate_json(self.cipher.decrypt(sealed))
         self.expires_at = expiry
-        self.issuer_metadata = OAuthMetadata.model_validate_json(self.cipher.decrypt(metadata)) if metadata else None
+        self.issuer_metadata = self.resource_metadata = None
+        if metadata:
+            discovery = json.loads(self.cipher.decrypt(metadata))
+            # Earlier collectors saved just the authorization server's discovery document.
+            self.issuer_metadata = OAuthMetadata.model_validate(discovery.get("authorization_server", discovery))
+            resource = discovery.get("protected_resource")
+            self.resource_metadata = ProtectedResourceMetadata.model_validate(resource) if resource else None
         if expiry is not None:
             token.expires_in = max(0, int(expiry - time.time()))
         return token
@@ -141,10 +154,12 @@ class CollectorOAuth(OAuthClientProvider):
             return
         self.context.auth_server_url = client.issuer
         self.context.oauth_metadata = metadata
+        self.context.protected_resource_metadata = self.context.storage.resource_metadata
         self.context.token_expiry_time = self.context.storage.expires_at
 
     async def _handle_token_response(self, response):
         self.context.storage.issuer_metadata = self.context.oauth_metadata
+        self.context.storage.resource_metadata = self.context.protected_resource_metadata
         await super()._handle_token_response(response)
 
     async def _handle_refresh_response(self, response):
@@ -164,6 +179,14 @@ class BrowserConsent:
         self.state = None
         self.listener = None
 
+    @staticmethod
+    def authorization_url(url: str) -> str:
+        """Ask for explicit consent when discovery selected OpenID Connect offline access."""
+        address = httpx.URL(url)
+        if "offline_access" in address.params.get("scope", "").split():
+            return str(address.copy_set_param("prompt", "consent"))
+        return url
+
     async def redirect(self, url: str):
         parts = urlsplit(url)
         if parts.scheme != "https" or not parts.hostname or parts.username or parts.password:
@@ -171,7 +194,7 @@ class BrowserConsent:
         self.state, = parse_qs(parts.query)["state"]
         callback = urlsplit(CALLBACK)
         self.listener = await asyncio.start_server(self.handle, callback.hostname, callback.port, limit=16384)
-        if not await asyncio.to_thread(webbrowser.open, url):
+        if not await asyncio.to_thread(webbrowser.open, self.authorization_url(url)):
             raise ValueError("Open the collector in a desktop session with a browser.")
 
     async def handle(self, reader, writer):
