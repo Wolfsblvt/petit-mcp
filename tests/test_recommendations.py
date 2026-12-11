@@ -111,6 +111,40 @@ class Recommendations(unittest.TestCase):
         self.assertEqual(find_shop_stock("14")["seed_board"], result["seed_board"])
         self.assertEqual(find_shop_stock("honey")["home_seeds"]["matching_rows"], 0)
 
+    def test_board_can_supply_the_only_bid_without_inventing_home_savings(self):
+        self.market()
+        board = {"source": "Starmigo", "observed_at": "2026-01-02T00:00:00+00:00", "visit": "single-read",
+                 "kind": "crop_list", "facts": {"entries": [
+                     {"id": 18, "name": "Turnip", "unit_price": 17, "stale_period": False},
+                     {"id": "18", "name": "Turnip", "unit_price": 90, "stale_period": True}]}}
+        save(self.root / "crop_list.json", board)
+        offers = find_crop_buyers("turnip", 3)
+        self.assertEqual(offers["status"], "board_bids_only")
+        self.assertEqual(offers["matching_listings"], 1)
+        self.assertEqual(offers["alternatives"][0]["proceeds"], 51)
+        self.assertIsNone(offers["alternatives"][0]["gain_over_home"])
+        self.assertIsNone(offers["home_unit_bid"])
+        watch_crop_price("Turnip", 15)
+        self.assertEqual(list_crop_watches()["watches"][0]["location"], "board")
+        self.assertIn("51", what_should_i_do_next(crop="Turnip", quantity=3)["recommendations"][0]["reason"])
+        board["facts"]["entries"].append({"id": 19, "name": "Turnip", "unit_price": 22, "stale_period": False})
+        save(self.root / "crop_list.json", board)
+        self.assertEqual(find_crop_buyers("Turnip")["status"], "choose_crop_id")
+        self.assertEqual(list_crop_watches()["watches"][0]["status"], "choose_crop_id")
+        self.assertEqual(find_crop_buyers("19")["alternatives"][0]["unit_bid"], 22)
+
+    def test_a_named_home_bid_without_an_item_id_cannot_be_joined_to_an_anonymous_listing(self):
+        self.market()
+        row = {"id": None, "name": "Unnamed variety", "unit_price": 4}
+        common = {"source": "Starmigo", "visit": "same", "observed_at": "2026-01-02T00:00:00Z"}
+        save(self.root / "shop.json", {**common, "kind": "shop", "facts": {"crop_refresh_end_unix": 4102444800, "crops": [row]}})
+        save(self.root / "crop_list.json", {**common, "kind": "crop_list", "facts": {"entries": [
+            {**row, "name": "Different crop", "unit_price": 100, "stale_period": False}]}})
+        answer = find_crop_buyers("Unnamed variety")
+        self.assertEqual(answer["home_unit_bid"], 4)
+        self.assertFalse(answer["board_compared"])
+        self.assertEqual(answer["alternatives"], [])
+
     def test_watch_matches_current_board_or_home_and_expires(self):
         self.market()
         watch_crop_price("Test Crop", 20)

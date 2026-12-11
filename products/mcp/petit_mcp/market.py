@@ -11,16 +11,39 @@ API_HOST = "sg-act-public-api.hoyoverse.com"
 API_PREFIX = "/event/hyg_wet_market"
 
 
-def home_crop(shop: dict, crop: str) -> dict | None:
+def crop_quotes(shop: dict, board: dict, crop: str) -> dict:
+    """Resolve the requested item before comparing home and same-visit board quotes."""
+    home = shop.get("facts", {}).get("crops") or []
+    joint = bool(shop.get("visit")) and shop["visit"] == board.get("visit")
+    listings = board.get("facts", {}).get("entries", []) if joint else []
+    active = [r for r in listings if r.get("stale_period") is False and type(r.get("unit_price")) is int]
     key = crop.strip().casefold()
-    return next((row for row in shop.get("facts", {}).get("crops") or []
-                 if str(row["id"]) == key or str(row["name"]).casefold() == key), None)
-
-
-def bids_for(board: dict, item_id) -> list:
-    return sorted((row for row in board["facts"]["entries"] if row["id"] == item_id
-                   and row.get("stale_period") is False and type(row.get("unit_price")) is int),
-                  key=lambda row: row["unit_price"], reverse=True)
+    identities = {}
+    for row in [*home, *active]:
+        if row.get("id") is None:
+            continue
+        item_id = str(row["id"])
+        if item_id.casefold() == key or (isinstance(row.get("name"), str) and row["name"].casefold() == key):
+            identities[item_id] = row.get("name") or identities.get(item_id)
+    if not identities:
+        unnamed_ids = [r for r in home if r.get("id") is None and isinstance(r.get("name"), str)
+                       and r["name"].casefold() == key and type(r.get("unit_price")) is int]
+        if len(unnamed_ids) == 1:
+            row = unnamed_ids[0]
+            return {"status": "home_only_unidentified", "crop": row["name"], "item_id": None,
+                    "home_unit_bid": row["unit_price"], "board_bids": [], "board_compared": False}
+        return {"status": "no_home_bid", "available_crops": [r["name"] for r in home if r.get("name")]}
+    if len(identities) > 1:
+        return {"status": "choose_crop_id", "choices": [{"id": item_id, "name": name} for item_id, name in identities.items()]}
+    item_id, name = next(iter(identities.items()))
+    home_price = next((r["unit_price"] for r in home if r.get("id") is not None and str(r["id"]) == item_id
+                       and type(r.get("unit_price")) is int), None)
+    bids = sorted((r for r in active if r.get("id") is not None and str(r["id"]) == item_id),
+                  key=lambda r: r["unit_price"], reverse=True)
+    if home_price is None and not bids:
+        return {"status": "no_home_bid", "available_crops": [r["name"] for r in home if r.get("name")]}
+    return {"status": "ok" if home_price is not None else "board_bids_only", "crop": name or item_id,
+            "item_id": item_id, "home_unit_bid": home_price, "board_bids": bids, "board_compared": joint}
 
 
 def watch_result(watch: dict, shop: dict, board: dict) -> dict:
@@ -28,14 +51,12 @@ def watch_result(watch: dict, shop: dict, board: dict) -> dict:
     result = dict(watch)
     if shop.get("crop_period_expired") is not False:
         return {**result, "status": "needs_fresh_prices"}
-    own = home_crop(shop, watch["crop"])
-    if not own or type(own.get("unit_price")) is not int:
-        return {**result, "status": "no_home_bid"}
-    joint = bool(shop.get("visit")) and shop["visit"] == board.get("visit")
-    bids = bids_for(board, own["id"]) if joint else []
-    price = own["unit_price"]
+    quotes = crop_quotes(shop, board, watch["crop"])
+    if "board_bids" not in quotes:
+        return {**result, **quotes}
+    bids, joint, price = quotes["board_bids"], quotes["board_compared"], quotes["home_unit_bid"]
     result.update(location="home", observed_at=shop["observed_at"], board_compared=joint)
-    if bids and bids[0]["unit_price"] > price:
+    if bids and (price is None or bids[0]["unit_price"] > price):
         price = bids[0]["unit_price"]
         result.update(location="board", visit_code=bids[0].get("visit_code"), observed_at=board["observed_at"])
     result["unit_bid"] = price

@@ -15,7 +15,7 @@ from . import account, catalogue, checkin, hunting, neighbors, price_history, re
 from .journal import Journal
 from .collection import Category, CollectionEntry, EntryState, Name, Note, target_suggestion
 from .ingredients import ItemCount, ItemId, PlanetUid, Region, compare_stock, plan_from_records
-from .market import bids_for, home_crop, latest_market, stock_matches, unix_seconds, watch_result
+from .market import crop_quotes, latest_market, stock_matches, unix_seconds, watch_result
 from .planning import plan_goals
 from .progress import CollectionFocus, collection_progress, collection_suggestion
 
@@ -346,16 +346,17 @@ def find_crop_buyers(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
         return {"status": "needs_joint_refresh", "action": "Refresh the shop and crop board in one connector session."}
     if shop.get("crop_period_expired") is not False:
         return {"status": "needs_fresh_prices", "observed_at": shop["observed_at"]}
-    crops = shop["facts"].get("crops") or []
-    own = home_crop(shop, crop)
-    if own is None or type(own["unit_price"]) is not int:
-        return {"status": "no_home_bid", "available_crops": [r["name"] for r in crops]}
+    quotes = crop_quotes(shop, board, crop)
+    if "board_bids" not in quotes:
+        return quotes
     rows = board["facts"]["entries"]
-    best = bids_for(board, own["id"])
-    return {"status": "ok", "source": "Starmigo Greenmarket", "crop": own["name"], "quantity": quantity,
-            "home_unit_bid": own["unit_price"], "home_proceeds": own["unit_price"] * quantity,
+    best, home = quotes["board_bids"], quotes["home_unit_bid"]
+    return {"status": quotes["status"], "source": "Starmigo Greenmarket", "crop": quotes["crop"],
+            "item_id": quotes["item_id"], "quantity": quantity,
+            "board_compared": quotes["board_compared"],
+            "home_unit_bid": home, "home_proceeds": home * quantity if home is not None else None,
             "alternatives": [{"unit_bid": r["unit_price"], "proceeds": r["unit_price"] * quantity,
-                              "gain_over_home": (r["unit_price"] - own["unit_price"]) * quantity,
+                              "gain_over_home": (r["unit_price"] - home) * quantity if home is not None else None,
                               "visit_code": r.get("visit_code")} for r in best[:limit]],
             "board_rows_seen": len(rows), "matching_listings": len(best), "observed_at": board["observed_at"],
             "home_observed_at": shop["observed_at"], "home_period_ends_unix": unix_seconds(shop["facts"]["crop_refresh_end_unix"]),
@@ -416,10 +417,13 @@ def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None = Non
                                     "watch": match})
     comparison = find_crop_buyers(crop, quantity, 1) if crop else {}
     offers = comparison.get("alternatives") or []
-    if offers and offers[0]["gain_over_home"] > 0:
+    if offers and (offers[0]["gain_over_home"] is None or offers[0]["gain_over_home"] > 0):
         offer = offers[0]
+        reason = (f"The board lists {offer['proceeds']} for this quantity. The home bid is unknown."
+                  if offer["gain_over_home"] is None else
+                  f"The listed bid would pay {offer['gain_over_home']} more than selling at home.")
         suggestions.insert(0, {"action": f"Check the listed buyer for {quantity} {comparison['crop']}.",
-                               "source": "Starmigo Greenmarket", "reason": f"The listed bid would pay {offer['gain_over_home']} more than selling at home.",
+                               "source": "Starmigo Greenmarket", "reason": reason,
                                "unit_bid": offer["unit_bid"], "visit_code": offer["visit_code"],
                                "observed_at": comparison["observed_at"], "rows_examined": comparison["board_rows_seen"]})
     elif shop.get("crop_period_expired") is False and shop["facts"].get("crops"):
