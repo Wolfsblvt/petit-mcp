@@ -13,6 +13,7 @@ from pydantic import AwareDatetime, Field
 
 from . import account, catalogue, checkin, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
 from .journal import Journal
+from . import seed_shopping
 from .connection_status import connection_status, saved_check_in
 from .harvest import Harvest, harvest_sale, include_harvest
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
@@ -401,6 +402,12 @@ def get_shop_stock_changes(section: shop_stock.Shelf, since: AwareDatetime | Non
                 rows.extend(shop_stock.saved(db, section, 1, cutoff))
     records = shop_stock.combine(rows, book.imported_market("shop"), latest_market(private_dir(), "shop", None))
     return shop_stock.changes(records, section, since)
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_seed_shopping(crops: seed_shopping.ShoppingList, language: Language = "eng") -> dict:
+    """Estimate Dough for requested crop seeds. Compare dated home sightings and seed-board destinations."""
+    return await seed_shopping.plan(crops, get_market_observation("shop"), get_market_observation("seed_list"), language)
 
 
 @mcp.tool(annotations=READ_LOCAL)
