@@ -43,6 +43,8 @@ class PlayerSnapshot(unittest.IsolatedAsyncioTestCase):
         result = await account.snapshot(self.client, "42", "west")
         self.client.get_record_cards.assert_awaited_once_with(lang="en-us", raw=True)
         self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["facts"]["profile"]["activity"], {"online_at_observation": False,
+            "registered_at": "2023-11-14T22:13:20+00:00", "last_login_at": "2023-11-14T22:18:20+00:00"})
         card = result["facts"]["record_card"]
         self.assertEqual((card["home_rating"], card["residents"]), (0, 4))
         self.assertNotIn("active_days", card)
@@ -70,3 +72,10 @@ class PlayerSnapshot(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(result["recent_achievement_score"])
         result = section_facts("omnidex", {**core, "achievement": {"most_recent_score": "3"}})
         self.assertEqual(result["recent_achievement_score"], 3)
+
+    def test_browser_activity_uses_only_reported_values(self):
+        data = {"main_land_name": "Test", "is_online": False, "register_time": "1700000000", "last_login_time": 0}
+        self.assertEqual(section_facts("profile", data)["activity"], {"online_at_observation": False,
+                         "registered_at": "2023-11-14T22:13:20+00:00"})
+        self.assertNotIn("activity", section_facts("profile", {"main_land_name": "Test",
+                         "is_online": "unknown", "last_login_time": "1700000000000"}))

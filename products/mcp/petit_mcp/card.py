@@ -2,7 +2,7 @@
 
 from urllib.parse import parse_qs, urlsplit
 
-from .account import now
+from .account import activity_fields, now
 from .journal import Journal
 from .progress import CATEGORY_NAMES, count
 
@@ -26,9 +26,11 @@ def card_request(url: str):
 
 def section_facts(section, data):
     if section == "profile" and "main_land_name" in data:
-        return {key: data.get(field) for key, field in {
+        profile = {key: data.get(field) for key, field in {
             "planet": "main_land_name", "galaxy": "galaxy_name", "level": "level",
             "tree_level": "planet_tree_level", "active_days": "cumulative_login_days"}.items()}
+        profile.update(activity_fields(data.get("is_online"), data.get("register_time"), data.get("last_login_time")))
+        return profile
     if section == "omnidex" and isinstance(data.get("codex"), dict):
         codex = data["codex"]
         total = codex.get("total_progress") or {}

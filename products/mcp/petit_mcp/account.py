@@ -2,7 +2,7 @@
 
 import asyncio
 import os
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import genshin
 from aiohttp import ClientError
@@ -14,6 +14,29 @@ from .progress import count
 
 def now() -> str:
     return datetime.now(UTC).isoformat()
+
+
+def activity_fields(online, registered, last_login) -> dict:
+    """Keep the upstream login times and dated presence separate from the time of collection."""
+    activity = {}
+    epoch = datetime(1970, 1, 1, tzinfo=UTC)
+    if type(online) is bool:
+        activity["online_at_observation"] = online
+    for key, value in (("registered_at", registered), ("last_login_at", last_login)):
+        if isinstance(value, datetime) and value.utcoffset() is not None:
+            stamp = value.astimezone(UTC)
+        else:
+            if isinstance(value, str) and value.isascii() and value.isdecimal() and len(value) <= 12:
+                value = int(value)
+            if type(value) is not int or value <= 0:
+                continue
+            try:
+                stamp = epoch + timedelta(seconds=value)
+            except OverflowError:
+                continue
+        if stamp > epoch:
+            activity[key] = stamp.isoformat()
+    return {"activity": activity} if activity else {}
 
 
 def connected_client() -> genshin.Client | None:
@@ -115,6 +138,7 @@ async def snapshot(client, uid: str | None, server: str | None = None) -> dict:
         facts["profile"] = {
             "planet": profile.main_land_name, "galaxy": profile.galaxy_name,
             "level": profile.level, "tree_level": profile.planet_tree_level, "active_days": profile.login_days,
+            **activity_fields(profile.is_online, profile.register_time, profile.last_login_time),
         }
     if stats is not None:
         codex = stats.codex
