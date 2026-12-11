@@ -43,3 +43,5 @@ The collector sends Chronicle observations and its last market views. The server
 ## Catalogue provider
 
 Catalogue tools read the documented [Miracle Parade community API](https://api.miracleparade.com/docs). Search returns source IDs, kinds and slugs. Pass the kind and slug to the detail tool to read the entry. Static sell values, market bids and player-supplied quantities carry different meanings. [API terms](https://github.com/ptrlrd/miracle-parade/blob/main/API_TERMS.md).
+
+The running server reuses public catalogue responses for the freshness interval supplied by the provider. A cache hit retains the original observation time. After a rate limit, the tool reports the remaining retry delay and can still answer from a fresh cached entry. Private planet and market observations use separate storage.

@@ -1,6 +1,11 @@
 """Bounded read-only access to the Miracle Parade community catalogue."""
 
+from collections import OrderedDict
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
+import math
 import re
+from time import monotonic
 from typing import Any
 
 import httpx
@@ -10,19 +15,66 @@ from .account import now
 BASE = "https://api.miracleparade.com/v1"
 SOURCE = "https://miracleparade.com"
 SEGMENT = re.compile(r"[a-z0-9][a-z0-9-]{0,119}")
+_responses: OrderedDict[tuple, tuple[float, dict]] = OrderedDict()
+_retry_at: dict[str, float] = {}
+
+
+def retry_seconds(value: str | None) -> float:
+    if not value:
+        return 0
+    if value.isascii() and value.isdecimal():
+        return int(value)
+    try:
+        moment = parsedate_to_datetime(value)
+        return max(0, (moment - datetime.now(UTC)).total_seconds())
+    except (ValueError, TypeError, OverflowError):
+        return 0
+
+
+def cache_seconds(headers: httpx.Headers) -> int:
+    directives = {part.strip().lower() for part in headers.get("cache-control", "").split(",")}
+    if "public" not in directives or directives & {"no-cache", "no-store", "private"}:
+        return 0
+    max_age = next((v.removeprefix("max-age=") for v in directives if v.startswith("max-age=")), "")
+    age = headers.get("age", "0")
+    if not max_age.isascii() or not max_age.isdecimal() or not age.isascii() or not age.isdecimal():
+        return 0
+    return max(0, int(max_age) - int(age))
 
 
 async def fetch(path: str, **params) -> dict[str, Any]:
+    key = path, tuple(sorted(params.items()))
+    cached = _responses.get(key)
+    if cached and monotonic() < cached[0]:
+        _responses.move_to_end(key)
+        return {**cached[1], "retrieval": "cached"}
+    # The source counts calls by endpoint. Varying a query or an entity slug
+    # should not cause the assistant to immediately repeat a throttled request.
+    endpoint = "/{kind}/{slug}" if path.count("/") == 2 else path
+    delay = _retry_at.get(endpoint, 0) - monotonic()
+    if delay > 0:
+        return {"status": "rate_limited", "source": SOURCE, "retry_after": str(math.ceil(delay))}
     async with httpx.AsyncClient(timeout=12, headers={"User-Agent": "PetitPlanetMCP/0.1 (+https://github.com/Wolfsblvt/petit-mcp)"}) as client:
         try:
             response = await client.get(BASE + path, params=params)
             if response.status_code == 429:
-                return {"status": "rate_limited", "retry_after": response.headers.get("Retry-After")}
+                retry = response.headers.get("Retry-After")
+                seconds = retry_seconds(retry)
+                if seconds > 0:
+                    _retry_at[endpoint] = max(_retry_at.get(endpoint, 0), monotonic() + seconds)
+                return {"status": "rate_limited", "source": SOURCE, "retry_after": retry}
             if response.status_code == 404:
                 return {"status": "not_found"}
             response.raise_for_status()
-            return {"status": "ok", "source": SOURCE, "observed_at": now(),
-                    "upstream_updated_at": None, "data": response.json()}
+            result = {"status": "ok", "source": SOURCE, "observed_at": now(),
+                      "upstream_updated_at": None, "data": response.json()}
+            ttl = cache_seconds(response.headers)
+            if ttl:
+                _responses[key] = (monotonic() + ttl, result.copy())
+                _responses.move_to_end(key)
+                if len(_responses) > 128:
+                    _responses.popitem(last=False)
+            return result
         except (httpx.HTTPError, ValueError):
             return {"status": "source_unavailable", "source": SOURCE}
 
