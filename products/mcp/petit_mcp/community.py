@@ -25,7 +25,7 @@ from starlette.middleware import Middleware
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
-from . import checkin, crop_prices, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, visits
+from . import checkin, crop_prices, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, visits, wallet
 from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
@@ -789,6 +789,11 @@ def server(settings: CommunitySettings, keys=None, *, journal: CommunityJournal 
         return {"source": "player-recorded counts", "counts": await journal.ingredient_counts(player_subject(), uid, server)}
 
     @app.tool(annotations=READ_SOURCE)
+    async def get_recorded_wallet(uid: PlanetUid, server: Region, language: Language = "eng") -> dict:
+        """Read the selected planet's dated currency balances in this player's workspace."""
+        return await wallet.balances(await journal.ingredient_counts(player_subject(), uid, server), language)
+
+    @app.tool(annotations=READ_SOURCE)
     async def plan_gathering_trip(uid: PlanetUid, server: Region, targets: gathering.Targets, language: Language = "eng") -> dict:
         """Group items you still need by catalogue location, using the dated counts for this planet in your workspace."""
         records = await journal.ingredient_counts(player_subject(), uid, server)
@@ -949,11 +954,14 @@ def server(settings: CommunitySettings, keys=None, *, journal: CommunityJournal 
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_seed_shopping(crops: seed_shopping.ShoppingList, shop_label: ShopLabel | None = None,
-                                 language: Language = "eng") -> dict:
-        """Estimate Dough for requested seeds. Select a shared home shop to check its dated shelf."""
+                                 language: Language = "eng", available_dough: ItemCount | None = None,
+                                 planet: Role | None = None) -> dict:
+        """Estimate seed costs. Select a home shop for sightings and a planet for saved funds, or give a trip budget."""
         player = player_subject()
         shop = await journal.latest_shop(player, shop_label) if shop_label else {"status": "no_label_selected"}
-        result = await seed_shopping.plan(crops, shop, {"status": "seed_board_not_shared"}, language)
+        records = await journal.ingredient_counts(player, planet.uid, planet.server) if planet and available_dough is None else []
+        result = await seed_shopping.plan(crops, shop, {"status": "seed_board_not_shared"}, language,
+                                          available_dough=available_dough, records=records)
         return {**result, "shop_label": shop_label}
 
     @app.tool(annotations=READ_LOCAL)

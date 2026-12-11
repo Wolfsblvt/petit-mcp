@@ -431,6 +431,18 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(budget["seeds"][0]["home"]["status"], expected)
                         self.assertEqual(budget["seeds"][0]["board"]["status"], "seed_board_not_shared")
                         fetch.assert_awaited_with("/datasets/crop-grades", langs="eng")
+                    role = {"server": "test", "uid": "42"}
+                    for who, balance in ((alice, 0), (bob, 9)):
+                        await answer(who, "record_bag_counts", {**role, "counts": {"currency.200002": balance}})
+                    for who, status, balance in ((reader, "short_at_reference_prices", 0), (bob, "covers_reference_total", 9)):
+                        result = await answer(who, "plan_seed_shopping", {"crops": {"Red": 3}, "shop_label": "garden", "planet": role})
+                        self.assertEqual((result["budget"]["status"], result["budget"]["available_dough"]), (status, balance))
+                with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok",
+                           "data": [{"id": "currency.200002", "name": {"eng":"Dough"}}]}) as fetch:
+                    for who, balance in ((reader, 0), (bob, 9)):
+                        entry, = (await answer(who, "get_recorded_wallet", role))["balances"]
+                        self.assertEqual((entry["name"], entry["quantity"]), ("Dough", balance))
+                        fetch.assert_awaited_with("/currency", langs="eng")
                 shelf = {"label": "garden", "section": "seeds", "since": "2025-01-01T12:00:00Z"}
                 changed = await answer(reader, "get_shop_stock_changes", shelf)
                 self.assertEqual(changed["no_longer_listed"], [{"id": "29", "name": "Red seed"}])
@@ -451,6 +463,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await answer(bob, "get_shared_shop", {"label": "garden"}))["facts"]["crops"][0]["unit_price"], 4)
             finally:
                 await asyncio.gather(*(answer(t, "remove_shared_shop", {"label":"garden"}) for t in (alice,bob)))
+                for token in (alice, bob):
+                    await answer(token, "forget_ingredient_count", {"uid": "42", "server": "test", "item_id": "currency.200002"})
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_paired_market_visits_stay_in_the_chosen_workspace(self):

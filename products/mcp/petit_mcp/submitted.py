@@ -6,18 +6,13 @@ from typing import Annotated, Literal
 from pydantic import AwareDatetime, BaseModel, Field, StrictBool, model_validator
 
 from .progress import CATEGORY_NAMES
-from .ingredients import PlanetUid, Region
+from .ingredients import PlanetRole as Role
 from .market import crop_quotes, watch_result
 
 Count = Annotated[int, Field(ge=0)]
 ShopLabel = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")]
 RefreshFailure = Literal["not_connected", "browser_extra_required", "browser_unavailable", "profile_in_use",
                          "no_complete_observation", "selected_reading_unavailable"]
-
-
-class Role(BaseModel):
-    uid: PlanetUid
-    server: Region
 
 
 class ShopItem(BaseModel):

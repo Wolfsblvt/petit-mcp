@@ -82,6 +82,8 @@ Ask “Which seeds appeared since my last visit?” with `get_shop_stock_changes
 
 Ask “How much Dough should I bring for three Wheat Seeds and four Rice Seeds?” with `plan_seed_shopping`. Give your shop label to see which seeds appeared on your most recently shared home shelf. You can get the catalogue estimate before sharing any shop. Visiting players’ seed listings are available through the local companion.
 
+To check whether you can afford that trip, supply a Dough budget or select the planet whose balance you recorded. `get_recorded_wallet` reads that planet’s dated currency counts. A shop label identifies a market, so selecting a shop and selecting the planet paying for the seeds are separate choices.
+
 To stop repeat sharing for one label on this device, use the same command with `--home-shop garden --forget`. To delete that label's hosted history, ask for `remove_shared_shop`. Keeping local consent permits future shares from the collector.
 
 ## Compare buyers for a harvest
