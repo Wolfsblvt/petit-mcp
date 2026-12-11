@@ -330,7 +330,7 @@ async def find_dishes_from_my_bag(uid: PlanetUid, server: Region, chef_level: re
 async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | None = None,
                               season: hunting.Season | None = None, planet_hour: hunting.Hour | None = None,
                               language: Language = "eng", offset: Annotated[int, Field(ge=0)] = 0) -> dict:
-    """Find wanted creatures that fit the player's in-game biome ID, season or clock hour. Looks up their catalogue IDs."""
+    """Find islets for your wanted creatures, catch clues, and matches for the supplied in-game biome, season or hour."""
     page = journal().collection_entries(uid, server, "wanted", None, 25, offset, creatures_only=True)
     return await hunting.outing(page, biome, season, planet_hour, language)
 
