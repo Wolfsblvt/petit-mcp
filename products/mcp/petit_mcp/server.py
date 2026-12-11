@@ -14,7 +14,7 @@ from pydantic import Field
 from . import account, catalogue, checkin, neighbors, recipes
 from .journal import Journal
 from .ingredients import ItemCount, ItemId, PlanetUid, Region, compare_stock
-from .market import bids_for, home_crop, latest_market, unix_seconds, watch_result
+from .market import bids_for, home_crop, latest_market, stock_matches, unix_seconds, watch_result
 from .card import CARD_PAGE
 from .progress import CATEGORY_NAMES, count
 from .market import MARKET_PAGE
@@ -248,6 +248,22 @@ def get_market_observation(kind: Literal["shop", "crop_list", "seed_list"] = "sh
     deadline = unix_seconds(end)
     expired = datetime.now(UTC).timestamp() >= deadline if deadline else None
     return {**record, "status": "saved_observation", "age_seconds": round(age), "crop_period_expired": expired}
+
+
+@mcp.tool(annotations=READ_LOCAL)
+def find_shop_stock(query: Annotated[str, Field(min_length=1, max_length=100)],
+                    limit: Annotated[int, Field(ge=1, le=20)] = 5) -> dict:
+    """Find a seed or good by display name, part of its name or exact Starmigo item ID."""
+    term = query.strip().casefold()
+    if not term:
+        raise ValueError("Enter part of an item name or a Starmigo item ID.")
+    shop = get_market_observation("shop")
+    board = get_market_observation("seed_list")
+    return {"source": "Starmigo", "query": query, "home_seeds": stock_matches(shop, "seeds", term, limit),
+            "home_goods": stock_matches(shop, "goods", term, limit),
+            "seed_board": stock_matches(board, "entries", term, limit),
+            "coverage": "Dated home stock and one displayed seed board. Confirm availability before visiting. "
+                        "A missing match does not establish that other planets lack the item."}
 
 
 @mcp.tool(annotations=READ_LOCAL)

@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from petit_mcp.connect import save
 from petit_mcp.journal import Journal
+from petit_mcp.server import find_shop_stock
 from petit_mcp.server import find_crop_buyers, forget_crop_watch, get_connection_status, list_crop_watches, watch_crop_price, what_should_i_do_next
 
 
@@ -60,6 +61,24 @@ class Recommendations(unittest.TestCase):
         self.assertEqual(result["status"], "has_observations")
         self.assertTrue(result["market_views"]["shop"]["crop_period_expired"])
         self.assertEqual(result["planet_cards"], [])
+
+    def test_find_stock_distinguishes_home_sections_and_dated_board(self):
+        self.assertEqual(find_shop_stock("pepper")["seed_board"]["status"], "no_observation")
+        shop = {"source": "Starmigo", "observed_at": "2026-01-02T00:00:00+00:00", "kind": "shop",
+                "facts": {"seeds": [{"name": "Pepper Seeds", "id": 14}], "crop_refresh_end_unix": "2"}}
+        save(self.root / "shop.json", shop)
+        match = {"name": "Pepper Seeds", "id": 14, "visit_code": "fixture-current", "stale_period": False}
+        board = {"source": "Starmigo", "observed_at": "2026-01-01T10:00:00+00:00", "kind": "seed_list",
+                 "facts": {"entries": [match, {**match, "visit_code": "fixture-stale", "stale_period": True}]}}
+        save(self.root / "seed_list.json", board)
+        result = find_shop_stock(" PEPPer ")
+        self.assertEqual(result["home_seeds"]["matches"], [{"name": "Pepper Seeds", "id": 14}])
+        self.assertEqual(result["home_goods"]["status"], "section_unavailable")
+        self.assertEqual(result["seed_board"]["observed_at"], board["observed_at"])
+        self.assertEqual(result["seed_board"]["matches"], [match])
+        self.assertEqual(result["seed_board"]["stale_matches_excluded"], 1)
+        self.assertEqual(find_shop_stock("14")["seed_board"], result["seed_board"])
+        self.assertEqual(find_shop_stock("honey")["home_seeds"]["matching_rows"], 0)
 
     def test_watch_matches_current_board_or_home_and_expires(self):
         self.market()

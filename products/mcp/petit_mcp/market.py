@@ -64,6 +64,30 @@ def unix_seconds(value: Any) -> int | None:
     return value if type(value) is int and value > 0 else None
 
 
+def stock_matches(record: dict, section: str, query: str, limit: int) -> dict:
+    """Search one dated display section without borrowing freshness from crop prices."""
+    rows = record.get("facts", {}).get(section)
+    if not isinstance(rows, list):
+        return {"status": record.get("status", "no_observation") if "facts" not in record else "section_unavailable",
+                "observed_at": record.get("observed_at")}
+    matches = []
+    stale = 0
+    for row in rows:
+        name, item_id = row.get("name"), row.get("id")
+        if not ((isinstance(name, str) and query in name.casefold())
+                or (item_id is not None and str(item_id) == query)):
+            continue
+        if section == "entries" and row.get("stale_period") is True:
+            stale += 1
+            continue
+        result = {"id": item_id, "name": name}
+        if section == "entries":
+            result.update(visit_code=row.get("visit_code"), stale_period=row.get("stale_period"))
+        matches.append(result)
+    return {"status": "observed", "observed_at": record["observed_at"], "rows_seen": len(rows),
+            "matching_rows": len(matches), "stale_matches_excluded": stale, "matches": matches[:limit]}
+
+
 def response_kind(url: str) -> str | None:
     address = urlsplit(url)
     if address.scheme != "https" or address.netloc != API_HOST:
