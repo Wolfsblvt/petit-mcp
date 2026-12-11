@@ -151,3 +151,20 @@ class Journal:
             row = db.execute("SELECT payload FROM observations WHERE uid=? AND server=? ORDER BY at DESC LIMIT 1",
                              (uid, server)).fetchone()
         return json.loads(row[0]) if row else None
+
+    def observed_neighbors(self, uid: str, server: str) -> dict:
+        """Find the last card that actually included a Neighbor section for this role."""
+        with self.open() as db:
+            latest = db.execute("SELECT MAX(at) FROM observations WHERE uid=? AND server=?", (uid, server)).fetchone()[0]
+            row = db.execute("""SELECT payload FROM observations WHERE uid=? AND server=?
+                AND json_type(payload, '$.facts.neighbors.entries')='array' ORDER BY at DESC LIMIT 1""",
+                             (uid, server)).fetchone()
+        if row is None:
+            return {"status": "no_neighbor_observation", "latest_card_at": latest,
+                    "action": "Collect another Planet Card reading. This role has no saved Neighbor section yet."}
+        card = json.loads(row["payload"])
+        neighbors = card["facts"]["neighbors"]
+        return {"status": "observed", "source": card["source"], "observed_at": card["observed_at"],
+                "latest_card_at": latest, "role": card["role"], "entries": neighbors["entries"],
+                "returned_count": neighbors.get("returned_count", len(neighbors["entries"])),
+                "coverage": "Rows returned in this dated reading. Daily gifts, interactions and full roster coverage are unknown."}

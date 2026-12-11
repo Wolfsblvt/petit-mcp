@@ -1,21 +1,11 @@
 """Turn a community recipe into requirements for a specified number of crafts."""
 
 from . import catalogue
-
-
-def localized(value, language: str) -> str | None:
-    if isinstance(value, dict):
-        return value.get(language) or value.get("eng")
-    return value if isinstance(value, str) else None
+from .catalogue import localized
 
 
 def quantity(value, crafts: int) -> int | None:
     return value * crafts if type(value) is int and value > 0 else None
-
-
-def ingredient(item: dict, language: str) -> dict:
-    return {"id": item.get("id"), "slug": item.get("slug"), "kind": item.get("kind"),
-            "name": localized(item.get("name"), language)}
 
 
 async def plan(slug: str, crafts: int, language: str) -> dict:
@@ -30,7 +20,7 @@ async def plan(slug: str, crafts: int, language: str) -> dict:
     dish = recipe.get("dish") or {}
     for slot in dish.get("slots") or []:
         options = slot.get("options") or []
-        choices = {item["id"]: ingredient(item, language) for option in options
+        choices = {item["id"]: catalogue.item_summary(item, language) for option in options
                    for item in option.get("fits") or [] if item.get("id")}
         requirements.append({"label": localized(slot.get("label"), language),
                              "quantity": quantity(slot.get("qty"), crafts), "grade": slot.get("grade"),
@@ -38,15 +28,10 @@ async def plan(slug: str, crafts: int, language: str) -> dict:
                              "options_partial": any(option.get("partial") for option in options)})
 
     materials = recipe.get("materials") or []
-    ids = list(dict.fromkeys(row["item"]["id"] for row in materials if (row.get("item") or {}).get("id")))
-    names = {}
-    if ids:
-        lookup = await catalogue.fetch("/entities", ids=",".join(ids), langs=language)
-        if lookup["status"] == "ok" and isinstance(lookup["data"], list):
-            names = {item["id"]: item for item in lookup["data"] if isinstance(item, dict) and item.get("id")}
+    names = await catalogue.describe_items([row.get("item") or {} for row in materials], language)
     for row in materials:
         ref = row.get("item") or {}
-        item = ingredient(names.get(ref.get("id"), ref), language)
+        item = names.get(ref.get("id")) or catalogue.item_summary(ref, language)
         requirements.append({"label": item["name"], "quantity": quantity(row.get("qty"), crafts),
                              "alternatives": [item] if item["id"] else []})
 

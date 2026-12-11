@@ -11,7 +11,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from . import account, catalogue, checkin, recipes
+from . import account, catalogue, checkin, neighbors, recipes
 from .journal import Journal
 from .ingredients import ItemCount, ItemId, PlanetUid, Region, compare_stock
 from .market import bids_for, home_crop, latest_market, unix_seconds, watch_result
@@ -152,6 +152,18 @@ async def search_catalogue(query: Annotated[str, Field(min_length=1, max_length=
 async def get_catalogue_entry(kind: str, slug: str, language: Language = "eng") -> dict:
     """Look up one recipe, crop, creature or other reference entry using a search result."""
     return await catalogue.detail(kind, slug, language)
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None, language: Language = "eng") -> dict:
+    """Look up a Neighbor's birthday and gift preferences. Supply candidate item IDs to choose among gifts you have."""
+    return await neighbors.visit(slug, language, candidates)
+
+
+@mcp.tool(annotations=READ_LOCAL)
+def get_observed_neighbors(uid: PlanetUid, server: Region) -> dict:
+    """Read the latest saved Neighbor rows for a planet, even when a newer card only returned progress."""
+    return journal().observed_neighbors(uid, server)
 
 
 @mcp.tool(annotations=READ_SOURCE)

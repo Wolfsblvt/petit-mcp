@@ -100,3 +100,26 @@ async def detail(kind: str, slug: str, language: str) -> dict:
     if result["status"] == "ok":
         result["coverage"] = "Community reference entry. Sell prices are static vendor references."
     return result
+
+
+def localized(value, language: str) -> str | None:
+    if isinstance(value, dict):
+        return value.get(language) or value.get("eng")
+    return value if isinstance(value, str) else None
+
+
+def item_summary(item: dict, language: str) -> dict:
+    return {"id": item.get("id"), "slug": item.get("slug"), "kind": item.get("kind"),
+            "name": localized(item.get("name"), language)}
+
+
+async def describe_items(refs: list[dict], language: str) -> dict:
+    """Resolve linked entity names together and retain known identities when lookup is unavailable."""
+    items = {ref["id"]: ref for ref in refs if ref.get("id")}
+    if items:
+        lookup = await fetch("/entities", ids=",".join(items), langs=language)
+        if lookup["status"] == "ok" and isinstance(lookup["data"], list):
+            for row in lookup["data"]:
+                if isinstance(row, dict) and row.get("id") in items:
+                    items[row["id"]] = {**items[row["id"]], **row}
+    return {key: item_summary(row, language) for key, row in items.items()}

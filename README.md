@@ -39,6 +39,7 @@ Ask **“Remember that planning my garden is a high-priority ten-minute goal. I 
 | What is this crop used for? | Community catalogue entries and related recipes |
 | What should I gather to cook three of these? | A recipe shopping list with quantities, grades and ingredient alternatives from the community catalogue |
 | I already have some ingredients. What am I short of? | Your dated bag counts for this planet, allocated across alternatives once per stack |
+| Which of these gifts should I bring a Neighbor? | The named Neighbor's catalogue preferences matched to the items you offer |
 | What would this harvest earn at these two prices? | Your supplied quantities and bids |
 | What did my shop show? | A dated observation from the optional Starmigo connector |
 | Where could I sell this harvest? | Your home bid compared with matching non-stale listings returned by the Greenmarket Board |
