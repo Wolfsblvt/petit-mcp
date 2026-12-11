@@ -11,7 +11,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import AwareDatetime, Field
 
-from . import account, catalogue, checkin, crop_prices, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes
+from . import account, catalogue, checkin, crop_prices, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock
 from .journal import Journal
 from .harvest import Harvest, harvest_sale, include_harvest
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
@@ -375,6 +375,21 @@ def get_crop_price_history(crop: Annotated[str, Field(min_length=1, max_length=1
     if result["readings_examined"]:
         result["oldest_reading_at"] = records[-result["readings_examined"]]["observed_at"]
     return result
+
+
+@mcp.tool(annotations=READ_LOCAL)
+def get_shop_stock_changes(section: shop_stock.Shelf, since: AwareDatetime | None = None) -> dict:
+    """Compare seeds or goods with the preceding observed shelf, or the last shelf observed on or before since."""
+    book = journal()
+    rows = []
+    if book.path.is_file():
+        with book.open() as db:
+            rows = shop_stock.saved(db, section, 2)
+            if since is not None:
+                cutoff = since.astimezone(UTC).isoformat(timespec="microseconds")
+                rows.extend(shop_stock.saved(db, section, 1, cutoff))
+    records = shop_stock.combine(rows, book.imported_market("shop"), latest_market(private_dir(), "shop", None))
+    return shop_stock.changes(records, section, since)
 
 
 @mcp.tool(annotations=READ_LOCAL)

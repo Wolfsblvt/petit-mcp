@@ -105,6 +105,8 @@ After collecting, run `petit-data export-readings --state-dir COLLECTOR_PATH --f
 
 The collector sends Chronicle observations, the latest market views and dated home crop bids. History preserves crop IDs, names, unit bids, read times and reported crop-period deadlines. Single-view exports retain the older format when the latest shop carries all the available prices. Update both ends before transferring a multi-reading packet (`petit-readings-v2`) or restoring a full history export (`petit-player-v4`).
 
+Historical seed and goods displays travel in `petit-readings-v4` or `petit-player-v8` when the latest shop alone cannot recover them. Update the receiver before importing these files. Each historical shelf contains only its section, observation time, item IDs and display names. An older installation can contribute its last saved shop as the first baseline.
+
 The server keeps goals created through MCP. Replaying a packet adds each dated snapshot once. Older packets can fill historical gaps while preserving the newest market view. Conflicting readings at the same timestamp abort the import. Read `get_saved_planet`, `get_market_observation` and `get_crop_price_history` through the server to check the result. A state directory is private to one player. Use a separate directory before switching game accounts.
 
 ## Portable Windows build

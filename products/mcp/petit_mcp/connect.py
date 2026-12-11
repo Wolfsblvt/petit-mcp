@@ -13,7 +13,7 @@ from uuid import uuid4
 from .market import MARKET_PAGE, observation, response_kind
 from .card import CARD_PAGE, CardVisit, card_request
 from .journal import Journal
-from . import price_history
+from . import price_history, shop_stock
 
 
 def save(path: Path, payload: dict) -> None:
@@ -92,8 +92,11 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
                     if kind == "shop":
                         with card.journal.open() as db:
                             if path.is_file():
-                                price_history.remember(db, json.loads(path.read_text(encoding="utf-8")))
+                                previous = json.loads(path.read_text(encoding="utf-8"))
+                                price_history.remember(db, previous)
+                                shop_stock.remember(db, shop_stock.from_shop(previous))
                             price_history.remember(db, record)
+                            shop_stock.remember(db, shop_stock.from_shop(record))
                     save(path, record)
                     saved.add(kind)
                     print(f"Saved {kind} observation.", file=sys.stderr, flush=True)

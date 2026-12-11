@@ -44,6 +44,9 @@ class Journal:
                     CREATE TABLE IF NOT EXISTS home_price_history (
                         at TEXT PRIMARY KEY, payload TEXT NOT NULL
                     );
+                    CREATE TABLE IF NOT EXISTS home_stock_history (
+                        section TEXT NOT NULL, at TEXT NOT NULL, items TEXT NOT NULL, PRIMARY KEY(section,at)
+                    );
                     CREATE TABLE IF NOT EXISTS crop_watches (
                         crop_key TEXT PRIMARY KEY, crop TEXT NOT NULL, minimum_unit_bid INTEGER NOT NULL
                     );

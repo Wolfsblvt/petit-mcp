@@ -185,7 +185,9 @@ def observation(kind: str, envelope: Any) -> dict | None:
             return None
         for key in ("crops", "seeds", "goods"):
             rows = data.get(key)
-            facts[key] = [item(row, price=key == "crops") for row in rows if isinstance(row, dict)] if isinstance(rows, list) else None
+            facts[key] = None
+            if isinstance(rows, list):
+                facts[key] = [item(row if isinstance(row, dict) else {}, price=key == "crops") for row in rows]
         countdown = data.get("crop_countdown") or {}
         facts["crop_refresh_end_unix"] = countdown.get("refresh_end_time") if isinstance(countdown, dict) else None
         facts["crop_price_from_muip"] = data.get("crop_price_from_muip")

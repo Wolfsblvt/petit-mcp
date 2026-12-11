@@ -9,7 +9,7 @@ import sqlite3
 import tempfile
 
 from .account import now
-from . import checkin, price_history
+from . import checkin, price_history, shop_stock
 from .connect import save
 from .journal import Journal
 from .collection import CollectionEntry
@@ -18,8 +18,8 @@ from .market import latest_market, newer_market
 from .planning import PlayPreferences
 
 MARKETS = ("shop", "crop_list", "seed_list")
-PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 8))
-READING_FORMATS = ("petit-readings-v1", "petit-readings-v2", "petit-readings-v3")
+PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 9))
+READING_FORMATS = ("petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4")
 
 
 def export_player(directory: Path, destination: Path, *, readings_only: bool = False) -> dict:
@@ -31,6 +31,7 @@ def export_player(directory: Path, destination: Path, *, readings_only: bool = F
     web_status = None
     imported = {}
     history = []
+    stock = []
     database = directory / "companion.sqlite3"
     if database.is_file():
         with Journal(database).open() as db:
@@ -46,6 +47,7 @@ def export_player(directory: Path, destination: Path, *, readings_only: bool = F
             observations = [json.loads(row[0]) for row in db.execute("SELECT payload FROM observations ORDER BY at,uid,server")]
             imported = {row["kind"]: json.loads(row["payload"]) for row in db.execute("SELECT kind,payload FROM market_imports")}
             history = price_history.saved(db)
+            stock = shop_stock.saved(db)
     local = {kind: latest_market(directory, kind, None) for kind in MARKETS}
     for kind in MARKETS:
         record = newer_market(local[kind], imported.get(kind))
@@ -54,6 +56,7 @@ def export_player(directory: Path, destination: Path, *, readings_only: bool = F
     if not directory.is_dir() or not (database.is_file() or markets):
         raise ValueError("No journal or market observations were found at this location.")
     history = price_history.combine(history, imported.get("shop"), local["shop"])
+    stock = shop_stock.combine(stock, imported.get("shop"), local["shop"])
     backup = {"format": "petit-readings-v1" if readings_only else "petit-player-v1", "exported_at": now(),
               "observations": observations, "markets": markets}
     if not readings_only:
@@ -77,6 +80,12 @@ def export_player(directory: Path, destination: Path, *, readings_only: bool = F
                       home_price_history=history, web_check_in=web_status)
         if not readings_only:
             backup.update(crop_watches=watches, ingredient_counts=ingredients, collection_entries=collection, play_preferences=preferences)
+    if stock != shop_stock.combine([], markets.get("shop")):
+        backup.update(format="petit-readings-v4" if readings_only else "petit-player-v8",
+                      home_price_history=history, home_stock_history=stock)
+        if not readings_only:
+            backup.update(crop_watches=watches, ingredient_counts=ingredients, collection_entries=collection,
+                          play_preferences=preferences)
     # Create the private file exclusively. A previous export remains usable on a failed retry.
     content = json.dumps(backup, ensure_ascii=False, indent=2).encode("utf-8")
     fd = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -99,6 +108,8 @@ def export_player(directory: Path, destination: Path, *, readings_only: bool = F
         result["home_price_readings"] = len(history)
     if web_status:
         result["web_check_in"] = 1
+    if "home_stock_history" in backup:
+        result["home_stock_readings"] = len(stock)
     return result
 
 
@@ -130,8 +141,10 @@ def ingest_readings(source: Path, directory: Path) -> dict:
     with Journal(directory / "companion.sqlite3").open() as db:
         db.execute("BEGIN IMMEDIATE")
         history_added = restore_price_history(db, packet)
+        stock_added = restore_stock_history(db, packet)
         web_updated = None
-        if packet["format"] in ("petit-player-v7", "petit-readings-v3"):
+        if packet["format"] in ("petit-player-v7", "petit-readings-v3") or (
+                packet["format"] in ("petit-player-v8", "petit-readings-v4") and "web_check_in" in packet):
             web_updated = checkin.remember(db, packet["web_check_in"])
         for snap in snapshots:
             role = snap["role"]
@@ -161,8 +174,11 @@ def ingest_readings(source: Path, directory: Path) -> dict:
             if kind == "shop":
                 previous = db.execute("SELECT payload FROM market_imports WHERE kind='shop'").fetchone()
                 if previous:
-                    history_added += price_history.remember(db, json.loads(previous[0]))
+                    old_shop = json.loads(previous[0])
+                    history_added += price_history.remember(db, old_shop)
+                    stock_added += shop_stock.remember(db, shop_stock.from_shop(old_shop))
                 history_added += price_history.remember(db, record)
+                stock_added += shop_stock.remember(db, shop_stock.from_shop(record))
             updated += db.execute("""INSERT INTO market_imports VALUES (?, ?, ?) ON CONFLICT(kind) DO UPDATE SET
                 at=excluded.at, payload=excluded.payload WHERE excluded.at > market_imports.at""",
                 (kind, at, json.dumps(record))).rowcount
@@ -171,7 +187,18 @@ def ingest_readings(source: Path, directory: Path) -> dict:
         result["historical_readings_added"] = history_added
     if web_updated is not None:
         result["web_check_in_updated"] = web_updated
+    if stock_added or "home_stock_history" in packet:
+        result["stock_readings_added"] = stock_added
     return result
+
+
+def restore_stock_history(db, packet: dict) -> int:
+    if packet["format"] not in ("petit-player-v8", "petit-readings-v4"):
+        return 0
+    records = packet["home_stock_history"]
+    if not isinstance(records, list):
+        raise ValueError("Invalid shop stock history.")
+    return shop_stock.remember(db, records)
 
 
 def restore_player(source: Path, directory: Path) -> dict:
@@ -194,7 +221,8 @@ def restore_player(source: Path, directory: Path) -> dict:
         book = Journal(stage / "companion.sqlite3")
         with book.open() as db:
             history_count = restore_price_history(db, backup)
-            if version >= 7:
+            stock_count = restore_stock_history(db, backup)
+            if version == 7 or (version >= 8 and "web_check_in" in backup):
                 checkin.remember(db, backup["web_check_in"])
             db.executemany("INSERT INTO play_preferences VALUES (?,?)",
                            [(name, json.dumps(value)) for name, value in preferences.items()])
@@ -225,6 +253,7 @@ def restore_player(source: Path, directory: Path) -> dict:
             if kind == "shop":
                 with book.open() as db:
                     price_history.remember(db, record)
+                    shop_stock.remember(db, shop_stock.from_shop(record))
             save(stage / (kind + ".json"), record)
         if directory.exists():
             raise ValueError("Restore destination was created by another process.")
@@ -234,8 +263,10 @@ def restore_player(source: Path, directory: Path) -> dict:
         result["ingredient_counts"] = len(ingredients)
     if "home_price_history" in backup:
         result["home_price_readings"] = history_count
-    if version >= 7:
+    if version == 7 or (version >= 8 and "web_check_in" in backup):
         result["web_check_in"] = 1
+    if "home_stock_history" in backup:
+        result["home_stock_readings"] = stock_count
     if collection:
         result["collection_entries"] = len(collection)
     if preferences:

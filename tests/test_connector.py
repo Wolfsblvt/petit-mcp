@@ -9,7 +9,7 @@ import sys
 from unittest.mock import AsyncMock, patch
 
 from petit_mcp.connect import collect, refresh_once, refresh_sources
-from petit_mcp.server import get_connection_status
+from petit_mcp.server import get_connection_status, get_shop_stock_changes
 from petit_mcp.card import CARD_PAGE
 from petit_mcp.journal import Journal
 from petit_mcp.market import API_HOST, API_PREFIX, MARKET_PAGE, observation, response_kind
@@ -77,13 +77,15 @@ async def browser_specimen():
     async def fixture(page):
         html = f"<script>fetch('{api}')</script>"
         await page.route(MARKET_PAGE, lambda route: route.fulfill(body=html, content_type="text/html"))
-        data = {"retcode": 0, "data": {"crops": [{"item_id": 41, "name": "Test crop", "price": 13}], "visit_code": {"code": "private-fixture"}}}
+        data = {"retcode": 0, "data": {"crops": [{"item_id": 41, "name": "Test crop", "price": 13}],
+                "seeds": [{"item_id": 72, "name": "Blue seed"}], "goods": [None], "visit_code": {"code": "private-fixture"}}}
         await page.route(api, lambda route: route.fulfill(json=data, headers={"access-control-allow-origin": "*"}))
 
     with tempfile.TemporaryDirectory() as root:
         path = Path(root)
         (path / "shop.json").write_text(json.dumps({"observed_at": "2026-01-01T00:00:00Z", "source": "Starmigo",
-            "kind": "shop", "facts": {"crops": [{"id": 41, "name": "Test crop", "unit_price": 7}]}}))
+            "kind": "shop", "facts": {"crops": [{"id": 41, "name": "Test crop", "unit_price": 7}],
+                                      "seeds": [{"id": 71, "name": "Red seed"}], "goods": [{"id": 81, "name": "Pot"}]}}))
         (path / "browser").mkdir()
         async def fixture_collect(*args, **kwargs):
             return await collect(*args, **kwargs, fixture=fixture)
@@ -96,6 +98,11 @@ async def browser_specimen():
         with Journal(path / "companion.sqlite3").open() as db:
             points = price_history.crop_timeline(price_history.combine(price_history.saved(db)), "41")["timeline"]
             assert [point["unit_bid"] for point in points] == [7, 13]
+        with patch("petit_mcp.server.private_dir", return_value=path):
+            change = get_shop_stock_changes("seeds")
+            assert [r["name"] for r in change["newly_listed"]] == ["Blue seed"]
+            assert [r["name"] for r in change["no_longer_listed"]] == ["Red seed"]
+            assert get_shop_stock_changes("goods")["unconfirmed_removals"][0]["id"] == "81"
 
     async def card_fixture(page):
         prefix = "https://sg-act-public-api.hoyolab.com/event/game_record_hyg/api/hyg/"
