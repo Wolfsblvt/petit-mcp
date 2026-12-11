@@ -21,7 +21,7 @@ from mcp.client.streamable_http import streamable_http_client
 from petit_mcp.community import CommunityJournal, CommunitySettings, READ, WRITE, application
 from petit_mcp.share import share_to_workspace
 from petit_mcp.share_auth import CollectorLogin
-from petit_mcp.submitted import SubmittedCard
+from petit_mcp.submitted import SubmittedCard, SubmittedShop
 from test_share import FixtureVault
 
 
@@ -88,9 +88,15 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                                      answer(bob, "save_goal", {"id": "garden", "title": "Other garden"}))
                 await answer(alice, "share_planet_observation", {"card": card})
                 await answer(alice, "record_ingredient_count", {**role, "item_id": "crop.1", "quantity": 0})
+                example_shop = {"source": "Starmigo", "kind": "shop", "label": "garden",
+                                "observed_at": "2026-03-01T10:00:00Z", "facts": {"goods": []}}
+                my_workspace = (await answer(alice, "get_workspace"))["workspace_id"]
+                await answer(alice, "share_home_shop", {"shop": example_shop, "expected_workspace": my_workspace})
                 export = await answer(reader, "export_workspace_data")
                 self.assertEqual(export["format"], "petit-workspace-v1")
-                self.assertEqual(export["counts"], {"goals": 1, "shared_planet_observations": 1, "ingredient_counts": 1})
+                self.assertEqual(export["counts"], {"goals": 1, "shared_planet_observations": 1,
+                                                    "ingredient_counts": 1, "home_shop_readings": 1})
+                self.assertEqual(export["records"]["home_shop_readings"][0]["facts"], {"goods": []})
                 self.assertEqual(export["records"]["goals"][0]["title"], "My garden")
                 self.assertEqual(export["records"]["shared_planet_observations"][0]["facts"], card["facts"])
                 self.assertEqual(export["records"]["ingredient_counts"][0]["quantity"], 0)
@@ -109,6 +115,58 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await answer(bob, "list_goals"))["goals"][0]["title"], "Other garden")
             finally:
                 await answer(bob, "delete_goal", {"id": "garden"})
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_shop_consent_history_and_removal_stay_with_each_player(self):
+        await CommunityJournal(self.settings).prepare()
+        player = str(uuid4())
+        alice, bob = (self.token(p, f"{READ} {WRITE}") for p in (player, str(uuid4())))
+        reader = self.token(player, READ)
+        async def answer(token, name, args=None):
+            result = await self.call(token, name, args)
+            self.assertFalse(result["isError"], result["content"])
+            return json.loads(result["content"][0]["text"])
+        def display(day, bid, deadline):
+            return {"source": "Starmigo", "kind": "shop", "label": "garden",
+                    "observed_at": f"2025-01-{day:02d}T12:00:00Z", "visit_code": "unshared-code",
+                    "facts": {"crops": [{"id": 9, "name": "Fixture crop", "unit_price": bid}],
+                              "crop_refresh_end_unix": deadline, "seeds": [], "private_note": "unshared"}}
+        async with self.running():
+            mine = (await answer(alice, "get_workspace"))["workspace_id"]
+            other = (await answer(bob, "get_workspace"))["workspace_id"]
+            reading = display(1, 5, 1)
+            try:
+                self.assertTrue((await self.call(alice, "share_home_shop", {"shop": reading, "expected_workspace": other}))["isError"])
+                self.assertTrue((await self.call(reader, "share_home_shop", {"shop": reading, "expected_workspace": mine}))["isError"])
+                with TemporaryDirectory() as local:
+                    login = CollectorLogin(Path(local) / "login.sqlite3", self.settings.resource, FixtureVault())
+                    self.http.headers["Authorization"] = "Bearer " + alice
+                    async with streamable_http_client(self.settings.resource, http_client=self.http) as (read, write, _):
+                        async with ClientSession(read, write) as session:
+                            await session.initialize()
+                            submitted = SubmittedShop.model_validate(reading)
+                            self.assertEqual(await share_to_workspace(session, login, submitted, lambda *_: False), "cancelled")
+                            self.assertEqual((await answer(alice, "list_shared_shops"))["shops"], [])
+                            self.assertEqual(await share_to_workspace(session, login, submitted, lambda *_: True), "saved")
+                            self.assertEqual(await share_to_workspace(session, login, submitted,
+                                lambda *_: self.fail("An approved shop requested consent again")), "already_saved")
+                self.assertEqual((await answer(alice, "what_should_i_do_next"))["recommendations"], [])
+                for token, workspace, day, value in [(bob, other, 1, 4), (alice, mine, 2, 8)]:
+                    await answer(token, "share_home_shop", {"shop": display(day, value, 4102444800), "expected_workspace": workspace})
+                conflict = await answer(alice, "share_home_shop", {"shop": display(2, 20, 4102444800), "expected_workspace": mine})
+                self.assertEqual(conflict["status"], "conflicting_observation")
+                timeline = await answer(reader, "get_crop_price_history", {"label": "garden", "crop": "9"})
+                self.assertEqual([p["unit_bid"] for p in timeline["timeline"]], [5, 8])
+                self.assertEqual(timeline["timeline"][-1]["delta"], 3)
+                latest = await answer(reader, "get_shared_shop", {"label": "garden"})
+                self.assertNotIn("unshared", json.dumps(latest))
+                self.assertNotIn("goods", latest["facts"])
+                self.assertEqual(latest["facts"]["seeds"], [])
+                self.assertEqual((await answer(alice, "what_should_i_do_next"))["recommendations"][0]["bids"][0]["unit_price"], 8)
+                self.assertEqual((await answer(alice, "remove_shared_shop", {"label":"garden"}))["removed_observations"], 2)
+                self.assertEqual((await answer(bob, "get_shared_shop", {"label": "garden"}))["facts"]["crops"][0]["unit_price"], 4)
+            finally:
+                await asyncio.gather(*(answer(t, "remove_shared_shop", {"label":"garden"}) for t in (alice,bob)))
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_same_planet_and_recipe_in_two_players_bags(self):

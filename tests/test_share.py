@@ -79,6 +79,32 @@ class CollectorJourney(unittest.IsolatedAsyncioTestCase):
         finally:
             await consent.close()
 
+    def test_shop_preview_and_local_permissions_are_separate_from_card_approval(self):
+        shop = {"source": "Starmigo", "kind": "shop", "observed_at": "2026-03-04T10:00:00Z",
+                "facts": {"crops": [{"id": 13, "name": "Fixture crop", "unit_price": 17,
+                                     "private": "never-preview"}], "goods": [], "visit_code": "never-preview"}}
+        (self.directory / "shop.json").write_text(json.dumps(shop))
+        result = subprocess.run([sys.executable, "-m", "petit_mcp.share", "--server", RESOURCE,
+            "--state-dir", str(self.directory), "--home-shop", "garden", "--preview"], capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Fixture crop", result.stdout)
+        self.assertNotIn("never-preview", result.stdout)
+        self.assertFalse(self.database.exists())
+        login = CollectorLogin(self.database, RESOURCE, self.vault)
+        role = local_card(self.directory, None, None).role
+        login.approve("workspace-a", role)
+        self.assertFalse(login.shop_approved("workspace-a", "garden"))
+        login.approve_shop("workspace-a", "garden")
+        self.assertFalse(login.shop_approved("workspace-b", "garden"))
+        self.assertFalse(login.shop_approved("workspace-a", "other"))
+        CollectorLogin.forget_shop(self.database, RESOURCE, "garden")
+        self.assertTrue(login.approved("workspace-a", role))
+        self.assertFalse(login.shop_approved("workspace-a", "garden"))
+        login.approve_shop("workspace-a", "garden")
+        CollectorLogin.forget(self.database, RESOURCE, self.vault)
+        restarted = CollectorLogin(self.database, RESOURCE, self.vault)
+        self.assertFalse(restarted.shop_approved("workspace-a", "garden"))
+
     async def test_authorize_with_pkce_and_refresh_after_restart_without_browser(self):
         await self.exercise_grant(cimd=False)
 

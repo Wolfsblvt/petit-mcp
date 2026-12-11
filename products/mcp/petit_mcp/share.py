@@ -1,4 +1,4 @@
-"""Share a selected local Planet Card with a player's own hosted companion workspace."""
+"""Share a selected local Planet Card or home shop with a player's hosted companion workspace."""
 
 import argparse
 import asyncio
@@ -14,9 +14,10 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
 from .journal import Journal
+from .market import latest_market
 from .collector_metadata import client_metadata, document
 from .share_auth import BrowserConsent, CollectorLogin, CollectorOAuth
-from .submitted import SubmittedCard
+from .submitted import SubmittedCard, SubmittedShop
 
 
 class ShareError(Exception):
@@ -47,6 +48,14 @@ def system_vault():
     return Keyring()
 
 
+def local_shop(directory: Path, label: str) -> SubmittedShop:
+    book = Journal(directory / "companion.sqlite3")
+    shop = latest_market(directory, "shop", book.imported_market("shop"))
+    if not shop:
+        raise ShareError("Open your home shop with petit-connect and save a reading first.")
+    return SubmittedShop.model_validate({**shop, "label": label})
+
+
 async def tool(session: ClientSession, name: str, args: dict) -> dict:
     response = await session.call_tool(name, args)
     if response.isError or not response.content:
@@ -57,19 +66,27 @@ async def tool(session: ClientSession, name: str, args: dict) -> dict:
     return data
 
 
-async def share_to_workspace(session, login, card, confirm) -> str:
+async def share_to_workspace(session, login, reading: SubmittedCard | SubmittedShop, confirm) -> str:
     workspace = await tool(session, "get_workspace", {})
     workspace_id = workspace.get("workspace_id")
     if not isinstance(workspace_id, str) or not re.fullmatch(r"[a-f0-9]{64}", workspace_id):
         raise ShareError("The service could not identify a destination workspace.")
     if workspace.get("write_allowed") is not True:
         raise ShareError("Authorize planet.write before sharing a reading.")
-    if not login.approved(workspace_id, card.role):
-        if not confirm(workspace, card):
-            return "cancelled"
-        login.approve(workspace_id, card.role)
-    result = await tool(session, "share_planet_observation", {
-        "card": card.model_dump(mode="json", exclude_none=True), "expected_workspace": workspace_id})
+    if isinstance(reading, SubmittedShop):
+        if not login.shop_approved(workspace_id, reading.label):
+            if not confirm(workspace, reading):
+                return "cancelled"
+            login.approve_shop(workspace_id, reading.label)
+        name, argument = "share_home_shop", "shop"
+    else:
+        if not login.approved(workspace_id, reading.role):
+            if not confirm(workspace, reading):
+                return "cancelled"
+            login.approve(workspace_id, reading.role)
+        name, argument = "share_planet_observation", "card"
+    result = await tool(session, name, {
+        argument: reading.model_dump(mode="json", exclude_none=True), "expected_workspace": workspace_id})
     if result.get("status") not in {"saved", "already_saved", "extended"}:
         raise ShareError("The service could not merge this reading. Your original remains in the local journal.")
     return result["status"]
@@ -80,14 +97,25 @@ async def run(args):
     if resource.scheme != "https" or not resource.hostname or resource.path != "/mcp" or resource.username or resource.password or resource.fragment or resource.query:
         raise ShareError("Enter the HTTPS /mcp URL of your community service.")
     login_path = args.state_dir / "community-login.sqlite3"
+    if args.home_shop and (args.uid or args.region):
+        raise ShareError("Choose either a Planet Card role or a home shop label. Starmigo supplies no role for this shop.")
     if args.forget:
+        if args.home_shop:
+            CollectorLogin.forget_shop(login_path, args.server, args.home_shop)
+            return "Local repeat-sharing permission cleared for this shop label and service."
         if login_path.is_file():
             CollectorLogin.forget(login_path, args.server, system_vault())
         return "Local sign-in and sharing permissions cleared for this service."
-    card = local_card(args.state_dir, args.uid, args.region)
-    sections = ", ".join(card.projected_facts())
-    print(f"Selected planet {json.dumps(card.role.uid)} on {json.dumps(card.role.server)}. "
-          f"Reading from {card.observed_at.isoformat()}. Sharing {sections}.")
+    if args.home_shop:
+        reading = local_shop(args.state_dir, args.home_shop)
+        print(f"Home shop {json.dumps(reading.label)} from {reading.observed_at.isoformat()}. "
+              "Use a separate collector directory for each player.")
+        print(json.dumps(reading.facts.model_dump(exclude_none=True), indent=2))
+    else:
+        reading = local_card(args.state_dir, args.uid, args.region)
+        sections = ", ".join(reading.projected_facts())
+        print(f"Selected planet {json.dumps(reading.role.uid)} on {json.dumps(reading.role.server)}. "
+              f"Reading from {reading.observed_at.isoformat()}. Sharing {sections}.")
     if args.preview:
         return "preview"
     if args.non_interactive and not login_path.is_file():
@@ -106,13 +134,14 @@ async def run(args):
         if args.non_interactive:
             return False
         print(f"Destination {json.dumps(args.server)}, account {json.dumps(workspace['display'])}.")
-        return input("Share this planet's selected readings with this workspace now and on future runs? [y/N] ").strip().lower() in {"y", "yes"}
+        description = "home shop under this label" if isinstance(reading, SubmittedShop) else "planet's selected readings"
+        return input(f"Share this {description} with this workspace now and on future runs? [y/N] ").strip().lower() in {"y", "yes"}
     try:
         async with httpx.AsyncClient(auth=auth, follow_redirects=False, timeout=30) as http:
             async with streamable_http_client(args.server, http_client=http) as (read, write, _):
                 async with ClientSession(read, write) as session:
                     await session.initialize()
-                    return await share_to_workspace(session, login, card, confirm)
+                    return await share_to_workspace(session, login, reading, confirm)
     finally:
         await consent.close()
 
@@ -123,6 +152,7 @@ def main():
     parser.add_argument("--state-dir", required=True, type=Path, help="Private directory used by petit-connect")
     parser.add_argument("--uid")
     parser.add_argument("--region")
+    parser.add_argument("--home-shop", metavar="LABEL", help="Share this directory's latest home shop under a name you choose (e.g. garden)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--preview", action="store_true", help="Describe the selected local reading without connecting")
     mode.add_argument("--non-interactive", action="store_true", help="Use an already approved workspace and planet")
@@ -136,7 +166,7 @@ def main():
         parser.exit(1, str(error) + "\n")
     except Exception:
         parser.exit(1, "Sharing could not finish. Check the service, OS credential store, authorization and local reading. "
-                       "The local Planet Card is still available. You can retry the same reading.\n")
+                       "The local reading is still available. You can retry it.\n")
     if outcome == "cancelled":
         parser.exit(1, "Sharing cancelled before upload.\n")
     print(outcome)

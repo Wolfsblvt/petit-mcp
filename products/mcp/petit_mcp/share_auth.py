@@ -29,6 +29,9 @@ class CollectorLogin:
                 client BLOB, tokens BLOB, expires REAL, metadata BLOB)""")
             conn.execute("""CREATE TABLE IF NOT EXISTS approvals (resource TEXT, workspace TEXT, uid TEXT, server TEXT,
                 PRIMARY KEY (resource, workspace, uid, server))""")
+            conn.execute("""CREATE TABLE IF NOT EXISTS shop_approvals (
+                resource TEXT REFERENCES login(resource) ON DELETE CASCADE, workspace TEXT, label TEXT,
+                PRIMARY KEY (resource, workspace, label))""")
             conn.execute("INSERT OR IGNORE INTO login(resource,key_id) VALUES (?,?)", (resource, uuid4().hex))
             key_id, client, tokens = conn.execute("SELECT key_id,client,tokens FROM login WHERE resource=?", (resource,)).fetchone()
             value = vault.get_password(VAULT_LABEL, key_id)
@@ -47,6 +50,7 @@ class CollectorLogin:
         if not path.is_file():
             return False
         with closing(sqlite3.connect(path, timeout=10)) as conn, conn:
+            conn.execute("PRAGMA foreign_keys=ON")
             conn.execute("BEGIN IMMEDIATE")
             row = conn.execute("SELECT key_id FROM login WHERE resource=?", (resource,)).fetchone()
             if row is None:
@@ -103,6 +107,23 @@ class CollectorLogin:
     def approve(self, workspace: str, role):
         with self.database() as conn:
             conn.execute("INSERT OR IGNORE INTO approvals VALUES (?,?,?,?)", (self.resource, workspace, role.uid, role.server))
+
+    def shop_approved(self, workspace: str, label: str) -> bool:
+        with self.database() as conn:
+            return bool(conn.execute("SELECT 1 FROM shop_approvals WHERE resource=? AND workspace=? AND label=?",
+                                     (self.resource, workspace, label)).fetchone())
+
+    def approve_shop(self, workspace: str, label: str):
+        with self.database() as conn:
+            conn.execute("INSERT OR IGNORE INTO shop_approvals VALUES (?,?,?)", (self.resource, workspace, label))
+
+    @staticmethod
+    def forget_shop(path, resource: str, label: str):
+        if path.is_file():
+            with closing(sqlite3.connect(path, timeout=10)) as conn, conn:
+                exists = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='shop_approvals'").fetchone()
+                if exists:
+                    conn.execute("DELETE FROM shop_approvals WHERE resource=? AND label=?", (resource, label))
 
 
 class CollectorOAuth(OAuthClientProvider):

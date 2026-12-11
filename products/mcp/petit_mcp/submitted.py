@@ -1,4 +1,4 @@
-"""Fields a player may share from their companion's local Planet Card observation."""
+"""Fields a player may share from their local Planet Card or home shop."""
 
 from typing import Annotated, Literal
 
@@ -8,11 +8,44 @@ from .progress import CATEGORY_NAMES
 from .ingredients import PlanetUid, Region
 
 Count = Annotated[int, Field(ge=0)]
+ShopLabel = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")]
 
 
 class Role(BaseModel):
     uid: PlanetUid
     server: Region
+
+
+class ShopItem(BaseModel):
+    id: Count | Annotated[str, Field(max_length=100)] | None = None
+    name: str | None = Field(default=None, max_length=200)
+
+
+class CropBid(ShopItem):
+    unit_price: Count | None = None
+
+
+class ShopFacts(BaseModel):
+    crops: list[CropBid] | None = Field(default=None, max_length=1000)
+    seeds: list[ShopItem] | None = Field(default=None, max_length=1000)
+    goods: list[ShopItem] | None = Field(default=None, max_length=1000)
+    crop_refresh_end_unix: Count | None = None
+
+
+class SubmittedShop(BaseModel):
+    """The player labels this display. Starmigo supplies no associated planet UID."""
+
+    label: ShopLabel
+    source: Literal["Starmigo"]
+    kind: Literal["shop"]
+    observed_at: AwareDatetime
+    facts: ShopFacts
+
+    @model_validator(mode="after")
+    def require_stock_section(self):
+        if self.facts.crops is None and self.facts.seeds is None and self.facts.goods is None:
+            raise ValueError("A home shop needs a crop, seed or goods section.")
+        return self
 
 
 class Profile(BaseModel):

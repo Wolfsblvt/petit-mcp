@@ -23,10 +23,10 @@ import uvicorn
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from . import checkin, recipes
+from . import checkin, price_history, recipes
 from .collector_metadata import DOCUMENT_PATH, document
 from .ingredients import ItemCount, ItemId, PlanetUid, Region, plan_from_records
-from .submitted import SubmittedCard
+from .submitted import ShopLabel, SubmittedCard, SubmittedShop
 from .progress import collection_suggestion
 from .planning import plan_goals
 from .server import (GoalId, Language, Minutes, READ_LOCAL, READ_SOURCE, get_catalogue_entry,
@@ -119,6 +119,9 @@ class CommunityJournal:
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 observed_at timestamptz NOT NULL, reported_source text NOT NULL, facts jsonb NOT NULL,
                 PRIMARY KEY (issuer, player, uid, server, observed_at))""")
+            await conn.execute("""CREATE TABLE IF NOT EXISTS petit_home_shops (
+                issuer text NOT NULL, player text NOT NULL, label text NOT NULL, observed_at timestamptz NOT NULL,
+                facts jsonb NOT NULL, PRIMARY KEY (issuer, player, label, observed_at))""")
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_ingredient_counts (
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 item_id text NOT NULL, quantity bigint NOT NULL CHECK(quantity >= 0), observed_at timestamptz NOT NULL,
@@ -171,6 +174,43 @@ class CommunityJournal:
                 WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND observed_at=%s""",
                                (Jsonb({**prior, **facts}), *key))
             return {"status": "extended"}
+
+    async def share_shop(self, player: str, shop: SubmittedShop) -> dict:
+        from psycopg.types.json import Jsonb
+
+        key = (self.settings.issuer, player, shop.label, shop.observed_at)
+        facts = shop.facts.model_dump(exclude_none=True)
+        async with self.connect() as conn:
+            inserted = await conn.execute("""INSERT INTO petit_home_shops VALUES (%s,%s,%s,%s,%s)
+                ON CONFLICT DO NOTHING""", (*key, Jsonb(facts)))
+            if inserted.rowcount:
+                return {"status": "saved"}
+            existing = await conn.execute("""SELECT facts FROM petit_home_shops
+                WHERE issuer=%s AND player=%s AND label=%s AND observed_at=%s""", key)
+            row = await existing.fetchone()
+            return {"status": "already_saved" if row and row["facts"] == facts else "conflicting_observation"}
+
+    async def shops(self, player: str) -> list:
+        async with self.connect() as conn:
+            result = await conn.execute("""SELECT label, MAX(observed_at) AS last_seen, COUNT(*) AS readings
+                FROM petit_home_shops WHERE issuer=%s AND player=%s GROUP BY label ORDER BY label""",
+                (self.settings.issuer, player))
+            return [{**row, "last_seen": row["last_seen"].isoformat()} for row in await result.fetchall()]
+
+    async def shop_readings(self, player, label, limit, *, crops_only=False, before=None):
+        async with self.connect() as conn:
+            result = await conn.execute("""SELECT observed_at,facts FROM petit_home_shops
+                WHERE issuer=%s AND player=%s AND label=%s AND (NOT %s OR facts ? 'crops')
+                AND (%s::timestamptz IS NULL OR observed_at < %s)
+                ORDER BY observed_at DESC LIMIT %s""", (self.settings.issuer, player, label, crops_only, before, before, limit))
+            return [{"kind": "shop", "source": "Starmigo", "observed_at": row["observed_at"].astimezone(UTC).isoformat(),
+                     "facts": row["facts"]} for row in await result.fetchall()]
+
+    async def remove_shop(self, player, label):
+        async with self.connect() as conn:
+            result = await conn.execute("DELETE FROM petit_home_shops WHERE issuer=%s AND player=%s AND label=%s",
+                                        (self.settings.issuer, player, label))
+            return {"label": label, "removed_observations": result.rowcount}
 
     async def planets(self, player: str) -> list:
         async with self.connect() as conn:
@@ -228,9 +268,11 @@ class CommunityJournal:
                 WHERE issuer=%s AND player=%s ORDER BY uid,server,item_id""", owner)
             cards = await conn.execute("""SELECT uid,server,observed_at,reported_source,facts FROM petit_submitted_cards
                 WHERE issuer=%s AND player=%s ORDER BY uid,server,observed_at""", owner)
+            shops = await conn.execute("""SELECT label,observed_at,facts FROM petit_home_shops
+                WHERE issuer=%s AND player=%s ORDER BY label,observed_at""", owner)
             data = {"goals": await goals.fetchall(), "ingredient_counts": await items.fetchall(),
-                    "shared_planet_observations": await cards.fetchall()}
-            for rows in (data["ingredient_counts"], data["shared_planet_observations"]):
+                    "shared_planet_observations": await cards.fetchall(), "home_shop_readings": await shops.fetchall()}
+            for rows in (data["ingredient_counts"], data["shared_planet_observations"], data["home_shop_readings"]):
                 for row in rows:
                     row["observed_at"] = row["observed_at"].astimezone(UTC).isoformat()
             workspace = workspace_id(*owner)
@@ -245,6 +287,7 @@ class CommunityJournal:
             await conn.execute("DELETE FROM petit_goals WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_ingredient_counts WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_submitted_cards WHERE issuer=%s AND player=%s", owner)
+            await conn.execute("DELETE FROM petit_home_shops WHERE issuer=%s AND player=%s", owner)
             return {"status": "cleared_reviewed_data", "workspace_id": workspace, "removed": sizes}
 
 
@@ -303,7 +346,7 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
 
     @app.tool(annotations=READ_LOCAL)
     async def export_workspace_data() -> dict:
-        """Return a private JSON export of all your hosted goals, ingredient counts and shared Planet Card readings."""
+        """Return your hosted goals, ingredient counts, Planet Card observations and home shop readings."""
         return await journal.workspace_data(player_subject(), include_records=True)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
@@ -347,6 +390,50 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
         return await journal.share(player, card)
 
     @app.tool(annotations=READ_LOCAL)
+    async def list_shared_shops() -> dict:
+        """List the home shop labels you chose, with dates and number of shared readings."""
+        return {"shops": await journal.shops(player_subject())}
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+    async def share_home_shop(shop: SubmittedShop, expected_workspace: str) -> dict:
+        """Save dated home stock and crop bids under a player-chosen label in the confirmed workspace."""
+        player = player_subject(write=True)
+        if expected_workspace != workspace_id(settings.issuer, player):
+            raise PermissionError("The signed-in workspace changed. Confirm the destination again.")
+        return await journal.share_shop(player, shop)
+
+    @app.tool(annotations=READ_LOCAL)
+    async def get_shared_shop(label: ShopLabel) -> dict:
+        """Read the latest home shop shared under this label, including the reported crop price deadline."""
+        rows = await journal.shop_readings(player_subject(), label, 1)
+        if not rows:
+            return {"status": "no_saved_observation", "label": label}
+        record = rows[0]
+        end = record["facts"].get("crop_refresh_end_unix")
+        return {"status": "saved_observation", "label": label, "source": "player-shared Starmigo shop",
+                "observed_at": record["observed_at"], "facts": record["facts"],
+                "crop_period_expired": datetime.now(UTC).timestamp() >= end if end else None}
+
+    @app.tool(annotations=READ_LOCAL)
+    async def get_crop_price_history(label: ShopLabel, crop: Annotated[str, Field(min_length=1, max_length=100)],
+                                     limit: Annotated[int, Field(ge=1, le=100)] = 14, before: AwareDatetime | None = None) -> dict:
+        """Compare dated bids for one crop at a player-labeled home shop. Use before to page back."""
+        rows = await journal.shop_readings(player_subject(), label, limit, crops_only=True, before=before)
+        result = price_history.crop_timeline(price_history.combine([], *rows), crop)
+        result.update(label=label, source="player-shared Starmigo shop",
+                      coverage="Observed home bids under this player-chosen label. Other market listings are separate.")
+        if rows:
+            result["oldest_reading_at"] = rows[-1]["observed_at"]
+        elif before:
+            result["status"] = "no_earlier_readings"
+        return result
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+    async def remove_shared_shop(label: ShopLabel) -> dict:
+        """Delete every home shop reading under this label in your workspace."""
+        return await journal.remove_shop(player_subject(write=True), label)
+
+    @app.tool(annotations=READ_LOCAL)
     async def list_planets() -> dict:
         """List planets with readings you have shared in this workspace."""
         return {"source": "player-shared collector readings", "roles": await journal.planets(player_subject())}
@@ -362,8 +449,9 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
         return await journal.remove_planet(player_subject(write=True), uid, server)
 
     @app.tool(annotations=READ_LOCAL)
-    async def what_should_i_do_next(minutes: Minutes | None = None, uid: PlanetUid | None = None, server: Region | None = None) -> dict:
-        """Pick a goal for this session and suggest collection progress from a shared planet reading."""
+    async def what_should_i_do_next(minutes: Minutes | None = None, uid: PlanetUid | None = None,
+                                    server: Region | None = None, shop_label: ShopLabel | None = None) -> dict:
+        """Plan from your goals, collection progress and a shared home shop's dated crop bids."""
         player = player_subject()
         active = [g for g in await journal.list(player) if not g["done"]]
         suggestions, session_plan = plan_goals(active, minutes)
@@ -373,6 +461,20 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
             card = await journal.latest_card(player, roles[0]["uid"], roles[0]["server"])
             if suggestion := collection_suggestion(card):
                 suggestions.append(suggestion)
+        if shop_label is None and uid is None and server is None:
+            shops = await journal.shops(player)
+            if len(shops) == 1:
+                shop_label = shops[0]["label"]
+        if shop_label is not None:
+            shop = await get_shared_shop(shop_label)
+            if shop.get("crop_period_expired") is False and datetime.fromisoformat(shop["observed_at"]) <= datetime.now(UTC):
+                crops = shop["facts"].get("crops") or []
+                bids = [row for row in crops if row.get("unit_price") is not None]
+                if bids:
+                    suggestions.append({"action": f"Check your harvest against the home bids in {shop_label}.",
+                        "reason": "The shared reading's reported crop price period is still open.",
+                        "source": shop["source"], "observed_at": shop["observed_at"], "bids": bids,
+                        "expires_unix": shop["facts"]["crop_refresh_end_unix"]})
         return {"recommendations": suggestions, "session_plan": session_plan, "open_goals": len(active),
                 "matching_planets": roles,
                 "action": None if suggestions else "Choose a shared planet or record a goal with a time estimate.",
