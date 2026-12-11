@@ -266,6 +266,8 @@ def restore_player(source: Path, directory: Path) -> dict:
                 role = snap["role"]
                 if not isinstance(snap["facts"], dict):
                     raise ValueError("Invalid snapshot.")
+                # Check that the restored journal can order the capture while retaining its original timestamp.
+                utc_stamp(snap)
                 db.execute("INSERT INTO observations VALUES (?, ?, ?, ?)",
                            (role["uid"], role["server"], snap["observed_at"], json.dumps(snap)))
         for kind, record in markets.items():

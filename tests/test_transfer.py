@@ -12,6 +12,36 @@ from petit_mcp.transfer import export_player, ingest_readings, restore_player
 
 
 class PlayerTransfer(unittest.TestCase):
+    def test_restored_planet_uses_capture_instants_for_card_categories_and_roster(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, restored = root / "source", root / "restored"
+            original = Journal(source / "companion.sqlite3")
+            role = {"uid": "1", "server": "test"}
+            early, cleared, latest = ("2026-03-01T22:00:00+09:00", "2026-03-01T09:00:00-05:00",
+                                      "2026-03-01T07:00:00-08:00")
+            for at, facts in ((early, {"omnidex": {"categories": [{"type_id": 1}]}, "neighbors": {"entries": [{"name": "Vale"}]}}),
+                              (cleared, {"omnidex": {"categories": []}, "neighbors": {"entries": []}}),
+                              (latest, {"profile": {"level": 5}})):
+                original.remember({"role": role, "source": "card", "observed_at": at, "facts": facts})
+            archive = root / "player.json"
+            export_player(source, archive)
+            restore_player(archive, restored)
+            journal = Journal(restored / "companion.sqlite3")
+            card = journal.latest(**role)
+            self.assertEqual(card["observed_at"], latest)
+            self.assertEqual(journal.saved_roles()[0]["last_seen"], latest)
+            categories = journal.collection_card(card)
+            self.assertEqual((categories["observed_at"], categories["facts"]["omnidex"]["categories"]), (cleared, []))
+            roster = journal.observed_neighbors(**role)
+            self.assertEqual((roster["latest_card_at"], roster["observed_at"], roster["entries"]), (latest, cleared, []))
+            packet = json.loads(archive.read_text())
+            packet["observations"][0]["observed_at"] = "2026-03-01T22:00:00"
+            archive.write_text(json.dumps(packet))
+            with self.assertRaisesRegex(ValueError, "timezone"):
+                restore_player(archive, root / "invalid")
+            self.assertFalse((root / "invalid").exists())
+
     def test_check_in_reading_transfers_privately_and_older_imports_preserve_newer_status(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

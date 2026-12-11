@@ -343,7 +343,9 @@ class Journal:
 
     def saved_roles(self):
         with self.open() as db:
-            return [dict(row) for row in db.execute("SELECT uid, server, MAX(at) AS last_seen FROM observations GROUP BY uid, server ORDER BY uid, server")]
+            return [dict(row) for row in db.execute("""SELECT uid, server, at AS last_seen FROM (
+                SELECT uid, server, at, ROW_NUMBER() OVER (PARTITION BY uid,server ORDER BY utc_instant(at) DESC) AS position
+                FROM observations) WHERE position=1 ORDER BY uid,server""")]
 
     def imported_market(self, kind: str) -> dict | None:
         if not self.path.is_file():
@@ -354,7 +356,7 @@ class Journal:
 
     def latest(self, uid: str, server: str):
         with self.open() as db:
-            row = db.execute("SELECT payload FROM observations WHERE uid=? AND server=? ORDER BY at DESC LIMIT 1",
+            row = db.execute("SELECT payload FROM observations WHERE uid=? AND server=? ORDER BY utc_instant(at) DESC LIMIT 1",
                              (uid, server)).fetchone()
         return json.loads(row[0]) if row else None
 
@@ -376,17 +378,19 @@ class Journal:
             return latest
         role = latest["role"]
         with self.open() as db:
-            row = db.execute("""SELECT payload FROM observations WHERE uid=? AND server=? AND at<=?
-                AND json_type(payload, '$.facts.omnidex.categories')='array' ORDER BY at DESC LIMIT 1""",
-                (role["uid"], role["server"], latest["observed_at"])).fetchone()
+            row = db.execute("""SELECT payload FROM observations WHERE uid=? AND server=? AND utc_instant(at)<=?
+                AND json_type(payload, '$.facts.omnidex.categories')='array' ORDER BY utc_instant(at) DESC LIMIT 1""",
+                (role["uid"], role["server"], utc_instant(latest["observed_at"]))).fetchone()
         return {**json.loads(row[0]), "latest_card_at": latest["observed_at"]} if row else latest
 
     def observed_neighbors(self, uid: str, server: str) -> dict:
         """Find the last card that actually included a Neighbor section for this role."""
         with self.open() as db:
-            latest = db.execute("SELECT MAX(at) FROM observations WHERE uid=? AND server=?", (uid, server)).fetchone()[0]
+            latest_row = db.execute("SELECT at FROM observations WHERE uid=? AND server=? ORDER BY utc_instant(at) DESC LIMIT 1",
+                                    (uid, server)).fetchone()
+            latest = latest_row["at"] if latest_row else None
             row = db.execute("""SELECT payload FROM observations WHERE uid=? AND server=?
-                AND json_type(payload, '$.facts.neighbors.entries')='array' ORDER BY at DESC LIMIT 1""",
+                AND json_type(payload, '$.facts.neighbors.entries')='array' ORDER BY utc_instant(at) DESC LIMIT 1""",
                              (uid, server)).fetchone()
         if row is None:
             return {"status": "no_neighbor_observation", "latest_card_at": latest,
