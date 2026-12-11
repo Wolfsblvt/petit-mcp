@@ -13,7 +13,7 @@ from pydantic import AwareDatetime, Field
 
 from . import account, catalogue, checkin, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
 from .journal import Journal
-from . import arbor, seed_shopping, wallet
+from . import arbor, memos, seed_shopping, wallet
 from .connection_status import connection_status, saved_check_in
 from .harvest import Harvest, harvest_sale, include_harvest
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
@@ -176,6 +176,13 @@ async def search_catalogue(query: Annotated[str, Field(min_length=1, max_length=
 async def get_catalogue_entry(kind: str, slug: str, language: Language = "eng") -> dict:
     """Look up one recipe, crop, creature or other reference entry using a search result."""
     return await catalogue.detail(kind, slug, language)
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_memo(query: Name | None = None, neighbor: Name | None = None, language: Language = "eng",
+                    limit: Annotated[int, Field(ge=1, le=50)] = 10, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
+    """Find a feature's requirement or a Memo's next listed instruction by title. Filter Memos by Neighbor name or ID. Omit both to list features."""
+    return await memos.plan(query, neighbor, language, limit, offset)
 
 
 @mcp.tool(annotations=READ_SOURCE)
