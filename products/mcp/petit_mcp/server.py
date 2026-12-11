@@ -11,7 +11,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from . import account, catalogue, checkin, neighbors, recipes
+from . import account, catalogue, checkin, neighbors, price_history, recipes
 from .journal import Journal
 from .ingredients import ItemCount, ItemId, PlanetUid, Region, compare_stock
 from .market import bids_for, home_crop, latest_market, stock_matches, unix_seconds, watch_result
@@ -248,6 +248,29 @@ def get_market_observation(kind: Literal["shop", "crop_list", "seed_list"] = "sh
     deadline = unix_seconds(end)
     expired = datetime.now(UTC).timestamp() >= deadline if deadline else None
     return {**record, "status": "saved_observation", "age_seconds": round(age), "crop_period_expired": expired}
+
+
+@mcp.tool(annotations=READ_LOCAL)
+def get_crop_price_history(crop: Annotated[str, Field(min_length=1, max_length=100)],
+                           limit: Annotated[int, Field(ge=1, le=100)] = 14, before: datetime | None = None) -> dict:
+    """Compare saved home unit bids, oldest first. Use the oldest timestamp as before to see earlier readings."""
+    if before is not None and before.utcoffset() is None:
+        raise ValueError("Include a timezone offset in the history date.")
+    cutoff = before.astimezone(UTC).isoformat(timespec="microseconds") if before is not None else None
+    book = journal()
+    rows = []
+    if book.path.is_file():
+        with book.open() as db:
+            rows = price_history.saved(db, limit, cutoff)
+    records = price_history.combine(rows, book.imported_market("shop"), latest_market(private_dir(), "shop", None))
+    if cutoff is not None:
+        records = [row for row in records if row["observed_at"] < cutoff]
+        if not records:
+            return {"status": "no_earlier_readings", "before": cutoff, "readings_examined": 0, "timeline": []}
+    result = price_history.crop_timeline(records[-limit:], crop)
+    if result["readings_examined"]:
+        result["oldest_reading_at"] = records[-result["readings_examined"]]["observed_at"]
+    return result
 
 
 @mcp.tool(annotations=READ_LOCAL)

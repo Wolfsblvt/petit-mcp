@@ -11,6 +11,7 @@ from petit_mcp.connect import collect
 from petit_mcp.card import CARD_PAGE
 from petit_mcp.journal import Journal
 from petit_mcp.market import API_HOST, API_PREFIX, MARKET_PAGE, observation, response_kind
+from petit_mcp import price_history
 
 
 class MarketTests(unittest.TestCase):
@@ -39,10 +40,15 @@ async def browser_specimen():
 
     with tempfile.TemporaryDirectory() as root:
         path = Path(root)
+        (path / "shop.json").write_text(json.dumps({"observed_at": "2026-01-01T00:00:00Z", "source": "Starmigo",
+            "kind": "shop", "facts": {"crops": [{"id": 41, "name": "Test crop", "unit_price": 7}]}}))
         assert await collect(path, channel, True, fixture=fixture)
         content = (path / "shop.json").read_text(encoding="utf-8")
         assert "private-fixture" not in content
         assert json.loads(content)["facts"]["crops"][0]["unit_price"] == 13
+        with Journal(path / "companion.sqlite3").open() as db:
+            points = price_history.crop_timeline(price_history.combine(price_history.saved(db)), "41")["timeline"]
+            assert [point["unit_bid"] for point in points] == [7, 13]
 
     async def card_fixture(page):
         prefix = "https://sg-act-public-api.hoyolab.com/event/game_record_hyg/api/hyg/"

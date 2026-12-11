@@ -52,6 +52,12 @@ def latest_market(directory: Path, kind: str, imported: dict | None) -> dict | N
         local = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return imported
+    return newer_market(local, imported)
+
+
+def newer_market(local: dict | None, imported: dict | None) -> dict | None:
+    if local is None:
+        return imported
     if imported and datetime.fromisoformat(imported["observed_at"]) > datetime.fromisoformat(local["observed_at"]):
         return imported
     return local

@@ -13,6 +13,7 @@ from uuid import uuid4
 from .market import MARKET_PAGE, observation, response_kind
 from .card import CARD_PAGE, CardVisit, card_request
 from .journal import Journal
+from . import price_history
 
 
 def save(path: Path, payload: dict) -> None:
@@ -52,10 +53,9 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
     card_mode = page_url == CARD_PAGE
     expected = "card" if card_mode else "shop"
     card = CardVisit(Journal(directory / "companion.sqlite3"))
-    if card_mode:
-        # Prove the journal can commit before opening the sign-in surface.
-        with card.journal.open() as db:
-            db.execute("BEGIN IMMEDIATE")
+    # Both the Planet Card and historical home bids commit to the journal.
+    with card.journal.open() as db:
+        db.execute("BEGIN IMMEDIATE")
     async with async_playwright() as driver:
         context = await driver.chromium.launch_persistent_context(
             str(directory / "browser"), channel=channel, headless=refresh,
@@ -84,7 +84,13 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
                     if record is None:
                         return
                     record["visit"] = visit
-                    save(directory / (kind + ".json"), record)
+                    path = directory / (kind + ".json")
+                    if kind == "shop":
+                        with card.journal.open() as db:
+                            if path.is_file():
+                                price_history.remember(db, json.loads(path.read_text(encoding="utf-8")))
+                            price_history.remember(db, record)
+                    save(path, record)
                     saved.add(kind)
                     print(f"Saved {kind} observation.", file=sys.stderr, flush=True)
                     changed.set()

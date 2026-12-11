@@ -42,7 +42,9 @@ Use `petit-data restore --file player.json --state-dir NEW_PATH` to restore to a
 
 After collecting, run `petit-data export-readings --state-dir COLLECTOR_PATH --file readings.json` with a fresh private output filename. Transfer that file through your own private channel. On the server, run `petit-data ingest-readings --file readings.json --state-dir SERVER_PATH` as the service user. Choose the directory belonging to the same player. This local operator command has no public upload endpoint.
 
-The collector sends Chronicle observations and its last market views. The server keeps goals created through MCP. Replaying a packet adds each dated snapshot once. Older market packets preserve newer bids, and a conflicting Chronicle snapshot aborts the import. Read `get_saved_planet` and `get_market_observation` through the server to check which observations it can now serve.
+The collector sends Chronicle observations, the latest market views and dated home crop bids. History preserves crop IDs, names, unit bids, read times and reported crop-period deadlines. Single-view exports retain the older format when the latest shop carries all the available prices. Update both ends before transferring a multi-reading packet (`petit-readings-v2`) or restoring a full history export (`petit-player-v4`).
+
+The server keeps goals created through MCP. Replaying a packet adds each dated snapshot once. Older packets can fill historical gaps while preserving the newest market view. Conflicting readings at the same timestamp abort the import. Read `get_saved_planet`, `get_market_observation` and `get_crop_price_history` through the server to check the result. A state directory is private to one player. Use a separate directory before switching game accounts.
 
 ## Catalogue provider
 

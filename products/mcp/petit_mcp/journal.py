@@ -31,6 +31,9 @@ class Journal:
                     CREATE TABLE IF NOT EXISTS market_imports (
                         kind TEXT PRIMARY KEY, at TEXT NOT NULL, payload TEXT NOT NULL
                     );
+                    CREATE TABLE IF NOT EXISTS home_price_history (
+                        at TEXT PRIMARY KEY, payload TEXT NOT NULL
+                    );
                     CREATE TABLE IF NOT EXISTS crop_watches (
                         crop_key TEXT PRIMARY KEY, crop TEXT NOT NULL, minimum_unit_bid INTEGER NOT NULL
                     );
