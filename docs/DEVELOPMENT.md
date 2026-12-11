@@ -1,0 +1,29 @@
+# Running the companion
+
+## Meaning
+
+This guide covers a source installation for one local player. The stdio client and server run under that player's local account.
+
+## Start a server
+
+Install [uv](https://docs.astral.sh/uv/) and Python 3.12 or newer. From the repository root run `uv sync --locked`. Use `uv run petit-mcp` to start the MCP stdio server. It waits for a client on standard input. Point your MCP client at the absolute checkout directory using the example in the README.
+
+Run `uv run python -m unittest discover -s tests` for the offline suite, including a real MCP client session. Run `uv build` to create the wheel and source distribution. For the end-to-end optional browser connector specimen, install the browser extra and Microsoft Edge, then run `uv run --extra browser python tests/test_connector.py`. That test uses a dedicated temporary profile and synthetic shop response.
+
+## Private player data
+
+`PETIT_STATE_DIR` selects your journal and saved market observations. The default is `.petit-planet` under your home directory. Use a private folder outside the source checkout. Each installation directory represents **one player**. Keep separate folders for separate players. Local SQLite stores goals and Chronicle history. The browser profile is local sign-in state and deserves the same protection as your normal browser profile.
+
+### Starmigo market
+
+With Microsoft Edge installed, use `uv sync --locked --extra browser`, then `uv run --extra browser petit-connect --state-dir PATH`. Use the same private directory in your MCP client's configuration. The helper opens the official Starmigo page in a dedicated browser profile. Sign in there, open your shop and any listing board you want to observe, then close the window. The helper saves each recognized successful market read immediately. A later `--refresh` attempts a headless shop refresh using this profile. Upstream challenges require reopening the visible connector. This development route has been tested with a synthetic browser response and the real signed-out landing page. Live role and region behavior remain under qualification.
+
+The private market path has now also been exercised with a signed-in global account. The displayed crop prices matched the local MCP observation. The board returned crop listings and an empty seed list. Other accounts, languages and regions still need qualification. Use `find_crop_buyers` with a crop and quantity after a joint shop and board refresh. The tool reports the number of listings examined and preserves a visit code when a listing shares one.
+
+### Configure Chronicle reads
+
+For operators with an existing authorized HoYoLAB session, inject `PETIT_HOYOLAB_SESSION` from your private credential manager into the server process. The Chronicle adapter passes this value to genshin.py. It discovers bound Petit Planet roles, then reads profile and Omnidex for the selected UID. Multiple roles require a choice. Keep this secret out of tool arguments, chat transcripts, source and shared configuration. The market browser and Chronicle connection currently have separate lifetimes. Ordinary first-party Chronicle onboarding is in development.
+
+## Reference data
+
+Catalogue tools read the documented [Miracle Parade community API](https://api.miracleparade.com/docs). Search returns source IDs, kinds and slugs. Pass the kind and slug to the detail tool to read the entry. Static sell values, market bids and player-supplied quantities carry different meanings. [API terms](https://github.com/ptrlrd/miracle-parade/blob/main/API_TERMS.md).

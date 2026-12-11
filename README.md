@@ -8,7 +8,41 @@
 
 **What should I do first when I land on my planet?** Petit Planet MCP is an unofficial companion that aims to help your assistant answer that with your own planet, your plans, and the opportunities available today. A harvest to sell and a collection you want to finish deserve different answers.
 
-The first development target is a private planet snapshot and a practical next action. The longer-term destination includes a hosted service that ordinary players can connect to without running a server. This initial commit contains the project documentation. [Read the product direction](docs/VISION.md).
+## Try a short play session
+
+With [uv](https://docs.astral.sh/uv/) and Python 3.12+ installed, clone the repository and prepare the local server.
+
+```sh
+git clone https://github.com/Wolfsblvt/petit-mcp.git
+cd petit-mcp
+uv sync --locked
+```
+
+In a client that supports MCP stdio servers, add this configuration. Replace the directory with the absolute path to your checkout.
+
+```json
+{
+  "mcpServers": {
+    "petit-planet": {
+      "command": "uv",
+      "args": ["--directory", "/absolute/path/to/petit-mcp", "run", "--locked", "petit-mcp"]
+    }
+  }
+}
+```
+
+Ask **“Remember that planning my garden is a high-priority ten-minute goal. I have fifteen minutes. What should I do first?”** The assistant can save the goal, recommend it and recover it after a restart. Ask it to look up a crop or recipe to see reference data from [Miracle Parade](https://miracleparade.com).
+
+| What you can ask | Where the answer comes from |
+| --- | --- |
+| What fits the time I have? | Your saved goals, priorities and time estimates |
+| What is this crop used for? | Community catalogue entries and related recipes |
+| What would this harvest earn at these two prices? | Your supplied quantities and bids |
+| What did my shop show? | A dated observation from the optional Starmigo connector |
+| Where could I sell this harvest? | Your home bid compared with matching non-stale listings returned by the Greenmarket Board |
+| How has my planet progressed? | Bound HoYoLAB Chronicle reads when privately configured. Aggregate totals have no item-level ownership information. |
+
+[Connect a local source and run the checks](docs/DEVELOPMENT.md). The longer-term destination includes a hosted service for players who want to connect without running a server. [Read the product direction](docs/VISION.md).
 
 Petit Planet and its game content belong to their respective owners. This independent project has no affiliation with HoYoverse.
 

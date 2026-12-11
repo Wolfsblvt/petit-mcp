@@ -1,0 +1,65 @@
+"""Read the market facts shown in the official Starmigo page."""
+
+from datetime import UTC, datetime
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+MARKET_PAGE = "https://act.hoyoverse.com/planet/event/e20261204market-r3pqf8/index.html?game_biz=hyg_global&lang=en-us"
+API_HOST = "sg-act-public-api.hoyoverse.com"
+API_PREFIX = "/event/hyg_wet_market"
+
+
+def unix_seconds(value: Any) -> int | None:
+    """The market sends refresh times as decimal strings as well as numbers."""
+    if isinstance(value, str) and value.isascii() and value.isdecimal():
+        value = int(value)
+    return value if type(value) is int and value > 0 else None
+
+
+def response_kind(url: str) -> str | None:
+    address = urlsplit(url)
+    if address.scheme != "https" or address.netloc != API_HOST:
+        return None
+    if address.path == API_PREFIX + "/shop/home":
+        return "shop"
+    if address.path == API_PREFIX + "/market/list":
+        values = parse_qs(address.query).get("type", [])
+        if len(values) == 1 and values[0].lower() in {"crop", "seed"}:
+            return values[0].lower() + "_list"
+    return None
+
+
+def item(raw: dict, *, price: bool) -> dict:
+    result = {"id": raw.get("item_id"), "name": raw.get("name")}
+    if price:
+        result.update(unit_price=raw.get("price"), multiplier=raw.get("price_multiplier"))
+    return result
+
+
+def observation(kind: str, envelope: Any) -> dict | None:
+    """Select display facts, including visit codes deliberately shared on board listings."""
+    if not isinstance(envelope, dict) or envelope.get("retcode") != 0:
+        return None
+    data = envelope.get("data")
+    if not isinstance(data, dict):
+        return None
+    facts: dict = {}
+    if kind == "shop":
+        if not any(isinstance(data.get(key), list) for key in ("crops", "seeds", "goods")):
+            return None
+        for key in ("crops", "seeds", "goods"):
+            rows = data.get(key)
+            facts[key] = [item(row, price=key == "crops") for row in rows if isinstance(row, dict)] if isinstance(rows, list) else None
+        countdown = data.get("crop_countdown") or {}
+        facts["crop_refresh_end_unix"] = countdown.get("refresh_end_time") if isinstance(countdown, dict) else None
+        facts["crop_price_from_muip"] = data.get("crop_price_from_muip")
+    elif kind in {"crop_list", "seed_list"} and isinstance(data.get("entries"), list):
+        facts["entries"] = [
+            {**item(row["item"], price=kind == "crop_list"), "stale_period": row.get("stale_period"),
+             "visit_code": row.get("visit_code") or None}
+            for row in data["entries"] if isinstance(row, dict) and isinstance(row.get("item"), dict)
+        ]
+        facts["coverage"] = "One displayed result set for the selected filter."
+    else:
+        return None
+    return {"source": "Starmigo", "kind": kind, "observed_at": datetime.now(UTC).isoformat(), "facts": facts}

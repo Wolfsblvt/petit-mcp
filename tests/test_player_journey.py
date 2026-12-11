@@ -1,0 +1,34 @@
+"""Run a real stdio client through a short player session and a server restart."""
+
+import json
+import sys
+import tempfile
+import unittest
+
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+
+class PlayerJourney(unittest.IsolatedAsyncioTestCase):
+    async def test_daily_plan_survives_restart(self):
+        with tempfile.TemporaryDirectory() as state:
+            params = StdioServerParameters(command=sys.executable, args=["-m", "petit_mcp.server"],
+                                           env={"PETIT_STATE_DIR": state, "PETIT_HOYOLAB_SESSION": ""})
+            for visit in range(2):
+                async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
+                    await client.initialize()
+                    names = {t.name for t in (await client.list_tools()).tools}
+                    self.assertIn("get_planet_snapshot", names)
+                    if visit == 0:
+                        for _ in range(2):
+                            result = await client.call_tool("save_goal", {"id": "garden", "title": "Plan my garden", "minutes": 10, "priority": 5})
+                            self.assertFalse(result.isError)
+                    result = await client.call_tool("what_should_i_do_next", {"minutes": 15})
+                    self.assertFalse(result.isError)
+                    answer = json.loads(result.content[0].text)
+                    self.assertEqual(answer["open_goals"], 1)
+                    self.assertEqual(answer["recommendations"][0]["goal_id"], "garden")
+                    status = await client.call_tool("get_planet_snapshot", {})
+                    self.assertEqual(json.loads(status.content[0].text)["status"], "not_connected")
+                    self.assertFalse((await client.call_tool("compare_crop_bids", {"crop": "Test crop", "quantity": 8, "currency": "test", "home_unit_bid": 32, "visiting_unit_bid": 45})).isError)
+                    self.assertTrue((await client.call_tool("save_goal", {"id": "bad", "title": "Invalid priority", "priority": 9})).isError)
