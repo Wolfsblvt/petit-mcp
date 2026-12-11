@@ -16,7 +16,7 @@ from .journal import Journal
 from .collection import Category, CollectionEntry, EntryState, Name, Note, target_suggestion
 from .ingredients import ItemCount, ItemId, PlanetUid, Region, compare_stock, plan_from_records
 from .market import crop_quotes, latest_market, stock_matches, unix_seconds, watch_result
-from .planning import plan_goals
+from .planning import Minutes, PlayPreferences, plan_goals, session_settings
 from .progress import CollectionFocus, collection_progress, collection_suggestion
 
 mcp = FastMCP("Petit Planet", instructions=(
@@ -25,7 +25,6 @@ mcp = FastMCP("Petit Planet", instructions=(
     "Never infer individual inventory from Omnidex totals or present cached prices as current."
 ))
 GoalId = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")]
-Minutes = Annotated[int, Field(ge=1, le=1440)]
 Language = Annotated[str, Field(pattern=r"^[a-z]{2,5}$")]
 READ_LOCAL = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 READ_SOURCE = ToolAnnotations(readOnlyHint=True, openWorldHint=True)
@@ -123,11 +122,12 @@ async def refresh_player_data(source: Literal["market", "planet_card"]) -> dict:
 
 @mcp.tool(annotations=READ_LOCAL)
 def get_collection_progress(uid: str | None = None, server: Region | None = None,
-                            focus: CollectionFocus = "nearest_finish") -> dict:
+                            focus: CollectionFocus | None = None) -> dict:
     """Rank the selected saved planet's Omnidex categories by discoveries left or lowest completion percentage."""
     card = get_saved_planet(uid, server)
     if card.get("retrieval") != "saved_observation":
         return card
+    focus = focus or journal().play_preferences().get("collection_focus", "nearest_finish")
     return {**collection_progress(card, focus), "role": card["role"]}
 
 
@@ -410,11 +410,25 @@ def compare_crop_bids(crop: str, quantity: Annotated[int, Field(ge=1)], currency
 
 
 @mcp.tool(annotations=READ_LOCAL)
+def get_play_preferences() -> dict:
+    """Read the default session length and collection focus the player chose to save."""
+    return {"preferences": journal().play_preferences()}
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+def update_play_preferences(preferences: PlayPreferences) -> dict:
+    """Remember defaults for future play plans. Omit a field to keep it or supply null to forget it."""
+    return {"preferences": journal().update_preferences(preferences)}
+
+
+@mcp.tool(annotations=READ_LOCAL)
 def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None = None,
                          quantity: Annotated[int, Field(ge=1)] = 1, uid: str | None = None, server: Region | None = None,
-                         collection_focus: CollectionFocus = "nearest_finish") -> dict:
+                         collection_focus: CollectionFocus | None = None, use_saved_preferences: bool = True) -> dict:
     """Choose among recorded goals that fit this session and surface time-sensitive shop evidence."""
     book = journal()
+    settings = session_settings(book.play_preferences() if use_saved_preferences else {}, minutes, collection_focus)
+    minutes, collection_focus = settings["minutes"], settings["collection_focus"]
     active = [g for g in book.list_goals() if not g["done"]]
     suggestions, session_plan = plan_goals(active, minutes)
     shop = get_market_observation()
@@ -456,7 +470,8 @@ def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None = Non
         action = "Pick a collection, crop sale or recipe to work on." if not active else "Choose a goal to split into a shorter step or give it a time estimate."
         suggestions.append({"action": action, "source": "planning suggestion",
                             "reason": "No recorded goal fits the supplied time." if active else "Your journal has no open goals yet."})
-    return {"recommendations": suggestions, "session_plan": session_plan, "open_goals": len(active), "market_status": shop["status"],
+    return {"recommendations": suggestions, "session_plan": session_plan, "session_settings": settings,
+            "open_goals": len(active), "market_status": shop["status"],
             "matching_planets": roles,
             "coverage": "Recorded goals and observed shop period. Inventory, daily chores and quest completion are unknown."}
 

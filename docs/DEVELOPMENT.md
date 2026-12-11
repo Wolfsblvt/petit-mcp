@@ -75,6 +75,8 @@ Use `petit-data restore --file player.json --state-dir NEW_PATH` to restore to a
 
 ### Refresh a private server from a separate collector
 
+Full player backups include any saved session length or collection focus. Use a version that supports `petit-player-v6` when restoring these backups. A readings export omits preferences. Ingesting readings from a full backup also preserves the receiving player's own preferences.
+
 After collecting, run `petit-data export-readings --state-dir COLLECTOR_PATH --file readings.json` with a fresh private output filename. Transfer that file through your own private channel. On the server, run `petit-data ingest-readings --file readings.json --state-dir SERVER_PATH` as the service user. Choose the directory belonging to the same player. This local operator command has no public upload endpoint.
 
 The collector sends Chronicle observations, the latest market views and dated home crop bids. History preserves crop IDs, names, unit bids, read times and reported crop-period deadlines. Single-view exports retain the older format when the latest shop carries all the available prices. Update both ends before transferring a multi-reading packet (`petit-readings-v2`) or restoring a full history export (`petit-player-v4`).

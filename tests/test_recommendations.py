@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from petit_mcp.connect import save
 from petit_mcp.journal import Journal
+from petit_mcp.planning import PlayPreferences
 from petit_mcp.server import find_shop_stock, get_collection_progress
 from petit_mcp.server import find_crop_buyers, forget_crop_watch, get_connection_status, list_crop_watches, watch_crop_price, what_should_i_do_next
 
@@ -60,6 +61,9 @@ class Recommendations(unittest.TestCase):
         self.assertIn("creatures", action["action"])
         self.assertEqual(action["observed_at"], near["observed_at"])
         self.assertEqual(get_collection_progress(uid="8")["status"], "role_unavailable")
+        book.update_preferences(PlayPreferences(collection_focus="least_complete"))
+        self.assertEqual(get_collection_progress(**role)["unfinished"][0]["category"], "creatures")
+        self.assertEqual(get_collection_progress(**role, focus="nearest_finish")["unfinished"][0]["category"], "plants")
 
     def test_comparison_requires_same_visit_and_known_active_period(self):
         self.market(visit="earlier")
@@ -91,6 +95,13 @@ class Recommendations(unittest.TestCase):
         self.assertEqual((plan["planned_minutes"], plan["remaining_minutes"]), (14, 1))
         self.assertEqual(plan["goals_without_estimates"], [{"goal_id": "learn", "title": "Learn"}])
         self.assertEqual(plan["goals_outside_budget"], 1)
+        self.assertIsNone(what_should_i_do_next()["session_plan"])
+        book.update_preferences(PlayPreferences(collection_focus="least_complete", default_minutes=10))
+        self.assertEqual(what_should_i_do_next()["session_plan"]["ordered_goal_ids"], ["garden"])
+        self.assertEqual(what_should_i_do_next(minutes=20)["session_plan"]["ordered_goal_ids"], ["garden", "fish"])
+        self.assertIsNone(what_should_i_do_next(use_saved_preferences=False)["session_plan"])
+        self.assertEqual(book.update_preferences(PlayPreferences(default_minutes=None)), {"collection_focus": "least_complete"})
+        self.assertEqual(book.update_preferences(PlayPreferences(collection_focus=None)), {})
         self.assertIsNone(what_should_i_do_next()["session_plan"])
 
     def test_find_stock_distinguishes_home_sections_and_dated_board(self):

@@ -15,8 +15,10 @@ from .journal import Journal
 from .collection import CollectionEntry
 from .ingredients import RecordedIngredient
 from .market import latest_market, newer_market
+from .planning import PlayPreferences
 
 MARKETS = ("shop", "crop_list", "seed_list")
+PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 7))
 
 
 def export_player(directory: Path, destination: Path, *, readings_only: bool = False) -> dict:
@@ -24,6 +26,7 @@ def export_player(directory: Path, destination: Path, *, readings_only: bool = F
     watches = []
     ingredients = []
     collection = []
+    preferences = {}
     imported = {}
     history = []
     database = directory / "companion.sqlite3"
@@ -31,6 +34,7 @@ def export_player(directory: Path, destination: Path, *, readings_only: bool = F
         with Journal(database).open() as db:
             db.execute("BEGIN")
             if not readings_only:
+                preferences = Journal.read_preferences(db)
                 goals = [dict(row) for row in db.execute("SELECT id,title,priority,minutes,done FROM goals ORDER BY id")]
                 watches = [dict(row) for row in db.execute("SELECT crop, minimum_unit_bid FROM crop_watches ORDER BY crop_key")]
                 ingredients = [dict(row) for row in db.execute("""SELECT uid,server,item_id,quantity,observed_at
@@ -62,6 +66,9 @@ def export_player(directory: Path, destination: Path, *, readings_only: bool = F
     if collection:
         backup.update(format="petit-player-v5", crop_watches=watches, ingredient_counts=ingredients,
                       home_price_history=history, collection_entries=collection)
+    if preferences:
+        backup.update(format="petit-player-v6", crop_watches=watches, ingredient_counts=ingredients,
+                      home_price_history=history, collection_entries=collection, play_preferences=preferences)
     # Create the private file exclusively. A previous export remains usable on a failed retry.
     content = json.dumps(backup, ensure_ascii=False, indent=2).encode("utf-8")
     fd = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -78,6 +85,8 @@ def export_player(directory: Path, destination: Path, *, readings_only: bool = F
         result["ingredient_counts"] = len(ingredients)
     if collection:
         result["collection_entries"] = len(collection)
+    if preferences:
+        result["play_preferences"] = len(preferences)
     if "home_price_history" in backup:
         result["home_price_readings"] = len(history)
     return result
@@ -91,7 +100,7 @@ def utc_stamp(record: dict) -> str:
 
 
 def restore_price_history(db, packet: dict) -> int:
-    if packet["format"] not in {"petit-player-v4", "petit-player-v5", "petit-readings-v2"}:
+    if packet["format"] not in (*PLAYER_FORMATS[3:], "petit-readings-v2"):
         return 0
     records = packet["home_price_history"]
     if not isinstance(records, list):
@@ -102,7 +111,7 @@ def restore_price_history(db, packet: dict) -> int:
 def ingest_readings(source: Path, directory: Path) -> dict:
     """Add trusted same-player readings in one transaction. Local plans are outside this operation."""
     packet = json.loads(source.read_text(encoding="utf-8"))
-    if not isinstance(packet, dict) or packet.get("format") not in {"petit-readings-v1", "petit-readings-v2", "petit-player-v1", "petit-player-v2", "petit-player-v3", "petit-player-v4", "petit-player-v5"}:
+    if not isinstance(packet, dict) or packet.get("format") not in (*PLAYER_FORMATS, "petit-readings-v1", "petit-readings-v2"):
         raise ValueError("Unknown observation format.")
     snapshots, markets = packet["observations"], packet["markets"]
     if not isinstance(snapshots, list) or not isinstance(markets, dict):
@@ -154,12 +163,14 @@ def restore_player(source: Path, directory: Path) -> dict:
     if directory.exists():
         raise ValueError("Choose a fresh destination directory. Existing player data must be preserved.")
     backup = json.loads(source.read_text(encoding="utf-8"))
-    if not isinstance(backup, dict) or backup.get("format") not in {"petit-player-v1", "petit-player-v2", "petit-player-v3", "petit-player-v4", "petit-player-v5"}:
+    if not isinstance(backup, dict) or backup.get("format") not in PLAYER_FORMATS:
         raise ValueError("Unknown player export format.")
+    version = PLAYER_FORMATS.index(backup["format"]) + 1
     goals, observations, markets = (backup[k] for k in ("goals", "observations", "markets"))
-    watches = backup["crop_watches"] if backup["format"] != "petit-player-v1" else []
-    ingredients = backup["ingredient_counts"] if backup["format"] in {"petit-player-v3", "petit-player-v4", "petit-player-v5"} else []
-    collection = backup["collection_entries"] if backup["format"] == "petit-player-v5" else []
+    watches = backup["crop_watches"] if version >= 2 else []
+    ingredients = backup["ingredient_counts"] if version >= 3 else []
+    collection = backup["collection_entries"] if version >= 5 else []
+    preferences = PlayPreferences.model_validate(backup["play_preferences"]).model_dump(exclude_none=True) if version >= 6 else {}
     if not all(isinstance(rows, list) for rows in (goals, observations, watches, ingredients, collection)) or not isinstance(markets, dict):
         raise ValueError("Incomplete player export.")
     with tempfile.TemporaryDirectory(dir=directory.parent) as temp:
@@ -168,6 +179,8 @@ def restore_player(source: Path, directory: Path) -> dict:
         book = Journal(stage / "companion.sqlite3")
         with book.open() as db:
             history_count = restore_price_history(db, backup)
+            db.executemany("INSERT INTO play_preferences VALUES (?,?)",
+                           [(name, json.dumps(value)) for name, value in preferences.items()])
             for record in collection:
                 entry = CollectionEntry.model_validate(record)
                 db.execute("INSERT INTO collection_entries VALUES (?,?,?,?,?,?,?,?)", entry.values())
@@ -206,6 +219,8 @@ def restore_player(source: Path, directory: Path) -> dict:
         result["home_price_readings"] = history_count
     if collection:
         result["collection_entries"] = len(collection)
+    if preferences:
+        result["play_preferences"] = len(preferences)
     return result
 
 

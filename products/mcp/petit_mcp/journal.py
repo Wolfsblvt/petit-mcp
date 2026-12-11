@@ -8,6 +8,7 @@ import sqlite3
 
 from .progress import counters
 from .collection import CollectionEntry
+from .planning import PlayPreferences
 
 class Journal:
     def __init__(self, path: Path):
@@ -25,6 +26,7 @@ class Journal:
                         id TEXT PRIMARY KEY, title TEXT NOT NULL, priority INTEGER NOT NULL,
                         minutes INTEGER, done INTEGER NOT NULL DEFAULT 0
                     );
+                    CREATE TABLE IF NOT EXISTS play_preferences (name TEXT PRIMARY KEY, value TEXT NOT NULL);
                     CREATE TABLE IF NOT EXISTS observations (
                         uid TEXT NOT NULL, server TEXT NOT NULL, at TEXT NOT NULL, payload TEXT NOT NULL,
                         PRIMARY KEY(uid, server, at)
@@ -56,6 +58,26 @@ class Journal:
                 yield db
         finally:
             db.close()
+
+    @staticmethod
+    def read_preferences(db) -> dict:
+        return {r["name"]: json.loads(r["value"]) for r in db.execute("SELECT name,value FROM play_preferences")}
+
+    def play_preferences(self) -> dict:
+        if not self.path.is_file():
+            return {}
+        with self.open() as db:
+            return self.read_preferences(db)
+
+    def update_preferences(self, patch: PlayPreferences) -> dict:
+        with self.open() as db:
+            db.execute("BEGIN IMMEDIATE")
+            for name, value in patch.model_dump(exclude_unset=True).items():
+                if value is None:
+                    db.execute("DELETE FROM play_preferences WHERE name=?", (name,))
+                else:
+                    db.execute("INSERT OR REPLACE INTO play_preferences VALUES (?,?)", (name, json.dumps(value)))
+            return self.read_preferences(db)
 
     def finish_refresh(self, source: str, status: str):
         """Record a completed local headless attempt independently of its saved observations."""

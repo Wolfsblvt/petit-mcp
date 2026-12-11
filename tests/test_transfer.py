@@ -6,10 +6,35 @@ import unittest
 
 from petit_mcp.journal import Journal
 from petit_mcp.market import latest_market
+from petit_mcp.planning import PlayPreferences
 from petit_mcp.transfer import export_player, ingest_readings, restore_player
 
 
 class PlayerTransfer(unittest.TestCase):
+    def test_preferences_belong_to_full_backup_and_stay_local_during_refresh(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, receiver = root / "source", root / "receiver"
+            original = Journal(source / "companion.sqlite3")
+            choices = original.update_preferences(PlayPreferences(default_minutes=15, collection_focus="least_complete"))
+            full, readings = root / "full.json", root / "readings.json"
+            counts = export_player(source, full)
+            export_player(source, readings, readings_only=True)
+            self.assertNotIn("play_preferences", json.loads(readings.read_text()))
+            self.assertEqual(restore_player(full, root / "restored"), counts)
+            self.assertEqual(Journal(root / "restored" / "companion.sqlite3").play_preferences(), choices)
+            target = Journal(receiver / "companion.sqlite3")
+            target.update_preferences(PlayPreferences(default_minutes=30))
+            ingest_readings(full, receiver)
+            self.assertEqual(target.play_preferences(), {"default_minutes": 30})
+            backup = json.loads(full.read_text())
+            self.assertEqual(backup["format"], "petit-player-v6")
+            backup["play_preferences"]["default_minutes"] = -1
+            full.write_text(json.dumps(backup))
+            with self.assertRaises(ValueError):
+                restore_player(full, root / "invalid")
+            self.assertFalse((root / "invalid").exists())
+
     def test_move_player_context_without_browser_session(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

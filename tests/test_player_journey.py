@@ -33,6 +33,8 @@ class PlayerJourney(unittest.IsolatedAsyncioTestCase):
                     names = {t.name for t in (await client.list_tools()).tools}
                     self.assertIn("get_planet_snapshot", names)
                     if visit == 0:
+                        prefs = await client.call_tool("update_play_preferences", {"preferences": {"default_minutes": 15}})
+                        self.assertFalse(prefs.isError)
                         wanted = await client.call_tool("record_collection_entry", {"uid": "1", "server": "test",
                             "entry_id": "local.pond-fish", "name": "Pond fish", "state": "wanted", "note": "Try the pond"})
                         self.assertFalse(wanted.isError)
@@ -41,11 +43,12 @@ class PlayerJourney(unittest.IsolatedAsyncioTestCase):
                         for _ in range(2):
                             result = await client.call_tool("save_goal", {"id": "garden", "title": "Plan my garden", "minutes": 10, "priority": 5})
                             self.assertFalse(result.isError)
-                    result = await client.call_tool("what_should_i_do_next", {"minutes": 15})
+                    result = await client.call_tool("what_should_i_do_next", {})
                     counts = await client.call_tool("list_ingredient_counts", {"uid": "1", "server": "test"})
                     self.assertEqual(json.loads(counts.content[0].text)["counts"][0]["quantity"], 0)
                     self.assertFalse(result.isError)
                     answer = json.loads(result.content[0].text)
+                    self.assertEqual(answer["session_settings"]["minutes_source"], "saved")
                     self.assertEqual(answer["open_goals"], 1)
                     self.assertEqual(answer["recommendations"][0]["goal_id"], "garden")
                     self.assertEqual(answer["recommendations"][1]["note"], "Try the pond")

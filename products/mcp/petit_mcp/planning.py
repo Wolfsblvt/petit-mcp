@@ -1,5 +1,34 @@
 """Use the player's priorities and estimates to fit goals into one play session."""
 
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from .progress import CollectionFocus
+
+Minutes = Annotated[int, Field(ge=1, le=1440)]
+
+
+class PlayPreferences(BaseModel):
+    """Omit a preference to preserve it, or send null to clear it."""
+
+    model_config = ConfigDict(extra="forbid")
+    default_minutes: Minutes | None = None
+    collection_focus: CollectionFocus | None = None
+
+
+def session_settings(saved: dict, minutes: int | None, focus: CollectionFocus | None) -> dict:
+    """Identify both the effective settings and where this play session got them."""
+    settings = {"minutes": saved.get("default_minutes"),
+                "minutes_source": "saved" if "default_minutes" in saved else "unspecified",
+                "collection_focus": saved.get("collection_focus", "nearest_finish"),
+                "collection_focus_source": "saved" if "collection_focus" in saved else "default"}
+    if minutes is not None:
+        settings.update(minutes=minutes, minutes_source="session")
+    if focus is not None:
+        settings.update(collection_focus=focus, collection_focus_source="session")
+    return settings
+
 
 def plan_goals(active: list[dict], minutes: int | None) -> tuple[list[dict], dict | None]:
     """Return recommended goals in play order and account for the shared time budget."""
