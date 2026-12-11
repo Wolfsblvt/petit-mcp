@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 from petit_mcp.collector_metadata import CALLBACK, client_metadata, document
 from petit_mcp.journal import Journal
-from petit_mcp.share import ShareError, fresh_reading, local_card, share_to_workspace
+from petit_mcp.share import ShareError, fresh_reading, local_card, paired_board, share_to_workspace
 from petit_mcp.share_auth import BrowserConsent, CollectorLogin, CollectorOAuth
 
 RESOURCE = "https://companion.example.test/mcp"
@@ -139,6 +139,43 @@ class CollectorJourney(unittest.IsolatedAsyncioTestCase):
         CollectorLogin.forget(self.database, RESOURCE, self.vault)
         restarted = CollectorLogin(self.database, RESOURCE, self.vault)
         self.assertFalse(restarted.shop_approved("workspace-a", "garden"))
+
+    async def test_crop_board_needs_a_paired_visit_and_separate_workspace_approval(self):
+        crop = {"id": 13, "name": "Wheat", "unit_price": 17}
+        visit = {"source": "Starmigo", "observed_at": CARD["observed_at"], "visit": "fixture-pair"}
+        home = {**visit, "kind": "shop", "facts": {"crops": [crop], "goods": [{"name": "local-only"}]}}
+        board = {**visit, "kind": "crop_list", "facts": {"entries": [
+            {**crop, "visit_code": "destination-fixture", "owner": "local-only", "stale_period": False}]}}
+        for reading in (home, board):
+            (self.directory / (reading["kind"] + ".json")).write_text(json.dumps(reading), encoding="utf-8")
+        preview = subprocess.run([sys.executable, "-m", "petit_mcp.share", "--server", RESOURCE,
+            "--state-dir", str(self.directory), "--crop-board", "garden", "--preview"], capture_output=True,
+            text=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertIn("destination-fixture", preview.stdout)
+        self.assertNotIn("local-only", preview.stdout)
+        self.assertFalse(self.database.exists())
+        with self.assertRaises(ShareError):
+            paired_board("garden", home, {**board, "visit": "other"})
+
+        selected = paired_board("garden", home, board)
+        mine = {"workspace_id": "a" * 64, "write_allowed": True}
+        login = CollectorLogin(self.database, RESOURCE, self.vault)
+        login.approve_shop(mine["workspace_id"], "garden")
+        with patch("petit_mcp.share.tool", new_callable=AsyncMock) as call:
+            call.return_value = mine
+            self.assertEqual(await share_to_workspace(None, login, selected, lambda *_: False), "cancelled")
+            self.assertEqual([entry.args[1] for entry in call.await_args_list], ["get_workspace"])
+            call.side_effect = [mine, {"status": "saved"}, {**mine, "workspace_id": "b" * 64}]
+            self.assertEqual(await share_to_workspace(None, login, selected, lambda *_: True), "saved")
+            _, name, payload = call.await_args.args
+            self.assertEqual(name, "share_crop_board")
+            self.assertEqual(payload["expected_workspace"], mine["workspace_id"])
+            self.assertEqual(payload["board"]["listings"][0]["visit_code"], "destination-fixture")
+            self.assertEqual(await share_to_workspace(None, login, selected, lambda *_: False), "cancelled")
+        CollectorLogin.forget_shop(self.database, RESOURCE, "board:garden")
+        self.assertTrue(login.shop_approved(mine["workspace_id"], "garden"))
+        self.assertFalse(login.shop_approved(mine["workspace_id"], "board:garden"))
 
     async def test_authorize_with_pkce_and_refresh_after_restart_without_browser(self):
         await self.exercise_grant(cimd=False)

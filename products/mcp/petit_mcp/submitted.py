@@ -1,8 +1,9 @@
 """Fields a player may share from their local Planet Card or home shop."""
 
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, Field, StrictBool, model_validator
 
 from .progress import CATEGORY_NAMES
 from .ingredients import PlanetUid, Region
@@ -25,6 +26,34 @@ class ShopItem(BaseModel):
 
 class CropBid(ShopItem):
     unit_price: Count | None = None
+
+
+class BoardBid(CropBid):
+    visit_code: str | None = Field(default=None, max_length=100)
+    stale_period: StrictBool | None = None
+
+
+class SubmittedBoard(BaseModel):
+    """A player's paired home bids and displayed Greenmarket Board, under a private shop label."""
+
+    label: ShopLabel
+    home_observed_at: AwareDatetime
+    board_observed_at: AwareDatetime
+    crop_refresh_end_unix: Count | None = None
+    home_bids: list[CropBid] | None = Field(default=None, max_length=1000)
+    listings: list[BoardBid] = Field(max_length=1000)
+
+    def sale_inputs(self) -> tuple[dict, dict]:
+        """Reconstruct the two views from this single, explicitly paired submission."""
+        now = datetime.now(UTC)
+        current = (self.home_observed_at <= now and self.board_observed_at <= now and
+                   self.crop_refresh_end_unix is not None and now.timestamp() < self.crop_refresh_end_unix)
+        shop = {"visit": self.label, "observed_at": self.home_observed_at.isoformat(),
+                "crop_period_expired": not current, "facts": {"crop_refresh_end_unix": self.crop_refresh_end_unix,
+                "crops": [row.model_dump() for row in self.home_bids] if self.home_bids is not None else None}}
+        board = {"visit": self.label, "observed_at": self.board_observed_at.isoformat(),
+                 "facts": {"entries": [row.model_dump() for row in self.listings]}}
+        return shop, board
 
 
 class ShopFacts(BaseModel):

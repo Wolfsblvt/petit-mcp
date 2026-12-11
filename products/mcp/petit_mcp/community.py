@@ -27,7 +27,8 @@ from . import checkin, hunting, neighbors, price_history, recipes
 from .collector_metadata import DOCUMENT_PATH, document
 from .collection import Category, CollectionEntry, EntryState, Name, Note, target_suggestion
 from .ingredients import BagCounts, ItemCount, ItemId, PlanetUid, Region, bag_receipt, plan_from_records
-from .submitted import RefreshFailure, Role, ShopLabel, SubmittedCard, SubmittedShop
+from .harvest import HarvestStack, harvest_sale
+from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedShop
 from .progress import CollectionFocus, collection_progress, collection_suggestion, compare_readings
 from .planning import Minutes, PlayPreferences, plan_goals, session_settings
 from .server import (GoalId, Language, READ_LOCAL, READ_SOURCE, find_item_uses, get_catalogue_entry,
@@ -126,6 +127,9 @@ class CommunityJournal:
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_home_shops (
                 issuer text NOT NULL, player text NOT NULL, label text NOT NULL, observed_at timestamptz NOT NULL,
                 facts jsonb NOT NULL, PRIMARY KEY (issuer, player, label, observed_at))""")
+            await conn.execute("""CREATE TABLE IF NOT EXISTS petit_crop_boards (
+                issuer text NOT NULL, player text NOT NULL, label text NOT NULL, observed_at timestamptz NOT NULL,
+                reading jsonb NOT NULL, PRIMARY KEY (issuer,player,label))""")
             # Older readings have an observation time but no evidence of when this service received them.
             await conn.execute("""ALTER TABLE petit_submitted_cards ADD COLUMN IF NOT EXISTS first_received_at timestamptz,
                 ADD COLUMN IF NOT EXISTS last_reported_failure jsonb""")
@@ -279,6 +283,46 @@ class CommunityJournal:
             row = await existing.fetchone()
             return {"status": "already_saved" if row and row["facts"] == facts else "conflicting_observation"}
 
+    async def share_board(self, player: str, board: SubmittedBoard) -> dict:
+        """Keep the most recent paired visit per player and label, without accumulating old visit codes."""
+        from psycopg.types.json import Jsonb
+
+        key = (self.settings.issuer, player, board.label)
+        reading = board.model_dump(mode="json", exclude_none=True)
+        for field in ("board_observed_at", "home_observed_at"):
+            reading[field] = getattr(board, field).astimezone(UTC).isoformat()
+        async with self.connect() as conn:
+            written = await conn.execute("""INSERT INTO petit_crop_boards VALUES (%s,%s,%s,%s,%s)
+                ON CONFLICT (issuer,player,label) DO UPDATE SET observed_at=excluded.observed_at,reading=excluded.reading
+                WHERE excluded.observed_at>petit_crop_boards.observed_at""", (*key, board.board_observed_at, Jsonb(reading)))
+            if written.rowcount:
+                return {"status": "saved"}
+            current = await conn.execute("""SELECT observed_at,reading FROM petit_crop_boards
+                WHERE issuer=%s AND player=%s AND label=%s""", key)
+            row = await current.fetchone()
+            if row["observed_at"] > board.board_observed_at:
+                return {"status": "newer_board_preserved"}
+            return {"status": "already_saved" if row["reading"] == reading else "conflicting_observation"}
+
+    async def board(self, player: str, label: str) -> SubmittedBoard | None:
+        async with self.connect() as conn:
+            result = await conn.execute("SELECT reading FROM petit_crop_boards WHERE issuer=%s AND player=%s AND label=%s",
+                                        (self.settings.issuer, player, label))
+            row = await result.fetchone()
+        return SubmittedBoard.model_validate(row["reading"]) if row else None
+
+    async def board_labels(self, player: str) -> list:
+        async with self.connect() as conn:
+            result = await conn.execute("""SELECT label,observed_at FROM petit_crop_boards
+                WHERE issuer=%s AND player=%s ORDER BY label""", (self.settings.issuer, player))
+            return [{"label": row["label"], "board_observed_at": row["observed_at"].isoformat()} for row in await result.fetchall()]
+
+    async def remove_board(self, player: str, label: str) -> dict:
+        async with self.connect() as conn:
+            result = await conn.execute("DELETE FROM petit_crop_boards WHERE issuer=%s AND player=%s AND label=%s",
+                                        (self.settings.issuer, player, label))
+            return {"label": label, "removed": bool(result.rowcount)}
+
     async def report_refresh_failure(self, player: str, reason: RefreshFailure, role: Role | None, label: str | None):
         """Attach a bounded collector report to the latest shared reading, if it still exists."""
         owner = (self.settings.issuer, player)
@@ -421,6 +465,8 @@ class CommunityJournal:
             data = {"goals": await goals.fetchall(), "ingredient_counts": await items.fetchall(),
                     "shared_planet_observations": await cards.fetchall(), "home_shop_readings": await shops.fetchall()}
             data["collection_entries"] = await entries.fetchall()
+            boards = await conn.execute("SELECT reading FROM petit_crop_boards WHERE issuer=%s AND player=%s ORDER BY label", owner)
+            data["crop_boards"] = [row["reading"] for row in await boards.fetchall()]
             data["play_preferences"] = await self.read_preferences(conn, player)
             for rows in (data["ingredient_counts"], data["shared_planet_observations"], data["home_shop_readings"], data["collection_entries"]):
                 for row in rows:
@@ -442,6 +488,7 @@ class CommunityJournal:
             await conn.execute("DELETE FROM petit_collection_entries WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_submitted_cards WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_home_shops WHERE issuer=%s AND player=%s", owner)
+            await conn.execute("DELETE FROM petit_crop_boards WHERE issuer=%s AND player=%s", owner)
             return {"status": "cleared_reviewed_data", "workspace_id": workspace, "removed": sizes}
 
 
@@ -561,7 +608,7 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
 
     @app.tool(annotations=READ_LOCAL)
     async def export_workspace_data() -> dict:
-        """Return your hosted goals, ingredient counts, Planet Card observations and home shop readings."""
+        """Export your complete workspace, including collection notes and visit codes on retained crop boards."""
         return await journal.workspace_data(player_subject(), include_records=True)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
@@ -603,6 +650,34 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
         if expected_workspace is not None and expected_workspace != workspace_id(settings.issuer, player):
             raise PermissionError("The signed-in workspace changed. Confirm the destination again.")
         return await journal.share(player, card)
+
+    @app.tool(annotations=READ_LOCAL)
+    async def list_crop_boards() -> dict:
+        """List the private market labels with a paired visit available for harvest planning."""
+        return {"boards": await journal.board_labels(player_subject())}
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+    async def share_crop_board(board: SubmittedBoard, expected_workspace: str) -> dict:
+        """Submit a separately approved paired home and Greenmarket Board reading to this player's workspace."""
+        player = player_subject(write=True)
+        if expected_workspace != workspace_id(settings.issuer, player):
+            raise PermissionError("The signed-in workspace changed.")
+        return await journal.share_board(player, board)
+
+    @app.tool(annotations=READ_LOCAL)
+    async def plan_harvest_sale(label: ShopLabel, harvest: Annotated[list[HarvestStack], Field(min_length=1, max_length=100)],
+                                limit: Annotated[int, Field(ge=1, le=20)] = 5) -> dict:
+        """Compare home with one listed destination for the selected harvest in your own shared market visit."""
+        board = await journal.board(player_subject(), label)
+        if board is None:
+            return {"status": "no_shared_board", "label": label, "action": "Share a paired visit with petit-share --crop-board LABEL."}
+        shop, listings = board.sale_inputs()
+        return {**harvest_sale(shop, listings, harvest, limit), "label": label, "source": "player-shared Starmigo Greenmarket"}
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+    async def remove_crop_board(label: ShopLabel) -> dict:
+        """Remove the shared crop board and listed visit codes for this label from your workspace."""
+        return await journal.remove_board(player_subject(write=True), label)
 
     @app.tool(annotations=READ_LOCAL)
     async def list_shared_shops() -> dict:

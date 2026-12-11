@@ -8,7 +8,7 @@ This development server lets two authenticated players maintain separate plans a
 
 Ask “What can I cook with the bag I last counted?” The assistant can filter the cooking table by your Chef Level and cookware and check one dish at a time against the same dated counts. It puts dishes with enough recorded ingredients first on each page. Unknown ingredient options and quality requirements are visible. Ask for a combined crafting plan before spending the same ingredients on several dishes.
 
-The portable Windows build includes **Share with workspace.cmd**. After connecting the first-party pages, open it and choose a saved Planet Card or home shop. Enter the trusted service's HTTPS MCP address. The collector uses the same service sign-in, workspace confirmation and per-reading permissions as the command line. The ZIP can be built from source using the [Windows build instructions](DEVELOPMENT.md#portable-windows-build).
+The portable Windows build includes **Share with workspace.cmd**. After connecting the first-party pages, open it and choose a saved Planet Card, home shop or paired Greenmarket Board. Enter the trusted service's HTTPS MCP address. The collector uses the same service sign-in, workspace confirmation and per-reading permissions as the command line. The ZIP can be built from source using the [Windows build instructions](DEVELOPMENT.md#portable-windows-build).
 
 Ask the assistant to remember your usual session length or whether you prefer to work on the nearest or least-complete Omnidex categories. Your hosted workspace keeps these choices for the next visit. Give a different duration or focus for today, or ask it to forget a saved choice. Your workspace export includes both settings and clearing the workspace removes them.
 
@@ -41,11 +41,25 @@ uv run --locked --extra sharing petit-share --state-dir /path/to/private-state -
 uv run --locked --extra sharing petit-share --state-dir /path/to/private-state --server https://companion.example.org/mcp --home-shop garden
 ```
 
-The preview shows the local crop bids, seeds, goods and reported crop-period deadline that will be sent. Only the latest home shop is sent on each share. Board listings, visit codes, other players' information and browser sessions stay on the collector. Your Planet Card and each home shop label have separate sharing approvals. After confirming the workspace and label once, `--non-interactive` can repeat that share.
+The home shop preview shows the local crop bids, seeds, goods and reported crop-period deadline. A home shop approval covers only these fields under the chosen label in this workspace. After confirming once, `--non-interactive` can repeat that share.
 
 Use `list_shared_shops` to see the labels in your workspace. `get_shared_shop` returns the latest display, including its date. `get_crop_price_history` compares saved bids under one label. A play plan can surface home bids during the reported crop period. When several shops are available, supply a label. A shop's stock list describes what was displayed at the time of collection.
 
 To stop repeat sharing for one label on this device, use the same command with `--home-shop garden --forget`. To delete that label's hosted history, ask for `remove_shared_shop`. Keeping local consent permits future shares from the collector.
+
+## Compare buyers for a harvest
+
+Ask “I have two Wheat and three Corn. How much could I earn at home, and is one visit worth the trip?” The assistant can compare the total from selling at home with selling some stacks to a single listed buyer. It shows the gain and the visit code for a qualifying buyer. A partially priced harvest is identified as such.
+
+Open the home shop and Greenmarket Board in one collector visit. Preview the bids and listed visit codes on your device before choosing whether to send them to your own workspace.
+
+```sh
+uv run --locked --extra sharing petit-share --state-dir /path/to/private-state --server https://companion.example.org/mcp --crop-board garden --preview
+```
+
+To share, repeat the command without `--preview` and confirm the destination. Board sharing has its own approval, even if you already share a home shop called `garden`. Only the latest paired board per label is kept in the workspace. The planner needs a known, unexpired crop period to recommend a trip. If a repeat collection fails, the collector reports the failure on your device and keeps the previous hosted board.
+
+Ask for `list_crop_boards` to see your labels and dates. To stop repeat uploads, add `--forget` to the board command. To erase the stored bids and visit codes, ask for `remove_crop_board` with that label. A full workspace export includes listed codes while the board is stored, including after the crop period ends.
 
 ## Export or clear hosted data
 

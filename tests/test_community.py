@@ -100,6 +100,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     await answer(writer, "share_planet_observation", {"card": {
                         "role": role, "source": "HoYoLAB Planet Card", "observed_at": "2026-03-01T10:00:00Z",
                         "facts": {"profile": {"level": quantity + 1}}}})
+                    await answer(writer, "share_crop_board", {"expected_workspace": workspace, "board": {
+                        "label": "garden", "home_observed_at": "2026-03-01T10:00:00Z",
+                        "board_observed_at": "2026-03-01T10:01:00Z", "listings": [{"visit_code": player}]}})
                 exported = await answer(reader, "export_workspace_data")
                 records = exported["records"]
                 self.assertEqual([r["title"] for r in records["goals"]], [goal])
@@ -107,6 +110,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(records["collection_entries"][0]["note"], goal)
                 self.assertEqual(records["play_preferences"]["default_minutes"], quantity + 10)
                 self.assertEqual(records["home_shop_readings"][0]["label"], "garden")
+                self.assertEqual(records["crop_boards"][0]["listings"][0]["visit_code"], player)
                 self.assertEqual(records["shared_planet_observations"][0]["facts"]["profile"]["level"], quantity + 1)
                 revisions[player] = exported["revision"]
 
@@ -164,7 +168,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(export["format"], "petit-workspace-v1")
                 self.assertEqual(export["counts"], {"goals": 1, "shared_planet_observations": 1,
                                                     "ingredient_counts": 1, "home_shop_readings": 1, "collection_entries": 1,
-                                                    "play_preferences": 2})
+                                                    "play_preferences": 2, "crop_boards": 0})
                 self.assertEqual(export["records"]["play_preferences"], {"default_minutes": 20, "collection_focus": "least_complete"})
                 self.assertEqual(export["records"]["collection_entries"][0]["note"], "Try my pond")
                 self.assertEqual(export["records"]["home_shop_readings"][0]["facts"], {"goods": []})
@@ -254,6 +258,52 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await answer(bob, "get_shared_shop", {"label": "garden"}))["facts"]["crops"][0]["unit_price"], 4)
             finally:
                 await asyncio.gather(*(answer(t, "remove_shared_shop", {"label":"garden"}) for t in (alice,bob)))
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_paired_market_visits_stay_in_the_chosen_workspace(self):
+        await CommunityJournal(self.settings).prepare()
+        alice, bob = str(uuid4()), str(uuid4())
+        writer, reader = self.token(alice, f"{READ} {WRITE}"), self.token(alice, READ)
+        other = self.token(bob, f"{READ} {WRITE}")
+        async def answer(token, name, args=None):
+            result = await self.call(token, name, args)
+            self.assertFalse(result["isError"], result["content"])
+            return json.loads(result["content"][0]["text"])
+        async with self.running():
+            mine = (await answer(reader, "get_workspace"))["workspace_id"]
+            theirs = (await answer(other, "get_workspace"))["workspace_id"]
+            crop = {"id": 8, "name": "Wheat", "unit_price": 5}
+            pair = {"label": "garden", "home_observed_at": "2026-03-01T10:00:00Z",
+                    "board_observed_at": "2026-03-01T10:01:00Z", "crop_refresh_end_unix": 4102444800,
+                    "home_bids": [crop], "listings": [{**crop, "visit_code": "alice-fixture", "unit_price": 9,
+                                                      "stale_period": False}]}
+            payload = {"expected_workspace": mine, "board": pair}
+            search = {"label": "garden", "harvest": [{"crop": "Wheat", "quantity": 3}]}
+            try:
+                self.assertTrue((await self.call(reader, "share_crop_board", payload))["isError"])
+                self.assertTrue((await self.call(other, "share_crop_board", payload))["isError"])
+                self.assertEqual((await answer(writer, "share_crop_board", payload))["status"], "saved")
+                self.assertEqual((await answer(writer, "share_crop_board", payload))["status"], "already_saved")
+                self.assertEqual((await answer(other, "plan_harvest_sale", search))["status"], "no_shared_board")
+                await answer(other, "share_crop_board", {"expected_workspace": theirs, "board": {**pair, "listings": []}})
+                trip, = (await answer(reader, "plan_harvest_sale", search))["complete_trips"]
+                self.assertEqual((trip["visit_code"], trip["total_proceeds"], trip["gain_over_home"]), ("alice-fixture", 27, 12))
+                self.assertEqual((await answer(other, "plan_harvest_sale", search))["complete_trips"], [])
+                conflict = {**payload, "board": {**pair, "listings": []}}
+                self.assertEqual((await answer(writer, "share_crop_board", conflict))["status"], "conflicting_observation")
+                expired = {**pair, "board_observed_at": "2026-03-02T10:00:00Z", "crop_refresh_end_unix": 1}
+                await answer(writer, "share_crop_board", {**payload, "board": expired})
+                self.assertEqual((await answer(writer, "share_crop_board", payload))["status"], "newer_board_preserved")
+                self.assertEqual((await answer(reader, "plan_harvest_sale", search))["status"], "needs_fresh_prices")
+                export = await answer(reader, "export_workspace_data")
+                self.assertEqual(export["counts"]["crop_boards"], 1)
+                self.assertEqual(export["records"]["crop_boards"][0]["crop_refresh_end_unix"], 1)
+                await answer(writer, "clear_workspace_data", {"expected_workspace": mine, "reviewed_revision": export["revision"]})
+                self.assertEqual((await answer(reader, "list_crop_boards"))["boards"], [])
+                self.assertEqual((await answer(other, "list_crop_boards"))["boards"][0]["label"], "garden")
+            finally:
+                for token in (writer, other):
+                    await answer(token, "remove_crop_board", {"label": "garden"})
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_same_planet_and_recipe_in_two_players_bags(self):

@@ -1,4 +1,4 @@
-"""Share a selected local Planet Card or home shop with a player's hosted companion workspace."""
+"""Share a selected Planet Card, home shop or paired crop board with a player's hosted workspace."""
 
 import argparse
 import asyncio
@@ -19,7 +19,9 @@ from .connect import refresh_once
 from .market import latest_market
 from .collector_metadata import client_metadata, document
 from .share_auth import BrowserConsent, CollectorLogin, CollectorOAuth
-from .submitted import SubmittedCard, SubmittedShop
+from .submitted import SubmittedBoard, SubmittedCard, SubmittedShop
+
+Reading = SubmittedCard | SubmittedShop | SubmittedBoard
 
 
 class ShareError(Exception):
@@ -76,36 +78,51 @@ async def tool(session: ClientSession, name: str, args: dict) -> dict:
     return data
 
 
-async def fresh_reading(directory: Path, selected: SubmittedCard | SubmittedShop) -> SubmittedCard | SubmittedShop:
+def paired_board(label: str, shop: dict | None, board: dict | None) -> SubmittedBoard:
+    if (not shop or not board or not shop.get("visit") or shop["visit"] != board.get("visit")
+            or shop.get("source") != "Starmigo" or board.get("source") != "Starmigo"
+            or shop.get("kind") != "shop" or board.get("kind") != "crop_list"):
+        raise RefreshError("selected_reading_unavailable")
+    return SubmittedBoard(label=label, home_observed_at=shop["observed_at"], board_observed_at=board["observed_at"],
+                          crop_refresh_end_unix=shop["facts"].get("crop_refresh_end_unix"),
+                          home_bids=shop["facts"].get("crops"), listings=board["facts"]["entries"])
+
+
+async def fresh_reading(directory: Path, selected: Reading) -> Reading:
     """Project only a matching reading that this visit actually saved."""
-    shop = isinstance(selected, SubmittedShop)
-    source = "market" if shop else "planet_card"
+    source = "planet_card" if isinstance(selected, SubmittedCard) else "market"
     channel = os.environ.get("PETIT_BROWSER_CHANNEL", "msedge" if sys.platform == "win32" else "chrome")
     completed = []
     outcome = await refresh_once(directory, channel, source, completed_readings=completed)
     if outcome["status"] != "refreshed":
         raise RefreshError(outcome["status"])
+    if isinstance(selected, SubmittedBoard):
+        views = {row.get("kind"): row for row in completed}
+        return paired_board(selected.label, views.get("shop"), views.get("crop_list"))
     for row in completed:
-        if shop and row.get("kind") == "shop":
+        if isinstance(selected, SubmittedShop) and row.get("kind") == "shop":
             return SubmittedShop.model_validate({**row, "label": selected.label})
-        if not shop and row.get("role") == selected.role.model_dump():
+        if isinstance(selected, SubmittedCard) and row.get("role") == selected.role.model_dump():
             return SubmittedCard.model_validate(row)
     raise RefreshError("selected_reading_unavailable")
 
 
-async def share_to_workspace(session, login, reading: SubmittedCard | SubmittedShop, confirm, *, refresh_directory: Path | None = None) -> str:
+async def share_to_workspace(session, login, reading: Reading, confirm, *, refresh_directory: Path | None = None) -> str:
     workspace = await tool(session, "get_workspace", {})
     workspace_id = workspace.get("workspace_id")
     if not isinstance(workspace_id, str) or not re.fullmatch(r"[a-f0-9]{64}", workspace_id):
         raise ShareError("The service could not identify a destination workspace.")
     if workspace.get("write_allowed") is not True:
         raise ShareError("Authorize planet.write before sharing a reading.")
-    if isinstance(reading, SubmittedShop):
-        if not login.shop_approved(workspace_id, reading.label):
+    if isinstance(reading, (SubmittedShop, SubmittedBoard)):
+        board = isinstance(reading, SubmittedBoard)
+        # A colon cannot appear in a ShopLabel, so earlier home-shop grants never include listings.
+        approval_key = "board:" + reading.label if board else reading.label
+        if not login.shop_approved(workspace_id, approval_key):
             if not confirm(workspace, reading):
                 return "cancelled"
-            login.approve_shop(workspace_id, reading.label)
-        name, argument = "share_home_shop", "shop"
+            login.approve_shop(workspace_id, approval_key)
+        name, argument = ("share_crop_board", "board") if board else ("share_home_shop", "shop")
     else:
         if not login.approved(workspace_id, reading.role):
             if not confirm(workspace, reading):
@@ -116,6 +133,8 @@ async def share_to_workspace(session, login, reading: SubmittedCard | SubmittedS
         try:
             reading = await fresh_reading(refresh_directory, reading)
         except RefreshError as error:
+            if isinstance(reading, SubmittedBoard):
+                raise ShareError(f"{error} The workspace keeps its previously submitted board.") from None
             selector = {"shop_label": reading.label} if isinstance(reading, SubmittedShop) else {"planet": reading.role.model_dump()}
             try:
                 report = await tool(session, "report_collector_failure", {
@@ -127,7 +146,7 @@ async def share_to_workspace(session, login, reading: SubmittedCard | SubmittedS
             raise ShareError(f"{error} The workspace has no confirmed failure report for this reading.") from None
     result = await tool(session, name, {
         argument: reading.model_dump(mode="json", exclude_none=True), "expected_workspace": workspace_id})
-    if result.get("status") not in {"saved", "already_saved", "extended"}:
+    if result.get("status") not in {"saved", "already_saved", "extended", "newer_board_preserved"}:
         raise ShareError("The service could not merge this reading. Your original remains in the local journal.")
     return result["status"]
 
@@ -137,16 +156,28 @@ async def run(args):
     if resource.scheme != "https" or not resource.hostname or resource.path != "/mcp" or resource.username or resource.password or resource.fragment or resource.query:
         raise ShareError("Enter the HTTPS /mcp URL of your community service.")
     login_path = args.state_dir / "community-login.sqlite3"
-    if args.home_shop and (args.uid or args.region):
+    if (args.home_shop or args.crop_board) and (args.uid or args.region):
         raise ShareError("Choose either a Planet Card role or a home shop label. Starmigo supplies no role for this shop.")
     if args.forget:
-        if args.home_shop:
-            CollectorLogin.forget_shop(login_path, args.server, args.home_shop)
-            return "Local repeat-sharing permission cleared for this shop label and service."
+        if args.home_shop or args.crop_board:
+            approval_key = "board:" + args.crop_board if args.crop_board else args.home_shop
+            CollectorLogin.forget_shop(login_path, args.server, approval_key)
+            return "Local repeat-sharing permission cleared for the selected reading, label and service."
         if login_path.is_file():
             CollectorLogin.forget(login_path, args.server, system_vault())
         return "Local sign-in and sharing permissions cleared for this service."
-    if args.home_shop:
+    if args.crop_board:
+        book = Journal(args.state_dir / "companion.sqlite3")
+        try:
+            reading = paired_board(args.crop_board,
+                latest_market(args.state_dir, "shop", book.imported_market("shop")),
+                latest_market(args.state_dir, "crop_list", book.imported_market("crop_list")))
+        except RefreshError:
+            raise ShareError("Open the shop and Greenmarket Board in one collector visit to save a paired reading.") from None
+        if not args.non_interactive:
+            print("Selected home bids and crop listings, including the displayed visit codes:")
+            print(reading.model_dump_json(indent=2, exclude_none=True))
+    elif args.home_shop:
         reading = local_shop(args.state_dir, args.home_shop)
         if not args.non_interactive:
             print(f"Home shop {json.dumps(reading.label)} from {reading.observed_at.isoformat()}. "
@@ -176,7 +207,10 @@ async def run(args):
         if args.non_interactive:
             return False
         print(f"Destination {json.dumps(args.server)}, account {json.dumps(workspace['display'])}.")
-        description = "home shop under this label" if isinstance(reading, SubmittedShop) else "planet's selected readings"
+        if isinstance(reading, SubmittedBoard):
+            description = "crop board, home bids and listed visit codes"
+        else:
+            description = "home shop under this label" if isinstance(reading, SubmittedShop) else "planet's selected readings"
         return input(f"Share this {description} with this workspace now and on future runs? [y/N] ").strip().lower() in {"y", "yes"}
     try:
         async with httpx.AsyncClient(auth=auth, follow_redirects=False, timeout=30) as http:
@@ -210,7 +244,9 @@ def main():
     parser.add_argument("--state-dir", required=True, type=Path, help="Private directory used by petit-connect")
     parser.add_argument("--uid")
     parser.add_argument("--region")
-    parser.add_argument("--home-shop", metavar="LABEL", help="Share this directory's latest home shop under a name you choose (e.g. garden)")
+    market = parser.add_mutually_exclusive_group()
+    market.add_argument("--home-shop", metavar="LABEL", help="Share this directory's latest home shop under a name you choose (e.g. garden)")
+    market.add_argument("--crop-board", metavar="LABEL", help="Share paired home bids and crop listings, including listed visit codes")
     parser.add_argument("--refresh-first", action="store_true", help="Visit the approved source and send a matching new reading or a failure status")
     parser.add_argument("--interval-minutes", type=int, help="Repeat an approved --non-interactive --refresh-first run until stopped")
     mode = parser.add_mutually_exclusive_group()
@@ -218,12 +254,15 @@ def main():
     mode.add_argument("--non-interactive", action="store_true", help="Use an already approved workspace and planet")
     mode.add_argument("--forget", action="store_true", help="Remove this service's saved sign-in and permissions on this device")
     args = parser.parse_args()
+    if any(label is not None and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", label)
+           for label in (args.crop_board, args.home_shop)):
+        parser.error("Use a short lowercase shop label containing letters, digits and hyphens.")
     if args.refresh_first and (args.preview or args.forget):
         parser.error("--refresh-first applies to an upload; use it alone or with --non-interactive")
     if args.interval_minutes is not None and (args.interval_minutes < 1 or not args.non_interactive or not args.refresh_first):
         parser.error("--interval-minutes requires a positive whole number, --non-interactive and --refresh-first")
-    if args.interval_minutes is not None and not (args.home_shop or (args.uid and args.region)):
-        parser.error("Choose the reading to repeat with --home-shop LABEL or --uid UID --region REGION")
+    if args.interval_minutes is not None and not (args.crop_board or args.home_shop or (args.uid and args.region)):
+        parser.error("Choose --crop-board LABEL, --home-shop LABEL or --uid UID --region REGION")
     # SDK and transport debug output can include OAuth redirect parameters.
     logging.disable(logging.CRITICAL)
     try:

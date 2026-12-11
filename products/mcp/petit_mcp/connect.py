@@ -101,7 +101,7 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
     expected = "card" if card_mode else "shop"
     card = CardVisit(Journal(directory / "companion.sqlite3"))
     roster_attempted = set()
-    home_shop = None
+    market_views = {}
     # Both the Planet Card and historical home bids commit to the journal.
     with card.journal.open() as db:
         db.execute("BEGIN IMMEDIATE")
@@ -113,7 +113,6 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
                 await fixture(page)
 
             async def capture(response):
-                nonlocal home_shop
                 kind = response_kind(response.url)
                 request = card_request(response.url) if card_mode else None
                 if (not kind and not request) or response.request.method != "GET" or response.status != 200:
@@ -147,8 +146,8 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
                             price_history.remember(db, record)
                             shop_stock.remember(db, shop_stock.from_shop(record))
                     save(path, record)
-                    if kind == "shop":
-                        home_shop = record
+                    if kind in {"shop", "crop_list"}:
+                        market_views[kind] = record
                     saved.add(kind)
                     print(f"Saved {kind} observation.", file=sys.stderr, flush=True)
                     changed.set()
@@ -202,8 +201,8 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
     if completed_readings is not None and expected in saved:
         if card_mode:
             completed_readings.extend(row for row in card.records.values() if row["status"] == "ok")
-        elif home_shop is not None:
-            completed_readings.append(home_shop)
+        else:
+            completed_readings.extend(market_views.values())
     return expected in saved
 
 
