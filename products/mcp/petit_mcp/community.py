@@ -23,7 +23,7 @@ import uvicorn
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from . import checkin, hunting, neighbors, price_history, recipes
+from . import checkin, gathering, hunting, neighbors, price_history, recipes
 from .collector_metadata import DOCUMENT_PATH, document
 from .collection import Category, CollectionEntry, EntryState, Name, Note, target_suggestion
 from .ingredients import BagCounts, ItemCount, ItemId, PlanetUid, Region, bag_receipt, plan_from_records
@@ -566,6 +566,12 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
     async def list_ingredient_counts(uid: PlanetUid, server: Region) -> dict:
         """Read the dated bag counts you recorded for this planet."""
         return {"source": "player-recorded counts", "counts": await journal.ingredient_counts(player_subject(), uid, server)}
+
+    @app.tool(annotations=READ_SOURCE)
+    async def plan_gathering_trip(uid: PlanetUid, server: Region, targets: gathering.Targets, language: Language = "eng") -> dict:
+        """Group items you still need by catalogue location, using the dated counts for this planet in your workspace."""
+        records = await journal.ingredient_counts(player_subject(), uid, server)
+        return await gathering.plan(targets, records, language)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def forget_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId) -> dict:

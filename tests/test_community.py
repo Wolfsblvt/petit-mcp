@@ -345,6 +345,12 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 receipt = await answer(bob, "record_bag_counts", batch)
                 self.assertEqual((receipt["recorded"], receipt["newer_counts_preserved"]), (["forage.1"], ["material.wood"]))
                 self.assertEqual((await answer(reader, "list_ingredient_counts", role))["counts"], [])
+                with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **kw: {"status": "ok", "data": []}):
+                    target = {**role, "targets": {"forage.1": 3}}
+                    mine = await answer(reader, "plan_gathering_trip", target)
+                    theirs = await answer(bob, "plan_gathering_trip", target)
+                self.assertIsNone(mine["items"][0]["needed"])
+                self.assertEqual(theirs["items"][0]["needed"], 3)
                 await answer(bob, "forget_ingredient_count", {**role, "item_id": "forage.1"})
                 def gift_reference(*_):
                     return {"status": "ok", "source": "fixture", "observed_at": "2026-03-01T10:00:00Z",
