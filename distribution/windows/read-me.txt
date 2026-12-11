@@ -43,6 +43,17 @@ PETIT_NTFY_TOKEN if the service requires one. From the extracted folder:
 This checks your saved bids once. To refresh and check while you play, add
 --refresh --interval-minutes 30. Press Ctrl+C to stop the collector.
 
+If you have a hosted workspace, open "Share with workspace.cmd". Choose a
+saved Planet Card or home shop. Enter the HTTPS /mcp address given by the
+operator you trust. Check the service, workspace identity and selected
+reading before confirming. Service sign-in is separate from game sign-in.
+Your dedicated game browser profile stays on this computer.
+
+For a local preview, run Runtime\python.exe companion.py share --server
+YOUR_HTTPS_MCP_ADDRESS --preview from this folder, all on one line. Add
+--uid and --region to choose a planet or --home-shop garden for a shop.
+The share command also supports --forget for a previous destination.
+
 When replacing the software, preserve Player. To use an existing private
 journal, set PETIT_STATE_DIR for both the collector and the MCP client.
 Never include Player when sharing this software or reporting an issue.

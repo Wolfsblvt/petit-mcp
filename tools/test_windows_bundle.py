@@ -1,6 +1,7 @@
 """Use the extracted runtime to exercise its normal player entry and an isolated Edge fixture."""
 
 import asyncio
+import json
 import os
 from pathlib import Path
 import runpy
@@ -9,6 +10,31 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import AsyncMock, patch
+
+
+def check_workspace_preview(launcher, entry):
+    from petit_mcp.journal import Journal
+
+    with tempfile.TemporaryDirectory() as state:
+        root = Path(state)
+        book = Journal(root / "companion.sqlite3")
+        observed = "2026-03-01T10:00:00Z"
+        role = {"uid": "42", "server": "test"}
+        book.remember({"role": role, "source": "HoYoLAB Planet Card", "observed_at": observed,
+                       "facts": {"profile": {"level": 7}}})
+        (root / "shop.json").write_text(json.dumps({"source": "Starmigo", "kind": "shop", "observed_at": observed,
+                                                  "facts": {"goods": []}}), encoding="utf-8")
+        server = "https://workspace.example.test/mcp"
+        for replies, expected in [(["1", server], ["--uid", "42", "--region", "test"]),
+                                  (["2", "garden", server], ["--home-shop", "garden"])]:
+            with patch("builtins.input", side_effect=replies):
+                args = launcher["choose_share"](root)
+            assert args == ["--server", server, *expected]
+            preview = subprocess.run([sys.executable, str(entry), "share", *args, "--preview"],
+                                     env={**os.environ, "PETIT_STATE_DIR": state}, check=True, capture_output=True,
+                                     text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+            assert preview.stdout.strip().endswith("preview")
+        assert not (root / "community-login.sqlite3").exists()
 
 
 if __name__ == "__main__":
@@ -20,6 +46,7 @@ if __name__ == "__main__":
     launcher["load_packages"]()
     if any(not Path(p).resolve().is_relative_to(runtime) for p in sys.path):
         raise SystemExit("The portable runtime is loading a path outside the bundle.")
+    check_workspace_preview(launcher, entry)
     from petit_mcp.card import CARD_PAGE
     from petit_mcp.market import MARKET_PAGE
     with tempfile.TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state}), \

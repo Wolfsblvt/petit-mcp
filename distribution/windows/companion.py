@@ -1,5 +1,6 @@
 """Player entry point inside the portable Windows folder."""
 
+import json
 import os
 from pathlib import Path
 import site
@@ -9,6 +10,40 @@ import sys
 def load_packages():
     """Run the bundled wheels' .pth setup without loading a user's other Python packages."""
     site.addsitedir(str(Path(sys.executable).parent / "Lib" / "site-packages"))
+
+
+def choose_share(directory: Path) -> list[str]:
+    """Choose one reading to pass to the existing workspace consent flow."""
+    from petit_mcp.journal import Journal
+    from petit_mcp.market import latest_market
+
+    book = Journal(directory / "companion.sqlite3")
+    choices = []
+    for role in book.saved_roles() if book.path.is_file() else []:
+        title = f"Planet Card {json.dumps(role['uid'])} on {json.dumps(role['server'])}"
+        choices.append((title, ["--uid", role["uid"], "--region", role["server"]]))
+    if latest_market(directory, "shop", book.imported_market("shop")):
+        choices.append(("Home shop", ["--home-shop"]))
+    if not choices:
+        raise SystemExit("Open Connect Petit Planet first to save a Planet Card or home shop.")
+    numbered = {str(index): option for index, option in enumerate(choices, 1)}
+    for index, (name, _) in numbered.items():
+        print(f"{index}. {name}")
+    choice = input("Which reading do you want to share? Enter a number, or press Enter to cancel: ").strip()
+    if not choice:
+        raise SystemExit("Cancelled.")
+    if choice not in numbered:
+        raise SystemExit("Choose a listed number.")
+    _, selection = numbered[choice]
+    if selection == ["--home-shop"]:
+        label = input("Name this shop for your assistant (for example garden): ").strip()
+        if not label:
+            raise SystemExit("Cancelled.")
+        selection.append(label)
+    server = input("Enter the HTTPS /mcp address from your workspace operator, or press Enter to cancel: ").strip()
+    if not server:
+        raise SystemExit("Cancelled.")
+    return ["--server", server, *selection]
 
 
 def main():
@@ -24,10 +59,18 @@ def main():
         sys.argv = ["petit-connect", "--state-dir", str(directory), *sys.argv[2:]]
         collect()
         return
-    if len(sys.argv) != 2 or sys.argv[1] not in {"connect", "refresh", "serve"}:
-        raise SystemExit("Choose connect, refresh, serve, plan --help or collector --help.")
+    if len(sys.argv) < 2 or sys.argv[1] not in {"connect", "refresh", "serve", "share"}:
+        raise SystemExit("Choose connect, refresh, serve, share, plan --help or collector --help.")
     operation = sys.argv[1]
+    if operation != "share" and len(sys.argv) != 2:
+        raise SystemExit("Additional options are available for share, plan and collector.")
     os.environ["PETIT_STATE_DIR"] = str(directory)
+    if operation == "share":
+        from petit_mcp.share import main as share
+        args = sys.argv[2:] or choose_share(directory)
+        sys.argv = ["petit-share", "--state-dir", str(directory), *args]
+        share()
+        return
     if operation == "serve":
         from petit_mcp.server import main as serve
         serve()
