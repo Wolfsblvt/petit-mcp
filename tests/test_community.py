@@ -421,6 +421,16 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("unshared", json.dumps(latest))
                 self.assertNotIn("goods", latest["facts"])
                 self.assertEqual(latest["facts"]["seeds"], [])
+                seeds = {"sections": [{"id": "crops", "rows": [
+                    {"crop": {"eng": "Red"}, "seed": [{"name": {"eng": "Red seed"}}], "seed_price": 2, "limit": 20}]}]}
+                with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": seeds}) as fetch:
+                    for token, label, expected in [(reader, "garden", "not_seen_on_home_shelf"),
+                                                   (bob, "garden", "on_home_shelf"), (reader, None, "no_label_selected")]:
+                        budget = await answer(token, "plan_seed_shopping", {"crops": {"Red": 3}, "shop_label": label})
+                        self.assertEqual(budget["estimated_total_dough"], 6)
+                        self.assertEqual(budget["seeds"][0]["home"]["status"], expected)
+                        self.assertEqual(budget["seeds"][0]["board"]["status"], "seed_board_not_shared")
+                        fetch.assert_awaited_with("/datasets/crop-grades", langs="eng")
                 shelf = {"label": "garden", "section": "seeds", "since": "2025-01-01T12:00:00Z"}
                 changed = await answer(reader, "get_shop_stock_changes", shelf)
                 self.assertEqual(changed["no_longer_listed"], [{"id": "29", "name": "Red seed"}])

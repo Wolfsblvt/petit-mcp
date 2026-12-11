@@ -80,6 +80,8 @@ Use `list_shared_shops` to see the labels in your workspace. `get_shared_shop` r
 
 Ask “Which seeds appeared since my last visit?” with `get_shop_stock_changes`, your shop label, and either `seeds` or `goods`. Give a date with its timezone to look farther back. The companion compares two saved displays for that shelf and shows their dates. With a single reading it shows what was there and says that the earlier display is missing.
 
+Ask “How much Dough should I bring for three Wheat Seeds and four Rice Seeds?” with `plan_seed_shopping`. Give your shop label to see which seeds appeared on your most recently shared home shelf. You can get the catalogue estimate before sharing any shop. Visiting players’ seed listings are available through the local companion.
+
 To stop repeat sharing for one label on this device, use the same command with `--home-shop garden --forget`. To delete that label's hosted history, ask for `remove_shared_shop`. Keeping local consent permits future shares from the collector.
 
 ## Compare buyers for a harvest

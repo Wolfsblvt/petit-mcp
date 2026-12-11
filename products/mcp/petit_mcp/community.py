@@ -25,7 +25,7 @@ from starlette.middleware import Middleware
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
-from . import checkin, crop_prices, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
+from . import checkin, crop_prices, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, visits
 from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
@@ -946,6 +946,15 @@ def server(settings: CommunitySettings, keys=None, *, journal: CommunityJournal 
     async def get_shared_shop(label: ShopLabel) -> dict:
         """Read the latest home shop shared under this label, including the reported crop price deadline."""
         return await journal.latest_shop(player_subject(), label)
+
+    @app.tool(annotations=READ_SOURCE)
+    async def plan_seed_shopping(crops: seed_shopping.ShoppingList, shop_label: ShopLabel | None = None,
+                                 language: Language = "eng") -> dict:
+        """Estimate Dough for requested seeds. Select a shared home shop to check its dated shelf."""
+        player = player_subject()
+        shop = await journal.latest_shop(player, shop_label) if shop_label else {"status": "no_label_selected"}
+        result = await seed_shopping.plan(crops, shop, {"status": "seed_board_not_shared"}, language)
+        return {**result, "shop_label": shop_label}
 
     @app.tool(annotations=READ_LOCAL)
     async def get_shop_stock_changes(label: ShopLabel, section: shop_stock.Shelf, since: AwareDatetime | None = None) -> dict:
