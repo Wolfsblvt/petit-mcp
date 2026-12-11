@@ -10,6 +10,7 @@ from .progress import counters
 from .collection import CollectionEntry, CollectionPage
 from .ingredients import bag_receipt
 from .planning import PlayPreferences
+from .visits import Visit
 
 class Journal:
     def __init__(self, path: Path):
@@ -46,6 +47,10 @@ class Journal:
                     );
                     CREATE TABLE IF NOT EXISTS home_stock_history (
                         section TEXT NOT NULL, at TEXT NOT NULL, items TEXT NOT NULL, PRIMARY KEY(section,at)
+                    );
+                    CREATE TABLE IF NOT EXISTS neighbor_visits (
+                        uid TEXT NOT NULL, server TEXT NOT NULL, name_key TEXT NOT NULL, visited_at TEXT NOT NULL,
+                        name TEXT NOT NULL, gift TEXT, note TEXT NOT NULL, PRIMARY KEY(uid,server,name_key,visited_at)
                     );
                     CREATE TABLE IF NOT EXISTS crop_watches (
                         crop_key TEXT PRIMARY KEY, crop TEXT NOT NULL, minimum_unit_bid INTEGER NOT NULL
@@ -223,10 +228,36 @@ class Journal:
                                  (uid, server, entry_id)).rowcount
         return {"entry_id": entry_id, "removed": bool(removed)}
 
+    def record_visit(self, visit: Visit):
+        with self.open() as db:
+            db.execute("""INSERT INTO neighbor_visits VALUES (?,?,?,?,?,?,?) ON CONFLICT(uid,server,name_key,visited_at)
+                DO UPDATE SET name=excluded.name, gift=excluded.gift, note=excluded.note""", visit.values())
+        return {"status": "recorded", **visit.model_dump(mode="json")}
+
+    def forget_visit(self, uid, server, name, visited_at):
+        with self.open() as db:
+            deleted = db.execute("DELETE FROM neighbor_visits WHERE uid=? AND server=? AND name_key=? AND visited_at=?",
+                (uid, server, name.strip().casefold(), visited_at.astimezone(UTC).isoformat(timespec="microseconds"))).rowcount
+        return {"removed": bool(deleted)}
+
+    def visits(self, uid, server, name=None, limit=20, offset=0):
+        with self.open() as db:
+            rows = db.execute("""SELECT name,visited_at,gift,note FROM neighbor_visits WHERE uid=? AND server=?
+                AND (? IS NULL OR name_key=?) ORDER BY visited_at DESC,name_key LIMIT ? OFFSET ?""",
+                (uid, server, name, name.strip().casefold() if name else None, limit + 1, offset)).fetchall()
+        return {"source": "player visit journal", "visits": [dict(row) for row in rows[:limit]],
+                "next_offset": offset + limit if len(rows) > limit else None}
+
+    def latest_visits(self, uid, server):
+        with self.open() as db:
+            return [dict(row) for row in db.execute("""SELECT name,visited_at,gift,note FROM (
+                SELECT *,ROW_NUMBER() OVER (PARTITION BY name_key ORDER BY visited_at DESC) AS position
+                FROM neighbor_visits WHERE uid=? AND server=?) WHERE position=1""", (uid, server))]
+
     def planning_roles(self):
         with self.open() as db:
             return [dict(row) for row in db.execute("""SELECT uid,server FROM observations
-                UNION SELECT uid,server FROM collection_entries ORDER BY uid,server""")]
+                UNION SELECT uid,server FROM collection_entries UNION SELECT uid,server FROM neighbor_visits ORDER BY uid,server""")]
 
     def remember(self, snap: dict):
         role = snap["role"]

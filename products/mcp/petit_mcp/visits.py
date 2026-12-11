@@ -1,0 +1,59 @@
+"""Use dated, player-reported visits to plan a round of Neighbor visits."""
+
+from datetime import UTC, datetime
+from typing import Annotated
+
+from pydantic import AwareDatetime, BaseModel, Field
+
+from .collection import Name, Note
+from .ingredients import PlanetUid, Region
+
+Candidates = Annotated[list[Name], Field(max_length=100)]
+
+
+class Visit(BaseModel):
+    """One visit the player reports, identified by planet, Neighbor name and instant."""
+
+    uid: PlanetUid
+    server: Region
+    name: Name
+    visited_at: AwareDatetime
+    gift: Name | None = None
+    note: Note = ""
+
+    def values(self) -> tuple:
+        return (self.uid, self.server, self.name.casefold(), self.visited_at.astimezone(UTC).isoformat(timespec="microseconds"),
+                self.name, self.gift, self.note)
+
+
+def plan(latest: list[dict], roster: dict, candidates: list[str] | None, since: datetime | None, limit: int) -> dict:
+    """Unrecorded visits come first, then the least recently visited of the named candidates."""
+    records = {row["name"].casefold(): row for row in latest}
+    if candidates is not None:
+        names, source = candidates, "player-selected names"
+    elif roster.get("status") == "observed":
+        names = [row.get("npc_name") or row.get("name") for row in roster["entries"] if isinstance(row, dict)]
+        source = "named entries on the dated Planet Card"
+    else:
+        names, source = [r["name"] for r in latest], "names in the player's visit journal"
+    by_name = {}
+    for name in names:
+        if isinstance(name, str) and name.strip():
+            by_name.setdefault(name.strip().casefold(), name.strip())
+    options = []
+    already_visited = []
+    for key, name in by_name.items():
+        last = records.get(key)
+        row = {"name": name, "last_reported_visit": last}
+        if last and since is not None and datetime.fromisoformat(last["visited_at"]) >= since:
+            already_visited.append(row)
+        else:
+            options.append(row)
+    options.sort(key=lambda row: ((row["last_reported_visit"] or {}).get("visited_at", ""), row["name"].casefold()))
+    already_visited.sort(key=lambda row: row["name"].casefold())
+    return {"status": "planned" if by_name else "no_named_candidates", "candidate_source": source,
+            "roster_observed_at": roster.get("observed_at") if candidates is None and roster.get("status") == "observed" else None,
+            "since": since.isoformat() if since else None, "suggestions": options[:limit], "eligible_count": len(options),
+            "already_visited_since": already_visited[:limit], "already_visited_count": len(already_visited),
+            "coverage": "Visits are player reports matched by name on this planet. Check presence in game. "
+                        "A missing report leaves the actual visit unknown. Bond, gift eligibility and reset time are unknown."}
