@@ -72,4 +72,5 @@ def collection_suggestion(card: dict, focus: CollectionFocus = "nearest_finish")
             "source": card["source"], "observed_at": card["observed_at"],
             "latest_card_at": card.get("latest_card_at", card["observed_at"]),
             "reason": f"{reason}. {entry['collected']} of {entry['total']} recorded, {entry['remaining']} remaining.",
+            "reward_lookup": "plan_omnidex_rewards",
             "coverage": "The card does not identify which entries remain."}

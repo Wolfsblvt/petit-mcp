@@ -1,0 +1,51 @@
+"""Verify reward thresholds against dated, uneven player readings."""
+
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import AsyncMock, patch
+
+from petit_mcp.journal import Journal
+from petit_mcp.server import plan_omnidex_rewards
+
+
+class OmnidexRewards(unittest.IsolatedAsyncioTestCase):
+    async def test_thresholds_use_their_own_measure_and_day(self):
+        role = {"uid": "1", "server": "test"}
+        sections = [{"id": "collection-milestones", "rows": [
+            {"category": {"eng": track}, "count": n, "reward": [{"name": {"eng": "Token", "deu": "Marke"}, "qty": 2}]}
+            for track, n in [("Dishes", 20), ("Dishes", 10), ("Fish", 15), ("Clothing", 5), ("Crops", 10)]
+        ]}, {"id": "archivist-ranks", "rows": [{"rank": 2, "score": 200}, {"rank": 1, "score": 0}]}]
+        with TemporaryDirectory() as state, patch("petit_mcp.server.private_dir", return_value=Path(state)), patch(
+                "petit_mcp.catalogue.fetch", new_callable=AsyncMock) as fetch:
+            fetch.side_effect = lambda *a, **k: {"status": "ok", "source": "public fixture", "data": {"sections": sections}}
+            self.assertEqual((await plan_omnidex_rewards())["status"], "not_connected")
+            fetch.assert_not_awaited()
+            book = Journal(Path(state) / "companion.sqlite3")
+            book.remember({"role": role, "source": "fixture", "observed_at": "2026-03-01T10:00:00Z",
+                           "facts": {"omnidex": {"score": 30, "categories": [
+                               {"type_id": 1, "collected": 100, "total": 120},
+                               {"type_id": 3, "collected": 10, "total": 20},
+                               {"type_id": 5, "collected": 4}]}}})
+            book.remember({"role": role, "source": "fixture", "observed_at": "2026-03-02T10:00:00Z",
+                           "facts": {"omnidex": {"score": 175, "recent_score": 2200}}})
+            answer = await plan_omnidex_rewards(**role, subgroup_counts={"crops": 0}, language="deu")
+            fetch.assert_awaited_once_with("/datasets/omnidex", langs="deu")
+            tracks = {row["track"]: row for row in answer["collection_tracks"]}
+            self.assertEqual(answer["collection_tracks"][0]["track"], "clothing")
+            self.assertEqual(answer["nearest_known_collection_rewards"], ["clothing"])
+            self.assertEqual(tracks["dishes"]["recipe_lookup"], "plan_dish_discoveries")
+            self.assertEqual(tracks["dishes"]["last_threshold_reached"]["threshold"], 10)
+            self.assertEqual(tracks["dishes"]["next_threshold"]["remaining"], 10)
+            self.assertEqual(tracks["dishes"]["next_threshold"]["rewards"][0]["name"], "Marke")
+            self.assertIsNone(tracks["fish"]["current"])
+            self.assertEqual(tracks["crops"]["current"], 0)
+            self.assertIsNone(tracks["crops"]["count_observed_at"])
+            self.assertIn("player", tracks["crops"]["count_source"])
+            self.assertEqual(answer["archivist_score"]["next_threshold"]["remaining"], 25)
+            self.assertLess(answer["category_card_at"], answer["archivist_score"]["score_observed_at"])
+            self.assertEqual(tracks["dishes"]["count_observed_at"], answer["category_card_at"])
+            result = await plan_omnidex_rewards(**role, subgroup_counts={"fish": 15})
+            fish = next(row for row in result["collection_tracks"] if row["track"] == "fish")
+            self.assertEqual(fish["last_threshold_reached"]["threshold"], 15)
+            self.assertIsNone(fish["next_threshold"])
