@@ -146,7 +146,7 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
                             price_history.remember(db, record)
                             shop_stock.remember(db, shop_stock.from_shop(record))
                     save(path, record)
-                    if kind in {"shop", "crop_list"}:
+                    if completed_readings is not None and kind in {"shop", "crop_list", "seed_list"}:
                         market_views[kind] = record
                     saved.add(kind)
                     print(f"Saved {kind} observation.", file=sys.stderr, flush=True)

@@ -131,13 +131,16 @@ async def browser_specimen():
             completed = []
             receipt = await refresh_once(path, channel, "market", completed_readings=completed)
         assert receipt["status"] == "refreshed" and receipt["last_success_at"] == receipt["finished_at"]
-        assert len(completed) == 1 and completed[0]["facts"]["crops"][0]["unit_price"] == 13
+        fresh = {reading["kind"]: reading for reading in completed}
+        assert set(fresh) == {"shop", "crop_list", "seed_list"}
+        assert fresh["shop"]["facts"]["crops"][0]["unit_price"] == 13
         content = (path / "shop.json").read_text(encoding="utf-8")
         assert "private-fixture" not in content
         assert json.loads(content)["facts"]["crops"][0]["unit_price"] == 13
         for filename in ("crop_list.json", "seed_list.json"):
             assert (path / filename).is_file(), f"The current visit missed {filename}"
             assert json.loads((path / filename).read_text())["visit"] == json.loads(content)["visit"]
+            assert fresh[Path(filename).stem] == json.loads((path / filename).read_text())
         with Journal(path / "companion.sqlite3").open() as db:
             points = price_history.crop_timeline(price_history.combine(price_history.saved(db)), "41")["timeline"]
             assert [point["unit_bid"] for point in points] == [7, 13]
@@ -146,6 +149,13 @@ async def browser_specimen():
             assert [r["name"] for r in change["newly_listed"]] == ["Blue seed"]
             assert [r["name"] for r in change["no_longer_listed"]] == ["Red seed"]
             assert get_shop_stock_changes("goods")["unconfirmed_removals"][0]["id"] == "81"
+
+        from petit_mcp.share import fresh_reading, seed_board
+        selected = seed_board("garden", fresh["seed_list"])
+        with patch("petit_mcp.connect.collect", side_effect=fixture_collect):
+            renewed = await fresh_reading(path, selected)
+        assert renewed.label == selected.label and renewed.board_observed_at > selected.board_observed_at
+        assert renewed.listings == []
 
     async def card_fixture(page, *, displayed_uid=None):
         prefix = "https://sg-act-public-api.hoyolab.com/event/game_record_hyg/api/hyg/"
