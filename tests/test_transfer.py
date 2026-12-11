@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from pathlib import Path
 import json
 import tempfile
@@ -16,13 +17,14 @@ class PlayerTransfer(unittest.TestCase):
             book = Journal(before / "companion.sqlite3")
             book.save_goal("garden", "Plan garden", 4, 10, False)
             book.watch_crop("Wheat", 22)
+            book.record_ingredient("1", "fixture", "wood.7", 9, datetime(2026, 12, 10, tzinfo=UTC))
             snap = {"role": {"uid": "1", "server": "fixture"}, "observed_at": "2026-12-10T00:00:00+00:00",
                     "source": "HoYoLAB Planet Card", "facts": {"profile": {"level": 4}}}
             book.remember(snap)
             (before / "browser").mkdir()
             (before / "browser" / "session").write_text("do-not-export")
             export = root / "player.json"
-            expected = {"goals": 1, "crop_watches": 1, "observations": 1, "markets": 0}
+            expected = {"goals": 1, "crop_watches": 1, "observations": 1, "markets": 0, "ingredient_counts": 1}
             self.assertEqual(export_player(before, export), expected)
             self.assertNotIn("do-not-export", export.read_text())
             with self.assertRaises(FileExistsError):
@@ -32,6 +34,10 @@ class PlayerTransfer(unittest.TestCase):
             restored = Journal(after / "companion.sqlite3")
             self.assertEqual(restored.list_goals(), book.list_goals())
             self.assertEqual(restored.crop_watches(), book.crop_watches())
+            self.assertEqual(restored.ingredient_counts("1", "fixture"), book.ingredient_counts("1", "fixture"))
+            packet = root / "readings.json"
+            export_player(before, packet, readings_only=True)
+            self.assertNotIn("ingredient_counts", json.loads(packet.read_text()))
             self.assertEqual(restored.latest("1", "fixture"), snap)
             self.assertFalse((after / "browser").exists())
             with self.assertRaises(ValueError):

@@ -34,6 +34,11 @@ class Journal:
                     CREATE TABLE IF NOT EXISTS crop_watches (
                         crop_key TEXT PRIMARY KEY, crop TEXT NOT NULL, minimum_unit_bid INTEGER NOT NULL
                     );
+                    CREATE TABLE IF NOT EXISTS ingredient_counts (
+                        uid TEXT NOT NULL, server TEXT NOT NULL, item_id TEXT NOT NULL,
+                        quantity INTEGER NOT NULL CHECK(quantity >= 0), observed_at TEXT NOT NULL,
+                        PRIMARY KEY(uid, server, item_id)
+                    );
                 """)
                 yield db
         finally:
@@ -71,6 +76,27 @@ class Journal:
         with self.open() as db:
             removed = db.execute("DELETE FROM crop_watches WHERE crop_key=?", (crop.strip().casefold(),)).rowcount
         return {"crop": crop, "deleted": bool(removed)}
+
+    def record_ingredient(self, uid: str, server: str, item_id: str, quantity: int, observed_at: datetime):
+        if observed_at.utcoffset() is None:
+            raise ValueError("Include a timezone in the observation time.")
+        stamp = observed_at.astimezone(UTC).isoformat(timespec="microseconds")
+        with self.open() as db:
+            changed = db.execute("""INSERT INTO ingredient_counts VALUES (?,?,?,?,?)
+                ON CONFLICT(uid,server,item_id) DO UPDATE SET quantity=excluded.quantity, observed_at=excluded.observed_at
+                WHERE excluded.observed_at >= ingredient_counts.observed_at""", (uid, server, item_id, quantity, stamp)).rowcount
+        return {"status": "recorded" if changed else "newer_count_preserved", "item_id": item_id}
+
+    def ingredient_counts(self, uid: str, server: str):
+        with self.open() as db:
+            return [dict(row) for row in db.execute("""SELECT item_id,quantity,observed_at FROM ingredient_counts
+                WHERE uid=? AND server=? ORDER BY item_id""", (uid, server))]
+
+    def forget_ingredient(self, uid: str, server: str, item_id: str):
+        with self.open() as db:
+            removed = db.execute("DELETE FROM ingredient_counts WHERE uid=? AND server=? AND item_id=?",
+                                 (uid, server, item_id)).rowcount
+        return {"item_id": item_id, "removed": bool(removed)}
 
     def remember(self, snap: dict):
         role = snap["role"]

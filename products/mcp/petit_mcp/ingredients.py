@@ -1,0 +1,103 @@
+"""Allocate recorded items across recipe slots without spending a stack twice."""
+
+from collections import defaultdict, deque
+from typing import Annotated
+
+from pydantic import AwareDatetime, BaseModel, Field
+
+ItemId = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]+\.[a-zA-Z0-9_.-]+$", max_length=160)]
+ItemCount = Annotated[int, Field(ge=0, le=2**63 - 1, strict=True)]
+PlanetUid = Annotated[str, Field(pattern=r"^[0-9]{1,24}$")]
+Region = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")]
+
+
+class RecordedIngredient(BaseModel):
+    """Portable player-recorded count for one stack on one planet."""
+
+    uid: PlanetUid
+    server: Region
+    item_id: ItemId
+    quantity: ItemCount
+    observed_at: AwareDatetime
+
+
+def compare_stock(requirements: list[dict], counts: dict[str, int]) -> dict:
+    """Find a maximum allocation, including recipes with overlapping substitutions."""
+    residual = defaultdict(dict)
+    origin, finish = "bag", "recipe"
+
+    def connect(left, right, amount):
+        residual[left][right] = amount
+        residual[right][left] = 0
+
+    choices = []
+    for index, slot in enumerate(requirements):
+        options = list(dict.fromkeys(item["id"] for item in slot["alternatives"] if item.get("id")))
+        choices.append(options)
+        if slot["quantity"] is None:
+            continue
+        connect(index, finish, slot["quantity"])
+        for item in options:
+            if item in counts:
+                connect(item, index, slot["quantity"])
+                if item not in residual[origin]:
+                    connect(origin, item, counts[item])
+
+    # Reverse edges allow a later, more specific slot to reclaim a suitable
+    # ingredient when an earlier slot could use another item instead.
+    while True:
+        parent = {origin: None}
+        queue = deque([origin])
+        while queue and finish not in parent:
+            node = queue.popleft()
+            for other, capacity in residual[node].items():
+                if capacity > 0 and other not in parent:
+                    parent[other] = node
+                    queue.append(other)
+        if finish not in parent:
+            break
+        path = []
+        node = finish
+        while node != origin:
+            prior = parent[node]
+            path.append((prior, node))
+            node = prior
+        usable = min(residual[a][b] for a, b in path)
+        for a, b in path:
+            residual[a][b] -= usable
+            residual[b][a] += usable
+
+    slots = []
+    incomplete = not requirements
+    unchecked = False
+    remaining = 0
+    known_shortage = False
+    for index, (slot, options) in enumerate(zip(requirements, choices)):
+        needed = slot["quantity"]
+        allocated = {item: residual[index][item] for item in options if residual[index].get(item, 0) > 0}
+        missing = None if needed is None else needed - sum(allocated.values())
+        unrecorded = [item for item in options if item not in counts]
+        minimum_short = None
+        if needed is not None and options and not unrecorded and not slot.get("options_partial"):
+            minimum_short = max(0, needed - sum(counts[item] for item in options))
+            known_shortage |= minimum_short > 0
+        slots.append({"label": slot["label"], "needed": needed, "use": allocated,
+                      "unfilled": missing, "unrecorded_options": unrecorded,
+                      "minimum_short_from_recorded_counts": minimum_short,
+                      "options_partial": bool(slot.get("options_partial"))})
+        incomplete |= needed is None or not options
+        # A previously filled slot with an unrecorded alternative could free
+        # up stock used elsewhere, so partial knowledge affects the whole plan.
+        unchecked |= bool(unrecorded or slot.get("options_partial"))
+        remaining += missing or 0
+
+    if incomplete:
+        status = "incomplete_recipe"
+    elif remaining == 0:
+        status = "covered_by_recorded_counts"
+    elif unchecked and not known_shortage:
+        status = "check_unrecorded_counts"
+    else:
+        status = "need_more_ingredients"
+    return {"status": status, "slots": slots,
+            "coverage": "One allocation against the recorded counts. Unfilled quantities may be in unrecorded stacks. Planning does not consume stock."}

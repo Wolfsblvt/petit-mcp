@@ -13,6 +13,7 @@ from pydantic import Field
 
 from . import account, catalogue, checkin, recipes
 from .journal import Journal
+from .ingredients import ItemCount, ItemId, PlanetUid, Region, compare_stock
 from .market import bids_for, home_crop, latest_market, unix_seconds, watch_result
 from .card import CARD_PAGE
 from .progress import CATEGORY_NAMES, count
@@ -155,9 +156,47 @@ async def get_catalogue_entry(kind: str, slug: str, language: Language = "eng") 
 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_recipe(slug: str, crafts: Annotated[int, Field(ge=1)] = 1,
-                      language: Language = "eng") -> dict:
-    """Build a shopping list for repeated crafts using a recipe slug from search_catalogue."""
-    return await recipes.plan(slug, crafts, language)
+                      language: Language = "eng", counts: dict[ItemId, ItemCount] | None = None) -> dict:
+    """Plan a recipe. Optionally compare caller-supplied counts keyed by catalogue item ID."""
+    plan = await recipes.plan(slug, crafts, language)
+    if counts is not None and plan["status"] == "ok":
+        plan["stock_comparison"] = {"source": "caller-supplied counts", **compare_stock(plan["requirements"], counts)}
+    return plan
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
+def record_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId, quantity: ItemCount,
+                            observed_at: datetime | None = None) -> dict:
+    """Record an absolute bag count the player reports for this planet. Use the catalogue item ID. Zero is known."""
+    return journal().record_ingredient(uid, server, item_id, quantity, observed_at or datetime.now(UTC))
+
+
+@mcp.tool(annotations=READ_LOCAL)
+def list_ingredient_counts(uid: PlanetUid, server: Region) -> dict:
+    """List dated, player-recorded bag counts for one planet."""
+    return {"source": "player-recorded counts", "counts": journal().ingredient_counts(uid, server)}
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+def forget_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId) -> dict:
+    """Remove a player's record of one stack, returning its count to unknown."""
+    return journal().forget_ingredient(uid, server, item_id)
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
+                                   crafts: Annotated[int, Field(ge=1)] = 1, language: Language = "eng") -> dict:
+    """Show what to use, check or gather for a recipe from this planet's player-recorded bag counts."""
+    recipe = await recipes.plan(slug, crafts, language)
+    if recipe["status"] != "ok":
+        return recipe
+    slots = recipe["requirements"]
+    relevant = {item["id"] for slot in slots for item in slot["alternatives"]}
+    records = [row for row in journal().ingredient_counts(uid, server) if row["item_id"] in relevant]
+    counts = {row["item_id"]: row["quantity"] for row in records}
+    recipe["stock_comparison"] = {"source": "player-recorded counts", "role": {"uid": uid, "server": server},
+                                  "records_used": records, **compare_stock(slots, counts)}
+    return recipe
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))

@@ -20,10 +20,14 @@ class PlayerJourney(unittest.IsolatedAsyncioTestCase):
                     names = {t.name for t in (await client.list_tools()).tools}
                     self.assertIn("get_planet_snapshot", names)
                     if visit == 0:
+                        added = await client.call_tool("record_ingredient_count", {"uid": "1", "server": "test", "item_id": "crop.1", "quantity": 0})
+                        self.assertFalse(added.isError)
                         for _ in range(2):
                             result = await client.call_tool("save_goal", {"id": "garden", "title": "Plan my garden", "minutes": 10, "priority": 5})
                             self.assertFalse(result.isError)
                     result = await client.call_tool("what_should_i_do_next", {"minutes": 15})
+                    counts = await client.call_tool("list_ingredient_counts", {"uid": "1", "server": "test"})
+                    self.assertEqual(json.loads(counts.content[0].text)["counts"][0]["quantity"], 0)
                     self.assertFalse(result.isError)
                     answer = json.loads(result.content[0].text)
                     self.assertEqual(answer["open_goals"], 1)

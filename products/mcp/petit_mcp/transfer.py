@@ -11,6 +11,7 @@ import tempfile
 from .account import now
 from .connect import save
 from .journal import Journal
+from .ingredients import RecordedIngredient
 from .market import latest_market
 
 MARKETS = ("shop", "crop_list", "seed_list")
@@ -19,6 +20,7 @@ MARKETS = ("shop", "crop_list", "seed_list")
 def export_player(directory: Path, destination: Path, *, readings_only: bool = False) -> dict:
     goals, observations, markets = [], [], {}
     watches = []
+    ingredients = []
     imported = {}
     database = directory / "companion.sqlite3"
     if database.is_file():
@@ -27,6 +29,8 @@ def export_player(directory: Path, destination: Path, *, readings_only: bool = F
             if not readings_only:
                 goals = [dict(row) for row in db.execute("SELECT id,title,priority,minutes,done FROM goals ORDER BY id")]
                 watches = [dict(row) for row in db.execute("SELECT crop, minimum_unit_bid FROM crop_watches ORDER BY crop_key")]
+                ingredients = [dict(row) for row in db.execute("""SELECT uid,server,item_id,quantity,observed_at
+                    FROM ingredient_counts ORDER BY uid,server,item_id""")]
             observations = [json.loads(row[0]) for row in db.execute("SELECT payload FROM observations ORDER BY at,uid,server")]
             imported = {row["kind"]: json.loads(row["payload"]) for row in db.execute("SELECT kind,payload FROM market_imports")}
     for kind in MARKETS:
@@ -41,6 +45,8 @@ def export_player(directory: Path, destination: Path, *, readings_only: bool = F
         backup["goals"] = goals
         if watches:
             backup.update(format="petit-player-v2", crop_watches=watches)
+        if ingredients:
+            backup.update(format="petit-player-v3", crop_watches=watches, ingredient_counts=ingredients)
     # Create the private file exclusively. A previous export remains usable on a failed retry.
     content = json.dumps(backup, ensure_ascii=False, indent=2).encode("utf-8")
     fd = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -52,7 +58,10 @@ def export_player(directory: Path, destination: Path, *, readings_only: bool = F
     except BaseException:
         destination.unlink(missing_ok=True)
         raise
-    return {"goals": len(goals), "crop_watches": len(watches), "observations": len(observations), "markets": len(markets)}
+    result = {"goals": len(goals), "crop_watches": len(watches), "observations": len(observations), "markets": len(markets)}
+    if ingredients:
+        result["ingredient_counts"] = len(ingredients)
+    return result
 
 
 def utc_stamp(record: dict) -> str:
@@ -65,7 +74,7 @@ def utc_stamp(record: dict) -> str:
 def ingest_readings(source: Path, directory: Path) -> dict:
     """Add trusted same-player readings in one transaction. Local plans are outside this operation."""
     packet = json.loads(source.read_text(encoding="utf-8"))
-    if not isinstance(packet, dict) or packet.get("format") not in {"petit-readings-v1", "petit-player-v1", "petit-player-v2"}:
+    if not isinstance(packet, dict) or packet.get("format") not in {"petit-readings-v1", "petit-player-v1", "petit-player-v2", "petit-player-v3"}:
         raise ValueError("Unknown observation format.")
     snapshots, markets = packet["observations"], packet["markets"]
     if not isinstance(snapshots, list) or not isinstance(markets, dict):
@@ -108,17 +117,22 @@ def restore_player(source: Path, directory: Path) -> dict:
     if directory.exists():
         raise ValueError("Choose a fresh destination directory. Existing player data must be preserved.")
     backup = json.loads(source.read_text(encoding="utf-8"))
-    if not isinstance(backup, dict) or backup.get("format") not in {"petit-player-v1", "petit-player-v2"}:
+    if not isinstance(backup, dict) or backup.get("format") not in {"petit-player-v1", "petit-player-v2", "petit-player-v3"}:
         raise ValueError("Unknown player export format.")
     goals, observations, markets = (backup[k] for k in ("goals", "observations", "markets"))
-    watches = backup["crop_watches"] if backup["format"] == "petit-player-v2" else []
-    if not isinstance(goals, list) or not isinstance(observations, list) or not isinstance(markets, dict):
+    watches = backup["crop_watches"] if backup["format"] in {"petit-player-v2", "petit-player-v3"} else []
+    ingredients = backup["ingredient_counts"] if backup["format"] == "petit-player-v3" else []
+    if not all(isinstance(rows, list) for rows in (goals, observations, watches, ingredients)) or not isinstance(markets, dict):
         raise ValueError("Incomplete player export.")
     with tempfile.TemporaryDirectory(dir=directory.parent) as temp:
         stage = Path(temp) / "player"
         stage.mkdir(mode=0o700)
         book = Journal(stage / "companion.sqlite3")
         with book.open() as db:
+            for record in ingredients:
+                row = RecordedIngredient.model_validate(record)
+                db.execute("INSERT INTO ingredient_counts VALUES (?,?,?,?,?)", (row.uid, row.server, row.item_id,
+                    row.quantity, row.observed_at.astimezone(UTC).isoformat(timespec="microseconds")))
             for watch in watches:
                 crop, minimum = watch["crop"], watch["minimum_unit_bid"]
                 if not isinstance(crop, str) or not crop.strip() or type(minimum) is not int or minimum <= 0:
@@ -140,7 +154,10 @@ def restore_player(source: Path, directory: Path) -> dict:
         if directory.exists():
             raise ValueError("Restore destination was created by another process.")
         stage.rename(directory)
-    return {"goals": len(goals), "crop_watches": len(watches), "observations": len(observations), "markets": len(markets)}
+    result = {"goals": len(goals), "crop_watches": len(watches), "observations": len(observations), "markets": len(markets)}
+    if ingredients:
+        result["ingredient_counts"] = len(ingredients)
+    return result
 
 
 def main():
