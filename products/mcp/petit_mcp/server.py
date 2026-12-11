@@ -82,9 +82,7 @@ async def get_planet_snapshot(uid: str | None = None, server: str | None = None)
     client = account.connected_client()
     if not client:
         return get_saved_planet(uid, server)
-    result = await account.snapshot(client, uid)
-    if server and result.get("role", {}).get("server") != server:
-        return {"status": "role_unavailable"}
+    result = await account.snapshot(client, uid, server)
     if result.get("facts"):
         journal().remember(result)
     return result

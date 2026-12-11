@@ -33,7 +33,10 @@ def section_facts(section, data):
         codex = data["codex"]
         total = codex.get("total_progress") or {}
         categories = codex.get("list")
+        achievement = data.get("achievement") or {}
         return {"collected": count(total.get("cur")), "total": count(total.get("total")), "score": count(codex.get("codex_score")),
+                "recent_score": count(codex.get("most_recent_score")),
+                "recent_achievement_score": count(achievement.get("most_recent_score")) if isinstance(achievement, dict) else None,
                 "categories": [{"id": c.get("id"), "type_id": c.get("codex_type"),
                                 "type": CATEGORY_NAMES.get(count(c.get("codex_type")), "unknown"),
                                 "collected": count(c.get("cur")), "total": count(c.get("total"))}

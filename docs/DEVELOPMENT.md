@@ -30,6 +30,8 @@ Use the same connector with `--planet-card`. It opens the official [HoYoLAB Plan
 
 Operators with an existing authorized HoYoLAB session may alternatively inject `PETIT_HOYOLAB_SESSION` from a private credential manager into the server process. The Chronicle adapter passes this value to genshin.py. It discovers bound Petit Planet roles, then reads profile and Omnidex for the selected UID. Multiple roles require a choice. Keep this secret out of tool arguments, chat transcripts, source and shared configuration.
 
+The optional SDK connection uses HoYoLAB's connected account for the record-card request. Game UID and server select the planet within that account. The separate first-party browser connection continues to read the Planet Card and Starmigo display. A successful browser sign-in alone establishes no SDK session.
+
 ## Export or restore a player
 
 Use `petit-data export --state-dir PATH --file player.json` in the installed environment. Save the export in a private location. It contains your goals, crop price watches, dated ingredient counts, Chronicle history and latest market observations, including any visit codes shared on the board. Only a full player export carries your ingredient records. The command refuses to overwrite an existing export.

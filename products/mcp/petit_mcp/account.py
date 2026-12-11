@@ -6,7 +6,10 @@ from datetime import UTC, datetime
 
 import genshin
 from aiohttp import ClientError
+from genshin.models import planet
 from pydantic import ValidationError
+
+from .progress import count
 
 
 def now() -> str:
@@ -46,20 +49,68 @@ async def roles(client) -> dict:
     return {"status": "no_bound_planet" if status == "ok" and not bound else status, "roles": bound}
 
 
-async def snapshot(client, uid: str | None) -> dict:
+async def record_card(client, role: dict):
+    """Read the connected HoYoLAB user's cards and project only the matching game role."""
+    if client.hoyolab_id is None:
+        return "hoyolab_account_id_unavailable", None
+    try:
+        status, cards = await read(client.get_record_cards(lang="en-us", raw=True))
+    except (KeyError, TypeError):
+        # The SDK reads the envelope's list before returning even in raw mode.
+        return "source_schema_changed", None
+    if status != "ok":
+        return status, None
+    if not isinstance(cards, dict) or not isinstance(cards.get("list"), list):
+        return "source_schema_changed", None
+    matches = [card for card in cards["list"] if isinstance(card, dict) and card.get("game_id") == 10
+               and str(card.get("game_role_id")) == role["uid"] and card.get("region") == role["server"]]
+    if not matches:
+        return "no_matching_card", None
+    if len(matches) != 1:
+        return "ambiguous_card", None
+    card, = matches
+    fields = {"level": count(card.get("level"))}
+    entries = []
+    labels = {"active days": "active_days", "days active": "active_days", "residents": "residents",
+              "acquaintances": "acquaintances", "home rating": "home_rating", "omnidex progress": "omnidex_progress"}
+    rows = card.get("data")
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict) or not isinstance(row.get("name"), str) or type(row.get("value")) not in (str, int):
+            continue
+        # Keep the displayed label even when the SDK's positional layout changes.
+        entries.append({"label": row["name"], "value": row["value"]})
+        key = labels.get(row["name"].strip().casefold())
+        if key:
+            fields[key] = row["value"] if key == "omnidex_progress" else count(row["value"])
+    fields = {k: v for k, v in fields.items() if v is not None}
+    if not fields and not entries:
+        return "no_displayed_fields", None
+    return "ok", {"source": "HoYoLAB record card", **fields, "display_fields": entries}
+
+
+async def planet_section(client, endpoint, role, model):
+    data = await client.request_game_record(endpoint, game=genshin.Game.PETIT_PLANET,
+        params={"uid": int(role["uid"]), "region": role["server"]})
+    return model.model_validate(data)
+
+
+async def snapshot(client, uid: str | None, server: str | None = None) -> dict:
     available = await roles(client)
     if available["status"] != "ok":
         return available
-    candidates = available["roles"]
-    if uid is None and len(candidates) != 1:
-        return {"status": "choose_role", "roles": candidates}
-    selected = next((role for role in candidates if uid is None or uid == role["uid"]), None)
-    if selected is None:
+    candidates = [role for role in available["roles"] if (uid is None or uid == role["uid"])
+                  and (server is None or server == role["server"])]
+    if not candidates:
         return {"status": "role_unavailable"}
-    number = int(selected["uid"])
-    (profile_status, profile), (stats_status, stats) = await asyncio.gather(
-        read(client.get_planet_user(number)), read(client.get_planet_stats(number)))
+    if len(candidates) > 1:
+        return {"status": "choose_role", "roles": candidates}
+    selected, = candidates
+    (profile_status, profile), (stats_status, stats), (card_status, card) = await asyncio.gather(
+        read(planet_section(client, "role/basicInfo", selected, planet.PlanetUser)),
+        read(planet_section(client, "index", selected, planet.PlanetStats)), record_card(client, selected))
     facts = {}
+    if card is not None:
+        facts["record_card"] = card
     if profile is not None:
         facts["profile"] = {
             "planet": profile.main_land_name, "galaxy": profile.galaxy_name,
@@ -69,12 +120,19 @@ async def snapshot(client, uid: str | None) -> dict:
         codex = stats.codex
         facts["omnidex"] = {
             "collected": codex.progress.collected, "total": codex.progress.total,
-            "score": codex.score, "recent_achievement_score": stats.achievement.most_recent_score,
+            "score": codex.score, "recent_score": codex.most_recent_score,
+            "recent_achievement_score": stats.achievement.most_recent_score,
             "categories": [{"id": c.id, "type": c.type.name.lower(), "collected": c.collected, "total": c.total}
                            for c in codex.categories],
         }
-    return {"status": "ok" if len(facts) == 2 else "partial" if facts else "unavailable",
+    differences = []
+    if profile is not None and card:
+        for field in ("level", "active_days"):
+            if field in card and card[field] != facts["profile"][field]:
+                differences.append({"field": field, "profile": facts["profile"][field], "record_card": card[field]})
+    return {"status": "ok" if {"profile", "omnidex"} <= facts.keys() else "partial" if facts else "unavailable",
             "source": "HoYoLAB Battle Chronicle", "role": selected, "observed_at": now(),
             "upstream_updated_at": None, "profile_status": profile_status, "progress_status": stats_status,
-            "coverage": "Category totals only. Inventory, individual discoveries and daily tasks are unknown.",
+            "record_card_status": card_status, "source_differences": differences,
+            "coverage": "Profile values come from the planet profile. The record card shows its own values. Resident counts do not identify individual Neighbors.",
             "facts": facts}

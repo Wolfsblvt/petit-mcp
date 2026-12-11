@@ -21,8 +21,9 @@ def counters(facts: dict) -> dict[str, int]:
                 result[f"{prefix}.{key}"] = value
 
     include("profile", facts.get("profile") or {}, ("level", "tree_level", "active_days"))
+    include("record_card", facts.get("record_card") or {}, ("level", "active_days", "residents", "acquaintances", "home_rating"))
     omnidex = facts.get("omnidex") or {}
-    include("omnidex", omnidex, ("collected", "total", "score"))
+    include("omnidex", omnidex, ("collected", "total", "score", "recent_score", "recent_achievement_score"))
     for row in omnidex.get("categories") or []:
         name = CATEGORY_NAMES.get(count(row.get("type_id"))) or row.get("type")
         if name and name != "unknown":
