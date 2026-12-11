@@ -2,7 +2,13 @@
 
 ## Meaning
 
-This development server lets two authenticated players maintain separate plans in one PostgreSQL database. Each player can save a goal, ask what fits a play session, look up a recipe and check the public monthly reward calendar. Public registration, linking a game account, and hosted background refresh are under development. The public project currently offers source code.
+This development server lets two authenticated players maintain separate plans and Planet Card readings in one PostgreSQL database. Each player can save a goal, ask what fits a play session, look up a recipe and check the public monthly reward calendar. Public registration, direct game-account linking, and hosted background refresh are under development. The public project currently offers source code.
+
+## Plan from a shared planet
+
+The authenticated `share_planet_observation` tool accepts one dated observation from a player's local collector. It selects the role, reported source, profile and aggregate Omnidex fields. The service records its provenance as a player-shared reading. Replaying a reading is safe. A later submission can add a missing section at the same timestamp, while conflicting values are reported to the caller.
+
+Ask for `list_planets` to see which readings you have shared. `get_saved_planet` takes the UID and server from that list. When one planet matches, `what_should_i_do_next` uses its most nearly complete Omnidex category alongside the goals that fit your session. `remove_shared_planet` deletes that planet's readings in your workspace. Collection counts do not identify individual discoveries.
 
 ## Run a development installation
 

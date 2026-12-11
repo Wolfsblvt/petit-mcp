@@ -13,7 +13,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 import httpx
 import jwt
 
-from petit_mcp.community import CommunityGoals, CommunitySettings, READ, WRITE, application
+from petit_mcp.community import CommunityJournal, CommunitySettings, READ, WRITE, application
 
 
 class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
@@ -55,7 +55,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_two_accounts_reusing_one_goal_id_only_see_their_own_plan(self):
-        await CommunityGoals(self.settings).prepare()
+        await CommunityJournal(self.settings).prepare()
         alice, bob = (self.token(str(uuid4()), f"{READ} {WRITE}") for _ in range(2))
         async def answer(token, name, arguments=None):
             result = await self.call(token, name, arguments)
@@ -71,5 +71,22 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 await answer(alice, "delete_goal", {"id": "garden"})
                 self.assertEqual((await answer(alice, "list_goals"))["goals"], [])
                 self.assertEqual((await answer(bob, "list_goals"))["goals"][0]["title"], "Place table")
+                card = {"role": {"uid": "42", "server": "test"}, "source": "HoYoLAB Planet Card",
+                        "observed_at": "2026-01-02T00:00:00Z", "facts": {"omnidex": {"collected": "8",
+                            "categories": [{"type_id": 2, "collected": 4, "total": 5}]}}}
+                for expected in ("saved", "already_saved"):
+                    self.assertEqual((await answer(alice, "share_planet_observation", {"card": card}))["status"], expected)
+                self.assertEqual((await answer(bob, "list_planets"))["roles"], [])
+                self.assertEqual((await answer(bob, "get_saved_planet", card["role"]))["status"], "no_saved_observation")
+                self.assertEqual((await answer(alice, "get_saved_planet", card["role"]))["facts"]["omnidex"]["collected"], 8)
+                suggestion = (await answer(alice, "what_should_i_do_next"))["recommendations"][0]
+                self.assertEqual(suggestion["source"], "player-shared collector reading")
+                self.assertIn("plants", suggestion["action"])
+                self.assertEqual((await answer(bob, "remove_shared_planet", card["role"]))["removed_observations"], 0)
+                second = {**card, "facts": {"profile": {"level": 9}}}
+                self.assertEqual((await answer(bob, "share_planet_observation", {"card": second}))["status"], "saved")
+                self.assertEqual((await answer(alice, "remove_shared_planet", card["role"]))["removed_observations"], 1)
+                self.assertEqual((await answer(bob, "get_saved_planet", card["role"]))["facts"], second["facts"])
+                self.assertEqual((await answer(bob, "remove_shared_planet", card["role"]))["removed_observations"], 1)
             finally:
                 await asyncio.gather(*(answer(t, "delete_goal", {"id": "garden"}) for t in (alice, bob)))

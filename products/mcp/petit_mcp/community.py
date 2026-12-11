@@ -19,6 +19,8 @@ from pydantic import AnyHttpUrl, Field
 import uvicorn
 
 from . import checkin
+from .submitted import RoleId, Region, SubmittedCard
+from .progress import collection_suggestion
 from .server import GoalId, Minutes, READ_LOCAL, READ_SOURCE, get_catalogue_entry, plan_recipe, search_catalogue, suggested_goals
 
 READ = "planet.read"
@@ -78,7 +80,7 @@ def player_subject(*, write: bool = False) -> str:
     return token.subject
 
 
-class CommunityGoals:
+class CommunityJournal:
     def __init__(self, settings: CommunitySettings):
         self.settings = settings
 
@@ -99,6 +101,60 @@ class CommunityGoals:
                 issuer text NOT NULL, player text NOT NULL, id text NOT NULL, title text NOT NULL,
                 priority smallint NOT NULL, minutes integer, done boolean NOT NULL,
                 PRIMARY KEY (issuer, player, id))""")
+            await conn.execute("""CREATE TABLE IF NOT EXISTS petit_submitted_cards (
+                issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
+                observed_at timestamptz NOT NULL, reported_source text NOT NULL, facts jsonb NOT NULL,
+                PRIMARY KEY (issuer, player, uid, server, observed_at))""")
+
+    async def share(self, player: str, card: SubmittedCard) -> dict:
+        from psycopg.types.json import Jsonb
+
+        key = (self.settings.issuer, player, card.role.uid, card.role.server, card.observed_at)
+        facts = card.projected_facts()
+        async with self.connect() as conn:
+            insert = await conn.execute("""INSERT INTO petit_submitted_cards VALUES (%s,%s,%s,%s,%s,%s,%s)
+                ON CONFLICT DO NOTHING""", (*key, card.source, Jsonb(facts)))
+            if insert.rowcount:
+                return {"status": "saved"}
+            existing = await conn.execute("""SELECT reported_source, facts FROM petit_submitted_cards
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND observed_at=%s FOR UPDATE""", key)
+            row = await existing.fetchone()
+            if row is None:
+                return {"status": "removed_during_import"}
+            prior = row["facts"]
+            if row["reported_source"] != card.source or any(prior[k] != facts[k] for k in prior.keys() & facts.keys()):
+                return {"status": "conflicting_observation"}
+            if facts.keys() <= prior.keys():
+                return {"status": "already_saved"}
+            await conn.execute("""UPDATE petit_submitted_cards SET facts=%s
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND observed_at=%s""",
+                               (Jsonb({**prior, **facts}), *key))
+            return {"status": "extended"}
+
+    async def planets(self, player: str) -> list:
+        async with self.connect() as conn:
+            result = await conn.execute("""SELECT uid, server, MAX(observed_at) AS last_seen
+                FROM petit_submitted_cards WHERE issuer=%s AND player=%s GROUP BY uid, server ORDER BY uid, server""",
+                (self.settings.issuer, player))
+            return [{**row, "last_seen": row["last_seen"].isoformat()} for row in await result.fetchall()]
+
+    async def latest_card(self, player: str, uid: str, region: str) -> dict:
+        async with self.connect() as conn:
+            result = await conn.execute("""SELECT observed_at, reported_source, facts FROM petit_submitted_cards
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s ORDER BY observed_at DESC LIMIT 1""",
+                (self.settings.issuer, player, uid, region))
+            row = await result.fetchone()
+            if row is None:
+                return {"status": "no_saved_observation"}
+            return {"status": "saved_observation", "role": {"uid": uid, "server": region},
+                    "source": "player-shared collector reading", "reported_source": row["reported_source"],
+                    "observed_at": row["observed_at"].isoformat(), "facts": row["facts"]}
+
+    async def remove_planet(self, player: str, uid: str, region: str) -> dict:
+        async with self.connect() as conn:
+            result = await conn.execute("""DELETE FROM petit_submitted_cards
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s""", (self.settings.issuer, player, uid, region))
+            return {"removed_observations": result.rowcount}
 
     async def list(self, player: str):
         async with self.connect() as conn:
@@ -123,7 +179,7 @@ class CommunityGoals:
 
 def server(settings: CommunitySettings, keys=None) -> FastMCP:
     """Build the community tool set without access to the private installation's browser or journal."""
-    goals = CommunityGoals(settings)
+    journal = CommunityJournal(settings)
     public = urlsplit(settings.resource)
     app = FastMCP("Petit Planet Community", stateless_http=True, json_response=True,
         token_verifier=PlayerTokenVerifier(settings, keys),
@@ -143,7 +199,7 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
     @app.tool(annotations=READ_LOCAL)
     async def list_goals() -> dict:
         """Read the goals saved in your hosted workspace."""
-        return {"source": "player journal", "goals": await goals.list(player_subject())}
+        return {"source": "player journal", "goals": await journal.list(player_subject())}
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=300)],
@@ -152,21 +208,49 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
         """Save or replace one goal in your workspace. Requires planet.write."""
         if not title.strip():
             raise ValueError("Give the goal a title.")
-        return await goals.save(player_subject(write=True), id, title.strip(), priority, minutes, done)
+        return await journal.save(player_subject(write=True), id, title.strip(), priority, minutes, done)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def delete_goal(id: GoalId) -> dict:
         """Remove one of your saved goals. Requires planet.write."""
-        return await goals.delete(player_subject(write=True), id)
+        return await journal.delete(player_subject(write=True), id)
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+    async def share_planet_observation(card: SubmittedCard) -> dict:
+        """Save a collector's profile and Omnidex counts to your workspace. Requires planet.write."""
+        return await journal.share(player_subject(write=True), card)
 
     @app.tool(annotations=READ_LOCAL)
-    async def what_should_i_do_next(minutes: Minutes | None = None) -> dict:
-        """Pick an open goal that fits the time available in this play session."""
-        active = [g for g in await goals.list(player_subject()) if not g["done"]]
+    async def list_planets() -> dict:
+        """List planets with readings you have shared in this workspace."""
+        return {"source": "player-shared collector readings", "roles": await journal.planets(player_subject())}
+
+    @app.tool(annotations=READ_LOCAL)
+    async def get_saved_planet(uid: RoleId, server: Region) -> dict:
+        """Read the latest profile and Omnidex observation you shared for this planet."""
+        return await journal.latest_card(player_subject(), uid, server)
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+    async def remove_shared_planet(uid: RoleId, server: Region) -> dict:
+        """Delete all readings shared for this planet in your workspace. Saved goals remain available."""
+        return await journal.remove_planet(player_subject(write=True), uid, server)
+
+    @app.tool(annotations=READ_LOCAL)
+    async def what_should_i_do_next(minutes: Minutes | None = None, uid: RoleId | None = None, server: Region | None = None) -> dict:
+        """Pick a goal for this session and suggest collection progress from a shared planet reading."""
+        player = player_subject()
+        active = [g for g in await journal.list(player) if not g["done"]]
         suggestions = suggested_goals(active, minutes)
+        roles = [role for role in await journal.planets(player) if (uid is None or uid == role["uid"])
+                 and (server is None or server == role["server"])]
+        if len(roles) == 1:
+            card = await journal.latest_card(player, roles[0]["uid"], roles[0]["server"])
+            if suggestion := collection_suggestion(card):
+                suggestions.append(suggestion)
         return {"recommendations": suggestions, "open_goals": len(active),
-                "action": None if suggestions else "Record a goal with an estimate that fits the time available.",
-                "coverage": "Your hosted goals. Upstream game-account linking is in development."}
+                "matching_planets": roles,
+                "action": None if suggestions else "Choose a shared planet or record a goal with a time estimate.",
+                "coverage": "Your hosted goals and player-shared readings. Direct upstream account linking is in development."}
 
     return app
 
@@ -185,7 +269,7 @@ def main():
     try:
         settings = CommunitySettings(*(os.environ[k] for k in (
             "PETIT_OAUTH_ISSUER", "PETIT_OAUTH_JWKS", "PETIT_PUBLIC_URL", "PETIT_DATABASE_URL")))
-        asyncio.run(CommunityGoals(settings).prepare())
+        asyncio.run(CommunityJournal(settings).prepare())
     except (KeyError, ValueError, ImportError):
         raise SystemExit("Install the community extra and configure the OAuth issuer, JWKS, resource and PostgreSQL.") from None
     uvicorn.run(application(settings), host="127.0.0.1", port=int(os.environ.get("PETIT_PORT", "8187")),
