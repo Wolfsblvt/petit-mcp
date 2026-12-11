@@ -94,6 +94,8 @@ The preview shows the names, item IDs, visit codes, observation time and any rep
 
 To check whether you can afford that trip, supply a Dough budget or select the planet whose balance you recorded. `get_recorded_wallet` reads that planet’s dated currency counts. A shop label identifies a market, so selecting a shop and selecting the planet paying for the seeds are separate choices.
 
+An assistant that can read images can save clearly legible bag counts from a screenshot you supply. Give it the planet and capture time. The workspace stores the counts with their source, and preserves a later player correction when the same screenshot is transcribed again. See [bag and screenshot coverage](source-coverage.md) for what to do with unreadable stacks.
+
 To stop repeat sharing for one label on this device, use the same command with `--home-shop garden --forget`. To delete that label's hosted history, ask for `remove_shared_shop`. Keeping local consent permits future shares from the collector.
 
 ## Compare buyers for a harvest

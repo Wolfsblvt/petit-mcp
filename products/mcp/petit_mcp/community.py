@@ -29,7 +29,7 @@ from . import checkin, crop_prices, gathering, hunting, neighbors, omnidex_rewar
 from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
-from .ingredients import BagCounts, ItemCount, ItemId, PlanetUid, Region, bag_receipt, plan_from_records
+from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetUid, Region, bag_receipt, observation_time, plan_from_records
 from .harvest import Harvest, harvest_sale, include_harvest
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedSeedBoard, SubmittedShop, workspace_watch_results
 from .progress import CollectionFocus, collection_progress, collection_suggestion, compare_readings, progress_timeline
@@ -190,6 +190,8 @@ class CommunityJournal:
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 item_id text NOT NULL, quantity bigint NOT NULL CHECK(quantity >= 0), observed_at timestamptz NOT NULL,
                 PRIMARY KEY (issuer, player, uid, server, item_id))""")
+            await conn.execute("""ALTER TABLE petit_ingredient_counts ADD COLUMN IF NOT EXISTS
+                source text NOT NULL DEFAULT 'player_report' CHECK(source IN ('player_report','screenshot'))""")
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_collection_entries (
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 entry_id text NOT NULL, name text NOT NULL, state text NOT NULL, category text, note text NOT NULL,
@@ -318,21 +320,30 @@ class CommunityJournal:
         result = await self.record_bag_counts(player, uid, server, {item_id: quantity}, observed_at)
         return {"status": "recorded" if result["recorded"] else "newer_count_preserved", "item_id": item_id}
 
-    async def record_bag_counts(self, player, uid, server, counts, observed_at):
+    async def record_bag_counts(self, player, uid, server, counts, observed_at, source: BagSource = "player_report"):
+        owner = (self.settings.issuer, player, uid, server)
+        same_time = set()
         async with self.connect() as conn:
-            result = await conn.execute("""INSERT INTO petit_ingredient_counts
-                SELECT %s,%s,%s,%s,stack.item_id,stack.quantity,%s
+            result = await conn.execute("""INSERT INTO petit_ingredient_counts AS saved
+                (issuer,player,uid,server,item_id,quantity,observed_at,source)
+                SELECT %s,%s,%s,%s,stack.item_id,stack.quantity,%s,%s
                 FROM unnest(%s::text[],%s::bigint[]) AS stack(item_id,quantity) ORDER BY stack.item_id
                 ON CONFLICT(issuer,player,uid,server,item_id) DO UPDATE SET
-                quantity=excluded.quantity, observed_at=excluded.observed_at
-                WHERE excluded.observed_at >= petit_ingredient_counts.observed_at RETURNING item_id""",
-                (self.settings.issuer, player, uid, server, observed_at, list(counts), list(counts.values())))
+                quantity=excluded.quantity, observed_at=excluded.observed_at, source=excluded.source
+                WHERE excluded.observed_at > saved.observed_at OR (excluded.observed_at = saved.observed_at
+                    AND (excluded.source = 'player_report' OR (saved.source = 'screenshot' AND saved.quantity = excluded.quantity)))
+                RETURNING item_id""", (*owner, observed_at, source, list(counts), list(counts.values())))
             recorded = {row["item_id"] for row in await result.fetchall()}
-        return bag_receipt(counts, recorded, observed_at.astimezone(UTC).isoformat(timespec="microseconds"))
+            if source == "screenshot" and len(recorded) != len(counts):
+                held = await conn.execute("""SELECT item_id FROM petit_ingredient_counts WHERE issuer=%s AND player=%s
+                    AND uid=%s AND server=%s AND observed_at=%s AND item_id=ANY(%s::text[])""",
+                    (*owner, observed_at, sorted(counts.keys() - recorded)))
+                same_time = {row["item_id"] for row in await held.fetchall()}
+        return bag_receipt(counts, recorded, observed_at.astimezone(UTC).isoformat(timespec="microseconds"), same_time=same_time)
 
     async def ingredient_counts(self, player, uid, server):
         async with self.connect() as conn:
-            result = await conn.execute("""SELECT item_id,quantity,observed_at FROM petit_ingredient_counts
+            result = await conn.execute("""SELECT item_id,quantity,observed_at,source FROM petit_ingredient_counts
                 WHERE issuer=%s AND player=%s AND uid=%s AND server=%s ORDER BY item_id""",
                 (self.settings.issuer, player, uid, server))
             return [{**row, "observed_at": row["observed_at"].isoformat()} for row in await result.fetchall()]
@@ -643,7 +654,7 @@ class CommunityJournal:
             await conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
             goals = await conn.execute("""SELECT id,title,priority,minutes,done FROM petit_goals
                 WHERE issuer=%s AND player=%s ORDER BY id""", owner)
-            items = await conn.execute("""SELECT uid,server,item_id,quantity,observed_at FROM petit_ingredient_counts
+            items = await conn.execute("""SELECT uid,server,item_id,quantity,observed_at,source FROM petit_ingredient_counts
                 WHERE issuer=%s AND player=%s ORDER BY uid,server,item_id""", owner)
             cards = await conn.execute("""SELECT uid,server,observed_at,reported_source,facts,first_received_at,last_reported_failure FROM petit_submitted_cards
                 WHERE issuer=%s AND player=%s ORDER BY uid,server,observed_at""", owner)
@@ -812,9 +823,11 @@ def server(settings: CommunitySettings, keys=None, *, journal: CommunityJournal 
                                                observed_at or datetime.now(UTC))
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
-    async def record_bag_counts(uid: PlanetUid, server: Region, counts: BagCounts, observed_at: AwareDatetime | None = None) -> dict:
-        """Record several absolute counts from one observation. Other stacks in this workspace keep their last count."""
-        return await journal.record_bag_counts(player_subject(write=True), uid, server, counts, observed_at or datetime.now(UTC))
+    async def record_bag_counts(uid: PlanetUid, server: Region, counts: BagCounts, observed_at: AwareDatetime | None = None,
+                                source: BagSource = "player_report") -> dict:
+        """Record absolute counts. For a screenshot, supply its capture time and only clearly identified stacks and quantities.
+        Omitted or unreadable stacks keep their prior state. A player report can correct a screenshot at the same time."""
+        return await journal.record_bag_counts(player_subject(write=True), uid, server, counts, observation_time(source, observed_at), source)
 
     @app.tool(annotations=READ_LOCAL)
     async def list_ingredient_counts(uid: PlanetUid, server: Region) -> dict:

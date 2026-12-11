@@ -238,7 +238,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 if phase == "capture":
                     writer = self.token(player, f"{READ} {WRITE}")
                     await answer(writer, "save_goal", {"id": "evening", "title": goal})
-                    await answer(writer, "record_bag_counts", {**role, "counts": {"crop.1": quantity}})
+                    await answer(writer, "record_bag_counts", {**role, "counts": {"crop.1": quantity},
+                        "source": "screenshot", "observed_at": "2026-03-01T10:00:00Z"})
                     await answer(writer, "watch_crop_price", {"label": "garden", "crop": "Wheat", "minimum_unit_bid": quantity + 1})
                     await answer(writer, "record_neighbor_visit", {**role, "name": "Vale",
                         "visited_at": "2026-03-01T10:00:00Z", "note": goal})
@@ -262,6 +263,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 records = exported["records"]
                 self.assertEqual([r["title"] for r in records["goals"]], [goal])
                 self.assertEqual([r["quantity"] for r in records["ingredient_counts"]], [quantity])
+                self.assertEqual(records["ingredient_counts"][0]["source"], "screenshot")
                 self.assertEqual(records["collection_entries"][0]["note"], goal)
                 self.assertEqual([row["note"] for row in records["neighbor_visits"]], [goal])
                 itinerary = await answer(reader, "plan_neighbor_round", {**role, "candidates": ["Vale", "Rue"]})
@@ -300,7 +302,15 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 await asyncio.gather(answer(alice, "save_goal", {"id": "garden", "title": "My garden"}),
                                      answer(bob, "save_goal", {"id": "garden", "title": "Other garden"}))
                 await answer(alice, "share_planet_observation", {"card": card})
-                await answer(alice, "record_ingredient_count", {**role, "item_id": "crop.1", "quantity": 0})
+                captured = {**role, "source": "screenshot", "observed_at": card["observed_at"], "counts": {"crop.1": 8}}
+                await answer(alice, "record_bag_counts", captured)
+                await answer(bob, "record_bag_counts", captured)
+                await answer(alice, "record_ingredient_count", {**role, "item_id": "crop.1", "quantity": 0, "observed_at": card["observed_at"]})
+                replay = await answer(alice, "record_bag_counts", captured)
+                self.assertEqual(replay["same_time_counts_preserved"], ["crop.1"])
+                for who, quantity, evidence in ((reader, 0, "player_report"), (bob, 8, "screenshot")):
+                    row, = (await answer(who, "list_ingredient_counts", role))["counts"]
+                    self.assertEqual((row["quantity"], row["source"]), (quantity, evidence))
                 visit = {**role, "name": "Vale", "visited_at": "2026-03-01T10:00:00Z"}
                 self.assertTrue((await self.call(reader, "record_neighbor_visit", visit))["isError"])
                 await answer(alice, "record_neighbor_visit", {**visit, "gift": "Tea"})
@@ -384,6 +394,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             finally:
                 await answer(bob, "delete_goal", {"id": "garden"})
                 await answer(bob, "forget_collection_entry", {**role, "entry_id": "local.pond-fish"})
+                await answer(bob, "forget_ingredient_count", {**role, "item_id": "crop.1"})
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_shop_consent_history_and_removal_stay_with_each_player(self):
