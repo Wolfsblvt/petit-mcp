@@ -42,3 +42,17 @@ jobs:
         env:
           PETIT_TEST_IMAGE: petit-planet:test
         run: uv run --locked python -m unittest discover -s tests -p test_player_journey.py
+      - name: Start the packaged community origin against PostgreSQL
+        env:
+          PETIT_DATABASE_URL: postgresql://postgres:local-ci-fixture@127.0.0.1:${{ job.services.postgres.ports[5432] }}/petit_test
+          PETIT_PUBLIC_URL: https://community.example.test/mcp
+          PETIT_OAUTH_ISSUER: https://identity.example.test
+          PETIT_OAUTH_JWKS: https://identity.example.test/keys
+        run: |
+          docker run -d --name petit-community --network host \
+            -e PETIT_DATABASE_URL -e PETIT_PUBLIC_URL -e PETIT_OAUTH_ISSUER -e PETIT_OAUTH_JWKS \
+            petit-planet:test petit-community-http
+          trap 'docker rm -f petit-community >/dev/null' EXIT
+          curl --silent --show-error --fail --retry 10 --retry-connrefused --retry-delay 1 \
+            http://127.0.0.1:8187/.well-known/oauth-protected-resource/mcp | jq -e --arg url "$PETIT_PUBLIC_URL" '.resource == $url'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8187/mcp)" = 401

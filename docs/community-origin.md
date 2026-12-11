@@ -64,6 +64,12 @@ On Linux, install the source checkout with `uv sync --locked --extra community`.
 | `PETIT_OAUTH_JWKS` | Fixed HTTPS signing-key endpoint for that issuer |
 | `PETIT_PORT` | Optional loopback port, default 8187 |
 
+On a Linux host with Docker Engine, build the image from this checkout with `docker build -t petit-planet:local .`. Keep the settings above in a private environment file outside the checkout. The command below uses the host network so the service can reach a host-local PostgreSQL instance and listen on the host’s loopback address. Run your HTTPS ingress on that host. PostgreSQL holds the player workspaces across container replacement.
+
+```sh
+docker run --rm --name petit-community --network host --env-file /private/petit-community.env petit-planet:local petit-community-http
+```
+
 Start with `uv run --locked --extra community petit-community-http`. It creates the journal tables and listens on IPv4 loopback. The resource publishes discovery at `/.well-known/oauth-protected-resource/mcp`. The authorization server handles consent, refresh and revocation.
 
 The desktop collector publishes its public client metadata at `/oauth/desktop-collector.json` on the configured service origin. An issuer advertising `client_id_metadata_document_supported` can use that HTTPS URL as the client ID. Otherwise the collector requests dynamic client registration. Configure the issuer for native public clients, authorization code with S256 PKCE, the IPv4 loopback redirect `http://127.0.0.1:41283/callback`, and renewable user grants. The issuer must support one of these registration methods.
