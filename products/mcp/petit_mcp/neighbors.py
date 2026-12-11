@@ -1,17 +1,15 @@
 """Use catalogue gift preferences to help a player choose what to bring on a visit."""
 
 from . import catalogue
+from .ingredients import compare_stock
 
 PREFERENCES = {"loved": "lovedGifts", "liked": "likedGifts", "disliked": "dislikedGifts"}
 
 
-async def visit(slug: str, language: str, candidates: list[str] | None) -> dict:
-    result = await catalogue.detail("neighbor", slug, language)
-    if result["status"] != "ok":
-        return result
-    entry = result.pop("data")
+def preferences_for(entry):
+    """Keep conflicting reactions visible when the source lists an item more than once."""
     if not isinstance(entry, dict) or entry.get("kind") != "neighbor":
-        return {"status": "source_schema_changed", "source": catalogue.SOURCE}
+        return None
     refs = []
     preferences = {}
     for preference, field in PREFERENCES.items():
@@ -19,10 +17,22 @@ async def visit(slug: str, language: str, candidates: list[str] | None) -> dict:
         if rows is None:
             continue
         if not isinstance(rows, list) or any(not isinstance(row, dict) or not isinstance(row.get("id"), str) for row in rows):
-            return {"status": "source_schema_changed", "source": catalogue.SOURCE}
+            return None
         for row in rows:
             refs.append(row)
             preferences.setdefault(row["id"], set()).add(preference)
+    return refs, preferences
+
+
+async def visit(slug: str, language: str, candidates: list[str] | None) -> dict:
+    result = await catalogue.detail("neighbor", slug, language)
+    if result["status"] != "ok":
+        return result
+    entry = result.pop("data")
+    parsed = preferences_for(entry)
+    if parsed is None:
+        return {"status": "source_schema_changed", "source": catalogue.SOURCE}
+    refs, preferences = parsed
     descriptions = await catalogue.describe_items(refs, language)
     ranked = {key: [] for key in (*PREFERENCES, "conflicting", "unlisted")}
     for key in dict.fromkeys(preferences if candidates is None else candidates):
@@ -67,3 +77,92 @@ async def gift_from_records(slug: str, language: str, records: list[dict]) -> di
             "suggestion": available[0] if available else None, "recorded_choices": available,
             "check_bag_for": unchecked, "recorded_zero": counted_zero,
             "coverage": "Positive stock is from the last count. Confirm it before visiting. Daily gift availability and Bond are unknown."}
+
+
+async def pack_round(itinerary: dict, records: list[dict], language: str) -> dict:
+    """Allocate one eligible gift per upcoming visit against the same recorded bag."""
+    answer = {**itinerary, "packing_list": []}
+    if not itinerary["suggestions"]:
+        return {**answer, "gift_status": "no_visits_to_pack"}
+    reference = await catalogue.fetch("/neighbor", langs=language if language == "eng" else f"{language},eng")
+    entries = reference.pop("data", None)
+    answer["gift_reference"] = reference
+    if reference["status"] != "ok":
+        return {**answer, "gift_status": reference["status"]}
+    if not isinstance(entries, list) or not entries:
+        return {**answer, "gift_status": "source_schema_changed"}
+    by_name = {}
+    refs = []
+    for entry in entries:
+        if not isinstance(entry, dict) or entry.get("kind") != "neighbor":
+            return {**answer, "gift_status": "source_schema_changed"}
+        parsed = preferences_for(entry)
+        if parsed is not None:
+            refs.extend(parsed[0])
+        keys = catalogue.title_keys(entry.get("name"), language)
+        keys.update(catalogue.name_key(entry.get(field)) for field in ("slug", "id"))
+        for key in keys - {""}:
+            by_name.setdefault(key, []).append((entry, parsed))
+    # Resolve the source's public gift list independently of who is on a player's roster or what is in their bag.
+    descriptions = await catalogue.describe_items(refs, language)
+    bag = {record["item_id"]: record for record in records}
+    stops, options = [], []
+    for stop in itinerary["suggestions"]:
+        planned = dict(stop)
+        stops.append(planned)
+        matches = by_name.get(catalogue.name_key(stop["name"]), [])
+        if len(matches) != 1:
+            planned["gift_status"] = "choose_catalogue_neighbor" if matches else "unmatched_name"
+            if matches:
+                planned["catalogue_matches"] = [catalogue.item_summary(entry, language) for entry, _ in matches]
+            continue
+        entry, parsed = matches[0]
+        planned["catalogue_neighbor"] = catalogue.item_summary(entry, language)
+        if parsed is None:
+            planned["gift_status"] = "source_schema_changed"
+            continue
+        eligible = {item: reaction for reaction in ("loved", "liked") for item, labels in parsed[1].items()
+                    if labels == {reaction}}
+        planned["check_bag_for"] = [{**descriptions.get(item, {"id": item}), "reaction": reaction}
+                                   for item, reaction in eligible.items() if item not in bag]
+        options.append((planned, eligible))
+    return {**answer, "suggestions": stops, "packing_list": allocate_gifts(options, bag, descriptions), "gift_status": "planned",
+            "gift_coverage": "One loved or liked item per named visit where recorded quantities allow. Check the dated "
+                             "counts and today's gift eligibility in game. Planning leaves your recorded bag unchanged."}
+
+
+def allocate_gifts(options, bag, descriptions):
+    """Fill the matched stops and build the packing list from their shared stock."""
+    quantities = {item: record["quantity"] for item, record in bag.items()}
+    requests = [{"label": stop["name"], "quantity": 1, "alternatives": [{"id": item} for item in eligible]}
+                for stop, eligible in options]
+    allocation = compare_stock(requests, quantities)
+    remaining = quantities.copy()
+    for slot in allocation["slots"]:
+        for item, amount in slot["use"].items():
+            remaining[item] -= amount
+    packed = {}
+    for (stop, eligible), slot in zip(options, allocation["slots"]):
+        if not slot["use"]:
+            if any(quantities.get(item, 0) > 0 for item in eligible):
+                stop["gift_status"] = "recorded_stock_allocated_to_other_visits"
+            elif stop["check_bag_for"]:
+                stop["gift_status"] = "check_unrecorded_favorites"
+            else:
+                stop["gift_status"] = "recorded_favorites_empty" if eligible else "no_listed_favorites"
+            continue
+        item = next(iter(slot["use"]))
+        if eligible[item] == "liked":
+            upgrade = next((key for key, reaction in eligible.items() if reaction == "loved" and remaining.get(key, 0) > 0), None)
+            if upgrade:
+                remaining[item] += 1
+                remaining[upgrade] -= 1
+                item = upgrade
+        record = bag[item]
+        gift = {**descriptions.get(item, {"id": item}), "counted_quantity": record["quantity"],
+                "counted_at": record["observed_at"], "count_source": record.get("source", "player_report")}
+        stop.update(gift_status="packed_from_recorded_bag", gift={**gift, "reaction": eligible[item]})
+        if item not in packed:
+            packed[item] = {**gift, "pack_quantity": 0}
+        packed[item]["pack_quantity"] += 1
+    return list(packed.values())

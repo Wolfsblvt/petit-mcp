@@ -9,6 +9,47 @@ from petit_mcp.journal import Journal
 
 
 class VisitPlanning(unittest.IsolatedAsyncioTestCase):
+    async def test_gift_round_shares_stacks_across_stops_and_keeps_private_names_local(self):
+        def person(name, loved, liked=(), disliked=()):
+            def refs(ids):
+                return [{"id": item} for item in ids]
+            return {"id": "neighbor." + name, "kind": "neighbor", "name": {"eng": name}, "slug": name.lower(),
+                    "lovedGifts": refs(loved), "likedGifts": refs(liked), "dislikedGifts": refs(disliked)}
+        table = [person("Aster", ["forage.1"], ["forage.2"]), person("Brook", ["forage.1"]),
+                 person("Cove", ["forage.2", "forage.3"], disliked=["forage.3"]), person("Dawn", ["forage.4"])]
+        at = datetime.fromisoformat("2026-03-01T10:00:00+00:00")
+        with TemporaryDirectory() as tmp, patch.dict("os.environ", {"PETIT_STATE_DIR": tmp}), patch(
+                "petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "source": "fixture",
+                                                                         "data": table}) as fetch, patch(
+                "petit_mcp.catalogue.describe_items", return_value={}) as names:
+            for item, amount in (("forage.1", 1), ("forage.2", 1), ("forage.3", 9)):
+                server.record_ingredient_count("42", "one", item, amount, at)
+            server.record_ingredient_count("42", "other", "forage.4", 1, at)
+            server.record_neighbor_visit("42", "one", "Cove", at)
+            result = await server.plan_neighbor_gift_round("42", "one", ["Aster", "Brook", "Cove", "Dawn", "Private alias"], at)
+            stops = {stop["name"]: stop for stop in result["suggestions"]}
+            self.assertEqual(stops["Aster"]["gift"]["id"], "forage.2")
+            self.assertEqual(stops["Brook"]["gift"]["reaction"], "loved")
+            self.assertEqual(stops["Dawn"]["gift_status"], "check_unrecorded_favorites")
+            self.assertEqual(stops["Private alias"]["gift_status"], "unmatched_name")
+            self.assertEqual(result["already_visited_since"][0]["name"], "Cove")
+            self.assertEqual({row["id"]: row["pack_quantity"] for row in result["packing_list"]}, {"forage.1": 1, "forage.2": 1})
+            fetch.assert_awaited_once_with("/neighbor", langs="eng")
+            self.assertNotIn("Private alias", str(names.await_args))
+            self.assertEqual([r["quantity"] for r in server.journal().ingredient_counts("42", "one")], [1, 1, 9])
+            # One stack fits only one of these two recipients.
+            limited = await server.plan_neighbor_gift_round("42", "one", ["Brook", "Aster", "Cove"])
+            self.assertEqual(sum(r["pack_quantity"] for r in limited["packing_list"]), 2)
+            self.assertIn("recorded_stock_allocated_to_other_visits", [s["gift_status"] for s in limited["suggestions"]])
+
+    async def test_unavailable_catalogue_keeps_the_visit_plan(self):
+        itinerary = {"suggestions": [{"name": "Vale"}], "status": "planned"}
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "rate_limited", "retry_after": "7"}):
+            result = await neighbors.pack_round(itinerary, [], "eng")
+        self.assertEqual(result["gift_status"], "rate_limited")
+        self.assertEqual(result["suggestions"], itinerary["suggestions"])
+        self.assertEqual(result["gift_reference"]["retry_after"], "7")
+
     def test_roster_reading_survives_partial_card_and_is_scoped_to_role(self):
         with TemporaryDirectory() as temp:
             journal = Journal(Path(temp) / "player.sqlite3")
