@@ -95,6 +95,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual("save_goal" in tools, writable)
                 self.assertEqual("clear_workspace_data" in tools, writable)
                 self.assertEqual(tools["what_should_i_do_next"]["title"], "Plan my next play session")
+                self.assertIn("action", tools["what_should_i_do_next"]["outputSchema"]["required"])
                 designated = [tool for tool in tools.values() if tool.get("_meta", {}).get("openai/profile")]
                 self.assertEqual([tool["name"] for tool in designated], ["get_connected_profile"])
                 self.assertFalse(designated[0]["inputSchema"]["properties"])
@@ -660,7 +661,11 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         async def answer(token, name, args):
             result = await self.call(token, name, args)
             self.assertFalse(result["isError"], result["content"])
-            return json.loads(result["content"][0]["text"])
+            text = json.loads(result["content"][0]["text"])
+            if name == "what_should_i_do_next":
+                for field, value in text.items():
+                    self.assertEqual(result["structuredContent"][field], value, field)
+            return text
         async def share(token, planet, day, facts):
             return await answer(token, "share_planet_observation", {"card": {"source": "HoYoLAB Planet Card",
                 "role": planet, "observed_at": f"2026-03-{day:02d}T12:00:00Z", "facts": facts}})

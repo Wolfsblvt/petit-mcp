@@ -33,7 +33,7 @@ from .ingredients import BagCounts, ItemCount, ItemId, PlanetUid, Region, bag_re
 from .harvest import Harvest, harvest_sale, include_harvest
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedShop, workspace_watch_results
 from .progress import CollectionFocus, collection_progress, collection_suggestion, compare_readings, progress_timeline
-from .planning import Minutes, PlayPreferences, plan_goals, session_settings
+from .planning import Minutes, PlayPlan, PlayPreferences, plan_goals, session_settings
 from .server import (GoalId, Language, READ_LOCAL, READ_SOURCE, find_item_uses, get_catalogue_entry,
                      plan_crop_care, plan_neighbor_visit, plan_recipe, search_catalogue)
 
@@ -103,6 +103,12 @@ class PlayerWorkspaceMCP(FastMCP):
             visible.append(tool.model_copy(update={"securitySchemes": schemes,
                                                    "meta": {**(tool.meta or {}), "securitySchemes": schemes}}))
         return visible
+
+
+class WorkspacePlayPlan(PlayPlan):
+    """Include the next setup action when the workspace has no suggestions yet."""
+
+    action: str | None
 
 
 class ConnectedProfile(BaseModel):
@@ -1077,7 +1083,7 @@ def server(settings: CommunitySettings, keys=None, *, journal: CommunityJournal 
                                     server: Region | None = None, shop_label: ShopLabel | None = None,
                                     collection_focus: CollectionFocus | None = None, use_saved_preferences: bool = True,
                                     harvest: Harvest | None = None, prioritize_reward: bool | None = None,
-                                    language: Language = "eng") -> dict:
+                                    language: Language = "eng") -> WorkspacePlayPlan:
         """Choose what to do first from saved goals, shared planet readings and the time you have. Supply a harvest to compare sales or prioritize_reward for the nearest known Omnidex reward."""
         player = player_subject()
         saved = await journal.preferences(player) if use_saved_preferences else {}
