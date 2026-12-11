@@ -27,7 +27,7 @@ from . import checkin, gathering, hunting, neighbors, price_history, recipes
 from .collector_metadata import DOCUMENT_PATH, document
 from .collection import Category, CollectionEntry, EntryState, Name, Note, target_suggestion
 from .ingredients import BagCounts, ItemCount, ItemId, PlanetUid, Region, bag_receipt, plan_from_records
-from .harvest import HarvestStack, harvest_sale
+from .harvest import Harvest, harvest_sale, include_harvest
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedShop
 from .progress import CollectionFocus, collection_progress, collection_suggestion, compare_readings
 from .planning import Minutes, PlayPreferences, plan_goals, session_settings
@@ -671,7 +671,7 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
         return await journal.share_board(player, board)
 
     @app.tool(annotations=READ_LOCAL)
-    async def plan_harvest_sale(label: ShopLabel, harvest: Annotated[list[HarvestStack], Field(min_length=1, max_length=100)],
+    async def plan_harvest_sale(label: ShopLabel, harvest: Harvest,
                                 limit: Annotated[int, Field(ge=1, le=20)] = 5) -> dict:
         """Compare home with one listed destination for the selected harvest in your own shared market visit."""
         board = await journal.board(player_subject(), label)
@@ -785,8 +785,9 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
     @app.tool(annotations=READ_LOCAL)
     async def what_should_i_do_next(minutes: Minutes | None = None, uid: PlanetUid | None = None,
                                     server: Region | None = None, shop_label: ShopLabel | None = None,
-                                    collection_focus: CollectionFocus | None = None, use_saved_preferences: bool = True) -> dict:
-        """Plan from your goals, collection progress and a shared home shop's dated crop bids."""
+                                    collection_focus: CollectionFocus | None = None, use_saved_preferences: bool = True,
+                                    harvest: Harvest | None = None) -> dict:
+        """Plan from your goals, collection progress and shared market readings. Supply a harvest to compare one buyer trip."""
         player = player_subject()
         saved = await journal.preferences(player) if use_saved_preferences else {}
         settings = session_settings(saved, minutes, collection_focus)
@@ -802,11 +803,25 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
             card = await journal.latest_card(player, roles[0]["uid"], roles[0]["server"], prefer_categories=True)
             if suggestion := collection_suggestion(card or {}, collection_focus):
                 suggestions.append(suggestion)
-        if shop_label is None and uid is None and server is None:
+        sale = None
+        if harvest is not None:
+            if shop_label is None:
+                boards = await journal.board_labels(player)
+                if len(boards) == 1 and uid is None and server is None:
+                    shop_label = boards[0]["label"]
+                elif boards:
+                    sale = {"status": "choose_shop_label", "boards": boards,
+                            "action": "Choose a shared board by label. The market does not identify a planet."}
+                else:
+                    sale = {"status": "no_shared_board", "action": "Share a paired shop and crop board for this harvest."}
+            if shop_label is not None:
+                sale = await plan_harvest_sale(shop_label, harvest, 1)
+            suggestions = include_harvest(suggestions, sale)
+        elif shop_label is None and uid is None and server is None:
             shops = await journal.shops(player)
             if len(shops) == 1:
                 shop_label = shops[0]["label"]
-        if shop_label is not None:
+        if harvest is None and shop_label is not None:
             shop = await get_shared_shop(shop_label)
             if shop.get("crop_period_expired") is False and datetime.fromisoformat(shop["observed_at"]) <= datetime.now(UTC):
                 crops = shop["facts"].get("crops") or []
@@ -817,7 +832,7 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
                         "source": shop["source"], "observed_at": shop["observed_at"], "bids": bids,
                         "expires_unix": shop["facts"]["crop_refresh_end_unix"]})
         return {"recommendations": suggestions, "session_plan": session_plan, "session_settings": settings, "open_goals": len(active),
-                "matching_planets": roles,
+                "matching_planets": roles, **({"harvest_comparison": sale} if sale is not None else {}),
                 "action": None if suggestions else "Choose a shared planet or record a goal with a time estimate.",
                 "coverage": "Your hosted goals and player-shared readings. Direct upstream account linking is in development."}
 

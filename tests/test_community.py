@@ -289,6 +289,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 trip, = (await answer(reader, "plan_harvest_sale", search))["complete_trips"]
                 self.assertEqual((trip["visit_code"], trip["total_proceeds"], trip["gain_over_home"]), ("alice-fixture", 27, 12))
                 self.assertEqual((await answer(other, "plan_harvest_sale", search))["complete_trips"], [])
+                for token, count in ((reader, 1), (other, 0)):
+                    daily = await answer(token, "what_should_i_do_next", {"harvest": search["harvest"]})
+                    self.assertEqual(daily["harvest_comparison"]["complete_trip_count"], count)
+                    self.assertEqual(daily["recommendations"][0].get("visit_code"), "alice-fixture" if count else None)
+                by_planet = await answer(reader, "what_should_i_do_next", {"uid": "42", "harvest": search["harvest"]})
+                self.assertEqual(by_planet["harvest_comparison"]["status"], "choose_shop_label")
+                self.assertEqual([row["label"] for row in by_planet["harvest_comparison"]["boards"]], ["garden"])
                 conflict = {**payload, "board": {**pair, "listings": []}}
                 self.assertEqual((await answer(writer, "share_crop_board", conflict))["status"], "conflicting_observation")
                 expired = {**pair, "board_observed_at": "2026-03-02T10:00:00Z", "crop_refresh_end_unix": 1}
