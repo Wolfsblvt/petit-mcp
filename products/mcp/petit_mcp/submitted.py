@@ -5,14 +5,13 @@ from typing import Annotated, Literal
 from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
 from .progress import CATEGORY_NAMES
+from .ingredients import PlanetUid, Region
 
 Count = Annotated[int, Field(ge=0)]
-RoleId = Annotated[str, Field(pattern=r"^[0-9]{1,24}$")]
-Region = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,80}$")]
 
 
 class Role(BaseModel):
-    uid: RoleId
+    uid: PlanetUid
     server: Region
 
 

@@ -10,6 +10,8 @@ The authenticated `share_planet_observation` tool accepts one dated observation 
 
 Ask for `list_planets` to see which readings you have shared. `get_saved_planet` takes the UID and server from that list. When one planet matches, `what_should_i_do_next` uses its most nearly complete Omnidex category alongside the goals that fit your session. `remove_shared_planet` deletes that planet's readings in your workspace. Collection counts do not identify individual discoveries.
 
+The assistant can also help you gather ingredients or choose a gift for a Neighbor. Tell it the quantities you have counted for a planet and ask it to remember them with `record_ingredient_count`. Then ask what you still need for a recipe. `plan_recipe_from_journal` uses your dated counts and keeps unknown stacks visible. You can list or forget your counts independently of shared Planet Cards. For gift planning, supply the names of the items you are considering. The assistant can look up their catalogue IDs and compare them with `plan_neighbor_visit`.
+
 ## Send your local reading
 
 Use this with a community server you trust. Get its HTTPS address from the operator. On the computer where you used `petit-connect --planet-card`, point the collector at the same private state directory. These examples use a placeholder server and directory.

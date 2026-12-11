@@ -9,6 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 from uuid import uuid4
 
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -62,6 +63,38 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertIn("planet.write", result["content"][0]["text"])
             workspace = await self.call(self.token("reader", READ), "get_workspace")
             self.assertFalse(json.loads(workspace["content"][0]["text"])["write_allowed"])
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_same_planet_and_recipe_in_two_players_bags(self):
+        await CommunityJournal(self.settings).prepare()
+        player = str(uuid4())
+        alice, bob = (self.token(p, f"{READ} {WRITE}") for p in (player, str(uuid4())))
+        reader = self.token(player, READ)
+        role = {"uid": "42", "server": "test"}
+        item = {**role, "item_id": "material.wood"}
+        recipe = {"status": "ok", "requirements": [{"label": "Wood", "quantity": 5,
+                                                     "alternatives": [{"id": item["item_id"]}]}]}
+        async def answer(token, name, args):
+            result = await self.call(token, name, args)
+            self.assertFalse(result["isError"], result["content"])
+            return json.loads(result["content"][0]["text"])
+        async with self.running():
+            try:
+                refused = await self.call(reader, "record_ingredient_count", {**item, "quantity": 6})
+                self.assertTrue(refused["isError"])
+                await asyncio.gather(answer(alice, "record_ingredient_count", {**item, "quantity": 2, "observed_at": "2026-03-01T00:00:00Z"}),
+                                     answer(bob, "record_ingredient_count", {**item, "quantity": 8}))
+                old = await answer(alice, "record_ingredient_count", {**item, "quantity": 0, "observed_at": "2026-01-01T00:00:00Z"})
+                self.assertEqual(old["status"], "newer_count_preserved")
+                with patch("petit_mcp.recipes.plan", return_value=recipe):
+                    a, b = await asyncio.gather(*(answer(t, "plan_recipe_from_journal", {**role, "slug": "fixture"}) for t in (reader, bob)))
+                self.assertEqual(a["stock_comparison"]["slots"][0]["unfilled"], 3)
+                self.assertEqual(b["stock_comparison"]["status"], "covered_by_recorded_counts")
+                await answer(alice, "forget_ingredient_count", item)
+                self.assertEqual((await answer(reader, "list_ingredient_counts", role))["counts"], [])
+                self.assertEqual((await answer(bob, "list_ingredient_counts", role))["counts"][0]["quantity"], 8)
+            finally:
+                await asyncio.gather(*(answer(token, "forget_ingredient_count", item) for token in (alice, bob)))
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_two_accounts_reusing_one_goal_id_only_see_their_own_plan(self):

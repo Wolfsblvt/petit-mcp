@@ -3,6 +3,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from hashlib import sha256
 import os
 from typing import Annotated
@@ -16,13 +17,15 @@ from mcp.server.auth.settings import AuthSettings
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
-from pydantic import AnyHttpUrl, Field
+from pydantic import AnyHttpUrl, AwareDatetime, Field
 import uvicorn
 
-from . import checkin
-from .submitted import RoleId, Region, SubmittedCard
+from . import checkin, recipes
+from .ingredients import ItemCount, ItemId, PlanetUid, Region, plan_from_records
+from .submitted import SubmittedCard
 from .progress import collection_suggestion
-from .server import GoalId, Minutes, READ_LOCAL, READ_SOURCE, get_catalogue_entry, plan_recipe, search_catalogue, suggested_goals
+from .server import (GoalId, Language, Minutes, READ_LOCAL, READ_SOURCE, get_catalogue_entry,
+                     plan_neighbor_visit, plan_recipe, search_catalogue, suggested_goals)
 
 READ = "planet.read"
 WRITE = "planet.write"
@@ -111,6 +114,33 @@ class CommunityJournal:
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 observed_at timestamptz NOT NULL, reported_source text NOT NULL, facts jsonb NOT NULL,
                 PRIMARY KEY (issuer, player, uid, server, observed_at))""")
+            await conn.execute("""CREATE TABLE IF NOT EXISTS petit_ingredient_counts (
+                issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
+                item_id text NOT NULL, quantity bigint NOT NULL CHECK(quantity >= 0), observed_at timestamptz NOT NULL,
+                PRIMARY KEY (issuer, player, uid, server, item_id))""")
+
+    async def record_ingredient(self, player, uid, server, item_id, quantity, observed_at):
+        async with self.connect() as conn:
+            result = await conn.execute("""INSERT INTO petit_ingredient_counts VALUES (%s,%s,%s,%s,%s,%s,%s)
+                ON CONFLICT(issuer,player,uid,server,item_id) DO UPDATE SET
+                quantity=excluded.quantity, observed_at=excluded.observed_at
+                WHERE excluded.observed_at >= petit_ingredient_counts.observed_at""",
+                (self.settings.issuer, player, uid, server, item_id, quantity, observed_at))
+            return {"status": "recorded" if result.rowcount else "newer_count_preserved", "item_id": item_id}
+
+    async def ingredient_counts(self, player, uid, server):
+        async with self.connect() as conn:
+            result = await conn.execute("""SELECT item_id,quantity,observed_at FROM petit_ingredient_counts
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s ORDER BY item_id""",
+                (self.settings.issuer, player, uid, server))
+            return [{**row, "observed_at": row["observed_at"].isoformat()} for row in await result.fetchall()]
+
+    async def forget_ingredient(self, player, uid, server, item_id):
+        async with self.connect() as conn:
+            result = await conn.execute("""DELETE FROM petit_ingredient_counts
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND item_id=%s""",
+                (self.settings.issuer, player, uid, server, item_id))
+            return {"item_id": item_id, "removed": bool(result.rowcount)}
 
     async def share(self, player: str, card: SubmittedCard) -> dict:
         from psycopg.types.json import Jsonb
@@ -194,8 +224,35 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=True,
             allowed_hosts=[public.netloc, "127.0.0.1:*", "localhost:*"], allowed_origins=[f"https://{public.netloc}"]))
 
-    for tool in (search_catalogue, get_catalogue_entry, plan_recipe):
+    for tool in (search_catalogue, get_catalogue_entry, plan_recipe, plan_neighbor_visit):
         app.add_tool(tool, annotations=READ_SOURCE)
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
+    async def record_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId, quantity: ItemCount,
+                                     observed_at: AwareDatetime | None = None) -> dict:
+        """Record one absolute bag count the player reports for this planet in their workspace."""
+        return await journal.record_ingredient(player_subject(write=True), uid, server, item_id, quantity,
+                                               observed_at or datetime.now(UTC))
+
+    @app.tool(annotations=READ_LOCAL)
+    async def list_ingredient_counts(uid: PlanetUid, server: Region) -> dict:
+        """Read the dated bag counts you recorded for this planet."""
+        return {"source": "player-recorded counts", "counts": await journal.ingredient_counts(player_subject(), uid, server)}
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+    async def forget_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId) -> dict:
+        """Remove one recorded count in your workspace, returning that count to unknown."""
+        return await journal.forget_ingredient(player_subject(write=True), uid, server, item_id)
+
+    @app.tool(annotations=READ_SOURCE)
+    async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
+                                       crafts: Annotated[int, Field(ge=1)] = 1, language: Language = "eng") -> dict:
+        """Plan a recipe using the dated ingredient counts recorded in your own workspace."""
+        player = player_subject()
+        recipe = await recipes.plan(slug, crafts, language)
+        if recipe["status"] != "ok":
+            return recipe
+        return plan_from_records(recipe, uid, server, await journal.ingredient_counts(player, uid, server))
 
     @app.tool(annotations=READ_LOCAL)
     async def get_workspace() -> dict:
@@ -244,17 +301,17 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
         return {"source": "player-shared collector readings", "roles": await journal.planets(player_subject())}
 
     @app.tool(annotations=READ_LOCAL)
-    async def get_saved_planet(uid: RoleId, server: Region) -> dict:
+    async def get_saved_planet(uid: PlanetUid, server: Region) -> dict:
         """Read the latest profile and Omnidex observation you shared for this planet."""
         return await journal.latest_card(player_subject(), uid, server)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
-    async def remove_shared_planet(uid: RoleId, server: Region) -> dict:
+    async def remove_shared_planet(uid: PlanetUid, server: Region) -> dict:
         """Delete all readings shared for this planet in your workspace. Saved goals remain available."""
         return await journal.remove_planet(player_subject(write=True), uid, server)
 
     @app.tool(annotations=READ_LOCAL)
-    async def what_should_i_do_next(minutes: Minutes | None = None, uid: RoleId | None = None, server: Region | None = None) -> dict:
+    async def what_should_i_do_next(minutes: Minutes | None = None, uid: PlanetUid | None = None, server: Region | None = None) -> dict:
         """Pick a goal for this session and suggest collection progress from a shared planet reading."""
         player = player_subject()
         active = [g for g in await journal.list(player) if not g["done"]]
