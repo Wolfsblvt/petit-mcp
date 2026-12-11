@@ -23,7 +23,7 @@ Use the identifiers from the overview to open a reading. For example, a planet w
 
 For example, send `{"default_minutes": 20}` as JSON to save a twenty-minute session. The assistant uses that budget on its next play plan. Omit a setting to keep it or supply `null` to clear it. Session length ranges from 1 to 1440 minutes and `collection_focus` accepts `nearest_finish` or `least_complete`. A missing or invalid token returns HTTP 401, missing permission returns 403, and invalid preferences return 422.
 
-Set `prioritize_reward` to `true` if you usually want the nearest Omnidex reward first. You can override that choice for one session. When dishes are the sole closest track, the planner offers a recipe to check against your in-game discovery mark and bag. It checks the recipe states recorded in your own workspace.
+Set `prioritize_reward` to `true` if you usually want the nearest Omnidex reward first. You can override that choice for one session. When dishes are the sole closest track, the planner offers a recipe to check against your in-game discovery mark. If you have recorded ingredients for that planet, it compares up to six eligible dishes with your bag and reports the counts used. Changing your bag can change the dish it suggests.
 
 ### Ask your assistant
 

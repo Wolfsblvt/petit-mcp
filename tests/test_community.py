@@ -702,12 +702,24 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         else:
                             self.assertIn(call.args, [("/datasets/omnidex",), ("/datasets/cooking",)])
                             self.assertEqual(call.kwargs, {"langs": "eng"})
+                    public["/entities"] = [{"id": "recipe.1", "slug": "broth"}, {"id": "recipe.2", "slug": "tea"}]
+                    for slug, item in [("broth", "crop.1"), ("tea", "crop.2")]:
+                        public[f"/recipe/{slug}"] = {"kind": "recipe", "dish": {"slots": [
+                            {"qty": 1, "label": "Vegetable", "options": [{"fits": [{"id": item}]}]}]}}
+                    for writer_token, read_token, item, expected in [(writer, reader, "crop.1", "Broth"), (other, other, "crop.2", "Tea")]:
+                        await answer(writer_token, "record_bag_counts", {**role, "counts": {item: 1}})
+                        plan = await answer(read_token, "what_should_i_do_next", {**role, "prioritize_reward": True})
+                        dish = plan["recommendations"][0]["dish_to_check"]
+                        self.assertEqual((dish["name"], dish["stock_status"]), (expected, "covered_by_recorded_counts"))
+                        self.assertEqual([r["item_id"] for r in dish["counts_used"]], [item])
                 self.assertEqual(mine["collection_tracks"][0]["next_threshold"]["remaining"], 7)
                 self.assertEqual(theirs["collection_tracks"][0]["next_threshold"]["remaining"], 2)
                 self.assertLess(mine["category_card_at"], mine["latest_card_at"])
                 self.assertEqual(mine["archivist_score"]["next_threshold"]["remaining"], 10)
                 self.assertIsNone(theirs["archivist_score"]["current"])
             finally:
+                for token, item in ((writer, "crop.1"), (other, "crop.2")):
+                    await answer(token, "forget_ingredient_count", {**role, "item_id": item})
                 for token, planet in ((writer, role), (writer, second_role), (other, role)):
                     await answer(token, "remove_shared_planet", planet)
 

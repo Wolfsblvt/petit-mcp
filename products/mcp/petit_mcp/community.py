@@ -1109,8 +1109,10 @@ def server(settings: CommunitySettings, keys=None, *, journal: CommunityJournal 
                 reward = {"status": "choose_role" if roles else "no_saved_observation"}
             reward_status = omnidex_rewards.prioritize(suggestions, reward)
             if reward.get("nearest_known_collection_rewards") == ["dishes"]:
-                states = await journal.recipe_collection_states(player, reward["role"]["uid"], reward["role"]["server"])
-                suggestions[0]["dish_to_check"] = await recipes.reward_dish(states, language)
+                uid, server = reward["role"]["uid"], reward["role"]["server"]
+                states = await journal.recipe_collection_states(player, uid, server)
+                counts = await journal.ingredient_counts(player, uid, server)
+                suggestions[0]["dish_to_check"] = await recipes.reward_dish(states, language, counts, uid, server)
         return {"recommendations": suggestions, "session_plan": session_plan, "session_settings": settings, "open_goals": len(active),
                 **({"reward_status": reward_status} if prioritize_reward else {}),
                 "matching_planets": roles, **({"harvest_comparison": sale} if sale is not None else {}),
