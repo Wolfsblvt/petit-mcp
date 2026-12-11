@@ -1038,12 +1038,13 @@ def server(settings: CommunitySettings, keys=None, *, journal: CommunityJournal 
     async def what_should_i_do_next(minutes: Minutes | None = None, uid: PlanetUid | None = None,
                                     server: Region | None = None, shop_label: ShopLabel | None = None,
                                     collection_focus: CollectionFocus | None = None, use_saved_preferences: bool = True,
-                                    harvest: Harvest | None = None, prioritize_reward: bool = False,
+                                    harvest: Harvest | None = None, prioritize_reward: bool | None = None,
                                     language: Language = "eng") -> dict:
         """Plan from goals and shared readings. Supply a harvest for a sale or prioritize_reward for the closest known Omnidex reward."""
         player = player_subject()
         saved = await journal.preferences(player) if use_saved_preferences else {}
-        settings = session_settings(saved, minutes, collection_focus)
+        settings = session_settings(saved, minutes, collection_focus, prioritize_reward)
+        prioritize_reward = settings["prioritize_reward"]
         minutes, collection_focus = settings["minutes"], settings["collection_focus"]
         active = [g for g in await journal.list(player) if not g["done"]]
         suggestions, session_plan = plan_goals(active, minutes)
@@ -1098,6 +1099,9 @@ def server(settings: CommunitySettings, keys=None, *, journal: CommunityJournal 
             else:
                 reward = {"status": "choose_role" if roles else "no_saved_observation"}
             reward_status = omnidex_rewards.prioritize(suggestions, reward)
+            if reward.get("nearest_known_collection_rewards") == ["dishes"]:
+                states = await journal.recipe_collection_states(player, reward["role"]["uid"], reward["role"]["server"])
+                suggestions[0]["dish_to_check"] = await recipes.reward_dish(states, language)
         return {"recommendations": suggestions, "session_plan": session_plan, "session_settings": settings, "open_goals": len(active),
                 **({"reward_status": reward_status} if prioritize_reward else {}),
                 "matching_planets": roles, **({"harvest_comparison": sale} if sale is not None else {}),
@@ -1128,7 +1132,7 @@ def application(settings: CommunitySettings, keys=None):
             preferences = PlayPreferences.model_validate_json(await request.body())
         except ValidationError:
             return JSONResponse({"error": "invalid_preferences",
-                                 "message": "Send an object with default_minutes or collection_focus. Use null to clear a preference."},
+                                 "message": "Use default_minutes, collection_focus or prioritize_reward. Send null to clear a preference."},
                                 status_code=422, headers=private)
         return JSONResponse({"preferences": await journal.update_preferences(player, preferences)}, headers=private)
 

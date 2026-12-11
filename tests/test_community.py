@@ -668,15 +668,30 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 await share(writer, role, 11, {"omnidex": {"score": 40}})
                 table = {"sections": [{"id": "collection-milestones", "rows": [{"category": {"eng": "Dishes"}, "count": 10}]},
                                       {"id": "archivist-ranks", "rows": [{"rank": 2, "score": 50}]}]}
-                with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": table}) as fetch:
+                options = {"sections": [{"id": "dishes", "rows": [{"chef": 1, "dish": [
+                    {"ref": "recipe.1", "name": {"eng": "Broth"}}, {"ref": "recipe.2", "name": {"eng": "Tea"}}]}]}]}
+                public = {"/datasets/omnidex": table, "/datasets/cooking": options, "/entities": []}
+                saved = await self.http.patch("/mcp/v1/preferences", headers={"Authorization": "Bearer " + writer},
+                                              json={"prioritize_reward": True})
+                self.assertEqual(saved.json()["preferences"]["prioritize_reward"], True)
+                await answer(writer, "record_collection_page", {**role, "state": "wanted", "category": "dishes",
+                                                                "entries": {"recipe.2": "Tea"}})
+                with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **k: {"status": "ok", "data": public[path],
+                                                                                     "source": "fixture"}) as fetch:
                     mine = await answer(reader, "plan_omnidex_rewards", role)
                     theirs = await answer(other, "plan_omnidex_rewards", role)
-                    for token, gap in ((reader, 7), (other, 2)):
-                        first = await answer(token, "what_should_i_do_next", {**role, "prioritize_reward": True})
+                    self.assertNotIn("reward_status", await answer(other, "what_should_i_do_next", role))
+                    for token, gap, args, candidate in ((reader, 7, role, "Tea"), (other, 2, {**role, "prioritize_reward": True}, "Broth")):
+                        first = await answer(token, "what_should_i_do_next", args)
                         milestone, = first["recommendations"][0]["milestones"]
                         self.assertEqual((milestone["track"], milestone["remaining"]), ("dishes", gap))
+                        self.assertEqual(first["recommendations"][0]["dish_to_check"]["name"], candidate)
                     for call in fetch.await_args_list:
-                        self.assertEqual((call.args, call.kwargs), (("/datasets/omnidex",), {"langs": "eng"}))
+                        if call.args == ("/entities",):
+                            self.assertIn(call.kwargs, [{"langs": "eng", "ids": item} for item in ("recipe.1", "recipe.2")])
+                        else:
+                            self.assertIn(call.args, [("/datasets/omnidex",), ("/datasets/cooking",)])
+                            self.assertEqual(call.kwargs, {"langs": "eng"})
                 self.assertEqual(mine["collection_tracks"][0]["next_threshold"]["remaining"], 7)
                 self.assertEqual(theirs["collection_tracks"][0]["next_threshold"]["remaining"], 2)
                 self.assertLess(mine["category_card_at"], mine["latest_card_at"])
