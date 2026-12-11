@@ -235,6 +235,45 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 await asyncio.gather(*(answer(token, "forget_ingredient_count", item) for token in (alice, bob)))
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_progress_since_a_date_uses_only_the_selected_planet_and_workspace(self):
+        await CommunityJournal(self.settings).prepare()
+        player = str(uuid4())
+        writer, reader = self.token(player, f"{READ} {WRITE}"), self.token(player, READ)
+        other = self.token(str(uuid4()), f"{READ} {WRITE}")
+        role = {"uid": "42", "server": "test"}
+        second_role = {**role, "server": "elsewhere"}
+        async def answer(token, name, args):
+            result = await self.call(token, name, args)
+            self.assertFalse(result["isError"], result["content"])
+            return json.loads(result["content"][0]["text"])
+        async def share(token, planet, day, facts):
+            return await answer(token, "share_planet_observation", {"card": {"source": "HoYoLAB Planet Card",
+                "role": planet, "observed_at": f"2026-03-{day:02d}T12:00:00Z", "facts": facts}})
+        async def compare(since=None):
+            return await answer(reader, "get_observed_changes", {**role, **({"since": since} if since else {})})
+        async with self.running():
+            try:
+                await share(other, role, 4, {"profile": {"level": 99}})
+                await share(writer, second_role, 5, {"profile": {"level": 31}})
+                self.assertEqual((await compare())["status"], "needs_baseline")
+                await share(writer, role, 1, {"omnidex": {"collected": 5, "categories": [{"type_id": 2, "collected": 3}]}})
+                self.assertEqual((await compare())["status"], "first_observation")
+                await share(writer, role, 3, {"omnidex": {"collected": 9}, "profile": {"level": 4}})
+                await share(writer, role, 2, {"omnidex": {"collected": 8}})
+                self.assertEqual((await compare())["changes"][0]["delta"], 1)
+                result = await compare("2026-03-01T14:00:00+02:00")
+                self.assertEqual(result["changes"], [{"field": "omnidex.collected", "from": 5, "to": 9, "delta": 4}])
+                self.assertEqual(result["only_in_earlier"], ["omnidex.categories.plants.collected"])
+                self.assertEqual(result["only_in_latest"], ["profile.level"])
+                self.assertEqual(result["since"], "2026-03-01T12:00:00+00:00")
+                self.assertEqual(result["until"], "2026-03-03T12:00:00+00:00")
+                self.assertEqual((await compare("2026-03-01T11:59:59Z"))["status"], "no_baseline_at_requested_time")
+                self.assertEqual((await compare(result["until"]))["status"], "no_later_observation")
+            finally:
+                for token, planet in ((writer, role), (writer, second_role), (other, role)):
+                    await answer(token, "remove_shared_planet", planet)
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_two_accounts_reusing_one_goal_id_only_see_their_own_plan(self):
         await CommunityJournal(self.settings).prepare()
         alice, bob = (self.token(str(uuid4()), f"{READ} {WRITE}") for _ in range(2))

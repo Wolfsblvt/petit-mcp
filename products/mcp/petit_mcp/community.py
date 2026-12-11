@@ -28,7 +28,7 @@ from .collector_metadata import DOCUMENT_PATH, document
 from .collection import Category, CollectionEntry, EntryState, Name, Note, target_suggestion
 from .ingredients import ItemCount, ItemId, PlanetUid, Region, plan_from_records
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedCard, SubmittedShop
-from .progress import collection_suggestion
+from .progress import collection_suggestion, compare_readings
 from .planning import plan_goals
 from .server import (GoalId, Language, Minutes, READ_LOCAL, READ_SOURCE, get_catalogue_entry,
                      plan_neighbor_visit, plan_recipe, search_catalogue)
@@ -303,6 +303,33 @@ class CommunityJournal:
                     "last_reported_failure": row["last_reported_failure"],
                     "observed_at": row["observed_at"].isoformat(), "facts": row["facts"]}
 
+    async def changes(self, player: str, uid: str, region: str, since: datetime | None) -> dict:
+        # Both endpoints of the comparison come from the same database snapshot.
+        async with self.connect() as conn:
+            result = await conn.execute("""WITH history AS NOT MATERIALIZED (
+                SELECT observed_at,reported_source AS source,facts FROM petit_submitted_cards
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s)
+                (SELECT 0 AS position,* FROM history ORDER BY observed_at DESC LIMIT 1)
+                UNION ALL
+                (SELECT 1 AS position,* FROM history WHERE (%s::timestamptz IS NULL OR observed_at<=%s)
+                 ORDER BY observed_at DESC LIMIT 1 OFFSET %s)
+                ORDER BY position""", (self.settings.issuer, player, uid, region, since, since, int(since is None)))
+            rows = await result.fetchall()
+        if not rows:
+            return {"status": "needs_baseline", "available_observations": 0}
+        for row in rows:
+            row["observed_at"] = row["observed_at"].astimezone(UTC).isoformat()
+        latest = rows[0]
+        if len(rows) == 1:
+            if since is None:
+                return {"status": "first_observation", "available_observations": 1, "last_seen": latest["observed_at"]}
+            return {"status": "no_baseline_at_requested_time", "requested_since": since.isoformat()}
+        baseline = rows[1]
+        if latest["observed_at"] == baseline["observed_at"]:
+            return {"status": "no_later_observation", "last_seen": latest["observed_at"]}
+        return {**compare_readings(baseline, latest), "source": "player-shared collector readings",
+                "role": {"uid": uid, "server": region}}
+
     async def remove_planet(self, player: str, uid: str, region: str) -> dict:
         async with self.connect() as conn:
             result = await conn.execute("""DELETE FROM petit_submitted_cards
@@ -560,6 +587,11 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
     async def list_planets() -> dict:
         """List planets with readings you have shared in this workspace."""
         return {"source": "player-shared collector readings", "roles": await journal.planets(player_subject())}
+
+    @app.tool(annotations=READ_LOCAL)
+    async def get_observed_changes(uid: PlanetUid, server: Region, since: AwareDatetime | None = None) -> dict:
+        """Compare your latest shared Planet Card with the previous reading or the last on or before a given time."""
+        return await journal.changes(player_subject(), uid, server, since)
 
     @app.tool(annotations=READ_LOCAL)
     async def get_saved_planet(uid: PlanetUid, server: Region) -> dict:

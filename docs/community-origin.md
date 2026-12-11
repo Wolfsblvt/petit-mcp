@@ -18,6 +18,8 @@ Ask for `list_planets` to see which readings you have shared. `get_saved_planet`
 
 The assistant can also help you gather ingredients or choose a gift for a Neighbor. Tell it the quantities you have counted for a planet and ask it to remember them with `record_ingredient_count`. Then ask what you still need for a recipe. `plan_recipe_from_journal` uses your dated counts and keeps unknown stacks visible. You can list or forget your counts independently of shared Planet Cards. For gift planning, supply the names of the items you are considering. The assistant can look up their catalogue IDs and compare them with `plan_neighbor_visit`.
 
+Ask “What changed since I last played?” to compare your latest two shared cards for one planet. If you give a date and time with a timezone, `get_observed_changes` uses the last card observed at or before that moment as its baseline. The answer gives both dates and shows which profile and Omnidex counters changed. A counter seen on just one card is listed separately. With only one reading the assistant can tell you when it was taken.
+
 ## Share a home shop
 
 Ask “What did my home shop have?” or “How has my Wheat bid changed?” after sharing a Starmigo reading. A shop has no provider-supplied planet UID. Give it a label and keep a separate collector directory for each player. Use the same label on later shares to extend its history.
