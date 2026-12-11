@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import sqlite3
 
-from .progress import compare_readings, progress_timeline
+from .progress import compare_readings, count, progress_timeline
 from .collection import CollectionEntry, CollectionPage
 from .ingredients import BagSource, bag_receipt
 from .planning import PlayPreferences
@@ -357,6 +357,18 @@ class Journal:
             row = db.execute("SELECT payload FROM observations WHERE uid=? AND server=? ORDER BY at DESC LIMIT 1",
                              (uid, server)).fetchone()
         return json.loads(row[0]) if row else None
+
+    def tree_level(self, uid: str, server: str) -> dict:
+        """Find the most recent valid tree level, including older observations with string counters."""
+        with self.open() as db:
+            readings = db.execute("""SELECT at, json_extract(payload,'$.source') AS source,
+                json_extract(payload,'$.facts.profile.tree_level') AS level FROM observations
+                WHERE uid=? AND server=? AND json_type(payload,'$.facts.profile.tree_level') IN ('integer','text')
+                ORDER BY utc_instant(at) DESC""", (uid, server))
+            for row in readings:
+                if level := count(row["level"]):
+                    return {"level": level, "source": row["source"], "observed_at": row["at"]}
+        return {"status": "level_unknown"}
 
     def collection_card(self, latest: dict) -> dict:
         """Use the last observed category list when a newer card only reports other fields."""

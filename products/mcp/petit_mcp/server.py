@@ -13,7 +13,7 @@ from pydantic import AwareDatetime, Field
 
 from . import account, catalogue, checkin, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
 from .journal import Journal
-from . import seed_shopping, wallet
+from . import arbor, seed_shopping, wallet
 from .connection_status import connection_status, saved_check_in
 from .harvest import Harvest, harvest_sale, include_harvest
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
@@ -134,6 +134,19 @@ async def plan_omnidex_rewards(uid: str | None = None, server: Region | None = N
 def get_observed_changes(uid: str, server: str, since: datetime | None = None) -> dict:
     """Compare the latest two observations, or compare the latest with the last saved at or before a time with timezone."""
     return journal().changes(uid, server, since)
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_luca_arbor(planet: PlanetRole | None = None, current_level: farming.SkillLevel | None = None,
+                         node: Name | None = None, available_luca: ItemCount | None = None, language: Language = "eng") -> dict:
+    """Find your next Luca Arbor level reward and compare a named node or milestone with the Luca you have."""
+    if current_level is not None:
+        level = {"level": current_level, "source": "player_report"}
+    else:
+        book = journal()
+        role, choice = arbor.select_planet(book.saved_roles() if planet is None else [], planet)
+        level = {**book.tree_level(**role), "role": role} if role else choice or {"status": "level_unknown"}
+    return await arbor.plan(level, node, available_luca, language)
 
 
 @mcp.tool(annotations=READ_LOCAL)

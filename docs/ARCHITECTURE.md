@@ -11,6 +11,7 @@ One Python application serves a single player's journal over MCP. Local assistan
 | `catalogue.py` | Read Miracle Parade reference data, share simultaneous identical public lookups within the server, honor source cache lifetimes and report request failures |
 | `alerts.py` | Send qualifying crop watches from an opted-in collector to its configured ntfy topic and retain local receipts |
 | `recipes.py` | Turn a recipe into scaled cooking slots or crafting materials, resolving linked item names in one request |
+| `arbor.py` | Match a dated tree level to its next reward and compare named milestones with a player's Luca budget |
 | `ingredients.py` | Compare cooking slots and alternatives with recorded item counts, tracking how much of each stack remains available |
 | `journal.py` | Local goals and observations scoped to a verified role |
 | `server.py` | MCP operations, recommendation ordering and evidence accompanying an answer |
