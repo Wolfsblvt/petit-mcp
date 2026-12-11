@@ -1,0 +1,103 @@
+"""Use public farming tables to plan care for conditions the player reports."""
+
+from typing import Annotated, Literal
+
+from pydantic import Field
+
+from . import catalogue
+
+Grade = Literal["stunted", "regular", "strange", "plump", "dreamcrown", "radiant_crown"]
+SkillLevel = Annotated[int, Field(ge=1)]
+
+
+def rows(table: dict, section_id: str) -> list[dict]:
+    sections = table.get("sections") if isinstance(table, dict) else None
+    if not isinstance(sections, list):
+        return []
+    for section in sections:
+        if isinstance(section, dict) and section.get("id") == section_id and isinstance(section.get("rows"), list):
+            return [row for row in section["rows"] if isinstance(row, dict)]
+    return []
+
+
+def named(value, language: str) -> list[dict]:
+    if not isinstance(value, list):
+        return []
+    return [{"name": catalogue.localized(row.get("name"), language), **{k: row[k] for k in ("ref", "qty") if k in row}}
+            for row in value if isinstance(row, dict)]
+
+
+def plot_checks(care: list[dict], watered: bool | None, pests: bool | None, language: str) -> list[dict]:
+    checks = []
+    for reported, needs_care, label, action, confirm in (
+        (watered, False, "The plot is watered", "Water this plot.", "Check whether the plot is watered for this stage."),
+        (pests, True, "Pests are on the plant", "Remove the pests.", "Check the plant for pests."),
+    ):
+        row = next((r for r in care if catalogue.localized(r.get("check"), "eng") == label), None)
+        if row and (reported is None or reported == needs_care):
+            checks.append({"action": confirm if reported is None else action,
+                           "basis": "condition_unknown" if reported is None else "player_report",
+                           "reference": catalogue.localized(row.get("effect"), language)})
+    return checks
+
+
+def crop_details(table: dict, crop: str, grade: str, language: str) -> dict:
+    key = crop.strip().casefold()
+    options = rows(table, "crops")
+    matches = [r for r in options if key in {str(catalogue.localized(r.get("crop"), lang) or "").casefold()
+                                             for lang in (language, "eng")}]
+    if len(matches) != 1:
+        return {"status": "choose_crop" if options else "reference_unavailable",
+                "choices": [catalogue.localized(r.get("crop"), language) for r in options]}
+    row, = matches
+    name = catalogue.localized(row.get("crop"), "eng")
+    section = next((s for s in table["sections"] if isinstance(s, dict) and name and
+                    catalogue.localized(s.get("title"), "eng") == name and s.get("id") != "crops"), {})
+    variants = [item for variant in rows(table, section.get("id", "")) if
+                str(catalogue.localized(variant.get("grade"), "eng") or "").casefold() == grade
+                for item in named(variant.get("item"), language)]
+    return {"status": "listed", "name": catalogue.localized(row.get("crop"), language), "seeds": named(row.get("seed"), language),
+            "seed_price_dough": row.get("seed_price"), "growth_stages": row.get("stages"), "listed_target_variants": variants}
+
+
+async def plan(crop: str | None, grade: Grade, skill_level: int | None, watered: bool | None,
+               pests: bool | None, language: str) -> dict:
+    """Keep the player's crop, skill and plot conditions local when consulting the reference."""
+    langs = "eng" if language == "eng" else f"{language},eng"
+    guide = await catalogue.fetch("/datasets/farming", langs=langs)
+    table = guide.pop("data", {})
+    grade_key = grade.replace("_", " ")
+    target = next((r for r in rows(table, "grades") if
+                   str(catalogue.localized(r.get("grade"), "eng") or "").casefold() == grade_key), {})
+    required = target.get("level")
+    status = "unknown"
+    if type(required) is int and skill_level is not None:
+        status = "level_met" if skill_level >= required else "higher_level_needed"
+    milestones = [r for r in rows(table, "levels") if skill_level is not None and type(r.get("level")) is int
+                  and r["level"] > skill_level]
+    next_level = min(milestones, key=lambda r: r["level"]) if milestones else None
+    answer = {"status": "planned" if target else ("source_schema_changed" if guide["status"] == "ok" else guide["status"]),
+              "guide": guide, "player_report": {"farming_skill": skill_level, "watered_this_stage": watered, "pests_present": pests},
+              "care_now": [] if grade == "stunted" else plot_checks(rows(table, "care"), watered, pests, language),
+              "target": {"grade": grade, "required_skill": required, "skill_status": status,
+                         "growing_conditions": catalogue.localized(target.get("how"), language)},
+              "next_listed_skill_level": None,
+              "coverage": "Skill and plot conditions are supplied by the player. Stage counts do not give a harvest time. "
+                          "Meeting growing conditions does not guarantee a particular harvest."}
+    if next_level:
+        answer["next_listed_skill_level"] = {"level": next_level["level"], "goal": catalogue.localized(next_level.get("goal"), language),
+            "perk": catalogue.localized(next_level.get("perk"), language), "rewards": named(next_level.get("reward"), language)}
+    fertilizers = rows(table, "fertilizers")
+    if skill_level is not None and fertilizers:
+        answer["fertilizers_at_reported_skill"] = [
+            {"items": named(row.get("fertilizer"), language), "required_skill": row["level"],
+             "effect": catalogue.localized(row.get("effect"), language), "limits": catalogue.localized(row.get("limits"), language),
+             "materials": catalogue.localized(row.get("mix"), language)}
+            for row in fertilizers if type(row.get("level")) is int and row["level"] <= skill_level
+        ]
+    if crop is not None:
+        crops = await catalogue.fetch("/datasets/crop-grades", langs=langs)
+        crop_table = crops.pop("data", {})
+        answer["crop_reference"] = crops
+        answer["crop"] = crop_details(crop_table, crop, grade_key, language) if crops["status"] == "ok" else {"status": crops["status"]}
+    return answer

@@ -11,7 +11,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import AwareDatetime, Field
 
-from . import account, catalogue, checkin, crop_prices, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
+from . import account, catalogue, checkin, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
 from .journal import Journal
 from .harvest import Harvest, harvest_sale, include_harvest
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
@@ -443,6 +443,15 @@ def find_shop_stock(query: Annotated[str, Field(min_length=1, max_length=100)],
             "seed_board": stock_matches(board, "entries", term, limit),
             "coverage": "Dated home stock and one displayed seed board. Confirm availability before visiting. "
                         "A missing match does not establish that other planets lack the item."}
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_crop_care(crop: Annotated[str, Field(min_length=1, max_length=100)] | None = None,
+                         target_grade: farming.Grade = "regular", farming_skill: farming.SkillLevel | None = None,
+                         watered_this_stage: bool | None = None, pests_present: bool | None = None,
+                         language: Language = "eng") -> dict:
+    """Plan crop care, a target grade and the next Farming Skill unlock. Supply conditions actually seen on the plot."""
+    return await farming.plan(crop, target_grade, farming_skill, watered_this_stage, pests_present, language)
 
 
 @mcp.tool(annotations=READ_SOURCE)
