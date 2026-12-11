@@ -25,7 +25,7 @@ from starlette.middleware import Middleware
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
-from . import arbor, checkin, crop_prices, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, visits, wallet
+from . import arbor, checkin, crop_prices, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, snowfall, visits, wallet
 from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
@@ -1154,8 +1154,9 @@ def application(settings: CommunitySettings, keys=None):
                                     server: Region | None = None, shop_label: ShopLabel | None = None,
                                     collection_focus: CollectionFocus | None = None, use_saved_preferences: bool = True,
                                     harvest: Harvest | None = None, prioritize_reward: bool | None = None,
-                                    language: Language = "eng", checklist: daily_tasks.Checklist | None = None) -> WorkspacePlayPlan:
-        """Choose what to do first from goals, shared readings and your time. Supply a checklist of visible tasks, a harvest to compare sales, or prioritize_reward for an Omnidex milestone."""
+                                    language: Language = "eng", checklist: daily_tasks.Checklist | None = None,
+                                    snowfall_invitation: snowfall.Invitation | None = None) -> WorkspacePlayPlan:
+        """Choose a first move from goals, time and shared readings. Supply a checklist, harvest, Omnidex reward priority or a seasonal Neighbor invitation target."""
         player = player_subject()
         saved = await journal.preferences(player) if use_saved_preferences else {}
         settings = session_settings(saved, minutes, collection_focus, prioritize_reward)
@@ -1220,6 +1221,8 @@ def application(settings: CommunitySettings, keys=None):
                 states = await journal.recipe_collection_states(player, uid, server)
                 counts = await journal.ingredient_counts(player, uid, server)
                 suggestions[0]["dish_to_check"] = await recipes.reward_dish(states, language, counts, uid, server)
+        if snowfall_invitation is not None:
+            suggestions.insert(0, snowfall.invitation_move(snowfall_invitation, datetime.now(UTC)))
         return {"recommendations": suggestions, "session_plan": session_plan, "session_settings": settings, "open_goals": len(active),
                 **({"daily_plan": daily} if daily is not None else {}),
                 **({"reward_status": reward_status} if prioritize_reward else {}),

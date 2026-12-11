@@ -138,6 +138,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 invalid = await self.http.post(plan_path, headers=reader, content=body)
                 self.assertEqual(invalid.status_code, 422)
                 self.assertEqual(invalid.json()["error"], "invalid_play_plan")
+            future_reading = {"neighbor": "Heyu", "observed_at": (datetime.now(UTC) + timedelta(days=1)).isoformat()}
+            invalid = await self.http.post(plan_path, headers=reader, json={"snowfall_invitation": future_reading})
+            self.assertEqual(invalid.status_code, 422)
+            self.assertEqual(invalid.json()["fields"][0]["path"][-1], "observed_at")
             denied = await self.http.patch("/mcp/v1/preferences", headers=reader, json={"default_minutes": 5})
             self.assertEqual(denied.status_code, 403)
             self.assertIn(WRITE, denied.headers["www-authenticate"])
@@ -200,6 +204,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(bool(daily.json()["daily_plan"]["activities"]), day == 1)
                     self.assertEqual(bool(daily.json()["daily_plan"]["reported_done"]), day == 2)
                 self.assertNotIn("daily_plan", (await self.http.post("/mcp/v1/play-plan", headers=reader, json={})).json())
+                invitation = {"snowfall_invitation": {"neighbor": "Heyu", "starsea_encounters": day, "bond_level": 2}}
+                with patch("petit_mcp.community.datetime", wraps=datetime) as clock:
+                    clock.now.return_value = datetime(2026, 12, 12, tzinfo=UTC)
+                    moves = await self.http.post("/mcp/v1/play-plan", headers=reader, json=invitation)
+                    self.assertEqual(moves.json(), await mcp("what_should_i_do_next", invitation))
+                    first = moves.json()["recommendations"][0]
+                    self.assertEqual(first["snowfall_invitation"]["status"], "seek_encounter" if day == 1 else "requirements_reported_met")
                 result = await self.http.get("/mcp/v1/workspace", headers=reader)
                 self.assertEqual(result.status_code, 200)
                 self.assertIn("no-store", result.headers["cache-control"])
