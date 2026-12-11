@@ -1,5 +1,6 @@
 """Verify that cached reference data and provider backoff survive repeated agent calls."""
 
+import asyncio
 import unittest
 from unittest.mock import patch
 
@@ -9,6 +10,40 @@ from petit_mcp import catalogue
 
 
 class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
+    async def test_simultaneous_readers_share_only_the_same_public_query(self):
+        requests = []
+        started = asyncio.Event()
+        both_languages = asyncio.Event()
+        release = asyncio.Event()
+
+        async def respond(request):
+            language = request.url.params["langs"]
+            requests.append(language)
+            started.set()
+            if len(set(requests)) == 2:
+                both_languages.set()
+            await release.wait()
+            return httpx.Response(200, json={"language": language}, headers={"Cache-Control": "no-store"})
+
+        real_client = httpx.AsyncClient
+        transport = httpx.MockTransport(respond)
+        with patch.object(catalogue.httpx, "AsyncClient", side_effect=lambda **kw: real_client(transport=transport, **kw)):
+            path = "/recipe/concurrent-example"
+            first = asyncio.create_task(catalogue.fetch(path, langs="eng"))
+            await asyncio.wait_for(started.wait(), 2)
+            others = [asyncio.create_task(catalogue.fetch(path, langs=lang)) for lang in ("eng", "eng", "deu")]
+            await asyncio.wait_for(both_languages.wait(), 2)
+            first.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await first
+            release.set()
+            english, duplicate, german = await asyncio.gather(*others)
+            self.assertCountEqual(requests, ["eng", "deu"])
+            self.assertEqual(english.pop("data"), duplicate["data"])
+            self.assertEqual(german["data"]["language"], "deu")
+            await catalogue.fetch(path, langs="eng")
+            self.assertCountEqual(requests, ["eng", "eng", "deu"])
+
     async def test_reported_item_uses_are_paged_by_relation_and_local_ids_stay_local(self):
         def result(*_, **params):
             self.assertEqual(params, {"langs": "eng"})

@@ -1,5 +1,6 @@
 """Bounded read-only access to the Miracle Parade community catalogue."""
 
+import asyncio
 from collections import OrderedDict
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -18,6 +19,7 @@ SEGMENT = re.compile(r"[a-z0-9][a-z0-9-]{0,119}")
 PUBLIC_ITEM = re.compile(r"(forage|item|recipe|clothing|furniture|crop|critter|currency)\.[0-9]{1,24}")
 _responses: OrderedDict[tuple, tuple[float, dict]] = OrderedDict()
 _retry_at: dict[str, float] = {}
+_in_flight: dict[tuple, asyncio.Task] = {}
 
 
 def retry_seconds(value: str | None) -> float:
@@ -59,6 +61,18 @@ async def fetch(path: str, **params) -> dict[str, Any]:
     delay = _retry_at.get(endpoint, 0) - monotonic()
     if delay > 0:
         return {"status": "rate_limited", "source": SOURCE, "retry_after": str(math.ceil(delay))}
+    pending_key = asyncio.get_running_loop(), key
+    task = _in_flight.get(pending_key)
+    if task is None:
+        task = asyncio.create_task(_read_public_reference(path, params, key, endpoint))
+        _in_flight[pending_key] = task
+        task.add_done_callback(lambda _: _in_flight.pop(pending_key, None))
+    # One disconnected client must not cancel an identical lookup another player is using.
+    # Callers project different views and can pop top-level fields from their own result.
+    return (await asyncio.shield(task)).copy()
+
+
+async def _read_public_reference(path: str, params: dict, key: tuple, endpoint: str) -> dict:
     async with httpx.AsyncClient(timeout=12, headers={"User-Agent": "PetitPlanetMCP/0.1 (+https://github.com/Wolfsblvt/petit-mcp)"}) as client:
         try:
             response = await client.get(BASE + path, params=params)
