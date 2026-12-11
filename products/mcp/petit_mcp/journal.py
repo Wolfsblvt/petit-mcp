@@ -116,12 +116,13 @@ class Journal:
         return {"entry_id": entry.entry_id, "status": "recorded" if changed else "newer_entry_preserved"}
 
     def collection_entries(self, uid: str, server: str, state: str | None, category: str | None,
-                           limit: int, offset: int) -> dict:
+                           limit: int, offset: int, *, creatures_only: bool = False) -> dict:
         with self.open() as db:
             rows = db.execute("""SELECT entry_id,name,state,category,note,observed_at FROM collection_entries
                 WHERE uid=? AND server=? AND (? IS NULL OR state=?) AND (? IS NULL OR category=?)
+                AND (?=0 OR category='creatures' OR entry_id LIKE 'critter.%')
                 ORDER BY observed_at DESC,entry_id LIMIT ? OFFSET ?""",
-                (uid, server, state, state, category, category, limit + 1, offset)).fetchall()
+                (uid, server, state, state, category, category, creatures_only, limit + 1, offset)).fetchall()
         return {"source": "player collection journal", "entries": [dict(row) for row in rows[:limit]],
                 "next_offset": offset + limit if len(rows) > limit else None}
 

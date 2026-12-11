@@ -11,7 +11,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import AwareDatetime, Field
 
-from . import account, catalogue, checkin, neighbors, price_history, recipes
+from . import account, catalogue, checkin, hunting, neighbors, price_history, recipes
 from .journal import Journal
 from .collection import Category, CollectionEntry, EntryState, Name, Note, target_suggestion
 from .ingredients import ItemCount, ItemId, PlanetUid, Region, compare_stock, plan_from_records
@@ -191,6 +191,15 @@ def list_collection_entries(uid: PlanetUid, server: Region, state: EntryState | 
                             limit: Annotated[int, Field(ge=1, le=200)] = 50, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
     """List dated player records on this planet, optionally filtering by collection state and Omnidex category."""
     return journal().collection_entries(uid, server, state, category, limit, offset)
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | None = None,
+                              season: hunting.Season | None = None, planet_hour: hunting.Hour | None = None,
+                              language: Language = "eng", offset: Annotated[int, Field(ge=0)] = 0) -> dict:
+    """Find wanted creatures that fit the player's in-game biome ID, season or clock hour. Looks up their catalogue IDs."""
+    page = journal().collection_entries(uid, server, "wanted", None, 25, offset, creatures_only=True)
+    return await hunting.outing(page, biome, season, planet_hour, language)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
