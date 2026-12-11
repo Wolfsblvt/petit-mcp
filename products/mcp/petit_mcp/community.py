@@ -23,7 +23,7 @@ import uvicorn
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
-from . import checkin, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes
+from . import checkin, crop_prices, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes
 from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
@@ -753,6 +753,12 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
                 "last_reported_failure": record["last_reported_failure"],
                 "crop_period_expired": datetime.now(UTC).timestamp() >= end if end else None}
 
+    @app.tool(annotations=READ_SOURCE)
+    async def assess_home_crop_bids(label: ShopLabel, language: Language = "eng") -> dict:
+        """Compare bids from this shared shop with published prices for each harvest grade."""
+        comparison = await crop_prices.home_bids(await get_shared_shop(label), language)
+        return {**comparison, "label": label}
+
     @app.tool(annotations=READ_LOCAL)
     async def get_crop_price_history(label: ShopLabel, crop: Annotated[str, Field(min_length=1, max_length=100)],
                                      limit: Annotated[int, Field(ge=1, le=100)] = 14, before: AwareDatetime | None = None) -> dict:
@@ -869,6 +875,7 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
                 if bids:
                     suggestions.append({"action": f"Check your harvest against the home bids in {shop_label}.",
                         "reason": "The shared reading's reported crop price period is still open.",
+                        "price_range_lookup": "assess_home_crop_bids", "label": shop_label,
                         "source": shop["source"], "observed_at": shop["observed_at"], "bids": bids,
                         "expires_unix": shop["facts"]["crop_refresh_end_unix"]})
         return {"recommendations": suggestions, "session_plan": session_plan, "session_settings": settings, "open_goals": len(active),

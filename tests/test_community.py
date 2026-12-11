@@ -280,6 +280,15 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("unshared", json.dumps(latest))
                 self.assertNotIn("goods", latest["facts"])
                 self.assertEqual(latest["facts"]["seeds"], [])
+                table = {"sections": [{"rows": [{"item": [{"ref": "crop.9"}], "grade": {"eng": "Regular"},
+                                                  "sell": 6, "market_low": 3, "market_high": 12}]}]}
+                with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": table}) as fetch:
+                    for token, bid, difference in [(reader, 8, 2), (bob, 4, -2)]:
+                        result = await answer(token, "assess_home_crop_bids", {"label": "garden"})
+                        self.assertEqual((result["label"], result["price_period"]), ("garden", "open"))
+                        self.assertEqual((result["bids"][0]["observed_unit_bid"], result["bids"][0]["difference_from_base"]),
+                                         (bid, difference))
+                        fetch.assert_awaited_with("/datasets/crop-grades", langs="eng")
                 self.assertEqual((await answer(alice, "what_should_i_do_next"))["recommendations"][0]["bids"][0]["unit_price"], 8)
                 self.assertEqual((await answer(alice, "remove_shared_shop", {"label":"garden"}))["removed_observations"], 2)
                 self.assertEqual((await answer(bob, "get_shared_shop", {"label": "garden"}))["facts"]["crops"][0]["unit_price"], 4)
