@@ -259,11 +259,20 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     async def catalogue_read(path, **params):
                         if path == "/entities":
                             return {"status": "ok", "data": [{"id": "recipe.15", "slug": "fixture-tea"}]}
+                        if path == "/recipe/fixture-tea":
+                            return {"status": "ok", "data": {"kind": "recipe", "id": "recipe.15", "dish": {"slots": [
+                                {"label": "Fruit", "qty": 2, "options": [{"fits": [{"id": item["item_id"]}]}]}]}}}
                         return {"status": "ok", "data": {"sections": [{"id": "dishes", "rows": [{
                             "dish": [{"ref": "recipe.15", "name": {"eng": "Fixture tea"}}], "chef": 1}]}]}}
                     with patch("petit_mcp.catalogue.fetch", side_effect=catalogue_read):
                         mine = await answer(reader, "plan_dish_discoveries", role)
                         theirs = await answer(bob, "plan_dish_discoveries", role)
+                        empty = await answer(reader, "find_dishes_from_my_bag", role)
+                        prepared = await answer(bob, "find_dishes_from_my_bag", role)
+                    self.assertEqual(empty["status"], "needs_bag_counts")
+                    cooked, = prepared["dishes"]
+                    self.assertEqual((cooked["stock_status"], cooked["journal_state"]), ("covered_by_recorded_counts", "discovered"))
+                    self.assertEqual(cooked["counts_used"][0]["quantity"], 8)
                     self.assertEqual(mine["dishes"][0]["journal_state"], "wanted")
                     self.assertEqual(theirs["dishes"], [])
                 finally:

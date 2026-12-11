@@ -466,6 +466,16 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
         return await recipes.discoveries(states, chef_level, cookware, language, limit, offset)
 
     @app.tool(annotations=READ_SOURCE)
+    async def find_dishes_from_my_bag(uid: PlanetUid, server: Region, chef_level: recipes.ChefLevel | None = None,
+                                      cookware: recipes.Cookware | None = None, language: Language = "eng",
+                                      limit: Annotated[int, Field(ge=1, le=12)] = 6, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
+        """Compare cooking alternatives independently against counts in your selected planet's workspace bag."""
+        player = player_subject()
+        states = await journal.recipe_collection_states(player, uid, server)
+        records = await journal.ingredient_counts(player, uid, server)
+        return await recipes.pantry_dishes(states, records, uid, server, chef_level, cookware, language, limit, offset)
+
+    @app.tool(annotations=READ_SOURCE)
     async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | None = None,
                                   season: hunting.Season | None = None, planet_hour: hunting.Hour | None = None,
                                   language: Language = "eng", offset: Annotated[int, Field(ge=0)] = 0) -> dict:

@@ -6,6 +6,8 @@ This development server lets two authenticated players maintain separate plans a
 
 ## Plan from a shared planet
 
+Ask “What can I cook with the bag I last counted?” The assistant can filter the cooking table by your Chef Level and cookware and check one dish at a time against the same dated counts. It puts dishes with enough recorded ingredients first on each page. Unknown ingredient options and quality requirements are visible. Ask for a combined crafting plan before spending the same ingredients on several dishes.
+
 The portable Windows build includes **Share with workspace.cmd**. After connecting the first-party pages, open it and choose a saved Planet Card or home shop. Enter the trusted service's HTTPS MCP address. The collector uses the same service sign-in, workspace confirmation and per-reading permissions as the command line. The ZIP can be built from source using the [Windows build instructions](DEVELOPMENT.md#portable-windows-build).
 
 Ask the assistant to remember your usual session length or whether you prefer to work on the nearest or least-complete Omnidex categories. Your hosted workspace keeps these choices for the next visit. Give a different duration or focus for today, or ask it to forget a saved choice. Your workspace export includes both settings and clearing the workspace removes them.
