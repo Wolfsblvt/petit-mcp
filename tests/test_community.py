@@ -114,6 +114,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     writer = self.token(player, f"{READ} {WRITE}")
                     await answer(writer, "save_goal", {"id": "evening", "title": goal})
                     await answer(writer, "record_bag_counts", {**role, "counts": {"crop.1": quantity}})
+                    await answer(writer, "record_neighbor_visit", {**role, "name": "Vale",
+                        "visited_at": "2026-03-01T10:00:00Z", "note": goal})
                     await answer(writer, "record_collection_entry", {**role, "entry_id": "creature.1",
                         "name": "Pond fish", "state": "wanted", "category": "creatures", "note": goal})
                     await answer(writer, "update_play_preferences", {"preferences": {"default_minutes": quantity + 10}})
@@ -132,6 +134,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual([r["title"] for r in records["goals"]], [goal])
                 self.assertEqual([r["quantity"] for r in records["ingredient_counts"]], [quantity])
                 self.assertEqual(records["collection_entries"][0]["note"], goal)
+                self.assertEqual([row["note"] for row in records["neighbor_visits"]], [goal])
+                itinerary = await answer(reader, "plan_neighbor_round", {**role, "candidates": ["Vale", "Rue"]})
+                self.assertEqual([row["name"] for row in itinerary["suggestions"]], ["Rue", "Vale"])
+                self.assertEqual(itinerary["suggestions"][1]["last_reported_visit"]["note"], goal)
                 self.assertEqual(records["play_preferences"]["default_minutes"], quantity + 10)
                 self.assertEqual(records["home_shop_readings"][0]["label"], "garden")
                 self.assertEqual(records["crop_boards"][0]["listings"][0]["visit_code"], player)
@@ -163,6 +169,14 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                                      answer(bob, "save_goal", {"id": "garden", "title": "Other garden"}))
                 await answer(alice, "share_planet_observation", {"card": card})
                 await answer(alice, "record_ingredient_count", {**role, "item_id": "crop.1", "quantity": 0})
+                visit = {**role, "name": "Vale", "visited_at": "2026-03-01T10:00:00Z"}
+                self.assertTrue((await self.call(reader, "record_neighbor_visit", visit))["isError"])
+                await answer(alice, "record_neighbor_visit", {**visit, "gift": "Tea"})
+                await answer(alice, "record_neighbor_visit", {**visit, "name": "VALE", "gift": "Soup"})
+                await answer(bob, "record_neighbor_visit", {**visit, "gift": "Flower"})
+                self.assertTrue((await self.call(reader, "forget_neighbor_visit", visit))["isError"])
+                self.assertEqual([r["gift"] for r in (await answer(reader, "list_neighbor_visits",
+                    {**role, "name": "vale"}))["visits"]], ["Soup"])
                 entry = {**role, "entry_id": "local.pond-fish", "name": "Pond fish", "state": "wanted", "category": "creatures"}
                 self.assertTrue((await self.call(reader, "record_collection_entry", entry))["isError"])
                 await answer(alice, "record_collection_entry", {**entry, "note": "Try my pond", "observed_at": "2026-03-02T10:00:00Z"})
@@ -192,7 +206,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(export["format"], "petit-workspace-v1")
                 self.assertEqual(export["counts"], {"goals": 1, "shared_planet_observations": 1,
                                                     "ingredient_counts": 1, "home_shop_readings": 1, "collection_entries": 1,
-                                                    "play_preferences": 2, "crop_boards": 0})
+                                                    "play_preferences": 2, "crop_boards": 0, "neighbor_visits": 1})
                 self.assertEqual(export["records"]["play_preferences"], {"default_minutes": 20, "collection_focus": "least_complete"})
                 self.assertEqual(export["records"]["collection_entries"][0]["note"], "Try my pond")
                 self.assertEqual(export["records"]["home_shop_readings"][0]["facts"], {"goods": []})
@@ -227,6 +241,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(cleared["removed"], export["counts"])
                 self.assertFalse(any((await answer(alice, "export_workspace_data"))["counts"].values()))
                 self.assertEqual((await answer(bob, "list_goals"))["goals"][0]["title"], "Other garden")
+                self.assertEqual((await answer(bob, "list_neighbor_visits", role))["visits"][0]["gift"], "Flower")
+                self.assertTrue((await answer(bob, "forget_neighbor_visit", visit))["removed"])
+                self.assertFalse((await answer(bob, "forget_neighbor_visit", visit))["removed"])
                 remaining = await answer(bob, "list_collection_entries", {**role, "state": "discovered", "category": "creatures"})
                 self.assertEqual(remaining["entries"][0]["note"], "Found at dusk")
             finally:

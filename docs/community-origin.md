@@ -138,6 +138,14 @@ With offline access enabled, the collector asks for consent when it first opens 
 
 Reading requires `planet.read`. Adding, replacing or deleting a goal also requires `planet.write`. Personal data is selected from the verified request. Reusing the same goal ID in two workspaces creates independent goals. Catalogue lookups are shared public reference data.
 
+## Plan a round of Neighbor visits
+
+Tell the assistant which planet you played on, whom you visited and when. You can also name a gift or leave a note for next time. Correct a report using the same Neighbor name and visit time, or ask to forget that visit.
+
+Ask “I can visit Rue, Aster or Vale. Whom should I see first?” The assistant can put Neighbors with no recorded visit first, followed by those you visited longest ago. Give it a starting time if you want to set aside everyone you already visited during this round. When you leave out the names, the hosted planner uses the contacts in your visit journal. Shared Planet Cards omit your roster. Check in-game for current presence and gift eligibility.
+
+Visit notes belong to your player workspace and planet. They appear in your workspace export and are included when you clear the reviewed workspace.
+
 ## Recover hosted journals after a database loss
 
 The community database holds every player's goals, bag counts, collection notes, play preferences, Planet Cards and shop history. Capture the dedicated database with a PostgreSQL role that can read all those tables. Use an operator-only archive directory and store completed archives under your backup access and retention policy. The archive contains private player data. Use a new filename for each capture.

@@ -23,7 +23,7 @@ import uvicorn
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
-from . import checkin, crop_prices, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock
+from . import checkin, crop_prices, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
 from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
@@ -156,6 +156,10 @@ class CommunityJournal:
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 entry_id text NOT NULL, name text NOT NULL, state text NOT NULL, category text, note text NOT NULL,
                 observed_at timestamptz NOT NULL, PRIMARY KEY (issuer,player,uid,server,entry_id))""")
+            await conn.execute("""CREATE TABLE IF NOT EXISTS petit_neighbor_visits (
+                issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
+                name_key text NOT NULL, visited_at timestamptz NOT NULL, name text NOT NULL, gift text, note text NOT NULL,
+                PRIMARY KEY (issuer,player,uid,server,name_key,visited_at))""")
 
     async def read_preferences(self, conn, player: str) -> dict:
         rows = await conn.execute("""SELECT name,value FROM petit_play_preferences
@@ -227,13 +231,49 @@ class CommunityJournal:
                 AND uid=%s AND server=%s AND entry_id=%s""", (self.settings.issuer, player, uid, server, entry_id))
             return {"entry_id": entry_id, "removed": bool(result.rowcount)}
 
+    async def record_visit(self, player: str, visit: visits.Visit):
+        async with self.connect() as conn:
+            await conn.execute("""INSERT INTO petit_neighbor_visits VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                ON CONFLICT(issuer,player,uid,server,name_key,visited_at) DO UPDATE SET
+                name=excluded.name, gift=excluded.gift, note=excluded.note""", (self.settings.issuer, player, *visit.values()))
+        return {"status": "recorded", **visit.model_dump(mode="json")}
+
+    async def forget_visit(self, player, uid, server, name, visited_at):
+        async with self.connect() as conn:
+            result = await conn.execute("""DELETE FROM petit_neighbor_visits WHERE issuer=%s AND player=%s AND uid=%s AND server=%s
+                AND name_key=%s AND visited_at=%s""", (self.settings.issuer, player, uid, server, name.casefold(), visited_at))
+            return {"removed": bool(result.rowcount)}
+
+    @staticmethod
+    def visit_rows(rows):
+        return [{**row, "visited_at": row["visited_at"].astimezone(UTC).isoformat(timespec="microseconds")} for row in rows]
+
+    async def visit_history(self, player, uid, server, name, limit, offset):
+        key = name.casefold() if name else None
+        async with self.connect() as conn:
+            result = await conn.execute("""SELECT name,visited_at,gift,note FROM petit_neighbor_visits
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND (%s::text IS NULL OR name_key=%s)
+                ORDER BY visited_at DESC,name_key LIMIT %s OFFSET %s""",
+                (self.settings.issuer, player, uid, server, key, key, limit + 1, offset))
+            rows = await result.fetchall()
+            return {"source": "player visit journal", "visits": self.visit_rows(rows[:limit]),
+                    "next_offset": offset + limit if len(rows) > limit else None}
+
+    async def latest_visits(self, player, uid, server):
+        async with self.connect() as conn:
+            result = await conn.execute("""SELECT DISTINCT ON(name_key) name,visited_at,gift,note FROM petit_neighbor_visits
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s ORDER BY name_key,visited_at DESC""",
+                (self.settings.issuer, player, uid, server))
+            return self.visit_rows(await result.fetchall())
+
     async def planning_roles(self, player):
         owner = (self.settings.issuer, player)
         async with self.connect() as conn:
             result = await conn.execute("""SELECT uid,server,MAX(card_at) AS last_seen FROM (
                 SELECT uid,server,observed_at AS card_at FROM petit_submitted_cards WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_collection_entries WHERE issuer=%s AND player=%s
-                ) AS roles GROUP BY uid,server ORDER BY uid,server""", (*owner, *owner))
+                UNION ALL SELECT uid,server,NULL FROM petit_neighbor_visits WHERE issuer=%s AND player=%s
+                ) AS roles GROUP BY uid,server ORDER BY uid,server""", (*owner, *owner, *owner))
             return [{**r, "last_seen": r["last_seen"].isoformat() if r["last_seen"] else None} for r in await result.fetchall()]
 
     async def record_ingredient(self, player, uid, server, item_id, quantity, observed_at):
@@ -511,6 +551,9 @@ class CommunityJournal:
             data = {"goals": await goals.fetchall(), "ingredient_counts": await items.fetchall(),
                     "shared_planet_observations": await cards.fetchall(), "home_shop_readings": await shops.fetchall()}
             data["collection_entries"] = await entries.fetchall()
+            reports = await conn.execute("""SELECT uid,server,name,visited_at,gift,note FROM petit_neighbor_visits
+                WHERE issuer=%s AND player=%s ORDER BY uid,server,name_key,visited_at""", owner)
+            data["neighbor_visits"] = self.visit_rows(await reports.fetchall())
             boards = await conn.execute("SELECT reading FROM petit_crop_boards WHERE issuer=%s AND player=%s ORDER BY label", owner)
             data["crop_boards"] = [row["reading"] for row in await boards.fetchall()]
             data["play_preferences"] = await self.read_preferences(conn, player)
@@ -532,6 +575,7 @@ class CommunityJournal:
             await conn.execute("DELETE FROM petit_play_preferences WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_ingredient_counts WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_collection_entries WHERE issuer=%s AND player=%s", owner)
+            await conn.execute("DELETE FROM petit_neighbor_visits WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_submitted_cards WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_home_shops WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_crop_boards WHERE issuer=%s AND player=%s", owner)
@@ -551,6 +595,31 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
 
     for tool in (search_catalogue, get_catalogue_entry, find_item_uses, plan_recipe, plan_neighbor_visit):
         app.add_tool(tool, annotations=READ_SOURCE)
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+    async def record_neighbor_visit(uid: PlanetUid, server: Region, name: Name, visited_at: AwareDatetime,
+                                    gift: Name | None = None, note: Note = "") -> dict:
+        """Record a visit you report. Reuse its name and timestamp to replace the gift and note."""
+        return await journal.record_visit(player_subject(write=True), visits.Visit(
+            uid=uid, server=server, name=name, visited_at=visited_at, gift=gift, note=note))
+
+    @app.tool(annotations=READ_LOCAL)
+    async def list_neighbor_visits(uid: PlanetUid, server: Region, name: Name | None = None,
+                                   limit: Annotated[int, Field(ge=1, le=100)] = 20, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
+        """Read your dated visit notes, newest first. Optionally select a Neighbor by name."""
+        return await journal.visit_history(player_subject(), uid, server, name, limit, offset)
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+    async def forget_neighbor_visit(uid: PlanetUid, server: Region, name: Name, visited_at: AwareDatetime) -> dict:
+        """Remove one visit report by its Neighbor name and exact timestamp."""
+        return await journal.forget_visit(player_subject(write=True), uid, server, name, visited_at)
+
+    @app.tool(annotations=READ_LOCAL)
+    async def plan_neighbor_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
+                                  since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] = 10) -> dict:
+        """Choose whom to visit among names you supply or have visited before. Give since for the start of this round."""
+        latest = await journal.latest_visits(player_subject(), uid, server)
+        return visits.plan(latest, {}, candidates, since, limit)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
     async def record_collection_entry(uid: PlanetUid, server: Region, entry_id: ItemId, name: Name, state: EntryState,
