@@ -47,6 +47,12 @@ class Journal:
                     CREATE TABLE IF NOT EXISTS crop_watches (
                         crop_key TEXT PRIMARY KEY, crop TEXT NOT NULL, minimum_unit_bid INTEGER NOT NULL
                     );
+                    CREATE TABLE IF NOT EXISTS watch_deliveries (
+                        destination TEXT NOT NULL, crop_key TEXT NOT NULL, minimum_unit_bid INTEGER NOT NULL,
+                        period_end INTEGER NOT NULL, crop TEXT NOT NULL, unit_bid INTEGER NOT NULL,
+                        observed_at TEXT NOT NULL, attempted_at TEXT NOT NULL, status TEXT NOT NULL, retry_at REAL NOT NULL,
+                        PRIMARY KEY(destination,crop_key,minimum_unit_bid,period_end)
+                    );
                     CREATE TABLE IF NOT EXISTS ingredient_counts (
                         uid TEXT NOT NULL, server TEXT NOT NULL, item_id TEXT NOT NULL,
                         quantity INTEGER NOT NULL CHECK(quantity >= 0), observed_at TEXT NOT NULL,
@@ -132,6 +138,13 @@ class Journal:
         with self.open() as db:
             removed = db.execute("DELETE FROM crop_watches WHERE crop_key=?", (crop.strip().casefold(),)).rowcount
         return {"crop": crop, "deleted": bool(removed)}
+
+    def alert_history(self, limit: int) -> list[dict]:
+        if not self.path.is_file():
+            return []
+        with self.open() as db:
+            return [dict(row) for row in db.execute("""SELECT crop,minimum_unit_bid,unit_bid,observed_at,
+                attempted_at,period_end,status FROM watch_deliveries ORDER BY attempted_at DESC LIMIT ?""", (limit,))]
 
     def record_ingredient(self, uid: str, server: str, item_id: str, quantity: int, observed_at: datetime):
         result = self.record_bag_counts(uid, server, {item_id: quantity}, observed_at)

@@ -57,6 +57,17 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([call.args[2] for call in visit.await_args_list], sources * 2)
             self.assertEqual([call.args for call in delay.await_args_list], [(1800,), (1800,)])
 
+    async def test_import_only_alert_loop_rechecks_without_opening_a_browser(self):
+        destination = object()
+        with patch("petit_mcp.connect.refresh_once", new_callable=AsyncMock) as visit, \
+                patch("petit_mcp.alerts.dispatch", return_value={"attempts": []}) as notify, \
+                patch("petit_mcp.connect.asyncio.sleep", new_callable=AsyncMock) as delay, patch("builtins.print"):
+            delay.side_effect = [None, asyncio.CancelledError]
+            with self.assertRaises(asyncio.CancelledError):
+                await refresh_sources(Path("fixture"), "chromium", [], 10, destination)
+            visit.assert_not_awaited()
+            self.assertEqual([call.args for call in notify.call_args_list], [(Path("fixture"), destination)] * 2)
+
 
 async def browser_specimen():
     """The owner entry point's browser/storage path with a synthetic first-party response."""

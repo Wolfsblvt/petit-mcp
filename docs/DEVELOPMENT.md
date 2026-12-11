@@ -28,6 +28,28 @@ To keep both readings fresh while you play, close the sign-in window and run `pe
 
 Ask “When did my collector last succeed?” on an MCP installation using that directory. `get_connection_status` reports the latest completed headless attempt and last successful refresh per source. Each reading still has its own observation time. An empty refresh history means this installation has no recorded headless attempt. These device-local results stay on the collector host when moving player readings to another installation.
 
+### Crop price notifications
+
+Ask your assistant to watch a crop and a minimum bid per unit, for example “Tell me when Wheat reaches 8.” To receive alerts on a phone or desktop, subscribe to an access-controlled topic on an ntfy server you trust. Configure these values in the private environment of this player's collector.
+
+| Variable | Value |
+| --- | --- |
+| `PETIT_NTFY_SERVER` | HTTPS server origin, such as `https://notify.example.org`. For a local receiver, HTTP on loopback also works. |
+| `PETIT_NTFY_TOPIC` | The topic to which the player has subscribed. |
+| `PETIT_NTFY_TOKEN` | A publish token if the server requires one. Supply it from your secret manager. |
+
+Check saved prices once with `uv run petit-connect --state-dir PATH --notify-watches`. To refresh and check while you play, run the command below and keep the collector running. Stop it with Ctrl+C. To remove an individual watch, ask the assistant to forget it.
+
+```sh
+uv run --locked --extra browser petit-connect --state-dir PATH --refresh --interval-minutes 30 --notify-watches
+```
+
+If your private MCP imports market readings from another machine, run the command on the MCP host against the directory containing your watches and omit `--refresh`. Each interval checks the latest imported readings and needs no browser on that host.
+
+The topic receives the crop, observed bid, home or board location, target, observation time and price-period deadline. Check visit details privately through MCP. Each topic gets one alert per watch threshold and price period. A later period or changed target can qualify again. Without the delivery flag the collector only records observations. [ntfy phone subscriptions](https://docs.ntfy.sh/subscribe/phone/).
+
+Ask “Did my crop alert go through?” on the collector's MCP to read its local receipts. **Accepted** means ntfy acknowledged the message. **Rejected** and **unreachable** can retry on a subsequent check while the price still qualifies. If the service supplies a retry delay, the collector respects it for that alert. **Unconfirmed** means an interrupted attempt may have arrived. Check your subscription before relying on it. The collector suppresses another attempt for that period and threshold. The destination, access token and delivery history stay outside portable player exports.
+
 ### Configure Chronicle reads
 
 For web check-in, close the dedicated sign-in window and run `petit-connect --web-check-in --state-dir PATH`. The collector opens the official check-in page headlessly and listens for its personal status response. Read the result in `get_web_check_in.last_browser_reading`, including its observation time, whether the account had checked in, and its monthly claimed-day count. A failed refresh preserves the last good reading. This account-level result has no planet UID. Full backups that include it use `petit-player-v7`, and private readings packets use `petit-readings-v3`. Both ends must support that format. The collector does not submit a claim.

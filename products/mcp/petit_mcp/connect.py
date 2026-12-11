@@ -174,14 +174,24 @@ async def refresh_once(directory: Path, channel: str, source: str) -> dict:
     return book.finish_refresh(source, "refreshed" if saved else "no_complete_observation")
 
 
-async def refresh_sources(directory: Path, channel: str, sources: list[str], interval_minutes: int | None):
+async def refresh_sources(directory: Path, channel: str, sources: list[str], interval_minutes: int | None,
+                          notification_destination=None):
     """Refresh each selected page in sequence, optionally repeating until the operator stops it."""
     while True:
         results = []
+        check_watches = not sources
         for source in sources:
             result = await refresh_once(directory, channel, source)
             print(json.dumps(result), flush=True)
             results.append(result["status"])
+            if source == "market" and result["status"] == "refreshed":
+                check_watches = True
+        if notification_destination is not None and check_watches:
+            from .alerts import dispatch
+            delivery = await asyncio.to_thread(dispatch, directory, notification_destination)
+            print(json.dumps(delivery), flush=True)
+            if any(row["status"] != "accepted" for row in delivery["attempts"]):
+                results.append("notification_problem")
         if interval_minutes is None:
             return all(status == "refreshed" for status in results)
         await asyncio.sleep(interval_minutes * 60)
@@ -193,20 +203,33 @@ def main():
     parser.add_argument("--channel", choices=("msedge", "chrome", "chromium"),
                         default="msedge" if sys.platform == "win32" else "chrome")
     parser.add_argument("--refresh", action="store_true", help="Refresh your shop without opening a window, using this profile")
-    parser.add_argument("--interval-minutes", type=int, help="With --refresh, repeat after this many minutes until stopped")
+    parser.add_argument("--interval-minutes", type=int, help="With --refresh or --notify-watches, repeat after this many minutes until stopped")
+    parser.add_argument("--notify-watches", action="store_true",
+                        help="Send matching market watches to your configured ntfy topic. Alone, check saved prices once.")
     sources = parser.add_mutually_exclusive_group()
     sources.add_argument("--planet-card", action="store_true", help="Open the official HoYoLAB Planet Card for profile, progress and available Neighbor data")
     sources.add_argument("--all", action="store_true", help="Connect or refresh the shop and Planet Card in sequence. Each page closes after its observation is saved.")
     sources.add_argument("--web-check-in", action="store_true", help="Read personal web check-in status from the existing dedicated sign-in")
     args = parser.parse_args()
-    if args.interval_minutes is not None and (not args.refresh or args.interval_minutes < 1):
-        parser.error("--interval-minutes requires --refresh and a positive whole number of minutes")
+    if args.interval_minutes is not None and (not (args.refresh or args.notify_watches) or args.interval_minutes < 1):
+        parser.error("--interval-minutes requires --refresh or --notify-watches and a positive whole number of minutes")
+    destination = None
+    if args.notify_watches:
+        if args.web_check_in or args.planet_card or (args.all and not args.refresh):
+            parser.error("--notify-watches works on saved market readings or with a market refresh")
+        from .alerts import Destination
+        try:
+            destination = Destination.configured()
+        except ValueError as error:
+            parser.error(str(error))
     pages = [MARKET_PAGE, CARD_PAGE] if args.all else [CARD_PAGE if args.planet_card else MARKET_PAGE]
     try:
         directory = args.state_dir.resolve()
-        if args.refresh or args.web_check_in:
+        if args.refresh or args.web_check_in or destination is not None:
             sources = ["web_check_in"] if args.web_check_in else ["planet_card" if page == CARD_PAGE else "market" for page in pages]
-            complete = asyncio.run(refresh_sources(directory, args.channel, sources, args.interval_minutes))
+            if destination is not None and not args.refresh:
+                sources = []
+            complete = asyncio.run(refresh_sources(directory, args.channel, sources, args.interval_minutes, destination))
         else:
             results = [asyncio.run(collect(directory, args.channel, False, page_url=page, advance_when_saved=args.all))
                        for page in pages]
@@ -218,5 +241,8 @@ def main():
     except (OSError, RuntimeError, sqlite3.Error):
         parser.exit(1, "Could not open private storage or the dedicated browser. Check the directory and browser installation.\n")
     if not complete:
+        if destination is not None:
+            parser.exit(1, "Check the refresh and notification results above. Saved readings remain available.\n")
         parser.exit(1, "No complete new observation. Saved sections remain available. Reopen the connection to check sign-in and role selection.\n")
-    print("Observation saved. Your MCP can read it from this private directory.")
+    if destination is None or args.refresh:
+        print("Observation saved. Your MCP can read it from this private directory.")

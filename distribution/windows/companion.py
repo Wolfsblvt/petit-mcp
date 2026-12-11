@@ -15,8 +15,13 @@ def main():
     load_packages()
     root = Path(__file__).resolve().parent
     directory = Path(os.environ.get("PETIT_STATE_DIR", root / "Player")).resolve()
+    if sys.argv[1:2] == ["collector"]:
+        from petit_mcp.connect import main as collect
+        sys.argv = ["petit-connect", "--state-dir", str(directory), *sys.argv[2:]]
+        collect()
+        return
     if len(sys.argv) != 2 or sys.argv[1] not in {"connect", "refresh", "serve"}:
-        raise SystemExit("Choose connect, refresh or serve.")
+        raise SystemExit("Choose connect, refresh, serve or collector --help.")
     operation = sys.argv[1]
     os.environ["PETIT_STATE_DIR"] = str(directory)
     if operation == "serve":

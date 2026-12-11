@@ -29,6 +29,11 @@ if __name__ == "__main__":
         assert [call.kwargs["page_url"] for call in calls] == [MARKET_PAGE, CARD_PAGE]
         assert all(call.args == (Path(state).resolve(), "msedge", False) for call in calls)
     tests = Path(__file__).resolve().parents[1] / "tests"
+    with tempfile.TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state,
+            "PETIT_NTFY_SERVER": "http://127.0.0.1:1", "PETIT_NTFY_TOPIC": "fixture"}), \
+            patch.object(sys, "argv", [str(entry), "collector", "--notify-watches"]):
+        launcher["main"]()
+        assert (Path(state) / "companion.sqlite3").is_file()
     os.environ["PETIT_TEST_WINDOWS_ENTRY"] = str(entry)
     suite = unittest.defaultTestLoader.discover(str(tests), pattern="test_player_journey.py")
     if not unittest.TextTestRunner().run(suite).wasSuccessful():

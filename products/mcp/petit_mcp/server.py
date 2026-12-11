@@ -16,7 +16,7 @@ from .journal import Journal
 from .harvest import HarvestStack, harvest_sale
 from .collection import Category, CollectionEntry, EntryState, Name, Note, target_suggestion
 from .ingredients import BagCounts, ItemCount, ItemId, PlanetUid, Region, compare_stock, plan_from_records
-from .market import crop_quotes, latest_market, stock_matches, unix_seconds, watch_result
+from .market import crop_quotes, latest_market, saved_market, stock_matches, unix_seconds, watch_result
 from .planning import Minutes, PlayPreferences, plan_goals, session_settings
 from .progress import CollectionFocus, collection_progress, collection_suggestion
 
@@ -319,20 +319,7 @@ def delete_goal(id: GoalId) -> dict:
 @mcp.tool(annotations=READ_LOCAL)
 def get_market_observation(kind: Literal["shop", "crop_list", "seed_list"] = "shop") -> dict:
     """Read a saved first-party Starmigo observation and its age. Use petit-connect to refresh."""
-    try:
-        record = latest_market(private_dir(), kind, journal().imported_market(kind))
-        if record is None:
-            return {"status": "no_observation", "kind": kind, "action": "Open the relevant Starmigo view using petit-connect."}
-        if record["kind"] != kind or record["source"] != "Starmigo" or not isinstance(record["facts"], dict):
-            raise ValueError
-        captured = datetime.fromisoformat(record["observed_at"])
-        age = (datetime.now(UTC) - captured).total_seconds()
-    except (ValueError, KeyError, TypeError, OSError):
-        return {"status": "unreadable_observation", "kind": kind}
-    end = record["facts"].get("crop_refresh_end_unix") if kind == "shop" else None
-    deadline = unix_seconds(end)
-    expired = datetime.now(UTC).timestamp() >= deadline if deadline else None
-    return {**record, "status": "saved_observation", "age_seconds": round(age), "crop_period_expired": expired}
+    return saved_market(private_dir(), kind, journal().imported_market(kind))
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -406,6 +393,12 @@ def plan_harvest_sale(harvest: Annotated[list[HarvestStack], Field(min_length=1,
                       limit: Annotated[int, Field(ge=1, le=20)] = 5) -> dict:
     """Compare selling the harvest at home with making one trip. Supply the crops and quantities you want to sell."""
     return harvest_sale(get_market_observation("shop"), get_market_observation("crop_list"), harvest, limit)
+
+
+@mcp.tool(annotations=READ_LOCAL)
+def get_crop_alert_history(limit: Annotated[int, Field(ge=1, le=100)] = 20) -> dict:
+    """Show the last delivery attempt for each crop alert. Accepted means the notification service acknowledged it."""
+    return {"alerts": journal().alert_history(limit), "coverage": "Collector-local receipts. Device display is unknown."}
 
 
 @mcp.tool(annotations=READ_LOCAL)

@@ -20,6 +20,15 @@ Ask "What should I do first on my planet?" To update the readings, ask the
 assistant to refresh your player data or open Connect Petit Planet again.
 A ChatGPT web or mobile connection requires an authenticated remote service.
 
+For optional crop alerts, subscribe to an access-controlled ntfy topic and
+set PETIT_NTFY_SERVER and PETIT_NTFY_TOPIC for this collector. Use a private
+PETIT_NTFY_TOKEN if the service requires one. From the extracted folder:
+
+  Runtime\python.exe companion.py collector --notify-watches
+
+This checks your saved bids once. To refresh and check while you play, add
+--refresh --interval-minutes 30. Press Ctrl+C to stop the collector.
+
 When replacing the software, preserve Player. To use an existing private
 journal, set PETIT_STATE_DIR for both the collector and the MCP client.
 Never include Player when sharing this software or reporting an issue.
