@@ -38,3 +38,31 @@ class ProgressHistory(unittest.TestCase):
         after = datetime.fromisoformat("2026-01-04T00:00:00+00:00")
         self.assertEqual(self.book.changes("1", "home", before)["status"], "no_baseline_at_requested_time")
         self.assertEqual(self.book.changes("1", "home", after)["status"], "no_later_observation")
+
+    def test_timeline_preserves_reversals_and_marks_missing_fields_across_pages(self):
+        source = "HoYoLAB Planet Card"
+        def capture(at, facts, server="home"):
+            self.book.remember({"role": {"uid": "1", "server": server}, "source": source, "observed_at": at, "facts": facts})
+        capture("2026-03-01T10:00:00Z", {"omnidex": {"collected": 8}})
+        capture("2026-03-01T05:00:00.000005-05:00", {"omnidex": {"collected": 11}})
+        capture("2026-03-01T10:00:00.000010+00:00", {"omnidex": {"collected": 8}})
+        capture("2026-03-01T10:01:00Z", {"profile": {"level": 4}})
+        capture("2026-03-01T10:01:01Z", {"profile": {"level": 4}})
+        capture("2026-03-01T10:00:00.000001Z", {"omnidex": {"collected": 99}}, "other")
+        first = self.book.timeline("1", "home", datetime.fromisoformat("2026-03-01T09:00:00Z"), 2)
+        self.assertIsNone(first["baseline_at"])
+        self.assertEqual(first["readings"][0]["observed_counts"], {"omnidex.collected": 8})
+        self.assertEqual(first["readings"][1]["changes"][0]["delta"], 3)
+        endpoint = self.book.changes("1", "home", datetime.fromisoformat(first["next_since"]))
+        self.assertEqual(endpoint["since"], first["next_since"])
+        more = self.book.timeline("1", "home", datetime.fromisoformat(first["next_since"]), 5)
+        self.assertEqual(more["baseline_at"], first["next_since"])
+        self.assertEqual(more["readings"][0]["changes"][0]["delta"], -3)
+        gap = more["readings"][1]
+        self.assertEqual((gap["status"], gap["only_in_previous"], gap["only_in_this_reading"]),
+                         ("no_comparable_counts", ["omnidex.collected"], ["profile.level"]))
+        self.assertEqual(more["readings"][2]["status"], "comparable_values_unchanged")
+        self.assertIsNone(more["next_since"])
+        last = datetime.fromisoformat(more["readings"][-1]["observed_at"])
+        self.assertEqual(self.book.timeline("1", "home", last, 2)["status"], "no_newer_reading")
+        self.assertEqual(self.book.timeline("2", "home", last, 2)["status"], "no_readings")

@@ -34,6 +34,47 @@ def counters(facts: dict) -> dict[str, int]:
     return result
 
 
+def compare_readings(earlier: dict, latest: dict) -> dict:
+    """Compare counters actually present at both ends of a planet's observation interval."""
+    before, after = counters(earlier["facts"]), counters(latest["facts"])
+    comparable = sorted(before.keys() & after.keys())
+    return {"status": "ok", "since": earlier["observed_at"], "until": latest["observed_at"],
+            "earlier_source": earlier.get("source"), "latest_source": latest.get("source"),
+            "changes": [{"field": key, "from": before[key], "to": after[key], "delta": after[key] - before[key]}
+                        for key in comparable if before[key] != after[key]],
+            "compared_fields": comparable, "incomparable_fields": sorted(before.keys() ^ after.keys()),
+            "only_in_earlier": sorted(before.keys() - after.keys()), "only_in_latest": sorted(after.keys() - before.keys()),
+            "coverage": "Comparable observed totals across the two reads. No intervening event history."}
+
+
+def progress_timeline(baseline: dict | None, later: list[dict], since, limit: int) -> dict:
+    """Show each observed transition in order, even when intermediate gains and decreases cancel out."""
+    previous = baseline
+    entries = []
+    for reading in later[:limit]:
+        entry = {"observed_at": reading["observed_at"], "source": reading.get("source")}
+        if previous is None:
+            entry.update(status="first_observation", observed_counts=counters(reading["facts"]))
+        else:
+            diff = compare_readings(previous, reading)
+            entry.update(compared_with=diff["since"], previous_source=diff["earlier_source"], changes=diff["changes"],
+                         comparable_count=len(diff["compared_fields"]), only_in_previous=diff["only_in_earlier"],
+                         only_in_this_reading=diff["only_in_latest"])
+            if diff["changes"]:
+                entry["status"] = "values_changed"
+            elif diff["compared_fields"]:
+                entry["status"] = "comparable_values_unchanged"
+            else:
+                entry["status"] = "no_comparable_counts"
+        entries.append(entry)
+        previous = reading
+    return {"status": "observed" if entries else ("no_newer_reading" if baseline else "no_readings"),
+            "requested_since": since.isoformat(), "baseline_at": baseline["observed_at"] if baseline else None,
+            "readings": entries, "next_since": entries[-1]["observed_at"] if len(later) > limit else None,
+            "coverage": "Each change compares consecutive saved readings. A lower total can reflect a source correction. "
+                        "These observations do not establish which events happened or exactly when."}
+
+
 def collection_progress(card: dict, focus: CollectionFocus) -> dict:
     """Rank observed, unfinished categories while keeping incomplete evidence visible."""
     omnidex = card.get("facts", {}).get("omnidex") or {}

@@ -6,11 +6,20 @@ import json
 from pathlib import Path
 import sqlite3
 
-from .progress import counters
+from .progress import compare_readings, progress_timeline
 from .collection import CollectionEntry, CollectionPage
 from .ingredients import bag_receipt
 from .planning import PlayPreferences
 from .visits import Visit
+
+
+def utc_instant(stamp: str) -> str:
+    """Order saved ISO timestamps, including offset spellings retained by earlier full backups."""
+    at = datetime.fromisoformat(stamp)
+    if at.utcoffset() is None:
+        raise ValueError("Include a timezone offset in the observation time.")
+    return at.astimezone(UTC).isoformat(timespec="microseconds")
+
 
 class Journal:
     def __init__(self, path: Path):
@@ -21,6 +30,7 @@ class Journal:
         self.path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
         db = sqlite3.connect(self.path, timeout=10)
         db.row_factory = sqlite3.Row
+        db.create_function("utc_instant", 1, utc_instant, deterministic=True)
         try:
             with db:
                 db.executescript("""
@@ -270,31 +280,39 @@ class Journal:
         if since is not None and since.utcoffset() is None:
             raise ValueError("Include a timezone offset in the comparison date.")
         with self.open() as db:
-            rows = db.execute("SELECT at, payload FROM observations WHERE uid=? AND server=? ORDER BY at DESC LIMIT 2",
+            db.execute("BEGIN")
+            rows = db.execute("SELECT at, payload FROM observations WHERE uid=? AND server=? ORDER BY utc_instant(at) DESC LIMIT 2",
                               (uid, server)).fetchall()
             if not rows:
                 return {"status": "needs_baseline", "available_observations": 0}
             if since is None:
                 if len(rows) < 2:
-                    return {"status": "first_observation", "available_observations": 1}
+                    return {"status": "first_observation", "available_observations": 1, "last_seen": rows[0]["at"]}
                 baseline = rows[1]
             else:
                 baseline = db.execute("""SELECT at, payload FROM observations WHERE uid=? AND server=?
-                    AND at<=? ORDER BY at DESC LIMIT 1""",
-                    (uid, server, since.astimezone(UTC).isoformat())).fetchone()
+                    AND utc_instant(at)<=? ORDER BY utc_instant(at) DESC LIMIT 1""",
+                    (uid, server, utc_instant(since.isoformat()))).fetchone()
                 if baseline is None:
                     return {"status": "no_baseline_at_requested_time", "requested_since": since.isoformat()}
                 if baseline["at"] == rows[0]["at"]:
                     return {"status": "no_later_observation", "last_seen": baseline["at"]}
         latest, earlier = json.loads(rows[0]["payload"]), json.loads(baseline["payload"])
-        before, after = counters(earlier["facts"]), counters(latest["facts"])
-        comparable = sorted(before.keys() & after.keys())
-        changes = [{"field": key, "from": before[key], "to": after[key], "delta": after[key] - before[key]}
-                   for key in comparable if before[key] != after[key]]
-        return {"status": "ok", "since": earlier["observed_at"], "until": latest["observed_at"],
-                "changes": changes, "compared_fields": comparable,
-                "incomparable_fields": sorted(before.keys() ^ after.keys()),
-                "coverage": "Comparable observed totals across the two reads. No intervening event history."}
+        return compare_readings(earlier, latest)
+
+    def timeline(self, uid: str, server: str, since: datetime, limit: int) -> dict:
+        with self.open() as db:
+            result = db.execute("""WITH history AS MATERIALIZED (
+                SELECT at,utc_instant(at) AS stamp FROM observations WHERE uid=:uid AND server=:server),
+                baseline AS (SELECT at,stamp,0 AS later FROM history WHERE stamp<=:since ORDER BY stamp DESC LIMIT 1),
+                subsequent AS (SELECT at,stamp,1 AS later FROM history WHERE stamp>:since ORDER BY stamp LIMIT :count),
+                page AS (SELECT * FROM baseline UNION ALL SELECT * FROM subsequent)
+                SELECT page.later,o.payload FROM page JOIN observations o ON o.uid=:uid AND o.server=:server AND o.at=page.at
+                ORDER BY page.later,page.stamp""",
+                {"uid": uid, "server": server, "since": utc_instant(since.isoformat()), "count": limit + 1}).fetchall()
+        baseline = next((json.loads(row["payload"]) for row in result if not row["later"]), None)
+        later = [json.loads(row["payload"]) for row in result if row["later"]]
+        return progress_timeline(baseline, later, since, limit)
 
     def saved_roles(self):
         with self.open() as db:

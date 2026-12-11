@@ -161,6 +161,13 @@ def get_observed_changes(uid: str, server: str, since: datetime | None = None) -
     return journal().changes(uid, server, since)
 
 
+@mcp.tool(annotations=READ_LOCAL)
+def get_progress_timeline(uid: PlanetUid, server: Region, since: AwareDatetime,
+                          limit: Annotated[int, Field(ge=1, le=50)] = 10) -> dict:
+    """Catch up from a dated session, showing each recorded change for this planet. Pass next_since to continue."""
+    return journal().timeline(uid, server, since, limit)
+
+
 @mcp.tool(annotations=READ_SOURCE)
 async def get_web_check_in(history_limit: Annotated[int, Field(ge=0, le=31)] = 0) -> dict:
     """Read the web reward calendar, live SDK status when connected, and the last dated private browser reading."""
