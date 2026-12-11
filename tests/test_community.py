@@ -19,7 +19,7 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
 from petit_mcp.community import CommunityJournal, CommunitySettings, READ, WRITE, application
-from petit_mcp.share import share_to_workspace
+from petit_mcp.share import ShareError, share_to_workspace
 from petit_mcp.share_auth import CollectorLogin
 from petit_mcp.submitted import SubmittedCard, SubmittedShop
 from test_share import FixtureVault
@@ -167,6 +167,16 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                             self.assertEqual(await share_to_workspace(session, login, submitted, lambda *_: True), "saved")
                             self.assertEqual(await share_to_workspace(session, login, submitted,
                                 lambda *_: self.fail("An approved shop requested consent again")), "already_saved")
+                            with self.assertRaisesRegex(ShareError, "workspace recorded"):
+                                await share_to_workspace(session, login, submitted, lambda *_: False,
+                                                         refresh_directory=Path(local))
+                failed = await answer(reader, "get_shared_shop", {"label": "garden"})
+                self.assertEqual(failed["last_reported_failure"]["reason"], "not_connected")
+                self.assertTrue(failed["last_reported_failure"]["received_at"])
+                self.assertEqual(failed["facts"]["crops"][0]["unit_price"], 5)
+                attempt = {"shop_label": "garden", "expected_workspace": mine, "reason": "browser_unavailable"}
+                self.assertTrue((await self.call(reader, "report_collector_failure", attempt))["isError"])
+                self.assertTrue((await self.call(bob, "report_collector_failure", attempt))["isError"])
                 self.assertEqual((await answer(alice, "what_should_i_do_next"))["recommendations"], [])
                 for token, workspace, day, value in [(bob, other, 1, 4), (alice, mine, 2, 8)]:
                     await answer(token, "share_home_shop", {"shop": display(day, value, 4102444800), "expected_workspace": workspace})
@@ -176,6 +186,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual([p["unit_bid"] for p in timeline["timeline"]], [5, 8])
                 self.assertEqual(timeline["timeline"][-1]["delta"], 3)
                 latest = await answer(reader, "get_shared_shop", {"label": "garden"})
+                self.assertIsNone(latest["last_reported_failure"])
                 self.assertNotIn("unshared", json.dumps(latest))
                 self.assertNotIn("goods", latest["facts"])
                 self.assertEqual(latest["facts"]["seeds"], [])
@@ -261,6 +272,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                             self.assertEqual(await share_to_workspace(session, login, submitted, lambda *_: True), "saved")
                             self.assertEqual(await share_to_workspace(session, login, submitted,
                                 lambda *_: self.fail("An approved share prompted again")), "already_saved")
+                status_args = {"planet": card["role"], "reason": "no_complete_observation", "expected_workspace": other_workspace}
+                self.assertTrue((await self.call(alice, "report_collector_failure", status_args))["isError"])
+                self.assertEqual((await answer(bob, "report_collector_failure", status_args))["status"], "no_shared_reading")
+                status_args["expected_workspace"] = (await answer(alice, "get_workspace"))["workspace_id"]
+                self.assertEqual((await answer(alice, "report_collector_failure", status_args))["status"], "reported")
+                saved = await answer(alice, "get_saved_planet", card["role"])
+                self.assertEqual(saved["last_reported_failure"]["reason"], "no_complete_observation")
                 self.assertEqual((await answer(bob, "list_planets"))["roles"], [])
                 self.assertEqual((await answer(bob, "get_saved_planet", card["role"]))["status"], "no_saved_observation")
                 self.assertEqual((await answer(alice, "get_saved_planet", card["role"]))["facts"]["omnidex"]["collected"], 8)

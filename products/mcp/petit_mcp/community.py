@@ -27,7 +27,7 @@ from . import checkin, hunting, price_history, recipes
 from .collector_metadata import DOCUMENT_PATH, document
 from .collection import Category, CollectionEntry, EntryState, Name, Note, target_suggestion
 from .ingredients import ItemCount, ItemId, PlanetUid, Region, plan_from_records
-from .submitted import ShopLabel, SubmittedCard, SubmittedShop
+from .submitted import RefreshFailure, Role, ShopLabel, SubmittedCard, SubmittedShop
 from .progress import collection_suggestion
 from .planning import plan_goals
 from .server import (GoalId, Language, Minutes, READ_LOCAL, READ_SOURCE, get_catalogue_entry,
@@ -124,8 +124,10 @@ class CommunityJournal:
                 issuer text NOT NULL, player text NOT NULL, label text NOT NULL, observed_at timestamptz NOT NULL,
                 facts jsonb NOT NULL, PRIMARY KEY (issuer, player, label, observed_at))""")
             # Older readings have an observation time but no evidence of when this service received them.
-            await conn.execute("ALTER TABLE petit_submitted_cards ADD COLUMN IF NOT EXISTS first_received_at timestamptz")
-            await conn.execute("ALTER TABLE petit_home_shops ADD COLUMN IF NOT EXISTS first_received_at timestamptz")
+            await conn.execute("""ALTER TABLE petit_submitted_cards ADD COLUMN IF NOT EXISTS first_received_at timestamptz,
+                ADD COLUMN IF NOT EXISTS last_reported_failure jsonb""")
+            await conn.execute("""ALTER TABLE petit_home_shops ADD COLUMN IF NOT EXISTS first_received_at timestamptz,
+                ADD COLUMN IF NOT EXISTS last_reported_failure jsonb""")
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_ingredient_counts (
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 item_id text NOT NULL, quantity bigint NOT NULL CHECK(quantity >= 0), observed_at timestamptz NOT NULL,
@@ -238,6 +240,24 @@ class CommunityJournal:
             row = await existing.fetchone()
             return {"status": "already_saved" if row and row["facts"] == facts else "conflicting_observation"}
 
+    async def report_refresh_failure(self, player: str, reason: RefreshFailure, role: Role | None, label: str | None):
+        """Attach a bounded collector report to the latest shared reading, if it still exists."""
+        owner = (self.settings.issuer, player)
+        async with self.connect() as conn:
+            if role is not None:
+                result = await conn.execute("""UPDATE petit_submitted_cards
+                    SET last_reported_failure=jsonb_build_object('reason', %s::text, 'received_at', clock_timestamp())
+                    WHERE (issuer,player,uid,server,observed_at)=(SELECT issuer,player,uid,server,observed_at
+                        FROM petit_submitted_cards WHERE issuer=%s AND player=%s AND uid=%s AND server=%s
+                        ORDER BY observed_at DESC LIMIT 1)""", (reason, *owner, role.uid, role.server))
+            else:
+                result = await conn.execute("""UPDATE petit_home_shops
+                    SET last_reported_failure=jsonb_build_object('reason', %s::text, 'received_at', clock_timestamp())
+                    WHERE (issuer,player,label,observed_at)=(SELECT issuer,player,label,observed_at
+                        FROM petit_home_shops WHERE issuer=%s AND player=%s AND label=%s
+                        ORDER BY observed_at DESC LIMIT 1)""", (reason, *owner, label))
+            return {"status": "reported" if result.rowcount else "no_shared_reading"}
+
     async def shops(self, player: str) -> list:
         async with self.connect() as conn:
             result = await conn.execute("""SELECT label, MAX(observed_at) AS last_seen, COUNT(*) AS readings
@@ -247,12 +267,13 @@ class CommunityJournal:
 
     async def shop_readings(self, player, label, limit, *, crops_only=False, before=None):
         async with self.connect() as conn:
-            result = await conn.execute("""SELECT observed_at,facts,first_received_at FROM petit_home_shops
+            result = await conn.execute("""SELECT observed_at,facts,first_received_at,last_reported_failure FROM petit_home_shops
                 WHERE issuer=%s AND player=%s AND label=%s AND (NOT %s OR facts ? 'crops')
                 AND (%s::timestamptz IS NULL OR observed_at < %s)
                 ORDER BY observed_at DESC LIMIT %s""", (self.settings.issuer, player, label, crops_only, before, before, limit))
             return [{"kind": "shop", "source": "Starmigo", "observed_at": row["observed_at"].astimezone(UTC).isoformat(),
                      "first_received_at": row["first_received_at"].isoformat() if row["first_received_at"] else None,
+                     "last_reported_failure": row["last_reported_failure"],
                      "facts": row["facts"]} for row in await result.fetchall()]
 
     async def remove_shop(self, player, label):
@@ -270,7 +291,7 @@ class CommunityJournal:
 
     async def latest_card(self, player: str, uid: str, region: str) -> dict:
         async with self.connect() as conn:
-            result = await conn.execute("""SELECT observed_at, reported_source, facts, first_received_at FROM petit_submitted_cards
+            result = await conn.execute("""SELECT observed_at, reported_source, facts, first_received_at,last_reported_failure FROM petit_submitted_cards
                 WHERE issuer=%s AND player=%s AND uid=%s AND server=%s ORDER BY observed_at DESC LIMIT 1""",
                 (self.settings.issuer, player, uid, region))
             row = await result.fetchone()
@@ -279,6 +300,7 @@ class CommunityJournal:
             return {"status": "saved_observation", "role": {"uid": uid, "server": region},
                     "source": "player-shared collector reading", "reported_source": row["reported_source"],
                     "first_received_at": row["first_received_at"].isoformat() if row["first_received_at"] else None,
+                    "last_reported_failure": row["last_reported_failure"],
                     "observed_at": row["observed_at"].isoformat(), "facts": row["facts"]}
 
     async def remove_planet(self, player: str, uid: str, region: str) -> dict:
@@ -316,9 +338,9 @@ class CommunityJournal:
                 WHERE issuer=%s AND player=%s ORDER BY id""", owner)
             items = await conn.execute("""SELECT uid,server,item_id,quantity,observed_at FROM petit_ingredient_counts
                 WHERE issuer=%s AND player=%s ORDER BY uid,server,item_id""", owner)
-            cards = await conn.execute("""SELECT uid,server,observed_at,reported_source,facts,first_received_at FROM petit_submitted_cards
+            cards = await conn.execute("""SELECT uid,server,observed_at,reported_source,facts,first_received_at,last_reported_failure FROM petit_submitted_cards
                 WHERE issuer=%s AND player=%s ORDER BY uid,server,observed_at""", owner)
-            shops = await conn.execute("""SELECT label,observed_at,facts,first_received_at FROM petit_home_shops
+            shops = await conn.execute("""SELECT label,observed_at,facts,first_received_at,last_reported_failure FROM petit_home_shops
                 WHERE issuer=%s AND player=%s ORDER BY label,observed_at""", owner)
             entries = await conn.execute("""SELECT uid,server,entry_id,name,state,category,note,observed_at
                 FROM petit_collection_entries WHERE issuer=%s AND player=%s ORDER BY uid,server,entry_id""", owner)
@@ -491,6 +513,17 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
             raise PermissionError("The signed-in workspace changed. Confirm the destination again.")
         return await journal.share_shop(player, shop)
 
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False))
+    async def report_collector_failure(expected_workspace: str, reason: RefreshFailure,
+                                       planet: Role | None = None, shop_label: ShopLabel | None = None) -> dict:
+        """Report a failed collector visit for one previously shared planet or home shop."""
+        player = player_subject(write=True)
+        if expected_workspace != workspace_id(settings.issuer, player):
+            raise PermissionError("The signed-in workspace changed.")
+        if (planet is None) == (shop_label is None):
+            raise ValueError("Select exactly one planet or home shop.")
+        return await journal.report_refresh_failure(player, reason, planet, shop_label)
+
     @app.tool(annotations=READ_LOCAL)
     async def get_shared_shop(label: ShopLabel) -> dict:
         """Read the latest home shop shared under this label, including the reported crop price deadline."""
@@ -501,6 +534,7 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
         end = record["facts"].get("crop_refresh_end_unix")
         return {"status": "saved_observation", "label": label, "source": "player-shared Starmigo shop",
                 "observed_at": record["observed_at"], "first_received_at": record["first_received_at"], "facts": record["facts"],
+                "last_reported_failure": record["last_reported_failure"],
                 "crop_period_expired": datetime.now(UTC).timestamp() >= end if end else None}
 
     @app.tool(annotations=READ_LOCAL)

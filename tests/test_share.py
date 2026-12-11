@@ -77,9 +77,11 @@ class CollectorJourney(unittest.IsolatedAsyncioTestCase):
                                                       refresh_directory=self.directory), "cancelled")
             refresh.assert_not_awaited()
             login.approve(destination["workspace_id"], selected.role)
-            with self.assertRaisesRegex(ShareError, "selected reading"):
+            with self.assertRaisesRegex(ShareError, "selected_reading_unavailable"):
                 await share_to_workspace(None, login, selected, lambda *_: False, refresh_directory=self.directory)
-            self.assertEqual([entry.args[1] for entry in call.await_args_list], ["get_workspace"] * 2)
+            self.assertEqual([entry.args[1] for entry in call.await_args_list], ["get_workspace"] * 2 + ["report_collector_failure"])
+            self.assertEqual(call.await_args.args[2], {"expected_workspace": destination["workspace_id"],
+                             "planet": role, "reason": "selected_reading_unavailable"})
             returned.append(fresh)
             call.side_effect = [destination, {"status": "saved"}]
             self.assertEqual(await share_to_workspace(None, login, selected, lambda *_: False,

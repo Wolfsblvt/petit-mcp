@@ -62,7 +62,7 @@ uv run --locked --extra browser --extra sharing petit-share --state-dir /path/to
 
 For a Planet Card, replace `--home-shop garden` with the approved `--uid` and `--region`. Omit the interval for one attempt. Each pass checks the destination and current local permission before visiting the official source. An unavailable source or a visit returning another role leaves the hosted reading in place. Press Ctrl+C to stop the loop.
 
-Ask the hosted assistant when a reading was taken and when it first reached the workspace. Both the latest card and shop expose those times. Older readings can have an unknown receipt time. The collector reports a failed attempt on its own host. If it cannot reach the workspace, the service can only show the last reading it received.
+Ask the hosted assistant when a reading was taken, when it first reached the workspace, and whether the collector reported trouble afterward. Older readings can have an unknown receipt time. With `--refresh-first`, an unsuccessful visit sends a short failure reason for the approved planet or shop. The workspace attaches the report and its arrival time to the last shared reading. A newer reading starts with no failure report. No other planet's identity or upstream error text is sent. If the collector is offline, the workspace can only report what it last received.
 
 For several recipes, ask the assistant to use `plan_crafting_session` with the quantities you want to make. It shares the bag counts from your selected planet across the whole list and reports how much of each ingredient still needs gathering or checking.
 

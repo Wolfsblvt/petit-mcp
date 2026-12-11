@@ -26,6 +26,14 @@ class ShareError(Exception):
     """A message prepared for the player, with no raw provider response."""
 
 
+class RefreshError(ShareError):
+    """A fixed collector outcome that may be reported to the approved workspace."""
+
+    def __init__(self, reason: str):
+        self.reason = reason
+        super().__init__(f"Collector refresh ended with {reason}. No reading was uploaded.")
+
+
 def local_card(directory: Path, uid: str | None, region: str | None) -> SubmittedCard:
     book = Journal(directory / "companion.sqlite3")
     if not book.path.is_file():
@@ -76,13 +84,13 @@ async def fresh_reading(directory: Path, selected: SubmittedCard | SubmittedShop
     completed = []
     outcome = await refresh_once(directory, channel, source, completed_readings=completed)
     if outcome["status"] != "refreshed":
-        raise ShareError("Collector refresh ended with " + outcome["status"] + ". No reading was uploaded.")
+        raise RefreshError(outcome["status"])
     for row in completed:
         if shop and row.get("kind") == "shop":
             return SubmittedShop.model_validate({**row, "label": selected.label})
         if not shop and row.get("role") == selected.role.model_dump():
             return SubmittedCard.model_validate(row)
-    raise ShareError("The visit did not return the selected reading. Check the active game role. No reading was uploaded.")
+    raise RefreshError("selected_reading_unavailable")
 
 
 async def share_to_workspace(session, login, reading: SubmittedCard | SubmittedShop, confirm, *, refresh_directory: Path | None = None) -> str:
@@ -105,7 +113,18 @@ async def share_to_workspace(session, login, reading: SubmittedCard | SubmittedS
             login.approve(workspace_id, reading.role)
         name, argument = "share_planet_observation", "card"
     if refresh_directory is not None:
-        reading = await fresh_reading(refresh_directory, reading)
+        try:
+            reading = await fresh_reading(refresh_directory, reading)
+        except RefreshError as error:
+            selector = {"shop_label": reading.label} if isinstance(reading, SubmittedShop) else {"planet": reading.role.model_dump()}
+            try:
+                report = await tool(session, "report_collector_failure", {
+                    "expected_workspace": workspace_id, "reason": error.reason, **selector})
+            except Exception:
+                raise ShareError(f"{error} Delivery of the failure report is unconfirmed.") from None
+            if report.get("status") == "reported":
+                raise ShareError(f"{error} The workspace recorded this failed attempt.") from None
+            raise ShareError(f"{error} The workspace has no confirmed failure report for this reading.") from None
     result = await tool(session, name, {
         argument: reading.model_dump(mode="json", exclude_none=True), "expected_workspace": workspace_id})
     if result.get("status") not in {"saved", "already_saved", "extended"}:
@@ -192,7 +211,7 @@ def main():
     parser.add_argument("--uid")
     parser.add_argument("--region")
     parser.add_argument("--home-shop", metavar="LABEL", help="Share this directory's latest home shop under a name you choose (e.g. garden)")
-    parser.add_argument("--refresh-first", action="store_true", help="Visit the approved source headlessly and send only a matching new reading")
+    parser.add_argument("--refresh-first", action="store_true", help="Visit the approved source and send a matching new reading or a failure status")
     parser.add_argument("--interval-minutes", type=int, help="Repeat an approved --non-interactive --refresh-first run until stopped")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--preview", action="store_true", help="Describe the selected local reading without connecting")
