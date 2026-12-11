@@ -33,6 +33,9 @@ class RefreshError(ShareError):
 
     def __init__(self, reason: str):
         self.reason = reason
+        if reason == "profile_in_use":
+            super().__init__("The dedicated collector profile is in use. Finish the open sign-in or refresh, then retry. No reading was uploaded.")
+            return
         super().__init__(f"Collector refresh ended with {reason}. No reading was uploaded.")
 
 

@@ -325,9 +325,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(failed["last_reported_failure"]["reason"], "not_connected")
                 self.assertTrue(failed["last_reported_failure"]["received_at"])
                 self.assertEqual(failed["facts"]["crops"][0]["unit_price"], 5)
-                attempt = {"shop_label": "garden", "expected_workspace": mine, "reason": "browser_unavailable"}
+                attempt = {"shop_label": "garden", "expected_workspace": mine, "reason": "profile_in_use"}
                 self.assertTrue((await self.call(reader, "report_collector_failure", attempt))["isError"])
                 self.assertTrue((await self.call(bob, "report_collector_failure", attempt))["isError"])
+                await answer(alice, "report_collector_failure", attempt)
+                busy = await answer(reader, "get_shared_shop", {"label": "garden"})
+                self.assertEqual(busy["last_reported_failure"]["reason"], "profile_in_use")
+                self.assertEqual(busy["facts"], failed["facts"])
                 self.assertEqual((await answer(alice, "what_should_i_do_next"))["recommendations"], [])
                 for token, workspace, day, value in [(bob, other, 1, 4), (alice, mine, 2, 8)]:
                     await answer(token, "share_home_shop", {"shop": display(day, value, 4102444800), "expected_workspace": workspace})

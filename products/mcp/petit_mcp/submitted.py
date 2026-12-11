@@ -11,7 +11,7 @@ from .market import crop_quotes, watch_result
 
 Count = Annotated[int, Field(ge=0)]
 ShopLabel = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")]
-RefreshFailure = Literal["not_connected", "browser_extra_required", "browser_unavailable",
+RefreshFailure = Literal["not_connected", "browser_extra_required", "browser_unavailable", "profile_in_use",
                          "no_complete_observation", "selected_reading_unavailable"]
 
 
