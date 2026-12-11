@@ -1,0 +1,147 @@
+"""Share a selected local Planet Card with a player's own hosted companion workspace."""
+
+import argparse
+import asyncio
+import json
+import logging
+from pathlib import Path
+import re
+import sys
+from urllib.parse import urlsplit
+
+import httpx
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+from mcp.shared.auth import OAuthClientMetadata
+
+from .journal import Journal
+from .share_auth import BrowserConsent, CALLBACK, CollectorLogin, CollectorOAuth
+from .submitted import SubmittedCard
+
+
+class ShareError(Exception):
+    """A message prepared for the player, with no raw provider response."""
+
+
+def local_card(directory: Path, uid: str | None, region: str | None) -> SubmittedCard:
+    book = Journal(directory / "companion.sqlite3")
+    if not book.path.is_file():
+        raise ShareError("Open petit-connect --planet-card to save a Planet Card first.")
+    roles = [r for r in book.saved_roles() if (uid is None or uid == r["uid"]) and (region is None or region == r["server"])]
+    if not roles:
+        raise ShareError("No matching saved Planet Card. Check the directory and role selection.")
+    if len(roles) > 1:
+        choices = ", ".join(json.dumps([r["uid"], r["server"]]) for r in roles)
+        raise ShareError("Choose --uid and --region from the saved roles: " + choices)
+    return SubmittedCard.model_validate(book.latest(roles[0]["uid"], roles[0]["server"]))
+
+
+def system_vault():
+    if sys.platform == "win32":
+        from keyring.backends.Windows import WinVaultKeyring
+        return WinVaultKeyring()
+    if sys.platform == "darwin":
+        from keyring.backends.macOS import Keyring
+        return Keyring()
+    from keyring.backends.SecretService import Keyring
+    return Keyring()
+
+
+async def tool(session: ClientSession, name: str, args: dict) -> dict:
+    response = await session.call_tool(name, args)
+    if response.isError or not response.content:
+        raise ShareError("The community service could not complete " + name + ".")
+    data = json.loads(response.content[0].text)
+    if not isinstance(data, dict):
+        raise ShareError("The community service returned an unexpected response.")
+    return data
+
+
+async def share_to_workspace(session, login, card, confirm) -> str:
+    workspace = await tool(session, "get_workspace", {})
+    workspace_id = workspace.get("workspace_id")
+    if not isinstance(workspace_id, str) or not re.fullmatch(r"[a-f0-9]{64}", workspace_id):
+        raise ShareError("The service could not identify a destination workspace.")
+    if workspace.get("write_allowed") is not True:
+        raise ShareError("Authorize planet.write before sharing a reading.")
+    if not login.approved(workspace_id, card.role):
+        if not confirm(workspace, card):
+            return "cancelled"
+        login.approve(workspace_id, card.role)
+    result = await tool(session, "share_planet_observation", {
+        "card": card.model_dump(mode="json", exclude_none=True), "expected_workspace": workspace_id})
+    if result.get("status") not in {"saved", "already_saved", "extended"}:
+        raise ShareError("The service could not merge this reading. Your original remains in the local journal.")
+    return result["status"]
+
+
+async def run(args):
+    resource = urlsplit(args.server)
+    if resource.scheme != "https" or not resource.hostname or resource.path != "/mcp" or resource.username or resource.password or resource.fragment or resource.query:
+        raise ShareError("Enter the HTTPS /mcp URL of your community service.")
+    login_path = args.state_dir / "community-login.sqlite3"
+    if args.forget:
+        if login_path.is_file():
+            CollectorLogin.forget(login_path, args.server, system_vault())
+        return "Local sign-in and sharing permissions cleared for this service."
+    card = local_card(args.state_dir, args.uid, args.region)
+    sections = ", ".join(card.projected_facts())
+    print(f"Selected planet {json.dumps(card.role.uid)} on {json.dumps(card.role.server)}. "
+          f"Reading from {card.observed_at.isoformat()}. Sharing {sections}.")
+    if args.preview:
+        return "preview"
+    if args.non_interactive and not login_path.is_file():
+        raise ShareError("Run petit-share interactively once to authorize this workspace and planet.")
+    login = CollectorLogin(login_path, args.server, system_vault())
+    if args.non_interactive and not await login.get_tokens():
+        raise ShareError("Run petit-share interactively to authorize this workspace.")
+    consent = BrowserConsent()
+    metadata = OAuthClientMetadata(client_name="Petit Planet collector", redirect_uris=[CALLBACK],
+        token_endpoint_auth_method="none", scope="planet.read planet.write")
+    async def open_consent(url):
+        if args.non_interactive:
+            raise ShareError("Open petit-share interactively to reconnect to your workspace.")
+        await consent.redirect(url)
+    auth = CollectorOAuth(args.server, metadata, login, open_consent, consent.callback)
+    def confirm(workspace, reading):
+        if args.non_interactive:
+            return False
+        print(f"Destination {json.dumps(args.server)}, account {json.dumps(workspace['display'])}.")
+        return input("Share this planet's selected readings with this workspace now and on future runs? [y/N] ").strip().lower() in {"y", "yes"}
+    try:
+        async with httpx.AsyncClient(auth=auth, follow_redirects=False, timeout=30) as http:
+            async with streamable_http_client(args.server, http_client=http) as (read, write, _):
+                async with ClientSession(read, write) as session:
+                    await session.initialize()
+                    return await share_to_workspace(session, login, card, confirm)
+    finally:
+        await consent.close()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--server", required=True, help="Trusted community service HTTPS /mcp URL")
+    parser.add_argument("--state-dir", required=True, type=Path, help="Private directory used by petit-connect")
+    parser.add_argument("--uid")
+    parser.add_argument("--region")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--preview", action="store_true", help="Describe the selected local reading without connecting")
+    mode.add_argument("--non-interactive", action="store_true", help="Use an already approved workspace and planet")
+    mode.add_argument("--forget", action="store_true", help="Remove this service's saved sign-in and permissions on this device")
+    args = parser.parse_args()
+    # SDK and transport debug output can include OAuth redirect parameters.
+    logging.disable(logging.CRITICAL)
+    try:
+        outcome = asyncio.run(run(args))
+    except ShareError as error:
+        parser.exit(1, str(error) + "\n")
+    except Exception:
+        parser.exit(1, "Sharing could not finish. Check the service, OS credential store, authorization and local reading. "
+                       "The local Planet Card is still available. You can retry the same reading.\n")
+    if outcome == "cancelled":
+        parser.exit(1, "Sharing cancelled before upload.\n")
+    print(outcome)
+
+
+if __name__ == "__main__":
+    main()

@@ -10,6 +10,21 @@ The authenticated `share_planet_observation` tool accepts one dated observation 
 
 Ask for `list_planets` to see which readings you have shared. `get_saved_planet` takes the UID and server from that list. When one planet matches, `what_should_i_do_next` uses its most nearly complete Omnidex category alongside the goals that fit your session. `remove_shared_planet` deletes that planet's readings in your workspace. Collection counts do not identify individual discoveries.
 
+## Send your local reading
+
+Use this with a community server you trust. Get its HTTPS address from the operator. On the computer where you used `petit-connect --planet-card`, point the collector at the same private state directory. These examples use a placeholder server and directory.
+
+```sh
+uv run --locked --extra sharing petit-share --state-dir /path/to/private-state --server https://companion.example.org/mcp --preview
+uv run --locked --extra sharing petit-share --state-dir /path/to/private-state --server https://companion.example.org/mcp
+```
+
+The preview shows the selected UID, region, time and sections locally. If several planets are present, select one with `--uid` and `--region`. Sharing sends that role, timestamp, reported source, and the available profile and aggregate Omnidex fields. Your game browser session stays on the computer.
+
+On the first share, sign in to the companion service in your browser. Then check the destination shown in your terminal and confirm the planet. When the issuer supplies a verified email, the collector displays it. Otherwise it displays the workspace identifier, which you can compare with `get_workspace` in your assistant. A cancelled confirmation leaves the reading on your computer. Repeating an approved share sends the latest locally saved reading. Use `--non-interactive` for repeat runs after approval.
+
+The collector protects its service authorization with Windows Credential Manager, macOS Keychain or Linux Secret Service. Run `petit-share` with the same server and directory plus `--forget` to clear the local sign-in and sharing permissions for that service. To remove existing hosted readings, use `remove_shared_planet` in your workspace. To revoke the service grant at its source, use the authorization provider's connected-app settings.
+
 ## Run a development installation
 
 On Linux, install the source checkout with `uv sync --locked --extra community`. Supply a dedicated PostgreSQL database and a role with permission to create the application's table. Use your secret manager for the database connection string. The service uses the Python MCP SDK's OAuth resource-server support and an independently operated authorization server.
@@ -22,7 +37,7 @@ On Linux, install the source checkout with `uv sync --locked --extra community`.
 | `PETIT_OAUTH_JWKS` | Fixed HTTPS signing-key endpoint for that issuer |
 | `PETIT_PORT` | Optional loopback port, default 8187 |
 
-Start with `uv run --locked --extra community petit-community-http`. It creates its goals table and listens on IPv4 loopback. The resource publishes discovery at `/.well-known/oauth-protected-resource/mcp`. The authorization server supplies client registration, consent, refresh and revocation. Configure the resource for delegated human users. Its access tokens must carry the configured resource as audience, the player's stable subject, the OAuth client ID and a space-separated scope grant in a signed RS256 access JWT. Issuer and subject together identify the workspace.
+Start with `uv run --locked --extra community petit-community-http`. It creates the goal and observation tables and listens on IPv4 loopback. The resource publishes discovery at `/.well-known/oauth-protected-resource/mcp`. The authorization server supplies client registration, consent, refresh and revocation. For the desktop collector, enable public client registration, authorization code with S256 PKCE, and the IPv4 loopback redirect `http://127.0.0.1:41283/callback`. Configure the resource for delegated human users. Its access tokens must carry the configured resource as audience, the player's stable subject, the OAuth client ID and a space-separated scope grant in a signed RS256 access JWT. Issuer and subject together identify the workspace.
 
 Reading requires `planet.read`. Adding, replacing or deleting a goal also requires `planet.write`. Personal data is selected from the verified request. Reusing the same goal ID in two workspaces creates independent goals. Catalogue lookups are shared public reference data.
 

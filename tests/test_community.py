@@ -5,6 +5,8 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 import json
 import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from uuid import uuid4
@@ -12,8 +14,14 @@ from uuid import uuid4
 from cryptography.hazmat.primitives.asymmetric import rsa
 import httpx
 import jwt
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
 
 from petit_mcp.community import CommunityJournal, CommunitySettings, READ, WRITE, application
+from petit_mcp.share import share_to_workspace
+from petit_mcp.share_auth import CollectorLogin
+from petit_mcp.submitted import SubmittedCard
+from test_share import FixtureVault
 
 
 class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
@@ -52,6 +60,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             result = await self.call(self.token("reader", READ), "save_goal", {"id": "garden", "title": "Plan a garden"})
             self.assertTrue(result["isError"])
             self.assertIn("planet.write", result["content"][0]["text"])
+            workspace = await self.call(self.token("reader", READ), "get_workspace")
+            self.assertFalse(json.loads(workspace["content"][0]["text"])["write_allowed"])
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_two_accounts_reusing_one_goal_id_only_see_their_own_plan(self):
@@ -74,8 +84,21 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 card = {"role": {"uid": "42", "server": "test"}, "source": "HoYoLAB Planet Card",
                         "observed_at": "2026-01-02T00:00:00Z", "facts": {"omnidex": {"collected": "8",
                             "categories": [{"type_id": 2, "collected": 4, "total": 5}]}}}
-                for expected in ("saved", "already_saved"):
-                    self.assertEqual((await answer(alice, "share_planet_observation", {"card": card}))["status"], expected)
+                other_workspace = (await answer(bob, "get_workspace"))["workspace_id"]
+                mismatch = await self.call(alice, "share_planet_observation", {"card": card, "expected_workspace": other_workspace})
+                self.assertTrue(mismatch["isError"])
+                with TemporaryDirectory() as local:
+                    login = CollectorLogin(Path(local) / "login.sqlite3", self.settings.resource, FixtureVault())
+                    self.http.headers["Authorization"] = "Bearer " + alice
+                    async with streamable_http_client(self.settings.resource, http_client=self.http) as (read, write, _):
+                        async with ClientSession(read, write) as session:
+                            await session.initialize()
+                            submitted = SubmittedCard.model_validate(card)
+                            self.assertEqual(await share_to_workspace(session, login, submitted, lambda *_: False), "cancelled")
+                            self.assertEqual((await answer(alice, "list_planets"))["roles"], [])
+                            self.assertEqual(await share_to_workspace(session, login, submitted, lambda *_: True), "saved")
+                            self.assertEqual(await share_to_workspace(session, login, submitted,
+                                lambda *_: self.fail("An approved share prompted again")), "already_saved")
                 self.assertEqual((await answer(bob, "list_planets"))["roles"], [])
                 self.assertEqual((await answer(bob, "get_saved_planet", card["role"]))["status"], "no_saved_observation")
                 self.assertEqual((await answer(alice, "get_saved_planet", card["role"]))["facts"]["omnidex"]["collected"], 8)

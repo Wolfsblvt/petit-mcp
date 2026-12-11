@@ -3,6 +3,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from hashlib import sha256
 import os
 from typing import Annotated
 from urllib.parse import urlsplit
@@ -67,7 +68,8 @@ class PlayerTokenVerifier:
         if not claims or not all(isinstance(claims[k], str) and claims[k] for k in ("sub", "scope", "client_id")):
             return None
         return AccessToken(token=token, client_id=claims["client_id"], scopes=claims["scope"].split(),
-                           expires_at=int(claims["exp"]), resource=self.settings.resource, subject=claims["sub"])
+                           expires_at=int(claims["exp"]), resource=self.settings.resource, subject=claims["sub"],
+                           claims={"email": claims.get("email") if claims.get("email_verified") is True else None})
 
 
 def player_subject(*, write: bool = False) -> str:
@@ -78,6 +80,10 @@ def player_subject(*, write: bool = False) -> str:
     if write and WRITE not in token.scopes:
         raise PermissionError("Authorize planet.write to change your companion plans.")
     return token.subject
+
+
+def workspace_id(issuer: str, player: str) -> str:
+    return sha256((issuer + "\0" + player).encode()).hexdigest()
 
 
 class CommunityJournal:
@@ -191,6 +197,15 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
     for tool in (search_catalogue, get_catalogue_entry, plan_recipe):
         app.add_tool(tool, annotations=READ_SOURCE)
 
+    @app.tool(annotations=READ_LOCAL)
+    async def get_workspace() -> dict:
+        """Identify the authenticated workspace before sharing a planet or changing plans."""
+        player = player_subject()
+        token = get_access_token()
+        key = workspace_id(settings.issuer, player)
+        return {"workspace_id": key, "display": (token.claims or {}).get("email") or key[:12],
+                "write_allowed": WRITE in token.scopes}
+
     @app.tool(annotations=READ_SOURCE)
     async def get_web_check_in_calendar() -> dict:
         """Read the public monthly web reward calendar for Petit Planet."""
@@ -216,9 +231,12 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
         return await journal.delete(player_subject(write=True), id)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
-    async def share_planet_observation(card: SubmittedCard) -> dict:
+    async def share_planet_observation(card: SubmittedCard, expected_workspace: str | None = None) -> dict:
         """Save a collector's profile and Omnidex counts to your workspace. Requires planet.write."""
-        return await journal.share(player_subject(write=True), card)
+        player = player_subject(write=True)
+        if expected_workspace is not None and expected_workspace != workspace_id(settings.issuer, player):
+            raise PermissionError("The signed-in workspace changed. Confirm the destination again.")
+        return await journal.share(player, card)
 
     @app.tool(annotations=READ_LOCAL)
     async def list_planets() -> dict:
