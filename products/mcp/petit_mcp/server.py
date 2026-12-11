@@ -16,6 +16,7 @@ from .journal import Journal
 from .ingredients import ItemCount, ItemId, PlanetUid, Region, compare_stock
 from .market import bids_for, home_crop, latest_market, stock_matches, unix_seconds, watch_result
 from .card import CARD_PAGE
+from .planning import plan_goals
 from .progress import CATEGORY_NAMES, count
 from .market import MARKET_PAGE
 
@@ -354,10 +355,7 @@ def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None = Non
     """Choose among recorded goals that fit this session and surface time-sensitive shop evidence."""
     book = journal()
     active = [g for g in book.list_goals() if not g["done"]]
-    fitting = [g for g in active if minutes is None or g["minutes"] is not None and g["minutes"] <= minutes]
-    suggestions = [{"action": g["title"], "source": "player goal", "goal_id": g["id"],
-                    "reason": f"Player priority {g['priority']}/5.", "estimated_minutes": g["minutes"]}
-                   for g in fitting[:3]]
+    suggestions, session_plan = plan_goals(active, minutes)
     shop = get_market_observation()
     watches = book.crop_watches()
     if watches:
@@ -402,7 +400,7 @@ def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None = Non
         action = "Pick a collection, crop sale or recipe to work on." if not active else "Choose a goal to split into a shorter step or give it a time estimate."
         suggestions.append({"action": action, "source": "planning suggestion",
                             "reason": "No recorded goal fits the supplied time." if active else "Your journal has no open goals yet."})
-    return {"recommendations": suggestions, "open_goals": len(active), "market_status": shop["status"],
+    return {"recommendations": suggestions, "session_plan": session_plan, "open_goals": len(active), "market_status": shop["status"],
             "coverage": "Recorded goals and observed shop period. Inventory, daily chores and quest completion are unknown."}
 
 

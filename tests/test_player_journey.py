@@ -32,6 +32,8 @@ class PlayerJourney(unittest.IsolatedAsyncioTestCase):
                     answer = json.loads(result.content[0].text)
                     self.assertEqual(answer["open_goals"], 1)
                     self.assertEqual(answer["recommendations"][0]["goal_id"], "garden")
+                    self.assertEqual(answer["session_plan"]["ordered_goal_ids"], ["garden"])
+                    self.assertEqual(answer["session_plan"]["remaining_minutes"], 5)
                     status = await client.call_tool("get_planet_snapshot", {})
                     self.assertEqual(json.loads(status.content[0].text)["status"], "not_connected")
                     self.assertFalse((await client.call_tool("compare_crop_bids", {"crop": "Test crop", "quantity": 8, "currency": "test", "home_unit_bid": 32, "visiting_unit_bid": 45})).isError)

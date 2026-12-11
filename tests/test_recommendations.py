@@ -62,6 +62,19 @@ class Recommendations(unittest.TestCase):
         self.assertTrue(result["market_views"]["shop"]["crop_period_expired"])
         self.assertEqual(result["planet_cards"], [])
 
+    def test_timed_goals_share_one_budget_and_keep_unknown_estimates_visible(self):
+        book = Journal(self.root / "companion.sqlite3")
+        for key, priority, duration, done in [("garden", 5, 10, False), ("fish", 4, 8, False),
+                ("gift", 3, 4, False), ("learn", 5, None, False), ("old", 5, 1, True)]:
+            book.save_goal(key, key.title(), priority, duration, done)
+        answer = what_should_i_do_next(minutes=15)
+        self.assertEqual([r["goal_id"] for r in answer["recommendations"]], ["garden", "gift"])
+        plan = answer["session_plan"]
+        self.assertEqual((plan["planned_minutes"], plan["remaining_minutes"]), (14, 1))
+        self.assertEqual(plan["goals_without_estimates"], [{"goal_id": "learn", "title": "Learn"}])
+        self.assertEqual(plan["goals_outside_budget"], 1)
+        self.assertIsNone(what_should_i_do_next()["session_plan"])
+
     def test_find_stock_distinguishes_home_sections_and_dated_board(self):
         self.assertEqual(find_shop_stock("pepper")["seed_board"]["status"], "no_observation")
         shop = {"source": "Starmigo", "observed_at": "2026-01-02T00:00:00+00:00", "kind": "shop",
