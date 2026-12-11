@@ -12,7 +12,13 @@ Ask for `list_planets` to see which readings you have shared. `get_saved_planet`
 
 The assistant can also help you gather ingredients or choose a gift for a Neighbor. Tell it the quantities you have counted for a planet and ask it to remember them with `record_ingredient_count`. Then ask what you still need for a recipe. `plan_recipe_from_journal` uses your dated counts and keeps unknown stacks visible. You can list or forget your counts independently of shared Planet Cards. For gift planning, supply the names of the items you are considering. The assistant can look up their catalogue IDs and compare them with `plan_neighbor_visit`.
 
-## Send your local reading
+## Export or clear hosted data
+
+Ask for a summary of your hosted workspace with `get_workspace(include_data_summary=true)`. It gives the number of goals, ingredient counts and shared Planet Card observations. To keep a copy, request `export_workspace_data` from a client you trust with your player data. The JSON includes every dated reading, goal and count in a consistent database snapshot. This full export becomes visible to the client that requests it.
+
+To clear the journal, review the account and counts first. `clear_workspace_data` requires write access and the exact workspace and revision you reviewed. If the records change before the deletion starts, review the updated summary. A successful clear removes the reviewed records together. Your local journal and the identity provider's account remain separate. To stop future uploads, also forget the collector's local permission and revoke its grant at the authorization provider. Backup retention is a separate operator responsibility.
+
+## Send your local reading to this workspace
 
 Use this with a community server you trust. Get its HTTPS address from the operator. On the computer where you used `petit-connect --planet-card`, point the collector at the same private state directory. These examples use a placeholder server and directory.
 

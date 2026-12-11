@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from hashlib import sha256
+import json
 import os
 from typing import Annotated
 from urllib.parse import urlsplit
@@ -212,6 +213,36 @@ class CommunityJournal:
                                         (self.settings.issuer, player, key))
             return {"id": key, "deleted": bool(result.rowcount)}
 
+    async def workspace_data(self, player: str, *, include_records: bool, clear_revision: str | None = None):
+        """Export or clear one consistent view of the authenticated player's journal."""
+        owner = (self.settings.issuer, player)
+        async with self.connect() as conn:
+            await conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+            goals = await conn.execute("""SELECT id,title,priority,minutes,done FROM petit_goals
+                WHERE issuer=%s AND player=%s ORDER BY id""", owner)
+            items = await conn.execute("""SELECT uid,server,item_id,quantity,observed_at FROM petit_ingredient_counts
+                WHERE issuer=%s AND player=%s ORDER BY uid,server,item_id""", owner)
+            cards = await conn.execute("""SELECT uid,server,observed_at,reported_source,facts FROM petit_submitted_cards
+                WHERE issuer=%s AND player=%s ORDER BY uid,server,observed_at""", owner)
+            data = {"goals": await goals.fetchall(), "ingredient_counts": await items.fetchall(),
+                    "shared_planet_observations": await cards.fetchall()}
+            for rows in (data["ingredient_counts"], data["shared_planet_observations"]):
+                for row in rows:
+                    row["observed_at"] = row["observed_at"].astimezone(UTC).isoformat()
+            workspace = workspace_id(*owner)
+            content = {"format": "petit-workspace-v1", "workspace_id": workspace, "records": data}
+            revision = sha256(json.dumps(content, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+            sizes = {name: len(rows) for name, rows in data.items()}
+            review = {"workspace_id": workspace, "revision": revision, "counts": sizes}
+            if clear_revision is None:
+                return {**review, **content} if include_records else review
+            if clear_revision != revision:
+                return {"status": "workspace_changed", "action": "Review the current data before confirming deletion."}
+            await conn.execute("DELETE FROM petit_goals WHERE issuer=%s AND player=%s", owner)
+            await conn.execute("DELETE FROM petit_ingredient_counts WHERE issuer=%s AND player=%s", owner)
+            await conn.execute("DELETE FROM petit_submitted_cards WHERE issuer=%s AND player=%s", owner)
+            return {"status": "cleared_reviewed_data", "workspace_id": workspace, "removed": sizes}
+
 
 def server(settings: CommunitySettings, keys=None) -> FastMCP:
     """Build the community tool set without access to the private installation's browser or journal."""
@@ -255,13 +286,29 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
         return plan_from_records(recipe, uid, server, await journal.ingredient_counts(player, uid, server))
 
     @app.tool(annotations=READ_LOCAL)
-    async def get_workspace() -> dict:
+    async def get_workspace(include_data_summary: bool = False) -> dict:
         """Identify the authenticated workspace before sharing a planet or changing plans."""
         player = player_subject()
         token = get_access_token()
         key = workspace_id(settings.issuer, player)
-        return {"workspace_id": key, "display": (token.claims or {}).get("email") or key[:12],
-                "write_allowed": WRITE in token.scopes}
+        result = {"workspace_id": key, "display": (token.claims or {}).get("email") or key[:12],
+                  "write_allowed": WRITE in token.scopes}
+        if include_data_summary:
+            result.update(await journal.workspace_data(player, include_records=False))
+        return result
+
+    @app.tool(annotations=READ_LOCAL)
+    async def export_workspace_data() -> dict:
+        """Return a private JSON export of all your hosted goals, ingredient counts and shared Planet Card readings."""
+        return await journal.workspace_data(player_subject(), include_records=True)
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
+    async def clear_workspace_data(expected_workspace: str, reviewed_revision: str) -> dict:
+        """Permanently remove reviewed hosted data. Show get_workspace(include_data_summary=true) and obtain the player's explicit confirmation first."""
+        player = player_subject(write=True)
+        if expected_workspace != workspace_id(settings.issuer, player):
+            raise PermissionError("Confirm the currently signed-in workspace before clearing its data.")
+        return await journal.workspace_data(player, include_records=False, clear_revision=reviewed_revision)
 
     @app.tool(annotations=READ_SOURCE)
     async def get_web_check_in_calendar() -> dict:

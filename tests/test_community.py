@@ -65,6 +65,47 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(json.loads(workspace["content"][0]["text"])["write_allowed"])
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_export_and_clear_only_the_reviewed_workspace_data(self):
+        await CommunityJournal(self.settings).prepare()
+        player = str(uuid4())
+        alice, bob = (self.token(p, f"{READ} {WRITE}") for p in (player, str(uuid4())))
+        reader = self.token(player, READ)
+        async def answer(token, name, args=None):
+            result = await self.call(token, name, args)
+            self.assertFalse(result["isError"], result["content"])
+            return json.loads(result["content"][0]["text"])
+        role = {"uid": "42", "server": "test"}
+        card = {"role": role, "source": "HoYoLAB Planet Card", "observed_at": "2026-03-01T10:00:00Z",
+                "facts": {"profile": {"level": 7}}}
+        async with self.running():
+            try:
+                await asyncio.gather(answer(alice, "save_goal", {"id": "garden", "title": "My garden"}),
+                                     answer(bob, "save_goal", {"id": "garden", "title": "Other garden"}))
+                await answer(alice, "share_planet_observation", {"card": card})
+                await answer(alice, "record_ingredient_count", {**role, "item_id": "crop.1", "quantity": 0})
+                export = await answer(reader, "export_workspace_data")
+                self.assertEqual(export["format"], "petit-workspace-v1")
+                self.assertEqual(export["counts"], {"goals": 1, "shared_planet_observations": 1, "ingredient_counts": 1})
+                self.assertEqual(export["records"]["goals"][0]["title"], "My garden")
+                self.assertEqual(export["records"]["shared_planet_observations"][0]["facts"], card["facts"])
+                self.assertEqual(export["records"]["ingredient_counts"][0]["quantity"], 0)
+                confirm = {"expected_workspace": export["workspace_id"], "reviewed_revision": export["revision"]}
+                self.assertTrue((await self.call(reader, "clear_workspace_data", confirm))["isError"])
+                self.assertTrue((await self.call(bob, "clear_workspace_data", confirm))["isError"])
+                await answer(alice, "save_goal", {"id": "garden", "title": "Updated before confirmation"})
+                self.assertEqual((await answer(alice, "clear_workspace_data", confirm))["status"], "workspace_changed")
+                summary = await answer(reader, "get_workspace", {"include_data_summary": True})
+                self.assertNotIn("records", summary)
+                self.assertEqual(summary["counts"], export["counts"])
+                confirm["reviewed_revision"] = summary["revision"]
+                cleared = await answer(alice, "clear_workspace_data", confirm)
+                self.assertEqual(cleared["removed"], export["counts"])
+                self.assertFalse(any((await answer(alice, "export_workspace_data"))["counts"].values()))
+                self.assertEqual((await answer(bob, "list_goals"))["goals"][0]["title"], "Other garden")
+            finally:
+                await answer(bob, "delete_goal", {"id": "garden"})
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_same_planet_and_recipe_in_two_players_bags(self):
         await CommunityJournal(self.settings).prepare()
         player = str(uuid4())
