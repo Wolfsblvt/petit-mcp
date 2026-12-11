@@ -1,22 +1,35 @@
 """Exercise the private ingress contract through the actual Streamable HTTP ASGI app."""
 
 from datetime import UTC, datetime, timedelta
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from cryptography.hazmat.primitives.asymmetric import rsa
 import httpx
 import jwt
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
 
 from petit_mcp.remote import Settings, application
+from petit_mcp.journal import Journal
 
 
 class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
-    async def test_only_admitted_player_can_initialize_mcp(self):
+    async def test_admitted_player_can_return_to_a_dated_plan_over_http(self):
         settings = Settings("fixture-team", "fixture-app", "player@example.test", "https://planet.example.test/mcp")
         signing = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         keys = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=signing.public_key()))
         app = application(settings, keys)
+        def admitted_header(email):
+            claims = {"iss": settings.issuer, "sub": "fixture", "aud": settings.audience,
+                      "exp": datetime.now(UTC) + timedelta(minutes=5), "email": email}
+            return {"Cf-Access-Jwt-Assertion": jwt.encode(claims, signing, algorithm="RS256")}
+
         payload = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
                    "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "fixture", "version": "1"}}}
         async with app.app.router.lifespan_context(app.app), httpx.AsyncClient(
@@ -24,10 +37,31 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
             for email, expected in [(None, 401), ("other@example.test", 403), (settings.email, 200)]:
                 headers = {"Accept": "application/json, text/event-stream"}
                 if email:
-                    claims = {"iss": settings.issuer, "sub": "fixture", "aud": settings.audience,
-                              "exp": datetime.now(UTC) + timedelta(minutes=5), "email": email}
-                    headers["Cf-Access-Jwt-Assertion"] = jwt.encode(claims, signing, algorithm="RS256")
+                    headers.update(admitted_header(email))
                 response = await client.post("/mcp", headers=headers, json=payload)
                 self.assertEqual(response.status_code, expected)
                 if expected == 200:
                     self.assertEqual(response.json()["result"]["serverInfo"]["name"], "Petit Planet")
+
+            with TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state}):
+                role = {"uid": "42", "server": "fixture"}
+                observed = "2026-03-01T10:00:00+00:00"
+                Journal(Path(state) / "companion.sqlite3").remember({"role": role, "source": "HoYoLAB Planet Card",
+                    "observed_at": observed, "facts": {"omnidex": {"categories": [{"type_id": 2, "collected": 14, "total": 16}]}}})
+                client.headers.update(admitted_header(settings.email))
+                async with streamable_http_client(settings.public_url, http_client=client) as (read, write, _), ClientSession(read, write) as session:
+                    await session.initialize()
+                    tools = {tool.name for tool in (await session.list_tools()).tools}
+                    self.assertIn("what_should_i_do_next", tools)
+                    goal = await session.call_tool("save_goal", {"id": "evening", "title": "Visit the orchard", "minutes": 10})
+                    self.assertFalse(goal.isError)
+                async with streamable_http_client(settings.public_url, http_client=client) as (read, write, _), ClientSession(read, write) as session:
+                    await session.initialize()
+                    response = await session.call_tool("what_should_i_do_next", {**role, "minutes": 15})
+                    self.assertFalse(response.isError)
+                    plan = json.loads(response.content[0].text)
+                    self.assertEqual(plan["session_plan"]["ordered_goal_ids"], ["evening"])
+                    self.assertEqual(plan["session_plan"]["remaining_minutes"], 5)
+                    category = next(row for row in plan["recommendations"] if "observed_at" in row)
+                    self.assertEqual(datetime.fromisoformat(category["observed_at"]), datetime.fromisoformat(observed))
+                    self.assertIn("2 remaining", category["reason"])
