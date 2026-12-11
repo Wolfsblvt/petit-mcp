@@ -32,6 +32,8 @@ Set `prioritize_reward` to `true` if you usually want the nearest Omnidex reward
 
 ### Ask your assistant
 
+You can include a `checklist` in a native or MCP play-plan request. Send the task titles, boards and completion marks the player selects. Matching Footprints and Bazaar objectives appear together in the recommendations for that session. The read-only request leaves the workspace unchanged. [Daily task examples](source-coverage.md)
+
 Ask “What changed on this planet while I was away?” Give a starting time if you want to walk through every later shared Planet Card. `get_progress_timeline` compares consecutive readings in order, and lets the assistant continue onto the next page. It distinguishes an observed decrease from a field that a later card omitted. You can also ask for just the net changes with `get_observed_changes`.
 
 The MCP connection points assistants to `petit://guide` during initialization. A client with resource support can read the guide before the player shares anything. It explains how to start a play session, choose a market label, and interpret the dates and coverage of each source.

@@ -25,7 +25,7 @@ from starlette.middleware import Middleware
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
-from . import arbor, checkin, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, visits, wallet
+from . import arbor, checkin, crop_prices, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, visits, wallet
 from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
@@ -1152,8 +1152,8 @@ def application(settings: CommunitySettings, keys=None):
                                     server: Region | None = None, shop_label: ShopLabel | None = None,
                                     collection_focus: CollectionFocus | None = None, use_saved_preferences: bool = True,
                                     harvest: Harvest | None = None, prioritize_reward: bool | None = None,
-                                    language: Language = "eng") -> WorkspacePlayPlan:
-        """Choose what to do first from saved goals, shared planet readings and the time you have. Supply a harvest to compare sales or prioritize_reward for the nearest known Omnidex reward."""
+                                    language: Language = "eng", checklist: daily_tasks.Checklist | None = None) -> WorkspacePlayPlan:
+        """Choose what to do first from goals, shared readings and your time. Supply a checklist of visible tasks, a harvest to compare sales, or prioritize_reward for an Omnidex milestone."""
         player = player_subject()
         saved = await journal.preferences(player) if use_saved_preferences else {}
         settings = session_settings(saved, minutes, collection_focus, prioritize_reward)
@@ -1161,6 +1161,7 @@ def application(settings: CommunitySettings, keys=None):
         minutes, collection_focus = settings["minutes"], settings["collection_focus"]
         active = [g for g in await journal.list(player) if not g["done"]]
         suggestions, session_plan = plan_goals(active, minutes)
+        daily = await daily_tasks.include(suggestions, checklist, language) if checklist is not None else None
         if shop_label is not None or (uid is None and server is None):
             for match in await journal.watch_results(player, shop_label):
                 if match["status"] == "target_met":
@@ -1218,6 +1219,7 @@ def application(settings: CommunitySettings, keys=None):
                 counts = await journal.ingredient_counts(player, uid, server)
                 suggestions[0]["dish_to_check"] = await recipes.reward_dish(states, language, counts, uid, server)
         return {"recommendations": suggestions, "session_plan": session_plan, "session_settings": settings, "open_goals": len(active),
+                **({"daily_plan": daily} if daily is not None else {}),
                 **({"reward_status": reward_status} if prioritize_reward else {}),
                 "matching_planets": roles, **({"harvest_comparison": sale} if sale is not None else {}),
                 "action": None if suggestions else "Choose a shared planet or record a goal with a time estimate.",

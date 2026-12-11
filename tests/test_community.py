@@ -191,6 +191,14 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 override = await self.http.post("/mcp/v1/play-plan", headers=reader, json={"minutes": 3})
                 self.assertEqual(override.json()["session_settings"]["minutes_source"], "session")
                 self.assertEqual(override.json()["session_plan"]["ordered_goal_ids"], [])
+                reported = {"checklist": {"tasks": [{"board": "mingle", "title": "Visit the port", "done": day == 2}]}}
+                board = {"sections": [{"id": "mingle", "rows": [{"task": {"eng": "Visit the port"}}]}]}
+                with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": board}):
+                    daily = await self.http.post("/mcp/v1/play-plan", headers=reader, json=reported)
+                    self.assertEqual(daily.json(), await mcp("what_should_i_do_next", reported))
+                    self.assertEqual(bool(daily.json()["daily_plan"]["activities"]), day == 1)
+                    self.assertEqual(bool(daily.json()["daily_plan"]["reported_done"]), day == 2)
+                self.assertNotIn("daily_plan", (await self.http.post("/mcp/v1/play-plan", headers=reader, json={})).json())
                 result = await self.http.get("/mcp/v1/workspace", headers=reader)
                 self.assertEqual(result.status_code, 200)
                 self.assertIn("no-store", result.headers["cache-control"])
