@@ -69,6 +69,16 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(desktop.json()["client_id"], str(desktop.url))
             self.assertEqual(desktop.json()["application_type"], "native")
             self.assertEqual(desktop.json()["token_endpoint_auth_method"], "none")
+            for scope, writable in ((READ, False), (f"{READ} {WRITE}", True), (READ, False)):
+                response = await self.http.post("/mcp", headers={"Authorization": "Bearer " + self.token("reader", scope)},
+                    json={"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
+                response.raise_for_status()
+                tools = {t["name"]: t for t in response.json()["result"]["tools"]}
+                self.assertIn("what_should_i_do_next", tools)
+                self.assertEqual("save_goal" in tools, writable)
+                self.assertEqual("clear_workspace_data" in tools, writable)
+                if not writable:
+                    self.assertTrue(all(tool["annotations"]["readOnlyHint"] for tool in tools.values()))
             result = await self.call(self.token("reader", READ), "save_goal", {"id": "garden", "title": "Plan a garden"})
             self.assertTrue(result["isError"])
             self.assertIn("planet.write", result["content"][0]["text"])

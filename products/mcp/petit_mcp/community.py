@@ -17,7 +17,7 @@ from mcp.server.auth.routes import create_protected_resource_routes
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
-from mcp.types import ToolAnnotations
+from mcp.types import Tool, ToolAnnotations
 from pydantic import AnyHttpUrl, AwareDatetime, Field
 import uvicorn
 from starlette.responses import HTMLResponse, JSONResponse
@@ -82,6 +82,17 @@ class PlayerTokenVerifier:
         return AccessToken(token=token, client_id=claims["client_id"], scopes=claims["scope"].split(),
                            expires_at=int(claims["exp"]), resource=self.settings.resource, subject=claims["sub"],
                            claims={"email": claims.get("email") if claims.get("email_verified") is True else None})
+
+
+class PlayerWorkspaceMCP(FastMCP):
+    """Advertise tools the current player can use. Each handler enforces its own required grant."""
+
+    async def list_tools(self) -> list[Tool]:
+        registered = await super().list_tools()
+        token = get_access_token()
+        if token and WRITE in token.scopes:
+            return registered
+        return [tool for tool in registered if tool.annotations and tool.annotations.readOnlyHint is True]
 
 
 def player_subject(*, write: bool = False) -> str:
@@ -531,7 +542,7 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
     """Build the community tool set without access to the private installation's browser or journal."""
     journal = CommunityJournal(settings)
     public = urlsplit(settings.resource)
-    app = FastMCP("Petit Planet Community", stateless_http=True, json_response=True,
+    app = PlayerWorkspaceMCP("Petit Planet Community", stateless_http=True, json_response=True,
         token_verifier=PlayerTokenVerifier(settings, keys),
         auth=AuthSettings(issuer_url=settings.issuer, resource_server_url=settings.resource,
                           required_scopes=[READ], validate_token_resource=True),
