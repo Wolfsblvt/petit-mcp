@@ -110,6 +110,19 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(resource.json()["scopes_supported"], [READ, WRITE, "openid", "offline_access"])
             self.assertEqual(native.json()["scope"].split(), resource.json()["scopes_supported"])
 
+    async def test_assistant_can_discover_and_read_the_workspace_guide(self):
+        async with self.running():
+            self.http.headers["Authorization"] = "Bearer " + self.token("guide-reader", READ)
+            async with streamable_http_client(self.settings.resource, http_client=self.http) as (read, write, _):
+                async with ClientSession(read, write) as session:
+                    hello = await session.initialize()
+                    resource, = (await session.list_resources()).resources
+                    self.assertIn(str(resource.uri), hello.instructions)
+                    guide, = (await session.read_resource(resource.uri)).contents
+                    self.assertEqual(str(guide.uri), "petit://guide")
+                    self.assertEqual(guide.mimeType, "text/plain")
+                    self.assertIn("what_should_i_do_next", guide.text)
+
     @unittest.skipUnless(os.environ.get("PETIT_TEST_RECOVERY_PHASE"), "requires the isolated database recovery exercise")
     async def test_workspace_recovery(self):
         phase = os.environ["PETIT_TEST_RECOVERY_PHASE"]
