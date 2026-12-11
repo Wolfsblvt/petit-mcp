@@ -22,6 +22,8 @@ Ask “What changed since I last played?” to compare your latest two shared ca
 
 Want to try a less explored part of the game? Ask which category has the lowest completion percentage. `get_collection_progress` ranks the categories in your shared card, including counts and observation time. For a play plan that uses this choice, ask for `collection_focus="least_complete"`. The default recommends the category with the fewest discoveries left.
 
+For dishes, tell the assistant your Chef Level and the cookware you want to use. `plan_dish_discoveries` checks the cooking catalogue, puts wanted recipes first among matches and excludes dishes you marked discovered on this planet. When you choose one, the assistant can check its ingredient slots against your recorded bag. Your Omnidex dish total alone cannot identify a recipe you already know.
+
 ## Share a home shop
 
 Ask “What did my home shop have?” or “How has my Wheat bid changed?” after sharing a Starmigo reading. A shop has no provider-supplied planet UID. Give it a label and keep a separate collector directory for each player. Use the same label on later shares to extend its history.

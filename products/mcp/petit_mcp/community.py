@@ -159,6 +159,13 @@ class CommunityJournal:
                     "entries": [{**row, "observed_at": row["observed_at"].isoformat()} for row in rows[:limit]],
                     "next_offset": offset + limit if len(rows) > limit else None}
 
+    async def recipe_collection_states(self, player, uid, server):
+        async with self.connect() as conn:
+            result = await conn.execute("""SELECT entry_id,state FROM petit_collection_entries
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND entry_id LIKE 'recipe.%%'""",
+                (self.settings.issuer, player, uid, server))
+            return {r["entry_id"]: r["state"] for r in await result.fetchall()}
+
     async def forget_collection(self, player, uid, server, entry_id):
         async with self.connect() as conn:
             result = await conn.execute("""DELETE FROM petit_collection_entries WHERE issuer=%s AND player=%s
@@ -422,6 +429,14 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
                                       limit: Annotated[int, Field(ge=1, le=200)] = 50, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
         """List wanted or discovered entries from the selected planet in your collection journal."""
         return await journal.collection_entries(player_subject(), uid, server, state, category, limit, offset)
+
+    @app.tool(annotations=READ_SOURCE)
+    async def plan_dish_discoveries(uid: PlanetUid, server: Region, chef_level: recipes.ChefLevel | None = None,
+                                    cookware: recipes.Cookware | None = None, language: Language = "eng",
+                                    limit: Annotated[int, Field(ge=1, le=25)] = 8, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
+        """Suggest catalogue dishes suitable for your Chef Level and cookware using this planet's collection journal."""
+        states = await journal.recipe_collection_states(player_subject(), uid, server)
+        return await recipes.discoveries(states, chef_level, cookware, language, limit, offset)
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | None = None,

@@ -231,6 +231,23 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 await answer(alice, "forget_ingredient_count", item)
                 self.assertEqual((await answer(reader, "list_ingredient_counts", role))["counts"], [])
                 self.assertEqual((await answer(bob, "list_ingredient_counts", role))["counts"][0]["quantity"], 8)
+                dish = {**role, "entry_id": "recipe.15", "name": "Fixture tea", "category": "dishes"}
+                await answer(alice, "record_collection_entry", {**dish, "state": "wanted"})
+                await answer(bob, "record_collection_entry", {**dish, "state": "discovered"})
+                try:
+                    async def catalogue_read(path, **params):
+                        if path == "/entities":
+                            return {"status": "ok", "data": [{"id": "recipe.15", "slug": "fixture-tea"}]}
+                        return {"status": "ok", "data": {"sections": [{"id": "dishes", "rows": [{
+                            "dish": [{"ref": "recipe.15", "name": {"eng": "Fixture tea"}}], "chef": 1}]}]}}
+                    with patch("petit_mcp.catalogue.fetch", side_effect=catalogue_read):
+                        mine = await answer(reader, "plan_dish_discoveries", role)
+                        theirs = await answer(bob, "plan_dish_discoveries", role)
+                    self.assertEqual(mine["dishes"][0]["journal_state"], "wanted")
+                    self.assertEqual(theirs["dishes"], [])
+                finally:
+                    for token in (alice, bob):
+                        await answer(token, "forget_collection_entry", {**role, "entry_id": "recipe.15"})
             finally:
                 await asyncio.gather(*(answer(token, "forget_ingredient_count", item) for token in (alice, bob)))
 
