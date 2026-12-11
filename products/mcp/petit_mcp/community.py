@@ -1,0 +1,192 @@
+"""Community planning origin backed by PostgreSQL and a configured OAuth authorization server."""
+
+import asyncio
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+import os
+from typing import Annotated
+from urllib.parse import urlsplit
+
+import jwt
+from mcp.server.auth.middleware.auth_context import get_access_token
+from mcp.server.auth.provider import AccessToken
+from mcp.server.auth.routes import create_protected_resource_routes
+from mcp.server.auth.settings import AuthSettings
+from mcp.server.fastmcp import FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
+from mcp.types import ToolAnnotations
+from pydantic import AnyHttpUrl, Field
+import uvicorn
+
+from . import checkin
+from .server import GoalId, Minutes, READ_LOCAL, READ_SOURCE, get_catalogue_entry, plan_recipe, search_catalogue, suggested_goals
+
+READ = "planet.read"
+WRITE = "planet.write"
+
+
+@dataclass(frozen=True)
+class CommunitySettings:
+    issuer: str
+    jwks_url: str
+    resource: str
+    database: str
+
+    def __post_init__(self):
+        for value in (self.issuer, self.jwks_url, self.resource):
+            parts = urlsplit(value)
+            if parts.scheme != "https" or not parts.hostname or parts.username or parts.password or parts.fragment or parts.query:
+                raise ValueError("Configure HTTPS URLs for the authorization server, signing keys and resource.")
+        if urlsplit(self.resource).path != "/mcp" or not self.database:
+            raise ValueError("Configure a database and an OAuth resource URL ending in /mcp.")
+
+
+class PlayerTokenVerifier:
+    """Validate RFC 9068 user access tokens for this exact issuer and resource."""
+
+    def __init__(self, settings: CommunitySettings, keys=None):
+        self.settings = settings
+        self.keys = keys or jwt.PyJWKClient(settings.jwks_url, timeout=5)
+
+    def decode(self, token: str):
+        header = jwt.get_unverified_header(token)
+        if header.get("alg") != "RS256" or str(header.get("typ", "")).lower() not in {"at+jwt", "application/at+jwt"}:
+            return None
+        signing = self.keys.get_signing_key_from_jwt(token)
+        return jwt.decode(token, signing.key, algorithms=["RS256"], issuer=self.settings.issuer,
+                          audience=self.settings.resource,
+                          options={"require": ["iss", "aud", "exp", "iat", "jti", "sub", "client_id", "scope"]})
+
+    async def verify_token(self, token: str) -> AccessToken | None:
+        try:
+            claims = await asyncio.to_thread(self.decode, token)
+        except (ValueError, jwt.PyJWTError):
+            return None
+        if not claims or not all(isinstance(claims[k], str) and claims[k] for k in ("sub", "scope", "client_id")):
+            return None
+        return AccessToken(token=token, client_id=claims["client_id"], scopes=claims["scope"].split(),
+                           expires_at=int(claims["exp"]), resource=self.settings.resource, subject=claims["sub"])
+
+
+def player_subject(*, write: bool = False) -> str:
+    """Only take the workspace identity from the SDK's verified request context."""
+    token = get_access_token()
+    if not token or not token.subject or READ not in token.scopes:
+        raise PermissionError("Authorize player read access.")
+    if write and WRITE not in token.scopes:
+        raise PermissionError("Authorize planet.write to change your companion plans.")
+    return token.subject
+
+
+class CommunityGoals:
+    def __init__(self, settings: CommunitySettings):
+        self.settings = settings
+
+    @asynccontextmanager
+    async def connect(self):
+        import psycopg
+        from psycopg.rows import dict_row
+
+        try:
+            async with await psycopg.AsyncConnection.connect(self.settings.database, row_factory=dict_row) as conn:
+                yield conn
+        except psycopg.Error:
+            raise RuntimeError("The community journal is temporarily unavailable.") from None
+
+    async def prepare(self):
+        async with self.connect() as conn:
+            await conn.execute("""CREATE TABLE IF NOT EXISTS petit_goals (
+                issuer text NOT NULL, player text NOT NULL, id text NOT NULL, title text NOT NULL,
+                priority smallint NOT NULL, minutes integer, done boolean NOT NULL,
+                PRIMARY KEY (issuer, player, id))""")
+
+    async def list(self, player: str):
+        async with self.connect() as conn:
+            result = await conn.execute("""SELECT id,title,priority,minutes,done FROM petit_goals
+                WHERE issuer=%s AND player=%s ORDER BY done, priority DESC, id""", (self.settings.issuer, player))
+            return await result.fetchall()
+
+    async def save(self, player, key, title, priority, minutes, done):
+        async with self.connect() as conn:
+            await conn.execute("""INSERT INTO petit_goals (issuer,player,id,title,priority,minutes,done)
+                VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (issuer,player,id) DO UPDATE SET
+                title=excluded.title, priority=excluded.priority, minutes=excluded.minutes, done=excluded.done""",
+                               (self.settings.issuer, player, key, title, priority, minutes, done))
+        return {"id": key, "status": "saved"}
+
+    async def delete(self, player, key):
+        async with self.connect() as conn:
+            result = await conn.execute("DELETE FROM petit_goals WHERE issuer=%s AND player=%s AND id=%s",
+                                        (self.settings.issuer, player, key))
+            return {"id": key, "deleted": bool(result.rowcount)}
+
+
+def server(settings: CommunitySettings, keys=None) -> FastMCP:
+    """Build the community tool set without access to the private installation's browser or journal."""
+    goals = CommunityGoals(settings)
+    public = urlsplit(settings.resource)
+    app = FastMCP("Petit Planet Community", stateless_http=True, json_response=True,
+        token_verifier=PlayerTokenVerifier(settings, keys),
+        auth=AuthSettings(issuer_url=settings.issuer, resource_server_url=settings.resource,
+                          required_scopes=[READ], validate_token_resource=True),
+        transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=True,
+            allowed_hosts=[public.netloc, "127.0.0.1:*", "localhost:*"], allowed_origins=[f"https://{public.netloc}"]))
+
+    for tool in (search_catalogue, get_catalogue_entry, plan_recipe):
+        app.add_tool(tool, annotations=READ_SOURCE)
+
+    @app.tool(annotations=READ_SOURCE)
+    async def get_web_check_in_calendar() -> dict:
+        """Read the public monthly web reward calendar for Petit Planet."""
+        return await checkin.overview(None, 0)
+
+    @app.tool(annotations=READ_LOCAL)
+    async def list_goals() -> dict:
+        """Read the goals saved in your hosted workspace."""
+        return {"source": "player journal", "goals": await goals.list(player_subject())}
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+    async def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=300)],
+                        priority: Annotated[int, Field(ge=1, le=5)] = 3,
+                        minutes: Minutes | None = None, done: bool = False) -> dict:
+        """Save or replace one goal in your workspace. Requires planet.write."""
+        if not title.strip():
+            raise ValueError("Give the goal a title.")
+        return await goals.save(player_subject(write=True), id, title.strip(), priority, minutes, done)
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+    async def delete_goal(id: GoalId) -> dict:
+        """Remove one of your saved goals. Requires planet.write."""
+        return await goals.delete(player_subject(write=True), id)
+
+    @app.tool(annotations=READ_LOCAL)
+    async def what_should_i_do_next(minutes: Minutes | None = None) -> dict:
+        """Pick an open goal that fits the time available in this play session."""
+        active = [g for g in await goals.list(player_subject()) if not g["done"]]
+        suggestions = suggested_goals(active, minutes)
+        return {"recommendations": suggestions, "open_goals": len(active),
+                "action": None if suggestions else "Record a goal with an estimate that fits the time available.",
+                "coverage": "Your hosted goals. Upstream game-account linking is in development."}
+
+    return app
+
+
+def application(settings: CommunitySettings, keys=None):
+    app = server(settings, keys).streamable_http_app()
+    # FastMCP 1.x advertises only the scopes required for every request. Writes
+    # are optional here, so publish both supported grants at its discovery path.
+    metadata, = create_protected_resource_routes(AnyHttpUrl(settings.resource), [AnyHttpUrl(settings.issuer)],
+                                                  scopes_supported=[READ, WRITE], resource_name="Petit Planet Community")
+    app.router.routes = [metadata if route.path == metadata.path else route for route in app.router.routes]
+    return app
+
+
+def main():
+    try:
+        settings = CommunitySettings(*(os.environ[k] for k in (
+            "PETIT_OAUTH_ISSUER", "PETIT_OAUTH_JWKS", "PETIT_PUBLIC_URL", "PETIT_DATABASE_URL")))
+        asyncio.run(CommunityGoals(settings).prepare())
+    except (KeyError, ValueError, ImportError):
+        raise SystemExit("Install the community extra and configure the OAuth issuer, JWKS, resource and PostgreSQL.") from None
+    uvicorn.run(application(settings), host="127.0.0.1", port=int(os.environ.get("PETIT_PORT", "8187")),
+                proxy_headers=False, access_log=False)

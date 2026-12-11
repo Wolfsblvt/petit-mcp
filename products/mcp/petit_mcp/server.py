@@ -755,6 +755,14 @@ def guide() -> str:
             "Catalogue results describe game entities. Goals record player intent. A sale comparison is arithmetic.")
 
 
+def suggested_goals(active: list[dict], minutes: int | None):
+    """Recommend up to three priority-ordered goals the player can fit into this session."""
+    fitting = [g for g in active if minutes is None or g["minutes"] is not None and g["minutes"] <= minutes]
+    return [{"action": g["title"], "source": "player goal", "goal_id": g["id"],
+             "reason": f"Player priority {g['priority']}/5.", "estimated_minutes": g["minutes"]}
+            for g in fitting[:3]]
+
+
 def main():
     mcp.run(transport="stdio")
 
