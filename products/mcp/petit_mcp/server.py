@@ -197,6 +197,15 @@ def list_collection_entries(uid: PlanetUid, server: Region, state: EntryState | 
 
 
 @mcp.tool(annotations=READ_SOURCE)
+async def plan_dish_discoveries(uid: PlanetUid, server: Region, chef_level: recipes.ChefLevel | None = None,
+                                cookware: recipes.Cookware | None = None, language: Language = "eng",
+                                limit: Annotated[int, Field(ge=1, le=25)] = 8, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
+    """Suggest dishes for your stated Chef Level and cookware, prioritizing wanted recipes on this planet."""
+    states = journal().recipe_collection_states(uid, server)
+    return await recipes.discoveries(states, chef_level, cookware, language, limit, offset)
+
+
+@mcp.tool(annotations=READ_SOURCE)
 async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | None = None,
                               season: hunting.Season | None = None, planet_hour: hunting.Hour | None = None,
                               language: Language = "eng", offset: Annotated[int, Field(ge=0)] = 0) -> dict:

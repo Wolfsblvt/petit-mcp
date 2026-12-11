@@ -1,5 +1,6 @@
 """Turn a community recipe into requirements for a specified number of crafts."""
 
+import re
 from typing import Annotated
 
 from pydantic import Field
@@ -10,6 +11,63 @@ from .ingredients import plan_from_records
 
 RecipeSlug = Annotated[str, Field(pattern=f"^{catalogue.SEGMENT.pattern}$", max_length=120)]
 CraftingList = Annotated[dict[RecipeSlug, Annotated[int, Field(ge=1, strict=True)]], Field(min_length=1, max_length=20)]
+ChefLevel = Annotated[int, Field(ge=1, strict=True)]
+Cookware = Annotated[str, Field(min_length=1, max_length=100)]
+
+
+async def discoveries(states: dict[str, str], chef_level: int | None, cookware: str | None,
+                      language: str, limit: int, offset: int) -> dict:
+    """Choose dishes from the public discovery table using the player's stated conditions and journal."""
+    result = await catalogue.fetch("/datasets/cooking", langs=language)
+    if result["status"] != "ok":
+        return result
+    data = result.pop("data")
+    sections = data.get("sections") if isinstance(data, dict) else None
+    table = next((s for s in sections if isinstance(s, dict) and s.get("id") == "dishes"), None) if isinstance(sections, list) else None
+    if not table or not isinstance(table.get("rows"), list):
+        return {"status": "source_schema_changed", "source": catalogue.SOURCE}
+    choices = []
+    skipped = 0
+    for row in table["rows"]:
+        if not isinstance(row, dict) or not isinstance(row.get("dish"), list):
+            skipped += 1
+            continue
+        station = localized(row.get("cookware"), language)
+        english_station = localized(row.get("cookware"), "eng")
+        known_stations = {name.casefold() for name in (station, english_station) if isinstance(name, str) and name}
+        if cookware and known_stations and cookware.strip().casefold() not in known_stations:
+            continue
+        level = row.get("chef")
+        level = level if type(level) is int and level > 0 else None
+        if chef_level is not None and level is not None and chef_level < level:
+            continue
+        unknown = []
+        if chef_level is not None and level is None:
+            unknown.append("chef_level")
+        if cookware and not known_stations:
+            unknown.append("cookware")
+        for ref in row["dish"]:
+            key = ref.get("ref") if isinstance(ref, dict) else None
+            if not isinstance(key, str) or not re.fullmatch(r"recipe\.[0-9]+", key):
+                skipped += 1
+                continue
+            state = states.get(key, "unrecorded")
+            if state == "discovered":
+                continue
+            choices.append({"recipe_id": key, "name": localized(ref.get("name"), language), "chef_level": level,
+                            "cookware": station, "journal_state": state, "unconfirmed_conditions": unknown})
+    choices.sort(key=lambda c: (bool(c["unconfirmed_conditions"]), c["journal_state"] != "wanted",
+                                c["chef_level"] is None, c["chef_level"] or 0, c["name"] or "", c["recipe_id"]))
+    page = choices[offset:offset + limit]
+    names = await catalogue.describe_items([{"id": c["recipe_id"]} for c in page], language)
+    for choice in page:
+        detail = names[choice["recipe_id"]]
+        choice["slug"] = detail["slug"]
+        choice["name"] = choice["name"] or detail["name"]
+    return {**result, "dishes": page, "matching_or_unconfirmed": len(choices), "unreadable_entries": skipped,
+            "next_offset": offset + limit if offset + limit < len(choices) else None,
+            "coverage": "Player-marked discoveries are excluded. Unrecorded dishes may already be known in game. "
+                        "A listed discovery level does not confirm recipe unlocks, ingredient stock or cookware ownership."}
 
 
 def quantity(value, crafts: int) -> int | None:

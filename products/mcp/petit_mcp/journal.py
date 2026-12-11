@@ -148,6 +148,12 @@ class Journal:
         return {"source": "player collection journal", "entries": [dict(row) for row in rows[:limit]],
                 "next_offset": offset + limit if len(rows) > limit else None}
 
+    def recipe_collection_states(self, uid: str, server: str) -> dict[str, str]:
+        """Read only the recipe IDs and states used when choosing a dish to discover."""
+        with self.open() as db:
+            return dict(db.execute("""SELECT entry_id,state FROM collection_entries
+                WHERE uid=? AND server=? AND entry_id LIKE 'recipe.%'""", (uid, server)).fetchall())
+
     def forget_collection(self, uid: str, server: str, entry_id: str):
         with self.open() as db:
             removed = db.execute("DELETE FROM collection_entries WHERE uid=? AND server=? AND entry_id=?",

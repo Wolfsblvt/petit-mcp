@@ -16,6 +16,36 @@ def slot(label, count, *items, partial=False):
 
 
 class IngredientPlans(unittest.IsolatedAsyncioTestCase):
+    async def test_dish_choices_use_journal_state_level_station_and_report_missing_level(self):
+        def row(n, level, station="Cooking Pot"):
+            return {"dish": [{"ref": f"recipe.{n}", "name": {"eng": f"Dish {n}"}}],
+                    "chef": level, "cookware": {"eng": station, "deu": "Topf" if station == "Cooking Pot" else "Ofen"}}
+        rows = [row(1, 1), row(2, 1), row(3, 2), row(4, 3), row(5, 1, "Oven"), row(6, None)]
+        calls = []
+        async def catalogue_read(path, **params):
+            calls.append((path, params))
+            if path == "/datasets/cooking":
+                return {"status": "ok", "source": "fixture", "data": {"sections": [{"id": "dishes", "rows": rows}]}}
+            return {"status": "ok", "data": [{"id": "recipe.3", "slug": "dish-three"}]}
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=catalogue_read):
+            server.record_collection_entry("42", "one", "recipe.1", "My known dish", "discovered")
+            server.record_collection_entry("42", "one", "recipe.3", "My wanted dish", "wanted", note="private note")
+            server.record_collection_entry("42", "two", "recipe.2", "Other planet", "discovered")
+            result = await server.plan_dish_discoveries("42", "one", 2, "cooking pot", "deu", limit=2)
+            self.assertEqual([r["recipe_id"] for r in result["dishes"]], ["recipe.3", "recipe.2"])
+            self.assertEqual(result["dishes"][0]["journal_state"], "wanted")
+            self.assertEqual(result["dishes"][0]["slug"], "dish-three")
+            self.assertEqual(result["dishes"][1]["journal_state"], "unrecorded")
+            self.assertEqual(result["matching_or_unconfirmed"], 3)
+            self.assertEqual(calls, [("/datasets/cooking", {"langs": "deu"}), ("/entities", {"ids": "recipe.3,recipe.2", "langs": "deu"})])
+            page = await server.plan_dish_discoveries("42", "one", 2, "Topf", "deu", offset=result["next_offset"])
+            self.assertEqual(page["dishes"][0]["unconfirmed_conditions"], ["chef_level"])
+            self.assertIsNone(page["next_offset"])
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "rate_limited", "retry_after": "20"}):
+            answer = await server.recipes.discoveries({}, 2, None, "eng", 8, 0)
+            self.assertEqual(answer["retry_after"], "20")
+
     async def test_crafting_session_shares_one_bag_across_dishes(self):
         recipes = {
             "fruit-pie": {"status": "ok", "requirements": [slot("Fruit", 2, "fruit.red", "fruit.blue")]},
