@@ -37,6 +37,7 @@ Ask **“Remember that planning my garden is a high-priority ten-minute goal. I 
 | --- | --- |
 | What fits the time I have? | Your saved goals, priorities and time estimates |
 | What is this crop used for? | Community catalogue entries and related recipes |
+| What should I gather to cook three of these? | A recipe shopping list with quantities, grades and ingredient alternatives from the community catalogue |
 | What would this harvest earn at these two prices? | Your supplied quantities and bids |
 | What did my shop show? | A dated observation from the optional Starmigo connector |
 | Where could I sell this harvest? | Your home bid compared with matching non-stale listings returned by the Greenmarket Board |

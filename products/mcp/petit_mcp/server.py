@@ -12,7 +12,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from . import account, catalogue
+from . import account, catalogue, recipes
 from .journal import Journal
 from .market import unix_seconds
 from .card import CARD_PAGE, CATEGORY_NAMES, count
@@ -119,6 +119,13 @@ async def search_catalogue(query: Annotated[str, Field(min_length=1, max_length=
 async def get_catalogue_entry(kind: str, slug: str, language: Language = "eng") -> dict:
     """Look up one recipe, crop, creature or other reference entry using a search result."""
     return await catalogue.detail(kind, slug, language)
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_recipe(slug: str, crafts: Annotated[int, Field(ge=1)] = 1,
+                      language: Language = "eng") -> dict:
+    """Build a shopping list for repeated crafts using a recipe slug from search_catalogue."""
+    return await recipes.plan(slug, crafts, language)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))

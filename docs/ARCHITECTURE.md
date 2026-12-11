@@ -9,6 +9,7 @@ One Python application serves a local player over MCP stdio. Its read and planni
 | `account.py` | Bound-role discovery, independent Chronicle profile and progress reads, source errors |
 | `market.py` and `connect.py` | Recognize the official Starmigo shop and board responses, retain selected display fields, save observations while the player uses a dedicated profile |
 | `catalogue.py` | Read Miracle Parade reference data and report its origin and request failures |
+| `recipes.py` | Turn a recipe into scaled cooking slots or crafting materials, resolving linked item names in one request |
 | `journal.py` | Local goals and observations scoped to a verified role |
 | `server.py` | MCP operations, recommendation ordering and evidence accompanying an answer |
 
