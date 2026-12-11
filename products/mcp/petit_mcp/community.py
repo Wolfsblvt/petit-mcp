@@ -25,6 +25,7 @@ from starlette.routing import Route
 
 from . import checkin, price_history, recipes
 from .collector_metadata import DOCUMENT_PATH, document
+from .collection import Category, CollectionEntry, EntryState, Name, Note, target_suggestion
 from .ingredients import ItemCount, ItemId, PlanetUid, Region, plan_from_records
 from .submitted import ShopLabel, SubmittedCard, SubmittedShop
 from .progress import collection_suggestion
@@ -126,6 +127,46 @@ class CommunityJournal:
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 item_id text NOT NULL, quantity bigint NOT NULL CHECK(quantity >= 0), observed_at timestamptz NOT NULL,
                 PRIMARY KEY (issuer, player, uid, server, item_id))""")
+            await conn.execute("""CREATE TABLE IF NOT EXISTS petit_collection_entries (
+                issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
+                entry_id text NOT NULL, name text NOT NULL, state text NOT NULL, category text, note text NOT NULL,
+                observed_at timestamptz NOT NULL, PRIMARY KEY (issuer,player,uid,server,entry_id))""")
+
+    async def record_collection(self, player: str, entry: CollectionEntry):
+        async with self.connect() as conn:
+            result = await conn.execute("""INSERT INTO petit_collection_entries VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                ON CONFLICT(issuer,player,uid,server,entry_id) DO UPDATE SET name=excluded.name, state=excluded.state,
+                category=excluded.category, note=excluded.note, observed_at=excluded.observed_at
+                WHERE excluded.observed_at >= petit_collection_entries.observed_at""",
+                (self.settings.issuer, player, *entry.values()))
+            return {"entry_id": entry.entry_id, "status": "recorded" if result.rowcount else "newer_entry_preserved"}
+
+    async def collection_entries(self, player, uid, server, state, category, limit, offset):
+        async with self.connect() as conn:
+            result = await conn.execute("""SELECT entry_id,name,state,category,note,observed_at FROM petit_collection_entries
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s
+                AND (%s::text IS NULL OR state=%s) AND (%s::text IS NULL OR category=%s)
+                ORDER BY observed_at DESC,entry_id LIMIT %s OFFSET %s""",
+                (self.settings.issuer, player, uid, server, state, state, category, category, limit+1, offset))
+            rows = await result.fetchall()
+            return {"source": "player collection journal",
+                    "entries": [{**row, "observed_at": row["observed_at"].isoformat()} for row in rows[:limit]],
+                    "next_offset": offset + limit if len(rows) > limit else None}
+
+    async def forget_collection(self, player, uid, server, entry_id):
+        async with self.connect() as conn:
+            result = await conn.execute("""DELETE FROM petit_collection_entries WHERE issuer=%s AND player=%s
+                AND uid=%s AND server=%s AND entry_id=%s""", (self.settings.issuer, player, uid, server, entry_id))
+            return {"entry_id": entry_id, "removed": bool(result.rowcount)}
+
+    async def planning_roles(self, player):
+        owner = (self.settings.issuer, player)
+        async with self.connect() as conn:
+            result = await conn.execute("""SELECT uid,server,MAX(card_at) AS last_seen FROM (
+                SELECT uid,server,observed_at AS card_at FROM petit_submitted_cards WHERE issuer=%s AND player=%s
+                UNION ALL SELECT uid,server,NULL FROM petit_collection_entries WHERE issuer=%s AND player=%s
+                ) AS roles GROUP BY uid,server ORDER BY uid,server""", (*owner, *owner))
+            return [{**r, "last_seen": r["last_seen"].isoformat() if r["last_seen"] else None} for r in await result.fetchall()]
 
     async def record_ingredient(self, player, uid, server, item_id, quantity, observed_at):
         async with self.connect() as conn:
@@ -270,9 +311,12 @@ class CommunityJournal:
                 WHERE issuer=%s AND player=%s ORDER BY uid,server,observed_at""", owner)
             shops = await conn.execute("""SELECT label,observed_at,facts FROM petit_home_shops
                 WHERE issuer=%s AND player=%s ORDER BY label,observed_at""", owner)
+            entries = await conn.execute("""SELECT uid,server,entry_id,name,state,category,note,observed_at
+                FROM petit_collection_entries WHERE issuer=%s AND player=%s ORDER BY uid,server,entry_id""", owner)
             data = {"goals": await goals.fetchall(), "ingredient_counts": await items.fetchall(),
                     "shared_planet_observations": await cards.fetchall(), "home_shop_readings": await shops.fetchall()}
-            for rows in (data["ingredient_counts"], data["shared_planet_observations"], data["home_shop_readings"]):
+            data["collection_entries"] = await entries.fetchall()
+            for rows in (data["ingredient_counts"], data["shared_planet_observations"], data["home_shop_readings"], data["collection_entries"]):
                 for row in rows:
                     row["observed_at"] = row["observed_at"].astimezone(UTC).isoformat()
             workspace = workspace_id(*owner)
@@ -286,6 +330,7 @@ class CommunityJournal:
                 return {"status": "workspace_changed", "action": "Review the current data before confirming deletion."}
             await conn.execute("DELETE FROM petit_goals WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_ingredient_counts WHERE issuer=%s AND player=%s", owner)
+            await conn.execute("DELETE FROM petit_collection_entries WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_submitted_cards WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_home_shops WHERE issuer=%s AND player=%s", owner)
             return {"status": "cleared_reviewed_data", "workspace_id": workspace, "removed": sizes}
@@ -304,6 +349,24 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
 
     for tool in (search_catalogue, get_catalogue_entry, plan_recipe, plan_neighbor_visit):
         app.add_tool(tool, annotations=READ_SOURCE)
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
+    async def record_collection_entry(uid: PlanetUid, server: Region, entry_id: ItemId, name: Name, state: EntryState,
+                                      category: Category | None = None, note: Note = "", observed_at: AwareDatetime | None = None) -> dict:
+        """Replace one player-reported collection entry and its note. Use a catalogue ID or a stable local.name ID."""
+        return await journal.record_collection(player_subject(write=True), CollectionEntry(uid=uid, server=server,
+            entry_id=entry_id, name=name, state=state, category=category, note=note, observed_at=observed_at or datetime.now(UTC)))
+
+    @app.tool(annotations=READ_LOCAL)
+    async def list_collection_entries(uid: PlanetUid, server: Region, state: EntryState | None = None, category: Category | None = None,
+                                      limit: Annotated[int, Field(ge=1, le=200)] = 50, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
+        """List wanted or discovered entries from the selected planet in your collection journal."""
+        return await journal.collection_entries(player_subject(), uid, server, state, category, limit, offset)
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+    async def forget_collection_entry(uid: PlanetUid, server: Region, entry_id: ItemId) -> dict:
+        """Remove one collection entry and its note from this workspace and planet."""
+        return await journal.forget_collection(player_subject(write=True), uid, server, entry_id)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
     async def record_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId, quantity: ItemCount,
@@ -462,11 +525,14 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
         player = player_subject()
         active = [g for g in await journal.list(player) if not g["done"]]
         suggestions, session_plan = plan_goals(active, minutes)
-        roles = [role for role in await journal.planets(player) if (uid is None or uid == role["uid"])
+        roles = [role for role in await journal.planning_roles(player) if (uid is None or uid == role["uid"])
                  and (server is None or server == role["server"])]
         if len(roles) == 1:
+            wanted = await journal.collection_entries(player, roles[0]["uid"], roles[0]["server"], "wanted", None, 1, 0)
+            if wanted["entries"]:
+                suggestions.append(target_suggestion(wanted["entries"][0]))
             card = await journal.latest_card(player, roles[0]["uid"], roles[0]["server"])
-            if suggestion := collection_suggestion(card):
+            if suggestion := collection_suggestion(card or {}):
                 suggestions.append(suggestion)
         if shop_label is None and uid is None and server is None:
             shops = await journal.shops(player)

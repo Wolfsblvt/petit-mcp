@@ -88,6 +88,12 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                                      answer(bob, "save_goal", {"id": "garden", "title": "Other garden"}))
                 await answer(alice, "share_planet_observation", {"card": card})
                 await answer(alice, "record_ingredient_count", {**role, "item_id": "crop.1", "quantity": 0})
+                entry = {**role, "entry_id": "local.pond-fish", "name": "Pond fish", "state": "wanted", "category": "creatures"}
+                self.assertTrue((await self.call(reader, "record_collection_entry", entry))["isError"])
+                await answer(alice, "record_collection_entry", {**entry, "note": "Try my pond"})
+                await answer(bob, "record_collection_entry", {**entry, "state": "discovered", "note": "Found at dusk"})
+                plan = await answer(reader, "what_should_i_do_next", role)
+                self.assertEqual(next(row["note"] for row in plan["recommendations"] if "entry_id" in row), "Try my pond")
                 example_shop = {"source": "Starmigo", "kind": "shop", "label": "garden",
                                 "observed_at": "2026-03-01T10:00:00Z", "facts": {"goods": []}}
                 my_workspace = (await answer(alice, "get_workspace"))["workspace_id"]
@@ -95,7 +101,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 export = await answer(reader, "export_workspace_data")
                 self.assertEqual(export["format"], "petit-workspace-v1")
                 self.assertEqual(export["counts"], {"goals": 1, "shared_planet_observations": 1,
-                                                    "ingredient_counts": 1, "home_shop_readings": 1})
+                                                    "ingredient_counts": 1, "home_shop_readings": 1, "collection_entries": 1})
+                self.assertEqual(export["records"]["collection_entries"][0]["note"], "Try my pond")
                 self.assertEqual(export["records"]["home_shop_readings"][0]["facts"], {"goods": []})
                 self.assertEqual(export["records"]["goals"][0]["title"], "My garden")
                 self.assertEqual(export["records"]["shared_planet_observations"][0]["facts"], card["facts"])
@@ -113,8 +120,11 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(cleared["removed"], export["counts"])
                 self.assertFalse(any((await answer(alice, "export_workspace_data"))["counts"].values()))
                 self.assertEqual((await answer(bob, "list_goals"))["goals"][0]["title"], "Other garden")
+                remaining = await answer(bob, "list_collection_entries", {**role, "state": "discovered", "category": "creatures"})
+                self.assertEqual(remaining["entries"][0]["note"], "Found at dusk")
             finally:
                 await answer(bob, "delete_goal", {"id": "garden"})
+                await answer(bob, "forget_collection_entry", {**role, "entry_id": "local.pond-fish"})
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_shop_consent_history_and_removal_stay_with_each_player(self):
