@@ -94,6 +94,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 tools = {t["name"]: t for t in response.json()["result"]["tools"]}
                 self.assertIn("what_should_i_do_next", tools)
                 self.assertIn("plan_memo", tools)
+                self.assertTrue(tools["match_catalogue_names"]["annotations"]["readOnlyHint"])
                 self.assertIn("plan_snowfall_keepsake", tools)
                 self.assertEqual("save_goal" in tools, writable)
                 self.assertEqual("clear_workspace_data" in tools, writable)
