@@ -1,12 +1,59 @@
 """Use the player's priorities and estimates to fit goals into one play session."""
 
-from typing import Annotated
+from typing import Annotated, Any, NotRequired, TypedDict
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, with_config
 
 from .progress import CollectionFocus
 
 Minutes = Annotated[int, Field(ge=1, le=1440)]
+
+
+@with_config(ConfigDict(extra="allow"))
+class Recommendation(TypedDict):
+    """A first move can carry additional evidence specific to a goal, market or collection."""
+
+    action: str
+    reason: str
+    source: str | None
+
+
+class SessionBudget(TypedDict):
+    """Time assigned to goals, including work that still needs a player estimate."""
+
+    available_minutes: int
+    planned_minutes: int
+    remaining_minutes: int
+    ordered_goal_ids: list[str]
+    goals_without_estimates: list[dict[str, str]]
+    goals_outside_budget: int
+    coverage: str
+
+
+class SessionSettings(TypedDict):
+    minutes: int | None
+    minutes_source: str
+    collection_focus: CollectionFocus
+    collection_focus_source: str
+    prioritize_reward: bool
+    prioritize_reward_source: str
+
+
+class PlayPlan(TypedDict):
+    """Common first-move result for an MCP client."""
+
+    recommendations: list[Recommendation]
+    session_plan: SessionBudget | None
+    session_settings: SessionSettings
+    open_goals: int
+    matching_planets: list[dict[str, Any]]
+    coverage: str
+    reward_status: NotRequired[str | None]
+    harvest_comparison: NotRequired[dict[str, Any] | None]
+
+
+class PrivatePlayPlan(PlayPlan):
+    market_status: str
 
 
 class PlayPreferences(BaseModel):
@@ -18,9 +65,9 @@ class PlayPreferences(BaseModel):
     prioritize_reward: StrictBool | None = None
 
 
-def session_settings(saved: dict, minutes: int | None, focus: CollectionFocus | None, prioritize_reward: bool | None = None) -> dict:
+def session_settings(saved: dict, minutes: int | None, focus: CollectionFocus | None, prioritize_reward: bool | None = None) -> SessionSettings:
     """Identify both the effective settings and where this play session got them."""
-    settings = {"minutes": saved.get("default_minutes"),
+    settings: SessionSettings = {"minutes": saved.get("default_minutes"),
                 "minutes_source": "saved" if "default_minutes" in saved else "unspecified",
                 "collection_focus": saved.get("collection_focus", "nearest_finish"),
                 "collection_focus_source": "saved" if "collection_focus" in saved else "default",

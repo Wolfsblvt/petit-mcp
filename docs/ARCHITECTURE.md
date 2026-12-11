@@ -2,7 +2,7 @@
 
 ## Meaning
 
-One Python application serves a local player over MCP stdio. Its read and planning functions can also support future authenticated service clients.
+One Python application serves a single player's journal over MCP. Local assistants use stdio. A private installation can expose the same tools over authenticated HTTP.
 
 | Component | Responsibility |
 | --- | --- |
@@ -15,4 +15,6 @@ One Python application serves a local player over MCP stdio. Its read and planni
 | `journal.py` | Local goals and observations scoped to a verified role |
 | `server.py` | MCP operations, recommendation ordering and evidence accompanying an answer |
 
-The private prototype uses one local SQLite journal and a directory for one player's browser connection. Hosted operation will require separate service identity, verified account ownership, durable multi-user storage, revocation and an operated endpoint. A local stdio process has a different trust boundary from that service.
+MCP clients can read `what_should_i_do_next` from `structuredContent` using its advertised output schema. Each recommendation includes the action, reason and source, alongside evidence specific to that activity. The session budget and settings describe which goal estimates fit and where the player's preferences came from. A client reading the JSON text still receives the existing plan. In the structured result, a null optional reward or harvest field means that comparison was not supplied.
+
+The private installation uses SQLite and a directory for one player's dedicated browser connection. A remote origin can instead receive normalized readings from that collector. The [private HTTP guide](private-origin.md) describes the access boundary. A community service for unrelated players also needs per-player authorization, storage isolation, revocation and an operated endpoint.

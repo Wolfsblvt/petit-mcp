@@ -19,7 +19,7 @@ from .harvest import Harvest, harvest_sale, include_harvest
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
 from .ingredients import BagCounts, ItemCount, ItemId, PlanetRole, PlanetUid, Region, compare_stock, plan_from_records
 from .market import crop_quotes, latest_market, saved_market, stock_matches, unix_seconds, watch_result
-from .planning import Minutes, PlayPreferences, plan_goals, session_settings
+from .planning import Minutes, PlayPreferences, PrivatePlayPlan, plan_goals, session_settings
 from .progress import CollectionFocus, collection_progress, collection_suggestion
 
 mcp = FastMCP("Petit Planet", instructions=(
@@ -542,7 +542,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                quantity: Annotated[int, Field(ge=1)] = 1, uid: str | None = None, server: Region | None = None,
                                collection_focus: CollectionFocus | None = None, use_saved_preferences: bool = True,
                                harvest: Harvest | None = None, prioritize_reward: bool | None = None,
-                               language: Language = "eng") -> dict:
+                               language: Language = "eng") -> PrivatePlayPlan:
     """Choose what to do first from saved goals, dated planet readings and the time you have. Supply a harvest to compare sales or prioritize_reward for the nearest known Omnidex reward."""
     if harvest is not None and crop is not None:
         raise ValueError("Include the crop and its quantity in the harvest, or provide the single crop separately.")

@@ -53,6 +53,9 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
                     await session.initialize()
                     tools = {tool.name: tool for tool in (await session.list_tools()).tools}
                     self.assertEqual(tools["what_should_i_do_next"].title, "Plan my next play session")
+                    schema = tools["what_should_i_do_next"].outputSchema
+                    self.assertIn("recommendations", schema["required"])
+                    self.assertIn("session_plan", schema["required"])
                     for tool in tools.values():
                         for flag in ("readOnlyHint", "destructiveHint", "openWorldHint"):
                             self.assertIsInstance(getattr(tool.annotations, flag), bool, (tool.name, flag))
@@ -65,6 +68,9 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
                     response = await session.call_tool("what_should_i_do_next", {**role, "minutes": 15})
                     self.assertFalse(response.isError)
                     plan = json.loads(response.content[0].text)
+                    for field, value in plan.items():
+                        self.assertEqual(response.structuredContent[field], value, field)
+                    self.assertIsNone(response.structuredContent.get("harvest_comparison"))
                     self.assertEqual(plan["session_plan"]["ordered_goal_ids"], ["evening"])
                     self.assertEqual(plan["session_plan"]["remaining_minutes"], 5)
                     category = next(row for row in plan["recommendations"] if "observed_at" in row)
