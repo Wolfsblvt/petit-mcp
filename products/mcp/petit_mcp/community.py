@@ -23,7 +23,7 @@ import uvicorn
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
-from . import checkin, crop_prices, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes
+from . import checkin, crop_prices, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock
 from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
@@ -373,6 +373,17 @@ class CommunityJournal:
                      "first_received_at": row["first_received_at"].isoformat() if row["first_received_at"] else None,
                      "last_reported_failure": row["last_reported_failure"],
                      "facts": row["facts"]} for row in await result.fetchall()]
+
+    async def stock_readings(self, player: str, label: str, section: shop_stock.Shelf, since: datetime | None) -> list:
+        async with self.connect() as conn:
+            result = await conn.execute("""WITH shelves AS NOT MATERIALIZED (
+                SELECT observed_at, facts -> %s::text AS items FROM petit_home_shops
+                WHERE issuer=%s AND player=%s AND label=%s AND facts ? %s)
+                (SELECT * FROM shelves ORDER BY observed_at DESC LIMIT 2)
+                UNION
+                (SELECT * FROM shelves WHERE observed_at<=%s::timestamptz ORDER BY observed_at DESC LIMIT 1)
+                ORDER BY observed_at""", (section, self.settings.issuer, player, label, section, since))
+            return [shop_stock.reading(section, row["observed_at"].isoformat(), row["items"]) for row in await result.fetchall()]
 
     async def remove_shop(self, player, label):
         async with self.connect() as conn:
@@ -752,6 +763,12 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
                 "observed_at": record["observed_at"], "first_received_at": record["first_received_at"], "facts": record["facts"],
                 "last_reported_failure": record["last_reported_failure"],
                 "crop_period_expired": datetime.now(UTC).timestamp() >= end if end else None}
+
+    @app.tool(annotations=READ_LOCAL)
+    async def get_shop_stock_changes(label: ShopLabel, section: shop_stock.Shelf, since: AwareDatetime | None = None) -> dict:
+        """Compare dated seed or goods shelves at one shared shop. Supply since to choose an earlier baseline."""
+        rows = await journal.stock_readings(player_subject(), label, section, since)
+        return {**shop_stock.changes(rows, section, since), "source": "player-shared Starmigo shop", "label": label}
 
     @app.tool(annotations=READ_SOURCE)
     async def assess_home_crop_bids(label: ShopLabel, language: Language = "eng") -> dict:

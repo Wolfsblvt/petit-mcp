@@ -237,7 +237,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             return {"source": "Starmigo", "kind": "shop", "label": "garden",
                     "observed_at": f"2025-01-{day:02d}T12:00:00Z", "visit_code": "unshared-code",
                     "facts": {"crops": [{"id": 9, "name": "Fixture crop", "unit_price": bid}],
-                              "crop_refresh_end_unix": deadline, "seeds": [], "private_note": "unshared"}}
+                              "crop_refresh_end_unix": deadline, "seeds": [{"id": 29, "name": "Red seed"}] if day == 1 else [],
+                              "private_note": "unshared"}}
         async with self.running():
             mine = (await answer(alice, "get_workspace"))["workspace_id"]
             other = (await answer(bob, "get_workspace"))["workspace_id"]
@@ -280,6 +281,12 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("unshared", json.dumps(latest))
                 self.assertNotIn("goods", latest["facts"])
                 self.assertEqual(latest["facts"]["seeds"], [])
+                shelf = {"label": "garden", "section": "seeds", "since": "2025-01-01T12:00:00Z"}
+                changed = await answer(reader, "get_shop_stock_changes", shelf)
+                self.assertEqual(changed["no_longer_listed"], [{"id": "29", "name": "Red seed"}])
+                self.assertEqual((await answer(bob, "get_shop_stock_changes", shelf))["status"], "no_newer_reading")
+                self.assertEqual((await answer(bob, "get_shop_stock_changes", {"label": "garden", "section": "goods"}))["status"],
+                                 "needs_stock_reading")
                 table = {"sections": [{"rows": [{"item": [{"ref": "crop.9"}], "grade": {"eng": "Regular"},
                                                   "sell": 6, "market_low": 3, "market_high": 12}]}]}
                 with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": table}) as fetch:

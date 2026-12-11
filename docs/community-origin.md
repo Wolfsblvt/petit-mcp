@@ -51,6 +51,8 @@ The home shop preview shows the local crop bids, seeds, goods and reported crop-
 
 Use `list_shared_shops` to see the labels in your workspace. `get_shared_shop` returns the latest display, including its date. `get_crop_price_history` compares saved bids under one label. Ask “Was that a good price?” with `assess_home_crop_bids` and the shop label to compare each dated bid with the published base and price range for its harvest grade. The workspace downloads the public table and keeps your shop label and bids private. A play plan can surface home bids during the reported crop period. When several shops are available, supply a label. A shop's stock list describes what was displayed at the time of collection.
 
+Ask “Which seeds appeared since my last visit?” with `get_shop_stock_changes`, your shop label, and either `seeds` or `goods`. Give a date with its timezone to look farther back. The companion compares two saved displays for that shelf and shows their dates. With a single reading it shows what was there and says that the earlier display is missing.
+
 To stop repeat sharing for one label on this device, use the same command with `--home-shop garden --forget`. To delete that label's hosted history, ask for `remove_shared_shop`. Keeping local consent permits future shares from the collector.
 
 ## Compare buyers for a harvest
