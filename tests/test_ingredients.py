@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from petit_mcp import server
+from petit_mcp import bag_names, server
 from petit_mcp.ingredients import compare_stock
 from petit_mcp.journal import Journal
 
@@ -16,6 +16,36 @@ def slot(label, count, *items, partial=False):
 
 
 class IngredientPlans(unittest.IsolatedAsyncioTestCase):
+    async def test_displayed_names_save_unique_stacks_and_keep_uncertain_counts_out_of_the_journal(self):
+        names = [("Unkraut", 0), ("Wildgrass", 0), ("Bambus", 2), ("my nickname", 7),
+                 ("Holz", 1), ("Wood", 2)]
+        readings = [bag_names.StackReading(name=name, quantity=quantity) for name, quantity in names]
+        rows = [{"id": "forage.1", "name": "Unkraut", "alt": "Wildgrass"},
+                {"id": "item.2", "name": "Bambus"}, {"id": "furniture.3", "name": "Bambus"},
+                {"id": "forage.4", "name": "Holz", "alt": "Wood"}]
+        stamp = datetime.fromisoformat("2026-03-02T10:00:00+00:00")
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch.object(bag_names.catalogue, "fetch", return_value={"status": "ok", "data": rows}) as fetch:
+            result = await server.record_named_bag_counts("42", "one", readings, stamp, "screenshot", "deu")
+            fetch.assert_awaited_once_with("/search-index", lang="deu")
+            self.assertEqual(result["journal"]["recorded"], ["forage.1"])
+            self.assertEqual({row["reason"] for row in result["unresolved"]},
+                             {"ambiguous", "no_exact_match", "conflicting_quantities"})
+            saved, = server.list_ingredient_counts("42", "one")["counts"]
+            self.assertEqual((saved["quantity"], saved["source"]), (0, "screenshot"))
+            self.assertEqual(server.list_ingredient_counts("42", "two")["counts"], [])
+
+    async def test_reference_failure_preserves_bag_and_capture_time_is_checked_before_lookup(self):
+        readings = [bag_names.StackReading(name="Wildgrass", quantity=1)]
+        with patch.object(server, "journal") as journal, patch.object(bag_names.catalogue, "fetch",
+                return_value={"status": "rate_limited", "retry_after": "15"}) as fetch:
+            with self.assertRaisesRegex(ValueError, "capture time"):
+                await server.record_named_bag_counts("42", "one", readings, source="screenshot")
+            fetch.assert_not_awaited()
+            result = await server.record_named_bag_counts("42", "one", readings)
+            self.assertEqual(result["status"], "rate_limited")
+            journal.assert_not_called()
+
     def test_screenshot_needs_capture_time_and_cannot_revert_an_explicit_correction(self):
         first = datetime.fromisoformat("2026-03-02T10:00:00+00:00")
         role = ("42", "one")

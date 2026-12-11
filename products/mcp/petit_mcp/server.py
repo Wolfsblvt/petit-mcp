@@ -13,7 +13,7 @@ from pydantic import AwareDatetime, Field
 
 from . import account, catalogue, checkin, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
 from .journal import Journal
-from . import arbor, daily_tasks, memos, seed_shopping, snowfall, wallet
+from . import arbor, bag_names, daily_tasks, memos, seed_shopping, snowfall, wallet
 from .connection_status import connection_status, saved_check_in
 from .harvest import Harvest, harvest_sale, include_harvest
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
@@ -360,6 +360,18 @@ def record_bag_counts(uid: PlanetUid, server: Region, counts: BagCounts, observe
     """Record absolute counts. For a screenshot, supply its capture time and only clearly identified stacks and quantities.
     Omitted or unreadable stacks keep their prior state. A player report can correct a screenshot at the same time."""
     return journal().record_bag_counts(uid, server, counts, observation_time(source, observed_at), source)
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=True))
+async def record_named_bag_counts(uid: PlanetUid, server: Region, readings: bag_names.Readings,
+                                  observed_at: AwareDatetime | None = None, source: BagSource = "player_report",
+                                  language: Language = "eng") -> dict:
+    """Save checked counts by displayed name. Screenshot readings require the capture time. Unclear matches stay unsaved."""
+    stamp = observation_time(source, observed_at)
+    result = await bag_names.resolve(readings, language)
+    if result.get("counts"):
+        result["journal"] = journal().record_bag_counts(uid, server, result["counts"], stamp, source)
+    return result
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
