@@ -77,4 +77,5 @@ jobs:
           curl --silent --show-error --fail --retry 10 --retry-connrefused --retry-delay 1 \
             http://127.0.0.1:8187/.well-known/oauth-protected-resource/mcp | jq -e --arg url "$PETIT_PUBLIC_URL" '.resource == $url'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8187/mcp)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8187/mcp/v1/workspace)" = 401
           curl --silent --show-error --fail http://127.0.0.1:8187/ | grep -F 'value="https://community.example.test/mcp"'

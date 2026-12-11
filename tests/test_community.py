@@ -58,8 +58,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.http = client
             yield
 
-    def token(self, player, scopes):
-        claims = {"iss": self.settings.issuer, "sub": player, "aud": self.settings.resource, "scope": scopes,
+    def token(self, player, scopes, *, audience=None):
+        claims = {"iss": self.settings.issuer, "sub": player, "aud": audience or self.settings.resource, "scope": scopes,
                   "iat": datetime.now(UTC), "jti": str(uuid4()),
                   "client_id": "test-client", "exp": datetime.now(UTC) + timedelta(minutes=5)}
         return jwt.encode(claims, self.signing, algorithm="RS256", headers={"typ": "at+jwt"})
@@ -101,6 +101,70 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertIn("planet.write", result["content"][0]["text"])
             workspace = await self.call(self.token("reader", READ), "get_workspace")
             self.assertFalse(json.loads(workspace["content"][0]["text"])["write_allowed"])
+
+    async def test_native_client_uses_the_same_resource_and_scope(self):
+        path = "/mcp/v1/workspace"
+        async with self.running():
+            anonymous = await self.http.get(path)
+            self.assertEqual(anonymous.status_code, 401)
+            self.assertIn("/.well-known/oauth-protected-resource/mcp", anonymous.headers["www-authenticate"])
+            other = self.token("reader", READ, audience="https://another.example.test/mcp")
+            self.assertEqual((await self.http.get(path, headers={"Authorization": "Bearer " + other})).status_code, 401)
+            reader = {"Authorization": "Bearer " + self.token("reader", READ)}
+            denied = await self.http.patch("/mcp/v1/preferences", headers=reader, json={"default_minutes": 5})
+            self.assertEqual(denied.status_code, 403)
+            self.assertIn(WRITE, denied.headers["www-authenticate"])
+            writer = {"Authorization": "Bearer " + self.token("reader", f"{READ} {WRITE}")}
+            for body in (b"{", b'{"default_minutes":0}', b'{"player":"somebody"}'):
+                invalid = await self.http.patch("/mcp/v1/preferences", headers=writer, content=body)
+                self.assertEqual(invalid.status_code, 422)
+                self.assertEqual(invalid.json()["error"], "invalid_preferences")
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_native_overview_and_settings_follow_the_signed_in_player(self):
+        await CommunityJournal(self.settings).prepare()
+        role = {"uid": "42", "server": "test"}
+        connections = []
+        async with self.running():
+            for day in (1, 2):
+                player = str(uuid4())
+                token = self.token(player, f"{READ} {WRITE}")
+                writer = {"Authorization": "Bearer " + token}
+                reader = {"Authorization": "Bearer " + self.token(player, READ)}
+                async def mcp(name, args=None):
+                    result = await self.call(token, name, args)
+                    self.assertFalse(result["isError"], result["content"])
+                    return json.loads(result["content"][0]["text"])
+                workspace = (await mcp("get_workspace"))["workspace_id"]
+                empty = await self.http.get("/mcp/v1/workspace", headers=reader)
+                self.assertEqual(empty.json()["planets"], [])
+                self.assertEqual(empty.json()["preferences"], {})
+                observed = f"2026-03-0{day}T10:00:00+00:00"
+                await mcp("share_planet_observation", {"card": {"role": role, "source": "HoYoLAB Planet Card",
+                          "observed_at": observed, "facts": {"profile": {"level": day}}}})
+                await mcp("share_home_shop", {"expected_workspace": workspace, "shop": {"label": "garden",
+                          "kind": "shop", "source": "Starmigo", "observed_at": observed, "facts": {"goods": []}}})
+                await mcp("share_crop_board", {"expected_workspace": workspace, "board": {"label": "garden",
+                          "home_observed_at": observed, "board_observed_at": observed, "listings": [{"visit_code": "fixture"}]}})
+                await mcp("update_play_preferences", {"preferences": {"collection_focus": "least_complete"}})
+                saved = await self.http.patch("/mcp/v1/preferences", headers=writer, json={"default_minutes": day * 10})
+                self.assertEqual(saved.json(), await mcp("get_play_preferences"))
+                result = await self.http.get("/mcp/v1/workspace", headers=reader)
+                self.assertEqual(result.status_code, 200)
+                self.assertIn("no-store", result.headers["cache-control"])
+                overview = result.json()
+                self.assertEqual(overview["workspace_id"], workspace)
+                self.assertFalse(overview["write_allowed"])
+                self.assertEqual(overview["preferences"], {"default_minutes": day * 10, "collection_focus": "least_complete"})
+                self.assertEqual(overview["planets"], [{**role, "last_seen": observed}])
+                self.assertEqual(overview["shops"], [{"label": "garden", "last_seen": observed, "readings": 1}])
+                self.assertEqual(overview["crop_boards"], [{"label": "garden", "board_observed_at": observed}])
+                self.assertNotIn("visit_code", result.text)
+                connections.append((writer, reader))
+            cleared = await self.http.patch("/mcp/v1/preferences", headers=connections[0][0], json={"default_minutes": None})
+            self.assertEqual(cleared.json(), {"preferences": {"collection_focus": "least_complete"}})
+            other = await self.http.get("/mcp/v1/workspace", headers=connections[1][1])
+            self.assertEqual(other.json()["preferences"]["default_minutes"], 20)
 
     async def test_offline_access_discovery_matches_native_client_registration(self):
         self.app = application(replace(self.settings, offline_access=True))

@@ -6,6 +6,21 @@ This development server lets two authenticated players maintain separate plans a
 
 ## Plan from a shared planet
 
+### Read your account from a native client
+
+A client can use the development origin directly over HTTPS. Request an OAuth access token for this installation’s exact `/mcp` resource, then send it in the `Authorization: Bearer` header. The server selects the workspace from the signed-in account. Both requests below return JSON.
+
+| Request | Required scopes | Result |
+| --- | --- | --- |
+| `GET /mcp/v1/workspace` | `planet.read` | Workspace ID, display label, write permission, saved play preferences, shared planets, home shops and paired crop boards |
+| `PATCH /mcp/v1/preferences` | `planet.read planet.write` | The player's preferences after the change |
+
+Planet entries include the UID, region (`server`) and `last_seen` observation time. Shops include the player's label, `last_seen` and the number of readings. Crop boards include the label and `board_observed_at`. An empty list means the player has not shared that kind of reading. Each market label belongs to its player, who can say which planet it describes.
+
+For example, send `{"default_minutes": 20}` as JSON to save a twenty-minute session. The assistant uses that budget on its next play plan. Omit a setting to keep it or supply `null` to clear it. Session length ranges from 1 to 1440 minutes and `collection_focus` accepts `nearest_finish` or `least_complete`. A missing or invalid token returns HTTP 401, missing permission returns 403, and invalid preferences return 422.
+
+### Ask your assistant
+
 Ask “What changed on this planet while I was away?” Give a starting time if you want to walk through every later shared Planet Card. `get_progress_timeline` compares consecutive readings in order, and lets the assistant continue onto the next page. It distinguishes an observed decrease from a field that a later card omitted. You can also ask for just the net changes with `get_observed_changes`.
 
 The MCP connection points assistants to `petit://guide` during initialization. A client with resource support can read the guide before the player shares anything. It explains how to start a play session, choose a market label, and interpret the dates and coverage of each source.

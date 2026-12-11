@@ -12,14 +12,16 @@ from urllib.parse import urlsplit
 
 import jwt
 from mcp.server.auth.middleware.auth_context import get_access_token
+from mcp.server.auth.middleware.bearer_auth import RequireAuthMiddleware
 from mcp.server.auth.provider import AccessToken
-from mcp.server.auth.routes import create_protected_resource_routes
+from mcp.server.auth.routes import build_resource_metadata_url, create_protected_resource_routes
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import Tool, ToolAnnotations
-from pydantic import AnyHttpUrl, AwareDatetime, Field, StringConstraints
+from pydantic import AnyHttpUrl, AwareDatetime, Field, StringConstraints, ValidationError
 import uvicorn
+from starlette.middleware import Middleware
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
@@ -108,6 +110,14 @@ def player_subject(*, write: bool = False) -> str:
 
 def workspace_id(issuer: str, player: str) -> str:
     return sha256((issuer + "\0" + player).encode()).hexdigest()
+
+
+def workspace_identity(issuer: str) -> dict:
+    """Describe the workspace and permissions of the verified connection."""
+    key = workspace_id(issuer, player_subject())
+    token = get_access_token()
+    return {"workspace_id": key, "display": (token.claims or {}).get("email") or key[:12],
+            "write_allowed": WRITE in token.scopes}
 
 
 class CommunityJournal:
@@ -637,9 +647,10 @@ class CommunityJournal:
             return {"status": "cleared_reviewed_data", "workspace_id": workspace, "removed": sizes}
 
 
-def server(settings: CommunitySettings, keys=None) -> FastMCP:
+def server(settings: CommunitySettings, keys=None, *, journal: CommunityJournal | None = None) -> FastMCP:
     """Build the community tool set without access to the private installation's browser or journal."""
-    journal = CommunityJournal(settings)
+    if journal is None:
+        journal = CommunityJournal(settings)
     public = urlsplit(settings.resource)
     app = PlayerWorkspaceMCP("Petit Planet Community", stateless_http=True, json_response=True,
         instructions=("Begin a play session with what_should_i_do_next and the player's priorities. "
@@ -801,13 +812,9 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
     @app.tool(annotations=READ_LOCAL)
     async def get_workspace(include_data_summary: bool = False) -> dict:
         """Identify the authenticated workspace before sharing a planet or changing plans."""
-        player = player_subject()
-        token = get_access_token()
-        key = workspace_id(settings.issuer, player)
-        result = {"workspace_id": key, "display": (token.claims or {}).get("email") or key[:12],
-                  "write_allowed": WRITE in token.scopes}
+        result = workspace_identity(settings.issuer)
         if include_data_summary:
-            result.update(await journal.workspace_data(player, include_records=False))
+            result.update(await journal.workspace_data(player_subject(), include_records=False))
         return result
 
     @app.tool(annotations=READ_LOCAL)
@@ -1097,7 +1104,34 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
 
 
 def application(settings: CommunitySettings, keys=None):
-    app = server(settings, keys).streamable_http_app()
+    journal = CommunityJournal(settings)
+    app = server(settings, keys, journal=journal).streamable_http_app()
+    metadata_url = build_resource_metadata_url(AnyHttpUrl(settings.resource))
+    private = {"Cache-Control": "private, no-store"}
+
+    async def workspace_overview(request):
+        player = player_subject()
+        return JSONResponse({**workspace_identity(settings.issuer),
+                             "planets": await journal.planets(player), "shops": await journal.shops(player),
+                             "crop_boards": await journal.board_labels(player),
+                             "preferences": await journal.preferences(player)}, headers=private)
+
+    async def change_preferences(request):
+        player = player_subject(write=True)
+        try:
+            preferences = PlayPreferences.model_validate_json(await request.body())
+        except ValidationError:
+            return JSONResponse({"error": "invalid_preferences",
+                                 "message": "Send an object with default_minutes or collection_focus. Use null to clear a preference."},
+                                status_code=422, headers=private)
+        return JSONResponse({"preferences": await journal.update_preferences(player, preferences)}, headers=private)
+
+    app.router.routes.extend([
+        Route("/mcp/v1/workspace", workspace_overview, methods=["GET"],
+              middleware=[Middleware(RequireAuthMiddleware, required_scopes=[READ], resource_metadata_url=metadata_url)]),
+        Route("/mcp/v1/preferences", change_preferences, methods=["PATCH"],
+              middleware=[Middleware(RequireAuthMiddleware, required_scopes=[READ, WRITE], resource_metadata_url=metadata_url)]),
+    ])
     instructions = setup_page(settings.resource, os.environ.get("PETIT_WINDOWS_DOWNLOAD_URL"))
     async def connect_page(request):
         return HTMLResponse(instructions, headers={"Referrer-Policy": "no-referrer"})
