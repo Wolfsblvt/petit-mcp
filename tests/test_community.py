@@ -94,6 +94,17 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("what_should_i_do_next", tools)
                 self.assertEqual("save_goal" in tools, writable)
                 self.assertEqual("clear_workspace_data" in tools, writable)
+                self.assertEqual(tools["what_should_i_do_next"]["title"], "Plan my next play session")
+                designated = [tool for tool in tools.values() if tool.get("_meta", {}).get("openai/profile")]
+                self.assertEqual([tool["name"] for tool in designated], ["get_connected_profile"])
+                self.assertFalse(designated[0]["inputSchema"]["properties"])
+                self.assertFalse(designated[0]["outputSchema"]["additionalProperties"])
+                for tool in tools.values():
+                    hints = tool["annotations"]
+                    self.assertTrue(all(isinstance(hints.get(k), bool) for k in ("readOnlyHint", "destructiveHint", "openWorldHint")))
+                    schemes = [{"type": "oauth2", "scopes": [READ] if hints["readOnlyHint"] else [READ, WRITE]}]
+                    self.assertEqual(tool["securitySchemes"], schemes)
+                    self.assertEqual(tool["_meta"]["securitySchemes"], schemes)
                 if not writable:
                     self.assertTrue(all(tool["annotations"]["readOnlyHint"] for tool in tools.values()))
             result = await self.call(self.token("reader", READ), "save_goal", {"id": "garden", "title": "Plan a garden"})
@@ -101,6 +112,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertIn("planet.write", result["content"][0]["text"])
             workspace = await self.call(self.token("reader", READ), "get_workspace")
             self.assertFalse(json.loads(workspace["content"][0]["text"])["write_allowed"])
+            key = json.loads(workspace["content"][0]["text"])["workspace_id"]
+            for scope in (READ, f"{READ} {WRITE}"):
+                result = await self.call(self.token("reader", scope), "get_connected_profile")
+                self.assertEqual(result["structuredContent"], {"id": key, "nickname": f"Planet workspace {key[:12]}"})
+                self.assertEqual(json.loads(result["content"][0]["text"]), result["structuredContent"])
+            other = await self.call(self.token("another-player", READ), "get_connected_profile")
+            self.assertNotEqual(other["structuredContent"]["id"], key)
 
     async def test_native_client_uses_the_same_resource_and_scope(self):
         path = "/mcp/v1/workspace"

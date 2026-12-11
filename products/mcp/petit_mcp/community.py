@@ -19,7 +19,7 @@ from mcp.server.auth.settings import AuthSettings
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import Tool, ToolAnnotations
-from pydantic import AnyHttpUrl, AwareDatetime, Field, StringConstraints, TypeAdapter, ValidationError
+from pydantic import AnyHttpUrl, AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, TypeAdapter, ValidationError
 import uvicorn
 from starlette.middleware import Middleware
 from starlette.responses import HTMLResponse, JSONResponse
@@ -93,9 +93,24 @@ class PlayerWorkspaceMCP(FastMCP):
     async def list_tools(self) -> list[Tool]:
         registered = await super().list_tools()
         token = get_access_token()
-        if token and WRITE in token.scopes:
-            return registered
-        return [tool for tool in registered if tool.annotations and tool.annotations.readOnlyHint is True]
+        writable = token and WRITE in token.scopes
+        visible = []
+        for tool in registered:
+            read_only = tool.annotations and tool.annotations.readOnlyHint is True
+            if not read_only and not writable:
+                continue
+            schemes = [{"type": "oauth2", "scopes": [READ] if read_only else [READ, WRITE]}]
+            visible.append(tool.model_copy(update={"securitySchemes": schemes,
+                                                   "meta": {**(tool.meta or {}), "securitySchemes": schemes}}))
+        return visible
+
+
+class ConnectedProfile(BaseModel):
+    """Public profile fields that a client may use to distinguish the signed-in workspace."""
+
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(min_length=1, pattern=r"\S")
+    nickname: str
 
 
 def player_subject(*, write: bool = False) -> str:
@@ -834,6 +849,12 @@ def server(settings: CommunitySettings, keys=None, *, journal: CommunityJournal 
             result.update(await journal.workspace_data(player_subject(), include_records=False))
         return result
 
+    @app.tool(title="Identify my connected workspace", annotations=READ_LOCAL, meta={"openai/profile": True})
+    def get_connected_profile() -> ConnectedProfile:
+        """Identify the workspace selected by this connection, including after reconnecting or changing permissions."""
+        key = workspace_id(settings.issuer, player_subject())
+        return ConnectedProfile(id=key, nickname=f"Planet workspace {key[:12]}")
+
     @app.tool(annotations=READ_LOCAL)
     async def export_workspace_data() -> dict:
         """Export your complete workspace, including collection notes and visit codes on retained crop boards."""
@@ -1051,13 +1072,13 @@ def server(settings: CommunitySettings, keys=None, *, journal: CommunityJournal 
         """Remember play defaults in this workspace. Omit a field to keep it or supply null to forget it."""
         return {"preferences": await journal.update_preferences(player_subject(write=True), preferences)}
 
-    @app.tool(annotations=READ_SOURCE)
+    @app.tool(title="Plan my next play session", annotations=READ_SOURCE)
     async def what_should_i_do_next(minutes: Minutes | None = None, uid: PlanetUid | None = None,
                                     server: Region | None = None, shop_label: ShopLabel | None = None,
                                     collection_focus: CollectionFocus | None = None, use_saved_preferences: bool = True,
                                     harvest: Harvest | None = None, prioritize_reward: bool | None = None,
                                     language: Language = "eng") -> dict:
-        """Plan from goals and shared readings. Supply a harvest for a sale or prioritize_reward for the closest known Omnidex reward."""
+        """Choose what to do first from saved goals, shared planet readings and the time you have. Supply a harvest to compare sales or prioritize_reward for the nearest known Omnidex reward."""
         player = player_subject()
         saved = await journal.preferences(player) if use_saved_preferences else {}
         settings = session_settings(saved, minutes, collection_focus, prioritize_reward)
