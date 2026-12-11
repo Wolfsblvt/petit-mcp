@@ -157,6 +157,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 plans = await asyncio.gather(*(answer(t, "what_should_i_do_next", {"minutes": 10}) for t in (alice, bob)))
                 self.assertEqual(plans[0]["recommendations"][0]["action"], "Plant carrots")
                 self.assertEqual(plans[1]["recommendations"], [])
+                self.assertEqual(plans[0]["session_plan"]["remaining_minutes"], 5)
+                self.assertEqual(plans[1]["session_plan"]["remaining_minutes"], 10)
                 await answer(alice, "delete_goal", {"id": "garden"})
                 self.assertEqual((await answer(alice, "list_goals"))["goals"], [])
                 self.assertEqual((await answer(bob, "list_goals"))["goals"][0]["title"], "Place table")

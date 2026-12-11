@@ -28,8 +28,9 @@ from .collector_metadata import DOCUMENT_PATH, document
 from .ingredients import ItemCount, ItemId, PlanetUid, Region, plan_from_records
 from .submitted import SubmittedCard
 from .progress import collection_suggestion
+from .planning import plan_goals
 from .server import (GoalId, Language, Minutes, READ_LOCAL, READ_SOURCE, get_catalogue_entry,
-                     plan_neighbor_visit, plan_recipe, search_catalogue, suggested_goals)
+                     plan_neighbor_visit, plan_recipe, search_catalogue)
 
 READ = "planet.read"
 WRITE = "planet.write"
@@ -365,14 +366,14 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
         """Pick a goal for this session and suggest collection progress from a shared planet reading."""
         player = player_subject()
         active = [g for g in await journal.list(player) if not g["done"]]
-        suggestions = suggested_goals(active, minutes)
+        suggestions, session_plan = plan_goals(active, minutes)
         roles = [role for role in await journal.planets(player) if (uid is None or uid == role["uid"])
                  and (server is None or server == role["server"])]
         if len(roles) == 1:
             card = await journal.latest_card(player, roles[0]["uid"], roles[0]["server"])
             if suggestion := collection_suggestion(card):
                 suggestions.append(suggestion)
-        return {"recommendations": suggestions, "open_goals": len(active),
+        return {"recommendations": suggestions, "session_plan": session_plan, "open_goals": len(active),
                 "matching_planets": roles,
                 "action": None if suggestions else "Choose a shared planet or record a goal with a time estimate.",
                 "coverage": "Your hosted goals and player-shared readings. Direct upstream account linking is in development."}
