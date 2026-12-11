@@ -795,6 +795,7 @@ def application(settings: CommunitySettings, keys=None):
             "Use list_planets for shared Planet Cards and list_shared_shops, list_seed_boards or list_crop_boards for market labels. "
             "The player chooses each label. Ask which market belongs to a planet if you need that relationship.\n\n"
             "Use list_shared_neighbor_rosters and plan_neighbor_round to plan from names on a separately shared Planet Card. "
+            "Use plan_neighbor_gift_round to pack gifts for that itinerary from the planet's recorded bag. "
             "Explain when each reading was observed. Planet Cards give aggregate progress. Individual discoveries, "
             "bag counts and Neighbor visits come from player reports. Catalogue entries describe possible items, "
             "recipes and gifts. An expired market price is historical. A missing count or visit is unknown.\n\n"
@@ -833,6 +834,15 @@ def application(settings: CommunitySettings, keys=None):
         latest = await journal.latest_visits(player, uid, server)
         roster = await journal.roster(player, uid, server) if candidates is None else {}
         return visits.plan(latest, roster, candidates, since, limit)
+
+    @app.tool(annotations=READ_SOURCE)
+    async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
+                                       since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] = 10,
+                                       language: Language = "eng") -> dict:
+        """Plan whom to visit and allocate one recorded favorite per stop. Give since for the start of this round."""
+        itinerary = await plan_neighbor_round(uid, server, candidates, since, limit)
+        records = await journal.ingredient_counts(player_subject(), uid, server)
+        return await neighbors.pack_round(itinerary, records, language)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
     async def record_collection_entry(uid: PlanetUid, server: Region, entry_id: ItemId, name: Name, state: EntryState,

@@ -296,6 +296,17 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             await answer(writer, "record_neighbor_visit", {**role, "name": "Guest", "visited_at": "2026-03-01T09:00:00Z"})
             itinerary = await answer(reader, "plan_neighbor_round", role)
             self.assertEqual([entry["name"] for entry in itinerary["suggestions"]], ["Vale"])
+            await answer(writer, "record_ingredient_count", {**role, "item_id": "forage.1", "quantity": 1})
+            public_neighbors = [{"id": "neighbor.1", "kind": "neighbor", "name": {"eng": "Vale"},
+                                 "slug": "vale", "lovedGifts": [{"id": "forage.1"}]}]
+            with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": public_neighbors}), \
+                    patch("petit_mcp.catalogue.describe_items", return_value={}):
+                packed = await answer(reader, "plan_neighbor_gift_round", role)
+                self.assertEqual(packed["packing_list"][0]["pack_quantity"], 1)
+                self.assertEqual(packed["suggestions"][0]["gift"]["id"], "forage.1")
+                other_bag = await answer(other, "plan_neighbor_gift_round", {**role, "candidates": ["Vale"]})
+                self.assertEqual(other_bag["packing_list"], [])
+                self.assertEqual(other_bag["suggestions"][0]["gift_status"], "check_unrecorded_favorites")
             args["roster"]["names"] = []
             self.assertEqual((await answer(writer, "share_neighbor_roster", args))["status"], "conflicting_observation")
             args["roster"]["observed_at"] = "2026-03-02T10:00:00Z"

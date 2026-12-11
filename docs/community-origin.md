@@ -18,6 +18,8 @@ petit-share --server https://companion.example.org/mcp --state-dir /path/to/priv
 
 Ask “Who on my roster should I visit first?” The assistant can use `list_shared_neighbor_rosters` to find the planet and `plan_neighbor_round` to compare its displayed names with your own visit reports. You can also read the dated names with `get_observed_neighbors`. An empty shared roster stays empty. Giving the planner your own list lets you visit someone else. The collector shares the UID, region, reading time, names and the count of rows without a name. Residency, Bond and Starsea encounter counts remain unknown.
 
+Ask “What gifts can I take on that round?” With `plan_neighbor_gift_round`, the assistant can pack from the dated counts you recorded for that planet. One shared stack can be divided across visits. If there are too few items, the plan identifies the Neighbors who still need a gift and any favorites you can check in your bag.
+
 The usual Planet Card share covers profile and Omnidex data. The roster has its own repeat-sharing permission for each planet and workspace. Add `--refresh-first --non-interactive` to upload a new roster after approval. To stop repeat sharing just this roster, add `--forget` to its selector. To erase the hosted names and keep your other planet data, use `remove_shared_neighbor_roster`.
 
 ### Read your account from a native client
