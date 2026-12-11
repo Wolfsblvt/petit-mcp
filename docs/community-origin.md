@@ -15,11 +15,14 @@ A client can use the development origin directly over HTTPS. Request an OAuth ac
 | Request | Required scopes | Result |
 | --- | --- | --- |
 | `GET /mcp/v1/workspace` | `planet.read` | Workspace ID, display label, write permission, saved play preferences, shared planets, home shops, crop boards and seed boards |
+| `POST /mcp/v1/play-plan` | `planet.read` | Ranked recommendations, time budget, goal counts, selected planets and optional reward or harvest comparisons |
 | `GET /mcp/v1/planets/{server}/{uid}` | `planet.read` | Latest shared Planet Card, its observation and receipt times, reported source and available facts |
 | `GET /mcp/v1/shops/{label}` | `planet.read` | Latest shared home shop, its observation and receipt times, stock sections and crop price expiry |
 | `PATCH /mcp/v1/preferences` | `planet.read planet.write` | The player's preferences after the change |
 
 Planet entries include the UID, region (`server`) and `last_seen` observation time. Shops include the player's label, `last_seen` and the number of readings. Crop and seed boards include the label and `board_observed_at`. An empty list means the player has not shared that kind of reading. Each market label belongs to its player, who can say which planet it describes.
+
+Send `{}` to the play-plan endpoint to use the player's saved preferences. For a single session, send an object such as `{"minutes":15,"prioritize_reward":true,"language":"eng"}`. The endpoint accepts the same options as `what_should_i_do_next`, including `uid`, `server`, `shop_label`, `collection_focus`, `use_saved_preferences` and a `harvest` list of crop names and quantities. A native client can display the recommended actions, reasons and observation dates directly. Session overrides leave saved preferences intact. An invalid request returns HTTP 422.
 
 Use the identifiers from the overview to open a reading. For example, a planet with region `test` and UID `42` is at `/mcp/v1/planets/test/42`. An unshared or removed reading returns HTTP 404. A saved shop can have an expired crop period. Its prices describe the observation time.
 

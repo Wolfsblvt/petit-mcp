@@ -131,6 +131,12 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             other = self.token("reader", READ, audience="https://another.example.test/mcp")
             self.assertEqual((await self.http.get(path, headers={"Authorization": "Bearer " + other})).status_code, 401)
             reader = {"Authorization": "Bearer " + self.token("reader", READ)}
+            plan_path = "/mcp/v1/play-plan"
+            self.assertEqual((await self.http.post(plan_path, json={})).status_code, 401)
+            for body in (b"{", b'[]', b'{"player":"somebody"}', b'{"minutes":0}', b'{"harvest":[{"crop":"Rice","quantity":0}]}'):
+                invalid = await self.http.post(plan_path, headers=reader, content=body)
+                self.assertEqual(invalid.status_code, 422)
+                self.assertEqual(invalid.json()["error"], "invalid_play_plan")
             denied = await self.http.patch("/mcp/v1/preferences", headers=reader, json={"default_minutes": 5})
             self.assertEqual(denied.status_code, 403)
             self.assertIn(WRITE, denied.headers["www-authenticate"])
@@ -174,6 +180,17 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 await mcp("update_play_preferences", {"preferences": {"collection_focus": "least_complete"}})
                 saved = await self.http.patch("/mcp/v1/preferences", headers=writer, json={"default_minutes": day * 10})
                 self.assertEqual(saved.json(), await mcp("get_play_preferences"))
+                await mcp("save_goal", {"id": "session", "title": f"Goal for player {day}", "priority": 5, "minutes": 10})
+                options = {**role, "shop_label": "garden", "harvest": [{"crop": "Wheat", "quantity": day}]}
+                native_plan = await self.http.post("/mcp/v1/play-plan", headers=reader, json=options)
+                self.assertEqual(native_plan.status_code, 200)
+                self.assertIn("no-store", native_plan.headers["cache-control"])
+                self.assertEqual(native_plan.json(), await mcp("what_should_i_do_next", options))
+                self.assertEqual(native_plan.json()["session_plan"]["available_minutes"], day * 10)
+                self.assertIn(f"Goal for player {day}", [r["action"] for r in native_plan.json()["recommendations"]])
+                override = await self.http.post("/mcp/v1/play-plan", headers=reader, json={"minutes": 3})
+                self.assertEqual(override.json()["session_settings"]["minutes_source"], "session")
+                self.assertEqual(override.json()["session_plan"]["ordered_goal_ids"], [])
                 result = await self.http.get("/mcp/v1/workspace", headers=reader)
                 self.assertEqual(result.status_code, 200)
                 self.assertIn("no-store", result.headers["cache-control"])

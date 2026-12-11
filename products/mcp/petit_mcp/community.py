@@ -715,10 +715,9 @@ class CommunityJournal:
             return {"status": "cleared_reviewed_data", "workspace_id": workspace, "removed": sizes}
 
 
-def server(settings: CommunitySettings, keys=None, *, journal: CommunityJournal | None = None) -> FastMCP:
-    """Build the community tool set without access to the private installation's browser or journal."""
-    if journal is None:
-        journal = CommunityJournal(settings)
+def application(settings: CommunitySettings, keys=None):
+    """Serve the player workspace through authenticated MCP and native HTTP requests."""
+    journal = CommunityJournal(settings)
     public = urlsplit(settings.resource)
     app = PlayerWorkspaceMCP("Petit Planet Community", stateless_http=True, json_response=True,
         instructions=("Begin a play session with what_should_i_do_next and the player's priorities. "
@@ -1224,12 +1223,14 @@ def server(settings: CommunitySettings, keys=None, *, journal: CommunityJournal 
                 "action": None if suggestions else "Choose a shared planet or record a goal with a time estimate.",
                 "coverage": "Your hosted goals and player-shared readings. Direct upstream account linking is in development."}
 
-    return app
+    return workspace_http(app, settings, journal, what_should_i_do_next)
 
 
-def application(settings: CommunitySettings, keys=None):
-    journal = CommunityJournal(settings)
-    app = server(settings, keys, journal=journal).streamable_http_app()
+def workspace_http(mcp: FastMCP, settings: CommunitySettings, journal: CommunityJournal, plan_session):
+    """Expose the same session planner and journal to clients using JSON over HTTPS."""
+    app = mcp.streamable_http_app()
+    # A function adapter validates the actual MCP handler's parameters and returns its pending call.
+    plan_request = TypeAdapter(plan_session)
     metadata_url = build_resource_metadata_url(AnyHttpUrl(settings.resource))
     private = {"Cache-Control": "private, no-store"}
     require_read = Middleware(RequireAuthMiddleware, required_scopes=[READ], resource_metadata_url=metadata_url)
@@ -1253,6 +1254,21 @@ def application(settings: CommunitySettings, keys=None):
                                 status_code=422, headers=private)
         return JSONResponse({"preferences": await journal.update_preferences(player, preferences)}, headers=private)
 
+    async def session_plan(request):
+        try:
+            options = await request.json()
+            if not isinstance(options, dict):
+                raise ValueError("Expected a JSON object")
+        except ValueError:
+            return JSONResponse({"error": "invalid_play_plan", "message": "Send play-session options as a JSON object."},
+                                status_code=422, headers=private)
+        try:
+            pending = plan_request.validate_python(options)
+        except ValidationError as exc:
+            fields = [{"path": error["loc"], "message": error["msg"]} for error in exc.errors(include_input=False)]
+            return JSONResponse({"error": "invalid_play_plan", "fields": fields}, status_code=422, headers=private)
+        return JSONResponse(await pending, headers=private)
+
     def reading_response(reading):
         return JSONResponse(reading, status_code=404 if reading["status"] == "no_saved_observation" else 200, headers=private)
 
@@ -1272,6 +1288,7 @@ def application(settings: CommunitySettings, keys=None):
 
     app.router.routes.extend([
         Route("/mcp/v1/workspace", workspace_overview, methods=["GET"], middleware=[require_read]),
+        Route("/mcp/v1/play-plan", session_plan, methods=["POST"], middleware=[require_read]),
         Route("/mcp/v1/planets/{server}/{uid}", planet_reading, methods=["GET"], middleware=[require_read]),
         Route("/mcp/v1/shops/{label}", shop_reading, methods=["GET"], middleware=[require_read]),
         Route("/mcp/v1/preferences", change_preferences, methods=["PATCH"],
