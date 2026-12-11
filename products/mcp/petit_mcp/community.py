@@ -26,7 +26,7 @@ from starlette.routing import Route
 from . import checkin, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes
 from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
-from .collection import Category, CollectionEntry, EntryState, Name, Note, target_suggestion
+from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
 from .ingredients import BagCounts, ItemCount, ItemId, PlanetUid, Region, bag_receipt, plan_from_records
 from .harvest import Harvest, harvest_sale, include_harvest
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedShop
@@ -176,6 +176,19 @@ class CommunityJournal:
                 WHERE excluded.observed_at >= petit_collection_entries.observed_at""",
                 (self.settings.issuer, player, *entry.values()))
             return {"entry_id": entry.entry_id, "status": "recorded" if result.rowcount else "newer_entry_preserved"}
+
+    async def record_collection_page(self, player: str, page: CollectionPage) -> dict:
+        async with self.connect() as conn:
+            result = await conn.execute("""INSERT INTO petit_collection_entries
+                SELECT %s,%s,%s,%s,entry.id,entry.name,%s,%s,'',%s
+                FROM unnest(%s::text[],%s::text[]) AS entry(id,name) ORDER BY entry.id
+                ON CONFLICT(issuer,player,uid,server,entry_id) DO UPDATE SET
+                name=excluded.name, state=excluded.state, category=excluded.category, observed_at=excluded.observed_at
+                WHERE excluded.observed_at >= petit_collection_entries.observed_at RETURNING entry_id""",
+                (self.settings.issuer, player, page.uid, page.server, page.state, page.category,
+                 page.observed_at, list(page.entries), list(page.entries.values())))
+            recorded = {row["entry_id"] for row in await result.fetchall()}
+        return page.receipt(recorded)
 
     async def collection_entries(self, player, uid, server, state, category, limit, offset, *, creatures_only=False):
         async with self.connect() as conn:
@@ -523,6 +536,13 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
         """Replace one player-reported collection entry and its note. Use a catalogue ID or a stable local.name ID."""
         return await journal.record_collection(player_subject(write=True), CollectionEntry(uid=uid, server=server,
             entry_id=entry_id, name=name, state=state, category=category, note=note, observed_at=observed_at or datetime.now(UTC)))
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
+    async def record_collection_page(uid: PlanetUid, server: Region, category: Category, state: EntryState, entries: EntryNames,
+                                     observed_at: AwareDatetime | None = None) -> dict:
+        """Record named discoveries or wants the player identified together. Preserve previous notes and omitted entries."""
+        return await journal.record_collection_page(player_subject(write=True), CollectionPage(uid=uid, server=server,
+            category=category, state=state, entries=entries, observed_at=observed_at or datetime.now(UTC)))
 
     @app.tool(annotations=READ_LOCAL)
     async def list_collection_entries(uid: PlanetUid, server: Region, state: EntryState | None = None, category: Category | None = None,

@@ -155,7 +155,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 await answer(alice, "record_ingredient_count", {**role, "item_id": "crop.1", "quantity": 0})
                 entry = {**role, "entry_id": "local.pond-fish", "name": "Pond fish", "state": "wanted", "category": "creatures"}
                 self.assertTrue((await self.call(reader, "record_collection_entry", entry))["isError"])
-                await answer(alice, "record_collection_entry", {**entry, "note": "Try my pond"})
+                await answer(alice, "record_collection_entry", {**entry, "note": "Try my pond", "observed_at": "2026-03-02T10:00:00Z"})
                 patch_prefs = {"preferences": {"default_minutes": 15, "collection_focus": "least_complete"}}
                 self.assertTrue((await self.call(reader, "update_play_preferences", patch_prefs))["isError"])
                 await answer(alice, "update_play_preferences", patch_prefs)
@@ -194,6 +194,19 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 confirm = {"expected_workspace": export["workspace_id"], "reviewed_revision": export["revision"]}
                 self.assertTrue((await self.call(reader, "clear_workspace_data", confirm))["isError"])
                 self.assertTrue((await self.call(bob, "clear_workspace_data", confirm))["isError"])
+                page = {**role, "state": "discovered", "category": "creatures", "observed_at": "2026-03-01T10:00:00Z",
+                        "entries": {"local.pond-fish": "Pond fish", "local.river-fish": "River fish"}}
+                self.assertTrue((await self.call(reader, "record_collection_page", page))["isError"])
+                receipt = await answer(alice, "record_collection_page", page)
+                self.assertEqual(receipt["recorded"], ["local.river-fish"])
+                self.assertEqual(receipt["newer_entries_preserved"], ["local.pond-fish"])
+                await answer(alice, "record_collection_page", {**page, "observed_at": "2026-03-03T10:00:00Z"})
+                rows = (await answer(reader, "list_collection_entries", {**role, "state": "discovered"}))["entries"]
+                self.assertEqual({row["entry_id"]: row["note"] for row in rows},
+                                 {"local.pond-fish": "Try my pond", "local.river-fish": ""})
+                other_rows = (await answer(bob, "list_collection_entries", role))["entries"]
+                self.assertEqual([row["note"] for row in other_rows], ["Found at dusk"])
+                await answer(alice, "forget_collection_entry", {**role, "entry_id": "local.river-fish"})
                 await answer(alice, "save_goal", {"id": "garden", "title": "Updated before confirmation"})
                 self.assertEqual((await answer(alice, "clear_workspace_data", confirm))["status"], "workspace_changed")
                 summary = await answer(reader, "get_workspace", {"include_data_summary": True})
