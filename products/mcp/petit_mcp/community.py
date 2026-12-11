@@ -18,7 +18,7 @@ from mcp.server.auth.settings import AuthSettings
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import Tool, ToolAnnotations
-from pydantic import AnyHttpUrl, AwareDatetime, Field
+from pydantic import AnyHttpUrl, AwareDatetime, Field, StringConstraints
 import uvicorn
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
@@ -29,7 +29,7 @@ from .community_setup import setup_page
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
 from .ingredients import BagCounts, ItemCount, ItemId, PlanetUid, Region, bag_receipt, plan_from_records
 from .harvest import Harvest, harvest_sale, include_harvest
-from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedShop
+from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedShop, workspace_watch_results
 from .progress import CollectionFocus, collection_progress, collection_suggestion, compare_readings
 from .planning import Minutes, PlayPreferences, plan_goals, session_settings
 from .server import (GoalId, Language, READ_LOCAL, READ_SOURCE, find_item_uses, get_catalogue_entry,
@@ -37,6 +37,7 @@ from .server import (GoalId, Language, READ_LOCAL, READ_SOURCE, find_item_uses, 
 
 READ = "planet.read"
 WRITE = "planet.write"
+WatchCrop = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 
 
 @dataclass(frozen=True)
@@ -143,6 +144,9 @@ class CommunityJournal:
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_crop_boards (
                 issuer text NOT NULL, player text NOT NULL, label text NOT NULL, observed_at timestamptz NOT NULL,
                 reading jsonb NOT NULL, PRIMARY KEY (issuer,player,label))""")
+            await conn.execute("""CREATE TABLE IF NOT EXISTS petit_crop_watches (
+                issuer text NOT NULL, player text NOT NULL, label text NOT NULL, crop_key text NOT NULL, crop text NOT NULL,
+                minimum_unit_bid bigint NOT NULL CHECK(minimum_unit_bid>0), PRIMARY KEY (issuer,player,label,crop_key))""")
             # Older readings have an observation time but no evidence of when this service received them.
             await conn.execute("""ALTER TABLE petit_submitted_cards ADD COLUMN IF NOT EXISTS first_received_at timestamptz,
                 ADD COLUMN IF NOT EXISTS last_reported_failure jsonb""")
@@ -377,6 +381,37 @@ class CommunityJournal:
             row = await result.fetchone()
         return SubmittedBoard.model_validate(row["reading"]) if row else None
 
+    async def watch_crop(self, player: str, label: str, crop: str, minimum: int) -> dict:
+        async with self.connect() as conn:
+            await conn.execute("""INSERT INTO petit_crop_watches VALUES (%s,%s,%s,%s,%s,%s)
+                ON CONFLICT(issuer,player,label,crop_key) DO UPDATE SET crop=excluded.crop,minimum_unit_bid=excluded.minimum_unit_bid""",
+                (self.settings.issuer, player, label, crop.casefold(), crop, minimum))
+        return {"status": "saved", "label": label, "crop": crop, "minimum_unit_bid": minimum}
+
+    async def forget_watch(self, player: str, label: str, crop: str) -> dict:
+        async with self.connect() as conn:
+            result = await conn.execute("""DELETE FROM petit_crop_watches WHERE issuer=%s AND player=%s AND label=%s AND crop_key=%s""",
+                                        (self.settings.issuer, player, label, crop.casefold()))
+            return {"label": label, "crop": crop, "deleted": bool(result.rowcount)}
+
+    async def watch_results(self, player: str, label: str | None) -> list[dict]:
+        async with self.connect() as conn:
+            rows = await conn.execute("""WITH watched AS (
+                SELECT issuer,player,label,jsonb_agg(jsonb_build_object('crop',crop,'minimum_unit_bid',minimum_unit_bid)
+                    ORDER BY crop_key) AS targets FROM petit_crop_watches
+                WHERE issuer=%s AND player=%s AND (%s::text IS NULL OR label=%s) GROUP BY issuer,player,label)
+                SELECT watched.label,targets,home.observed_at,home.facts,board.reading FROM watched
+                LEFT JOIN petit_crop_boards board USING(issuer,player,label)
+                LEFT JOIN LATERAL (
+                    SELECT observed_at,facts FROM petit_home_shops s WHERE s.issuer=watched.issuer AND s.player=watched.player
+                    AND s.label=watched.label AND facts ? 'crops' ORDER BY observed_at DESC LIMIT 1
+                ) home ON true ORDER BY watched.label""", (self.settings.issuer, player, label, label))
+            results = []
+            for row in await rows.fetchall():
+                pair = SubmittedBoard.model_validate(row["reading"]) if row["reading"] else None
+                results.extend(workspace_watch_results(row["label"], row["targets"], row["observed_at"], row["facts"], pair))
+            return results
+
     async def board_labels(self, player: str) -> list:
         async with self.connect() as conn:
             result = await conn.execute("""SELECT label,observed_at FROM petit_crop_boards
@@ -556,6 +591,9 @@ class CommunityJournal:
             data["neighbor_visits"] = self.visit_rows(await reports.fetchall())
             boards = await conn.execute("SELECT reading FROM petit_crop_boards WHERE issuer=%s AND player=%s ORDER BY label", owner)
             data["crop_boards"] = [row["reading"] for row in await boards.fetchall()]
+            watches = await conn.execute("""SELECT label,crop,minimum_unit_bid FROM petit_crop_watches
+                WHERE issuer=%s AND player=%s ORDER BY label,crop_key""", owner)
+            data["crop_watches"] = await watches.fetchall()
             data["play_preferences"] = await self.read_preferences(conn, player)
             for rows in (data["ingredient_counts"], data["shared_planet_observations"], data["home_shop_readings"], data["collection_entries"]):
                 for row in rows:
@@ -579,6 +617,7 @@ class CommunityJournal:
             await conn.execute("DELETE FROM petit_submitted_cards WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_home_shops WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_crop_boards WHERE issuer=%s AND player=%s", owner)
+            await conn.execute("DELETE FROM petit_crop_watches WHERE issuer=%s AND player=%s", owner)
             return {"status": "cleared_reviewed_data", "workspace_id": workspace, "removed": sizes}
 
 
@@ -779,6 +818,22 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
             raise PermissionError("The signed-in workspace changed. Confirm the destination again.")
         return await journal.share(player, card)
 
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+    async def watch_crop_price(label: ShopLabel, crop: WatchCrop,
+                               minimum_unit_bid: Annotated[int, Field(ge=1, le=9223372036854775807)]) -> dict:
+        """Remember a minimum unit bid for one crop at a labeled market. Check it when asking for watches or a plan."""
+        return await journal.watch_crop(player_subject(write=True), label, crop, minimum_unit_bid)
+
+    @app.tool(annotations=READ_LOCAL)
+    async def list_crop_watches(label: ShopLabel | None = None) -> dict:
+        """Check your crop targets against the latest crop observations, optionally for just one market label."""
+        return {"watches": await journal.watch_results(player_subject(), label)}
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+    async def forget_crop_watch(label: ShopLabel, crop: WatchCrop) -> dict:
+        """Forget your target for this crop at the selected market."""
+        return await journal.forget_watch(player_subject(write=True), label, crop)
+
     @app.tool(annotations=READ_LOCAL)
     async def list_crop_boards() -> dict:
         """List the private market labels with a paired visit available for harvest planning."""
@@ -938,6 +993,12 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
         minutes, collection_focus = settings["minutes"], settings["collection_focus"]
         active = [g for g in await journal.list(player) if not g["done"]]
         suggestions, session_plan = plan_goals(active, minutes)
+        if shop_label is not None or (uid is None and server is None):
+            for match in await journal.watch_results(player, shop_label):
+                if match["status"] == "target_met":
+                    suggestions.append({"action": f"Check your {match['crop']} price watch in {match['label']}.",
+                        "reason": f"The {match['location']} bid of {match['unit_bid']} meets your target of {match['minimum_unit_bid']}.",
+                        "observed_at": match["observed_at"], "source": match["source"], "watch": match})
         roles = [role for role in await journal.planning_roles(player) if (uid is None or uid == role["uid"])
                  and (server is None or server == role["server"])]
         if len(roles) == 1:

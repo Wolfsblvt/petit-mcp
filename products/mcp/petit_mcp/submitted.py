@@ -7,6 +7,7 @@ from pydantic import AwareDatetime, BaseModel, Field, StrictBool, model_validato
 
 from .progress import CATEGORY_NAMES
 from .ingredients import PlanetUid, Region
+from .market import crop_quotes, watch_result
 
 Count = Annotated[int, Field(ge=0)]
 ShopLabel = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")]
@@ -61,6 +62,36 @@ class ShopFacts(BaseModel):
     seeds: list[ShopItem] | None = Field(default=None, max_length=1000)
     goods: list[ShopItem] | None = Field(default=None, max_length=1000)
     crop_refresh_end_unix: Count | None = None
+
+
+def workspace_watch_results(label: str, targets: list[dict], home_at: datetime | None, home_facts: dict | None,
+                            pair: SubmittedBoard | None) -> list[dict]:
+    """Use the newest home observation. Only its explicitly paired board can supply visiting bids."""
+    now = datetime.now(UTC)
+    shop, board = pair.sale_inputs() if pair else ({}, {})
+    same_visit_time = bool(pair and home_at == pair.home_observed_at)
+    home = {}
+    if home_at is not None:
+        deadline = home_facts.get("crop_refresh_end_unix")
+        home = {"observed_at": home_at.isoformat(), "facts": home_facts,
+                "crop_period_expired": not (home_at <= now and deadline and now.timestamp() < deadline)}
+        if pair is None or home_at > pair.home_observed_at:
+            shop, board = home, {}
+    results = []
+    for target in targets:
+        evidence = {"label": label, "source": "player-shared Starmigo market", "observed_at": shop.get("observed_at")}
+        if same_visit_time:
+            # Separate approvals can carry different data at the same instant. Never splice contradictory prices together.
+            alone = crop_quotes(home, {}, target["crop"])
+            paired = crop_quotes(shop, {}, target["crop"])
+            if (home_facts.get("crop_refresh_end_unix") != pair.crop_refresh_end_unix
+                    or (alone.get("item_id"), alone.get("home_unit_bid"), alone.get("choices"))
+                    != (paired.get("item_id"), paired.get("home_unit_bid"), paired.get("choices"))):
+                results.append({**evidence, **target, "status": "needs_bid_confirmation",
+                                "reason": "The shared home and paired readings disagree at the same time."})
+                continue
+        results.append({**evidence, **watch_result(target, shop, board)})
+    return results
 
 
 class SubmittedShop(BaseModel):

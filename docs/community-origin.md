@@ -138,6 +138,12 @@ With offline access enabled, the collector asks for consent when it first opens 
 
 Reading requires `planet.read`. Adding, replacing or deleting a goal also requires `planet.write`. Personal data is selected from the verified request. Reusing the same goal ID in two workspaces creates independent goals. Catalogue lookups are shared public reference data.
 
+## Watch a crop price
+
+Tell the assistant “Watch Wheat at garden for a unit bid of at least 8.” Use the label you chose when sharing that market. You can save the target before sharing a reading, update it later or ask to forget it. Ask which watches are met, or ask what to do next. A matching bid includes the label, observation time, price and target. A board match also includes the visit code when the listing has one.
+
+The assistant checks the most recent shared home crop observation for each watched label. A board can contribute visiting prices only when it came with that home reading. Expired prices need a new reading. You can keep different targets at different markets. If you ask for advice on a particular planet, supply its market label to include its price watches. Hosted watches are checked when you ask.
+
 ## Plan a round of Neighbor visits
 
 Tell the assistant which planet you played on, whom you visited and when. You can also name a gift or leave a note for next time. Correct a report using the same Neighbor name and visit time, or ask to forget that visit.

@@ -22,8 +22,25 @@ from mcp.client.streamable_http import streamable_http_client
 from petit_mcp.community import CommunityJournal, CommunitySettings, READ, WRITE, application
 from petit_mcp.share import ShareError, share_to_workspace
 from petit_mcp.share_auth import CollectorLogin
-from petit_mcp.submitted import SubmittedCard, SubmittedShop
+from petit_mcp.submitted import SubmittedBoard, SubmittedCard, SubmittedShop, workspace_watch_results
 from test_share import FixtureVault
+
+
+class WatchEvidence(unittest.TestCase):
+    def test_equal_time_sources_must_agree_on_the_watched_crop(self):
+        stamp = datetime(2026, 3, 1, tzinfo=UTC)
+        end = 4102444800
+        wheat = {"id": 8, "name": "Wheat", "unit_price": 5}
+        pair = SubmittedBoard(label="garden", home_observed_at=stamp, board_observed_at=stamp,
+            crop_refresh_end_unix=end, home_bids=[wheat], listings=[{**wheat, "unit_price": 9,
+            "stale_period": False, "visit_code": "market-fixture"}])
+        target = [{"crop": "Wheat", "minimum_unit_bid": 7}]
+        home = {"crops": [wheat], "crop_refresh_end_unix": end}
+        def result(facts):
+            return workspace_watch_results("garden", target, stamp, facts, pair)[0]
+        self.assertEqual(result(home)["unit_bid"], 9)
+        self.assertEqual(result({**home, "crops": [{**wheat, "unit_price": 6}]})["status"], "needs_bid_confirmation")
+        self.assertEqual(result({**home, "crop_refresh_end_unix": 5})["status"], "needs_bid_confirmation")
 
 
 class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
@@ -114,6 +131,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     writer = self.token(player, f"{READ} {WRITE}")
                     await answer(writer, "save_goal", {"id": "evening", "title": goal})
                     await answer(writer, "record_bag_counts", {**role, "counts": {"crop.1": quantity}})
+                    await answer(writer, "watch_crop_price", {"label": "garden", "crop": "Wheat", "minimum_unit_bid": quantity + 1})
                     await answer(writer, "record_neighbor_visit", {**role, "name": "Vale",
                         "visited_at": "2026-03-01T10:00:00Z", "note": goal})
                     await answer(writer, "record_collection_entry", {**role, "entry_id": "creature.1",
@@ -141,6 +159,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(records["play_preferences"]["default_minutes"], quantity + 10)
                 self.assertEqual(records["home_shop_readings"][0]["label"], "garden")
                 self.assertEqual(records["crop_boards"][0]["listings"][0]["visit_code"], player)
+                self.assertEqual(records["crop_watches"], [{"label": "garden", "crop": "Wheat", "minimum_unit_bid": quantity + 1}])
+                self.assertEqual((await answer(reader, "list_crop_watches"))["watches"][0]["minimum_unit_bid"], quantity + 1)
                 self.assertEqual(records["shared_planet_observations"][0]["facts"]["profile"]["level"], quantity + 1)
                 revisions[player] = exported["revision"]
 
@@ -206,7 +226,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(export["format"], "petit-workspace-v1")
                 self.assertEqual(export["counts"], {"goals": 1, "shared_planet_observations": 1,
                                                     "ingredient_counts": 1, "home_shop_readings": 1, "collection_entries": 1,
-                                                    "play_preferences": 2, "crop_boards": 0, "neighbor_visits": 1})
+                                                    "play_preferences": 2, "crop_boards": 0, "neighbor_visits": 1, "crop_watches": 0})
                 self.assertEqual(export["records"]["play_preferences"], {"default_minutes": 20, "collection_focus": "least_complete"})
                 self.assertEqual(export["records"]["collection_entries"][0]["note"], "Try my pond")
                 self.assertEqual(export["records"]["home_shop_readings"][0]["facts"], {"goods": []})
@@ -359,6 +379,21 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 trip, = (await answer(reader, "plan_harvest_sale", search))["complete_trips"]
                 self.assertEqual((trip["visit_code"], trip["total_proceeds"], trip["gain_over_home"]), ("alice-fixture", 27, 12))
                 self.assertEqual((await answer(other, "plan_harvest_sale", search))["complete_trips"], [])
+                target = {"label": "garden", "crop": "Wheat", "minimum_unit_bid": 8}
+                self.assertTrue((await self.call(reader, "watch_crop_price", target))["isError"])
+                await answer(writer, "watch_crop_price", {**target, "minimum_unit_bid": 12})
+                await answer(writer, "watch_crop_price", {**target, "crop": "wheat"})
+                await answer(other, "watch_crop_price", {**target, "minimum_unit_bid": 10})
+                match, = (await answer(reader, "list_crop_watches"))["watches"]
+                self.assertEqual((match["status"], match["unit_bid"], match["visit_code"]), ("target_met", 9, "alice-fixture"))
+                self.assertEqual((await answer(other, "list_crop_watches"))["watches"][0]["status"], "below_target")
+                plan = await answer(reader, "what_should_i_do_next")
+                self.assertEqual(plan["recommendations"][0]["watch"]["minimum_unit_bid"], 8)
+                scoped = await answer(reader, "what_should_i_do_next", {"uid": "42"})
+                self.assertFalse(any("watch" in r for r in scoped["recommendations"]))
+                await answer(writer, "watch_crop_price", {**target, "label": "orchard"})
+                self.assertEqual((await answer(reader, "list_crop_watches", {"label": "orchard"}))["watches"][0]["status"],
+                                 "needs_fresh_prices")
                 for token, count in ((reader, 1), (other, 0)):
                     daily = await answer(token, "what_should_i_do_next", {"harvest": search["harvest"]})
                     self.assertEqual(daily["harvest_comparison"]["complete_trip_count"], count)
@@ -372,11 +407,23 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 await answer(writer, "share_crop_board", {**payload, "board": expired})
                 self.assertEqual((await answer(writer, "share_crop_board", payload))["status"], "newer_board_preserved")
                 self.assertEqual((await answer(reader, "plan_harvest_sale", search))["status"], "needs_fresh_prices")
+                self.assertEqual((await answer(reader, "list_crop_watches", {"label": "garden"}))["watches"][0]["status"], "needs_fresh_prices")
+                later_shop = {"source": "Starmigo", "kind": "shop", "label": "garden", "observed_at": "2026-03-03T10:00:00Z",
+                              "facts": {"crops": [{**crop, "unit_price": 8}], "crop_refresh_end_unix": 4102444800}}
+                await answer(writer, "share_home_shop", {"expected_workspace": mine, "shop": later_shop})
+                fresh, = (await answer(reader, "list_crop_watches", {"label": "garden"}))["watches"]
+                self.assertEqual((fresh["status"], fresh["location"], fresh["unit_bid"], fresh["board_compared"]),
+                                 ("target_met", "home", 8, False))
                 export = await answer(reader, "export_workspace_data")
                 self.assertEqual(export["counts"]["crop_boards"], 1)
                 self.assertEqual(export["records"]["crop_boards"][0]["crop_refresh_end_unix"], 1)
                 await answer(writer, "clear_workspace_data", {"expected_workspace": mine, "reviewed_revision": export["revision"]})
                 self.assertEqual((await answer(reader, "list_crop_boards"))["boards"], [])
+                self.assertEqual((await answer(reader, "list_crop_watches"))["watches"], [])
+                remove = {"label": "garden", "crop": "wheat"}
+                self.assertTrue((await self.call(reader, "forget_crop_watch", remove))["isError"])
+                self.assertTrue((await answer(other, "forget_crop_watch", remove))["deleted"])
+                self.assertFalse((await answer(other, "forget_crop_watch", remove))["deleted"])
                 self.assertEqual((await answer(other, "list_crop_boards"))["boards"][0]["label"], "garden")
             finally:
                 for token in (writer, other):
