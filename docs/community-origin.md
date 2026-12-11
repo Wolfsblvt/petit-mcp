@@ -144,6 +144,8 @@ Reading requires `planet.read`. Adding, replacing or deleting a goal also requir
 
 ## Watch a crop price
 
+Before deciding what to sell, you can ask “I want Plump Wheat. My Farming Skill is 2. What should I do for this plot?” The crop care planner can look up the grow conditions, next skill milestone, and fertilizers available at your reported level. Tell it if the plot is watered or has pests. This lookup works with a read-only connection and an empty workspace.
+
 Tell the assistant “Watch Wheat at garden for a unit bid of at least 8.” Use the label you chose when sharing that market. You can save the target before sharing a reading, update it later or ask to forget it. Ask which watches are met, or ask what to do next. A matching bid includes the label, observation time, price and target. A board match also includes the visit code when the listing has one.
 
 The assistant checks the most recent shared home crop observation for each watched label. A board can contribute visiting prices only when it came with that home reading. Expired prices need a new reading. You can keep different targets at different markets. If you ask for advice on a particular planet, supply its market label to include its price watches. Hosted watches are checked when you ask.

@@ -33,7 +33,7 @@ from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, Submitte
 from .progress import CollectionFocus, collection_progress, collection_suggestion, compare_readings, progress_timeline
 from .planning import Minutes, PlayPreferences, plan_goals, session_settings
 from .server import (GoalId, Language, READ_LOCAL, READ_SOURCE, find_item_uses, get_catalogue_entry,
-                     plan_neighbor_visit, plan_recipe, search_catalogue)
+                     plan_crop_care, plan_neighbor_visit, plan_recipe, search_catalogue)
 
 READ = "planet.read"
 WRITE = "planet.write"
@@ -651,7 +651,7 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=True,
             allowed_hosts=[public.netloc, "127.0.0.1:*", "localhost:*"], allowed_origins=[f"https://{public.netloc}"]))
 
-    for tool in (search_catalogue, get_catalogue_entry, find_item_uses, plan_recipe, plan_neighbor_visit):
+    for tool in (search_catalogue, get_catalogue_entry, find_item_uses, plan_recipe, plan_neighbor_visit, plan_crop_care):
         app.add_tool(tool, annotations=READ_SOURCE)
 
     @app.resource("petit://guide", name="Player workspace guide", mime_type="text/plain")
@@ -666,6 +666,7 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
             "bag counts and Neighbor visits come from player reports. Catalogue entries describe possible items, "
             "recipes and gifts. An expired market price is historical. A missing count or visit is unknown.\n\n"
             "With an empty workspace, ask what the player wants to do or use search_catalogue for ideas. "
+            "For a farming question, plan_crop_care uses the player's reported skill, crop and plot conditions. "
             "Players can share a dated reading from their collector. To remember a goal, a price watch or a visit, "
             "use the matching write tool when the player requests it and the connection offers it. "
             "get_workspace identifies the connected workspace and its write permission."
