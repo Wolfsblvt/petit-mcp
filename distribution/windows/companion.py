@@ -20,8 +20,14 @@ def choose_share(directory: Path) -> list[str]:
     book = Journal(directory / "companion.sqlite3")
     choices = []
     for role in book.saved_roles() if book.path.is_file() else []:
-        title = f"Planet Card {json.dumps(role['uid'])} on {json.dumps(role['server'])}"
-        choices.append((title, ["--uid", role["uid"], "--region", role["server"]]))
+        uid, region = role["uid"], role["server"]
+        label = f"{json.dumps(uid)} on {json.dumps(region)}"
+        selector = ["--uid", uid, "--region", region]
+        if book.latest(uid, region, profile_or_omnidex=True):
+            choices.append((f"Planet Card profile and Omnidex for {label}", selector))
+        roster = book.observed_neighbors(uid, region)
+        if roster["status"] == "observed" and roster["source"] == "HoYoLAB Planet Card":
+            choices.append((f"Displayed Neighbor names for {label}", [*selector, "--neighbor-roster"]))
     shop = latest_market(directory, "shop", book.imported_market("shop"))
     if shop:
         choices.append(("Home shop", ["--home-shop"]))

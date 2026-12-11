@@ -59,12 +59,12 @@
           <h2>Bring your planet readings</h2>
           $windows_download
           <p>Extract the collector ZIP on your Windows computer. Open <strong>Connect Petit Planet</strong> and sign in on the official game pages. Then open <strong>Share with workspace</strong> and enter the address above.</p>
-          <p>Review the destination and choose a Planet Card, home shop, crop board or seed board. Boards include their displayed visit codes. Confirm the readings you want your workspace and connected assistant to see. Your game sign-in stays on the collector.</p>
+          <p>Choose what to share. A Planet Card shares profile and Omnidex data. Choose Neighbor names separately to plan visits. You can also share a home shop, crop board or seed board. Boards include their displayed visit codes. Review the destination and confirm your choice. Your game sign-in stays on the collector.</p>
           <details><summary>Using the source checkout?</summary>
             <p>From the community source version supplied by your operator, with uv and a supported browser installed, run these commands. Replace <code>PLAYER_FOLDER</code> with your private collector directory.</p>
             <pre><code>uv run --locked --extra browser petit-connect --all --state-dir "PLAYER_FOLDER"
 uv run --locked --extra sharing petit-share --state-dir "PLAYER_FOLDER" --server "$resource" --preview</code></pre>
-            <p>To send the previewed Planet Card, repeat the second command without <code>--preview</code>. To preview a market reading, add <code>--home-shop garden</code>, <code>--crop-board garden</code> or <code>--seed-board garden</code>.</p>
+            <p>To send the previewed Planet Card, repeat the second command without <code>--preview</code>. To preview displayed Neighbor names, add <code>--neighbor-roster</code>. For market readings, use <code>--home-shop garden</code>, <code>--crop-board garden</code> or <code>--seed-board garden</code>.</p>
           </details>
         </section>
       </div>

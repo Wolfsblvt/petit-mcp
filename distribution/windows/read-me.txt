@@ -44,7 +44,9 @@ This checks your saved bids once. To refresh and check while you play, add
 --refresh --interval-minutes 30. Press Ctrl+C to stop the collector.
 
 If you have a hosted workspace, open "Share with workspace.cmd". Choose a
-saved Planet Card, home shop, crop board or seed board. Choosing a board
+saved Planet Card profile and Omnidex, Neighbor names, home shop, crop board
+or seed board. Neighbor names come from a separately selected roster for
+one planet. Your assistant can use them to plan a round of visits. Choosing a board
 also shares the visit codes listed on it. Enter the HTTPS /mcp address given by the
 operator you trust. Check the service, workspace identity and selected
 reading before confirming. Service sign-in is separate from game sign-in.
@@ -52,7 +54,7 @@ Your dedicated game browser profile stays on this computer.
 
 For a local preview, run Runtime\python.exe companion.py share --server
 YOUR_HTTPS_MCP_ADDRESS --preview from this folder, all on one line. Add
---uid and --region to choose a planet, --home-shop garden for a shop,
+--uid and --region to choose a planet, --neighbor-roster for its names, --home-shop garden for a shop,
 --crop-board garden for home bids and buyer visits, or --seed-board garden for
 seed listings and their visit codes.
 The share command also supports --forget for a previous destination.

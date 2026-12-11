@@ -21,7 +21,7 @@ def check_workspace_preview(launcher, entry):
         observed = "2026-03-01T10:00:00Z"
         role = {"uid": "42", "server": "test"}
         book.remember({"role": role, "source": "HoYoLAB Planet Card", "observed_at": observed,
-                       "facts": {"profile": {"level": 7}}})
+                       "facts": {"profile": {"level": 7}, "neighbors": {"entries": [{"name": "Fixture neighbor"}]}}})
         (root / "shop.json").write_text(json.dumps({"source": "Starmigo", "kind": "shop", "observed_at": observed,
                                                   "visit": "fixture", "facts": {"goods": [], "crops": []}}), encoding="utf-8")
         (root / "crop_list.json").write_text(json.dumps({"source": "Starmigo", "kind": "crop_list",
@@ -31,9 +31,10 @@ def check_workspace_preview(launcher, entry):
         (root / "seed_list.json").write_text(json.dumps({"source": "Starmigo", "kind": "seed_list",
             "observed_at": observed, "facts": {"entries": [{"name": "Seed", "visit_code": "fixture-seeds"}]}}), encoding="utf-8")
         for replies, expected in [(["1", server], ["--uid", "42", "--region", "test"]),
-                                  (["2", "garden", server], ["--home-shop", "garden"]),
-                                  (["3", "garden", server], ["--crop-board", "garden"]),
-                                  (["4", "garden", server], ["--seed-board", "garden"])]:
+                                  (["2", server], ["--uid", "42", "--region", "test", "--neighbor-roster"]),
+                                  (["3", "garden", server], ["--home-shop", "garden"]),
+                                  (["4", "garden", server], ["--crop-board", "garden"]),
+                                  (["5", "garden", server], ["--seed-board", "garden"])]:
             with patch("builtins.input", side_effect=replies):
                 args = launcher["choose_share"](root)
             assert args == ["--server", server, *expected]
@@ -43,6 +44,7 @@ def check_workspace_preview(launcher, entry):
             assert preview.stdout.strip().endswith("preview")
             assert ("fixture-buyer" in preview.stdout) == ("--crop-board" in expected)
             assert ("fixture-seeds" in preview.stdout) == ("--seed-board" in expected)
+            assert ("Fixture neighbor" in preview.stdout) == ("--neighbor-roster" in expected)
         assert not (root / "community-login.sqlite3").exists()
 
 
