@@ -17,7 +17,7 @@ from .collection import Category, CollectionEntry, EntryState, Name, Note, targe
 from .ingredients import ItemCount, ItemId, PlanetUid, Region, compare_stock, plan_from_records
 from .market import bids_for, home_crop, latest_market, stock_matches, unix_seconds, watch_result
 from .planning import plan_goals
-from .progress import collection_suggestion
+from .progress import CollectionFocus, collection_progress, collection_suggestion
 
 mcp = FastMCP("Petit Planet", instructions=(
     "Start with what_should_i_do_next and the player's priorities. Distinguish observed facts, "
@@ -119,6 +119,16 @@ async def refresh_player_data(source: Literal["market", "planet_card"]) -> dict:
     if result["status"] in actions:
         return {**result, "action": actions[result["status"]]}
     return {**result, "read_with": "get_market_observation" if source == "market" else "get_saved_planet"}
+
+
+@mcp.tool(annotations=READ_LOCAL)
+def get_collection_progress(uid: str | None = None, server: Region | None = None,
+                            focus: CollectionFocus = "nearest_finish") -> dict:
+    """Rank the selected saved planet's Omnidex categories by discoveries left or lowest completion percentage."""
+    card = get_saved_planet(uid, server)
+    if card.get("retrieval") != "saved_observation":
+        return card
+    return {**collection_progress(card, focus), "role": card["role"]}
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -378,7 +388,8 @@ def compare_crop_bids(crop: str, quantity: Annotated[int, Field(ge=1)], currency
 
 @mcp.tool(annotations=READ_LOCAL)
 def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None = None,
-                         quantity: Annotated[int, Field(ge=1)] = 1, uid: str | None = None, server: Region | None = None) -> dict:
+                         quantity: Annotated[int, Field(ge=1)] = 1, uid: str | None = None, server: Region | None = None,
+                         collection_focus: CollectionFocus = "nearest_finish") -> dict:
     """Choose among recorded goals that fit this session and surface time-sensitive shop evidence."""
     book = journal()
     active = [g for g in book.list_goals() if not g["done"]]
@@ -413,7 +424,7 @@ def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None = Non
         wanted = book.collection_entries(**role, state="wanted", category=None, limit=1, offset=0)["entries"]
         if wanted:
             suggestions.append(target_suggestion(wanted[0]))
-        if suggestion := collection_suggestion(book.latest(**role) or {}):
+        if suggestion := collection_suggestion(book.latest(**role) or {}, collection_focus):
             suggestions.append(suggestion)
     if not suggestions:
         action = "Pick a collection, crop sale or recipe to work on." if not active else "Choose a goal to split into a shorter step or give it a time estimate."

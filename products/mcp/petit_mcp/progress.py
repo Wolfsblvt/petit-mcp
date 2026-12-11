@@ -1,6 +1,9 @@
 """Comparable counters shared by saved Planet Card and Battle Chronicle observations."""
 
+from typing import Literal
+
 CATEGORY_NAMES = {1: "creatures", 2: "plants", 3: "dishes", 4: "furniture", 5: "clothing", 6: "miscellaneous"}
+CollectionFocus = Literal["nearest_finish", "least_complete"]
 
 
 def count(value):
@@ -31,19 +34,40 @@ def counters(facts: dict) -> dict[str, int]:
     return result
 
 
-def collection_suggestion(card: dict) -> dict | None:
-    """Recommend the observed, named category with the fewest discoveries left."""
+def collection_progress(card: dict, focus: CollectionFocus) -> dict:
+    """Rank observed, unfinished categories while keeping incomplete evidence visible."""
     omnidex = card.get("facts", {}).get("omnidex") or {}
-    candidates = []
+    unfinished, complete, unranked = [], [], []
     for row in omnidex.get("categories") or []:
         have, total = count(row.get("collected")), count(row.get("total"))
         name = CATEGORY_NAMES.get(count(row.get("type_id"))) or row.get("type")
-        if name and name != "unknown" and have is not None and total is not None and have < total:
-            candidates.append((total - have, name, have, total))
-    if not candidates:
+        entry = {"category": name, "collected": have, "total": total}
+        if not name or name == "unknown" or have is None or total is None or total == 0 or have > total:
+            unranked.append(entry)
+            continue
+        entry.update(remaining=total - have, percent_complete=round(100 * have / total, 2))
+        if have == total:
+            complete.append(entry)
+        else:
+            unfinished.append(entry)
+    if focus == "least_complete":
+        unfinished.sort(key=lambda r: (r["collected"] / r["total"], r["remaining"], r["category"]))
+    else:
+        unfinished.sort(key=lambda r: (r["remaining"], r["category"]))
+    return {"status": "observed" if omnidex.get("categories") is not None else "categories_unavailable",
+            "source": card.get("source"), "observed_at": card.get("observed_at"), "focus": focus,
+            "unfinished": unfinished, "complete": complete, "unranked": unranked,
+            "coverage": "Category totals from this reading. Individual discoveries and play time are unknown."}
+
+
+def collection_suggestion(card: dict, focus: CollectionFocus = "nearest_finish") -> dict | None:
+    """Suggest an unfinished category using the player's chosen meaning of progress."""
+    ranked = collection_progress(card, focus)["unfinished"]
+    if not ranked:
         return None
-    missing, name, have, total = min(candidates)
-    return {"action": f"Open the {name} category in your Omnidex.",
+    entry = ranked[0]
+    reason = "It has the lowest completion percentage" if focus == "least_complete" else "It has the fewest discoveries left"
+    return {"action": f"Open the {entry['category']} category in your Omnidex.",
             "source": card["source"], "observed_at": card["observed_at"],
-            "reason": f"It has the fewest discoveries left: {have} of {total} recorded, {missing} remaining.",
+            "reason": f"{reason}. {entry['collected']} of {entry['total']} recorded, {entry['remaining']} remaining.",
             "coverage": "The card does not identify which entries remain."}

@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from petit_mcp.connect import save
 from petit_mcp.journal import Journal
-from petit_mcp.server import find_shop_stock
+from petit_mcp.server import find_shop_stock, get_collection_progress
 from petit_mcp.server import find_crop_buyers, forget_crop_watch, get_connection_status, list_crop_watches, watch_crop_price, what_should_i_do_next
 
 
@@ -42,6 +42,24 @@ class Recommendations(unittest.TestCase):
         self.assertIn("30 more", ideas[0]["reason"])
         self.assertIn("plants", ideas[1]["action"])
         self.assertIn("1 remaining", ideas[1]["reason"])
+
+    def test_choose_nearest_finish_or_least_complete_from_the_same_reading(self):
+        book = Journal(self.root / "companion.sqlite3")
+        role = {"uid": "42", "server": "test"}
+        book.remember({"role": role, "source": "synthetic Planet Card", "observed_at": "2026-03-01T12:00:00+00:00",
+                       "facts": {"omnidex": {"categories": [
+                           {"type_id": 2, "collected": 8, "total": 10}, {"type_id": 1, "collected": 4, "total": 100},
+                           {"type_id": 3, "collected": 6, "total": 6}, {"type_id": 4, "total": 4}]}}})
+        near = get_collection_progress(**role)
+        self.assertEqual([r["category"] for r in near["unfinished"]], ["plants", "creatures"])
+        self.assertEqual(near["complete"][0]["remaining"], 0)
+        self.assertIsNone(near["unranked"][0]["collected"])
+        spread = get_collection_progress(**role, focus="least_complete")
+        self.assertEqual(spread["unfinished"][0]["percent_complete"], 4)
+        action = what_should_i_do_next(**role, collection_focus="least_complete")["recommendations"][0]
+        self.assertIn("creatures", action["action"])
+        self.assertEqual(action["observed_at"], near["observed_at"])
+        self.assertEqual(get_collection_progress(uid="8")["status"], "role_unavailable")
 
     def test_comparison_requires_same_visit_and_known_active_period(self):
         self.market(visit="earlier")
