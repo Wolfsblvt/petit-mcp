@@ -8,6 +8,8 @@ This development server lets two authenticated players maintain separate plans a
 
 You can keep a collection journal even before sharing a Planet Card. Tell the assistant “I’m looking for this fish on my planet. Remember where I want to try next.” With your planet’s UID and server, it can record a wanted entry, recommend it on your next visit, and mark it discovered when you tell it you found one. You can list entries by category, edit the note or forget the entry. Your notes appear in a full workspace export and are removed by a confirmed workspace clear.
 
+When planning a creature outing, supply the in-game season, clock hour or biome to compare your wanted creatures with their listed spawn conditions. Only numeric creature catalogue IDs enter the external lookup. Your planet identity and personal notes stay in the workspace and its response to your assistant.
+
 Tell the assistant how much time you have. It fits your recorded goals into one budget in priority order, gives you the sequence and the minutes left, and identifies goals that still need an estimate. Additional collection suggestions draw on the Planet Cards you have shared.
 
 The authenticated `share_planet_observation` tool accepts one dated observation from a player's local collector. It selects the role, reported source, profile and aggregate Omnidex fields. The service records its provenance as a player-shared reading. Replaying a reading is safe. A later submission can add a missing section at the same timestamp, while conflicting values are reported to the caller.

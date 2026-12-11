@@ -94,6 +94,11 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 await answer(bob, "record_collection_entry", {**entry, "state": "discovered", "note": "Found at dusk"})
                 plan = await answer(reader, "what_should_i_do_next", role)
                 self.assertEqual(next(row["note"] for row in plan["recommendations"] if "entry_id" in row), "Try my pond")
+                with patch("petit_mcp.catalogue.fetch") as public_lookup:
+                    outing = await answer(reader, "plan_creature_outing", {**role, "planet_hour": 14})
+                    self.assertEqual(outing["targets"][0]["player_note"], "Try my pond")
+                    self.assertEqual((await answer(bob, "plan_creature_outing", role))["targets"], [])
+                    public_lookup.assert_not_awaited()
                 example_shop = {"source": "Starmigo", "kind": "shop", "label": "garden",
                                 "observed_at": "2026-03-01T10:00:00Z", "facts": {"goods": []}}
                 my_workspace = (await answer(alice, "get_workspace"))["workspace_id"]

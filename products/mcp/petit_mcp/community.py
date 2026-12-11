@@ -23,7 +23,7 @@ import uvicorn
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from . import checkin, price_history, recipes
+from . import checkin, hunting, price_history, recipes
 from .collector_metadata import DOCUMENT_PATH, document
 from .collection import Category, CollectionEntry, EntryState, Name, Note, target_suggestion
 from .ingredients import ItemCount, ItemId, PlanetUid, Region, plan_from_records
@@ -141,13 +141,14 @@ class CommunityJournal:
                 (self.settings.issuer, player, *entry.values()))
             return {"entry_id": entry.entry_id, "status": "recorded" if result.rowcount else "newer_entry_preserved"}
 
-    async def collection_entries(self, player, uid, server, state, category, limit, offset):
+    async def collection_entries(self, player, uid, server, state, category, limit, offset, *, creatures_only=False):
         async with self.connect() as conn:
             result = await conn.execute("""SELECT entry_id,name,state,category,note,observed_at FROM petit_collection_entries
                 WHERE issuer=%s AND player=%s AND uid=%s AND server=%s
                 AND (%s::text IS NULL OR state=%s) AND (%s::text IS NULL OR category=%s)
+                AND (NOT %s OR category='creatures' OR entry_id LIKE 'critter.%%')
                 ORDER BY observed_at DESC,entry_id LIMIT %s OFFSET %s""",
-                (self.settings.issuer, player, uid, server, state, state, category, category, limit+1, offset))
+                (self.settings.issuer, player, uid, server, state, state, category, category, creatures_only, limit + 1, offset))
             rows = await result.fetchall()
             return {"source": "player collection journal",
                     "entries": [{**row, "observed_at": row["observed_at"].isoformat()} for row in rows[:limit]],
@@ -362,6 +363,14 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
                                       limit: Annotated[int, Field(ge=1, le=200)] = 50, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
         """List wanted or discovered entries from the selected planet in your collection journal."""
         return await journal.collection_entries(player_subject(), uid, server, state, category, limit, offset)
+
+    @app.tool(annotations=READ_SOURCE)
+    async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | None = None,
+                                  season: hunting.Season | None = None, planet_hour: hunting.Hour | None = None,
+                                  language: Language = "eng", offset: Annotated[int, Field(ge=0)] = 0) -> dict:
+        """Look up spawn conditions for the wanted creatures on this workspace's selected planet."""
+        page = await journal.collection_entries(player_subject(), uid, server, "wanted", None, 25, offset, creatures_only=True)
+        return await hunting.outing(page, biome, season, planet_hour, language)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def forget_collection_entry(uid: PlanetUid, server: Region, entry_id: ItemId) -> dict:
