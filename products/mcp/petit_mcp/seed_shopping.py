@@ -4,7 +4,7 @@ from typing import Annotated
 
 from pydantic import Field, StringConstraints
 
-from . import catalogue, farming
+from . import catalogue, farming, wallet
 
 SeedName = Annotated[str, StringConstraints(min_length=1, max_length=100)]
 ShoppingList = Annotated[dict[SeedName, Annotated[int, Field(gt=0, strict=True)]], Field(min_length=1, max_length=100)]
@@ -39,7 +39,8 @@ def sightings(record: dict, section: str, labels: set[str]) -> dict:
             "listings_without_code": len(confirmed) - len(codes)}
 
 
-async def plan(requests: dict[str, int], shop: dict, board: dict, language: str) -> dict:
+async def plan(requests: dict[str, int], shop: dict, board: dict, language: str, *, available_dough: int | None = None,
+               records: list[dict] | None = None) -> dict:
     """Only the fixed public table and its requested languages leave the installation."""
     reference = await catalogue.fetch("/datasets/crop-grades", langs="eng" if language == "eng" else f"{language},eng")
     table = farming.rows(reference.pop("data", {}), "crops")
@@ -89,8 +90,10 @@ async def plan(requests: dict[str, int], shop: dict, board: dict, language: str)
                 stops.setdefault(code, []).append(query)
         lines.append(line)
     priced = sum(line["reference_cost_dough"] is not None for line in lines)
+    total = subtotal if priced == len(lines) else None
     return {"status": "planned", "reference": reference, "seeds": lines, "known_subtotal_dough": subtotal,
-            "priced_lines": priced, "estimated_total_dough": subtotal if priced == len(lines) else None,
+            "priced_lines": priced, "estimated_total_dough": total,
+            "budget": wallet.seed_budget(subtotal, total, available_dough, records or []),
             "listed_stops": [{"visit_code": code, "requests": items} for code, items in
                              sorted(stops.items(), key=lambda pair: (-len(pair[1]), pair[0]))],
             "coverage": "Costs and purchase limits are catalogue references for the requested quantities. "

@@ -13,11 +13,11 @@ from pydantic import AwareDatetime, Field
 
 from . import account, catalogue, checkin, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
 from .journal import Journal
-from . import seed_shopping
+from . import seed_shopping, wallet
 from .connection_status import connection_status, saved_check_in
 from .harvest import Harvest, harvest_sale, include_harvest
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
-from .ingredients import BagCounts, ItemCount, ItemId, PlanetUid, Region, compare_stock, plan_from_records
+from .ingredients import BagCounts, ItemCount, ItemId, PlanetRole, PlanetUid, Region, compare_stock, plan_from_records
 from .market import crop_quotes, latest_market, saved_market, stock_matches, unix_seconds, watch_result
 from .planning import Minutes, PlayPreferences, plan_goals, session_settings
 from .progress import CollectionFocus, collection_progress, collection_suggestion
@@ -304,6 +304,12 @@ def list_ingredient_counts(uid: PlanetUid, server: Region) -> dict:
 
 
 @mcp.tool(annotations=READ_SOURCE)
+async def get_recorded_wallet(uid: PlanetUid, server: Region, language: Language = "eng") -> dict:
+    """Read this planet's dated currency counts. Use record_bag_counts to save a balance you checked in game."""
+    return await wallet.balances(journal().ingredient_counts(uid, server), language)
+
+
+@mcp.tool(annotations=READ_SOURCE)
 async def plan_gathering_trip(uid: PlanetUid, server: Region, targets: gathering.Targets, language: Language = "eng") -> dict:
     """Compare desired final bag quantities with this planet's dated counts and group items by catalogue location."""
     return await gathering.plan(targets, journal().ingredient_counts(uid, server), language)
@@ -405,9 +411,12 @@ def get_shop_stock_changes(section: shop_stock.Shelf, since: AwareDatetime | Non
 
 
 @mcp.tool(annotations=READ_SOURCE)
-async def plan_seed_shopping(crops: seed_shopping.ShoppingList, language: Language = "eng") -> dict:
-    """Estimate Dough for requested crop seeds. Compare dated home sightings and seed-board destinations."""
-    return await seed_shopping.plan(crops, get_market_observation("shop"), get_market_observation("seed_list"), language)
+async def plan_seed_shopping(crops: seed_shopping.ShoppingList, language: Language = "eng", available_dough: ItemCount | None = None,
+                             planet: PlanetRole | None = None) -> dict:
+    """Estimate seed costs and check dated sightings. Give a trip budget or select a planet for its recorded Dough."""
+    records = journal().ingredient_counts(planet.uid, planet.server) if planet and available_dough is None else []
+    return await seed_shopping.plan(crops, get_market_observation("shop"), get_market_observation("seed_list"), language,
+                                    available_dough=available_dough, records=records)
 
 
 @mcp.tool(annotations=READ_LOCAL)

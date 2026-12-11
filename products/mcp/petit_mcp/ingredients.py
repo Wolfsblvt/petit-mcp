@@ -12,6 +12,13 @@ PlanetUid = Annotated[str, Field(pattern=r"^[0-9]{1,24}$")]
 Region = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")]
 
 
+class PlanetRole(BaseModel):
+    """Identify the planet and region that own a set of player records."""
+
+    uid: PlanetUid
+    server: Region
+
+
 class RecordedIngredient(BaseModel):
     """Portable player-recorded count for one stack on one planet."""
 
