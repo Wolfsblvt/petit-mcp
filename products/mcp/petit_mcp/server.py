@@ -13,7 +13,7 @@ from pydantic import Field
 
 from . import account, catalogue, checkin, neighbors, price_history, recipes
 from .journal import Journal
-from .ingredients import ItemCount, ItemId, PlanetUid, Region, compare_stock
+from .ingredients import ItemCount, ItemId, PlanetUid, Region, compare_stock, plan_from_records
 from .market import bids_for, home_crop, latest_market, stock_matches, unix_seconds, watch_result
 from .card import CARD_PAGE
 from .planning import plan_goals
@@ -201,13 +201,14 @@ async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
     recipe = await recipes.plan(slug, crafts, language)
     if recipe["status"] != "ok":
         return recipe
-    slots = recipe["requirements"]
-    relevant = {item["id"] for slot in slots for item in slot["alternatives"]}
-    records = [row for row in journal().ingredient_counts(uid, server) if row["item_id"] in relevant]
-    counts = {row["item_id"]: row["quantity"] for row in records}
-    recipe["stock_comparison"] = {"source": "player-recorded counts", "role": {"uid": uid, "server": server},
-                                  "records_used": records, **compare_stock(slots, counts)}
-    return recipe
+    return plan_from_records(recipe, uid, server, journal().ingredient_counts(uid, server))
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_crafting_session(uid: PlanetUid, server: Region, crafts_by_recipe: recipes.CraftingList,
+                                language: Language = "eng") -> dict:
+    """Plan several recipes together using one recorded bag. Map each catalogue recipe slug to its number of crafts."""
+    return await recipes.plan_session(crafts_by_recipe, language, uid, server, journal().ingredient_counts(uid, server))
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))

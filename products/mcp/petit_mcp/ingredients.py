@@ -21,6 +21,16 @@ class RecordedIngredient(BaseModel):
     observed_at: AwareDatetime
 
 
+def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict]) -> dict:
+    """Include just the dated records used by this recipe in the player's answer."""
+    slots = recipe["requirements"]
+    relevant = {item["id"] for slot in slots for item in slot["alternatives"]}
+    selected = [row for row in records if row["item_id"] in relevant]
+    counts = {row["item_id"]: row["quantity"] for row in selected}
+    return {**recipe, "stock_comparison": {"source": "player-recorded counts", "role": {"uid": uid, "server": server},
+            "records_used": selected, **compare_stock(slots, counts)}}
+
+
 def compare_stock(requirements: list[dict], counts: dict[str, int]) -> dict:
     """Find a maximum allocation, including recipes with overlapping substitutions."""
     residual = defaultdict(dict)

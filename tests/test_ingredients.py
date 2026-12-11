@@ -16,6 +16,35 @@ def slot(label, count, *items, partial=False):
 
 
 class IngredientPlans(unittest.IsolatedAsyncioTestCase):
+    async def test_crafting_session_shares_one_bag_across_dishes(self):
+        recipes = {
+            "fruit-pie": {"status": "ok", "requirements": [slot("Fruit", 2, "fruit.red", "fruit.blue")]},
+            "red-jam": {"status": "ok", "requirements": [slot("Red fruit", 2, "fruit.red")]},
+        }
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}):
+            server.record_ingredient_count("42", "one", "fruit.red", 2)
+            server.record_ingredient_count("42", "one", "fruit.blue", 1)
+            server.record_ingredient_count("42", "two", "fruit.blue", 10)
+            with patch("petit_mcp.recipes.plan", side_effect=lambda slug, crafts, lang: recipes[slug]):
+                answer = await server.plan_crafting_session("42", "one", {"fruit-pie": 1, "red-jam": 1})
+            self.assertEqual(answer["stock_comparison"]["status"], "need_more_ingredients")
+            rows = [recipe["requirements"][0]["stock"] for recipe in answer["recipes"]]
+            self.assertEqual(sum(row["unfilled"] for row in rows), 1)
+            self.assertEqual(sum(row["use"].get("fruit.red", 0) for row in rows), 2)
+            self.assertEqual([r["quantity"] for r in server.list_ingredient_counts("42", "one")["counts"]], [1, 2])
+
+    async def test_crafting_session_retains_incomplete_and_failed_recipe_coverage(self):
+        from petit_mcp.recipes import plan_session
+
+        one = {"status": "ok", "requirements": [slot("Wood", 1, "wood.1")]}
+        with patch("petit_mcp.recipes.plan", side_effect=[one, {"status": "ok", "requirements": []}]):
+            answer = await plan_session({"table": 1, "unknown": 1}, "eng", "42", "one", [])
+            self.assertEqual(answer["stock_comparison"]["status"], "incomplete_recipe")
+        with patch("petit_mcp.recipes.plan", side_effect=[one, {"status": "rate_limited", "retry_after": "60"}]):
+            answer = await plan_session({"table": 1, "chair": 1}, "eng", "42", "one", [])
+            self.assertEqual((answer["failed_recipe"], answer["retry_after"]), ("chair", "60"))
+            self.assertNotIn("stock_comparison", answer)
+
     def test_substitute_in_an_earlier_slot_to_leave_a_specific_item_for_the_next(self):
         slots = [slot("Fruit", 2, "fruit.red", "fruit.blue"), slot("Red fruit", 2, "fruit.red")]
         plan = compare_stock(slots, {"fruit.red": 2, "fruit.blue": 2})
