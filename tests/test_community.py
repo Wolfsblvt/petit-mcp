@@ -459,6 +459,21 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertLess(suggestion["observed_at"], suggestion["latest_card_at"])
                 await share(writer, role, 9, {"omnidex": {"categories": []}})
                 self.assertEqual((await answer(reader, "get_collection_progress", role))["unfinished"], [])
+                for token, dishes in ((writer, 3), (other, 8)):
+                    await share(token, role, 10, {"omnidex": {"categories": [{"type_id": 3, "collected": dishes, "total": 20}]}})
+                await share(writer, role, 11, {"omnidex": {"score": 40}})
+                table = {"sections": [{"id": "collection-milestones", "rows": [{"category": {"eng": "Dishes"}, "count": 10}]},
+                                      {"id": "archivist-ranks", "rows": [{"rank": 2, "score": 50}]}]}
+                with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": table}) as fetch:
+                    mine = await answer(reader, "plan_omnidex_rewards", role)
+                    theirs = await answer(other, "plan_omnidex_rewards", role)
+                    for call in fetch.await_args_list:
+                        self.assertEqual((call.args, call.kwargs), (("/datasets/omnidex",), {"langs": "eng"}))
+                self.assertEqual(mine["collection_tracks"][0]["next_threshold"]["remaining"], 7)
+                self.assertEqual(theirs["collection_tracks"][0]["next_threshold"]["remaining"], 2)
+                self.assertLess(mine["category_card_at"], mine["latest_card_at"])
+                self.assertEqual(mine["archivist_score"]["next_threshold"]["remaining"], 10)
+                self.assertIsNone(theirs["archivist_score"]["current"])
             finally:
                 for token, planet in ((writer, role), (writer, second_role), (other, role)):
                     await answer(token, "remove_shared_planet", planet)

@@ -23,7 +23,7 @@ import uvicorn
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
-from . import checkin, gathering, hunting, neighbors, price_history, recipes
+from . import checkin, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes
 from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
 from .collection import Category, CollectionEntry, EntryState, Name, Note, target_suggestion
@@ -375,6 +375,11 @@ class CommunityJournal:
             return [{**row, "last_seen": row["last_seen"].isoformat()} for row in await result.fetchall()]
 
     async def latest_card(self, player: str, uid: str, region: str, *, prefer_categories: bool = False) -> dict:
+        _, selected = await self.card_readings(player, uid, region, prefer_categories=prefer_categories)
+        return selected
+
+    async def card_readings(self, player: str, uid: str, region: str, *, prefer_categories: bool) -> tuple[dict, dict]:
+        """Return the latest reading and, when requested, the category evidence available by that time."""
         select_card = """SELECT observed_at, reported_source, facts, first_received_at,last_reported_failure
             FROM petit_submitted_cards WHERE issuer=%s AND player=%s AND uid=%s AND server=%s"""
         latest_first = " ORDER BY observed_at DESC LIMIT 1"
@@ -383,18 +388,22 @@ class CommunityJournal:
             result = await conn.execute(select_card + latest_first, planet)
             row = await result.fetchone()
             if row is None:
-                return {"status": "no_saved_observation"}
+                return {"status": "no_saved_observation"}, {"status": "no_saved_observation"}
+            latest = row
             latest_at = row["observed_at"]
             if prefer_categories and not isinstance(row["facts"].get("omnidex", {}).get("categories"), list):
                 result = await conn.execute(select_card + """ AND observed_at<=%s
                     AND jsonb_typeof(facts->'omnidex'->'categories')='array'""" + latest_first, (*planet, latest_at))
                 row = await result.fetchone() or row
+        def reading(row):
             return {"status": "saved_observation", "role": {"uid": uid, "server": region},
                     "latest_card_at": latest_at.isoformat(),
                     "source": "player-shared collector reading", "reported_source": row["reported_source"],
                     "first_received_at": row["first_received_at"].isoformat() if row["first_received_at"] else None,
                     "last_reported_failure": row["last_reported_failure"],
                     "observed_at": row["observed_at"].isoformat(), "facts": row["facts"]}
+        newest = reading(latest)
+        return newest, newest if latest is row else reading(row)
 
     async def changes(self, player: str, uid: str, region: str, since: datetime | None) -> dict:
         # Both endpoints of the comparison come from the same database snapshot.
@@ -758,6 +767,15 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
         if focus is None:
             focus = (await journal.preferences(player)).get("collection_focus", "nearest_finish")
         return {**collection_progress(card, focus), "role": card["role"], "reported_source": card["reported_source"]}
+
+    @app.tool(annotations=READ_SOURCE)
+    async def plan_omnidex_rewards(uid: PlanetUid, server: Region, subgroup_counts: omnidex_rewards.SubgroupCounts | None = None,
+                                  language: Language = "eng") -> dict:
+        """Find nearby collection rewards and archivist ranks from the Planet Card you shared."""
+        latest, categories = await journal.card_readings(player_subject(), uid, server, prefer_categories=True)
+        if latest["status"] != "saved_observation":
+            return latest
+        return await omnidex_rewards.plan(latest, categories, subgroup_counts, language)
 
     @app.tool(annotations=READ_LOCAL)
     async def get_observed_changes(uid: PlanetUid, server: Region, since: AwareDatetime | None = None) -> dict:
