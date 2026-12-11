@@ -1,0 +1,37 @@
+"""Player-recorded collection targets and discoveries, independent of the Planet Card totals."""
+
+from datetime import UTC
+from typing import Annotated, Literal
+
+from pydantic import AwareDatetime, BaseModel, StringConstraints
+
+from .ingredients import ItemId, PlanetUid, Region
+
+EntryState = Literal["wanted", "discovered"]
+Category = Literal["creatures", "plants", "dishes", "furniture", "clothing", "miscellaneous"]
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+Note = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1500)]
+
+
+class CollectionEntry(BaseModel):
+    """The latest statement the player made about one named entry on one planet."""
+
+    uid: PlanetUid
+    server: Region
+    entry_id: ItemId
+    name: Name
+    state: EntryState
+    category: Category | None = None
+    note: Note = ""
+    observed_at: AwareDatetime
+
+    def values(self) -> tuple:
+        return (self.uid, self.server, self.entry_id, self.name, self.state, self.category, self.note,
+                self.observed_at.astimezone(UTC).isoformat(timespec="microseconds"))
+
+
+def target_suggestion(entry: dict) -> dict:
+    """Use a player's stated target without claiming that the game has verified ownership."""
+    return {"action": f"Look for {entry['name']}.", "source": "player collection journal",
+            "reason": "You marked this entry as wanted.", "entry_id": entry["entry_id"],
+            "category": entry["category"], "note": entry["note"], "observed_at": entry["observed_at"]}

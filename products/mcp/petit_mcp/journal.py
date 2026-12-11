@@ -7,6 +7,7 @@ from pathlib import Path
 import sqlite3
 
 from .progress import counters
+from .collection import CollectionEntry
 
 class Journal:
     def __init__(self, path: Path):
@@ -41,6 +42,11 @@ class Journal:
                         uid TEXT NOT NULL, server TEXT NOT NULL, item_id TEXT NOT NULL,
                         quantity INTEGER NOT NULL CHECK(quantity >= 0), observed_at TEXT NOT NULL,
                         PRIMARY KEY(uid, server, item_id)
+                    );
+                    CREATE TABLE IF NOT EXISTS collection_entries (
+                        uid TEXT NOT NULL, server TEXT NOT NULL, entry_id TEXT NOT NULL,
+                        name TEXT NOT NULL, state TEXT NOT NULL, category TEXT, note TEXT NOT NULL,
+                        observed_at TEXT NOT NULL, PRIMARY KEY(uid,server,entry_id)
                     );
                 """)
                 yield db
@@ -100,6 +106,35 @@ class Journal:
             removed = db.execute("DELETE FROM ingredient_counts WHERE uid=? AND server=? AND item_id=?",
                                  (uid, server, item_id)).rowcount
         return {"item_id": item_id, "removed": bool(removed)}
+
+    def record_collection(self, entry: CollectionEntry):
+        with self.open() as db:
+            changed = db.execute("""INSERT INTO collection_entries VALUES (?,?,?,?,?,?,?,?)
+                ON CONFLICT(uid,server,entry_id) DO UPDATE SET name=excluded.name, state=excluded.state,
+                category=excluded.category, note=excluded.note, observed_at=excluded.observed_at
+                WHERE excluded.observed_at >= collection_entries.observed_at""", entry.values()).rowcount
+        return {"entry_id": entry.entry_id, "status": "recorded" if changed else "newer_entry_preserved"}
+
+    def collection_entries(self, uid: str, server: str, state: str | None, category: str | None,
+                           limit: int, offset: int) -> dict:
+        with self.open() as db:
+            rows = db.execute("""SELECT entry_id,name,state,category,note,observed_at FROM collection_entries
+                WHERE uid=? AND server=? AND (? IS NULL OR state=?) AND (? IS NULL OR category=?)
+                ORDER BY observed_at DESC,entry_id LIMIT ? OFFSET ?""",
+                (uid, server, state, state, category, category, limit + 1, offset)).fetchall()
+        return {"source": "player collection journal", "entries": [dict(row) for row in rows[:limit]],
+                "next_offset": offset + limit if len(rows) > limit else None}
+
+    def forget_collection(self, uid: str, server: str, entry_id: str):
+        with self.open() as db:
+            removed = db.execute("DELETE FROM collection_entries WHERE uid=? AND server=? AND entry_id=?",
+                                 (uid, server, entry_id)).rowcount
+        return {"entry_id": entry_id, "removed": bool(removed)}
+
+    def planning_roles(self):
+        with self.open() as db:
+            return [dict(row) for row in db.execute("""SELECT uid,server FROM observations
+                UNION SELECT uid,server FROM collection_entries ORDER BY uid,server""")]
 
     def remember(self, snap: dict):
         role = snap["role"]

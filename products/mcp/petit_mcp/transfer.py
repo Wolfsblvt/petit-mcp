@@ -12,6 +12,7 @@ from .account import now
 from . import price_history
 from .connect import save
 from .journal import Journal
+from .collection import CollectionEntry
 from .ingredients import RecordedIngredient
 from .market import latest_market, newer_market
 
@@ -22,6 +23,7 @@ def export_player(directory: Path, destination: Path, *, readings_only: bool = F
     goals, observations, markets = [], [], {}
     watches = []
     ingredients = []
+    collection = []
     imported = {}
     history = []
     database = directory / "companion.sqlite3"
@@ -33,6 +35,7 @@ def export_player(directory: Path, destination: Path, *, readings_only: bool = F
                 watches = [dict(row) for row in db.execute("SELECT crop, minimum_unit_bid FROM crop_watches ORDER BY crop_key")]
                 ingredients = [dict(row) for row in db.execute("""SELECT uid,server,item_id,quantity,observed_at
                     FROM ingredient_counts ORDER BY uid,server,item_id""")]
+                collection = [dict(row) for row in db.execute("SELECT * FROM collection_entries ORDER BY uid,server,entry_id")]
             observations = [json.loads(row[0]) for row in db.execute("SELECT payload FROM observations ORDER BY at,uid,server")]
             imported = {row["kind"]: json.loads(row["payload"]) for row in db.execute("SELECT kind,payload FROM market_imports")}
             history = price_history.saved(db)
@@ -56,6 +59,9 @@ def export_player(directory: Path, destination: Path, *, readings_only: bool = F
         backup.update(format="petit-readings-v2" if readings_only else "petit-player-v4", home_price_history=history)
         if not readings_only:
             backup.update(crop_watches=watches, ingredient_counts=ingredients)
+    if collection:
+        backup.update(format="petit-player-v5", crop_watches=watches, ingredient_counts=ingredients,
+                      home_price_history=history, collection_entries=collection)
     # Create the private file exclusively. A previous export remains usable on a failed retry.
     content = json.dumps(backup, ensure_ascii=False, indent=2).encode("utf-8")
     fd = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -70,6 +76,8 @@ def export_player(directory: Path, destination: Path, *, readings_only: bool = F
     result = {"goals": len(goals), "crop_watches": len(watches), "observations": len(observations), "markets": len(markets)}
     if ingredients:
         result["ingredient_counts"] = len(ingredients)
+    if collection:
+        result["collection_entries"] = len(collection)
     if "home_price_history" in backup:
         result["home_price_readings"] = len(history)
     return result
@@ -83,7 +91,7 @@ def utc_stamp(record: dict) -> str:
 
 
 def restore_price_history(db, packet: dict) -> int:
-    if packet["format"] not in {"petit-player-v4", "petit-readings-v2"}:
+    if packet["format"] not in {"petit-player-v4", "petit-player-v5", "petit-readings-v2"}:
         return 0
     records = packet["home_price_history"]
     if not isinstance(records, list):
@@ -94,7 +102,7 @@ def restore_price_history(db, packet: dict) -> int:
 def ingest_readings(source: Path, directory: Path) -> dict:
     """Add trusted same-player readings in one transaction. Local plans are outside this operation."""
     packet = json.loads(source.read_text(encoding="utf-8"))
-    if not isinstance(packet, dict) or packet.get("format") not in {"petit-readings-v1", "petit-readings-v2", "petit-player-v1", "petit-player-v2", "petit-player-v3", "petit-player-v4"}:
+    if not isinstance(packet, dict) or packet.get("format") not in {"petit-readings-v1", "petit-readings-v2", "petit-player-v1", "petit-player-v2", "petit-player-v3", "petit-player-v4", "petit-player-v5"}:
         raise ValueError("Unknown observation format.")
     snapshots, markets = packet["observations"], packet["markets"]
     if not isinstance(snapshots, list) or not isinstance(markets, dict):
@@ -146,12 +154,13 @@ def restore_player(source: Path, directory: Path) -> dict:
     if directory.exists():
         raise ValueError("Choose a fresh destination directory. Existing player data must be preserved.")
     backup = json.loads(source.read_text(encoding="utf-8"))
-    if not isinstance(backup, dict) or backup.get("format") not in {"petit-player-v1", "petit-player-v2", "petit-player-v3", "petit-player-v4"}:
+    if not isinstance(backup, dict) or backup.get("format") not in {"petit-player-v1", "petit-player-v2", "petit-player-v3", "petit-player-v4", "petit-player-v5"}:
         raise ValueError("Unknown player export format.")
     goals, observations, markets = (backup[k] for k in ("goals", "observations", "markets"))
     watches = backup["crop_watches"] if backup["format"] != "petit-player-v1" else []
-    ingredients = backup["ingredient_counts"] if backup["format"] in {"petit-player-v3", "petit-player-v4"} else []
-    if not all(isinstance(rows, list) for rows in (goals, observations, watches, ingredients)) or not isinstance(markets, dict):
+    ingredients = backup["ingredient_counts"] if backup["format"] in {"petit-player-v3", "petit-player-v4", "petit-player-v5"} else []
+    collection = backup["collection_entries"] if backup["format"] == "petit-player-v5" else []
+    if not all(isinstance(rows, list) for rows in (goals, observations, watches, ingredients, collection)) or not isinstance(markets, dict):
         raise ValueError("Incomplete player export.")
     with tempfile.TemporaryDirectory(dir=directory.parent) as temp:
         stage = Path(temp) / "player"
@@ -159,6 +168,9 @@ def restore_player(source: Path, directory: Path) -> dict:
         book = Journal(stage / "companion.sqlite3")
         with book.open() as db:
             history_count = restore_price_history(db, backup)
+            for record in collection:
+                entry = CollectionEntry.model_validate(record)
+                db.execute("INSERT INTO collection_entries VALUES (?,?,?,?,?,?,?,?)", entry.values())
             for record in ingredients:
                 row = RecordedIngredient.model_validate(record)
                 db.execute("INSERT INTO ingredient_counts VALUES (?,?,?,?,?)", (row.uid, row.server, row.item_id,
@@ -192,6 +204,8 @@ def restore_player(source: Path, directory: Path) -> dict:
         result["ingredient_counts"] = len(ingredients)
     if "home_price_history" in backup:
         result["home_price_readings"] = history_count
+    if collection:
+        result["collection_entries"] = len(collection)
     return result
 
 

@@ -29,3 +29,21 @@ def counters(facts: dict) -> dict[str, int]:
         if name and name != "unknown":
             include(f"omnidex.categories.{name}", row, ("collected", "total"))
     return result
+
+
+def collection_suggestion(card: dict) -> dict | None:
+    """Recommend the observed, named category with the fewest discoveries left."""
+    omnidex = card.get("facts", {}).get("omnidex") or {}
+    candidates = []
+    for row in omnidex.get("categories") or []:
+        have, total = count(row.get("collected")), count(row.get("total"))
+        name = CATEGORY_NAMES.get(count(row.get("type_id"))) or row.get("type")
+        if name and name != "unknown" and have is not None and total is not None and have < total:
+            candidates.append((total - have, name, have, total))
+    if not candidates:
+        return None
+    missing, name, have, total = min(candidates)
+    return {"action": f"Open the {name} category in your Omnidex.",
+            "source": card["source"], "observed_at": card["observed_at"],
+            "reason": f"It has the fewest discoveries left: {have} of {total} recorded, {missing} remaining.",
+            "coverage": "The card does not identify which entries remain."}

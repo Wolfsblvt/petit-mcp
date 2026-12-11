@@ -9,15 +9,16 @@ from typing import Annotated, Literal
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
-from pydantic import Field
+from pydantic import AwareDatetime, Field
 
 from . import account, catalogue, checkin, neighbors, price_history, recipes
 from .journal import Journal
+from .collection import Category, CollectionEntry, EntryState, Name, Note, target_suggestion
 from .ingredients import ItemCount, ItemId, PlanetUid, Region, compare_stock, plan_from_records
 from .market import bids_for, home_crop, latest_market, stock_matches, unix_seconds, watch_result
 from .card import CARD_PAGE
 from .planning import plan_goals
-from .progress import CATEGORY_NAMES, count
+from .progress import collection_suggestion
 from .market import MARKET_PAGE
 
 mcp = FastMCP("Petit Planet", instructions=(
@@ -173,6 +174,29 @@ async def plan_recipe(slug: str, crafts: Annotated[int, Field(ge=1)] = 1,
     if counts is not None and plan["status"] == "ok":
         plan["stock_comparison"] = {"source": "caller-supplied counts", **compare_stock(plan["requirements"], counts)}
     return plan
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
+def record_collection_entry(uid: PlanetUid, server: Region, entry_id: ItemId, name: Name, state: EntryState,
+                            category: Category | None = None, note: Note = "", observed_at: AwareDatetime | None = None) -> dict:
+    """Replace your note about a wanted or discovered entry. Use its catalogue ID or a stable local.name ID.
+    Preserve the category and note you want to keep. Record a discovery only when the player reports it.
+    """
+    return journal().record_collection(CollectionEntry(uid=uid, server=server, entry_id=entry_id, name=name,
+        state=state, category=category, note=note, observed_at=observed_at or datetime.now(UTC)))
+
+
+@mcp.tool(annotations=READ_LOCAL)
+def list_collection_entries(uid: PlanetUid, server: Region, state: EntryState | None = None, category: Category | None = None,
+                            limit: Annotated[int, Field(ge=1, le=200)] = 50, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
+    """List dated player records on this planet, optionally filtering by collection state and Omnidex category."""
+    return journal().collection_entries(uid, server, state, category, limit, offset)
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+def forget_collection_entry(uid: PlanetUid, server: Region, entry_id: ItemId) -> dict:
+    """Forget one collection record on the chosen planet. Its discovery status returns to unknown."""
+    return journal().forget_collection(uid, server, entry_id)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
@@ -352,7 +376,7 @@ def compare_crop_bids(crop: str, quantity: Annotated[int, Field(ge=1)], currency
 
 @mcp.tool(annotations=READ_LOCAL)
 def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None = None,
-                         quantity: Annotated[int, Field(ge=1)] = 1, uid: str | None = None) -> dict:
+                         quantity: Annotated[int, Field(ge=1)] = 1, uid: str | None = None, server: Region | None = None) -> dict:
     """Choose among recorded goals that fit this session and surface time-sensitive shop evidence."""
     book = journal()
     active = [g for g in book.list_goals() if not g["done"]]
@@ -380,28 +404,21 @@ def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None = Non
         suggestions.append({"action": "Compare today's crop bids with the harvest you have.",
                             "source": "Starmigo shop", "reason": "The observed crop period is still open.",
                             "observed_at": shop["observed_at"], "expires_unix": shop["facts"]["crop_refresh_end_unix"]})
-    roles = [role for role in book.saved_roles() if uid is None or uid == role["uid"]]
+    roles = [role for role in book.planning_roles() if (uid is None or uid == role["uid"]) and
+             (server is None or server == role["server"])]
     if len(roles) == 1:
-        card = book.latest(roles[0]["uid"], roles[0]["server"])
-        categories = card["facts"].get("omnidex", {}).get("categories") or []
-        candidates = []
-        for category in categories:
-            have, total = count(category.get("collected")), count(category.get("total"))
-            if have is not None and total is not None and have < total:
-                name = category.get("type") or CATEGORY_NAMES.get(count(category.get("type_id")), "unknown")
-                if name != "unknown":
-                    candidates.append((total - have, name, have, total))
-        if candidates:
-            missing, name, have, total = min(candidates)
-            suggestions.append({"action": f"Open the {name} category in your Omnidex.",
-                                "source": card["source"], "observed_at": card["observed_at"],
-                                "reason": f"It has the fewest discoveries left: {have} of {total} recorded, {missing} remaining.",
-                                "coverage": "The card does not identify which entries remain."})
+        role = roles[0]
+        wanted = book.collection_entries(**role, state="wanted", category=None, limit=1, offset=0)["entries"]
+        if wanted:
+            suggestions.append(target_suggestion(wanted[0]))
+        if suggestion := collection_suggestion(book.latest(**role) or {}):
+            suggestions.append(suggestion)
     if not suggestions:
         action = "Pick a collection, crop sale or recipe to work on." if not active else "Choose a goal to split into a shorter step or give it a time estimate."
         suggestions.append({"action": action, "source": "planning suggestion",
                             "reason": "No recorded goal fits the supplied time." if active else "Your journal has no open goals yet."})
     return {"recommendations": suggestions, "session_plan": session_plan, "open_goals": len(active), "market_status": shop["status"],
+            "matching_planets": roles,
             "coverage": "Recorded goals and observed shop period. Inventory, daily chores and quest completion are unknown."}
 
 
