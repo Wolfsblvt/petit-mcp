@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from petit_mcp.connect import save
 from petit_mcp.journal import Journal
+from petit_mcp.harvest import HarvestStack
 from petit_mcp.planning import PlayPreferences
 from petit_mcp.server import find_shop_stock, get_collection_progress
 from petit_mcp.server import find_crop_buyers, forget_crop_watch, get_connection_status, list_crop_watches, watch_crop_price, what_should_i_do_next
@@ -43,6 +44,29 @@ class Recommendations(unittest.TestCase):
         self.assertIn("30 more", ideas[0]["reason"])
         self.assertIn("plants", ideas[1]["action"])
         self.assertIn("1 remaining", ideas[1]["reason"])
+
+    def test_first_move_prices_the_whole_harvest_and_keeps_unpriced_stacks_visible(self):
+        self.market()
+        common = {"source": "Starmigo", "observed_at": "2026-01-02T00:00:00+00:00", "visit": "single-read"}
+        save(self.root / "crop_list.json", {**common, "kind": "crop_list", "facts": {"entries": [
+            {"id": 15, "name": "Corn", "unit_price": 8, "stale_period": False, "visit_code": "Garden"},
+            {"id": 15, "name": "Corn", "unit_price": 60, "stale_period": False}]}})
+        stacks = [HarvestStack(crop="Test crop", quantity=2), HarvestStack(crop="Corn", quantity=3)]
+        Journal(self.root / "companion.sqlite3").save_goal("fish", "Fish at the pond", 5, 10, False)
+        result = what_should_i_do_next(minutes=15, harvest=stacks)
+        first = result["recommendations"][0]
+        self.assertEqual(first["visit_code"], "Garden")
+        sale, = result["harvest_comparison"]["complete_trips"]
+        self.assertEqual((sale["total_proceeds"], sale["gain_over_home"]), (44, None))
+        self.assertEqual([row["sell_at"] for row in sale["lines"]], ["home", "visit"])
+        self.assertIn("Fish at the pond", result["recommendations"][1]["action"])
+        partial = what_should_i_do_next(minutes=15, harvest=[*stacks, HarvestStack(crop="Unknown", quantity=1)])
+        self.assertIn("Fish at the pond", partial["recommendations"][0]["action"])
+        self.assertIsNone(partial["harvest_comparison"]["partial_trips"][0]["total_proceeds"])
+        self.market(end="1")
+        stale = what_should_i_do_next(harvest=stacks)
+        self.assertEqual(stale["harvest_comparison"]["status"], "needs_fresh_prices")
+        self.assertNotIn("visit_code", stale["recommendations"][-1])
 
     def test_choose_nearest_finish_or_least_complete_from_the_same_reading(self):
         book = Journal(self.root / "companion.sqlite3")

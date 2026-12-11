@@ -13,7 +13,7 @@ from pydantic import AwareDatetime, Field
 
 from . import account, catalogue, checkin, gathering, hunting, neighbors, price_history, recipes
 from .journal import Journal
-from .harvest import HarvestStack, harvest_sale
+from .harvest import Harvest, harvest_sale, include_harvest
 from .collection import Category, CollectionEntry, EntryState, Name, Note, target_suggestion
 from .ingredients import BagCounts, ItemCount, ItemId, PlanetUid, Region, compare_stock, plan_from_records
 from .market import crop_quotes, latest_market, saved_market, stock_matches, unix_seconds, watch_result
@@ -395,7 +395,7 @@ def find_crop_buyers(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
 
 
 @mcp.tool(annotations=READ_LOCAL)
-def plan_harvest_sale(harvest: Annotated[list[HarvestStack], Field(min_length=1, max_length=100)],
+def plan_harvest_sale(harvest: Harvest,
                       limit: Annotated[int, Field(ge=1, le=20)] = 5) -> dict:
     """Compare selling the harvest at home with making one trip. Supply the crops and quantities you want to sell."""
     return harvest_sale(get_market_observation("shop"), get_market_observation("crop_list"), harvest, limit)
@@ -455,8 +455,11 @@ def update_play_preferences(preferences: PlayPreferences) -> dict:
 @mcp.tool(annotations=READ_LOCAL)
 def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None = None,
                          quantity: Annotated[int, Field(ge=1)] = 1, uid: str | None = None, server: Region | None = None,
-                         collection_focus: CollectionFocus | None = None, use_saved_preferences: bool = True) -> dict:
-    """Choose among recorded goals that fit this session and surface time-sensitive shop evidence."""
+                         collection_focus: CollectionFocus | None = None, use_saved_preferences: bool = True,
+                         harvest: Harvest | None = None) -> dict:
+    """Choose a first activity from recorded goals, collection progress and optionally the crops you want to sell."""
+    if harvest is not None and crop is not None:
+        raise ValueError("Include the crop and its quantity in the harvest, or provide the single crop separately.")
     book = journal()
     settings = session_settings(book.play_preferences() if use_saved_preferences else {}, minutes, collection_focus)
     minutes, collection_focus = settings["minutes"], settings["collection_focus"]
@@ -464,23 +467,28 @@ def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None = Non
     suggestions, session_plan = plan_goals(active, minutes)
     shop = get_market_observation()
     watches = book.crop_watches()
-    if watches:
-        board = get_market_observation("crop_list")
-        for watch in watches:
-            match = watch_result(watch, shop, board)
-            if match["status"] == "target_met":
-                suggestions.append({"action": f"Check your price watch for {watch['crop']}.",
-                                    "source": "player watch and Starmigo", "observed_at": match["observed_at"],
-                                    "reason": f"The {match['location']} bid of {match['unit_bid']} meets your target of {match['minimum_unit_bid']}.",
-                                    "watch": match})
+    board = get_market_observation("crop_list") if watches or harvest is not None else {}
+    for watch in watches:
+        match = watch_result(watch, shop, board)
+        if match["status"] == "target_met":
+            suggestions.append({"action": f"Check your price watch for {watch['crop']}.",
+                                "source": "player watch and Starmigo", "observed_at": match["observed_at"],
+                                "reason": f"The {match['location']} bid of {match['unit_bid']} meets your target of {match['minimum_unit_bid']}.",
+                                "watch": match})
     comparison = find_crop_buyers(crop, quantity, 1) if crop else {}
     offers = comparison.get("alternatives") or []
-    if offers and (offers[0]["gain_over_home"] is None or offers[0]["gain_over_home"] > 0):
+    sale = None
+    if harvest is not None:
+        sale = harvest_sale(shop, board, harvest, 1)
+        suggestions = include_harvest(suggestions, sale)
+    elif offers and (offers[0]["gain_over_home"] is None or offers[0]["gain_over_home"] > 0):
         offer = offers[0]
         reason = (f"The board lists {offer['proceeds']} for this quantity. The home bid is unknown."
                   if offer["gain_over_home"] is None else
                   f"The listed bid would pay {offer['gain_over_home']} more than selling at home.")
-        suggestions.insert(0, {"action": f"Check the listed buyer for {quantity} {comparison['crop']}.",
+        action = (f"Check the listed buyer for {quantity} {comparison['crop']}." if offer["visit_code"] else
+                  f"Check whether you can obtain a visit code for the displayed {comparison['crop']} bid.")
+        suggestions.insert(0, {"action": action,
                                "source": "Starmigo Greenmarket", "reason": reason,
                                "unit_bid": offer["unit_bid"], "visit_code": offer["visit_code"],
                                "observed_at": comparison["observed_at"], "rows_examined": comparison["board_rows_seen"]})
@@ -504,7 +512,7 @@ def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None = Non
                             "reason": "No recorded goal fits the supplied time." if active else "Your journal has no open goals yet."})
     return {"recommendations": suggestions, "session_plan": session_plan, "session_settings": settings,
             "open_goals": len(active), "market_status": shop["status"],
-            "matching_planets": roles,
+            "matching_planets": roles, **({"harvest_comparison": sale} if sale is not None else {}),
             "coverage": "Recorded goals and observed shop period. Inventory, daily chores and quest completion are unknown."}
 
 

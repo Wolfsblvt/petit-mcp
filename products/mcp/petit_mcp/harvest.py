@@ -15,6 +15,43 @@ class HarvestStack(BaseModel):
     quantity: Annotated[int, Field(gt=0)]
 
 
+Harvest = Annotated[list[HarvestStack], Field(min_length=1, max_length=100)]
+
+
+def harvest_suggestion(comparison: dict) -> dict:
+    """Turn a one-visit calculation into the first actionable step of a play plan."""
+    status = comparison["status"]
+    source = comparison.get("source", "Starmigo Greenmarket")
+    if status != "compared":
+        actions = {"needs_fresh_prices": "Refresh the shop and crop board before selling.",
+                   "choose_crop_id": "Choose the crop variety you harvested."}
+        return {"action": comparison.get("action") or actions.get(status, "Check the market reading before selling."),
+                "source": source, "reason": "A complete sale comparison needs this information.", "market_status": status}
+    evidence = {"source": source, "observed_at": comparison["board_observed_at"],
+                "expires_unix": comparison["period_ends_unix"], "market_status": status}
+    if comparison["complete_trips"]:
+        trip = comparison["complete_trips"][0]
+        reason = f"Selling the indicated stacks at home or on one visit would bring {trip['total_proceeds']}."
+        if trip["gain_over_home"] is not None:
+            reason += f" That is {trip['gain_over_home']} more than selling everything at home."
+        return {**evidence, "action": "Check the listed buyer before selling your harvest.", "reason": reason,
+                "visit_code": trip["visit_code"]}
+    total = comparison["home"]["total_proceeds"]
+    if total is not None:
+        return {**evidence, "action": "Check the home bid for your harvest.",
+                "reason": f"Home would pay {total}. No confirmed buyer on this board improves that total."}
+    return {**evidence, "action": "Check the missing crop bids before choosing a buyer.",
+            "reason": "No single confirmed destination prices the entire harvest."}
+
+
+def include_harvest(suggestions: list[dict], comparison: dict) -> list[dict]:
+    """Lead with an identified buyer. Keep a price-check step behind the player's own goals."""
+    move = harvest_suggestion(comparison)
+    if comparison.get("complete_trips"):
+        return [move, *suggestions]
+    return [*suggestions, move]
+
+
 def sale_option(stacks: list[dict], visit_code: str | None, bids: dict) -> dict:
     lines = []
     subtotal = 0
