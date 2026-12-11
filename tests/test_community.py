@@ -369,6 +369,19 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(result["until"], "2026-03-03T12:00:00+00:00")
                 self.assertEqual((await compare("2026-03-01T11:59:59Z"))["status"], "no_baseline_at_requested_time")
                 self.assertEqual((await compare(result["until"]))["status"], "no_later_observation")
+                prior = await answer(reader, "get_collection_progress", role)
+                self.assertEqual(prior["observed_at"], result["since"])
+                self.assertEqual(prior["latest_card_at"], result["until"])
+                self.assertEqual(prior["unranked"][0]["collected"], 3)
+                await share(other, role, 6, {"omnidex": {"categories": [{"type_id": 1, "collected": 2, "total": 5}]}})
+                await share(writer, role, 7, {"omnidex": {"categories": [{"type_id": 2, "collected": 4, "total": 7}]}})
+                await share(writer, role, 8, {"profile": {"level": 9}})
+                plan = await answer(reader, "what_should_i_do_next", role)
+                suggestion, = plan["recommendations"]
+                self.assertIn("plants", suggestion["action"])
+                self.assertLess(suggestion["observed_at"], suggestion["latest_card_at"])
+                await share(writer, role, 9, {"omnidex": {"categories": []}})
+                self.assertEqual((await answer(reader, "get_collection_progress", role))["unfinished"], [])
             finally:
                 for token, planet in ((writer, role), (writer, second_role), (other, role)):
                     await answer(token, "remove_shared_planet", planet)

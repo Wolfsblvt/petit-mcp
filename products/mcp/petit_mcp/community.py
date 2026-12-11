@@ -328,15 +328,23 @@ class CommunityJournal:
                 (self.settings.issuer, player))
             return [{**row, "last_seen": row["last_seen"].isoformat()} for row in await result.fetchall()]
 
-    async def latest_card(self, player: str, uid: str, region: str) -> dict:
+    async def latest_card(self, player: str, uid: str, region: str, *, prefer_categories: bool = False) -> dict:
+        select_card = """SELECT observed_at, reported_source, facts, first_received_at,last_reported_failure
+            FROM petit_submitted_cards WHERE issuer=%s AND player=%s AND uid=%s AND server=%s"""
+        latest_first = " ORDER BY observed_at DESC LIMIT 1"
+        planet = (self.settings.issuer, player, uid, region)
         async with self.connect() as conn:
-            result = await conn.execute("""SELECT observed_at, reported_source, facts, first_received_at,last_reported_failure FROM petit_submitted_cards
-                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s ORDER BY observed_at DESC LIMIT 1""",
-                (self.settings.issuer, player, uid, region))
+            result = await conn.execute(select_card + latest_first, planet)
             row = await result.fetchone()
             if row is None:
                 return {"status": "no_saved_observation"}
+            latest_at = row["observed_at"]
+            if prefer_categories and not isinstance(row["facts"].get("omnidex", {}).get("categories"), list):
+                result = await conn.execute(select_card + """ AND observed_at<=%s
+                    AND jsonb_typeof(facts->'omnidex'->'categories')='array'""" + latest_first, (*planet, latest_at))
+                row = await result.fetchone() or row
             return {"status": "saved_observation", "role": {"uid": uid, "server": region},
+                    "latest_card_at": latest_at.isoformat(),
                     "source": "player-shared collector reading", "reported_source": row["reported_source"],
                     "first_received_at": row["first_received_at"].isoformat() if row["first_received_at"] else None,
                     "last_reported_failure": row["last_reported_failure"],
@@ -661,7 +669,7 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
     async def get_collection_progress(uid: PlanetUid, server: Region, focus: CollectionFocus | None = None) -> dict:
         """Rank unfinished Omnidex categories from your latest shared reading for this planet."""
         player = player_subject()
-        card = await journal.latest_card(player, uid, server)
+        card = await journal.latest_card(player, uid, server, prefer_categories=True)
         if card["status"] != "saved_observation":
             return card
         if focus is None:
@@ -710,7 +718,7 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
             wanted = await journal.collection_entries(player, roles[0]["uid"], roles[0]["server"], "wanted", None, 1, 0)
             if wanted["entries"]:
                 suggestions.append(target_suggestion(wanted["entries"][0]))
-            card = await journal.latest_card(player, roles[0]["uid"], roles[0]["server"])
+            card = await journal.latest_card(player, roles[0]["uid"], roles[0]["server"], prefer_categories=True)
             if suggestion := collection_suggestion(card or {}, collection_focus):
                 suggestions.append(suggestion)
         if shop_label is None and uid is None and server is None:
