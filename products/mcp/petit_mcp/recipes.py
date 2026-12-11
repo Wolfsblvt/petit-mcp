@@ -70,15 +70,28 @@ async def discoveries(states: dict[str, str], chef_level: int | None, cookware: 
                         "A listed discovery level does not confirm recipe unlocks, ingredient stock or cookware ownership."}
 
 
-async def reward_dish(states: dict[str, str], language: str) -> dict:
+async def reward_dish(states: dict[str, str], language: str, records: list[dict], uid: str, server: str) -> dict:
     """Choose one dish to check in game when cooking is the nearest reward track."""
-    options = await discoveries(states, None, None, language, 1, 0)
+    options = await discoveries(states, None, None, language, 6 if records else 1, 0)
     if options["status"] != "ok":
         return options
     if not options["dishes"]:
         return {"status": "no_candidate", "source": options["source"]}
-    return {"status": "candidate", "source": options["source"], **options["dishes"][0],
-            "check": "Check the discovery mark, cookware and ingredients in game before cooking."}
+    if not records:
+        return {"status": "candidate", "source": options["source"], **options["dishes"][0],
+                "check": "Check the discovery mark, cookware and ingredients in game before cooking."}
+    ranked = await compare_dishes(options["dishes"], records, uid, server, language, first_covered=True)
+    chosen = ranked[0]
+    checks = {
+        "covered_by_recorded_counts": "Your recorded quantities cover one dish. Check the discovery mark, Chef Level and cookware in game.",
+        "check_ingredient_grades": "Your quantities cover one dish. Check the ingredient grades, discovery mark, Chef Level and cookware.",
+        "check_unrecorded_counts": "Check the uncounted ingredients in your bag before choosing this dish.",
+        "need_more_ingredients": "Your recorded bag is short. Check the missing quantities before cooking.",
+        "incomplete_recipe": "The published ingredient list is incomplete. Check the recipe in game.",
+        "recipe_unavailable": "The ingredient list could not be checked. Confirm it in game.",
+    }
+    return {"status": "candidate", "source": options["source"], **chosen, "check": checks[chosen["stock_status"]],
+            "dishes_compared": len(ranked), "eligible_dishes": options["matching_or_unconfirmed"]}
 
 
 def quantity(value, crafts: int) -> int | None:
@@ -130,8 +143,17 @@ async def pantry_dishes(states: dict[str, str], records: list[dict], uid: str, s
     page = await discoveries(states, chef_level, cookware, language, limit, offset, include_discovered=True)
     if page["status"] != "ok":
         return page
+    alternatives = await compare_dishes(page["dishes"], records, uid, server, language)
+    return {**page, "dishes": alternatives, "role": {"uid": uid, "server": server}, "examined": len(alternatives),
+            "coverage": "Each dish uses the same dated bag independently. The ingredients-covered dishes on this page "
+                        "come first. Check cookware and unlocks in game. Continue at next_offset for more dishes."}
+
+
+async def compare_dishes(candidates: list[dict], records: list[dict], uid: str, server: str, language: str,
+                         *, first_covered: bool = False) -> list[dict]:
+    """Keep the original discovery order among dishes with equally well-established ingredients."""
     alternatives = []
-    for candidate in page["dishes"]:
+    for candidate in candidates:
         slug = candidate.get("slug")
         detail = await plan(slug, 1, language) if slug else {"status": "recipe_slug_unavailable"}
         if detail["status"] != "ok":
@@ -148,12 +170,12 @@ async def pantry_dishes(states: dict[str, str], records: list[dict], uid: str, s
                  for row in comparison["slots"]]
         alternatives.append({**candidate, "stock_status": status, "check_grades_for": grades, "slots": slots,
                              "counts_used": comparison["records_used"]})
+        if first_covered and status == "covered_by_recorded_counts":
+            break
     order = {"covered_by_recorded_counts": 0, "check_ingredient_grades": 1, "check_unrecorded_counts": 2,
              "need_more_ingredients": 3, "incomplete_recipe": 4, "recipe_unavailable": 5}
     alternatives.sort(key=lambda entry: (order[entry["stock_status"]], bool(entry["unconfirmed_conditions"])))
-    return {**page, "dishes": alternatives, "role": {"uid": uid, "server": server}, "examined": len(alternatives),
-            "coverage": "Each dish uses the same dated bag independently. The ingredients-covered dishes on this page "
-                        "come first. Check cookware and unlocks in game. Continue at next_offset for more dishes."}
+    return alternatives
 
 
 async def plan_session(crafts_by_recipe: CraftingList, language: str, uid: str, server: str, records: list[dict]) -> dict:

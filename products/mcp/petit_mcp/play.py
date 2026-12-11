@@ -53,6 +53,11 @@ def display(plan: dict) -> str:
             if dish.get("cookware"):
                 details.append(plain(dish["cookware"]))
             lines.extend(["   Try " + " | ".join(details), "   " + dish["check"]])
+            for slot in dish.get("slots", []):
+                if slot["unfilled"]:
+                    lines.append(f"   {plain(slot['ingredient'] or 'Ingredient slot')}: {slot['unfilled']} still to account for.")
+            for grade in dish.get("check_grades_for", []):
+                lines.append(f"   Check {plain(grade['ingredient'] or 'ingredient')} grade: {plain(str(grade['grade']))}.")
         if rec.get("note"):
             lines.append("   " + plain(rec["note"]))
     if len(plan["matching_planets"]) > 1:

@@ -596,8 +596,10 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                   if len(roles) <= 1 else {"status": "choose_role"})
         reward_status = omnidex_rewards.prioritize(suggestions, reward)
         if reward.get("nearest_known_collection_rewards") == ["dishes"]:
-            states = book.recipe_collection_states(reward["role"]["uid"], reward["role"]["server"])
-            suggestions[0]["dish_to_check"] = await recipes.reward_dish(states, language)
+            role = reward["role"]
+            states = book.recipe_collection_states(role["uid"], role["server"])
+            records = book.ingredient_counts(role["uid"], role["server"])
+            suggestions[0]["dish_to_check"] = await recipes.reward_dish(states, language, records, role["uid"], role["server"])
     if not suggestions:
         action = "Pick a collection, crop sale or recipe to work on." if not active else "Choose a goal to split into a shorter step or give it a time estimate."
         suggestions.append({"action": action, "source": "planning suggestion",

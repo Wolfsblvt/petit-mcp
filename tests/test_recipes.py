@@ -37,6 +37,31 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(answer["status"], "needs_bag_counts")
             lookup.assert_not_awaited()
 
+    async def test_reward_checks_undiscovered_dishes_until_one_fits_and_preserves_known_zero(self):
+        foods = ["Apple Pie", "Berry Pie", "Fruit Tea", "Squash Soup"]
+        rows = [{"chef": 1, "cookware": "Pot", "dish": [{"ref": f"recipe.{i}", "name": name}]}
+                for i, name in enumerate(foods, 1)]
+        items = {f"recipe.{i}": {"slug": f"dish-{i}", "name": name} for i, name in enumerate(foods, 1)}
+        counts = [{"item_id": "crop.1", "quantity": 0, "observed_at": "2026-03-01T10:00:00Z"},
+                  {"item_id": "crop.2", "quantity": 2, "observed_at": "2026-03-02T10:00:00Z"}]
+        def recipe(slug, crafts, language):
+            item = "crop.2" if slug == "dish-3" else "crop.1"
+            return {"status": "ok", "requirements": [{"label": "Fruit", "quantity": 2, "alternatives": [{"id": item}]}]}
+        with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {
+                "status": "ok", "source": "fixture", "data": {"sections": [{"id": "dishes", "rows": rows}]}}), \
+                patch("petit_mcp.catalogue.describe_items", return_value=items), patch("petit_mcp.recipes.plan", side_effect=recipe) as lookup:
+            states = {"recipe.1": "discovered", "recipe.2": "wanted"}
+            choice = await recipes.reward_dish(states, "eng", counts, "42", "test")
+            self.assertEqual(choice["name"], "Fruit Tea")
+            self.assertEqual(choice["stock_status"], "covered_by_recorded_counts")
+            self.assertEqual(choice["counts_used"], counts[1:])
+            self.assertEqual((choice["dishes_compared"], choice["eligible_dishes"]), (2, 3))
+            self.assertEqual([call.args[0] for call in lookup.await_args_list], ["dish-2", "dish-3"])
+            states["recipe.3"] = "discovered"
+            short = await recipes.reward_dish(states, "eng", counts[:1], "42", "test")
+            self.assertEqual((short["name"], short["stock_status"], short["slots"][0]["unfilled"]),
+                             ("Berry Pie", "need_more_ingredients", 2))
+
     async def shopping_list(self, **fields):
         data = {"kind": "recipe", "id": "recipe.1", "outputQty": 2, **fields}
         with patch("petit_mcp.catalogue.detail", return_value={"status": "ok", "data": data}):

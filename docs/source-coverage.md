@@ -48,7 +48,7 @@ Ask “Which Omnidex category is closest to finished?” or “Which category ha
 
 If a newer card includes only a profile or overall score, the planner uses the most recent category list for that planet. The result gives both the category observation time and the latest card time. An explicitly empty category list replaces the earlier list.
 
-Say “Remember that I usually have 20 minutes and want to work on my least-complete collections.” The assistant can save those choices with `update_play_preferences`. You can also ask it to remember “Put the next Omnidex reward first.” When dishes are the closest known reward track, the planner suggests a specific recipe to check. Wanted dishes come first and dishes you marked discovered are excluded. Check its discovery mark, cookware and ingredients before cooking.
+Say “Remember that I usually have 20 minutes and want to work on my least-complete collections.” The assistant can save those choices with `update_play_preferences`. You can also ask it to remember “Put the next Omnidex reward first.” When dishes are the closest known reward track, the planner skips dishes you marked discovered. It starts with wanted dishes and, if you have recorded bag counts, checks up to six candidates until it finds one whose ingredients those counts cover. It names any ingredient or grade still to check for its suggestion. Confirm the discovery mark, Chef Level and cookware in game.
 
 Your next plan uses those preferences. Say “I have ten minutes today” or “Skip reward hunting this time” to override one for a single session. You can ask what the companion remembers or ask it to forget a choice. The collection focus also applies when you ask for progress directly.
 
