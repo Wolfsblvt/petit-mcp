@@ -4,6 +4,7 @@ import asyncio
 import os
 from pathlib import Path
 import runpy
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -29,6 +30,19 @@ if __name__ == "__main__":
         assert [call.kwargs["page_url"] for call in calls] == [MARKET_PAGE, CARD_PAGE]
         assert all(call.args == (Path(state).resolve(), "msedge", False) for call in calls)
     tests = Path(__file__).resolve().parents[1] / "tests"
+    with tempfile.TemporaryDirectory() as state:
+        from petit_mcp.journal import Journal
+        book = Journal(Path(state) / "companion.sqlite3")
+        book.save_goal("garden", "Water the garden", 4, 10, False)
+        env = {**os.environ, "PETIT_STATE_DIR": state}
+        run = subprocess.run([sys.executable, entry, "plan", "--minutes", "15"], env=env, text=True,
+                             capture_output=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        assert "1. Water the garden" in run.stdout and "Recorded goals use 10 minutes" in run.stdout
+        shortcut = entry.parent / "My Play Plan.cmd"
+        # Exercise the double-click batch command with its pause satisfied on stdin.
+        run = subprocess.run([os.environ["COMSPEC"], "/d", "/c", shortcut.name], cwd=shortcut.parent, env=env,
+                             input="\n", text=True, capture_output=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        assert "1. Water the garden" in run.stdout
     with tempfile.TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state,
             "PETIT_NTFY_SERVER": "http://127.0.0.1:1", "PETIT_NTFY_TOPIC": "fixture"}), \
             patch.object(sys, "argv", [str(entry), "collector", "--notify-watches"]):

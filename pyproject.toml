@@ -23,6 +23,7 @@ browser = ["playwright==1.66.0"]
 [project.scripts]
 petit-mcp = "petit_mcp.server:main"
 petit-connect = "petit_mcp.connect:main"
+petit-plan = "petit_mcp.play:main"
 petit-private-http = "petit_mcp.remote:main"
 petit-data = "petit_mcp.transfer:main"
 

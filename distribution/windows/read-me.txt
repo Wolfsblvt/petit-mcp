@@ -9,6 +9,12 @@ Planet Card pages in the dedicated browser. Keep the console open until it
 reports what was saved. You can close it afterward. The Player folder holds
 your sign-in profile and your journal. Keep it private.
 
+Open "My Play Plan.cmd" for a first move from this folder's journal. The plan
+shows the reasons and dates behind its suggestions. A saved reward priority
+applies here too. To try it once in a fifteen-minute session, run:
+
+  Runtime\python.exe companion.py plan --minutes 15 --reward
+
 To use the data with a local MCP client that supports stdio, set its command
 to the full path of Runtime\python.exe in this folder. Set the first argument
 to the full path of companion.py and the second to serve. For example:
