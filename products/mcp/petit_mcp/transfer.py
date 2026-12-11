@@ -1,6 +1,7 @@
 """Export one local player's data and restore it into a fresh private directory."""
 
 import argparse
+from datetime import UTC, datetime
 import json
 import os
 from pathlib import Path
@@ -10,26 +11,32 @@ import tempfile
 from .account import now
 from .connect import save
 from .journal import Journal
+from .market import latest_market
 
 MARKETS = ("shop", "crop_list", "seed_list")
 
 
-def export_player(directory: Path, destination: Path) -> dict:
+def export_player(directory: Path, destination: Path, *, readings_only: bool = False) -> dict:
     goals, observations, markets = [], [], {}
+    imported = {}
     database = directory / "companion.sqlite3"
     if database.is_file():
         with Journal(database).open() as db:
             db.execute("BEGIN")
-            goals = [dict(row) for row in db.execute("SELECT id,title,priority,minutes,done FROM goals ORDER BY id")]
+            if not readings_only:
+                goals = [dict(row) for row in db.execute("SELECT id,title,priority,minutes,done FROM goals ORDER BY id")]
             observations = [json.loads(row[0]) for row in db.execute("SELECT payload FROM observations ORDER BY at,uid,server")]
+            imported = {row["kind"]: json.loads(row["payload"]) for row in db.execute("SELECT kind,payload FROM market_imports")}
     for kind in MARKETS:
-        path = directory / (kind + ".json")
-        if path.is_file():
-            markets[kind] = json.loads(path.read_text(encoding="utf-8"))
+        record = latest_market(directory, kind, imported.get(kind))
+        if record:
+            markets[kind] = record
     if not directory.is_dir() or not (database.is_file() or markets):
         raise ValueError("No journal or market observations were found at this location.")
-    backup = {"format": "petit-player-v1", "exported_at": now(), "goals": goals,
+    backup = {"format": "petit-readings-v1" if readings_only else "petit-player-v1", "exported_at": now(),
               "observations": observations, "markets": markets}
+    if not readings_only:
+        backup["goals"] = goals
     # Create the private file exclusively. A previous export remains usable on a failed retry.
     content = json.dumps(backup, ensure_ascii=False, indent=2).encode("utf-8")
     fd = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -42,6 +49,55 @@ def export_player(directory: Path, destination: Path) -> dict:
         destination.unlink(missing_ok=True)
         raise
     return {"goals": len(goals), "observations": len(observations), "markets": len(markets)}
+
+
+def utc_stamp(record: dict) -> str:
+    stamp = datetime.fromisoformat(record["observed_at"])
+    if stamp.utcoffset() is None:
+        raise ValueError("An observation needs a timezone.")
+    return stamp.astimezone(UTC).isoformat()
+
+
+def ingest_readings(source: Path, directory: Path) -> dict:
+    """Add trusted same-player readings in one transaction. Local plans are outside this operation."""
+    packet = json.loads(source.read_text(encoding="utf-8"))
+    if not isinstance(packet, dict) or packet.get("format") not in {"petit-readings-v1", "petit-player-v1"}:
+        raise ValueError("Unknown observation format.")
+    snapshots, markets = packet["observations"], packet["markets"]
+    if not isinstance(snapshots, list) or not isinstance(markets, dict):
+        raise ValueError("Invalid observations.")
+    added = updated = 0
+    with Journal(directory / "companion.sqlite3").open() as db:
+        db.execute("BEGIN IMMEDIATE")
+        for snap in snapshots:
+            role = snap["role"]
+            if not isinstance(snap["facts"], dict) or not all(isinstance(role.get(k), str) and role[k] for k in ("uid", "server")):
+                raise ValueError("Invalid role observation.")
+            at = utc_stamp(snap)
+            snap["observed_at"] = at
+            key = (role["uid"], role["server"], at)
+            old = db.execute("SELECT payload FROM observations WHERE uid=? AND server=? AND at=?", key).fetchone()
+            if old:
+                previous = json.loads(old[0])
+                previous_facts = previous["facts"]
+                if any(previous_facts[k] != snap["facts"][k] for k in previous_facts.keys() & snap["facts"].keys()):
+                    raise ValueError("Conflicting facts for the same observation.")
+                if snap["facts"].keys() <= previous_facts.keys():
+                    continue
+                snap["facts"] = {**previous_facts, **snap["facts"]}
+                if {"profile", "omnidex"}.issubset(snap["facts"]):
+                    snap["status"] = "ok"
+            db.execute("INSERT OR REPLACE INTO observations VALUES (?, ?, ?, ?)", (*key, json.dumps(snap)))
+            added += 1
+        for kind, record in markets.items():
+            if kind not in MARKETS or record.get("kind") != kind or record.get("source") != "Starmigo" or not isinstance(record.get("facts"), dict):
+                raise ValueError("Invalid market observation.")
+            at = utc_stamp(record)
+            record["observed_at"] = at
+            updated += db.execute("""INSERT INTO market_imports VALUES (?, ?, ?) ON CONFLICT(kind) DO UPDATE SET
+                at=excluded.at, payload=excluded.payload WHERE excluded.at > market_imports.at""",
+                (kind, at, json.dumps(record))).rowcount
+    return {"observations_added_or_extended": added, "market_imports_updated": updated}
 
 
 def restore_player(source: Path, directory: Path) -> dict:
@@ -79,13 +135,15 @@ def restore_player(source: Path, directory: Path) -> dict:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=("export", "restore"))
+    parser.add_argument("operation", choices=("export", "restore", "export-readings", "ingest-readings"))
     parser.add_argument("--state-dir", type=Path, required=True)
     parser.add_argument("--file", type=Path, required=True)
     args = parser.parse_args()
     try:
-        if args.operation == "export":
-            result = export_player(args.state_dir, args.file)
+        if args.operation in {"export", "export-readings"}:
+            result = export_player(args.state_dir, args.file, readings_only=args.operation == "export-readings")
+        elif args.operation == "ingest-readings":
+            result = ingest_readings(args.file, args.state_dir)
         else:
             result = restore_player(args.file, args.state_dir)
     except (OSError, ValueError, KeyError, TypeError, sqlite3.Error) as error:

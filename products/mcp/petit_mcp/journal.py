@@ -28,6 +28,9 @@ class Journal:
                         uid TEXT NOT NULL, server TEXT NOT NULL, at TEXT NOT NULL, payload TEXT NOT NULL,
                         PRIMARY KEY(uid, server, at)
                     );
+                    CREATE TABLE IF NOT EXISTS market_imports (
+                        kind TEXT PRIMARY KEY, at TEXT NOT NULL, payload TEXT NOT NULL
+                    );
                 """)
                 yield db
         finally:
@@ -89,6 +92,13 @@ class Journal:
     def saved_roles(self):
         with self.open() as db:
             return [dict(row) for row in db.execute("SELECT uid, server, MAX(at) AS last_seen FROM observations GROUP BY uid, server ORDER BY uid, server")]
+
+    def imported_market(self, kind: str) -> dict | None:
+        if not self.path.is_file():
+            return None
+        with self.open() as db:
+            row = db.execute("SELECT payload FROM market_imports WHERE kind=?", (kind,)).fetchone()
+        return json.loads(row["payload"]) if row else None
 
     def latest(self, uid: str, server: str):
         with self.open() as db:

@@ -1,12 +1,26 @@
 """Read the market facts shown in the official Starmigo page."""
 
 from datetime import UTC, datetime
+import json
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 MARKET_PAGE = "https://act.hoyoverse.com/planet/event/e20261204market-r3pqf8/index.html?game_biz=hyg_global&lang=en-us"
 API_HOST = "sg-act-public-api.hoyoverse.com"
 API_PREFIX = "/event/hyg_wet_market"
+
+
+def latest_market(directory: Path, kind: str, imported: dict | None) -> dict | None:
+    """Choose the newer of the local collector and the imported observation for this board."""
+    path = directory / (kind + ".json")
+    try:
+        local = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return imported
+    if imported and datetime.fromisoformat(imported["observed_at"]) > datetime.fromisoformat(local["observed_at"]):
+        return imported
+    return local
 
 
 def unix_seconds(value: Any) -> int | None:

@@ -1,7 +1,6 @@
 """Stdio MCP server for one player's local assistant."""
 
 import asyncio
-import json
 import os
 import sys
 from datetime import UTC, datetime
@@ -14,7 +13,7 @@ from pydantic import Field
 
 from . import account, catalogue, checkin, recipes
 from .journal import Journal
-from .market import unix_seconds
+from .market import latest_market, unix_seconds
 from .card import CARD_PAGE
 from .progress import CATEGORY_NAMES, count
 from .market import MARKET_PAGE
@@ -160,15 +159,14 @@ def delete_goal(id: GoalId) -> dict:
 @mcp.tool(annotations=READ_LOCAL)
 def get_market_observation(kind: Literal["shop", "crop_list", "seed_list"] = "shop") -> dict:
     """Read a saved first-party Starmigo observation and its age. Use petit-connect to refresh."""
-    path = private_dir() / (kind + ".json")
     try:
-        record = json.loads(path.read_text(encoding="utf-8"))
+        record = latest_market(private_dir(), kind, journal().imported_market(kind))
+        if record is None:
+            return {"status": "no_observation", "kind": kind, "action": "Open the relevant Starmigo view using petit-connect."}
         if record["kind"] != kind or record["source"] != "Starmigo" or not isinstance(record["facts"], dict):
             raise ValueError
         captured = datetime.fromisoformat(record["observed_at"])
         age = (datetime.now(UTC) - captured).total_seconds()
-    except FileNotFoundError:
-        return {"status": "no_observation", "kind": kind, "action": "Open the relevant Starmigo view using petit-connect."}
     except (ValueError, KeyError, TypeError, OSError):
         return {"status": "unreadable_observation", "kind": kind}
     end = record["facts"].get("crop_refresh_end_unix") if kind == "shop" else None

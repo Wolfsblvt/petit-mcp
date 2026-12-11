@@ -34,6 +34,12 @@ Use `petit-data export --state-dir PATH --file player.json` in the installed env
 
 Use `petit-data restore --file player.json --state-dir NEW_PATH` to restore to a fresh directory, then point the MCP client at that directory. Browser profiles and upstream sessions stay on their original device. Reconnect there or sign in on the destination for new reads.
 
+### Refresh a private server from a separate collector
+
+After collecting, run `petit-data export-readings --state-dir COLLECTOR_PATH --file readings.json` with a fresh private output filename. Transfer that file through your own private channel. On the server, run `petit-data ingest-readings --file readings.json --state-dir SERVER_PATH` as the service user. Choose the directory belonging to the same player. This local operator command has no public upload endpoint.
+
+The collector sends Chronicle observations and its last market views. The server keeps goals created through MCP. Replaying a packet adds each dated snapshot once. Older market packets preserve newer bids, and a conflicting Chronicle snapshot aborts the import. Read `get_saved_planet` and `get_market_observation` through the server to check which observations it can now serve.
+
 ## Catalogue provider
 
 Catalogue tools read the documented [Miracle Parade community API](https://api.miracleparade.com/docs). Search returns source IDs, kinds and slugs. Pass the kind and slug to the detail tool to read the entry. Static sell values, market bids and player-supplied quantities carry different meanings. [API terms](https://github.com/ptrlrd/miracle-parade/blob/main/API_TERMS.md).

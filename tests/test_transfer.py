@@ -1,9 +1,11 @@
 from pathlib import Path
+import json
 import tempfile
 import unittest
 
 from petit_mcp.journal import Journal
-from petit_mcp.transfer import export_player, restore_player
+from petit_mcp.market import latest_market
+from petit_mcp.transfer import export_player, ingest_readings, restore_player
 
 
 class PlayerTransfer(unittest.TestCase):
@@ -32,3 +34,37 @@ class PlayerTransfer(unittest.TestCase):
             self.assertFalse((after / "browser").exists())
             with self.assertRaises(ValueError):
                 restore_player(export, after)
+
+    def test_repeatable_observation_ingest_preserves_server_goals_and_newer_market(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            collector, server = root / "collector", root / "server"
+            source, target = Journal(collector / "companion.sqlite3"), Journal(server / "companion.sqlite3")
+            source.save_goal("garden", "Private collector plan", 1, 5, False)
+            target.save_goal("garden", "My server plan", 5, 15, False)
+            at = "2026-12-10T12:00:00+00:00"
+            source.remember({"role": {"uid": "1", "server": "test"}, "observed_at": at,
+                             "facts": {"profile": {"level": 2}}})
+            shop = {"source": "Starmigo", "kind": "shop", "observed_at": at, "facts": {"crops": []}}
+            (collector / "shop.json").write_text(json.dumps(shop))
+            packet = root / "readings.json"
+            export_player(collector, packet, readings_only=True)
+            self.assertNotIn("goals", json.loads(packet.read_text()))
+            self.assertEqual(ingest_readings(packet, server)["observations_added_or_extended"], 1)
+            self.assertEqual(ingest_readings(packet, server), {"observations_added_or_extended": 0, "market_imports_updated": 0})
+            self.assertEqual(target.list_goals()[0]["title"], "My server plan")
+            self.assertEqual(target.imported_market("shop"), shop)
+            later = {**shop, "observed_at": "2026-12-11T12:00:00+00:00"}
+            (server / "shop.json").write_text(json.dumps(later))
+            self.assertEqual(latest_market(server, "shop", target.imported_market("shop")), later)
+            backup = root / "server.json"
+            export_player(server, backup)
+            self.assertEqual(json.loads(backup.read_text())["markets"]["shop"], later)
+
+            body = json.loads(packet.read_text())
+            body["observations"].insert(0, {**body["observations"][0], "role": {"uid": "2", "server": "test"}})
+            body["observations"][1]["facts"]["profile"]["level"] = 9
+            packet.write_text(json.dumps(body))
+            with self.assertRaises(ValueError):
+                ingest_readings(packet, server)
+            self.assertIsNone(target.latest("2", "test"))
