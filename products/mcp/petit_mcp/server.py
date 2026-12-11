@@ -220,6 +220,16 @@ async def plan_dish_discoveries(uid: PlanetUid, server: Region, chef_level: reci
 
 
 @mcp.tool(annotations=READ_SOURCE)
+async def find_dishes_from_my_bag(uid: PlanetUid, server: Region, chef_level: recipes.ChefLevel | None = None,
+                                  cookware: recipes.Cookware | None = None, language: Language = "eng",
+                                  limit: Annotated[int, Field(ge=1, le=12)] = 6, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
+    """Compare cooking alternatives against this planet's bag. Follow next_offset to check another page."""
+    book = journal()
+    return await recipes.pantry_dishes(book.recipe_collection_states(uid, server), book.ingredient_counts(uid, server),
+                                       uid, server, chef_level, cookware, language, limit, offset)
+
+
+@mcp.tool(annotations=READ_SOURCE)
 async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | None = None,
                               season: hunting.Season | None = None, planet_hour: hunting.Hour | None = None,
                               language: Language = "eng", offset: Annotated[int, Field(ge=0)] = 0) -> dict:

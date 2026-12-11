@@ -7,6 +7,36 @@ from petit_mcp import recipes
 
 
 class RecipePlans(unittest.IsolatedAsyncioTestCase):
+    async def test_pantry_compares_each_dish_against_the_same_counts(self):
+        foods = ["stew", "tea", "cakes", "pie", "toast"]
+        rows = [{"chef": 1, "cookware": "Pot", "dish": [{"ref": f"recipe.{i}", "name": name}]}
+                for i, name in enumerate(foods, 1)]
+        items = {f"recipe.{i}": {"slug": name, "name": name} for i, name in enumerate(foods, 1)}
+        counts = [{"item_id": "crop.1", "quantity": 2, "observed_at": "2026-03-01T10:00:00Z"}]
+        async def recipe(slug, crafts, language):
+            if slug == "toast":
+                return {"status": "rate_limited", "retry_after": "20"}
+            item = "crop.2" if slug == "cakes" else "crop.1"
+            return {"status": "ok", "requirements": [{"label": "Fruit", "quantity": 2,
+                    "grade": "rare" if slug == "pie" else None, "alternatives": [{"id": item}]}]}
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": {"sections": [{"id": "dishes", "rows": rows}]}}), \
+                patch("petit_mcp.catalogue.describe_items", return_value=items), patch("petit_mcp.recipes.plan", side_effect=recipe):
+            answer = await recipes.pantry_dishes({"recipe.1": "discovered"}, counts, "42", "test", 1, "Pot", "eng", 6, 0)
+        self.assertEqual([(d["slug"], d["stock_status"]) for d in answer["dishes"]], [
+            ("stew", "covered_by_recorded_counts"), ("tea", "covered_by_recorded_counts"),
+            ("pie", "check_ingredient_grades"), ("cakes", "check_unrecorded_counts"), ("toast", "recipe_unavailable")])
+        self.assertEqual(answer["dishes"][0]["journal_state"], "discovered")
+        self.assertEqual(answer["dishes"][1]["slots"][0]["use"], {"crop.1": 2})
+        self.assertEqual(answer["dishes"][1]["counts_used"], counts)
+        self.assertEqual(answer["dishes"][2]["check_grades_for"], [{"ingredient": "Fruit", "grade": "rare"}])
+        self.assertEqual(answer["dishes"][-1]["retry_after"], "20")
+
+    async def test_pantry_without_counted_stock_can_answer_locally(self):
+        with patch("petit_mcp.catalogue.fetch") as lookup:
+            answer = await recipes.pantry_dishes({}, [{"item_id": "crop.1", "quantity": 0}], "42", "test", None, None, "eng", 4, 0)
+            self.assertEqual(answer["status"], "needs_bag_counts")
+            lookup.assert_not_awaited()
+
     async def shopping_list(self, **fields):
         data = {"kind": "recipe", "id": "recipe.1", "outputQty": 2, **fields}
         with patch("petit_mcp.catalogue.detail", return_value={"status": "ok", "data": data}):

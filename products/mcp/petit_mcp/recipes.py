@@ -16,7 +16,7 @@ Cookware = Annotated[str, Field(min_length=1, max_length=100)]
 
 
 async def discoveries(states: dict[str, str], chef_level: int | None, cookware: str | None,
-                      language: str, limit: int, offset: int) -> dict:
+                      language: str, limit: int, offset: int, *, include_discovered: bool = False) -> dict:
     """Choose dishes from the public discovery table using the player's stated conditions and journal."""
     result = await catalogue.fetch("/datasets/cooking", langs=language)
     if result["status"] != "ok":
@@ -52,7 +52,7 @@ async def discoveries(states: dict[str, str], chef_level: int | None, cookware: 
                 skipped += 1
                 continue
             state = states.get(key, "unrecorded")
-            if state == "discovered":
+            if state == "discovered" and not include_discovered:
                 continue
             choices.append({"recipe_id": key, "name": localized(ref.get("name"), language), "chef_level": level,
                             "cookware": station, "journal_state": state, "unconfirmed_conditions": unknown})
@@ -66,7 +66,7 @@ async def discoveries(states: dict[str, str], chef_level: int | None, cookware: 
         choice["name"] = choice["name"] or detail["name"]
     return {**result, "dishes": page, "matching_or_unconfirmed": len(choices), "unreadable_entries": skipped,
             "next_offset": offset + limit if offset + limit < len(choices) else None,
-            "coverage": "Player-marked discoveries are excluded. Unrecorded dishes may already be known in game. "
+            "coverage": "Unrecorded dishes may already be known in game. "
                         "A listed discovery level does not confirm recipe unlocks, ingredient stock or cookware ownership."}
 
 
@@ -108,6 +108,41 @@ async def plan(slug: str, crafts: int, language: str) -> dict:
             "reference_details": [{"label": localized(row.get("label"), language),
                                    "value": localized(row.get("value"), language)} for row in recipe.get("extra") or []],
             "coverage": "Choose alternatives within each slot. Missing counts or unlisted requirements are unknown. Check your bag and recipe unlock in game."}
+
+
+async def pantry_dishes(states: dict[str, str], records: list[dict], uid: str, server: str, chef_level: int | None,
+                        cookware: str | None, language: str, limit: int, offset: int) -> dict:
+    """Compare alternative dishes separately against one planet's recorded bag."""
+    if not any(row["quantity"] > 0 for row in records):
+        return {"status": "needs_bag_counts", "role": {"uid": uid, "server": server},
+                "action": "Record a positive count for an ingredient you have, then compare dishes."}
+    page = await discoveries(states, chef_level, cookware, language, limit, offset, include_discovered=True)
+    if page["status"] != "ok":
+        return page
+    alternatives = []
+    for candidate in page["dishes"]:
+        slug = candidate.get("slug")
+        detail = await plan(slug, 1, language) if slug else {"status": "recipe_slug_unavailable"}
+        if detail["status"] != "ok":
+            alternatives.append({**candidate, "stock_status": "recipe_unavailable", "lookup_status": detail["status"],
+                                 "retry_after": detail.get("retry_after")})
+            continue
+        comparison = plan_from_records(detail, uid, server, records)["stock_comparison"]
+        grades = [{"ingredient": slot["label"], "grade": slot["grade"]} for slot in detail["requirements"] if slot.get("grade")]
+        status = comparison["status"]
+        if grades and status == "covered_by_recorded_counts":
+            status = "check_ingredient_grades"
+        slots = [{"ingredient": row["label"], "needed": row["needed"], "use": row["use"], "unfilled": row["unfilled"],
+                  "has_unchecked_alternatives": bool(row["unrecorded_options"]) or row["options_partial"]}
+                 for row in comparison["slots"]]
+        alternatives.append({**candidate, "stock_status": status, "check_grades_for": grades, "slots": slots,
+                             "counts_used": comparison["records_used"]})
+    order = {"covered_by_recorded_counts": 0, "check_ingredient_grades": 1, "check_unrecorded_counts": 2,
+             "need_more_ingredients": 3, "incomplete_recipe": 4, "recipe_unavailable": 5}
+    alternatives.sort(key=lambda entry: (order[entry["stock_status"]], bool(entry["unconfirmed_conditions"])))
+    return {**page, "dishes": alternatives, "role": {"uid": uid, "server": server}, "examined": len(alternatives),
+            "coverage": "Each dish uses the same dated bag independently. The ingredients-covered dishes on this page "
+                        "come first. Check cookware and unlocks in game. Continue at next_offset for more dishes."}
 
 
 async def plan_session(crafts_by_recipe: CraftingList, language: str, uid: str, server: str, records: list[dict]) -> dict:
