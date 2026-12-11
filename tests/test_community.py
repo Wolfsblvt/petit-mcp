@@ -489,6 +489,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": table}) as fetch:
                     mine = await answer(reader, "plan_omnidex_rewards", role)
                     theirs = await answer(other, "plan_omnidex_rewards", role)
+                    for token, gap in ((reader, 7), (other, 2)):
+                        first = await answer(token, "what_should_i_do_next", {**role, "prioritize_reward": True})
+                        milestone, = first["recommendations"][0]["milestones"]
+                        self.assertEqual((milestone["track"], milestone["remaining"]), ("dishes", gap))
                     for call in fetch.await_args_list:
                         self.assertEqual((call.args, call.kwargs), (("/datasets/omnidex",), {"langs": "eng"}))
                 self.assertEqual(mine["collection_tracks"][0]["next_threshold"]["remaining"], 7)

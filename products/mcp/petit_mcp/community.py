@@ -828,12 +828,13 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
         """Remember play defaults in this workspace. Omit a field to keep it or supply null to forget it."""
         return {"preferences": await journal.update_preferences(player_subject(write=True), preferences)}
 
-    @app.tool(annotations=READ_LOCAL)
+    @app.tool(annotations=READ_SOURCE)
     async def what_should_i_do_next(minutes: Minutes | None = None, uid: PlanetUid | None = None,
                                     server: Region | None = None, shop_label: ShopLabel | None = None,
                                     collection_focus: CollectionFocus | None = None, use_saved_preferences: bool = True,
-                                    harvest: Harvest | None = None) -> dict:
-        """Plan from your goals, collection progress and shared market readings. Supply a harvest to compare one buyer trip."""
+                                    harvest: Harvest | None = None, prioritize_reward: bool = False,
+                                    language: Language = "eng") -> dict:
+        """Plan from goals and shared readings. Supply a harvest for a sale or prioritize_reward for the closest known Omnidex reward."""
         player = player_subject()
         saved = await journal.preferences(player) if use_saved_preferences else {}
         settings = session_settings(saved, minutes, collection_focus)
@@ -878,7 +879,15 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
                         "price_range_lookup": "assess_home_crop_bids", "label": shop_label,
                         "source": shop["source"], "observed_at": shop["observed_at"], "bids": bids,
                         "expires_unix": shop["facts"]["crop_refresh_end_unix"]})
+        reward_status = None
+        if prioritize_reward:
+            if len(roles) == 1:
+                reward = await plan_omnidex_rewards(roles[0]["uid"], roles[0]["server"], language=language)
+            else:
+                reward = {"status": "choose_role" if roles else "no_saved_observation"}
+            reward_status = omnidex_rewards.prioritize(suggestions, reward)
         return {"recommendations": suggestions, "session_plan": session_plan, "session_settings": settings, "open_goals": len(active),
+                **({"reward_status": reward_status} if prioritize_reward else {}),
                 "matching_planets": roles, **({"harvest_comparison": sale} if sale is not None else {}),
                 "action": None if suggestions else "Choose a shared planet or record a goal with a time estimate.",
                 "coverage": "Your hosted goals and player-shared readings. Direct upstream account linking is in development."}
