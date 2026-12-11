@@ -11,7 +11,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import AwareDatetime, Field
 
-from . import account, catalogue, checkin, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes
+from . import account, catalogue, checkin, crop_prices, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes
 from .journal import Journal
 from .harvest import Harvest, harvest_sale, include_harvest
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
@@ -393,6 +393,12 @@ def find_shop_stock(query: Annotated[str, Field(min_length=1, max_length=100)],
                         "A missing match does not establish that other planets lack the item."}
 
 
+@mcp.tool(annotations=READ_SOURCE)
+async def assess_home_crop_bids(language: Language = "eng") -> dict:
+    """Compare your saved home bids with published prices for each crop grade. Check price_period before selling."""
+    return await crop_prices.home_bids(get_market_observation("shop"), language)
+
+
 @mcp.tool(annotations=READ_LOCAL)
 def find_crop_buyers(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
                      limit: Annotated[int, Field(ge=1, le=20)] = 5) -> dict:
@@ -528,6 +534,7 @@ def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None = Non
     elif shop.get("crop_period_expired") is False and shop["facts"].get("crops"):
         suggestions.append({"action": "Compare today's crop bids with the harvest you have.",
                             "source": "Starmigo shop", "reason": "The observed crop period is still open.",
+                            "price_range_lookup": "assess_home_crop_bids",
                             "observed_at": shop["observed_at"], "expires_unix": shop["facts"]["crop_refresh_end_unix"]})
     roles = [role for role in book.planning_roles() if (uid is None or uid == role["uid"]) and
              (server is None or server == role["server"])]

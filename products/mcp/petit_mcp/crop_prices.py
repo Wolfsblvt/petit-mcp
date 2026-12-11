@@ -1,0 +1,92 @@
+"""Compare dated home shop bids with published Greenmarket ranges for the same harvest grade."""
+
+from datetime import UTC, datetime
+
+from . import catalogue
+from .market import unix_seconds
+
+
+def grade_index(data: dict | None, language: str) -> dict[str, list[dict]] | None:
+    """Index the public harvest variants by their numeric Starmigo item ID."""
+    sections = data.get("sections") if isinstance(data, dict) else None
+    if not isinstance(sections, list):
+        return None
+    grades = {}
+    for section in sections:
+        if not isinstance(section, dict) or not isinstance(section.get("rows"), list):
+            continue
+        for row in section["rows"]:
+            if not isinstance(row, dict) or not isinstance(row.get("item"), list):
+                continue
+            for item in row["item"]:
+                identity = item.get("ref") if isinstance(item, dict) else None
+                match = catalogue.PUBLIC_ITEM.fullmatch(identity) if isinstance(identity, str) else None
+                if not match or match[1] not in {"crop", "forage"}:
+                    continue
+                grade = {"catalogue_id": identity, "name": catalogue.localized(item.get("name"), language),
+                         "grade": catalogue.localized(row.get("grade"), language),
+                         "base": row.get("sell"), "low": row.get("market_low"), "high": row.get("market_high")}
+                grades.setdefault(identity.split(".")[1], []).append(grade)
+    return grades or None
+
+
+def assess(row: dict, grades: dict[str, list[dict]] | None, conflicting: set[str]) -> dict:
+    """Keep unknown reference values and contradictory readings out of the arithmetic."""
+    item_id = str(row["id"]) if row.get("id") is not None else None
+    bid = row.get("unit_price")
+    result = {"item_id": item_id, "display_name": row.get("name"), "observed_unit_bid": bid}
+    if item_id in conflicting:
+        return {**result, "status": "conflicting_observed_bids"}
+    if type(bid) is not int or bid < 0:
+        return {**result, "status": "bid_unknown"}
+    if grades is None:
+        return {**result, "status": "reference_unavailable"}
+    matches = grades.get(item_id, [])
+    if len(matches) != 1:
+        return {**result, "status": "ambiguous_reference" if matches else "unmatched_item_id"}
+    reference, = matches
+    result["reference"] = reference
+    base, low, high = (reference[k] for k in ("base", "low", "high"))
+    if type(base) is int and base >= 0:
+        result["difference_from_base"] = bid - base
+    if type(low) is not int or type(high) is not int or not 0 <= low <= high:
+        return {**result, "status": "range_unavailable"}
+    if bid < low or bid > high:
+        return {**result, "status": "outside_published_range"}
+    return {**result, "status": "within_published_range", "above_minimum": bid - low,
+            "below_maximum": high - bid}
+
+
+async def home_bids(shop: dict, language: str) -> dict:
+    """Fetch only the public table and compare it with the shop inside this workspace."""
+    facts = shop.get("facts")
+    if not isinstance(facts, dict):
+        return shop
+    rows = facts.get("crops")
+    cutoff = unix_seconds(facts.get("crop_refresh_end_unix"))
+    stamp = datetime.fromisoformat(shop["observed_at"])
+    now = datetime.now(UTC)
+    period = "unknown"
+    if cutoff is not None and stamp.tzinfo is not None and stamp <= now:
+        period = "expired" if cutoff <= now.timestamp() else "open"
+    result = {"source": shop.get("source"), "observed_at": shop["observed_at"], "period_ends_unix": cutoff,
+              "price_period": period, "currency": "Dough", "bids": [],
+              "coverage": "Dated home buying prices compared with a community reference for the same item ID. "
+                          "A listed maximum is not a promised future bid."}
+    if not isinstance(rows, list):
+        return {**result, "status": "crop_section_unavailable"}
+    if not rows:
+        return {**result, "status": "no_listed_crops"}
+    lookup = await catalogue.fetch("/datasets/crop-grades", langs=language)
+    data = lookup.pop("data", None)
+    grades = grade_index(data, language) if lookup["status"] == "ok" else None
+    result["catalogue"] = lookup
+    prices = {}
+    for row in rows:
+        if row.get("id") is not None and type(row.get("unit_price")) is int:
+            prices.setdefault(str(row["id"]), set()).add(row["unit_price"])
+    conflicts = {key for key, values in prices.items() if len(values) > 1}
+    result["bids"] = [assess(row, grades, conflicts) for row in rows]
+    if grades is None:
+        return {**result, "status": lookup["status"] if lookup["status"] != "ok" else "source_schema_changed"}
+    return {**result, "status": "assessed"}
