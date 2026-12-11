@@ -13,6 +13,7 @@ from pydantic import AwareDatetime, Field
 
 from . import account, catalogue, checkin, hunting, neighbors, price_history, recipes
 from .journal import Journal
+from .harvest import HarvestStack, harvest_sale
 from .collection import Category, CollectionEntry, EntryState, Name, Note, target_suggestion
 from .ingredients import ItemCount, ItemId, PlanetUid, Region, compare_stock, plan_from_records
 from .market import crop_quotes, latest_market, stock_matches, unix_seconds, watch_result
@@ -374,6 +375,13 @@ def find_crop_buyers(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
             "board_rows_seen": len(rows), "matching_listings": len(best), "observed_at": board["observed_at"],
             "home_observed_at": shop["observed_at"], "home_period_ends_unix": unix_seconds(shop["facts"]["crop_refresh_end_unix"]),
             "coverage": "Best among matching returned listings. Check availability before visiting."}
+
+
+@mcp.tool(annotations=READ_LOCAL)
+def plan_harvest_sale(harvest: Annotated[list[HarvestStack], Field(min_length=1, max_length=100)],
+                      limit: Annotated[int, Field(ge=1, le=20)] = 5) -> dict:
+    """Compare selling the harvest at home with making one trip. Supply the crops and quantities you want to sell."""
+    return harvest_sale(get_market_observation("shop"), get_market_observation("crop_list"), harvest, limit)
 
 
 @mcp.tool(annotations=READ_LOCAL)
