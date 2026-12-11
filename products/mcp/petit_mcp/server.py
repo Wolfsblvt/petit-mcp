@@ -394,9 +394,11 @@ def find_crop_buyers(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
             "alternatives": [{"unit_bid": r["unit_price"], "proceeds": r["unit_price"] * quantity,
                               "gain_over_home": (r["unit_price"] - home) * quantity if home is not None else None,
                               "visit_code": r.get("visit_code")} for r in best[:limit]],
-            "board_rows_seen": len(rows), "matching_listings": len(best), "observed_at": board["observed_at"],
+            "board_rows_seen": len(rows), "matching_listings": quotes["matching_listings"],
+            "conflicting_visit_bids": quotes["conflicting_visit_bids"], "observed_at": board["observed_at"],
             "home_observed_at": shop["observed_at"], "home_period_ends_unix": unix_seconds(shop["facts"]["crop_refresh_end_unix"]),
-            "coverage": "Best among matching returned listings. Check availability before visiting."}
+            "coverage": "Matching current listings. Different prices for the same crop and visit code need confirmation. "
+                        "Check availability before visiting."}
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -497,6 +499,11 @@ def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None = Non
                                "source": "Starmigo Greenmarket", "reason": reason,
                                "unit_bid": offer["unit_bid"], "visit_code": offer["visit_code"],
                                "observed_at": comparison["observed_at"], "rows_examined": comparison["board_rows_seen"]})
+    elif comparison.get("conflicting_visit_bids"):
+        suggestions.append({"action": f"Confirm the listed price for {comparison['crop']} before travelling.",
+                            "reason": "The same buyer advertised different prices for this crop in one reading.",
+                            "source": "Starmigo Greenmarket", "observed_at": comparison["observed_at"],
+                            "conflicting_visit_bids": comparison["conflicting_visit_bids"]})
     elif shop.get("crop_period_expired") is False and shop["facts"].get("crops"):
         suggestions.append({"action": "Compare today's crop bids with the harvest you have.",
                             "source": "Starmigo shop", "reason": "The observed crop period is still open.",

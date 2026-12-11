@@ -31,7 +31,8 @@ def crop_quotes(shop: dict, board: dict, crop: str) -> dict:
         if len(unnamed_ids) == 1:
             row = unnamed_ids[0]
             return {"status": "home_only_unidentified", "crop": row["name"], "item_id": None,
-                    "home_unit_bid": row["unit_price"], "board_bids": [], "board_compared": False}
+                    "home_unit_bid": row["unit_price"], "board_bids": [], "visit_prices": {}, "matching_listings": 0,
+                    "conflicting_visit_bids": {}, "board_compared": False}
         return {"status": "no_home_bid", "available_crops": [r["name"] for r in home if r.get("name")]}
     if len(identities) > 1:
         return {"status": "choose_crop_id", "choices": [{"id": item_id, "name": name} for item_id, name in identities.items()]}
@@ -42,8 +43,19 @@ def crop_quotes(shop: dict, board: dict, crop: str) -> dict:
                   key=lambda r: r["unit_price"], reverse=True)
     if home_price is None and not bids:
         return {"status": "no_home_bid", "available_crops": [r["name"] for r in home if r.get("name")]}
-    return {"status": "ok" if home_price is not None else "board_bids_only", "crop": name or item_id,
-            "item_id": item_id, "home_unit_bid": home_price, "board_bids": bids, "board_compared": joint}
+    visit_prices: dict[str, set[int]] = {}
+    for row in bids:
+        code = row.get("visit_code")
+        if isinstance(code, str) and code.strip():
+            visit_prices.setdefault(code, set()).add(row["unit_price"])
+    conflicts = {code: sorted(prices) for code, prices in visit_prices.items() if len(prices) > 1}
+    comparable = [row for row in bids if not isinstance(row.get("visit_code"), str) or row["visit_code"] not in conflicts]
+    status = "ok" if home_price is not None else "board_bids_only"
+    if home_price is None and not comparable:
+        status = "needs_bid_confirmation"
+    return {"status": status, "crop": name or item_id, "item_id": item_id, "home_unit_bid": home_price,
+            "board_bids": comparable, "visit_prices": visit_prices, "matching_listings": len(bids),
+            "conflicting_visit_bids": conflicts, "board_compared": joint}
 
 
 def watch_result(watch: dict, shop: dict, board: dict) -> dict:
@@ -55,6 +67,11 @@ def watch_result(watch: dict, shop: dict, board: dict) -> dict:
     if "board_bids" not in quotes:
         return {**result, **quotes}
     bids, joint, price = quotes["board_bids"], quotes["board_compared"], quotes["home_unit_bid"]
+    conflicts = quotes["conflicting_visit_bids"]
+    if conflicts:
+        result["conflicting_visit_bids"] = conflicts
+    if price is None and not bids:
+        return {**result, "status": "needs_bid_confirmation", "observed_at": board["observed_at"]}
     result.update(location="home", observed_at=shop["observed_at"], board_compared=joint)
     if bids and (price is None or bids[0]["unit_price"] > price):
         price = bids[0]["unit_price"]
@@ -63,6 +80,8 @@ def watch_result(watch: dict, shop: dict, board: dict) -> dict:
     result["period_ends_unix"] = unix_seconds(shop["facts"]["crop_refresh_end_unix"])
     if price >= watch["minimum_unit_bid"]:
         return {**result, "status": "target_met"}
+    if any(max(prices) >= watch["minimum_unit_bid"] for prices in conflicts.values()):
+        return {**result, "status": "needs_bid_confirmation"}
     return {**result, "status": "below_target" if joint else "needs_board_read"}
 
 

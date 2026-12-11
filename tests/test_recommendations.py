@@ -116,6 +116,30 @@ class Recommendations(unittest.TestCase):
             self.market(end=end)
             self.assertEqual(find_crop_buyers("Test crop")["status"], "needs_fresh_prices")
 
+    def test_conflicting_prices_cannot_choose_a_buyer_or_meet_a_watch(self):
+        self.market()
+        board = {"source": "Starmigo", "kind": "crop_list", "visit": "single-read",
+                 "observed_at": "2026-01-02T00:00:00Z", "facts": {"entries": []}}
+        rows = board["facts"]["entries"]
+        rows.extend({"id": 18, "name": "Turnip", "unit_price": price, "stale_period": False, "visit_code": "Hill"}
+                    for price in (7, 30))
+        watch_crop_price("Turnip", 20)
+        save(self.root / "crop_list.json", board)
+        offer = find_crop_buyers("Turnip")
+        self.assertEqual((offer["status"], offer["matching_listings"], offer["alternatives"]),
+                         ("needs_bid_confirmation", 2, []))
+        self.assertEqual(offer["conflicting_visit_bids"], {"Hill": [7, 30]})
+        self.assertEqual(list_crop_watches()["watches"][0]["status"], "needs_bid_confirmation")
+        move = what_should_i_do_next(crop="Turnip")["recommendations"][0]
+        self.assertIn("Confirm", move["action"])
+        rows.append({**rows[0], "visit_code": "Lake", "unit_price": 24})
+        save(self.root / "crop_list.json", board)
+        offer = find_crop_buyers("Turnip", 2, 1)
+        self.assertEqual(offer["matching_listings"], 3)
+        self.assertEqual(offer["alternatives"][0]["proceeds"], 48)
+        self.assertEqual(list_crop_watches()["watches"][0]["visit_code"], "Lake")
+        self.assertEqual(what_should_i_do_next(crop="Turnip")["recommendations"][0]["visit_code"], "Lake")
+
     def test_standalone_web_reading_counts_as_a_previous_connection(self):
         book = Journal(self.root / "companion.sqlite3")
         with book.open() as db:

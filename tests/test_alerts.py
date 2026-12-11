@@ -66,6 +66,22 @@ class CropAlerts(unittest.TestCase):
             self.assertEqual(dispatch(self.directory, self.dest)["attempts"], [])
         self.assertEqual(self.book.alert_history(1)[0]["status"], "unconfirmed")
 
+    def test_conflicting_buyer_does_not_consume_a_notification_for_the_period(self):
+        self.observation(price=5)
+        rows = [{"id": 8, "unit_price": p, "visit_code": "Hill", "stale_period": False} for p in (6, 12)]
+        board = {"source": "Starmigo", "kind": "crop_list", "visit": "fixture",
+                 "observed_at": "2026-03-01T10:00:00Z", "facts": {"entries": rows}}
+        save(self.directory / "crop_list.json", board)
+        with self.client(lambda request: self.fail("An uncertain bid triggered a delivery")):
+            self.assertEqual(dispatch(self.directory, self.dest)["attempts"], [])
+        self.assertEqual(self.book.alert_history(5), [])
+        rows.pop(0)
+        save(self.directory / "crop_list.json", board)
+        def accepted(request):
+            return httpx.Response(200, json={**json.loads(request.content), "event": "message", "id": "test"})
+        with self.client(accepted):
+            self.assertEqual(dispatch(self.directory, self.dest)["attempts"][0]["status"], "accepted")
+
     def test_rate_limit_defers_repeat_and_destination_is_local_configuration(self):
         with self.client(lambda _: httpx.Response(429, headers={"Retry-After": "900"})):
             self.assertEqual(dispatch(self.directory, self.dest)["attempts"][0]["status"], "rejected")

@@ -96,10 +96,8 @@ def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: in
         seen.add(key)
         stacks.append({"crop": stack.crop, "item_id": item_id, "quantity": stack.quantity,
                        "home_unit_bid": quote.get("home_unit_bid")})
-        for row in quote.get("board_bids", []):
-            code = row.get("visit_code")
-            if isinstance(code, str) and code.strip():
-                destinations.setdefault(code, {}).setdefault(stack.crop, set()).add(row["unit_price"])
+        for code, prices in quote.get("visit_prices", {}).items():
+            destinations.setdefault(code, {})[stack.crop] = prices
 
     home = sale_option(stacks, None, {})
     complete, partial = [], []
