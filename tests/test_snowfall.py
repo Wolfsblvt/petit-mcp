@@ -1,0 +1,64 @@
+import unittest
+from datetime import UTC, datetime
+from unittest.mock import patch
+
+from petit_mcp import daily_tasks, snowfall
+from petit_mcp.server import plan_snowfall_keepsake
+
+
+def entry(stage, track, title, *, cost=None):
+    row = {"neighbor": [{"name": {"eng": "Gale"}, "ref": "neighbor.7"}], "stage": stage,
+           "track": {"eng": track}, "reward": [{"name": {"eng": title}}]}
+    if cost is not None:
+        row["cost"] = cost
+    return row
+
+
+TRACK = [entry(1, "Free", "Blue scarf", cost=6), entry(1, "Travel Pass", "Winter tools"),
+         entry(2, "Free", "Pillar", cost=8), entry(2, "Travel Pass", "Windswept lantern"),
+         entry(3, "Travel Pass", "Bell", cost=11)]
+
+
+class SnowfallPlanner(unittest.IsolatedAsyncioTestCase):
+    async def test_pass_rows_share_stage_cost_and_earnings_remain_conditional(self):
+        footprints = {"task": {"eng": "Catch", "deu": "Fang"}, "goal": {"eng": "Catch fish"},
+                      "reward": [{"qty": 1, "name": {"eng": "Snowspring Archiboo", "deu": "Schneefigur"}}]}
+        tables = {"/datasets/season-of-snowfall": {"sections": [{"id": "neighbor-keepsakes", "rows": TRACK}]},
+                  "/datasets/daily-tasks": {"sections": [{"id": "footprints", "rows": [footprints]},
+                      {"id": "mingle", "rows": [{"task": {"eng": "Visit"}, "reward": [{"name": {"eng": "Jelly"}, "qty": 10}]}]}]}}
+        report = daily_tasks.Checklist(tasks=[{"board": "footprints", "title": "Fang"}, {"board": "mingle", "title": "Visit"}])
+        with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **k: {"status": "ok", "data": tables[path]}) as fetch, patch(
+                "petit_mcp.snowfall.datetime", wraps=datetime) as clock:
+            clock.now.return_value = datetime(2026, 12, 12, tzinfo=UTC)
+            answer = await plan_snowfall_keepsake("neighbor.7", "Windswept lantern", 0, 3, 5, False, "deu", report)
+            match, = answer["matches"]
+            self.assertEqual(match["access"], "pass_required")
+            self.assertEqual(match["budget"], {"status": "calculated", "archiboos_to_reach_stage": 11,
+                             "additional_archiboos_needed": 6, "shortfall_if_listed_rewards_collected": 5})
+            self.assertEqual(answer["footprints_outlook"]["potential_archiboos"], 1)
+            self.assertEqual([c.args[0] for c in fetch.await_args_list], list(tables))
+            self.assertTrue(all(c.kwargs == {"langs": "deu,eng"} for c in fetch.await_args_list))
+            clock.now.return_value = snowfall.END
+            ended = await plan_snowfall_keepsake("Gale", "Bell", 2, 11, 0, True, checklist=report)
+            self.assertEqual(ended["pass_period"], "ended")
+            self.assertIsNone(ended["earning_activity"])
+            self.assertNotIn("footprints_outlook", ended)
+            self.assertEqual(ended["matches"][0]["budget"]["archiboos_to_reach_stage"], 11)
+
+    def test_missing_progress_or_conflicting_costs_never_become_an_exact_shortfall(self):
+        self.assertEqual(snowfall.stage_budget(TRACK, 3, None, None, 1)["archiboos_from_start"], 25)
+        unknown = snowfall.stage_budget(TRACK, 3, 1, None, 1)
+        self.assertEqual(unknown["archiboos_from_stage_boundary"], 19)
+        self.assertEqual((unknown["additional_archiboos_at_least"], unknown["additional_archiboos_at_most"]), (10, 18))
+        self.assertNotIn("additional_archiboos_needed", unknown)
+        self.assertEqual(snowfall.stage_budget(TRACK, 2, 1, 9, 0)["status"], "check_next_stage_amount")
+        for incomplete in ([TRACK[0], TRACK[-1]], [*TRACK, entry(2, "Travel Pass", "Other", cost=9)]):
+            self.assertEqual(snowfall.stage_budget(incomplete, 3, 1, 0, 4), {"status": "stage_cost_unconfirmed", "stage": 2})
+        self.assertEqual(snowfall.stage_budget(TRACK, 1, 2, None, None)["status"], "stage_already_reached")
+
+    async def test_progress_requires_a_named_neighbor_and_source_failure_keeps_the_report(self):
+        with self.assertRaises(ValueError):
+            await plan_snowfall_keepsake(reward="Pillar", completed_stage=2)
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "rate_limited", "retry_after": "3"}):
+            result = await plan_snowfall_keepsake("Gale", "Pillar", 0, 6, 2)
+        self.assertEqual((result["reference"]["retry_after"], result["player_report"]["available_archiboos"]), ("3", 2))

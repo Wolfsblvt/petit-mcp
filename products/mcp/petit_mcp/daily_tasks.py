@@ -42,6 +42,10 @@ def matches(task, table, language):
         objective = row.get("goal") or (row["task"] if task.board == "mingle" else None)
         record = {"board": task.board, "title": title, "action": catalogue.localized(objective, language),
                   "note": catalogue.localized(row.get("note"), language), "listed_rewards": named(row.get("reward"), language)}
+        if task.board in ("footprints", "footprints-starter"):
+            amounts = [r.get("qty") for r in named(row.get("reward"), "eng") if r["name"] == "Snowspring Archiboo"]
+            if len(amounts) == 1 and type(amounts[0]) is int and amounts[0] > 0:
+                record["snowfall_archiboos"] = amounts[0]
         if not record["action"]:
             continue
         canonical = catalogue.name_key(catalogue.localized(objective, "eng"))
@@ -54,8 +58,8 @@ def matches(task, table, language):
     return [(action, {**entry, **({"listed_sets": sets} if sets else {})}) for action, entry, sets in options]
 
 
-async def include(suggestions, report: Checklist, language):
-    """Group matching objectives across reported boards and add the most useful daily action to the plan."""
+async def plan(report: Checklist, language):
+    """Resolve the reported board entries and group open tasks by their underlying activity."""
     reference = await catalogue.fetch("/datasets/daily-tasks", langs="eng" if language == "eng" else f"{language},eng")
     table = reference.pop("data", {})
     if reference["status"] != "ok":
@@ -81,21 +85,28 @@ async def include(suggestions, report: Checklist, language):
             group = groups.setdefault(objective or (board, title), {"action": entry["action"], "tasks": []})
             group["tasks"].append(entry)
     activities = sorted(groups.values(), key=lambda group: -len(group["tasks"]))
-    if activities:
-        first = activities[0]
-        reason = ("Several open tasks you reported list this activity. Check each counter after doing it."
-                  if len(first["tasks"]) > 1 else "This is the first open task you reported with a confirmed objective.")
-        suggestions.insert(0, {"action": first["action"], "reason": reason, "source": "player checklist and Miracle Parade",
-                               "daily_tasks": first["tasks"]})
-    elif pending := next((r for r in unresolved if not r["done"]), None):
-        suggestions.insert(0, {"action": f"Check the objective shown for {pending['title']}.",
-                               "reason": "This task title has more than one listed objective." if pending["choices"]
-                                         else "The public table has no confirmed objective for this selection.",
-                               "source": "player checklist and Miracle Parade", "task_to_check": pending})
     result = {**reference, "activities": activities, "reported_done": [r for r in resolved.values() if r["done"]],
               "unresolved": unresolved, "coverage": "Current session only. Tasks and completion come from the player. "
                   "Footprints rewards shown for Season of Snowfall depend on the active season. Task durations are unknown."}
     if report.bazaar_first_completed is not None:
         milestones = [row for row in rows(table, "bazaar-first-rewards") if type(row.get("count")) is int]
         result["one_time_bazaar_milestones"] = thresholds(milestones, report.bazaar_first_completed, "count", language)
+    return result
+
+
+async def include(suggestions, report: Checklist, language):
+    """Add the best action from the reported checklist to a play plan."""
+    result = await plan(report, language)
+    activities = result.get("activities", [])
+    if activities:
+        first = activities[0]
+        reason = ("Several open tasks you reported list this activity. Check each counter after doing it."
+                  if len(first["tasks"]) > 1 else "This is the first open task you reported with a confirmed objective.")
+        suggestions.insert(0, {"action": first["action"], "reason": reason, "source": "player checklist and Miracle Parade",
+                               "daily_tasks": first["tasks"]})
+    elif pending := next((r for r in result.get("unresolved", []) if not r["done"]), None):
+        suggestions.insert(0, {"action": f"Check the objective shown for {pending['title']}.",
+                               "reason": "This task title has more than one listed objective." if pending["choices"]
+                                         else "The public table has no confirmed objective for this selection.",
+                               "source": "player checklist and Miracle Parade", "task_to_check": pending})
     return result

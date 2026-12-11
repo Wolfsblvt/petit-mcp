@@ -13,7 +13,7 @@ from pydantic import AwareDatetime, Field
 
 from . import account, catalogue, checkin, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
 from .journal import Journal
-from . import arbor, daily_tasks, memos, seed_shopping, wallet
+from . import arbor, daily_tasks, memos, seed_shopping, snowfall, wallet
 from .connection_status import connection_status, saved_check_in
 from .harvest import Harvest, harvest_sale, include_harvest
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
@@ -154,6 +154,16 @@ def get_progress_timeline(uid: PlanetUid, server: Region, since: AwareDatetime,
                           limit: Annotated[int, Field(ge=1, le=50)] = 10) -> dict:
     """Catch up from a dated session, showing each recorded change for this planet. Pass next_since to continue."""
     return journal().timeline(uid, server, since, limit)
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_snowfall_keepsake(neighbor: Name | None = None, reward: Name | None = None,
+                                 completed_stage: ItemCount | None = None, remaining_for_next_stage: ItemCount | None = None,
+                                 available_archiboos: ItemCount | None = None, has_travel_pass: bool | None = None,
+                                 language: Language = "eng", checklist: daily_tasks.Checklist | None = None) -> dict:
+    """Find a seasonal Neighbor reward by name or ID. Give your last completed stage and how many more Archiboos the next stage needs for an exact personal budget."""
+    return await snowfall.plan(neighbor, reward, completed_stage, remaining_for_next_stage, available_archiboos,
+                               has_travel_pass, language, checklist)
 
 
 @mcp.tool(annotations=READ_SOURCE)
