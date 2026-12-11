@@ -6,6 +6,8 @@ This development server lets two authenticated players maintain separate plans a
 
 ## Plan from a shared planet
 
+Ask “What changed on this planet while I was away?” Give a starting time if you want to walk through every later shared Planet Card. `get_progress_timeline` compares consecutive readings in order, and lets the assistant continue onto the next page. It distinguishes an observed decrease from a field that a later card omitted. You can also ask for just the net changes with `get_observed_changes`.
+
 The MCP connection points assistants to `petit://guide` during initialization. A client with resource support can read the guide before the player shares anything. It explains how to start a play session, choose a market label, and interpret the dates and coverage of each source.
 
 The tools shown to an assistant follow the player's connection. A read-only connection can inspect a planet and plan an activity. A connection granted `planet.write` also offers actions such as saving a goal or sharing a new reading. In a ChatGPT workspace, **Use dynamic tools** discovers the tools for each member's connection. With a shared tool snapshot, an administrator can review and refresh it when capabilities change. Every write still checks the player's grant on the server. [OpenAI custom MCP server setup](https://developers.openai.com/api/docs/guides/custom-mcp-server)

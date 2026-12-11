@@ -30,7 +30,7 @@ from .collection import Category, CollectionEntry, CollectionPage, EntryNames, E
 from .ingredients import BagCounts, ItemCount, ItemId, PlanetUid, Region, bag_receipt, plan_from_records
 from .harvest import Harvest, harvest_sale, include_harvest
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedShop, workspace_watch_results
-from .progress import CollectionFocus, collection_progress, collection_suggestion, compare_readings
+from .progress import CollectionFocus, collection_progress, collection_suggestion, compare_readings, progress_timeline
 from .planning import Minutes, PlayPreferences, plan_goals, session_settings
 from .server import (GoalId, Language, READ_LOCAL, READ_SOURCE, find_item_uses, get_catalogue_entry,
                      plan_neighbor_visit, plan_recipe, search_catalogue)
@@ -542,6 +542,22 @@ class CommunityJournal:
         return {**compare_readings(baseline, latest), "source": "player-shared collector readings",
                 "role": {"uid": uid, "server": region}}
 
+    async def timeline(self, player: str, uid: str, region: str, since: datetime, limit: int) -> dict:
+        async with self.connect() as conn:
+            result = await conn.execute("""WITH history AS NOT MATERIALIZED (
+                SELECT observed_at,reported_source AS source,facts FROM petit_submitted_cards
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s)
+                (SELECT false AS later,* FROM history WHERE observed_at<=%s ORDER BY observed_at DESC LIMIT 1)
+                UNION ALL
+                (SELECT true AS later,* FROM history WHERE observed_at>%s ORDER BY observed_at LIMIT %s)
+                ORDER BY later,observed_at""", (self.settings.issuer, player, uid, region, since, since, limit + 1))
+            rows = await result.fetchall()
+        for row in rows:
+            row["observed_at"] = row["observed_at"].astimezone(UTC).isoformat()
+        baseline = next((row for row in rows if not row["later"]), None)
+        return {**progress_timeline(baseline, [row for row in rows if row["later"]], since, limit),
+                "source": "player-shared collector readings", "role": {"uid": uid, "server": region}}
+
     async def remove_planet(self, player: str, uid: str, region: str) -> dict:
         async with self.connect() as conn:
             result = await conn.execute("""DELETE FROM petit_submitted_cards
@@ -979,6 +995,12 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
     async def get_observed_changes(uid: PlanetUid, server: Region, since: AwareDatetime | None = None) -> dict:
         """Compare your latest shared Planet Card with the previous reading or the last on or before a given time."""
         return await journal.changes(player_subject(), uid, server, since)
+
+    @app.tool(annotations=READ_LOCAL)
+    async def get_progress_timeline(uid: PlanetUid, server: Region, since: AwareDatetime,
+                                    limit: Annotated[int, Field(ge=1, le=50)] = 10) -> dict:
+        """Walk through consecutive shared readings of your planet since a time. Pass next_since to continue."""
+        return await journal.timeline(player_subject(), uid, server, since, limit)
 
     @app.tool(annotations=READ_LOCAL)
     async def get_saved_planet(uid: PlanetUid, server: Region) -> dict:
