@@ -147,7 +147,7 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
                         if await board.is_visible():
                             await board.click(timeout=5000)
                             async with asyncio.timeout(10):
-                                while "crop_list" not in saved and not page.is_closed() and not errors:
+                                while not {"crop_list", "seed_list"}.issubset(saved) and not page.is_closed() and not errors:
                                     changed.clear()
                                     await changed.wait()
                 else:

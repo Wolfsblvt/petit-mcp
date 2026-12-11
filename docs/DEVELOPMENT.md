@@ -28,6 +28,8 @@ Use `petit-connect --all --state-dir PATH` to connect both official pages in seq
 
 If a refresh reports `profile_in_use`, finish the sign-in or other refresh using this collector profile, then retry. You can ask the assistant for the saved Planet Card and market while the window is open. The refresh status keeps the last successful date alongside the latest attempt.
 
+When the Greenmarket Board opens, crop and seed listings can arrive in either order. The collector saves each as it arrives and waits up to ten seconds for both. A successful shop refresh can still have an older or missing board, so check the date on the particular listings you need.
+
 To keep both readings fresh while you play, close the sign-in window and run `petit-connect --refresh --all --interval-minutes 30 --state-dir PATH` on the collector host. It checks each source immediately, waits 30 minutes after both attempts finish, and repeats until you press Ctrl+C. Omit the interval for a single pass. If a browser session expires, the last saved readings remain available. Stop the repeating command, reconnect in the visible official page, and restart it.
 
 Ask “When did my collector last succeed?” on an MCP installation using that directory. `get_connection_status` reports the latest completed headless attempt and last successful refresh per source. Each reading still has its own observation time. An empty refresh history means this installation has no recorded headless attempt. These device-local results stay on the collector host when moving player readings to another installation.

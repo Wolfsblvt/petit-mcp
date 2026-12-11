@@ -94,11 +94,22 @@ async def browser_specimen():
     channel = "msedge" if sys.platform == "win32" else "chrome"
 
     async def fixture(page):
-        html = f"<script>fetch('{api}')</script>"
+        board_api = f"https://{API_HOST}{API_PREFIX}/market/list"
+        html = f"""<button onclick="openBoard()">Greenmarket Board</button><script>
+            fetch('{api}');
+            async function openBoard() {{
+                await fetch('{board_api}?type=crop');
+                await new Promise(resolve => setTimeout(resolve, 600));
+                await fetch('{board_api}?type=seed');
+            }}
+        </script>"""
         await page.route(MARKET_PAGE, lambda route: route.fulfill(body=html, content_type="text/html"))
         data = {"retcode": 0, "data": {"crops": [{"item_id": 41, "name": "Test crop", "price": 13}],
                 "seeds": [{"item_id": 72, "name": "Blue seed"}], "goods": [None], "visit_code": {"code": "private-fixture"}}}
         await page.route(api, lambda route: route.fulfill(json=data, headers={"access-control-allow-origin": "*"}))
+        for kind in ("crop", "seed"):
+            await page.route(f"{board_api}?type={kind}", lambda route: route.fulfill(
+                json={"retcode": 0, "data": {"entries": []}}, headers={"access-control-allow-origin": "*"}))
 
     with tempfile.TemporaryDirectory() as root:
         path = Path(root)
@@ -122,6 +133,9 @@ async def browser_specimen():
         content = (path / "shop.json").read_text(encoding="utf-8")
         assert "private-fixture" not in content
         assert json.loads(content)["facts"]["crops"][0]["unit_price"] == 13
+        for filename in ("crop_list.json", "seed_list.json"):
+            assert (path / filename).is_file(), f"The current visit missed {filename}"
+            assert json.loads((path / filename).read_text())["visit"] == json.loads(content)["visit"]
         with Journal(path / "companion.sqlite3").open() as db:
             points = price_history.crop_timeline(price_history.combine(price_history.saved(db)), "41")["timeline"]
             assert [point["unit_bid"] for point in points] == [7, 13]
