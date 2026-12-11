@@ -31,8 +31,8 @@ mcp = FastMCP("Petit Planet", instructions=(
 ))
 GoalId = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")]
 Language = Annotated[str, Field(pattern=r"^[a-z]{2,5}$")]
-READ_LOCAL = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
-READ_SOURCE = ToolAnnotations(readOnlyHint=True, openWorldHint=True)
+READ_LOCAL = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
+READ_SOURCE = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=True)
 _browser_lock = asyncio.Lock()
 
 
@@ -537,13 +537,13 @@ def update_play_preferences(preferences: PlayPreferences) -> dict:
     return {"preferences": journal().update_preferences(preferences)}
 
 
-@mcp.tool(annotations=READ_SOURCE)
+@mcp.tool(title="Plan my next play session", annotations=READ_SOURCE)
 async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None = None,
                                quantity: Annotated[int, Field(ge=1)] = 1, uid: str | None = None, server: Region | None = None,
                                collection_focus: CollectionFocus | None = None, use_saved_preferences: bool = True,
                                harvest: Harvest | None = None, prioritize_reward: bool | None = None,
                                language: Language = "eng") -> dict:
-    """Choose a first activity. Supply a harvest to compare sales or prioritize_reward to seek the closest known Omnidex reward."""
+    """Choose what to do first from saved goals, dated planet readings and the time you have. Supply a harvest to compare sales or prioritize_reward for the nearest known Omnidex reward."""
     if harvest is not None and crop is not None:
         raise ValueError("Include the crop and its quantity in the harvest, or provide the single crop separately.")
     book = journal()

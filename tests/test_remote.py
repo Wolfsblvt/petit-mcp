@@ -51,8 +51,13 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
                 client.headers.update(admitted_header(settings.email))
                 async with streamable_http_client(settings.public_url, http_client=client) as (read, write, _), ClientSession(read, write) as session:
                     await session.initialize()
-                    tools = {tool.name for tool in (await session.list_tools()).tools}
-                    self.assertIn("what_should_i_do_next", tools)
+                    tools = {tool.name: tool for tool in (await session.list_tools()).tools}
+                    self.assertEqual(tools["what_should_i_do_next"].title, "Plan my next play session")
+                    for tool in tools.values():
+                        for flag in ("readOnlyHint", "destructiveHint", "openWorldHint"):
+                            self.assertIsInstance(getattr(tool.annotations, flag), bool, (tool.name, flag))
+                    self.assertFalse(tools["get_saved_planet"].annotations.destructiveHint)
+                    self.assertTrue(tools["record_bag_counts"].annotations.destructiveHint)
                     goal = await session.call_tool("save_goal", {"id": "evening", "title": "Visit the orchard", "minutes": 10})
                     self.assertFalse(goal.isError)
                 async with streamable_http_client(settings.public_url, http_client=client) as (read, write, _), ClientSession(read, write) as session:
