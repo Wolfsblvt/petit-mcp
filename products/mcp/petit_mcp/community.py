@@ -33,7 +33,7 @@ from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetUid, Reg
 from .harvest import Harvest, harvest_sale, include_harvest
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedRoster, SubmittedSeedBoard, SubmittedShop, workspace_watch_results
 from .progress import CollectionFocus, collection_progress, collection_suggestion, compare_readings, progress_timeline
-from .planning import Minutes, PlayPlan, PlayPreferences, plan_goals, session_settings
+from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, plan_goals, session_settings
 from .server import (GoalId, Language, READ_LOCAL, READ_SOURCE, find_item_uses, get_catalogue_entry,
                      plan_crop_care, plan_memo, plan_neighbor_visit, plan_recipe, plan_snowfall_keepsake, search_catalogue)
 
@@ -317,7 +317,8 @@ class CommunityJournal:
                 SELECT uid,server,observed_at AS card_at FROM petit_submitted_cards WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_collection_entries WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_neighbor_visits WHERE issuer=%s AND player=%s
-                ) AS roles GROUP BY uid,server ORDER BY uid,server""", (*owner, *owner, *owner))
+                UNION ALL SELECT uid,server,observed_at FROM petit_neighbor_rosters WHERE issuer=%s AND player=%s
+                ) AS roles GROUP BY uid,server ORDER BY uid,server""", (*owner, *owner, *owner, *owner))
             return [{**r, "last_seen": r["last_seen"].isoformat() if r["last_seen"] else None} for r in await result.fetchall()]
 
     async def record_ingredient(self, player, uid, server, item_id, quantity, observed_at):
@@ -1281,6 +1282,11 @@ def application(settings: CommunitySettings, keys=None):
             card = await journal.latest_card(player, roles[0]["uid"], roles[0]["server"], prefer_categories=True)
             if suggestion := collection_suggestion(card or {}, collection_focus):
                 suggestions.append(suggestion)
+            itinerary = await plan_neighbor_round(roles[0]["uid"], roles[0]["server"], limit=1)
+            if visit := visits.first_visit(itinerary):
+                suggestions.append(visit)
+        elif len(roles) > 1:
+            suggestions.append(choose_planet_move(roles))
         sale = None
         if harvest is not None:
             if shop_label is None:
