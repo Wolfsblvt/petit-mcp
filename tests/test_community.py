@@ -54,6 +54,11 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
 
     async def test_discovery_and_optional_write_consent(self):
         async with self.running():
+            page = await self.http.get("/", headers={"Host": "localhost:8187"})
+            self.assertEqual(page.status_code, 200)
+            self.assertTrue(page.headers["content-type"].startswith("text/html"))
+            self.assertIn(f'value="{self.settings.resource}"', page.text)
+            self.assertNotIn("localhost:8187", page.text)
             response = await self.http.post("/mcp", json={})
             self.assertEqual(response.status_code, 401)
             discovery = await self.http.get("/.well-known/oauth-protected-resource/mcp")

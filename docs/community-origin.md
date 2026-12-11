@@ -100,11 +100,14 @@ For several recipes, ask the assistant to use `plan_crafting_session` with the q
 
 ## Run a development installation
 
+Give players the root URL of your community installation. Its setup page shows the exact HTTPS MCP address from your service configuration and explains how to connect an assistant, collect a reading on their computer and confirm the destination. Players can use goals before sharing game data. The setup page works without signing into a player account. Opening it does not connect a game account.
+
 On Linux, install the source checkout with `uv sync --locked --extra community`. Supply a dedicated PostgreSQL database and a role with permission to create the application's table. Use your secret manager for the database connection string. The service uses the Python MCP SDK's OAuth resource-server support and an independently operated authorization server.
 
 | Environment setting | Expected value |
 | --- | --- |
 | `PETIT_DATABASE_URL` | Connection string for the community database |
+| `PETIT_WINDOWS_DOWNLOAD_URL` | Optional public HTTPS link to the Windows x64 collector ZIP you distribute. The setup page shows a download button when set. Use only a build you have verified and intend to distribute. |
 | `PETIT_PUBLIC_URL` | HTTPS resource identifier ending in `/mcp` |
 | `PETIT_OAUTH_ISSUER` | Exact issuer of the OAuth user access tokens |
 | `PETIT_OAUTH_JWKS` | Fixed HTTPS signing-key endpoint for that issuer |

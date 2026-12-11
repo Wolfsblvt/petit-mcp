@@ -20,11 +20,12 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from pydantic import AnyHttpUrl, AwareDatetime, Field
 import uvicorn
-from starlette.responses import JSONResponse
+from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
 from . import checkin, gathering, hunting, neighbors, price_history, recipes
 from .collector_metadata import DOCUMENT_PATH, document
+from .community_setup import setup_page
 from .collection import Category, CollectionEntry, EntryState, Name, Note, target_suggestion
 from .ingredients import BagCounts, ItemCount, ItemId, PlanetUid, Region, bag_receipt, plan_from_records
 from .harvest import Harvest, harvest_sale, include_harvest
@@ -841,6 +842,10 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
 
 def application(settings: CommunitySettings, keys=None):
     app = server(settings, keys).streamable_http_app()
+    instructions = setup_page(settings.resource, os.environ.get("PETIT_WINDOWS_DOWNLOAD_URL"))
+    async def connect_page(request):
+        return HTMLResponse(instructions, headers={"Referrer-Policy": "no-referrer"})
+    app.router.routes.append(Route("/", connect_page, methods=["GET"]))
     # FastMCP 1.x advertises only the scopes required for every request. Writes
     # are optional here, so publish both supported grants at its discovery path.
     metadata, = create_protected_resource_routes(AnyHttpUrl(settings.resource), [AnyHttpUrl(settings.issuer)],
