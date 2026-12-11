@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from petit_mcp.connect import save
 from petit_mcp.journal import Journal
-from petit_mcp.server import find_crop_buyers, forget_crop_watch, list_crop_watches, watch_crop_price, what_should_i_do_next
+from petit_mcp.server import find_crop_buyers, forget_crop_watch, get_connection_status, list_crop_watches, watch_crop_price, what_should_i_do_next
 
 
 class Recommendations(unittest.TestCase):
@@ -48,6 +48,18 @@ class Recommendations(unittest.TestCase):
         for end in (None, "2"):
             self.market(end=end)
             self.assertEqual(find_crop_buyers("Test crop")["status"], "needs_fresh_prices")
+
+    def test_connection_status_separates_profile_presence_and_saved_data(self):
+        (self.root / "browser").mkdir()
+        empty = get_connection_status()
+        self.assertEqual(empty["status"], "no_saved_observations")
+        self.assertTrue(empty["local_browser_profile_present"])
+        self.assertFalse((self.root / "companion.sqlite3").exists())
+        self.market(end="2")
+        result = get_connection_status()
+        self.assertEqual(result["status"], "has_observations")
+        self.assertTrue(result["market_views"]["shop"]["crop_period_expired"])
+        self.assertEqual(result["planet_cards"], [])
 
     def test_watch_matches_current_board_or_home_and_expires(self):
         self.market()

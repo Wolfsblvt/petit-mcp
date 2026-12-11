@@ -49,6 +49,32 @@ async def list_planets() -> dict:
     return {"status": "observed_roles" if roles else "not_connected", "roles": roles}
 
 
+@mcp.tool(annotations=READ_LOCAL)
+def get_connection_status() -> dict:
+    """Report what was actually saved, its age, and which readings this host could attempt to refresh."""
+    directory = private_dir()
+    book = journal()
+    roles = book.saved_roles() if book.path.is_file() else []
+    cards = []
+    for role in roles:
+        snapshot = book.latest(role["uid"], role["server"])
+        if snapshot:
+            cards.append({**role, "source": snapshot["source"], "sections": sorted(snapshot["facts"]),
+                          "snapshot_status": snapshot.get("status", "observed")})
+    market = {}
+    for kind in ("shop", "crop_list", "seed_list"):
+        view = get_market_observation(kind)
+        market[kind] = {k: view[k] for k in ("status", "observed_at", "age_seconds") if k in view}
+        if kind == "shop":
+            market[kind]["crop_period_expired"] = view.get("crop_period_expired")
+    readings = bool(cards) or any(row["status"] == "saved_observation" for row in market.values())
+    return {"status": "has_observations" if readings else "no_saved_observations",
+            "planet_cards": cards, "market_views": market,
+            "local_browser_profile_present": (directory / "browser").is_dir(),
+            "sdk_connection_configured": bool(os.environ.get("PETIT_HOYOLAB_SESSION")),
+            "coverage": "Saved observations confirm previous reads. A new source read is required to confirm a sign-in still works."}
+
+
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True))
 async def get_planet_snapshot(uid: str | None = None, server: str | None = None) -> dict:
     """Read live planet and aggregate Omnidex data. Save a successful observation for comparison."""

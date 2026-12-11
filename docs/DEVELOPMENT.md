@@ -16,6 +16,8 @@ Run `uv run python -m unittest discover -s tests` for the offline suite, includi
 
 ### Starmigo market
 
+Ask “Did my sign-in work?” to inspect `get_connection_status`. It lists the sections actually saved for each role and the age and period of market observations. A browser profile on disk by itself does not establish a successful read.
+
 With Microsoft Edge installed, use `uv sync --locked --extra browser`, then `uv run --extra browser petit-connect --state-dir PATH`. Use the same private directory in your MCP client's configuration. The helper opens the official Starmigo page in a dedicated browser profile. Sign in there, open your shop and any listing board you want to observe, then close the window. The helper saves each recognized successful market read immediately. A later `--refresh` attempts a headless shop refresh using this profile. Upstream challenges require reopening the visible connector. This development route has been tested with a synthetic browser response and the real signed-out landing page. Live role and region behavior remain under qualification.
 
 The private market path has now also been exercised with a signed-in global account. The displayed crop prices matched the local MCP observation. The board returned crop listings and an empty seed list. Other accounts, languages and regions still need qualification. Use `find_crop_buyers` with a crop and quantity after a joint shop and board refresh. The tool reports the number of listings examined and preserves a visit code when a listing shares one.
