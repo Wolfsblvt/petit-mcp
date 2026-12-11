@@ -13,7 +13,7 @@ from pydantic import Field
 
 from . import account, catalogue, checkin, recipes
 from .journal import Journal
-from .market import latest_market, unix_seconds
+from .market import bids_for, home_crop, latest_market, unix_seconds, watch_result
 from .card import CARD_PAGE
 from .progress import CATEGORY_NAMES, count
 from .market import MARKET_PAGE
@@ -185,23 +185,43 @@ def find_crop_buyers(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
         return {"status": "needs_joint_refresh", "action": "Refresh the shop and crop board in one connector session."}
     if shop.get("crop_period_expired") is not False:
         return {"status": "needs_fresh_prices", "observed_at": shop["observed_at"]}
-    name = crop.strip().casefold()
     crops = shop["facts"].get("crops") or []
-    own = next((r for r in crops if str(r["id"]) == name or str(r["name"]).casefold() == name), None)
+    own = home_crop(shop, crop)
     if own is None or type(own["unit_price"]) is not int:
         return {"status": "no_home_bid", "available_crops": [r["name"] for r in crops]}
     rows = board["facts"]["entries"]
-    matching = [r for r in rows if r["id"] == own["id"] and r.get("stale_period") is False
-                and type(r["unit_price"]) is int]
-    best = sorted(matching, key=lambda r: r["unit_price"], reverse=True)
+    best = bids_for(board, own["id"])
     return {"status": "ok", "source": "Starmigo Greenmarket", "crop": own["name"], "quantity": quantity,
             "home_unit_bid": own["unit_price"], "home_proceeds": own["unit_price"] * quantity,
             "alternatives": [{"unit_bid": r["unit_price"], "proceeds": r["unit_price"] * quantity,
                               "gain_over_home": (r["unit_price"] - own["unit_price"]) * quantity,
                               "visit_code": r.get("visit_code")} for r in best[:limit]],
-            "board_rows_seen": len(rows), "matching_listings": len(matching), "observed_at": board["observed_at"],
+            "board_rows_seen": len(rows), "matching_listings": len(best), "observed_at": board["observed_at"],
             "home_observed_at": shop["observed_at"], "home_period_ends_unix": unix_seconds(shop["facts"]["crop_refresh_end_unix"]),
             "coverage": "Best among matching returned listings. Check availability before visiting."}
+
+
+@mcp.tool(annotations=READ_LOCAL)
+def list_crop_watches() -> dict:
+    """Check saved price targets against the observed home and board bids. Expired bids cannot trigger a watch."""
+    watches = journal().crop_watches()
+    if not watches:
+        return {"watches": []}
+    shop, board = get_market_observation("shop"), get_market_observation("crop_list")
+    return {"watches": [watch_result(watch, shop, board) for watch in watches]}
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+def watch_crop_price(crop: Annotated[str, Field(min_length=1, max_length=100)],
+                     minimum_unit_bid: Annotated[int, Field(ge=1, le=9223372036854775807)]) -> dict:
+    """Remember or update the minimum unit price you want for a crop. Evaluated when you ask for a plan or watches."""
+    return journal().watch_crop(crop, minimum_unit_bid)
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+def forget_crop_watch(crop: str) -> dict:
+    """Remove the saved price target for one crop name or item ID."""
+    return journal().forget_crop(crop)
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -225,6 +245,16 @@ def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None = Non
                     "reason": f"Player priority {g['priority']}/5.", "estimated_minutes": g["minutes"]}
                    for g in fitting[:3]]
     shop = get_market_observation()
+    watches = book.crop_watches()
+    if watches:
+        board = get_market_observation("crop_list")
+        for watch in watches:
+            match = watch_result(watch, shop, board)
+            if match["status"] == "target_met":
+                suggestions.append({"action": f"Check your price watch for {watch['crop']}.",
+                                    "source": "player watch and Starmigo", "observed_at": match["observed_at"],
+                                    "reason": f"The {match['location']} bid of {match['unit_bid']} meets your target of {match['minimum_unit_bid']}.",
+                                    "watch": match})
     comparison = find_crop_buyers(crop, quantity, 1) if crop else {}
     offers = comparison.get("alternatives") or []
     if offers and offers[0]["gain_over_home"] > 0:

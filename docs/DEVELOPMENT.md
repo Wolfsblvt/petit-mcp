@@ -30,7 +30,7 @@ Operators with an existing authorized HoYoLAB session may alternatively inject `
 
 ## Export or restore a player
 
-Use `petit-data export --state-dir PATH --file player.json` in the installed environment. Save the export in a private location. It contains your goals, Chronicle history and latest market observations, including any visit codes shared on the board. The command refuses to overwrite an existing export.
+Use `petit-data export --state-dir PATH --file player.json` in the installed environment. Save the export in a private location. It contains your goals, crop price watches, Chronicle history and latest market observations, including any visit codes shared on the board. The command refuses to overwrite an existing export.
 
 Use `petit-data restore --file player.json --state-dir NEW_PATH` to restore to a fresh directory, then point the MCP client at that directory. Browser profiles and upstream sessions stay on their original device. Reconnect there or sign in on the destination for new reads.
 

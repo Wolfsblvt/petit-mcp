@@ -11,6 +11,40 @@ API_HOST = "sg-act-public-api.hoyoverse.com"
 API_PREFIX = "/event/hyg_wet_market"
 
 
+def home_crop(shop: dict, crop: str) -> dict | None:
+    key = crop.strip().casefold()
+    return next((row for row in shop.get("facts", {}).get("crops") or []
+                 if str(row["id"]) == key or str(row["name"]).casefold() == key), None)
+
+
+def bids_for(board: dict, item_id) -> list:
+    return sorted((row for row in board["facts"]["entries"] if row["id"] == item_id
+                   and row.get("stale_period") is False and type(row.get("unit_price")) is int),
+                  key=lambda row: row["unit_price"], reverse=True)
+
+
+def watch_result(watch: dict, shop: dict, board: dict) -> dict:
+    """Evaluate the home bid independently when a matching board is unavailable."""
+    result = dict(watch)
+    if shop.get("crop_period_expired") is not False:
+        return {**result, "status": "needs_fresh_prices"}
+    own = home_crop(shop, watch["crop"])
+    if not own or type(own.get("unit_price")) is not int:
+        return {**result, "status": "no_home_bid"}
+    joint = bool(shop.get("visit")) and shop["visit"] == board.get("visit")
+    bids = bids_for(board, own["id"]) if joint else []
+    price = own["unit_price"]
+    result.update(location="home", observed_at=shop["observed_at"], board_compared=joint)
+    if bids and bids[0]["unit_price"] > price:
+        price = bids[0]["unit_price"]
+        result.update(location="board", visit_code=bids[0].get("visit_code"), observed_at=board["observed_at"])
+    result["unit_bid"] = price
+    result["period_ends_unix"] = unix_seconds(shop["facts"]["crop_refresh_end_unix"])
+    if price >= watch["minimum_unit_bid"]:
+        return {**result, "status": "target_met"}
+    return {**result, "status": "below_target" if joint else "needs_board_read"}
+
+
 def latest_market(directory: Path, kind: str, imported: dict | None) -> dict | None:
     """Choose the newer of the local collector and the imported observation for this board."""
     path = directory / (kind + ".json")

@@ -31,6 +31,9 @@ class Journal:
                     CREATE TABLE IF NOT EXISTS market_imports (
                         kind TEXT PRIMARY KEY, at TEXT NOT NULL, payload TEXT NOT NULL
                     );
+                    CREATE TABLE IF NOT EXISTS crop_watches (
+                        crop_key TEXT PRIMARY KEY, crop TEXT NOT NULL, minimum_unit_bid INTEGER NOT NULL
+                    );
                 """)
                 yield db
         finally:
@@ -51,6 +54,23 @@ class Journal:
         with self.open() as db:
             removed = db.execute("DELETE FROM goals WHERE id=?", (key,)).rowcount
         return {"id": key, "deleted": bool(removed)}
+
+    def watch_crop(self, crop: str, minimum: int):
+        crop = crop.strip()
+        if not crop:
+            raise ValueError("Give the crop a name or its Starmigo item ID.")
+        with self.open() as db:
+            db.execute("INSERT OR REPLACE INTO crop_watches VALUES (?, ?, ?)", (crop.casefold(), crop, minimum))
+        return {"crop": crop, "minimum_unit_bid": minimum, "status": "saved"}
+
+    def crop_watches(self):
+        with self.open() as db:
+            return [dict(row) for row in db.execute("SELECT crop, minimum_unit_bid FROM crop_watches ORDER BY crop_key")]
+
+    def forget_crop(self, crop: str):
+        with self.open() as db:
+            removed = db.execute("DELETE FROM crop_watches WHERE crop_key=?", (crop.strip().casefold(),)).rowcount
+        return {"crop": crop, "deleted": bool(removed)}
 
     def remember(self, snap: dict):
         role = snap["role"]

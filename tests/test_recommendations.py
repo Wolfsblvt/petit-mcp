@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from petit_mcp.connect import save
 from petit_mcp.journal import Journal
-from petit_mcp.server import find_crop_buyers, what_should_i_do_next
+from petit_mcp.server import find_crop_buyers, forget_crop_watch, list_crop_watches, watch_crop_price, what_should_i_do_next
 
 
 class Recommendations(unittest.TestCase):
@@ -48,3 +48,20 @@ class Recommendations(unittest.TestCase):
         for end in (None, "2"):
             self.market(end=end)
             self.assertEqual(find_crop_buyers("Test crop")["status"], "needs_fresh_prices")
+
+    def test_watch_matches_current_board_or_home_and_expires(self):
+        self.market()
+        watch_crop_price("Test Crop", 20)
+        watch_crop_price("test crop", 18)
+        hit, = list_crop_watches()["watches"]
+        self.assertEqual((hit["location"], hit["unit_bid"], hit["status"]), ("board", 20, "target_met"))
+        self.assertEqual(what_should_i_do_next()["recommendations"][0]["watch"], hit)
+        self.market(visit="separate")
+        self.assertEqual(list_crop_watches()["watches"][0]["status"], "needs_board_read")
+        watch_crop_price("test crop", 10)
+        self.assertEqual(list_crop_watches()["watches"][0]["location"], "home")
+        self.market(end="2")
+        self.assertEqual(list_crop_watches()["watches"][0]["status"], "needs_fresh_prices")
+        self.assertNotIn("watch", what_should_i_do_next()["recommendations"][0])
+        self.assertTrue(forget_crop_watch("Test Crop")["deleted"])
+        self.assertEqual(list_crop_watches()["watches"], [])
