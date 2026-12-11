@@ -75,6 +75,25 @@ class PlayerTransfer(unittest.TestCase):
             ingest_readings(new_full, receiver)
             self.assertEqual(target.play_preferences(), {"default_minutes": 30})
 
+    def test_full_backup_keeps_screenshot_evidence_and_readings_only_omits_it(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            book = Journal(root / "before" / "companion.sqlite3")
+            book.record_bag_counts("1", "fixture", {"wood.8": 0}, datetime(2026, 12, 9, tzinfo=UTC), "screenshot")
+            full = root / "player.json"
+            receipt = export_player(book.path.parent, full)
+            self.assertEqual(json.loads(full.read_text())["format"], "petit-player-v11")
+            restored = root / "after"
+            self.assertEqual(restore_player(full, restored), receipt)
+            self.assertEqual(Journal(restored / "companion.sqlite3").ingredient_counts("1", "fixture"),
+                             book.ingredient_counts("1", "fixture"))
+            packet = root / "readings.json"
+            export_player(book.path.parent, packet, readings_only=True)
+            self.assertNotIn("ingredient_counts", json.loads(packet.read_text()))
+            receiver = root / "receiver"
+            ingest_readings(full, receiver)
+            self.assertEqual(Journal(receiver / "companion.sqlite3").ingredient_counts("1", "fixture"), [])
+
     def test_move_player_context_without_browser_session(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

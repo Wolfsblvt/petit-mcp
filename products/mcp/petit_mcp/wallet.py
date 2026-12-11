@@ -32,7 +32,8 @@ def seed_budget(known_cost: int, total: int | None, available: int | None, recor
         dough = next((r for r in records if r["item_id"] == DOUGH), None)
         if dough is None:
             return {"status": "balance_unknown", "currency_id": DOUGH}
-        available, observed_at, source = dough["quantity"], dough["observed_at"], "player-recorded balance"
+        available, observed_at = dough["quantity"], dough["observed_at"]
+        source = "screenshot" if dough.get("source") == "screenshot" else "player-recorded balance"
     short = max(0, known_cost - available)
     status = "short_at_reference_prices" if short else "incomplete_prices" if total is None else "covers_reference_total"
     return {"status": status, "currency_id": DOUGH, "available_dough": available, "source": source, "observed_at": observed_at,

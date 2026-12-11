@@ -8,7 +8,7 @@ import sqlite3
 
 from .progress import compare_readings, progress_timeline
 from .collection import CollectionEntry, CollectionPage
-from .ingredients import bag_receipt
+from .ingredients import BagSource, bag_receipt
 from .planning import PlayPreferences
 from .visits import Visit
 
@@ -76,6 +76,18 @@ class Journal:
                         quantity INTEGER NOT NULL CHECK(quantity >= 0), observed_at TEXT NOT NULL,
                         PRIMARY KEY(uid, server, item_id)
                     );
+                    CREATE TABLE IF NOT EXISTS screenshot_stacks (
+                        uid TEXT NOT NULL, server TEXT NOT NULL, item_id TEXT NOT NULL, PRIMARY KEY(uid,server,item_id)
+                    );
+                    CREATE VIEW IF NOT EXISTS dated_bag_counts AS SELECT c.*,
+                        CASE WHEN s.item_id IS NULL THEN 'player_report' ELSE 'screenshot' END AS source
+                        FROM ingredient_counts c LEFT JOIN screenshot_stacks s USING(uid,server,item_id);
+                    CREATE TRIGGER IF NOT EXISTS reset_bag_source_on_update AFTER UPDATE ON ingredient_counts BEGIN
+                        DELETE FROM screenshot_stacks WHERE uid=OLD.uid AND server=OLD.server AND item_id=OLD.item_id;
+                    END;
+                    CREATE TRIGGER IF NOT EXISTS reset_bag_source_on_delete AFTER DELETE ON ingredient_counts BEGIN
+                        DELETE FROM screenshot_stacks WHERE uid=OLD.uid AND server=OLD.server AND item_id=OLD.item_id;
+                    END;
                     CREATE TABLE IF NOT EXISTS collection_entries (
                         uid TEXT NOT NULL, server TEXT NOT NULL, entry_id TEXT NOT NULL,
                         name TEXT NOT NULL, state TEXT NOT NULL, category TEXT, note TEXT NOT NULL,
@@ -168,23 +180,38 @@ class Journal:
         result = self.record_bag_counts(uid, server, {item_id: quantity}, observed_at)
         return {"status": "recorded" if result["recorded"] else "newer_count_preserved", "item_id": item_id}
 
-    def record_bag_counts(self, uid: str, server: str, counts: dict[str, int], observed_at: datetime) -> dict:
+    def record_bag_counts(self, uid: str, server: str, counts: dict[str, int], observed_at: datetime,
+                          source: BagSource = "player_report") -> dict:
         if observed_at.utcoffset() is None:
             raise ValueError("Include a timezone in the observation time.")
         stamp = observed_at.astimezone(UTC).isoformat(timespec="microseconds")
         recorded = set()
+        same_time = set()
         with self.open() as db:
+            db.execute("BEGIN IMMEDIATE")
             for item_id, quantity in counts.items():
+                key = (uid, server, item_id)
+                if source == "screenshot":
+                    existing = db.execute("""SELECT quantity,source FROM dated_bag_counts
+                        WHERE uid=? AND server=? AND item_id=? AND utc_instant(observed_at)=?""", (*key, stamp)).fetchone()
+                    if existing:
+                        if existing["source"] == "screenshot" and existing["quantity"] == quantity:
+                            recorded.add(item_id)
+                        else:
+                            same_time.add(item_id)
+                        continue
                 changed = db.execute("""INSERT INTO ingredient_counts VALUES (?,?,?,?,?)
                     ON CONFLICT(uid,server,item_id) DO UPDATE SET quantity=excluded.quantity, observed_at=excluded.observed_at
-                    WHERE excluded.observed_at >= ingredient_counts.observed_at""", (uid, server, item_id, quantity, stamp)).rowcount
+                    WHERE excluded.observed_at >= utc_instant(ingredient_counts.observed_at)""", (*key, quantity, stamp)).rowcount
                 if changed:
                     recorded.add(item_id)
-        return bag_receipt(counts, recorded, stamp)
+                    if source == "screenshot":
+                        db.execute("INSERT INTO screenshot_stacks VALUES (?,?,?)", key)
+        return bag_receipt(counts, recorded, stamp, same_time=same_time)
 
     def ingredient_counts(self, uid: str, server: str):
         with self.open() as db:
-            return [dict(row) for row in db.execute("""SELECT item_id,quantity,observed_at FROM ingredient_counts
+            return [dict(row) for row in db.execute("""SELECT item_id,quantity,observed_at,source FROM dated_bag_counts
                 WHERE uid=? AND server=? ORDER BY item_id""", (uid, server))]
 
     def forget_ingredient(self, uid: str, server: str, item_id: str):

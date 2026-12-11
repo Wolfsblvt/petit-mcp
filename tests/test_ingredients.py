@@ -16,6 +16,27 @@ def slot(label, count, *items, partial=False):
 
 
 class IngredientPlans(unittest.IsolatedAsyncioTestCase):
+    def test_screenshot_needs_capture_time_and_cannot_revert_an_explicit_correction(self):
+        first = datetime.fromisoformat("2026-03-02T10:00:00+00:00")
+        role = ("42", "one")
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}):
+            with self.assertRaisesRegex(ValueError, "capture time"):
+                server.record_bag_counts(*role, {"fruit.1": 8}, source="screenshot")
+            for attempt in range(2):
+                result = server.record_bag_counts(*role, {"fruit.1": 8, "fruit.2": 0}, first, "screenshot")
+                self.assertEqual(result["recorded"], ["fruit.1", "fruit.2"])
+            server.record_ingredient_count(*role, "fruit.1", 3, first)
+            replay = server.record_bag_counts(*role, {"fruit.1": 8, "fruit.2": 9}, first, "screenshot")
+            self.assertEqual(replay["same_time_counts_preserved"], ["fruit.1", "fruit.2"])
+            older = server.record_bag_counts(*role, {"fruit.1": 1}, first.replace(day=1), "screenshot")
+            self.assertEqual(older["newer_counts_preserved"], ["fruit.1"])
+            saved = server.list_ingredient_counts(*role)["counts"]
+            self.assertEqual([(r["quantity"], r["source"]) for r in saved], [(3, "player_report"), (0, "screenshot")])
+            # The shipped Windows reader writes directly to the original five-column table.
+            with Journal(Path(temp) / "companion.sqlite3").open() as db:
+                db.execute("UPDATE ingredient_counts SET quantity=7 WHERE item_id='fruit.2'")
+            self.assertEqual(server.list_ingredient_counts(*role)["counts"][1]["source"], "player_report")
+
     async def test_dish_choices_use_journal_state_level_station_and_report_missing_level(self):
         def row(n, level, station="Cooking Pot"):
             return {"dish": [{"ref": f"recipe.{n}", "name": {"eng": f"Dish {n}"}}],

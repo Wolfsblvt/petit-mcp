@@ -19,7 +19,7 @@ from .planning import PlayPreferences
 from .visits import Visit
 
 MARKETS = ("shop", "crop_list", "seed_list")
-PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 11))
+PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 12))
 READING_FORMATS = ("petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4")
 
 
@@ -43,8 +43,11 @@ def export_player(directory: Path, destination: Path, *, readings_only: bool = F
                 preferences = Journal.read_preferences(db)
                 goals = [dict(row) for row in db.execute("SELECT id,title,priority,minutes,done FROM goals ORDER BY id")]
                 watches = [dict(row) for row in db.execute("SELECT crop, minimum_unit_bid FROM crop_watches ORDER BY crop_key")]
-                ingredients = [dict(row) for row in db.execute("""SELECT uid,server,item_id,quantity,observed_at
-                    FROM ingredient_counts ORDER BY uid,server,item_id""")]
+                for row in db.execute("SELECT * FROM dated_bag_counts ORDER BY uid,server,item_id"):
+                    entry = dict(row)
+                    if entry["source"] == "player_report":
+                        del entry["source"]
+                    ingredients.append(entry)
                 collection = [dict(row) for row in db.execute("SELECT * FROM collection_entries ORDER BY uid,server,entry_id")]
                 visits = [dict(row) for row in db.execute("""SELECT uid,server,name,visited_at,gift,note FROM neighbor_visits
                     ORDER BY uid,server,name_key,visited_at""")]
@@ -90,11 +93,14 @@ def export_player(directory: Path, destination: Path, *, readings_only: bool = F
         if not readings_only:
             backup.update(crop_watches=watches, ingredient_counts=ingredients, collection_entries=collection,
                           play_preferences=preferences)
-    if visits or "prioritize_reward" in preferences:
+    has_screenshots = any(row.get("source") == "screenshot" for row in ingredients)
+    if visits or "prioritize_reward" in preferences or has_screenshots:
         backup.update(format="petit-player-v10" if "prioritize_reward" in preferences else "petit-player-v9",
                       crop_watches=watches, ingredient_counts=ingredients,
                       collection_entries=collection, play_preferences=preferences, home_price_history=history,
                       home_stock_history=stock, neighbor_visits=visits)
+        if has_screenshots:
+            backup["format"] = "petit-player-v11"
     # Create the private file exclusively. A previous export remains usable on a failed retry.
     content = json.dumps(backup, ensure_ascii=False, indent=2).encode("utf-8")
     fd = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -246,6 +252,8 @@ def restore_player(source: Path, directory: Path) -> dict:
                 row = RecordedIngredient.model_validate(record)
                 db.execute("INSERT INTO ingredient_counts VALUES (?,?,?,?,?)", (row.uid, row.server, row.item_id,
                     row.quantity, row.observed_at.astimezone(UTC).isoformat(timespec="microseconds")))
+                if row.source == "screenshot":
+                    db.execute("INSERT INTO screenshot_stacks VALUES (?,?,?)", (row.uid, row.server, row.item_id))
             for watch in watches:
                 crop, minimum = watch["crop"], watch["minimum_unit_bid"]
                 if not isinstance(crop, str) or not crop.strip() or type(minimum) is not int or minimum <= 0:

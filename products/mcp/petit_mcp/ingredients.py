@@ -1,7 +1,8 @@
 """Allocate recorded items across recipe slots without spending a stack twice."""
 
 from collections import defaultdict, deque
-from typing import Annotated
+from datetime import UTC, datetime
+from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, Field
 
@@ -10,6 +11,7 @@ ItemCount = Annotated[int, Field(ge=0, le=2**63 - 1, strict=True)]
 BagCounts = Annotated[dict[ItemId, ItemCount], Field(min_length=1, max_length=500)]
 PlanetUid = Annotated[str, Field(pattern=r"^[0-9]{1,24}$")]
 Region = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")]
+BagSource = Literal["player_report", "screenshot"]
 
 
 class PlanetRole(BaseModel):
@@ -27,12 +29,24 @@ class RecordedIngredient(BaseModel):
     item_id: ItemId
     quantity: ItemCount
     observed_at: AwareDatetime
+    source: BagSource = "player_report"
 
 
-def bag_receipt(counts: dict[str, int], recorded: set[str], stamp: str) -> dict:
+def observation_time(source: BagSource, supplied: datetime | None) -> datetime:
+    """A screenshot depicts its capture time, which can differ from the time of upload."""
+    if source == "screenshot" and supplied is None:
+        raise ValueError("Supply the capture time with timezone for counts read from a screenshot.")
+    return supplied or datetime.now(UTC)
+
+
+def bag_receipt(counts: dict[str, int], recorded: set[str], stamp: str, *, same_time: set[str] | None = None) -> dict:
     """Report exactly which stacks accepted this observation, including partial stale batches."""
-    return {"observed_at": stamp, "recorded": sorted(recorded),
-            "newer_counts_preserved": sorted(counts.keys() - recorded)}
+    same_time = same_time or set()
+    result = {"observed_at": stamp, "recorded": sorted(recorded),
+              "newer_counts_preserved": sorted(counts.keys() - recorded - same_time)}
+    if same_time:
+        result["same_time_counts_preserved"] = sorted(same_time)
+    return result
 
 
 def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict]) -> dict:

@@ -56,6 +56,8 @@ async def gift_from_records(slug: str, language: str, records: list[dict]) -> di
                 unchecked.append(gift)
                 continue
             gift.update(quantity=count["quantity"], counted_at=count["observed_at"])
+            if count.get("source") == "screenshot":
+                gift["count_source"] = count["source"]
             if count["quantity"] > 0:
                 available.append(gift)
             else:

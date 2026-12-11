@@ -22,6 +22,8 @@ async def plan(targets: dict[str, int], records: list[dict], language: str) -> d
         missing = max(0, target - count["quantity"]) if count else None
         items[key] = {"item_id": key, "target": target, "recorded": count["quantity"] if count else None,
                       "observed_at": count["observed_at"] if count else None, "needed": missing}
+        if count and count.get("source") == "screenshot":
+            items[key]["count_source"] = count["source"]
         if missing != 0:
             outstanding.append(key)
     if not outstanding:

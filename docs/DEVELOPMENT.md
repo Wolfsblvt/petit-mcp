@@ -107,6 +107,8 @@ Use `petit-data restore --file player.json --state-dir NEW_PATH` to restore to a
 
 Full player backups include saved play preferences. Session length and collection focus first appeared in `petit-player-v6`. Saving a reward priority selects `petit-player-v10`, including when the choice is false. Use a companion that supports the format named in your backup. A readings export omits preferences. Ingesting readings from a full backup also preserves the receiving player's own preferences.
 
+An active bag count transcribed from a screenshot selects `petit-player-v11` for full backups. Restoring it retains both capture time and source. Existing manual counts and older full backups remain readable. The on-device journal keeps the original bag table writable by earlier Windows companions. Editing a count through one of those companions marks the replacement as a player report.
+
 After collecting, run `petit-data export-readings --state-dir COLLECTOR_PATH --file readings.json` with a fresh private output filename. Transfer that file through your own private channel. On the server, run `petit-data ingest-readings --file readings.json --state-dir SERVER_PATH` as the service user. Choose the directory belonging to the same player. This local operator command has no public upload endpoint.
 
 The collector sends Chronicle observations, the latest market views and dated home crop bids. History preserves crop IDs, names, unit bids, read times and reported crop-period deadlines. Single-view exports retain the older format when the latest shop carries all the available prices. Update both ends before transferring a multi-reading packet (`petit-readings-v2`) or restoring a full history export (`petit-player-v4`).

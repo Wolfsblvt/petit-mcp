@@ -17,7 +17,7 @@ from . import seed_shopping, wallet
 from .connection_status import connection_status, saved_check_in
 from .harvest import Harvest, harvest_sale, include_harvest
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
-from .ingredients import BagCounts, ItemCount, ItemId, PlanetRole, PlanetUid, Region, compare_stock, plan_from_records
+from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, compare_stock, observation_time, plan_from_records
 from .market import crop_quotes, latest_market, saved_market, stock_matches, unix_seconds, watch_result
 from .planning import Minutes, PlayPreferences, PrivatePlayPlan, plan_goals, session_settings
 from .progress import CollectionFocus, collection_progress, collection_suggestion
@@ -316,9 +316,11 @@ async def plan_gathering_trip(uid: PlanetUid, server: Region, targets: gathering
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
-def record_bag_counts(uid: PlanetUid, server: Region, counts: BagCounts, observed_at: AwareDatetime | None = None) -> dict:
-    """Record several absolute counts from one bag observation. Omitted stacks keep their last count. Zero is known."""
-    return journal().record_bag_counts(uid, server, counts, observed_at or datetime.now(UTC))
+def record_bag_counts(uid: PlanetUid, server: Region, counts: BagCounts, observed_at: AwareDatetime | None = None,
+                      source: BagSource = "player_report") -> dict:
+    """Record absolute counts. For a screenshot, supply its capture time and only clearly identified stacks and quantities.
+    Omitted or unreadable stacks keep their prior state. A player report can correct a screenshot at the same time."""
+    return journal().record_bag_counts(uid, server, counts, observation_time(source, observed_at), source)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
