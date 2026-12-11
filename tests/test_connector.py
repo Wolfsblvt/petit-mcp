@@ -14,6 +14,7 @@ from petit_mcp.card import CARD_PAGE
 from petit_mcp.journal import Journal
 from petit_mcp.market import API_HOST, API_PREFIX, MARKET_PAGE, observation, response_kind
 from petit_mcp import price_history
+from petit_mcp import checkin
 
 
 class MarketTests(unittest.TestCase):
@@ -105,6 +106,33 @@ async def browser_specimen():
         assert saved["facts"]["profile"]["level"] == 7
         assert saved["facts"]["omnidex"]["collected"] == 10
         assert saved["facts"]["neighbors"]["returned_count"] == 1
+
+    forwarded = []
+    async def check_in_fixture(page):
+        test_post = "https://act.hoyolab.com/fixture-submit"
+        info = checkin.INFO + "?act_id=e202611201450041"
+        async def submit(route):
+            forwarded.append(route.request.method)
+            await route.fulfill(body="unexpected")
+        html = ("<script>(async () => {try {await fetch(" + json.dumps(test_post) +
+                ", {method:'POST'})} catch {} await fetch(" + json.dumps(info) + ")})()</script>")
+        await page.context.route(test_post, submit)
+        await page.context.route(info, lambda route: route.fulfill(json={"retcode": 0, "data": {"is_sign": True,
+            "total_sign_day": 3}}, headers={"access-control-allow-origin": "*"}))
+        await page.context.route(checkin.PAGE.split("#")[0], lambda route: route.fulfill(body=html, content_type="text/html"))
+
+    with tempfile.TemporaryDirectory() as root:
+        (Path(root) / "browser").mkdir()
+        read_status = checkin.browser_status
+        async def read_fixture(directory, channel):
+            return await read_status(directory, channel, fixture=check_in_fixture)
+        with patch("petit_mcp.checkin.browser_status", side_effect=read_fixture):
+            observed = await refresh_once(Path(root), channel, "web_check_in")
+        assert observed["status"] == "refreshed", observed["status"]
+        with Journal(Path(root) / "companion.sqlite3").open() as db:
+            reading = checkin.saved(db)
+        assert reading["checked_in"] is True and reading["days_claimed"] == 3
+        assert not forwarded
 
 
 if __name__ == "__main__":

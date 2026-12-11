@@ -30,6 +30,8 @@ Ask “When did my collector last succeed?” on an MCP installation using that 
 
 ### Configure Chronicle reads
 
+For web check-in, close the dedicated sign-in window and run `petit-connect --web-check-in --state-dir PATH`. The collector opens the official check-in page headlessly and listens for its personal status response. Read the result in `get_web_check_in.last_browser_reading`, including its observation time, whether the account had checked in, and its monthly claimed-day count. A failed refresh preserves the last good reading. This account-level result has no planet UID. Full backups that include it use `petit-player-v7`, and private readings packets use `petit-readings-v3`. Both ends must support that format. The collector does not submit a claim.
+
 Use the same connector with `--planet-card`. It opens the official [HoYoLAB Planet Card](https://act.hoyolab.com/app/hyg-game-record/index.html) in the dedicated profile. Sign in there and select your role. Each successful data section is saved to your local journal immediately. `get_planet_snapshot` can read the saved facts after the browser closes. `--planet-card --refresh` requests another observation from the same profile. A signed-in global player has verified the profile and aggregate Omnidex path. Neighbor data depends on what the official page returns.
 
 Operators with an existing authorized HoYoLAB session may alternatively inject `PETIT_HOYOLAB_SESSION` from a private credential manager into the server process. The Chronicle adapter passes this value to genshin.py. It discovers bound Petit Planet roles, then reads profile and Omnidex for the selected UID. Multiple roles require a choice. Keep this secret out of tool arguments, chat transcripts, source and shared configuration.

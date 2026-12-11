@@ -34,6 +34,14 @@ def save(path: Path, payload: dict) -> None:
         temp.unlink(missing_ok=True)
 
 
+async def open_profile(driver, directory: Path, channel: str, *, headless: bool, block_workers: bool = False):
+    """Open the collector's dedicated profile with the browser's normal credential protection."""
+    return await driver.chromium.launch_persistent_context(
+        str(directory / "browser"), channel=channel, headless=headless, accept_downloads=False,
+        args=["--disable-sync"], chromium_sandbox=True, service_workers="block" if block_workers else "allow",
+        ignore_default_args=["--password-store=basic", "--use-mock-keychain"])
+
+
 async def collect(directory: Path, channel: str, refresh: bool, page_url: str = MARKET_PAGE,
                   fixture=None, advance_when_saved: bool = False) -> bool:
     from playwright.async_api import Error, async_playwright
@@ -57,11 +65,7 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
     with card.journal.open() as db:
         db.execute("BEGIN IMMEDIATE")
     async with async_playwright() as driver:
-        context = await driver.chromium.launch_persistent_context(
-            str(directory / "browser"), channel=channel, headless=refresh,
-            accept_downloads=False, args=["--disable-sync"], chromium_sandbox=True,
-            ignore_default_args=["--password-store=basic", "--use-mock-keychain"],
-        )
+        context = await open_profile(driver, directory, channel, headless=refresh)
         try:
             page = context.pages[0] if context.pages else await context.new_page()
             if fixture:
@@ -149,6 +153,16 @@ async def refresh_once(directory: Path, channel: str, source: str) -> dict:
     book = Journal(directory / "companion.sqlite3")
     if not (directory / "browser").is_dir():
         return book.finish_refresh(source, "not_connected")
+    if source == "web_check_in":
+        from . import checkin
+        result = await checkin.browser_status(directory, channel)
+        if result["status"] != "ok":
+            return {**book.finish_refresh(source, result["status"]), "action": result.get("action")}
+        record = {"observed_at": result["observed_at"], **result["today"]}
+        with book.open() as db:
+            db.execute("BEGIN IMMEDIATE")
+            checkin.remember(db, record)
+        return {**book.finish_refresh(source, "refreshed"), "reading": record}
     try:
         from playwright.async_api import Error as BrowserError
     except ImportError:
@@ -183,14 +197,15 @@ def main():
     sources = parser.add_mutually_exclusive_group()
     sources.add_argument("--planet-card", action="store_true", help="Open the official HoYoLAB Planet Card for profile, progress and available Neighbor data")
     sources.add_argument("--all", action="store_true", help="Connect or refresh the shop and Planet Card in sequence. Each page closes after its observation is saved.")
+    sources.add_argument("--web-check-in", action="store_true", help="Read personal web check-in status from the existing dedicated sign-in")
     args = parser.parse_args()
     if args.interval_minutes is not None and (not args.refresh or args.interval_minutes < 1):
         parser.error("--interval-minutes requires --refresh and a positive whole number of minutes")
     pages = [MARKET_PAGE, CARD_PAGE] if args.all else [CARD_PAGE if args.planet_card else MARKET_PAGE]
     try:
         directory = args.state_dir.resolve()
-        if args.refresh:
-            sources = ["planet_card" if page == CARD_PAGE else "market" for page in pages]
+        if args.refresh or args.web_check_in:
+            sources = ["web_check_in"] if args.web_check_in else ["planet_card" if page == CARD_PAGE else "market" for page in pages]
             complete = asyncio.run(refresh_sources(directory, args.channel, sources, args.interval_minutes))
         else:
             results = [asyncio.run(collect(directory, args.channel, False, page_url=page, advance_when_saved=args.all))

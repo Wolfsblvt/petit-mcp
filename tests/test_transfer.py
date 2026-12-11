@@ -5,12 +5,43 @@ import tempfile
 import unittest
 
 from petit_mcp.journal import Journal
+from petit_mcp import checkin
 from petit_mcp.market import latest_market
 from petit_mcp.planning import PlayPreferences
 from petit_mcp.transfer import export_player, ingest_readings, restore_player
 
 
 class PlayerTransfer(unittest.TestCase):
+    def test_check_in_reading_transfers_privately_and_older_imports_preserve_newer_status(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, remote = root / "source", root / "remote"
+            original = Journal(source / "companion.sqlite3")
+            record = {"observed_at": "2026-03-01T10:00:00Z", "days_claimed": 2, "checked_in": False}
+            with original.open() as db:
+                checkin.remember(db, record)
+            full, packet = root / "full.json", root / "packet.json"
+            counts = export_player(source, full)
+            self.assertEqual(restore_player(full, root / "restore"), counts)
+            target = Journal(remote / "companion.sqlite3")
+            export_player(source, packet, readings_only=True)
+            body = json.loads(packet.read_text())
+            self.assertEqual(body["format"], "petit-readings-v3")
+            self.assertEqual(set(body["web_check_in"]), set(record))
+            self.assertEqual(ingest_readings(packet, remote)["web_check_in_updated"], 1)
+            self.assertEqual(ingest_readings(packet, remote)["web_check_in_updated"], 0)
+            with target.open() as db:
+                self.assertIs(checkin.saved(db)["checked_in"], False)
+            body["web_check_in"]["checked_in"] = True
+            packet.write_text(json.dumps(body))
+            with self.assertRaises(ValueError):
+                ingest_readings(packet, remote)
+            with target.open() as db:
+                checkin.remember(db, {**record, "observed_at": "2026-03-02T10:00:00Z", "days_claimed": 3, "checked_in": True})
+            self.assertEqual(ingest_readings(full, remote)["web_check_in_updated"], 0)
+            with target.open() as db:
+                self.assertEqual(checkin.saved(db)["days_claimed"], 3)
+
     def test_preferences_belong_to_full_backup_and_stay_local_during_refresh(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

@@ -1,13 +1,108 @@
 """Read Petit Planet's HoYoLAB web check-in calendar and optional account status."""
 
 import asyncio
+from datetime import UTC
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import genshin
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool
 
 from . import account
 
 PAGE = ("https://act.hoyolab.com/planet/mx-community/signin/index.html"
         "#/pages/index?act_id=e202611201450041&biz=planet")
+INFO = "https://sg-act-public-api.hoyolab.com/event/luna/hyg/os/info"
+
+
+class AccountReading(BaseModel):
+    """Only these account-level display facts travel with a private player readings packet."""
+
+    model_config = ConfigDict(extra="forbid")
+    observed_at: AwareDatetime
+    checked_in: StrictBool
+    days_claimed: int = Field(strict=True, ge=0, le=2**63 - 1)
+
+
+def saved(db) -> dict | None:
+    row = db.execute("SELECT observed_at,checked_in,days_claimed FROM web_check_in WHERE slot=1").fetchone()
+    return {**dict(row), "checked_in": bool(row["checked_in"])} if row else None
+
+
+def remember(db, record: dict) -> int:
+    reading = AccountReading.model_validate(record)
+    at = reading.observed_at.astimezone(UTC).isoformat(timespec="microseconds")
+    previous = saved(db)
+    if previous and previous["observed_at"] == at:
+        if (previous["checked_in"], previous["days_claimed"]) != (reading.checked_in, reading.days_claimed):
+            raise ValueError("Conflicting web check-in readings for the same observation time.")
+        return 0
+    update = db.execute("""INSERT INTO web_check_in VALUES (1,?,?,?) ON CONFLICT(slot) DO UPDATE SET
+        observed_at=excluded.observed_at, checked_in=excluded.checked_in, days_claimed=excluded.days_claimed
+        WHERE excluded.observed_at > web_check_in.observed_at""", (at, reading.checked_in, reading.days_claimed))
+    return update.rowcount
+
+
+def personal_info_response(response) -> bool:
+    url = urlsplit(response.url)
+    return (response.request.method == "GET" and url._replace(query="", fragment="").geturl() == INFO
+            and parse_qs(url.query).get("act_id") == ["e202611201450041"])
+
+
+def today_from_page(envelope) -> dict:
+    """Personal status requires a successful, typed response specific to this game's event."""
+    if not isinstance(envelope, dict) or type(envelope.get("retcode")) is not int:
+        return {"status": "source_schema_changed", "today": None}
+    if envelope["retcode"] != 0:
+        return {"status": "sign_in_required" if envelope["retcode"] == -100 else "personal_read_unavailable", "today": None}
+    data = envelope.get("data")
+    if not isinstance(data, dict) or type(data.get("is_sign")) is not bool:
+        return {"status": "source_schema_changed", "today": None}
+    if type(data.get("total_sign_day")) is not int or data["total_sign_day"] < 0:
+        return {"status": "source_schema_changed", "today": None}
+    return {"status": "ok", "today": {"checked_in": data["is_sign"], "days_claimed": data["total_sign_day"]}}
+
+
+async def browser_status(directory: Path, channel: str, *, fixture=None) -> dict:
+    """Observe the check-in page's own status read. The page cannot submit a reward claim."""
+    source = {"source": "HoYoLAB Petit Planet web check-in", "page": PAGE, "today": None}
+    if not (directory / "browser").is_dir():
+        return {**source, "status": "not_connected", "action": "Sign in through the dedicated Planet Card collector."}
+    try:
+        from playwright.async_api import Error, TimeoutError as BrowserTimeout, async_playwright
+    except ImportError:
+        return {**source, "status": "browser_extra_required", "action": "Install the browser extra on the collector host."}
+    from .connect import open_profile
+
+    async def read_only(route):
+        if route.request.method in {"GET", "HEAD", "OPTIONS"}:
+            await route.fallback()
+        else:
+            await route.abort()
+
+    try:
+        async with async_playwright() as driver:
+            context = await open_profile(driver, directory, channel, headless=True, block_workers=True)
+            try:
+                page = context.pages[0] if context.pages else await context.new_page()
+                if fixture:
+                    await fixture(page)
+                await context.route("**/*", read_only)
+                async with page.expect_response(personal_info_response, timeout=15000) as found:
+                    await page.goto(PAGE, wait_until="domcontentloaded", timeout=15000)
+                response = await found.value
+                if response.status != 200:
+                    return {**source, "status": "personal_read_unavailable"}
+                reading = today_from_page(await response.json())
+                return {**source, **reading, "observed_at": account.now()}
+            finally:
+                await context.close()
+    except BrowserTimeout:
+        return {**source, "status": "no_personal_reading", "action": "Check the dedicated HoYoLAB sign-in on this host."}
+    except (Error, OSError):
+        return {**source, "status": "browser_unavailable", "action": "Close the dedicated sign-in window before retrying."}
+    except ValueError:
+        return {**source, "status": "source_schema_changed"}
 
 
 async def overview(client, history_limit: int) -> dict:

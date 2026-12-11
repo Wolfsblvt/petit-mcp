@@ -9,7 +9,7 @@ import sqlite3
 import tempfile
 
 from .account import now
-from . import price_history
+from . import checkin, price_history
 from .connect import save
 from .journal import Journal
 from .collection import CollectionEntry
@@ -18,7 +18,8 @@ from .market import latest_market, newer_market
 from .planning import PlayPreferences
 
 MARKETS = ("shop", "crop_list", "seed_list")
-PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 7))
+PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 8))
+READING_FORMATS = ("petit-readings-v1", "petit-readings-v2", "petit-readings-v3")
 
 
 def export_player(directory: Path, destination: Path, *, readings_only: bool = False) -> dict:
@@ -27,12 +28,14 @@ def export_player(directory: Path, destination: Path, *, readings_only: bool = F
     ingredients = []
     collection = []
     preferences = {}
+    web_status = None
     imported = {}
     history = []
     database = directory / "companion.sqlite3"
     if database.is_file():
         with Journal(database).open() as db:
             db.execute("BEGIN")
+            web_status = checkin.saved(db)
             if not readings_only:
                 preferences = Journal.read_preferences(db)
                 goals = [dict(row) for row in db.execute("SELECT id,title,priority,minutes,done FROM goals ORDER BY id")]
@@ -69,6 +72,11 @@ def export_player(directory: Path, destination: Path, *, readings_only: bool = F
     if preferences:
         backup.update(format="petit-player-v6", crop_watches=watches, ingredient_counts=ingredients,
                       home_price_history=history, collection_entries=collection, play_preferences=preferences)
+    if web_status:
+        backup.update(format="petit-readings-v3" if readings_only else "petit-player-v7",
+                      home_price_history=history, web_check_in=web_status)
+        if not readings_only:
+            backup.update(crop_watches=watches, ingredient_counts=ingredients, collection_entries=collection, play_preferences=preferences)
     # Create the private file exclusively. A previous export remains usable on a failed retry.
     content = json.dumps(backup, ensure_ascii=False, indent=2).encode("utf-8")
     fd = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -89,6 +97,8 @@ def export_player(directory: Path, destination: Path, *, readings_only: bool = F
         result["play_preferences"] = len(preferences)
     if "home_price_history" in backup:
         result["home_price_readings"] = len(history)
+    if web_status:
+        result["web_check_in"] = 1
     return result
 
 
@@ -100,7 +110,7 @@ def utc_stamp(record: dict) -> str:
 
 
 def restore_price_history(db, packet: dict) -> int:
-    if packet["format"] not in (*PLAYER_FORMATS[3:], "petit-readings-v2"):
+    if packet["format"] not in (*PLAYER_FORMATS[3:], *READING_FORMATS[1:]):
         return 0
     records = packet["home_price_history"]
     if not isinstance(records, list):
@@ -111,7 +121,7 @@ def restore_price_history(db, packet: dict) -> int:
 def ingest_readings(source: Path, directory: Path) -> dict:
     """Add trusted same-player readings in one transaction. Local plans are outside this operation."""
     packet = json.loads(source.read_text(encoding="utf-8"))
-    if not isinstance(packet, dict) or packet.get("format") not in (*PLAYER_FORMATS, "petit-readings-v1", "petit-readings-v2"):
+    if not isinstance(packet, dict) or packet.get("format") not in (*PLAYER_FORMATS, *READING_FORMATS):
         raise ValueError("Unknown observation format.")
     snapshots, markets = packet["observations"], packet["markets"]
     if not isinstance(snapshots, list) or not isinstance(markets, dict):
@@ -120,6 +130,9 @@ def ingest_readings(source: Path, directory: Path) -> dict:
     with Journal(directory / "companion.sqlite3").open() as db:
         db.execute("BEGIN IMMEDIATE")
         history_added = restore_price_history(db, packet)
+        web_updated = None
+        if packet["format"] in ("petit-player-v7", "petit-readings-v3"):
+            web_updated = checkin.remember(db, packet["web_check_in"])
         for snap in snapshots:
             role = snap["role"]
             if not isinstance(snap["facts"], dict) or not all(isinstance(role.get(k), str) and role[k] for k in ("uid", "server")):
@@ -156,6 +169,8 @@ def ingest_readings(source: Path, directory: Path) -> dict:
     result = {"observations_added_or_extended": added, "market_imports_updated": updated}
     if history_added or "home_price_history" in packet:
         result["historical_readings_added"] = history_added
+    if web_updated is not None:
+        result["web_check_in_updated"] = web_updated
     return result
 
 
@@ -179,6 +194,8 @@ def restore_player(source: Path, directory: Path) -> dict:
         book = Journal(stage / "companion.sqlite3")
         with book.open() as db:
             history_count = restore_price_history(db, backup)
+            if version >= 7:
+                checkin.remember(db, backup["web_check_in"])
             db.executemany("INSERT INTO play_preferences VALUES (?,?)",
                            [(name, json.dumps(value)) for name, value in preferences.items()])
             for record in collection:
@@ -217,6 +234,8 @@ def restore_player(source: Path, directory: Path) -> dict:
         result["ingredient_counts"] = len(ingredients)
     if "home_price_history" in backup:
         result["home_price_readings"] = history_count
+    if version >= 7:
+        result["web_check_in"] = 1
     if collection:
         result["collection_entries"] = len(collection)
     if preferences:

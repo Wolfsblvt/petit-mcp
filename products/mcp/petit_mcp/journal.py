@@ -27,6 +27,8 @@ class Journal:
                         minutes INTEGER, done INTEGER NOT NULL DEFAULT 0
                     );
                     CREATE TABLE IF NOT EXISTS play_preferences (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+                    CREATE TABLE IF NOT EXISTS web_check_in (slot INTEGER PRIMARY KEY CHECK(slot=1),
+                        observed_at TEXT NOT NULL, checked_in INTEGER NOT NULL, days_claimed INTEGER NOT NULL);
                     CREATE TABLE IF NOT EXISTS observations (
                         uid TEXT NOT NULL, server TEXT NOT NULL, at TEXT NOT NULL, payload TEXT NOT NULL,
                         PRIMARY KEY(uid, server, at)

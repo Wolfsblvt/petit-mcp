@@ -103,7 +103,7 @@ def get_saved_planet(uid: str | None = None, server: str | None = None) -> dict:
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True))
-async def refresh_player_data(source: Literal["market", "planet_card"]) -> dict:
+async def refresh_player_data(source: Literal["market", "planet_card", "web_check_in"]) -> dict:
     """Refresh dated observations from an already connected dedicated browser on this host."""
     directory = private_dir()
     if _browser_lock.locked():
@@ -118,7 +118,8 @@ async def refresh_player_data(source: Literal["market", "planet_card"]) -> dict:
                "no_complete_observation": "Reopen the connector and check sign-in and role selection."}
     if result["status"] in actions:
         return {**result, "action": actions[result["status"]]}
-    return {**result, "read_with": "get_market_observation" if source == "market" else "get_saved_planet"}
+    readers = {"market": "get_market_observation", "planet_card": "get_saved_planet", "web_check_in": "get_web_check_in"}
+    return {**result, "read_with": readers[source]}
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -140,8 +141,14 @@ def get_observed_changes(uid: str, server: str, since: datetime | None = None) -
 
 @mcp.tool(annotations=READ_SOURCE)
 async def get_web_check_in(history_limit: Annotated[int, Field(ge=0, le=31)] = 0) -> dict:
-    """Read the public monthly web reward calendar and, with an SDK connection, today's status and recent claims."""
-    return await checkin.overview(account.connected_client(), history_limit)
+    """Read the web reward calendar, live SDK status when connected, and the last dated private browser reading."""
+    overview = await checkin.overview(account.connected_client(), history_limit)
+    book = journal()
+    overview["last_browser_reading"] = None
+    if book.path.is_file():
+        with book.open() as db:
+            overview["last_browser_reading"] = checkin.saved(db)
+    return overview
 
 
 @mcp.tool(annotations=READ_SOURCE)

@@ -7,10 +7,24 @@ from unittest.mock import AsyncMock, patch
 
 from genshin.models.genshin.daily import DailyRewardInfo
 
-from petit_mcp.checkin import overview
+from petit_mcp.checkin import INFO, overview, personal_info_response, today_from_page
 
 
 class CheckIn(unittest.IsolatedAsyncioTestCase):
+    def test_browser_status_needs_the_expected_event_read_and_typed_personal_fields(self):
+        response = SimpleNamespace(url=INFO + "?act_id=e202611201450041", request=SimpleNamespace(method="GET"))
+        self.assertTrue(personal_info_response(response))
+        response.request.method = "POST"
+        self.assertFalse(personal_info_response(response))
+        response.request.method = "GET"
+        response.url = INFO + "?act_id=other"
+        self.assertFalse(personal_info_response(response))
+        self.assertEqual(today_from_page({"retcode": -100})["status"], "sign_in_required")
+        for data in ({}, {"is_sign": "false", "total_sign_day": 0}, {"is_sign": False, "total_sign_day": -1}):
+            self.assertIsNone(today_from_page({"retcode": 0, "data": data})["today"])
+        self.assertEqual(today_from_page({"retcode": 0, "data": {"is_sign": False, "total_sign_day": 0}})["today"],
+                         {"checked_in": False, "days_claimed": 0})
+
     async def test_signed_out_calendar_preserves_unknown_personal_status(self):
         public = SimpleNamespace(get_monthly_rewards=AsyncMock(return_value=[SimpleNamespace(name="Tea", amount=2)]))
         with patch("petit_mcp.checkin.genshin.Client", return_value=public):
