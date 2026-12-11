@@ -14,7 +14,7 @@ from petit_mcp.server import find_shop_stock, get_collection_progress
 from petit_mcp.server import find_crop_buyers, forget_crop_watch, get_connection_status, list_crop_watches, watch_crop_price, what_should_i_do_next
 
 
-class Recommendations(unittest.TestCase):
+class Recommendations(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         state = tempfile.TemporaryDirectory()
         self.addCleanup(state.cleanup)
@@ -32,7 +32,7 @@ class Recommendations(unittest.TestCase):
                 {"id": 30, "unit_price": 90, "stale_period": False}]
         save(self.root / "crop_list.json", {**common, "visit": visit, "kind": "crop_list", "facts": {"entries": rows}})
 
-    def test_best_matching_current_bid_and_recorded_collection_gap(self):
+    async def test_best_matching_current_bid_and_recorded_collection_gap(self):
         self.market()
         Journal(self.root / "companion.sqlite3").remember({
             "role": {"uid": "42", "server": "fixture"}, "observed_at": "2026-01-02T00:00:00+00:00",
@@ -41,12 +41,12 @@ class Recommendations(unittest.TestCase):
         buyers = find_crop_buyers("TEST CROP", 3)
         self.assertEqual(buyers["alternatives"][0]["gain_over_home"], 30)
         self.assertEqual(buyers["matching_listings"], 1)
-        ideas = what_should_i_do_next(crop="TEST CROP", quantity=3)["recommendations"]
+        ideas = (await what_should_i_do_next(crop="TEST CROP", quantity=3))["recommendations"]
         self.assertIn("30 more", ideas[0]["reason"])
         self.assertIn("plants", ideas[1]["action"])
         self.assertIn("1 remaining", ideas[1]["reason"])
 
-    def test_first_move_prices_the_whole_harvest_and_keeps_unpriced_stacks_visible(self):
+    async def test_first_move_prices_the_whole_harvest_and_keeps_unpriced_stacks_visible(self):
         self.market()
         common = {"source": "Starmigo", "observed_at": "2026-01-02T00:00:00+00:00", "visit": "single-read"}
         save(self.root / "crop_list.json", {**common, "kind": "crop_list", "facts": {"entries": [
@@ -54,22 +54,22 @@ class Recommendations(unittest.TestCase):
             {"id": 15, "name": "Corn", "unit_price": 60, "stale_period": False}]}})
         stacks = [HarvestStack(crop="Test crop", quantity=2), HarvestStack(crop="Corn", quantity=3)]
         Journal(self.root / "companion.sqlite3").save_goal("fish", "Fish at the pond", 5, 10, False)
-        result = what_should_i_do_next(minutes=15, harvest=stacks)
+        result = await what_should_i_do_next(minutes=15, harvest=stacks)
         first = result["recommendations"][0]
         self.assertEqual(first["visit_code"], "Garden")
         sale, = result["harvest_comparison"]["complete_trips"]
         self.assertEqual((sale["total_proceeds"], sale["gain_over_home"]), (44, None))
         self.assertEqual([row["sell_at"] for row in sale["lines"]], ["home", "visit"])
         self.assertIn("Fish at the pond", result["recommendations"][1]["action"])
-        partial = what_should_i_do_next(minutes=15, harvest=[*stacks, HarvestStack(crop="Unknown", quantity=1)])
+        partial = await what_should_i_do_next(minutes=15, harvest=[*stacks, HarvestStack(crop="Unknown", quantity=1)])
         self.assertIn("Fish at the pond", partial["recommendations"][0]["action"])
         self.assertIsNone(partial["harvest_comparison"]["partial_trips"][0]["total_proceeds"])
         self.market(end="1")
-        stale = what_should_i_do_next(harvest=stacks)
+        stale = await what_should_i_do_next(harvest=stacks)
         self.assertEqual(stale["harvest_comparison"]["status"], "needs_fresh_prices")
         self.assertNotIn("visit_code", stale["recommendations"][-1])
 
-    def test_choose_nearest_finish_or_least_complete_from_the_same_reading(self):
+    async def test_choose_nearest_finish_or_least_complete_from_the_same_reading(self):
         book = Journal(self.root / "companion.sqlite3")
         role = {"uid": "42", "server": "test"}
         book.remember({"role": role, "source": "synthetic Planet Card", "observed_at": "2026-03-01T12:00:00+00:00",
@@ -82,7 +82,7 @@ class Recommendations(unittest.TestCase):
         self.assertIsNone(near["unranked"][0]["collected"])
         spread = get_collection_progress(**role, focus="least_complete")
         self.assertEqual(spread["unfinished"][0]["percent_complete"], 4)
-        action = what_should_i_do_next(**role, collection_focus="least_complete")["recommendations"][0]
+        action = (await what_should_i_do_next(**role, collection_focus="least_complete"))["recommendations"][0]
         self.assertIn("creatures", action["action"])
         self.assertEqual(action["observed_at"], near["observed_at"])
         self.assertEqual(get_collection_progress(uid="8")["status"], "role_unavailable")
@@ -90,7 +90,7 @@ class Recommendations(unittest.TestCase):
         self.assertEqual(get_collection_progress(**role)["unfinished"][0]["category"], "creatures")
         self.assertEqual(get_collection_progress(**role, focus="nearest_finish")["unfinished"][0]["category"], "plants")
 
-    def test_partial_card_preserves_last_category_reading_until_an_empty_list_is_observed(self):
+    async def test_partial_card_preserves_last_category_reading_until_an_empty_list_is_observed(self):
         book = Journal(self.root / "companion.sqlite3")
         role = {"uid": "42", "server": "test"}
         def remember(day, facts, planet=role):
@@ -103,7 +103,7 @@ class Recommendations(unittest.TestCase):
         report = get_collection_progress(**role)
         self.assertEqual(report["unfinished"][0]["remaining"], 6)
         self.assertLess(report["observed_at"], report["latest_card_at"])
-        action, = what_should_i_do_next(**role)["recommendations"]
+        action, = (await what_should_i_do_next(**role))["recommendations"]
         self.assertEqual((action["observed_at"], action["latest_card_at"]), (report["observed_at"], report["latest_card_at"]))
         remember(4, {"omnidex": {"categories": []}})
         self.assertEqual(get_collection_progress(**role)["unfinished"], [])
@@ -116,7 +116,7 @@ class Recommendations(unittest.TestCase):
             self.market(end=end)
             self.assertEqual(find_crop_buyers("Test crop")["status"], "needs_fresh_prices")
 
-    def test_conflicting_prices_cannot_choose_a_buyer_or_meet_a_watch(self):
+    async def test_conflicting_prices_cannot_choose_a_buyer_or_meet_a_watch(self):
         self.market()
         board = {"source": "Starmigo", "kind": "crop_list", "visit": "single-read",
                  "observed_at": "2026-01-02T00:00:00Z", "facts": {"entries": []}}
@@ -130,7 +130,7 @@ class Recommendations(unittest.TestCase):
                          ("needs_bid_confirmation", 2, []))
         self.assertEqual(offer["conflicting_visit_bids"], {"Hill": [7, 30]})
         self.assertEqual(list_crop_watches()["watches"][0]["status"], "needs_bid_confirmation")
-        move = what_should_i_do_next(crop="Turnip")["recommendations"][0]
+        move = (await what_should_i_do_next(crop="Turnip"))["recommendations"][0]
         self.assertIn("Confirm", move["action"])
         rows.append({**rows[0], "visit_code": "Lake", "unit_price": 24})
         save(self.root / "crop_list.json", board)
@@ -138,7 +138,7 @@ class Recommendations(unittest.TestCase):
         self.assertEqual(offer["matching_listings"], 3)
         self.assertEqual(offer["alternatives"][0]["proceeds"], 48)
         self.assertEqual(list_crop_watches()["watches"][0]["visit_code"], "Lake")
-        self.assertEqual(what_should_i_do_next(crop="Turnip")["recommendations"][0]["visit_code"], "Lake")
+        self.assertEqual((await what_should_i_do_next(crop="Turnip"))["recommendations"][0]["visit_code"], "Lake")
 
     def test_standalone_web_reading_counts_as_a_previous_connection(self):
         book = Journal(self.root / "companion.sqlite3")
@@ -162,25 +162,25 @@ class Recommendations(unittest.TestCase):
         self.assertTrue(result["market_views"]["shop"]["crop_period_expired"])
         self.assertEqual(result["planet_cards"], [])
 
-    def test_timed_goals_share_one_budget_and_keep_unknown_estimates_visible(self):
+    async def test_timed_goals_share_one_budget_and_keep_unknown_estimates_visible(self):
         book = Journal(self.root / "companion.sqlite3")
         for key, priority, duration, done in [("garden", 5, 10, False), ("fish", 4, 8, False),
                 ("gift", 3, 4, False), ("learn", 5, None, False), ("old", 5, 1, True)]:
             book.save_goal(key, key.title(), priority, duration, done)
-        answer = what_should_i_do_next(minutes=15)
+        answer = await what_should_i_do_next(minutes=15)
         self.assertEqual([r["goal_id"] for r in answer["recommendations"]], ["garden", "gift"])
         plan = answer["session_plan"]
         self.assertEqual((plan["planned_minutes"], plan["remaining_minutes"]), (14, 1))
         self.assertEqual(plan["goals_without_estimates"], [{"goal_id": "learn", "title": "Learn"}])
         self.assertEqual(plan["goals_outside_budget"], 1)
-        self.assertIsNone(what_should_i_do_next()["session_plan"])
+        self.assertIsNone((await what_should_i_do_next())["session_plan"])
         book.update_preferences(PlayPreferences(collection_focus="least_complete", default_minutes=10))
-        self.assertEqual(what_should_i_do_next()["session_plan"]["ordered_goal_ids"], ["garden"])
-        self.assertEqual(what_should_i_do_next(minutes=20)["session_plan"]["ordered_goal_ids"], ["garden", "fish"])
-        self.assertIsNone(what_should_i_do_next(use_saved_preferences=False)["session_plan"])
+        self.assertEqual((await what_should_i_do_next())["session_plan"]["ordered_goal_ids"], ["garden"])
+        self.assertEqual((await what_should_i_do_next(minutes=20))["session_plan"]["ordered_goal_ids"], ["garden", "fish"])
+        self.assertIsNone((await what_should_i_do_next(use_saved_preferences=False))["session_plan"])
         self.assertEqual(book.update_preferences(PlayPreferences(default_minutes=None)), {"collection_focus": "least_complete"})
         self.assertEqual(book.update_preferences(PlayPreferences(collection_focus=None)), {})
-        self.assertIsNone(what_should_i_do_next()["session_plan"])
+        self.assertIsNone((await what_should_i_do_next())["session_plan"])
 
     def test_find_stock_distinguishes_home_sections_and_dated_board(self):
         self.assertEqual(find_shop_stock("pepper")["seed_board"]["status"], "no_observation")
@@ -200,7 +200,7 @@ class Recommendations(unittest.TestCase):
         self.assertEqual(find_shop_stock("14")["seed_board"], result["seed_board"])
         self.assertEqual(find_shop_stock("honey")["home_seeds"]["matching_rows"], 0)
 
-    def test_board_can_supply_the_only_bid_without_inventing_home_savings(self):
+    async def test_board_can_supply_the_only_bid_without_inventing_home_savings(self):
         self.market()
         board = {"source": "Starmigo", "observed_at": "2026-01-02T00:00:00+00:00", "visit": "single-read",
                  "kind": "crop_list", "facts": {"entries": [
@@ -215,7 +215,7 @@ class Recommendations(unittest.TestCase):
         self.assertIsNone(offers["home_unit_bid"])
         watch_crop_price("Turnip", 15)
         self.assertEqual(list_crop_watches()["watches"][0]["location"], "board")
-        self.assertIn("51", what_should_i_do_next(crop="Turnip", quantity=3)["recommendations"][0]["reason"])
+        self.assertIn("51", (await what_should_i_do_next(crop="Turnip", quantity=3))["recommendations"][0]["reason"])
         board["facts"]["entries"].append({"id": 19, "name": "Turnip", "unit_price": 22, "stale_period": False})
         save(self.root / "crop_list.json", board)
         self.assertEqual(find_crop_buyers("Turnip")["status"], "choose_crop_id")
@@ -234,19 +234,19 @@ class Recommendations(unittest.TestCase):
         self.assertFalse(answer["board_compared"])
         self.assertEqual(answer["alternatives"], [])
 
-    def test_watch_matches_current_board_or_home_and_expires(self):
+    async def test_watch_matches_current_board_or_home_and_expires(self):
         self.market()
         watch_crop_price("Test Crop", 20)
         watch_crop_price("test crop", 18)
         hit, = list_crop_watches()["watches"]
         self.assertEqual((hit["location"], hit["unit_bid"], hit["status"]), ("board", 20, "target_met"))
-        self.assertEqual(what_should_i_do_next()["recommendations"][0]["watch"], hit)
+        self.assertEqual((await what_should_i_do_next())["recommendations"][0]["watch"], hit)
         self.market(visit="separate")
         self.assertEqual(list_crop_watches()["watches"][0]["status"], "needs_board_read")
         watch_crop_price("test crop", 10)
         self.assertEqual(list_crop_watches()["watches"][0]["location"], "home")
         self.market(end="2")
         self.assertEqual(list_crop_watches()["watches"][0]["status"], "needs_fresh_prices")
-        self.assertNotIn("watch", what_should_i_do_next()["recommendations"][0])
+        self.assertNotIn("watch", (await what_should_i_do_next())["recommendations"][0])
         self.assertTrue(forget_crop_watch("Test Crop")["deleted"])
         self.assertEqual(list_crop_watches()["watches"], [])

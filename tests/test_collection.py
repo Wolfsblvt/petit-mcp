@@ -11,7 +11,7 @@ from petit_mcp import server
 from petit_mcp.transfer import export_player, ingest_readings, restore_player
 
 
-class PlayerCollection(unittest.TestCase):
+class PlayerCollection(unittest.IsolatedAsyncioTestCase):
     def test_collection_page_updates_only_reported_entries_and_preserves_private_notes(self):
         with tempfile.TemporaryDirectory() as work, patch.dict("os.environ", {"PETIT_STATE_DIR": work}):
             stamp = datetime(2026, 3, 10, tzinfo=UTC)
@@ -34,15 +34,15 @@ class PlayerCollection(unittest.TestCase):
             self.assertEqual(rows["local.shelf"]["observed_at"], rows["local.lantern"]["observed_at"])
             self.assertEqual(server.list_collection_entries("42", "two")["entries"], [])
 
-    def test_remember_find_correct_and_forget_on_one_planet(self):
+    async def test_remember_find_correct_and_forget_on_one_planet(self):
         with tempfile.TemporaryDirectory() as work, patch.dict("os.environ", {"PETIT_STATE_DIR": work}):
             before = datetime(2026, 12, 1, tzinfo=UTC)
             after = before + timedelta(days=1)
             args = ("42", "one", "local.lantern", "Blue lantern")
             server.record_collection_entry(*args, "wanted", "furniture", "Ask about the recipe", before)
             server.record_collection_entry("42", "two", "local.lantern", "Other lantern", "discovered")
-            self.assertFalse(any("entry_id" in row for row in server.what_should_i_do_next()["recommendations"]))
-            target, = server.what_should_i_do_next(uid="42", server="one")["recommendations"]
+            self.assertFalse(any("entry_id" in row for row in (await server.what_should_i_do_next())["recommendations"]))
+            target, = (await server.what_should_i_do_next(uid="42", server="one"))["recommendations"]
             self.assertEqual((target["entry_id"], target["note"]), ("local.lantern", "Ask about the recipe"))
             server.record_collection_entry(*args, "discovered", "furniture", "Made one", after)
             stale = server.record_collection_entry(*args, "wanted", observed_at=before)

@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 from petit_mcp.journal import Journal
-from petit_mcp.server import plan_omnidex_rewards
+from petit_mcp.server import plan_omnidex_rewards, what_should_i_do_next
 
 
 class OmnidexRewards(unittest.IsolatedAsyncioTestCase):
@@ -49,3 +49,29 @@ class OmnidexRewards(unittest.IsolatedAsyncioTestCase):
             fish = next(row for row in result["collection_tracks"] if row["track"] == "fish")
             self.assertEqual(fish["last_threshold_reached"]["threshold"], 15)
             self.assertIsNone(fish["next_threshold"])
+
+    async def test_reward_first_move_preserves_ties_goals_and_catalogue_failures(self):
+        role = {"uid": "1", "server": "test"}
+        sections = [{"id": "collection-milestones", "rows": [
+            {"category": {"eng": track}, "count": 10, "reward": [{"name": {"eng": "Token"}, "qty": 2}]}
+            for track in ("Dishes", "Clothing")]}, {"id": "archivist-ranks", "rows": [{"score": 50}]}]
+        with TemporaryDirectory() as state, patch("petit_mcp.server.private_dir", return_value=Path(state)), patch(
+                "petit_mcp.catalogue.fetch", new_callable=AsyncMock) as fetch:
+            book = Journal(Path(state) / "companion.sqlite3")
+            book.save_goal("garden", "Garden", 1, 5, False)
+            book.remember({"role": role, "source": "card", "observed_at": "2026-03-01T10:00:00Z",
+                           "facts": {"omnidex": {"categories": [
+                               {"type_id": kind, "collected": 9, "total": 25} for kind in (3, 5)]}}})
+            ordinary = await what_should_i_do_next(minutes=10)
+            fetch.assert_not_awaited()
+            fetch.return_value = {"status": "ok", "source": "public table", "data": {"sections": sections}}
+            result = await what_should_i_do_next(minutes=10, prioritize_reward=True)
+            self.assertEqual(result["session_plan"], ordinary["session_plan"])
+            options = result["recommendations"][0]["milestones"]
+            self.assertEqual([(o["track"], o["remaining"]) for o in options], [("clothing", 1), ("dishes", 1)])
+            self.assertEqual(options[1]["rewards"][0]["quantity"], 2)
+            self.assertEqual(options[1]["recipe_lookup"], "plan_dish_discoveries")
+            fetch.return_value = {"status": "rate_limited"}
+            unavailable = await what_should_i_do_next(minutes=10, prioritize_reward=True)
+            self.assertEqual(unavailable["reward_status"], "rate_limited")
+            self.assertEqual(unavailable["recommendations"], ordinary["recommendations"])
