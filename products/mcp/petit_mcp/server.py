@@ -15,7 +15,7 @@ from . import account, catalogue, checkin, hunting, neighbors, price_history, re
 from .journal import Journal
 from .harvest import HarvestStack, harvest_sale
 from .collection import Category, CollectionEntry, EntryState, Name, Note, target_suggestion
-from .ingredients import ItemCount, ItemId, PlanetUid, Region, compare_stock, plan_from_records
+from .ingredients import BagCounts, ItemCount, ItemId, PlanetUid, Region, compare_stock, plan_from_records
 from .market import crop_quotes, latest_market, stock_matches, unix_seconds, watch_result
 from .planning import Minutes, PlayPreferences, plan_goals, session_settings
 from .progress import CollectionFocus, collection_progress, collection_suggestion
@@ -262,6 +262,12 @@ def record_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId, qua
 def list_ingredient_counts(uid: PlanetUid, server: Region) -> dict:
     """List dated, player-recorded bag counts for one planet."""
     return {"source": "player-recorded counts", "counts": journal().ingredient_counts(uid, server)}
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
+def record_bag_counts(uid: PlanetUid, server: Region, counts: BagCounts, observed_at: AwareDatetime | None = None) -> dict:
+    """Record several absolute counts from one bag observation. Omitted stacks keep their last count. Zero is known."""
+    return journal().record_bag_counts(uid, server, counts, observed_at or datetime.now(UTC))
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))

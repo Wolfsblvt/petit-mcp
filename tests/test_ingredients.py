@@ -106,6 +106,13 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             server.record_ingredient_count("42", "one", "shell.1", 17, stamp)
             stale = server.record_ingredient_count("42", "one", "wood.1", 7, stamp.replace(day=3))
             self.assertEqual(stale["status"], "newer_count_preserved")
+            batch = {"wood.1": 7, "crop.1": 0}
+            receipt = server.record_bag_counts("42", "one", batch, stamp.replace(day=3))
+            self.assertEqual(receipt["recorded"], ["crop.1"])
+            self.assertEqual(receipt["newer_counts_preserved"], ["wood.1"])
+            self.assertEqual(server.record_bag_counts("42", "one", batch, stamp.replace(day=3)), receipt)
+            self.assertEqual({row["item_id"]: row["quantity"] for row in server.list_ingredient_counts("42", "one")["counts"]},
+                             {"wood.1": 2, "shell.1": 17, "crop.1": 0})
             recipe = {"status": "ok", "requirements": [slot("Wood", 5, "wood.1")]}
             with patch("petit_mcp.recipes.plan", return_value=recipe):
                 result = await server.plan_recipe_from_journal("42", "one", "test-table")

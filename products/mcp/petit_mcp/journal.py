@@ -8,6 +8,7 @@ import sqlite3
 
 from .progress import counters
 from .collection import CollectionEntry
+from .ingredients import bag_receipt
 from .planning import PlayPreferences
 
 class Journal:
@@ -133,14 +134,22 @@ class Journal:
         return {"crop": crop, "deleted": bool(removed)}
 
     def record_ingredient(self, uid: str, server: str, item_id: str, quantity: int, observed_at: datetime):
+        result = self.record_bag_counts(uid, server, {item_id: quantity}, observed_at)
+        return {"status": "recorded" if result["recorded"] else "newer_count_preserved", "item_id": item_id}
+
+    def record_bag_counts(self, uid: str, server: str, counts: dict[str, int], observed_at: datetime) -> dict:
         if observed_at.utcoffset() is None:
             raise ValueError("Include a timezone in the observation time.")
         stamp = observed_at.astimezone(UTC).isoformat(timespec="microseconds")
+        recorded = set()
         with self.open() as db:
-            changed = db.execute("""INSERT INTO ingredient_counts VALUES (?,?,?,?,?)
-                ON CONFLICT(uid,server,item_id) DO UPDATE SET quantity=excluded.quantity, observed_at=excluded.observed_at
-                WHERE excluded.observed_at >= ingredient_counts.observed_at""", (uid, server, item_id, quantity, stamp)).rowcount
-        return {"status": "recorded" if changed else "newer_count_preserved", "item_id": item_id}
+            for item_id, quantity in counts.items():
+                changed = db.execute("""INSERT INTO ingredient_counts VALUES (?,?,?,?,?)
+                    ON CONFLICT(uid,server,item_id) DO UPDATE SET quantity=excluded.quantity, observed_at=excluded.observed_at
+                    WHERE excluded.observed_at >= ingredient_counts.observed_at""", (uid, server, item_id, quantity, stamp)).rowcount
+                if changed:
+                    recorded.add(item_id)
+        return bag_receipt(counts, recorded, stamp)
 
     def ingredient_counts(self, uid: str, server: str):
         with self.open() as db:

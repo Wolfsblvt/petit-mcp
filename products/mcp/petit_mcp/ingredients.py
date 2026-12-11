@@ -7,6 +7,7 @@ from pydantic import AwareDatetime, BaseModel, Field
 
 ItemId = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]+\.[a-zA-Z0-9_.-]+$", max_length=160)]
 ItemCount = Annotated[int, Field(ge=0, le=2**63 - 1, strict=True)]
+BagCounts = Annotated[dict[ItemId, ItemCount], Field(min_length=1, max_length=500)]
 PlanetUid = Annotated[str, Field(pattern=r"^[0-9]{1,24}$")]
 Region = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")]
 
@@ -19,6 +20,12 @@ class RecordedIngredient(BaseModel):
     item_id: ItemId
     quantity: ItemCount
     observed_at: AwareDatetime
+
+
+def bag_receipt(counts: dict[str, int], recorded: set[str], stamp: str) -> dict:
+    """Report exactly which stacks accepted this observation, including partial stale batches."""
+    return {"observed_at": stamp, "recorded": sorted(recorded),
+            "newer_counts_preserved": sorted(counts.keys() - recorded)}
 
 
 def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict]) -> dict:

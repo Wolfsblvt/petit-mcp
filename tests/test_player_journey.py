@@ -41,14 +41,20 @@ class PlayerJourney(unittest.IsolatedAsyncioTestCase):
                         wanted = await client.call_tool("record_collection_entry", {"uid": "1", "server": "test",
                             "entry_id": "local.pond-fish", "name": "Pond fish", "state": "wanted", "note": "Try the pond"})
                         self.assertFalse(wanted.isError)
-                        added = await client.call_tool("record_ingredient_count", {"uid": "1", "server": "test", "item_id": "crop.1", "quantity": 0})
+                        added = await client.call_tool("record_bag_counts", {"uid": "1", "server": "test",
+                            "counts": {"crop.1": 0, "forage.2": 3}, "observed_at": "2026-03-01T10:00:00Z"})
                         self.assertFalse(added.isError)
+                        invalid = await client.call_tool("record_bag_counts", {"uid": "1", "server": "test",
+                            "counts": {"crop.1": 99, "forage.2": -1}})
+                        self.assertTrue(invalid.isError)
                         for _ in range(2):
                             result = await client.call_tool("save_goal", {"id": "garden", "title": "Plan my garden", "minutes": 10, "priority": 5})
                             self.assertFalse(result.isError)
                     result = await client.call_tool("what_should_i_do_next", {})
                     counts = await client.call_tool("list_ingredient_counts", {"uid": "1", "server": "test"})
-                    self.assertEqual(json.loads(counts.content[0].text)["counts"][0]["quantity"], 0)
+                    stacks = json.loads(counts.content[0].text)["counts"]
+                    self.assertEqual([s["quantity"] for s in stacks], [0, 3])
+                    self.assertEqual(stacks[0]["observed_at"], stacks[1]["observed_at"])
                     self.assertFalse(result.isError)
                     answer = json.loads(result.content[0].text)
                     self.assertEqual(answer["session_settings"]["minutes_source"], "saved")
