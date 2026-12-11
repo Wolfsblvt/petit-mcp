@@ -29,8 +29,8 @@ from .collection import Category, CollectionEntry, EntryState, Name, Note, targe
 from .ingredients import ItemCount, ItemId, PlanetUid, Region, plan_from_records
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedCard, SubmittedShop
 from .progress import CollectionFocus, collection_progress, collection_suggestion, compare_readings
-from .planning import plan_goals
-from .server import (GoalId, Language, Minutes, READ_LOCAL, READ_SOURCE, find_item_uses, get_catalogue_entry,
+from .planning import Minutes, PlayPreferences, plan_goals, session_settings
+from .server import (GoalId, Language, READ_LOCAL, READ_SOURCE, find_item_uses, get_catalogue_entry,
                      plan_neighbor_visit, plan_recipe, search_catalogue)
 
 READ = "planet.read"
@@ -112,6 +112,9 @@ class CommunityJournal:
 
     async def prepare(self):
         async with self.connect() as conn:
+            await conn.execute("""CREATE TABLE IF NOT EXISTS petit_play_preferences (
+                issuer text NOT NULL, player text NOT NULL, name text NOT NULL, value jsonb NOT NULL,
+                PRIMARY KEY (issuer,player,name))""")
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_goals (
                 issuer text NOT NULL, player text NOT NULL, id text NOT NULL, title text NOT NULL,
                 priority smallint NOT NULL, minutes integer, done boolean NOT NULL,
@@ -136,6 +139,28 @@ class CommunityJournal:
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 entry_id text NOT NULL, name text NOT NULL, state text NOT NULL, category text, note text NOT NULL,
                 observed_at timestamptz NOT NULL, PRIMARY KEY (issuer,player,uid,server,entry_id))""")
+
+    async def read_preferences(self, conn, player: str) -> dict:
+        rows = await conn.execute("""SELECT name,value FROM petit_play_preferences
+            WHERE issuer=%s AND player=%s""", (self.settings.issuer, player))
+        return {r["name"]: r["value"] for r in await rows.fetchall()}
+
+    async def preferences(self, player: str) -> dict:
+        async with self.connect() as conn:
+            return await self.read_preferences(conn, player)
+
+    async def update_preferences(self, player: str, patch: PlayPreferences) -> dict:
+        from psycopg.types.json import Jsonb
+
+        async with self.connect() as conn:
+            for name, value in patch.model_dump(exclude_unset=True).items():
+                key = (self.settings.issuer, player, name)
+                if value is None:
+                    await conn.execute("DELETE FROM petit_play_preferences WHERE issuer=%s AND player=%s AND name=%s", key)
+                else:
+                    await conn.execute("""INSERT INTO petit_play_preferences VALUES (%s,%s,%s,%s)
+                        ON CONFLICT(issuer,player,name) DO UPDATE SET value=excluded.value""", (*key, Jsonb(value)))
+            return await self.read_preferences(conn, player)
 
     async def record_collection(self, player: str, entry: CollectionEntry):
         async with self.connect() as conn:
@@ -381,6 +406,7 @@ class CommunityJournal:
             data = {"goals": await goals.fetchall(), "ingredient_counts": await items.fetchall(),
                     "shared_planet_observations": await cards.fetchall(), "home_shop_readings": await shops.fetchall()}
             data["collection_entries"] = await entries.fetchall()
+            data["play_preferences"] = await self.read_preferences(conn, player)
             for rows in (data["ingredient_counts"], data["shared_planet_observations"], data["home_shop_readings"], data["collection_entries"]):
                 for row in rows:
                     row["observed_at"] = row["observed_at"].astimezone(UTC).isoformat()
@@ -396,6 +422,7 @@ class CommunityJournal:
             if clear_revision != revision:
                 return {"status": "workspace_changed", "action": "Review the current data before confirming deletion."}
             await conn.execute("DELETE FROM petit_goals WHERE issuer=%s AND player=%s", owner)
+            await conn.execute("DELETE FROM petit_play_preferences WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_ingredient_counts WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_collection_entries WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_submitted_cards WHERE issuer=%s AND player=%s", owner)
@@ -609,11 +636,14 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
         return {"source": "player-shared collector readings", "roles": await journal.planets(player_subject())}
 
     @app.tool(annotations=READ_LOCAL)
-    async def get_collection_progress(uid: PlanetUid, server: Region, focus: CollectionFocus = "nearest_finish") -> dict:
+    async def get_collection_progress(uid: PlanetUid, server: Region, focus: CollectionFocus | None = None) -> dict:
         """Rank unfinished Omnidex categories from your latest shared reading for this planet."""
-        card = await journal.latest_card(player_subject(), uid, server)
+        player = player_subject()
+        card = await journal.latest_card(player, uid, server)
         if card["status"] != "saved_observation":
             return card
+        if focus is None:
+            focus = (await journal.preferences(player)).get("collection_focus", "nearest_finish")
         return {**collection_progress(card, focus), "role": card["role"], "reported_source": card["reported_source"]}
 
     @app.tool(annotations=READ_LOCAL)
@@ -632,11 +662,24 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
         return await journal.remove_planet(player_subject(write=True), uid, server)
 
     @app.tool(annotations=READ_LOCAL)
+    async def get_play_preferences() -> dict:
+        """Read the default session length and collection focus saved in your workspace."""
+        return {"preferences": await journal.preferences(player_subject())}
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+    async def update_play_preferences(preferences: PlayPreferences) -> dict:
+        """Remember play defaults in this workspace. Omit a field to keep it or supply null to forget it."""
+        return {"preferences": await journal.update_preferences(player_subject(write=True), preferences)}
+
+    @app.tool(annotations=READ_LOCAL)
     async def what_should_i_do_next(minutes: Minutes | None = None, uid: PlanetUid | None = None,
                                     server: Region | None = None, shop_label: ShopLabel | None = None,
-                                    collection_focus: CollectionFocus = "nearest_finish") -> dict:
+                                    collection_focus: CollectionFocus | None = None, use_saved_preferences: bool = True) -> dict:
         """Plan from your goals, collection progress and a shared home shop's dated crop bids."""
         player = player_subject()
+        saved = await journal.preferences(player) if use_saved_preferences else {}
+        settings = session_settings(saved, minutes, collection_focus)
+        minutes, collection_focus = settings["minutes"], settings["collection_focus"]
         active = [g for g in await journal.list(player) if not g["done"]]
         suggestions, session_plan = plan_goals(active, minutes)
         roles = [role for role in await journal.planning_roles(player) if (uid is None or uid == role["uid"])
@@ -662,7 +705,7 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
                         "reason": "The shared reading's reported crop price period is still open.",
                         "source": shop["source"], "observed_at": shop["observed_at"], "bids": bids,
                         "expires_unix": shop["facts"]["crop_refresh_end_unix"]})
-        return {"recommendations": suggestions, "session_plan": session_plan, "open_goals": len(active),
+        return {"recommendations": suggestions, "session_plan": session_plan, "session_settings": settings, "open_goals": len(active),
                 "matching_planets": roles,
                 "action": None if suggestions else "Choose a shared planet or record a goal with a time estimate.",
                 "coverage": "Your hosted goals and player-shared readings. Direct upstream account linking is in development."}

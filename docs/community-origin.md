@@ -6,6 +6,8 @@ This development server lets two authenticated players maintain separate plans a
 
 ## Plan from a shared planet
 
+Ask the assistant to remember your usual session length or whether you prefer to work on the nearest or least-complete Omnidex categories. Your hosted workspace keeps these choices for the next visit. Give a different duration or focus for today, or ask it to forget a saved choice. Your workspace export includes both settings and clearing the workspace removes them.
+
 You can keep a collection journal even before sharing a Planet Card. Tell the assistant “I’m looking for this fish on my planet. Remember where I want to try next.” With your planet’s UID and server, it can record a wanted entry, recommend it on your next visit, and mark it discovered when you tell it you found one. You can list entries by category, edit the note or forget the entry. Your notes appear in a full workspace export and are removed by a confirmed workspace clear.
 
 When planning a creature outing, supply the in-game season, clock hour or biome to compare your wanted creatures with their listed spawn conditions. Only numeric creature catalogue IDs enter the external lookup. Your planet identity and personal notes stay in the workspace and its response to your assistant.

@@ -91,8 +91,18 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 entry = {**role, "entry_id": "local.pond-fish", "name": "Pond fish", "state": "wanted", "category": "creatures"}
                 self.assertTrue((await self.call(reader, "record_collection_entry", entry))["isError"])
                 await answer(alice, "record_collection_entry", {**entry, "note": "Try my pond"})
+                patch_prefs = {"preferences": {"default_minutes": 15, "collection_focus": "least_complete"}}
+                self.assertTrue((await self.call(reader, "update_play_preferences", patch_prefs))["isError"])
+                await answer(alice, "update_play_preferences", patch_prefs)
+                await answer(alice, "update_play_preferences", {"preferences": {"default_minutes": None}})
+                self.assertEqual((await answer(reader, "get_play_preferences"))["preferences"], {"collection_focus": "least_complete"})
+                await answer(alice, "update_play_preferences", {"preferences": {"default_minutes": 20}})
+                self.assertEqual((await answer(bob, "get_play_preferences"))["preferences"], {})
                 await answer(bob, "record_collection_entry", {**entry, "state": "discovered", "note": "Found at dusk"})
                 plan = await answer(reader, "what_should_i_do_next", role)
+                self.assertEqual(plan["session_plan"]["available_minutes"], 20)
+                self.assertIsNone((await answer(bob, "what_should_i_do_next"))["session_plan"])
+                self.assertEqual((await answer(reader, "what_should_i_do_next", {"minutes": 5}))["session_settings"]["minutes_source"], "session")
                 self.assertEqual(next(row["note"] for row in plan["recommendations"] if "entry_id" in row), "Try my pond")
                 with patch("petit_mcp.catalogue.fetch") as public_lookup:
                     outing = await answer(reader, "plan_creature_outing", {**role, "planet_hour": 14})
@@ -106,7 +116,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 export = await answer(reader, "export_workspace_data")
                 self.assertEqual(export["format"], "petit-workspace-v1")
                 self.assertEqual(export["counts"], {"goals": 1, "shared_planet_observations": 1,
-                                                    "ingredient_counts": 1, "home_shop_readings": 1, "collection_entries": 1})
+                                                    "ingredient_counts": 1, "home_shop_readings": 1, "collection_entries": 1,
+                                                    "play_preferences": 2})
+                self.assertEqual(export["records"]["play_preferences"], {"default_minutes": 20, "collection_focus": "least_complete"})
                 self.assertEqual(export["records"]["collection_entries"][0]["note"], "Try my pond")
                 self.assertEqual(export["records"]["home_shop_readings"][0]["facts"], {"goods": []})
                 for key in ("home_shop_readings", "shared_planet_observations"):
