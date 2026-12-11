@@ -1,12 +1,13 @@
 """Check recommendations against the facts available for this play session."""
 
+from datetime import datetime
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
 from petit_mcp.connect import save
-from petit_mcp import checkin
+from petit_mcp import checkin, server
 from petit_mcp.journal import Journal
 from petit_mcp.harvest import HarvestStack
 from petit_mcp.planning import PlayPreferences
@@ -31,6 +32,28 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
                 {"id": 14, "unit_price": 50, "stale_period": True},
                 {"id": 30, "unit_price": 90, "stale_period": False}]
         save(self.root / "crop_list.json", {**common, "visit": visit, "kind": "crop_list", "facts": {"entries": rows}})
+
+    async def test_unqualified_first_move_uses_only_one_planets_roster_or_offers_a_choice(self):
+        book = Journal(self.root / "companion.sqlite3")
+        role = {"uid": "42", "server": "fixture"}
+        stamp = "2026-03-01T10:00:00+00:00"
+        card = {"role": role, "source": "card", "observed_at": stamp,
+                "facts": {"neighbors": {"entries": [{"name": "Vale"}, {"name": "Rue"}]}}}
+        book.remember(card)
+        server.record_neighbor_visit(**role, name="Rue", visited_at=datetime.fromisoformat(stamp), note="private note")
+        visit, = (await what_should_i_do_next())["recommendations"]
+        self.assertEqual((visit["neighbor"], visit["roster_observed_at"]), ("Vale", stamp))
+        server.record_neighbor_visit("42", "other", "Aster", datetime.fromisoformat(stamp), note="private note")
+        multiple = await what_should_i_do_next()
+        self.assertEqual(len(multiple["matching_planets"]), 2)
+        self.assertIn("Choose the planet", multiple["recommendations"][0]["action"])
+        self.assertFalse(any("neighbor" in row for row in multiple["recommendations"]))
+        other, = (await what_should_i_do_next(server="other"))["recommendations"]
+        self.assertEqual(other["neighbor"], "Aster")
+        self.assertIsNone(other["roster_observed_at"])
+        self.assertNotIn("private note", str(other))
+        book.remember({**card, "observed_at": "2026-03-02T10:00:00+00:00", "facts": {"neighbors": {"entries": []}}})
+        self.assertFalse(any("neighbor" in row for row in (await what_should_i_do_next(**role))["recommendations"]))
 
     async def test_best_matching_current_bid_and_recorded_collection_gap(self):
         self.market()

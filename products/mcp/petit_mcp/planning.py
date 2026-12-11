@@ -57,6 +57,13 @@ class PrivatePlayPlan(PlayPlan):
     market_status: str
 
 
+def choose_planet_move(roles: list[dict]) -> Recommendation:
+    """Keep useful general plans while asking which planet to use for personal suggestions."""
+    return {"action": "Choose the planet you want to play on.",
+            "reason": f"{len(roles)} planets match. Select one to use its collections and Neighbor history.",
+            "source": "saved planet records"}
+
+
 class PlayPreferences(BaseModel):
     """Omit a preference to preserve it, or send null to clear it."""
 

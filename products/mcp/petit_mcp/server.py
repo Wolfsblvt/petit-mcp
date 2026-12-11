@@ -19,7 +19,7 @@ from .harvest import Harvest, harvest_sale, include_harvest
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, compare_stock, observation_time, plan_from_records
 from .market import crop_quotes, latest_market, saved_market, stock_matches, unix_seconds, watch_result
-from .planning import Minutes, PlayPreferences, PrivatePlayPlan, plan_goals, session_settings
+from .planning import Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, plan_goals, session_settings
 from .progress import CollectionFocus, collection_progress, collection_suggestion
 
 mcp = FastMCP("Petit Planet", instructions=(
@@ -654,6 +654,10 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
         card = book.collection_card(book.latest(**role) or {})
         if suggestion := collection_suggestion(card, collection_focus):
             suggestions.append(suggestion)
+        if visit := visits.first_visit(plan_neighbor_round(**role, limit=1)):
+            suggestions.append(visit)
+    elif len(roles) > 1:
+        suggestions.append(choose_planet_move(roles))
     reward_status = None
     if prioritize_reward:
         reward = (await plan_omnidex_rewards(uid, server, language=language)

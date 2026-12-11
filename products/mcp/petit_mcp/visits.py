@@ -57,3 +57,16 @@ def plan(latest: list[dict], roster: dict, candidates: list[str] | None, since: 
             "already_visited_since": already_visited[:limit], "already_visited_count": len(already_visited),
             "coverage": "Visits are player reports matched by name on this planet. Check presence in game. "
                         "A missing report leaves the actual visit unknown. Bond, gift eligibility and reset time are unknown."}
+
+
+def first_visit(itinerary: dict) -> dict | None:
+    """Offer one stop in a general play plan using only the facts needed for that suggestion."""
+    if not itinerary["suggestions"]:
+        return None
+    stop = itinerary["suggestions"][0]
+    stamp = (stop["last_reported_visit"] or {}).get("visited_at")
+    reason = (f"The last visit you recorded for {stop['name']} was {stamp}."
+              if stamp else f"Your dated roster includes {stop['name']}, and your journal has no visit recorded for them.")
+    return {"action": f"Look for {stop['name']} for a Neighbor visit.", "reason": reason,
+            "source": itinerary["candidate_source"], "neighbor": stop["name"],
+            "roster_observed_at": itinerary["roster_observed_at"], "last_reported_visit_at": stamp}

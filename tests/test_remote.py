@@ -47,7 +47,8 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
                 role = {"uid": "42", "server": "fixture"}
                 observed = "2026-03-01T10:00:00+00:00"
                 Journal(Path(state) / "companion.sqlite3").remember({"role": role, "source": "HoYoLAB Planet Card",
-                    "observed_at": observed, "facts": {"omnidex": {"categories": [{"type_id": 2, "collected": 14, "total": 16}]}}})
+                    "observed_at": observed, "facts": {"omnidex": {"categories": [{"type_id": 2, "collected": 14, "total": 16}]},
+                                                      "neighbors": {"entries": [{"name": "Vale"}]}}})
                 client.headers.update(admitted_header(settings.email))
                 async with streamable_http_client(settings.public_url, http_client=client) as (read, write, _), ClientSession(read, write) as session:
                     await session.initialize()
@@ -65,7 +66,7 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
                     self.assertFalse(goal.isError)
                 async with streamable_http_client(settings.public_url, http_client=client) as (read, write, _), ClientSession(read, write) as session:
                     await session.initialize()
-                    response = await session.call_tool("what_should_i_do_next", {**role, "minutes": 15})
+                    response = await session.call_tool("what_should_i_do_next", {"minutes": 15})
                     self.assertFalse(response.isError)
                     plan = json.loads(response.content[0].text)
                     for field, value in plan.items():
@@ -76,3 +77,5 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
                     category = next(row for row in plan["recommendations"] if "observed_at" in row)
                     self.assertEqual(datetime.fromisoformat(category["observed_at"]), datetime.fromisoformat(observed))
                     self.assertIn("2 remaining", category["reason"])
+                    visit, = [r for r in response.structuredContent["recommendations"] if "neighbor" in r]
+                    self.assertEqual((visit["neighbor"], visit["roster_observed_at"]), ("Vale", observed))
