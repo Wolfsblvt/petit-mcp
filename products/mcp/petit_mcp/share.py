@@ -12,10 +12,10 @@ from urllib.parse import urlsplit
 import httpx
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
-from mcp.shared.auth import OAuthClientMetadata
 
 from .journal import Journal
-from .share_auth import BrowserConsent, CALLBACK, CollectorLogin, CollectorOAuth
+from .collector_metadata import client_metadata, document
+from .share_auth import BrowserConsent, CollectorLogin, CollectorOAuth
 from .submitted import SubmittedCard
 
 
@@ -96,13 +96,12 @@ async def run(args):
     if args.non_interactive and not await login.get_tokens():
         raise ShareError("Run petit-share interactively to authorize this workspace.")
     consent = BrowserConsent()
-    metadata = OAuthClientMetadata(client_name="Petit Planet collector", redirect_uris=[CALLBACK],
-        token_endpoint_auth_method="none", scope="planet.read planet.write")
     async def open_consent(url):
         if args.non_interactive:
             raise ShareError("Open petit-share interactively to reconnect to your workspace.")
         await consent.redirect(url)
-    auth = CollectorOAuth(args.server, metadata, login, open_consent, consent.callback)
+    auth = CollectorOAuth(args.server, client_metadata(), login, open_consent, consent.callback,
+                          client_metadata_url=document(args.server)["client_id"])
     def confirm(workspace, reading):
         if args.non_interactive:
             return False

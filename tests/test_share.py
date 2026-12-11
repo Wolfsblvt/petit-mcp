@@ -13,11 +13,10 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
-from mcp.shared.auth import OAuthClientMetadata
-
+from petit_mcp.collector_metadata import CALLBACK, client_metadata, document
 from petit_mcp.journal import Journal
 from petit_mcp.share import ShareError, local_card
-from petit_mcp.share_auth import BrowserConsent, CALLBACK, CollectorLogin, CollectorOAuth
+from petit_mcp.share_auth import BrowserConsent, CollectorLogin, CollectorOAuth
 
 RESOURCE = "https://companion.example.test/mcp"
 ISSUER = "https://id.example.test/"
@@ -81,6 +80,12 @@ class CollectorJourney(unittest.IsolatedAsyncioTestCase):
             await consent.close()
 
     async def test_authorize_with_pkce_and_refresh_after_restart_without_browser(self):
+        await self.exercise_grant(cimd=False)
+
+    async def test_advertised_metadata_document_replaces_dynamic_registration(self):
+        await self.exercise_grant(cimd=True)
+
+    async def exercise_grant(self, *, cimd: bool):
         requests = []
         authorize_params = {}
         refresh_marker = "synthetic-only-refresh-01234"
@@ -90,6 +95,8 @@ class CollectorJourney(unittest.IsolatedAsyncioTestCase):
             authorize_params.update(parse_qs(urlsplit(url).query))
             self.assertEqual(authorize_params["code_challenge_method"], ["S256"])
             self.assertEqual(authorize_params["scope"], ["planet.read planet.write"])
+            expected_id = document(RESOURCE)["client_id"] if cimd else "collector-fixture"
+            self.assertEqual(authorize_params["client_id"], [expected_id])
 
         async def callback():
             return "synthetic-code", authorize_params["state"][0]
@@ -109,10 +116,13 @@ class CollectorJourney(unittest.IsolatedAsyncioTestCase):
             if url == ISSUER + ".well-known/oauth-authorization-server":
                 return httpx.Response(200, json={"issuer": ISSUER, "authorization_endpoint": ISSUER + "authorize",
                     "token_endpoint": ISSUER + "oauth/token", "registration_endpoint": ISSUER + "register",
+                    "client_id_metadata_document_supported": cimd,
                     "code_challenge_methods_supported": ["S256"], "response_types_supported": ["code"]})
             if url == ISSUER + "register":
+                self.assertFalse(cimd)
                 registration = json.loads(request.content)
                 self.assertEqual(registration["redirect_uris"], [CALLBACK])
+                self.assertEqual(registration["application_type"], "native")
                 return httpx.Response(201, json={**registration, "client_id": "collector-fixture"})
             if url == ISSUER + "oauth/token":
                 params = parse_qs(request.content.decode())
@@ -134,8 +144,8 @@ class CollectorJourney(unittest.IsolatedAsyncioTestCase):
             self.fail("Unexpected test endpoint " + str(request.url.copy_with(query=None)))
 
         async def use_collector(login, redirect, callback):
-            metadata = OAuthClientMetadata(redirect_uris=[CALLBACK], token_endpoint_auth_method="none")
-            auth = CollectorOAuth(RESOURCE, metadata, login, redirect, callback)
+            auth = CollectorOAuth(RESOURCE, client_metadata(), login, redirect, callback,
+                                  client_metadata_url=document(RESOURCE)["client_id"])
             async with httpx.AsyncClient(transport=httpx.MockTransport(respond), auth=auth) as client:
                 self.assertEqual((await client.post(RESOURCE)).status_code, 200)
 

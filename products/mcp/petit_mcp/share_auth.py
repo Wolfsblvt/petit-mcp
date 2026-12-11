@@ -11,8 +11,8 @@ import webbrowser
 from cryptography.fernet import Fernet
 from mcp.client.auth import OAuthClientProvider
 from mcp.shared.auth import OAuthClientInformationFull, OAuthMetadata, OAuthToken
+from .collector_metadata import CALLBACK
 
-CALLBACK = "http://127.0.0.1:41283/callback"
 VAULT_LABEL = "Petit Planet collector OAuth"
 
 
@@ -148,7 +148,8 @@ class BrowserConsent:
         if parts.scheme != "https" or not parts.hostname or parts.username or parts.password:
             raise ValueError("Use a trusted HTTPS authorization server.")
         self.state, = parse_qs(parts.query)["state"]
-        self.listener = await asyncio.start_server(self.handle, "127.0.0.1", 41283, limit=16384)
+        callback = urlsplit(CALLBACK)
+        self.listener = await asyncio.start_server(self.handle, callback.hostname, callback.port, limit=16384)
         if not await asyncio.to_thread(webbrowser.open, url):
             raise ValueError("Open the collector in a desktop session with a browser.")
 
@@ -160,7 +161,7 @@ class BrowserConsent:
             parts = urlsplit(target)
             params = parse_qs(parts.query)
             states = params.get("state")
-            if method == "GET" and parts.path == "/callback" and states == [self.state] and not self.result.done():
+            if method == "GET" and parts.path == urlsplit(CALLBACK).path and states == [self.state] and not self.result.done():
                 codes = params.get("code", [])
                 if len(codes) == 1:
                     self.result.set_result((codes[0], self.state))

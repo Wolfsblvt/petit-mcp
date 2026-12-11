@@ -20,8 +20,11 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from pydantic import AnyHttpUrl, AwareDatetime, Field
 import uvicorn
+from starlette.responses import JSONResponse
+from starlette.routing import Route
 
 from . import checkin, recipes
+from .collector_metadata import DOCUMENT_PATH, document
 from .ingredients import ItemCount, ItemId, PlanetUid, Region, plan_from_records
 from .submitted import SubmittedCard
 from .progress import collection_suggestion
@@ -384,6 +387,9 @@ def application(settings: CommunitySettings, keys=None):
     metadata, = create_protected_resource_routes(AnyHttpUrl(settings.resource), [AnyHttpUrl(settings.issuer)],
                                                   scopes_supported=[READ, WRITE], resource_name="Petit Planet Community")
     app.router.routes = [metadata if route.path == metadata.path else route for route in app.router.routes]
+    async def desktop_collector(request):
+        return JSONResponse(document(settings.resource), headers={"Cache-Control": "public, max-age=3600"})
+    app.router.routes.append(Route(DOCUMENT_PATH, desktop_collector, methods=["GET"]))
     return app
 
 
