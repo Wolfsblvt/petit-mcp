@@ -25,7 +25,7 @@ from starlette.middleware import Middleware
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
-from . import arbor, checkin, crop_prices, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, snowfall, visits, wallet
+from . import arbor, bag_names, checkin, crop_prices, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, snowfall, visits, wallet
 from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
@@ -908,6 +908,18 @@ def application(settings: CommunitySettings, keys=None):
         """Record absolute counts. For a screenshot, supply its capture time and only clearly identified stacks and quantities.
         Omitted or unreadable stacks keep their prior state. A player report can correct a screenshot at the same time."""
         return await journal.record_bag_counts(player_subject(write=True), uid, server, counts, observation_time(source, observed_at), source)
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=True))
+    async def record_named_bag_counts(uid: PlanetUid, server: Region, readings: bag_names.Readings,
+                                      observed_at: AwareDatetime | None = None, source: BagSource = "player_report",
+                                      language: Language = "eng") -> dict:
+        """Save checked counts by displayed name in your workspace. Screenshot readings require the capture time."""
+        player = player_subject(write=True)
+        stamp = observation_time(source, observed_at)
+        result = await bag_names.resolve(readings, language)
+        if result.get("counts"):
+            result["journal"] = await journal.record_bag_counts(player, uid, server, result["counts"], stamp, source)
+        return result
 
     @app.tool(annotations=READ_LOCAL)
     async def list_ingredient_counts(uid: PlanetUid, server: Region) -> dict:

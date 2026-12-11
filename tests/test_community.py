@@ -296,7 +296,14 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             await answer(writer, "record_neighbor_visit", {**role, "name": "Guest", "visited_at": "2026-03-01T09:00:00Z"})
             itinerary = await answer(reader, "plan_neighbor_round", role)
             self.assertEqual([entry["name"] for entry in itinerary["suggestions"]], ["Vale"])
-            await answer(writer, "record_ingredient_count", {**role, "item_id": "forage.1", "quantity": 1})
+            stack = {**role, "readings": [{"name": "Wildgrass", "quantity": 1}]}
+            index = [{"id": "forage.1", "name": "Wildgrass"}]
+            with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": index}) as fetch:
+                self.assertTrue((await self.call(reader, "record_named_bag_counts", stack))["isError"])
+                fetch.assert_not_awaited()
+                receipt = await answer(writer, "record_named_bag_counts", stack)
+                self.assertEqual(receipt["journal"]["recorded"], ["forage.1"])
+                fetch.assert_awaited_once_with("/search-index", lang="eng")
             public_neighbors = [{"id": "neighbor.1", "kind": "neighbor", "name": {"eng": "Vale"},
                                  "slug": "vale", "lovedGifts": [{"id": "forage.1"}]}]
             with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": public_neighbors}), \
