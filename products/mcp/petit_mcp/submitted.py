@@ -3,9 +3,10 @@
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, Field, StrictBool, model_validator
+from pydantic import AwareDatetime, BaseModel, Field, PastDatetime, StrictBool, model_validator
 
 from .progress import CATEGORY_NAMES
+from .collection import Name
 from .ingredients import PlanetRole as Role
 from .market import crop_quotes, watch_result
 
@@ -147,6 +148,15 @@ class Omnidex(BaseModel):
 class Facts(BaseModel):
     profile: Profile | None = None
     omnidex: Omnidex | None = None
+
+
+class SubmittedRoster(BaseModel):
+    """Names displayed in the separately selected Planet Card Neighbor section."""
+
+    role: Role
+    observed_at: Annotated[AwareDatetime, PastDatetime]
+    names: list[Name] = Field(max_length=1000)
+    unnamed_rows: int = Field(default=0, ge=0, le=2147483647)
 
 
 class SubmittedCard(BaseModel):

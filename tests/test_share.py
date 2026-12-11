@@ -94,6 +94,41 @@ class CollectorJourney(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(ShareError, "no_complete_observation"):
                 await fresh_reading(self.directory, selected)
 
+    async def test_separate_roster_preview_approval_and_absent_section(self):
+        with self.assertRaisesRegex(ShareError, "no saved Planet Card Neighbor"):
+            local_card(self.directory, "42", "test", roster=True)
+        self.journal.remember({**CARD, "observed_at": "2026-03-05T10:00:00Z", "facts": {"neighbors": {"entries": [
+            {"npc_name": "Aster", "npc_id": "unshared id", "level": 9}, {"name": "Vale"}, {"status": "unshared status"}]}}})
+        self.assertEqual(local_card(self.directory, "42", "test").projected_facts(), {"profile": {"level": 9}})
+        self.journal.remember({**CARD, "observed_at": "2026-03-06T10:00:00Z"})
+        selected = local_card(self.directory, "42", "test", roster=True)
+        self.assertEqual(selected.names, ["Aster", "Vale"])
+        self.assertEqual(selected.unnamed_rows, 1)
+        args = [sys.executable, "-m", "petit_mcp.share", "--server", RESOURCE, "--state-dir", str(self.directory),
+                "--uid", "42", "--region", "test", "--neighbor-roster"]
+        preview = subprocess.run([*args, "--preview"], capture_output=True, text=True, timeout=30)
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        self.assertIn("Aster", preview.stdout)
+        self.assertNotIn("unshared", preview.stdout)
+        self.assertFalse(self.database.exists())
+        workspace = {"workspace_id": "b" * 64, "write_allowed": True}
+        login = CollectorLogin(self.database, RESOURCE, self.vault)
+        login.approve(workspace["workspace_id"], selected.role)
+        with patch("petit_mcp.share.tool", new_callable=AsyncMock) as call:
+            call.return_value = workspace
+            self.assertEqual(await share_to_workspace(None, login, selected, lambda *_: False), "cancelled")
+            self.assertEqual(call.await_count, 1)
+            call.side_effect = [workspace, {"status": "saved"}]
+            self.assertEqual(await share_to_workspace(None, login, selected, lambda *_: True), "saved")
+            _, tool_name, payload = call.await_args.args
+            self.assertEqual(tool_name, "share_neighbor_roster")
+            self.assertEqual(payload["roster"], {"role": CARD["role"], "observed_at": "2026-03-05T10:00:00Z",
+                                               "names": ["Aster", "Vale"], "unnamed_rows": 1})
+        forgotten = subprocess.run([*args, "--forget"], capture_output=True, text=True, timeout=30)
+        self.assertEqual(forgotten.returncode, 0, forgotten.stderr)
+        self.assertFalse(login.display_approved(workspace["workspace_id"], "roster:42:test"))
+        self.assertTrue(login.approved(workspace["workspace_id"], selected.role))
+
     async def test_browser_callback_accepts_the_current_consent(self):
         consent = BrowserConsent()
         start_server = asyncio.start_server
@@ -132,17 +167,17 @@ class CollectorJourney(unittest.IsolatedAsyncioTestCase):
         login = CollectorLogin(self.database, RESOURCE, self.vault)
         role = local_card(self.directory, None, None).role
         login.approve("workspace-a", role)
-        self.assertFalse(login.shop_approved("workspace-a", "garden"))
-        login.approve_shop("workspace-a", "garden")
-        self.assertFalse(login.shop_approved("workspace-b", "garden"))
-        self.assertFalse(login.shop_approved("workspace-a", "other"))
-        CollectorLogin.forget_shop(self.database, RESOURCE, "garden")
+        self.assertFalse(login.display_approved("workspace-a", "garden"))
+        login.approve_display("workspace-a", "garden")
+        self.assertFalse(login.display_approved("workspace-b", "garden"))
+        self.assertFalse(login.display_approved("workspace-a", "other"))
+        CollectorLogin.forget_display(self.database, RESOURCE, "garden")
         self.assertTrue(login.approved("workspace-a", role))
-        self.assertFalse(login.shop_approved("workspace-a", "garden"))
-        login.approve_shop("workspace-a", "garden")
+        self.assertFalse(login.display_approved("workspace-a", "garden"))
+        login.approve_display("workspace-a", "garden")
         CollectorLogin.forget(self.database, RESOURCE, self.vault)
         restarted = CollectorLogin(self.database, RESOURCE, self.vault)
-        self.assertFalse(restarted.shop_approved("workspace-a", "garden"))
+        self.assertFalse(restarted.display_approved("workspace-a", "garden"))
 
     async def test_crop_board_needs_a_paired_visit_and_separate_workspace_approval(self):
         crop = {"id": 13, "name": "Wheat", "unit_price": 17}
@@ -165,7 +200,7 @@ class CollectorJourney(unittest.IsolatedAsyncioTestCase):
         selected = paired_board("garden", home, board)
         mine = {"workspace_id": "a" * 64, "write_allowed": True}
         login = CollectorLogin(self.database, RESOURCE, self.vault)
-        login.approve_shop(mine["workspace_id"], "garden")
+        login.approve_display(mine["workspace_id"], "garden")
         with patch("petit_mcp.share.tool", new_callable=AsyncMock) as call:
             call.return_value = mine
             self.assertEqual(await share_to_workspace(None, login, selected, lambda *_: False), "cancelled")
@@ -177,9 +212,9 @@ class CollectorJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(payload["expected_workspace"], mine["workspace_id"])
             self.assertEqual(payload["board"]["listings"][0]["visit_code"], "destination-fixture")
             self.assertEqual(await share_to_workspace(None, login, selected, lambda *_: False), "cancelled")
-        CollectorLogin.forget_shop(self.database, RESOURCE, "board:garden")
-        self.assertTrue(login.shop_approved(mine["workspace_id"], "garden"))
-        self.assertFalse(login.shop_approved(mine["workspace_id"], "board:garden"))
+        CollectorLogin.forget_display(self.database, RESOURCE, "board:garden")
+        self.assertTrue(login.display_approved(mine["workspace_id"], "garden"))
+        self.assertFalse(login.display_approved(mine["workspace_id"], "board:garden"))
 
     async def test_seed_board_shares_only_the_approved_display_and_requires_a_new_seed_reading_for_refresh(self):
         display = {"source": "Starmigo", "kind": "seed_list", "observed_at": CARD["observed_at"],
@@ -189,7 +224,7 @@ class CollectorJourney(unittest.IsolatedAsyncioTestCase):
         workspace = {"workspace_id": "a" * 64, "write_allowed": True}
         login = CollectorLogin(self.database, RESOURCE, self.vault)
         for key in ("garden", "board:garden"):
-            login.approve_shop(workspace["workspace_id"], key)
+            login.approve_display(workspace["workspace_id"], key)
         with patch("petit_mcp.share.tool", new_callable=AsyncMock) as call:
             call.return_value = workspace
             self.assertEqual(await share_to_workspace(None, login, selected, lambda *_: False), "cancelled")
@@ -206,9 +241,9 @@ class CollectorJourney(unittest.IsolatedAsyncioTestCase):
         with patch("petit_mcp.share.refresh_once", return_value={"status": "refreshed"}):
             with self.assertRaises(ShareError):
                 await fresh_reading(self.directory, selected)
-        CollectorLogin.forget_shop(self.database, RESOURCE, "seed:garden")
-        self.assertFalse(login.shop_approved(workspace["workspace_id"], "seed:garden"))
-        self.assertTrue(login.shop_approved(workspace["workspace_id"], "board:garden"))
+        CollectorLogin.forget_display(self.database, RESOURCE, "seed:garden")
+        self.assertFalse(login.display_approved(workspace["workspace_id"], "seed:garden"))
+        self.assertTrue(login.display_approved(workspace["workspace_id"], "board:garden"))
 
     async def test_authorize_with_pkce_and_refresh_after_restart_without_browser(self):
         await self.exercise_grant(cimd=False)

@@ -31,7 +31,7 @@ from .community_setup import setup_page
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetUid, Region, bag_receipt, observation_time, plan_from_records
 from .harvest import Harvest, harvest_sale, include_harvest
-from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedSeedBoard, SubmittedShop, workspace_watch_results
+from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedRoster, SubmittedSeedBoard, SubmittedShop, workspace_watch_results
 from .progress import CollectionFocus, collection_progress, collection_suggestion, compare_readings, progress_timeline
 from .planning import Minutes, PlayPlan, PlayPreferences, plan_goals, session_settings
 from .server import (GoalId, Language, READ_LOCAL, READ_SOURCE, find_item_uses, get_catalogue_entry,
@@ -171,6 +171,10 @@ class CommunityJournal:
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 observed_at timestamptz NOT NULL, reported_source text NOT NULL, facts jsonb NOT NULL,
                 PRIMARY KEY (issuer, player, uid, server, observed_at))""")
+            await conn.execute("""CREATE TABLE IF NOT EXISTS petit_neighbor_rosters (
+                issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
+                observed_at timestamptz NOT NULL, names text[] NOT NULL, unnamed_rows integer NOT NULL,
+                PRIMARY KEY (issuer,player,uid,server))""")
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_home_shops (
                 issuer text NOT NULL, player text NOT NULL, label text NOT NULL, observed_at timestamptz NOT NULL,
                 facts jsonb NOT NULL, PRIMARY KEY (issuer, player, label, observed_at))""")
@@ -381,6 +385,48 @@ class CommunityJournal:
                 WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND observed_at=%s""",
                                (Jsonb({**prior, **facts}), *key))
             return {"status": "extended"}
+
+    async def share_roster(self, player: str, roster: SubmittedRoster) -> dict:
+        key = (self.settings.issuer, player, roster.role.uid, roster.role.server)
+        async with self.connect() as conn:
+            written = await conn.execute("""INSERT INTO petit_neighbor_rosters
+                (issuer,player,uid,server,observed_at,names,unnamed_rows) VALUES (%s,%s,%s,%s,%s,%s,%s)
+                ON CONFLICT (issuer,player,uid,server) DO UPDATE SET observed_at=excluded.observed_at,
+                names=excluded.names, unnamed_rows=excluded.unnamed_rows
+                WHERE petit_neighbor_rosters.observed_at < excluded.observed_at""",
+                (*key, roster.observed_at, roster.names, roster.unnamed_rows))
+            if written.rowcount:
+                return {"status": "saved"}
+            current = await conn.execute("""SELECT observed_at,names,unnamed_rows FROM petit_neighbor_rosters
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s""", key)
+            row = await current.fetchone()
+            if row["observed_at"] > roster.observed_at:
+                return {"status": "newer_roster_preserved"}
+            same = row["names"] == roster.names and row["unnamed_rows"] == roster.unnamed_rows
+            return {"status": "already_saved" if same else "conflicting_observation"}
+
+    async def roster(self, player: str, uid: str, server: str) -> dict:
+        async with self.connect() as conn:
+            result = await conn.execute("""SELECT observed_at,names,unnamed_rows FROM petit_neighbor_rosters
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s""", (self.settings.issuer, player, uid, server))
+            row = await result.fetchone()
+        if row is None:
+            return {"status": "no_neighbor_observation"}
+        return {"status": "observed", "source": "player-shared Planet Card", "role": {"uid": uid, "server": server},
+                "observed_at": row["observed_at"].isoformat(), "entries": [{"name": n} for n in row["names"]],
+                "unnamed_rows": row["unnamed_rows"], "coverage": "Names on the dated display. Bond levels and residency are unknown."}
+
+    async def roster_roles(self, player: str) -> list:
+        async with self.connect() as conn:
+            rows = await conn.execute("""SELECT uid,server,observed_at FROM petit_neighbor_rosters
+                WHERE issuer=%s AND player=%s ORDER BY uid,server""", (self.settings.issuer, player))
+            return [{**row, "observed_at": row["observed_at"].isoformat()} for row in await rows.fetchall()]
+
+    async def remove_roster(self, player: str, uid: str, server: str) -> dict:
+        async with self.connect() as conn:
+            result = await conn.execute("""DELETE FROM petit_neighbor_rosters
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s""", (self.settings.issuer, player, uid, server))
+            return {"removed": bool(result.rowcount)}
 
     async def share_shop(self, player: str, shop: SubmittedShop) -> dict:
         from psycopg.types.json import Jsonb
@@ -635,9 +681,12 @@ class CommunityJournal:
 
     async def remove_planet(self, player: str, uid: str, region: str) -> dict:
         async with self.connect() as conn:
+            role = (self.settings.issuer, player, uid, region)
+            roster = await conn.execute("""DELETE FROM petit_neighbor_rosters
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s""", role)
             result = await conn.execute("""DELETE FROM petit_submitted_cards
-                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s""", (self.settings.issuer, player, uid, region))
-            return {"removed_observations": result.rowcount}
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s""", role)
+            return {"removed_observations": result.rowcount, "removed_rosters": roster.rowcount}
 
     async def list(self, player: str):
         async with self.connect() as conn:
@@ -680,6 +729,9 @@ class CommunityJournal:
             reports = await conn.execute("""SELECT uid,server,name,visited_at,gift,note FROM petit_neighbor_visits
                 WHERE issuer=%s AND player=%s ORDER BY uid,server,name_key,visited_at""", owner)
             data["neighbor_visits"] = self.visit_rows(await reports.fetchall())
+            rosters = await conn.execute("""SELECT uid,server,observed_at,names,unnamed_rows FROM petit_neighbor_rosters
+                WHERE issuer=%s AND player=%s ORDER BY uid,server""", owner)
+            data["neighbor_rosters"] = await rosters.fetchall()
             boards = await conn.execute("SELECT reading FROM petit_crop_boards WHERE issuer=%s AND player=%s ORDER BY label", owner)
             data["crop_boards"] = [row["reading"] for row in await boards.fetchall()]
             seeds = await conn.execute("SELECT reading FROM petit_seed_boards WHERE issuer=%s AND player=%s ORDER BY label", owner)
@@ -688,7 +740,7 @@ class CommunityJournal:
                 WHERE issuer=%s AND player=%s ORDER BY label,crop_key""", owner)
             data["crop_watches"] = await watches.fetchall()
             data["play_preferences"] = await self.read_preferences(conn, player)
-            for rows in (data["ingredient_counts"], data["shared_planet_observations"], data["home_shop_readings"], data["collection_entries"]):
+            for rows in (data["ingredient_counts"], data["shared_planet_observations"], data["home_shop_readings"], data["collection_entries"], data["neighbor_rosters"]):
                 for row in rows:
                     row["observed_at"] = row["observed_at"].astimezone(UTC).isoformat()
                     if row.get("first_received_at"):
@@ -707,6 +759,7 @@ class CommunityJournal:
             await conn.execute("DELETE FROM petit_ingredient_counts WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_collection_entries WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_neighbor_visits WHERE issuer=%s AND player=%s", owner)
+            await conn.execute("DELETE FROM petit_neighbor_rosters WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_submitted_cards WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_home_shops WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_crop_boards WHERE issuer=%s AND player=%s", owner)
@@ -741,6 +794,7 @@ def application(settings: CommunitySettings, keys=None):
             "use prioritize_reward. For a sale, include the crops and quantities and select the player's market label. "
             "Use list_planets for shared Planet Cards and list_shared_shops, list_seed_boards or list_crop_boards for market labels. "
             "The player chooses each label. Ask which market belongs to a planet if you need that relationship.\n\n"
+            "Use list_shared_neighbor_rosters and plan_neighbor_round to plan from names on a separately shared Planet Card. "
             "Explain when each reading was observed. Planet Cards give aggregate progress. Individual discoveries, "
             "bag counts and Neighbor visits come from player reports. Catalogue entries describe possible items, "
             "recipes and gifts. An expired market price is historical. A missing count or visit is unknown.\n\n"
@@ -774,9 +828,11 @@ def application(settings: CommunitySettings, keys=None):
     @app.tool(annotations=READ_LOCAL)
     async def plan_neighbor_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
                                   since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] = 10) -> dict:
-        """Choose whom to visit among names you supply or have visited before. Give since for the start of this round."""
-        latest = await journal.latest_visits(player_subject(), uid, server)
-        return visits.plan(latest, {}, candidates, since, limit)
+        """Plan visits among selected names, the last shared roster or journaled Neighbors. Give since for this round."""
+        player = player_subject()
+        latest = await journal.latest_visits(player, uid, server)
+        roster = await journal.roster(player, uid, server) if candidates is None else {}
+        return visits.plan(latest, roster, candidates, since, limit)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
     async def record_collection_entry(uid: PlanetUid, server: Region, entry_id: ItemId, name: Name, state: EntryState,
@@ -936,6 +992,29 @@ def application(settings: CommunitySettings, keys=None):
     async def delete_goal(id: GoalId) -> dict:
         """Remove one of your saved goals. Requires planet.write."""
         return await journal.delete(player_subject(write=True), id)
+
+    @app.tool(annotations=READ_LOCAL)
+    async def list_shared_neighbor_rosters() -> dict:
+        """List the planets for which you separately shared a dated Neighbor roster."""
+        return {"roles": await journal.roster_roles(player_subject())}
+
+    @app.tool(annotations=READ_LOCAL)
+    async def get_observed_neighbors(uid: PlanetUid, server: Region) -> dict:
+        """Read the latest displayed Neighbor names you shared for this planet."""
+        return await journal.roster(player_subject(), uid, server)
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+    async def share_neighbor_roster(roster: SubmittedRoster, expected_workspace: str) -> dict:
+        """Save the dated names from a separately selected Planet Card Neighbor display."""
+        player = player_subject(write=True)
+        if expected_workspace != workspace_id(settings.issuer, player):
+            raise PermissionError("The signed-in workspace changed. Confirm the destination again.")
+        return await journal.share_roster(player, roster)
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+    async def remove_shared_neighbor_roster(uid: PlanetUid, server: Region) -> dict:
+        """Remove the shared roster for one planet and keep its other readings and visit journal."""
+        return await journal.remove_roster(player_subject(write=True), uid, server)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
     async def share_planet_observation(card: SubmittedCard, expected_workspace: str | None = None) -> dict:
@@ -1247,6 +1326,7 @@ def workspace_http(mcp: FastMCP, settings: CommunitySettings, journal: Community
         player = player_subject()
         return JSONResponse({**workspace_identity(settings.issuer),
                              "planets": await journal.planets(player), "shops": await journal.shops(player),
+                             "neighbor_rosters": await journal.roster_roles(player),
                              "crop_boards": await journal.board_labels(player),
                              "seed_boards": await journal.board_labels(player, "seed"),
                              "preferences": await journal.preferences(player)}, headers=private)
@@ -1293,10 +1373,19 @@ def workspace_http(mcp: FastMCP, settings: CommunitySettings, journal: Community
             return reading_response({"status": "no_saved_observation"})
         return reading_response(await journal.latest_shop(player_subject(), label))
 
+    async def neighbor_reading(request):
+        try:
+            role = Role.model_validate(request.path_params)
+        except ValidationError:
+            return JSONResponse({"status": "no_neighbor_observation"}, status_code=404, headers=private)
+        roster = await journal.roster(player_subject(), role.uid, role.server)
+        return JSONResponse(roster, status_code=200 if roster["status"] == "observed" else 404, headers=private)
+
     app.router.routes.extend([
         Route("/mcp/v1/workspace", workspace_overview, methods=["GET"], middleware=[require_read]),
         Route("/mcp/v1/play-plan", session_plan, methods=["POST"], middleware=[require_read]),
         Route("/mcp/v1/planets/{server}/{uid}", planet_reading, methods=["GET"], middleware=[require_read]),
+        Route("/mcp/v1/planets/{server}/{uid}/neighbors", neighbor_reading, methods=["GET"], middleware=[require_read]),
         Route("/mcp/v1/shops/{label}", shop_reading, methods=["GET"], middleware=[require_read]),
         Route("/mcp/v1/preferences", change_preferences, methods=["PATCH"],
               middleware=[Middleware(RequireAuthMiddleware, required_scopes=[READ, WRITE], resource_metadata_url=metadata_url)]),

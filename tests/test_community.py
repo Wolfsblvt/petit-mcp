@@ -20,7 +20,8 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
 from petit_mcp.community import CommunityJournal, CommunitySettings, READ, WRITE, application
-from petit_mcp.share import ShareError, share_to_workspace
+from petit_mcp.journal import Journal
+from petit_mcp.share import ShareError, local_card, share_to_workspace
 from petit_mcp.share_auth import CollectorLogin
 from petit_mcp.submitted import SubmittedBoard, SubmittedCard, SubmittedShop, workspace_watch_results
 from test_share import FixtureVault
@@ -256,6 +257,57 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(guide.mimeType, "text/plain")
                     self.assertIn("what_should_i_do_next", guide.text)
 
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_roster_upload_planning_freshness_and_removal_across_two_players(self):
+        await CommunityJournal(self.settings).prepare()
+        player = str(uuid4())
+        reader, writer = self.token(player, READ), self.token(player, f"{READ} {WRITE}")
+        other = self.token(str(uuid4()), f"{READ} {WRITE}")
+        role = {"uid": "42", "server": "test"}
+        path = "/mcp/v1/planets/test/42/neighbors"
+        headers = {"Authorization": "Bearer " + reader}
+        async def answer(token, name, args=None):
+            result = await self.call(token, name, args)
+            self.assertFalse(result["isError"], result["content"])
+            return json.loads(result["content"][0]["text"])
+        async with self.running():
+            mine = (await answer(reader, "get_workspace"))["workspace_id"]
+            args = {"expected_workspace": mine, "roster": {"role": role, "observed_at": "2026-03-01T10:00:00Z", "names": ["Vale"]}}
+            self.assertEqual((await self.http.get(path, headers=headers)).status_code, 404)
+            for token in (reader, other):
+                self.assertTrue((await self.call(token, "share_neighbor_roster", args))["isError"])
+            with TemporaryDirectory() as local:
+                root = Path(local)
+                Journal(root / "companion.sqlite3").remember({"role": role, "source": "HoYoLAB Planet Card",
+                    "observed_at": args["roster"]["observed_at"], "facts": {"neighbors": {"entries": [{"npc_name": "Vale"}]}}})
+                selected = local_card(root, "42", "test", roster=True)
+                login = CollectorLogin(root / "login.sqlite3", self.settings.resource, FixtureVault())
+                self.http.headers["Authorization"] = "Bearer " + writer
+                async with streamable_http_client(self.settings.resource, http_client=self.http) as (read, write, _):
+                    async with ClientSession(read, write) as session:
+                        await session.initialize()
+                        self.assertEqual(await share_to_workspace(session, login, selected, lambda *_: True), "saved")
+            self.assertEqual((await answer(writer, "share_neighbor_roster", args))["status"], "already_saved")
+            self.assertEqual((await answer(other, "get_observed_neighbors", role))["status"], "no_neighbor_observation")
+            native = await self.http.get(path, headers=headers)
+            self.assertEqual(native.json(), await answer(reader, "get_observed_neighbors", role))
+            self.assertEqual(native.json()["entries"], [{"name": "Vale"}])
+            self.assertEqual((await answer(reader, "list_shared_neighbor_rosters"))["roles"][0]["uid"], "42")
+            await answer(writer, "record_neighbor_visit", {**role, "name": "Guest", "visited_at": "2026-03-01T09:00:00Z"})
+            itinerary = await answer(reader, "plan_neighbor_round", role)
+            self.assertEqual([entry["name"] for entry in itinerary["suggestions"]], ["Vale"])
+            args["roster"]["names"] = []
+            self.assertEqual((await answer(writer, "share_neighbor_roster", args))["status"], "conflicting_observation")
+            args["roster"]["observed_at"] = "2026-03-02T10:00:00Z"
+            self.assertEqual((await answer(writer, "share_neighbor_roster", args))["status"], "saved")
+            args["roster"].update(observed_at="2026-03-01T10:00:00Z", names=["Earlier"])
+            self.assertEqual((await answer(writer, "share_neighbor_roster", args))["status"], "newer_roster_preserved")
+            self.assertEqual((await answer(reader, "plan_neighbor_round", role))["suggestions"], [])
+            self.assertEqual((await self.http.get(path, headers=headers)).json()["entries"], [])
+            self.assertTrue((await answer(writer, "remove_shared_neighbor_roster", role))["removed"])
+            self.assertEqual((await self.http.get(path, headers=headers)).status_code, 404)
+            self.assertEqual((await answer(reader, "plan_neighbor_round", role))["suggestions"][0]["name"], "Guest")
+
     @unittest.skipUnless(os.environ.get("PETIT_TEST_RECOVERY_PHASE"), "requires the isolated database recovery exercise")
     async def test_workspace_recovery(self):
         phase = os.environ["PETIT_TEST_RECOVERY_PHASE"]
@@ -285,6 +337,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         "name": "Pond fish", "state": "wanted", "category": "creatures", "note": goal})
                     await answer(writer, "update_play_preferences", {"preferences": {"default_minutes": quantity + 10}})
                     workspace = (await answer(reader, "get_workspace"))["workspace_id"]
+                    await answer(writer, "share_neighbor_roster", {"expected_workspace": workspace,
+                        "roster": {"role": role, "observed_at": "2026-03-01T10:00:00Z", "names": [player + "-neighbor"]}})
                     await answer(writer, "share_home_shop", {"expected_workspace": workspace, "shop": {
                         "source": "Starmigo", "kind": "shop", "label": "garden",
                         "observed_at": "2026-03-01T10:00:00Z", "facts": {"goods": []}}})
@@ -304,6 +358,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(records["ingredient_counts"][0]["source"], "screenshot")
                 self.assertEqual(records["collection_entries"][0]["note"], goal)
                 self.assertEqual([row["note"] for row in records["neighbor_visits"]], [goal])
+                self.assertEqual(records["neighbor_rosters"][0]["names"], [player + "-neighbor"])
+                roster_plan = await answer(reader, "plan_neighbor_round", role)
+                self.assertEqual([r["name"] for r in roster_plan["suggestions"]], [player + "-neighbor"])
                 itinerary = await answer(reader, "plan_neighbor_round", {**role, "candidates": ["Vale", "Rue"]})
                 self.assertEqual([row["name"] for row in itinerary["suggestions"]], ["Rue", "Vale"])
                 self.assertEqual(itinerary["suggestions"][1]["last_reported_visit"]["note"], goal)
@@ -389,7 +446,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(export["counts"], {"goals": 1, "shared_planet_observations": 1,
                                                     "ingredient_counts": 1, "home_shop_readings": 1, "collection_entries": 1,
                                                     "play_preferences": 2, "crop_boards": 0, "seed_boards": 1,
-                                                    "neighbor_visits": 1, "crop_watches": 0})
+                                                    "neighbor_visits": 1, "crop_watches": 0, "neighbor_rosters": 0})
                 self.assertEqual(export["records"]["play_preferences"], {"default_minutes": 20, "collection_focus": "least_complete"})
                 self.assertEqual(export["records"]["collection_entries"][0]["note"], "Try my pond")
                 self.assertEqual(export["records"]["home_shop_readings"][0]["facts"], {"goods": []})

@@ -157,7 +157,7 @@ async def browser_specimen():
         assert renewed.label == selected.label and renewed.board_observed_at > selected.board_observed_at
         assert renewed.listings == []
 
-    async def card_fixture(page, *, displayed_uid=None):
+    async def card_fixture(page, *, displayed_uid=None, roster_only=False):
         prefix = "https://sg-act-public-api.hoyolab.com/event/game_record_hyg/api/hyg/"
         bodies = {"role/basicInfo": {"main_land_name": "Test garden", "level": 7},
                   "index": {"codex": {"total_progress": {"cur": 10, "total": 40}}},
@@ -165,6 +165,9 @@ async def browser_specimen():
         if displayed_uid is not None:
             del bodies["npc/basic"]
         urls = {prefix + endpoint + "?uid=42&region=fixture": body for endpoint, body in bodies.items()}
+        if roster_only:
+            urls = {prefix + "npc/basic?uid=43&region=fixture": {"nap_list": [{"name": "Other planet"}]},
+                    prefix + "npc/basic?uid=42&region=fixture": {"nap_list": []}}
         async def reply(route):
             await route.fulfill(json={"retcode": 0, "data": urls[route.request.url]},
                                 headers={"access-control-allow-origin": "*"})
@@ -185,6 +188,15 @@ async def browser_specimen():
         assert saved["facts"]["profile"]["level"] == 7
         assert saved["facts"]["omnidex"]["collected"] == 10
         assert saved["facts"]["neighbors"]["returned_count"] == 1
+        from petit_mcp.share import local_card
+        selected_roster = local_card(path, "42", "fixture", roster=True)
+        assert selected_roster.names == ["Fixture neighbor"]
+        async def roster_collect(*args, **kwargs):
+            return await collect(*args, **kwargs, fixture=lambda page: card_fixture(page, roster_only=True))
+        with patch("petit_mcp.connect.collect", side_effect=roster_collect):
+            empty_roster = await fresh_reading(path, selected_roster)
+        assert empty_roster.role == selected_roster.role and empty_roster.names == []
+        assert empty_roster.observed_at > selected_roster.observed_at
 
     for selected_uid in ("42", "999"):
         with tempfile.TemporaryDirectory() as root:

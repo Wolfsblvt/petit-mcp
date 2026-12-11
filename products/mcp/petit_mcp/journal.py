@@ -361,9 +361,12 @@ class Journal:
             row = db.execute("SELECT payload FROM market_imports WHERE kind=?", (kind,)).fetchone()
         return json.loads(row["payload"]) if row else None
 
-    def latest(self, uid: str, server: str):
+    def latest(self, uid: str, server: str, *, profile_or_omnidex: bool = False):
+        condition = """ AND (json_type(payload, '$.facts.profile')='object'
+                         OR json_type(payload, '$.facts.omnidex')='object')""" if profile_or_omnidex else ""
         with self.open() as db:
-            row = db.execute("SELECT payload FROM observations WHERE uid=? AND server=? ORDER BY utc_instant(at) DESC LIMIT 1",
+            row = db.execute("SELECT payload FROM observations WHERE uid=? AND server=?" + condition +
+                             " ORDER BY utc_instant(at) DESC LIMIT 1",
                              (uid, server)).fetchone()
         return json.loads(row[0]) if row else None
 

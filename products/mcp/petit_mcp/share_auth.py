@@ -121,17 +121,17 @@ class CollectorLogin:
         with self.database() as conn:
             conn.execute("INSERT OR IGNORE INTO approvals VALUES (?,?,?,?)", (self.resource, workspace, role.uid, role.server))
 
-    def shop_approved(self, workspace: str, label: str) -> bool:
+    def display_approved(self, workspace: str, label: str) -> bool:
         with self.database() as conn:
             return bool(conn.execute("SELECT 1 FROM shop_approvals WHERE resource=? AND workspace=? AND label=?",
                                      (self.resource, workspace, label)).fetchone())
 
-    def approve_shop(self, workspace: str, label: str):
+    def approve_display(self, workspace: str, label: str):
         with self.database() as conn:
             conn.execute("INSERT OR IGNORE INTO shop_approvals VALUES (?,?,?)", (self.resource, workspace, label))
 
     @staticmethod
-    def forget_shop(path, resource: str, label: str):
+    def forget_display(path, resource: str, label: str):
         if path.is_file():
             with closing(sqlite3.connect(path, timeout=10)) as conn, conn:
                 exists = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='shop_approvals'").fetchone()
