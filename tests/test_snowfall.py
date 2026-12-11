@@ -50,7 +50,7 @@ class SnowfallPlanner(unittest.IsolatedAsyncioTestCase):
             move = snowfall.invitation_move(target.model_copy(update={"observed_at": at}), now)
             self.assertEqual(move["snowfall_invitation"]["status"], status)
         with self.assertRaises(ValueError):
-            snowfall.invitation_move(target.model_copy(update={"observed_at": snowfall.END}), snowfall.START)
+            snowfall.Invitation(neighbor="Heyu", observed_at=datetime.now(UTC) + timedelta(days=1))
 
     async def test_pass_rows_share_stage_cost_and_earnings_remain_conditional(self):
         footprints = {"task": {"eng": "Catch", "deu": "Fang"}, "goal": {"eng": "Catch fish"},

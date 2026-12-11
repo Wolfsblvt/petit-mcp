@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, PastDatetime
 
 from . import catalogue, daily_tasks
 from .farming import named, rows
@@ -21,15 +21,13 @@ class Invitation(BaseModel):
     neighbor: Literal["Heyu", "Medowlyn", "Rebella"]
     starsea_encounters: Annotated[int, Field(ge=0, strict=True)] | None = None
     bond_level: Annotated[int, Field(ge=0, strict=True)] | None = None
-    observed_at: AwareDatetime | None = None
+    observed_at: Annotated[AwareDatetime, PastDatetime] | None = None
 
 
 def invitation_move(report: Invitation, now: datetime) -> dict:
     """Choose the first move for the named Neighbor without inferring encounters from ordinary visits."""
     name = report.neighbor
     at = report.observed_at or now
-    if at > now:
-        raise ValueError("Give the time you observed this progress, which must be in the past or present.")
     encounters = None if report.starsea_encounters is None else max(0, 2 - report.starsea_encounters)
     bond = None if report.bond_level is None else max(0, 2 - report.bond_level)
     ready = encounters == 0 and bond == 0 and START <= at < END
