@@ -23,14 +23,14 @@ import uvicorn
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from . import checkin, hunting, price_history, recipes
+from . import checkin, hunting, neighbors, price_history, recipes
 from .collector_metadata import DOCUMENT_PATH, document
 from .collection import Category, CollectionEntry, EntryState, Name, Note, target_suggestion
 from .ingredients import ItemCount, ItemId, PlanetUid, Region, plan_from_records
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedCard, SubmittedShop
 from .progress import CollectionFocus, collection_progress, collection_suggestion, compare_readings
 from .planning import plan_goals
-from .server import (GoalId, Language, Minutes, READ_LOCAL, READ_SOURCE, get_catalogue_entry,
+from .server import (GoalId, Language, Minutes, READ_LOCAL, READ_SOURCE, find_item_uses, get_catalogue_entry,
                      plan_neighbor_visit, plan_recipe, search_catalogue)
 
 READ = "planet.read"
@@ -414,7 +414,7 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=True,
             allowed_hosts=[public.netloc, "127.0.0.1:*", "localhost:*"], allowed_origins=[f"https://{public.netloc}"]))
 
-    for tool in (search_catalogue, get_catalogue_entry, plan_recipe, plan_neighbor_visit):
+    for tool in (search_catalogue, get_catalogue_entry, find_item_uses, plan_recipe, plan_neighbor_visit):
         app.add_tool(tool, annotations=READ_SOURCE)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
@@ -467,6 +467,11 @@ def server(settings: CommunitySettings, keys=None) -> FastMCP:
     async def forget_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId) -> dict:
         """Remove one recorded count in your workspace, returning that count to unknown."""
         return await journal.forget_ingredient(player_subject(write=True), uid, server, item_id)
+
+    @app.tool(annotations=READ_SOURCE)
+    async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: str, language: Language = "eng") -> dict:
+        """Pick a gift from the dated counts recorded in this workspace for the selected planet."""
+        return await neighbors.gift_from_records(slug, language, await journal.ingredient_counts(player_subject(), uid, server))
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,

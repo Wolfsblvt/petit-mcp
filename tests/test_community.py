@@ -231,6 +231,15 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 await answer(alice, "forget_ingredient_count", item)
                 self.assertEqual((await answer(reader, "list_ingredient_counts", role))["counts"], [])
                 self.assertEqual((await answer(bob, "list_ingredient_counts", role))["counts"][0]["quantity"], 8)
+                def gift_reference(*_):
+                    return {"status": "ok", "source": "fixture", "observed_at": "2026-03-01T10:00:00Z",
+                            "data": {"kind": "neighbor", "name": {"eng": "Fixture"}, "lovedGifts": [{"id": item["item_id"]}]}}
+                with patch("petit_mcp.catalogue.detail", side_effect=gift_reference), patch("petit_mcp.catalogue.describe_items", return_value={}):
+                    mine = await answer(reader, "plan_neighbor_gift_from_journal", {**role, "slug": "fixture"})
+                    theirs = await answer(bob, "plan_neighbor_gift_from_journal", {**role, "slug": "fixture"})
+                self.assertIsNone(mine["suggestion"])
+                self.assertEqual(mine["check_bag_for"][0]["id"], item["item_id"])
+                self.assertEqual(theirs["suggestion"]["quantity"], 8)
                 dish = {**role, "entry_id": "recipe.15", "name": "Fixture tea", "category": "dishes"}
                 await answer(alice, "record_collection_entry", {**dish, "state": "wanted"})
                 await answer(bob, "record_collection_entry", {**dish, "state": "discovered"})

@@ -20,6 +20,8 @@ The assistant can also help you gather ingredients or choose a gift for a Neighb
 
 Ask “What changed since I last played?” to compare your latest two shared cards for one planet. If you give a date and time with a timezone, `get_observed_changes` uses the last card observed at or before that moment as its baseline. The answer gives both dates and shows which profile and Omnidex counters changed. A counter seen on just one card is listed separately. With only one reading the assistant can tell you when it was taken.
 
+Ask “What can I take to this Neighbor from my bag?” to match their listed favorites against counts recorded for this planet. The suggestion names the gift, the last count and its date. The assistant can also start from an item and use `find_item_uses` to look up its reported gift or crafting uses.
+
 Want to try a less explored part of the game? Ask which category has the lowest completion percentage. `get_collection_progress` ranks the categories in your shared card, including counts and observation time. For a play plan that uses this choice, ask for `collection_focus="least_complete"`. The default recommends the category with the fewest discoveries left.
 
 For dishes, tell the assistant your Chef Level and the cookware you want to use. `plan_dish_discoveries` checks the cooking catalogue, puts wanted recipes first among matches and excludes dishes you marked discovered on this planet. When you choose one, the assistant can check its ingredient slots against your recorded bag. Your Omnidex dish total alone cannot identify a recipe you already know.
