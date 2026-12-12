@@ -21,36 +21,13 @@ final class JournalNavigationTests: XCTestCase {
             let feedback = app.staticTexts["plan-file-feedback"]
             XCTAssertTrue(feedback.waitForExistence(timeout: 10), app.debugDescription)
             XCTAssertTrue(feedback.label.hasPrefix("Exported "), feedback.label)
-            let name = String(feedback.label.dropFirst("Exported ".count))
-            return (name as NSString).deletingPathExtension
+            return String(feedback.label.dropFirst("Exported ".count))
         }
-        func chooseFile(_ basename: String) {
-            let file = app.cells.matching(NSPredicate(format: "label BEGINSWITH %@", basename)).firstMatch
-            if !file.waitForExistence(timeout: 2) {
-                let browse = app.tabBars.buttons["Browse"]
-                if browse.waitForExistence(timeout: 5) { browse.tap() }
-                let local = app.staticTexts["On My iPhone"].firstMatch
-                if !file.waitForExistence(timeout: 2), local.exists && local.isHittable { local.tap() }
-                let folder = app.cells.matching(NSPredicate(format: "label BEGINSWITH %@", "Planet Journal")).firstMatch
-                if !file.waitForExistence(timeout: 2), folder.exists && folder.isHittable { folder.tap() }
-                let search = app.searchFields["Search"].firstMatch
-                if !file.waitForExistence(timeout: 2), search.exists && search.isHittable {
-                    search.tap()
-                    search.typeText(basename + "\n")
-                }
-            }
+        func chooseFile(_ name: String) {
+            let file = app.buttons[name]
             guard file.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+            XCTAssertTrue(app.buttons["Browse other locations…"].exists)
             file.tap()
-            let picker = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"]
-            let open = picker.buttons["Open"]
-            if open.exists && open.isHittable { open.tap() }
-            if !picker.waitForNonExistence(timeout: 10) {
-                let attachment = XCTAttachment(screenshot: app.screenshot())
-                attachment.name = "Files picker after tapping the exported document"
-                attachment.lifetime = .keepAlways
-                add(attachment)
-                XCTFail("Document enabled: \(file.isEnabled), hittable: \(file.isHittable). " + app.debugDescription)
-            }
         }
         app.buttons["Explore a sample planet"].tap()
         openPlan()

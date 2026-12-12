@@ -120,7 +120,6 @@ private struct PlayPlanFiles: View {
     @State private var document: PlayPlanDocument?
     @State private var filename = ""
     @State private var exporting = false
-    @State private var importing = false
     @State private var busy = false
     @State private var preview: PlayPlanRestore?
     @State private var message: String?
@@ -140,7 +139,7 @@ private struct PlayPlanFiles: View {
                         } catch { message = "Couldn’t open this plan for export." }
                     }
                 }
-                Button("Import a plan from Files") { message = nil; preview = nil; importing = true }
+                JournalImportButton(title: "Import a plan from Files", select: readPlan)
             } footer: {
                 Text("The file contains this plan’s goals, recipes, gifts, bag counts, visits and preferences. Planet plans include the planet ID and server. Choose a private location in Files.")
             }
@@ -193,15 +192,18 @@ private struct PlayPlanFiles: View {
             }
             document = nil
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
-            busy = true
-            Task {
-                defer { busy = false }
-                do { preview = try await journal.previewPlan(from: result.get(), in: scope) }
-                catch { if (error as NSError).code != NSUserCancelledError { message = error.localizedDescription } }
-            }
-        }
         .journalTransferDirectory()
+    }
+
+    private func readPlan(_ result: Result<URL, Error>) {
+        message = nil
+        preview = nil
+        busy = true
+        Task {
+            defer { busy = false }
+            do { preview = try await journal.previewPlan(from: result.get(), in: scope) }
+            catch { if (error as NSError).code != NSUserCancelledError { message = error.localizedDescription } }
+        }
     }
 
     private func showExporter(_ data: Data, name: String, date: Date) {

@@ -208,6 +208,8 @@ To bring a planet's history with you, choose **Export this planet’s readings t
 
 Open the matching planet’s plan or **My play plan** for device goals. Choose **Import a plan from Files**, select the play-plan file, review the two summaries and tap **Restore this plan** to replace the selected plan. Export its current version first if you want to keep both. Other planets keep their own plans. Market observations and website sign-ins live separately.
 
+If you copy an export into the **Planet Journal** folder in Files, its name appears directly in the app when you import. Tap the readings file on the home screen and the plan file in the corresponding play plan. Use **Browse other locations…** to pick a file from iCloud or another provider.
+
 From `products/ios`, run `swift test` with Swift 6.1 or later. The macOS workflow also runs the app on an iPhone simulator. The shared sample lives in `Tests/PlanetCoreTests/Fixtures/progress.json`.
 
 Open **Home crop bids → Explore a sample shop** and enter eight units. The sample wheat bid gives 136 Dough, and the sample pear has an unknown price. The preview leaves your personal shop empty. To keep your own reading, choose a readings export from Files. The app keeps the latest Starmigo crop display in that file, including its observation time, price period and individual item IDs. Open **My play plan → Chat about this plan** and ask “What would eight of my wheat have sold for?” to use the same local reading. Choosing another file replaces the saved display. Each source file remains in Files. A shop display carries no planet ID.
