@@ -79,6 +79,14 @@ private struct CropEditor: View {
     var body: some View {
         NavigationStack {
             Form {
+                if draft.existing == nil {
+                    NavigationLink("Find a crop by name") {
+                        CropGradePicker { grade in
+                            draft.itemID = grade.itemID
+                            draft.name = grade.name
+                        }
+                    }
+                }
                 if draft.existing == nil, let shop {
                     let crops = (shop.bids + shop.boardOnlyCrops).filter { $0.itemID?.isEmpty == false }
                     if !crops.isEmpty {
