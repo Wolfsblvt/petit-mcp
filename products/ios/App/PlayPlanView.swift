@@ -115,6 +115,14 @@ private struct PlayGoalEditor: View {
                 Stepper("Priority: \(goal.priority) of 5", value: $goal.priority, in: 1...5)
                 TextField("Estimated minutes (optional)", text: $estimate).keyboardType(.numberPad)
                 Toggle("Completed", isOn: $goal.completed)
+                if let visit = goal.giftVisit {
+                    Section("Gift for " + visit.neighborName) {
+                        LabeledContent("Bring", value: visit.giftName)
+                        LabeledContent("Catalogue reaction", value: visit.reaction.rawValue)
+                        Text("Saved " + visit.savedAt.formatted()).font(.footnote).foregroundStyle(.secondary)
+                        Link("View on Miracle Parade", destination: visit.source)
+                    }
+                }
                 if let recipe = goal.recipe {
                     Section("Saved recipe") {
                         Text(recipe.title).font(.headline)

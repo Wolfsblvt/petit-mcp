@@ -93,6 +93,25 @@ private struct LookUpNeighbor: FoundationModels.Tool {
 }
 
 @available(iOS 26, *)
+private struct PlanNeighborGift: FoundationModels.Tool {
+    let name = "plan_neighbor_gift"
+    let description = "When the player asks to save a visit, keep their chosen gift in this plan. A new choice replaces the gift for that Neighbor’s open visit."
+    let session: LocalPlanetSession
+    let evidence: JournalEvidence
+
+    @Generable struct Arguments {
+        @Guide(description: "The public Neighbor slug from lookup_neighbor_gifts.") var neighborSlug: String
+        @Guide(description: "The catalogue gift ID listed for that Neighbor.") var giftID: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        let answer = try await session.planGiftVisit(neighborSlug: arguments.neighborSlug, giftID: arguments.giftID)
+        await evidence.record(answer)
+        return answer
+    }
+}
+
+@available(iOS 26, *)
 private struct LookUpRecipe: FoundationModels.Tool {
     let name = "lookup_cooking_recipe"
     let description = "Read a cooking goal’s saved recipe by its goal ID, even offline. For a live lookup, send only a recipe name or catalogue slug to Miracle Parade."
@@ -247,7 +266,8 @@ private struct DevicePlanetChat: View {
                 let recipes = LookUpRecipe(session: opened, evidence: evidence)
                 let change = ChangePlayGoal(session: opened, evidence: evidence)
                 let neighbors = LookUpNeighbor(session: opened, evidence: evidence)
-                model = LanguageModelSession(tools: [tool, change, recipes, neighbors], instructions: """
+                let visit = PlanNeighborGift(session: opened, evidence: evidence)
+                model = LanguageModelSession(tools: [tool, change, recipes, neighbors, visit], instructions: """
                     Help the player plan a session in their open play plan or on the selected Petit Planet. Use the journal tool for personal facts and goals.
                     Change goals only when the player asks. A time available for this visit is separate from the duration of a goal.
                     Cite the reading and its date when available. Describe unknowns honestly. Category totals cannot identify missing items.

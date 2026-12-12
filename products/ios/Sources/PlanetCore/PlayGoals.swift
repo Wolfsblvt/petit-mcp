@@ -8,6 +8,7 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     public var minutes: Int?
     public var completed: Bool
     public var recipe: SavedRecipe?
+    public var giftVisit: SavedGiftVisit?
 
     public init(id: UUID = UUID(), title: String, priority: Int = 3, minutes: Int? = nil, completed: Bool = false) {
         self.id = id
@@ -98,6 +99,7 @@ public actor PlayGoalJournal {
         let savedDish = recipe.map { dish in goals.filter { $0.recipe?.slug == dish.slug } } ?? []
         let matches = id == nil && !savedDish.isEmpty ? savedDish : goals.filter { goal in
             if let id { return goal.id == id }
+            if recipe != nil && goal.giftVisit != nil { return false }
             if let recipe, let existing = goal.recipe, existing.slug != recipe.slug { return false }
             return goal.title.caseInsensitiveCompare(name) == .orderedSame
         }
@@ -106,6 +108,7 @@ public actor PlayGoalJournal {
         var goal = matches.first ?? PlayGoal(title: name)
         switch action {
         case .save:
+            guard recipe == nil || goal.giftVisit == nil else { throw InputError.invalidGoal }
             // A repeat tap on a dish should keep the name the player gave its goal.
             if savedDish.isEmpty || id != nil || name != recipe.map({ "Cook " + $0.title }) { goal.title = name }
             if let priority { goal.priority = priority }
