@@ -2,6 +2,35 @@ import MCP
 import PlanetCore
 
 enum NeighborLookup {
+    static let birthdays = Tool(name: "plan_resident_birthdays", title: "Who has a birthday this week?",
+        description: "Match this planet’s dated roster against the public English Neighbor calendar for seven days starting on the player's in-game date. Include saved gift plans.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["starting"],
+                      "properties": ["starting": ["type": "string", "format": "date", "description": "YYYY-MM-DD in game"]]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static func birthdayReport(_ arguments: [String: Value], guide: NeighborGuide, card: PlanetReading?,
+                               plan: PlayGoals) async throws -> String {
+        guard arguments.count == 1, case .string(let stamp) = arguments["starting"],
+              let date = NeighborGuide.BirthdayCalendar.gameDate(stamp) else {
+            throw MCPError.invalidParams("Give the in-game starting date as YYYY-MM-DD.")
+        }
+        guard let card, let roster = card.roster, !roster.names.isEmpty else {
+            return "Open a Planet Card with named residents to find their birthdays."
+        }
+        let calendar = try await guide.birthdays()
+        let week = calendar.week(starting: date, roster: roster, plan: plan)
+        var lines = ["Seven days from \(stamp) · Miracle Parade birthdays",
+                     "Residents from \(card.source) · \(card.observedAt.ISO8601Format())"]
+        if week.occasions.isEmpty { lines.append("No confirmed birthdays in this week.") }
+        for day in week.occasions {
+            lines.append("\(day.date) · \(day.neighbor.title) (slug: \(day.neighbor.slug))")
+            if let gift = day.gift { lines.append("Saved plan: " + gift.packingNote) }
+        }
+        lines += week.gaps
+        lines.append("Check presence and gift availability in game. Use lookup_neighbor_gifts for gift ideas.")
+        return lines.joined(separator: "\n")
+    }
+
     static let plan = Tool(name: "plan_neighbor_gift", title: "Plan a Neighbor gift visit",
         description: "When asked, save a selected catalogue gift for a Neighbor in this plan. Replaces the gift on an open visit to that Neighbor. Use lookup_neighbor_gifts for the slug and gift ID.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["slug", "gift_id"],

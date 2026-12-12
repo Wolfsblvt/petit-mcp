@@ -55,6 +55,86 @@ public struct NeighborGuide: Sendable {
     }
     private struct Entity: Decodable { let id: String; let name: [String: String]? }
 
+    /// Fetch the same public table for every planet. Matching and dates stay on the phone.
+    public func birthdays() async throws -> BirthdayCalendar {
+        try await reader.read(BirthdayCalendar.self, path: "neighbor", route: "neighbor-list", params: [])
+    }
+
+    public struct BirthdayCalendar: Decodable, Sendable {
+        private struct Entry: Decodable, Sendable {
+            let id, slug, kind: String
+            let name: [String: String]?
+            let birthday: Detail.Birthday?
+        }
+        private let entries: [Entry]
+
+        public init(from decoder: Decoder) throws {
+            entries = try [Entry](from: decoder)
+            guard !entries.isEmpty, entries.allSatisfy({ $0.kind == "neighbor" }) else {
+                throw CatalogueReader.Failure.unavailable
+            }
+        }
+
+        public struct Occasion: Identifiable, Sendable {
+            public let neighbor: Neighbor
+            public let date: String
+            public let gift: SavedGiftVisit?
+            public var id: String { neighbor.id }
+        }
+
+        public struct Week: Sendable {
+            public let occasions: [Occasion]
+            public let gaps: [String]
+        }
+
+        private static var dayFormat: DateFormatter {
+            let format = DateFormatter()
+            format.locale = Locale(identifier: "en_US_POSIX")
+            format.calendar = Calendar(identifier: .gregorian)
+            format.dateFormat = "yyyy-MM-dd"
+            return format
+        }
+
+        public static func gameDate(_ text: String) -> Date? {
+            let format = dayFormat
+            guard let date = format.date(from: text), format.string(from: date) == text else { return nil }
+            return date
+        }
+
+        /// Match actual calendar days so a leap birthday never moves to March in a shorter year.
+        public func week(starting start: Date, roster: ResidentRoster, plan: PlayGoals) -> Week {
+            let calendar = Calendar(identifier: .gregorian)
+            let format = Self.dayFormat
+            let days = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
+            var occasions: [Occasion] = []
+            var gaps: [String] = []
+            for name in roster.names {
+                let matches = entries.filter { entry in
+                    [entry.name?["eng"], entry.slug, entry.id].contains { $0?.caseInsensitiveCompare(name) == .orderedSame }
+                }
+                guard matches.count == 1, let row = matches.first else {
+                    gaps.append(name + (matches.isEmpty ? " · no English match" : " · several matches"))
+                    continue
+                }
+                guard let birthday = row.birthday?.value,
+                      DateComponents(year: 2000, month: birthday.month, day: birthday.day).isValidDate(in: calendar) else {
+                    gaps.append(name + " · birthday unknown")
+                    continue
+                }
+                if let date = days.first(where: { calendar.component(.month, from: $0) == birthday.month &&
+                                                   calendar.component(.day, from: $0) == birthday.day }) {
+                    let neighbor = Neighbor(id: row.id, slug: row.slug, name: row.name)
+                    let gifts = plan.goals.filter { !$0.completed && $0.giftVisit?.neighborSlug == row.slug }
+                    occasions.append(.init(neighbor: neighbor, date: format.string(from: date),
+                                            gift: gifts.count == 1 ? gifts.first?.giftVisit : nil))
+                }
+            }
+            if !roster.coverage.isEmpty { gaps.append(roster.coverage) }
+            occasions.sort { ($0.date, $0.neighbor.title) < ($1.date, $1.neighbor.title) }
+            return Week(occasions: occasions, gaps: gaps)
+        }
+    }
+
     public func search(_ query: String) async throws -> [Neighbor] {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw CatalogueReader.Failure.invalidQuery }
