@@ -45,11 +45,12 @@ def remember(db, shop: dict | None, *, require_crops: bool = False) -> int:
     return inserted
 
 
-def saved(db, limit: int | None = None, before: str | None = None) -> list[dict]:
+def saved(db, limit: int | None = None, before: str | None = None, *, inclusive: bool = False) -> list[dict]:
     if before is None:
         rows = db.execute("SELECT payload FROM home_price_history ORDER BY at DESC LIMIT ?", (limit or -1,))
     else:
-        rows = db.execute("SELECT payload FROM home_price_history WHERE at < ? ORDER BY at DESC LIMIT ?",
+        comparison = "<=" if inclusive else "<"
+        rows = db.execute(f"SELECT payload FROM home_price_history WHERE at {comparison} ? ORDER BY at DESC LIMIT ?",
                           (before, limit or -1))
     return [json.loads(row[0]) for row in rows]
 
@@ -65,6 +66,45 @@ def combine(records: list[dict], *shops: dict | None) -> list[dict]:
                 raise ValueError("Conflicting home crop readings have the same timestamp.")
             entries[stamp] = item
     return [entries[stamp] for stamp in sorted(entries)]
+
+
+def bid_changes(records: list[dict], since: datetime | None) -> dict:
+    """Compare the displayed unit bids for identifiable crops across two shop readings."""
+    if not records:
+        return {"status": "needs_shop_reading"}
+    latest = records[-1]
+    crops = latest["facts"]["crops"]
+    deadline = latest["facts"]["crop_refresh_end_unix"]
+    result = {"source": "Starmigo home shop", "observed_at": latest["observed_at"], "listed_bids": crops,
+              "period_ends_unix": deadline, "period_expired": datetime.now(UTC).timestamp() >= deadline if deadline else None}
+    if since is not None and datetime.fromisoformat(latest["observed_at"]) <= since:
+        return {**result, "status": "no_newer_reading"}
+    previous = next((r for r in reversed(records[:-1]) if since is None or datetime.fromisoformat(r["observed_at"]) <= since), None)
+    if previous is None:
+        return {**result, "status": "needs_earlier_reading"}
+
+    def by_id(rows):
+        bids = {}
+        for row in rows:
+            if row["id"] is not None:
+                bids.setdefault(row["id"], set()).add(row["unit_price"])
+        return bids
+
+    previous_crops = previous["facts"]["crops"]
+    before = by_id(previous_crops)
+    after = by_id(crops)
+    names = {row["id"]: row["name"] for row in [*previous_crops, *crops] if row["name"]}
+    changes, incomparable = [], []
+    for item_id in sorted(before.keys() | after.keys()):
+        old, new = before.get(item_id, set()), after.get(item_id, set())
+        if len(old) != 1 or len(new) != 1 or None in old or None in new:
+            incomparable.append(item_id)
+        elif old != new:
+            first, last = next(iter(old)), next(iter(new))
+            changes.append({"id": item_id, "name": names.get(item_id), "before": first, "after": last, "delta": last - first})
+    return {**result, "status": "compared", "compared_with": previous["observed_at"], "changes": changes,
+            "previously_listed_bids": previous_crops, "incomparable_ids": incomparable,
+            "unidentified_rows": any(row["id"] is None for row in [*previous_crops, *crops])}
 
 
 def crop_timeline(records: list[dict], query: str) -> dict:

@@ -475,6 +475,30 @@ def get_shop_stock_changes(section: shop_stock.Shelf, since: AwareDatetime | Non
     return shop_stock.changes(records, section, since)
 
 
+@mcp.tool(title="What changed since I last played?", annotations=READ_LOCAL)
+def get_returning_player_brief(since: AwareDatetime | None = None, uid: PlanetUid | None = None,
+                               server: Region | None = None) -> dict:
+    """Compare saved planet progress, home crop bids and shop shelves. Give a time with timezone or use each source's last two reads."""
+    book = journal()
+    card = get_saved_planet(uid, server)
+    if card.get("retrieval") == "saved_observation":
+        role = card["role"]
+        progress = {**book.changes(role["uid"], role["server"], since), "role": role}
+    else:
+        progress = card
+    with book.open() as db:
+        bids = price_history.saved(db, 2)
+        if since is not None:
+            cutoff = since.astimezone(UTC).isoformat(timespec="microseconds")
+            bids.extend(price_history.saved(db, 1, cutoff, inclusive=True))
+    readings = price_history.combine(bids, book.imported_market("shop"), latest_market(private_dir(), "shop", None))
+    return {"requested_since": since.isoformat() if since else None, "planet_progress": progress,
+            "home_crop_bids": price_history.bid_changes(readings, since),
+            "home_shelves": {shelf: get_shop_stock_changes(shelf, since) for shelf in shop_stock.SHELVES},
+            "coverage": "Each section compares its own dated observations. Shop data belongs to this player's "
+                        "collector and has no planet identifier. Events between readings are unknown."}
+
+
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_seed_shopping(crops: seed_shopping.ShoppingList, language: Language = "eng", available_dough: ItemCount | None = None,
                              planet: PlanetRole | None = None) -> dict:

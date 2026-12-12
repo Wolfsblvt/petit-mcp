@@ -53,6 +53,7 @@ If you already use Docker, you can build the server from source and keep your pl
 | Where could I sell this harvest? | Your home bid compared with matching non-stale listings returned by the Greenmarket Board |
 | Is any crop at the price I’m waiting for? | Your saved price targets checked against current-period shop and board observations |
 | How has my planet progressed? | Your first-party Planet Card profile and Omnidex observations. Aggregate totals have no item-level ownership information. |
+| What's changed since I last played? | Your planet counters, home crop bids, seeds and goods, each compared with its own earlier reading |
 
 [Connect a local source and run the checks](docs/DEVELOPMENT.md). See [source coverage](docs/source-coverage.md) for what each answer can tell you. The longer-term destination includes a hosted service for players who want to connect without running a server. [Read the product direction](docs/VISION.md).
 
