@@ -97,6 +97,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(tools["match_catalogue_names"]["annotations"]["readOnlyHint"])
                 self.assertIn("plan_snowfall_keepsake", tools)
                 self.assertEqual("save_goal" in tools, writable)
+                self.assertEqual("finish_goal" in tools, writable)
                 self.assertEqual("clear_workspace_data" in tools, writable)
                 self.assertEqual(tools["what_should_i_do_next"]["title"], "Plan my next play session")
                 self.assertIn("action", tools["what_should_i_do_next"]["outputSchema"]["required"])
@@ -986,6 +987,11 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(plans[1]["recommendations"], [])
                 self.assertEqual(plans[0]["session_plan"]["remaining_minutes"], 5)
                 self.assertEqual(plans[1]["session_plan"]["remaining_minutes"], 10)
+                for goal_id, expected in (("garden", "completed"), ("garden", "completed"), ("absent", "not_found")):
+                    self.assertEqual((await answer(alice, "finish_goal", {"id": goal_id}))["status"], expected)
+                self.assertEqual((await answer(alice, "list_goals"))["goals"],
+                                 [{"id": "garden", "title": "Plant carrots", "priority": 3, "minutes": 5, "done": True}])
+                self.assertFalse((await answer(bob, "list_goals"))["goals"][0]["done"])
                 await answer(alice, "delete_goal", {"id": "garden"})
                 self.assertEqual((await answer(alice, "list_goals"))["goals"], [])
                 self.assertEqual((await answer(bob, "list_goals"))["goals"][0]["title"], "Place table")

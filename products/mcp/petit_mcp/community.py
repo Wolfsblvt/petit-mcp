@@ -704,6 +704,12 @@ class CommunityJournal:
                                (self.settings.issuer, player, key, title, priority, minutes, done))
         return {"id": key, "status": "saved"}
 
+    async def finish(self, player: str, key: str) -> dict:
+        async with self.connect() as conn:
+            result = await conn.execute("UPDATE petit_goals SET done=true WHERE issuer=%s AND player=%s AND id=%s",
+                                        (self.settings.issuer, player, key))
+            return {"id": key, "status": "completed" if result.rowcount else "not_found"}
+
     async def delete(self, player, key):
         async with self.connect() as conn:
             result = await conn.execute("DELETE FROM petit_goals WHERE issuer=%s AND player=%s AND id=%s",
@@ -1011,6 +1017,11 @@ def application(settings: CommunitySettings, keys=None):
         if not title.strip():
             raise ValueError("Give the goal a title.")
         return await journal.save(player_subject(write=True), id, title.strip(), priority, minutes, done)
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+    async def finish_goal(id: GoalId) -> dict:
+        """Mark a goal the player finished and keep its title, priority and estimated minutes. Requires planet.write."""
+        return await journal.finish(player_subject(write=True), id)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def delete_goal(id: GoalId) -> dict:
@@ -1384,11 +1395,15 @@ def application(settings: CommunitySettings, keys=None):
                 suggestions[0]["dish_to_check"] = await recipes.reward_dish(states, language, counts, uid, server)
         if snowfall_invitation is not None:
             suggestions.insert(0, snowfall.invitation_move(snowfall_invitation, datetime.now(UTC)))
+        action = None
+        if not suggestions:
+            action = ("Choose a goal to split into a shorter step or give it a time estimate." if active else
+                      "Name a creature to find or a dish to cook. You can look these up before sharing a planet.")
         return {"recommendations": suggestions, "session_plan": session_plan, "session_settings": settings, "open_goals": len(active),
                 **({"daily_plan": daily} if daily is not None else {}),
                 **({"reward_status": reward_status} if prioritize_reward else {}),
                 "matching_planets": roles, **({"harvest_comparison": sale} if sale is not None else {}),
-                "action": None if suggestions else "Choose a shared planet or record a goal with a time estimate.",
+                "action": action,
                 "coverage": "Your hosted goals and player-shared readings. Direct upstream account linking is in development."}
 
     return workspace_http(app, settings, journal, what_should_i_do_next, get_returning_player_brief)
