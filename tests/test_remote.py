@@ -17,6 +17,7 @@ from mcp.client.streamable_http import streamable_http_client
 
 from petit_mcp.remote import Settings, application
 from petit_mcp.journal import Journal
+from petit_mcp.transfer import export_player, ingest_readings
 
 
 class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
@@ -43,10 +44,11 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
                 if expected == 200:
                     self.assertEqual(response.json()["result"]["serverInfo"]["name"], "Petit Planet")
 
-            with TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state}):
+            with TemporaryDirectory() as state, TemporaryDirectory() as collector, patch.dict(
+                    os.environ, {"PETIT_STATE_DIR": state, "PETIT_HOYOLAB_SESSION": ""}):
                 role = {"uid": "42", "server": "fixture"}
                 observed = "2026-03-01T10:00:00+00:00"
-                Journal(Path(state) / "companion.sqlite3").remember({"role": role, "source": "HoYoLAB Planet Card",
+                Journal(Path(collector) / "companion.sqlite3").remember({"role": role, "source": "HoYoLAB Planet Card",
                     "observed_at": observed, "facts": {"omnidex": {"categories": [{"type_id": 2, "collected": 14, "total": 16}]},
                                                       "neighbors": {"entries": [{"name": "Vale"}]}}})
                 client.headers.update(admitted_header(settings.email))
@@ -62,7 +64,17 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
                             self.assertIsInstance(getattr(tool.annotations, flag), bool, (tool.name, flag))
                     self.assertFalse(tools["get_saved_planet"].annotations.destructiveHint)
                     self.assertTrue(tools["record_bag_counts"].annotations.destructiveHint)
-                    goal = await session.call_tool("save_goal", {"id": "evening", "title": "Visit the orchard", "minutes": 10})
+                    status = json.loads((await session.call_tool("get_connection_status", {})).content[0].text)
+                    self.assertEqual(status["status"], "no_saved_observations")
+                    packet = Path(collector) / "readings.json"
+                    export_player(Path(collector), packet, readings_only=True)
+                    ingest_readings(packet, Path(state))
+                    status = json.loads((await session.call_tool("get_connection_status", {})).content[0].text)
+                    self.assertEqual(status["status"], "has_observations")
+                    self.assertEqual(datetime.fromisoformat(status["planet_cards"][0]["last_seen"]), datetime.fromisoformat(observed))
+                    self.assertFalse(status["local_browser_profile_present"])
+                    self.assertIn("action", status["refresh_options"]["planet_card"][0])
+                    goal = await session.call_tool("save_goal", {"id": "evening", "title": "Visit the orchard", "priority": 5, "minutes": 10})
                     self.assertFalse(goal.isError)
                 async with streamable_http_client(settings.public_url, http_client=client) as (read, write, _), ClientSession(read, write) as session:
                     await session.initialize()
@@ -79,3 +91,10 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIn("2 remaining", category["reason"])
                     visit, = [r for r in response.structuredContent["recommendations"] if "neighbor" in r]
                     self.assertEqual((visit["neighbor"], visit["roster_observed_at"]), ("Vale", observed))
+                    for goal_id, expected in [("evening", "completed"), ("evening", "completed"), ("absent", "not_found")]:
+                        result = await session.call_tool("finish_goal", {"id": goal_id})
+                        self.assertEqual(json.loads(result.content[0].text), {"id": goal_id, "status": expected})
+                    goals = json.loads((await session.call_tool("list_goals", {})).content[0].text)["goals"]
+                    self.assertEqual(goals, [{"id": "evening", "title": "Visit the orchard", "priority": 5, "minutes": 10, "done": 1}])
+                    following = await session.call_tool("what_should_i_do_next", {"minutes": 15})
+                    self.assertEqual(following.structuredContent["session_plan"]["ordered_goal_ids"], [])

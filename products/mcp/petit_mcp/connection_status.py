@@ -33,9 +33,21 @@ def connection_status(directory: Path) -> dict:
             market[kind]["crop_period_expired"] = view.get("crop_period_expired")
     web = saved_check_in(book)
     readings = bool(cards) or web is not None or any(row["status"] == "saved_observation" for row in market.values())
+    browser = (directory / "browser").is_dir()
+    sdk = bool(os.environ.get("PETIT_HOYOLAB_SESSION"))
+    refresh = {"planet_card": [], "market": [], "web_check_in": []}
+    if sdk:
+        refresh["planet_card"].append({"tool": "get_planet_snapshot"})
+        refresh["web_check_in"].append({"tool": "get_web_check_in"})
+    for source, options in refresh.items():
+        if browser:
+            options.append({"tool": "refresh_player_data", "arguments": {"source": source}})
+        if not options:
+            options.append({"action": "Collect this reading on the player's collector. If the journal is on "
+                                      "another host, transfer it with petit-data export-readings and ingest-readings."})
     return {"status": "has_observations" if readings else "no_saved_observations",
             "planet_cards": cards, "market_views": market,
             "web_check_in_observed_at": web["observed_at"] if web else None, "local_refresh": book.refresh_status(),
-            "local_browser_profile_present": (directory / "browser").is_dir(),
-            "sdk_connection_configured": bool(os.environ.get("PETIT_HOYOLAB_SESSION")),
+            "local_browser_profile_present": browser, "sdk_connection_configured": sdk,
+            "refresh_options": refresh,
             "coverage": "Saved observations confirm previous reads. A new source read is required to confirm a sign-in still works."}
