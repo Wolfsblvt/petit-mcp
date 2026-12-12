@@ -57,7 +57,7 @@ struct PlanetJournalView: View {
                     }
                     NavigationLink("Recipe guide") { RecipeGuideView() }
                     NavigationLink("Neighbor gift guide") { NeighborGuideView() }
-                    NavigationLink("Home crop bids") { HomeShopView() }
+                    NavigationLink("Home crop bids") { HomeShopView() }.disabled(clearingSignIn)
                     NavigationLink("Luca Arbor guide") { ArborView(readings: [], role: nil) }
                     NavigationLink("Season of Snowfall") {
                         SnowfallView(journal: .device, scope: .personal, sample: false)
@@ -73,11 +73,11 @@ struct PlanetJournalView: View {
             .navigationTitle("Planet journal")
             .toolbar {
                 Menu("Connection") {
-                    Button("Clear HoYoLAB sign-in", role: .destructive) { confirmingSignOut = true }
+                    Button("Clear game website sign-ins", role: .destructive) { confirmingSignOut = true }
                         .disabled(clearingSignIn)
                 }
             }
-            .confirmationDialog("Clear this app’s HoYoLAB sign-in?", isPresented: $confirmingSignOut) {
+            .confirmationDialog("Clear Planet Card and Starmigo sign-ins on this device?", isPresented: $confirmingSignOut) {
                 Button("Clear sign-in", role: .destructive) {
                     clearingSignIn = true
                     Task { @MainActor in
@@ -85,7 +85,7 @@ struct PlanetJournalView: View {
                         clearingSignIn = false
                     }
                 }
-            } message: { Text("Your saved planet readings stay on this device.") }
+            } message: { Text("This clears website data used by both connections. Your saved planet readings, shop display and play plans stay on this device.") }
             .sheet(isPresented: $showingCard) {
                 PlanetCardSheet { card in savedCards = try await cardJournal.save(card) }
             }
