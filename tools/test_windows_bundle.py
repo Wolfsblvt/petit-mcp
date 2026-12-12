@@ -71,12 +71,16 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as state:
         from petit_mcp.journal import Journal
         book = Journal(Path(state) / "companion.sqlite3")
-        book.save_goal("garden", "Water the garden", 4, 10, False)
         env = {**os.environ, "PETIT_STATE_DIR": state}
+        shortcut = entry.parent / "My Play Plan.cmd"
+        started = subprocess.run([os.environ["COMSPEC"], "/d", "/c", shortcut.name], cwd=shortcut.parent, env=env,
+                                 input="add\nWater the garden\n10\n4\nBehind the shed\n\n", text=True,
+                                 capture_output=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        assert "1. Water the garden" in started.stdout and "Behind the shed" in started.stdout
+        assert len(book.list_goals()) == 1
         run = subprocess.run([sys.executable, entry, "plan", "--minutes", "15"], env=env, text=True,
                              capture_output=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
         assert "1. Water the garden" in run.stdout and "Recorded goals use 10 minutes" in run.stdout
-        shortcut = entry.parent / "My Play Plan.cmd"
         # Exercise the double-click session through its ordinary input prompts.
         run = subprocess.run([os.environ["COMSPEC"], "/d", "/c", shortcut.name], cwd=shortcut.parent, env=env,
                              input="\n", text=True, capture_output=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)

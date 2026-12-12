@@ -6,6 +6,7 @@ from datetime import date, datetime
 import logging
 import os
 from pathlib import Path
+from uuid import uuid4
 
 from pydantic import TypeAdapter, ValidationError, validate_call
 
@@ -129,7 +130,7 @@ def harvest_lines(sale: dict) -> list[str]:
     return lines
 
 
-def display(plan: dict, *, available_planets: list[dict] | None = None) -> str:
+def display(plan: dict, *, available_planets: list[dict] | None = None, interactive: bool = False) -> str:
     """Render the recommended actions with their evidence and any player-estimated budget."""
     lines = ["Your Petit Planet play plan"]
     budget = plan["session_plan"]
@@ -224,24 +225,31 @@ def display(plan: dict, *, available_planets: list[dict] | None = None) -> str:
         for role in choices:
             lines.append(f"   UID {plain(role['uid'])} | server {plain(role['server'])}")
     elif not plan["matching_planets"] and plan["market_status"] != "saved_observation":
-        if not plan["open_goals"]:
+        if interactive and not plan["open_goals"]:
+            lines.append("\nType 'add' to plan a goal without signing in.")
+        elif not plan["open_goals"]:
             lines.append('\nTo plan without signing in, use goal set garden "Plan my garden" --estimate 10. Then open the plan again.')
         lines.append("\nConnect your Planet Card or home shop to include its readings in your plan.")
     return "\n".join(lines)
 
 
+def show_goals(records: list[dict], *, numbered: bool = False) -> None:
+    """Keep terminal IDs available to scripts and use list numbers in the shortcut."""
+    for index, record in enumerate(records, 1):
+        status = "done" if record["done"] else "open"
+        estimate = minutes_text(record["minutes"]) if record["minutes"] is not None else "time unknown"
+        label = index if numbered else plain(record["id"])
+        print(f"{label} | {status} | priority {record['priority']} | {estimate} | {plain(record['title'])}")
+        if record.get("note"):
+            print("   " + plain(record["note"]))
+    if not records:
+        print("Your journal has no goals yet.")
+
+
 def run_goal(args, parser):
     """Edit the same private goals the MCP planner reads."""
     if args.goal_action == "list":
-        records = list_goals()["goals"]
-        for record in records:
-            status = "done" if record["done"] else "open"
-            estimate = minutes_text(record["minutes"]) if record["minutes"] is not None else "time unknown"
-            print(f"{plain(record['id'])} | {status} | priority {record['priority']} | {estimate} | {plain(record['title'])}")
-            if record.get("note"):
-                print("   " + plain(record["note"]))
-        if not records:
-            print("Your journal has no goals yet.")
+        show_goals(list_goals()["goals"])
     elif args.goal_action == "finish":
         if not journal().finish_goal(args.id):
             parser.error("That goal ID is absent. Use goal list to see your saved goals.")
@@ -458,10 +466,63 @@ async def recipe_from_bag(args, role):
     print("Confirm your recipe unlock and bag in game.")
 
 
+def goal_number(prompt: str, maximum: int) -> int | None:
+    while True:
+        value = input(prompt).strip()
+        if not value:
+            return None
+        if value.isdecimal() and len(value) <= len(str(maximum)) and 1 <= int(value) <= maximum:
+            return int(value)
+        print(f"Enter a whole number from 1 to {maximum} or leave it blank.")
+
+
+def session_goal(*, create: bool) -> None:
+    """Save a new shared goal or change only the fields the player fills in."""
+    print("Goals in this journal are shared across your planets.")
+    if create:
+        title = input("New goal (Enter to cancel): ").strip()
+        if not title:
+            return
+    else:
+        records = list_goals()["goals"]
+        show_goals(records, numbered=True)
+        if not records:
+            return
+        index = goal_number("Goal number to edit (Enter to go back): ", len(records))
+        if index is None:
+            return
+        record = records[index - 1]
+        print(f"Editing {plain(record['title'])}. Leave fields blank to keep them.")
+        title = input("New title: ").strip()
+    estimate = goal_number("Estimated minutes (optional): ", 1440)
+    priority = goal_number("Priority 1 to 5 (5 is highest, new goals start at 3): ", 5)
+    note = input("Note (optional): ").strip()
+    try:
+        if create:
+            validate_call(save_goal)(id=uuid4().hex, title=title, priority=priority or 3, minutes=estimate, note=note)
+            print(f"Saved {plain(title)}.")
+        else:
+            fields = {"title": title, "minutes": estimate, "priority": priority, "note": note}
+            changes = {key: value for key, value in fields.items() if value}
+            if record["done"] and input("Type 'reopen' to put this goal back in the plan: ").strip().lower() == "reopen":
+                changes["done"] = False
+            if not changes:
+                return
+            result = validate_call(edit_goal)(id=record["id"], changes=changes)
+            if result["status"] == "updated":
+                print(f"Updated {plain(title or record['title'])}.")
+            else:
+                print("That goal is no longer in the journal.")
+    except ValidationError as error:
+        problem = error.errors(include_input=False)[0]
+        print(f"Goal not saved. Invalid {problem['loc'][-1]}. {problem['msg']}")
+
+
 def session_choice(args, first, remaining, reopen) -> str:
     """Keep the possible actions visible after comparing readings or correcting input."""
     while True:
         print("\nEnter minutes to replan, 'changes' to catch up, or press Enter to close.")
+        print("Type 'add' for a new goal or 'goals' to view and edit your list.")
         if first:
             suffix = f" and allow {minutes_text(remaining)} for the rest" if remaining is not None else ""
             print(f"Type 'finish' to complete {plain(first['action'])}{suffix}.")
@@ -469,6 +530,9 @@ def session_choice(args, first, remaining, reopen) -> str:
             print(f"Type 'undo' to reopen {plain(reopen['action'])}.")
         try:
             choice = input("> ").strip().lower()
+            if choice in {"add", "goals"}:
+                session_goal(create=choice == "add")
+                return "refresh"
         except EOFError:
             return ""
         if not choice or (choice == "finish" and first) or (choice == "undo" and reopen):
@@ -498,7 +562,7 @@ def play_session(args, harvest, keep, cooking) -> None:
             available = None
             if (args.uid is not None or args.server is not None) and not result["matching_planets"]:
                 available = journal().planning_roles()
-            print(display(result, available_planets=available))
+            print(display(result, available_planets=available, interactive=args.interactive))
             if not args.interactive:
                 return
             if result["recommendations"] and result["recommendations"][0].get("goal_id"):
@@ -510,6 +574,11 @@ def play_session(args, harvest, keep, cooking) -> None:
         choice = session_choice(args, first, remaining, reopen)
         if not choice:
             return
+        if choice == "refresh":
+            if reopen:
+                saved = next((g for g in list_goals()["goals"] if g["id"] == reopen["goal_id"] and g["done"]), None)
+                reopen = {"goal_id": saved["id"], "action": saved["title"]} if saved else None
+            continue
         if choice.isdecimal():
             # A player's explicit correction survives undo, even if it matches the estimate.
             minutes = restore_minutes = int(choice)

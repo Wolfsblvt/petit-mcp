@@ -168,6 +168,8 @@ The server keeps goals created through MCP. Replaying a packet adds each dated s
 
 ## Portable Windows build
 
+Start without signing in by opening **My Play Plan.cmd** and typing `add`. Enter a goal title, then an optional estimate, priority and note. Use `goals` to see the numbered list and select a goal to edit or reopen. Leave a field blank to keep it. Goals are shared across this local journal’s planets. The visit’s planet selection controls which readings the planner uses.
+
 **My Play Plan.cmd** opens an interactive session. After the first recommendation, enter a number of minutes to replan or type `changes` to compare your saved readings. If a player goal comes first, `finish` marks it done. With a time budget the planner subtracts just that goal’s estimate. Enter the actual time left to adjust it. Type `undo` to reopen the last goal or press Enter to close. The usual budget stays unchanged. From source, run `uv run petit-plan --choose-planet --interactive` for the same prompts.
 
 If several planets are saved, **My Play Plan.cmd** offers a numbered list with each UID and server. Pick one for this visit or press Enter to keep the shared plan. From a terminal, `uv run petit-plan --choose-planet --minutes 15` opens the same picker with a fifteen-minute budget.

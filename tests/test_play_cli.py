@@ -92,6 +92,36 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("crop.14, crop.15", err.getvalue())
         self.assertIn("crop.14 | 10", self.run_plan("bag", "list"))
 
+    def test_enter_edit_and_reopen_from_an_empty_journal(self):
+        with patch("builtins.input", side_effect=[
+            "add", "Orchard", "10", "9", "5", "Start behind the shed", "15",
+            "goals", "2", "1", "Pick pears", "6", "", "", "finish", "",
+        ]):
+            output = self.run_plan("--interactive")
+        self.assertNotIn("goal set", output)
+        self.assertIn("1. Orchard", output)
+        self.assertIn("1 | open | priority 5 | 10 minutes | Orchard", output)
+        self.assertIn("Finished Pick pears.", output)
+        self.assertIn("Your session: 9 minutes.", output)
+        with patch("builtins.input", side_effect=["goals", "1", "", "", "", "", "reopen", ""]):
+            reopened = self.run_plan("--interactive")
+        self.assertIn("1. Pick pears", reopened)
+        saved = self.run_plan("goal", "list")
+        self.assertIn("open | priority 5 | 6 minutes | Pick pears", saved)
+        self.assertIn("Start behind the shed", saved)
+
+    def test_goal_entry_never_replaces_a_namesake_or_saves_partial_input(self):
+        self.run_plan("goal", "set", "garden", "Garden", "--priority", "5")
+        with patch("builtins.input", side_effect=[
+            "add", "", "add", "x" * 301, "", "", "", "add", "Garden", "3", "", "",
+            "goals", "1", "Renamed", EOFError,
+        ]):
+            output = self.run_plan("--interactive")
+        self.assertIn("Goal not saved.", output)
+        saved = self.run_plan("goal", "list")
+        self.assertEqual(saved.count("| Garden"), 2)
+        self.assertIn("garden | open | priority 5 | time unknown | Garden", saved)
+
     def test_interactive_visit_accounts_for_only_the_finished_goal(self):
         self.run_plan("goal", "set", "orchard", "Plant fruit", "--estimate", "10", "--priority", "5")
         self.run_plan("goal", "set", "hill", "Visit Hill", "--estimate", "4", "--note", "Pack pears")

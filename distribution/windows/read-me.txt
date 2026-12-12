@@ -12,6 +12,9 @@ your sign-in profile and your journal. Keep it private.
 Open "My Play Plan.cmd" for a first move from this folder's journal. The plan
 shows the reasons and dates behind its suggestions. If you have several planets,
 choose one by number for this visit or press Enter to use the shared plan.
+Type add to save your first goal before signing in. Enter a title and, if you
+like, an estimate, priority and note. Type goals to view the numbered list,
+edit a goal or reopen one. All planets in this journal share these goals.
 Enter your available minutes to replan, or type changes to compare saved
 readings. When a goal is first, type finish to mark it done and use its
 estimate to adjust the remaining time. Type undo to reopen the last goal.
