@@ -192,6 +192,10 @@ Open **Memos and unlocks** to browse feature requirements or search by title, Ne
 
 To try it offline, open **Explore a sample planet → Memos and unlocks** and plan the Orchard ferry. Two sample Memos share the required title. The guide keeps both clues visible so you can choose the relevant step.
 
+Open **Daily tasks** in the device journal or on one planet. Select only open tasks, using the objective and set to distinguish repeated titles. Activities shared by several boards rise to the top. Save one as a goal with your own estimate to include it in a timed visit. The board selection clears when you leave. Choose **First Bazaar tasks** and enter your completed count for the next one-time reward. The sample planet includes an offline orchard board.
+
+The local `plan_daily_tasks` tool takes an array named `open` of board and title pairs, an optional set number per entry, and an optional `bazaar_first_completed` count. The English Miracle Parade table is fetched in full. Matching stays on the device. Verify active tasks, seasonal rewards and progress counters in game.
+
 To catch up after a break, open an older entry under **Saved readings** and choose **Compare with latest reading**. Both sources and dates appear above the changed counters. Expand either list of counters seen in just one reading to check coverage. The local assistant can also compare from a timestamp, using this planet’s last saved reading at or before that time.
 
 Open **Recipe guide** to search Miracle Parade by a recipe name. Select a match to see the listed ingredients, quantities, ingredient options and cooking station when the catalogue supplies them. The lookup sends the search term or recipe slug to the community service. It works before connecting a planet.
