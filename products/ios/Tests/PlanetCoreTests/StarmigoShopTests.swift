@@ -5,15 +5,18 @@ import WebKit
 import XCTest
 
 final class StarmigoShopTests: XCTestCase {
-    @MainActor private func browser(reply: String, on page: URL = StarmigoShop.page) async throws -> WKWebView {
+    @MainActor private func browser(reply: String, boardReply: String = "null", on page: URL = StarmigoShop.page) async throws -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         let provider = """
             globalThis.fetch = async (target, options) => {
-                if (target !== 'https://sg-act-public-api.hoyoverse.com/event/hyg_wet_market/shop/home' ||
-                    options.method !== 'GET' || options.credentials !== 'include' || options.redirect !== 'error')
+                if (options.method !== 'GET' || options.credentials !== 'include' || options.redirect !== 'error')
                     throw new Error('Unexpected request');
-                return {ok:true, status:200, json: async () => (\(reply))};
+                if (target === 'https://sg-act-public-api.hoyoverse.com/event/hyg_wet_market/shop/home')
+                    return {ok:true, status:200, json: async () => (\(reply))};
+                if (target === 'https://sg-act-public-api.hoyoverse.com/event/hyg_wet_market/market/list?type=Crop&filter_item_id=0&game_biz=hyg_global&lang=en-us')
+                    return {ok:true, status:200, json: async () => (\(boardReply))};
+                throw new Error('Unexpected URL');
             };
             """
         config.userContentController.addUserScript(WKUserScript(source: provider, injectionTime: .atDocumentStart,
@@ -74,5 +77,38 @@ final class StarmigoShopTests: XCTestCase {
         let outside = try await browser(reply: "{retcode:0,data:{crops:[]}}", on: URL(string: "https://example.test/shop")!)
         do { _ = try await StarmigoShop.read(from: outside); XCTFail("Expected official event page") }
         catch StarmigoShop.Failure.wrongPage { }
+    }
+
+    @MainActor func testLiveBoardCanBeSavedWithHomeAndUsedByPersonalMCP() async throws {
+        let home = "{retcode:0,data:{crops:[{item_id:41,name:'Wheat',price:17}],crop_countdown:{refresh_end_time:4102444800}}}"
+        let web = try await browser(reply: home, boardReply: """
+          {retcode:0, data:{entries:[
+            {stale_period:false,visit_code:'Garden',player:{name:'unrequested-profile'},item:{item_id:41,price:21}},
+            {stale_period:true,visit_code:'stale-buyer',item:{item_id:41,price:100}},
+            {stale_period:false,visit_code:'',item:{item_id:41,price:200}}
+          ]}}
+          """)
+        let shop = try await StarmigoShop.read(from: web, includingBoard: true)
+        XCTAssertEqual(shop.board?.rowsSeen, 3)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("saved.json")
+        try await HomeShopJournal(file: file).save(shop)
+        let contents = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertFalse(contents.contains("unrequested-profile"))
+        XCTAssertFalse(contents.contains("stale-buyer"))
+        let reopened = try await HomeShopJournal(file: file).read()
+        let plan = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), homeShop: reopened)
+        let answer = try await plan.answer("get_home_crop_bids", cropUnits: 8)
+        await plan.close()
+        for expected in ["Garden", "168 Dough for 8", "32 more than home"] { XCTAssertTrue(answer.contains(expected), expected) }
+        let unavailable = try await browser(reply: home, boardReply: "{retcode:0,data:{}}")
+        do { _ = try await StarmigoShop.read(from: unavailable, includingBoard: true); XCTFail("Missing board passed as a display") }
+        catch StarmigoShop.Failure.boardUnavailable { }
+        let homeOnly = try await StarmigoShop.read(from: unavailable)
+        XCTAssertNil(homeOnly.board)
+        let empty = try await browser(reply: home, boardReply: "{retcode:0,data:{entries:[]}}")
+        let emptyBoard = try await StarmigoShop.read(from: empty, includingBoard: true)
+        XCTAssertEqual(emptyBoard.board?.rowsSeen, 0)
     }
 }

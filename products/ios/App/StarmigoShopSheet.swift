@@ -64,6 +64,7 @@ struct StarmigoShopSheet: View {
     @StateObject private var browser = ShopBrowser()
     @Environment(\.dismiss) private var dismiss
     @State private var reviewed: HomeShopReading?
+    @State private var includingBoard = false
     @State private var busy = false
     @State private var message: String?
 
@@ -76,11 +77,15 @@ struct StarmigoShopSheet: View {
                             LabeledContent("Observed", value: reviewed.observedAt.formatted())
                             if let end = reviewed.endsAt { LabeledContent("Period ends", value: end.formatted()) }
                             Text(reviewed.period(at: .now))
+                            if let board = reviewed.board { LabeledContent("Crop board", value: "\(board.rowsSeen) listings") }
                         }
                         Section("Crop bids") {
                             if reviewed.bids.isEmpty { Text("No crops were listed in this display.") }
                             ForEach(Array(reviewed.bids.enumerated()), id: \.offset) { _, bid in
                                 LabeledContent(bid.label, value: reviewed.price(for: bid))
+                                if let comparison = reviewed.boardComparison(for: bid, units: nil, at: .now) {
+                                    Text(comparison).font(.footnote)
+                                }
                             }
                         }
                         Section {
@@ -93,13 +98,19 @@ struct StarmigoShopSheet: View {
                                 }
                             }
                             Button("Back to shop") { self.reviewed = nil }
-                        } footer: { Text("Saving replaces the home shop display on this device.") }
+                        } footer: {
+                            Text(reviewed.board == nil
+                                 ? "Saving replaces the previous shop and buyer list with these home bids."
+                                 : "Saving keeps these home bids and current buyer codes from the displayed board on this device.")
+                        }
                         .disabled(busy)
                     }
                 } else {
                     VStack(alignment: .leading) {
                         Text(browser.host).font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
                         ShopWebPage(browser: browser)
+                        Toggle("Include crop board and listed buyer codes", isOn: $includingBoard)
+                            .font(.subheadline).padding(.horizontal).disabled(busy)
                         if let notice = browser.notice { Text(notice).font(.footnote).padding(.horizontal) }
                         HStack {
                             Button("Reopen shop") { browser.openShop() }
@@ -122,7 +133,8 @@ struct StarmigoShopSheet: View {
         busy = true
         Task { @MainActor in
             defer { busy = false }
-            do { reviewed = try await StarmigoShop.read(from: browser.view) }
+            do { reviewed = try await StarmigoShop.read(from: browser.view, includingBoard: includingBoard) }
+            catch StarmigoShop.Failure.boardUnavailable { message = "The crop board was unavailable. Try again, or turn off the board to review just the home bids." }
             catch StarmigoShop.Failure.signIn { message = "Sign in on the official Starmigo page, open your home shop and try again." }
             catch StarmigoShop.Failure.wrongPage { message = "Open your Starmigo shop and wait for the page to finish loading." }
             catch { message = "Starmigo didn’t return a crop display. Check your connection and try again." }
