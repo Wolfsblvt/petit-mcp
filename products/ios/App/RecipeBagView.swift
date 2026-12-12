@@ -51,7 +51,7 @@ struct RecipeBagView: View {
                         Button("Price the remaining harvest") {
                             Task {
                                 do {
-                                    let shop = sample ? try HomeShopReading.bundledSample() : try await HomeShopJournal.device.read()
+                                    let shop = try await HomeShopReading.forJournal(sample: sample)
                                     let at = sample ? (shop?.board?.observedAt ?? shop?.observedAt ?? .now) : Date.now
                                     sale = packing.sale(in: plan, using: shop, at: at)
                                 } catch { self.error = "Couldn’t open the shop reading." }

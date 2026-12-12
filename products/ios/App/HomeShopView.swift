@@ -3,6 +3,11 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 extension HomeShopReading {
+    static func forJournal(sample: Bool) async throws -> Self? {
+        if sample { return try bundledSample() }
+        return try await HomeShopJournal.device.read()
+    }
+
     static func bundledSample() throws -> Self {
         guard let url = Bundle.main.url(forResource: "sample-shop", withExtension: "json") else { throw CocoaError(.fileNoSuchFile) }
         return try HomeShopJournal.latestDisplay(in: Data(contentsOf: url))

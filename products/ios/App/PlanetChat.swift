@@ -40,6 +40,50 @@ private actor JournalEvidence {
 }
 
 @available(iOS 26, *)
+@Generable
+private struct JournalSelection {
+    @Guide(description: "Exact operation IDs needed to answer the player, including lookups for IDs needed by later calls.")
+    var operations: [String]
+}
+
+@available(iOS 26, *)
+private struct DiscoverJournalTools: FoundationModels.Tool {
+    let name = "discover_journal_tools"
+    let description = "List all operations in the current plan, or request full descriptions and input schemas by ID."
+    let catalogue: LocalPlanetSession.Catalogue
+
+    @Generable struct Arguments {
+        @Guide(description: "Exact operation IDs. Use an empty list to see the available operations.")
+        var operations: [String]
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        let schemas = try catalogue.schemas(for: arguments.operations)
+        return schemas.isEmpty ? catalogue.index : schemas
+    }
+}
+
+@available(iOS 26, *)
+private struct PerformJournalTool: FoundationModels.Tool {
+    let name = "perform_journal_tool"
+    let description = "Call an operation using its discovered input schema. Use the exact property names. Change player records only on request."
+    let catalogue: LocalPlanetSession.Catalogue
+    let evidence: JournalEvidence
+
+    @Generable struct Arguments {
+        var operation: String
+        @Guide(description: "A JSON object matching the operation's schema, or {} for an operation without arguments.")
+        var argumentsJSON: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        let result = try await catalogue.perform(arguments.operation, argumentsJSON: arguments.argumentsJSON)
+        await evidence.record(result)
+        return result
+    }
+}
+
+@available(iOS 26, *)
 private struct ReadPlanetJournal: FoundationModels.Tool {
     let name = "read_planet_journal"
     let description: String
@@ -267,7 +311,9 @@ private struct DevicePlanetChat: View {
     let goals: PlayGoalJournal
     let sample: Bool
     @State private var connection: LocalPlanetSession?
-    @State private var model: LanguageModelSession?
+    @State private var catalogue: LocalPlanetSession.Catalogue?
+    @State private var transcript: Transcript?
+    @State private var interruptedReadings: [String] = []
     @State private var evidence = JournalEvidence()
     @State private var messages: [Message] = []
     @State private var draft = ""
@@ -299,8 +345,8 @@ private struct DevicePlanetChat: View {
                             }.id(message.id)
                         }
                         if let notice { Text(notice).foregroundStyle(.secondary) }
-                        if model == nil && notice != nil { Button("Check availability again") { attempt += 1 } }
-                        if model == nil && notice == nil { ProgressView("Opening on-device chat…") }
+                        if catalogue == nil && notice != nil { Button("Check availability again") { attempt += 1 } }
+                        if catalogue == nil && notice == nil { ProgressView("Opening on-device chat…") }
                         if response != nil { ProgressView("Reading your question…") }
                     }.frame(maxWidth: .infinity, alignment: .leading).padding()
                 }
@@ -308,7 +354,7 @@ private struct DevicePlanetChat: View {
                     if let latest { scroll.scrollTo(latest, anchor: .bottom) }
                 }
             }
-            if model != nil {
+            if catalogue != nil {
                 Divider()
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Apple Intelligence · On this device").font(.caption).foregroundStyle(.secondary)
@@ -325,7 +371,7 @@ private struct DevicePlanetChat: View {
             response?.cancel()
             if let connection { Task { await connection.close() } }
             connection = nil
-            model = nil
+            catalogue = nil
         }
     }
 
@@ -342,40 +388,60 @@ private struct DevicePlanetChat: View {
         guard notice == nil else { return }
         do {
             var shop: HomeShopReading?
-            do { shop = sample ? try HomeShopReading.bundledSample() : try await HomeShopJournal.device.read() }
+            do { shop = try await HomeShopReading.forJournal(sample: sample) }
             catch { messages.append(Message(speaker: "Journal", text: "The home shop couldn’t be read. You can still ask about your play plan.")) }
-            let opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals, homeShop: shop)
+            let opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals, homeShop: shop, samplePrices: sample)
             do {
-                let choices = try await opened.questions()
-                let catalogue = choices.map { "\($0.id): \($0.detail)" }.joined(separator: "\n")
+                let discovered = try await opened.catalogue()
                 try Task.checkCancellation()
-                let tool = ReadPlanetJournal(description: "Read a saved observation or recommendation. Available operations:\n" + catalogue,
-                                             session: opened, operations: Set(choices.map(\.id)), evidence: evidence)
-                let recipes = LookUpRecipe(session: opened, evidence: evidence)
-                let change = ChangePlayGoal(session: opened, evidence: evidence)
-                let neighbors = LookUpNeighbor(session: opened, evidence: evidence)
-                let visit = PlanNeighborGift(session: opened, evidence: evidence)
-                let crops = LookUpCropGrade(session: opened, evidence: evidence)
-                var tools: [any FoundationModels.Tool] = [tool, change, recipes, neighbors, visit, crops]
-                if scope.role != nil {
-                    tools.append(ReportNeighborVisit(session: opened, evidence: evidence))
-                    tools.append(ChangeCropBag(session: opened, evidence: evidence))
-                }
-                model = LanguageModelSession(tools: tools, instructions: """
-                    Help the player plan a session in their open play plan or on the selected Petit Planet. Use the journal tool for personal facts and goals.
-                    Change goals only when the player asks. A time available for this visit is separate from the duration of a goal.
-                    Cite the reading and its date when available. Describe unknowns honestly. Category totals cannot identify missing items.
-                    Use home shop prices for a planet's bag when the player asks about selling at that shop. It has no planet ID.
-                    """)
+                catalogue = discovered
                 connection = opened
             } catch { await opened.close(); throw error }
         } catch { if !Task.isCancelled { notice = "Couldn’t open this planet’s local tools." } }
     }
 
     @MainActor
+    private func answeringSession(_ ids: [String], catalogue: LocalPlanetSession.Catalogue, connection: LocalPlanetSession) throws -> LanguageModelSession {
+        let selected = Set(ids)
+        var tools: [any FoundationModels.Tool] = [
+            DiscoverJournalTools(catalogue: catalogue), PerformJournalTool(catalogue: catalogue, evidence: evidence)
+        ]
+        let specialists: [any FoundationModels.Tool] = [
+            LookUpRecipe(session: connection, evidence: evidence), ChangePlayGoal(session: connection, evidence: evidence),
+            LookUpNeighbor(session: connection, evidence: evidence), PlanNeighborGift(session: connection, evidence: evidence),
+            LookUpCropGrade(session: connection, evidence: evidence), ReportNeighborVisit(session: connection, evidence: evidence),
+            ChangeCropBag(session: connection, evidence: evidence)
+        ]
+        tools += specialists.filter { selected.contains($0.name) && catalogue.contains($0.name) }
+        let questions = catalogue.questions.filter { selected.contains($0.id) }
+        if !questions.isEmpty {
+            tools.append(ReadPlanetJournal(description: "Read a saved observation or recommendation: " + questions.map(\.id).joined(separator: ", "),
+                                           session: connection, operations: Set(questions.map(\.id)), evidence: evidence))
+        }
+        let schemas = try catalogue.schemas(for: ids)
+        let current = LanguageModelSession(tools: tools, instructions: """
+            Help the player plan a visit to their open Petit Planet or personal play plan. Use tools for personal facts and goals.
+            Use a specialized tool when available. For other operations use perform_journal_tool with the input schema below.
+            If the selection is incomplete, call discover_journal_tools to list operations and get more schemas in this turn.
+            Only change a player record when asked. Never repeat a completed change. A visit's time budget is separate from a goal's duration.
+            Cite sources and dates. Category totals cannot identify missing items. The home shop has no planet ID.
+            Selected operations and their MCP input schemas:
+            \(schemas)
+            """)
+        guard let transcript else { return current }
+        // Keep the conversation and tool receipts, replacing only the previous turn's tool definitions.
+        let history = Array(transcript).filter { entry in
+            if case .instructions = entry { return false }
+            return true
+        }
+        return LanguageModelSession(tools: tools, transcript: Transcript(entries: Array(current.transcript) + history))
+    }
+
+    @MainActor
     private func send() {
         let prompt = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let model, !prompt.isEmpty, response == nil else { return }
+        guard let connection, let catalogue, !prompt.isEmpty, response == nil else { return }
+        let context = messages.suffix(4).map { "\($0.speaker): \($0.text.prefix(600))" }.joined(separator: "\n")
         draft = ""
         notice = nil
         messages.append(Message(speaker: "You", text: prompt))
@@ -383,15 +449,30 @@ private struct DevicePlanetChat: View {
             defer { response = nil }
             do {
                 _ = await evidence.take()
-                let answer = try await model.respond(to: prompt)
+                let selector = LanguageModelSession(instructions: """
+                    Choose operations from this index to answer the latest request. Select across domains when needed.
+                    For a saved recipe find its goal ID first. Only select a change when the player asks to make it.
+                    \(catalogue.index)
+                    """)
+                let screen = scope.role == nil ? "Personal play plan" : "Selected planet"
+                let choice = try? await selector.respond(to: "\(screen)\n\(context)\nPlayer request: \(prompt)", generating: JournalSelection.self)
                 try Task.checkCancellation()
+                let model = try answeringSession(choice?.content.operations ?? [], catalogue: catalogue, connection: connection)
+                let carry = interruptedReadings.isEmpty ? "" : "Journal results from interrupted responses; completed actions already took effect:\n" + interruptedReadings.joined(separator: "\n") + "\nPlayer request:\n"
+                let answer = try await model.respond(to: carry + prompt)
+                try Task.checkCancellation()
+                transcript = model.transcript
+                interruptedReadings.removeAll()
                 let readings = await evidence.take()
                 messages.append(Message(speaker: "Planet companion", text: answer.content, readings: readings))
             } catch {
                 let observed = await evidence.take()
-                if !observed.isEmpty { messages.append(Message(speaker: "Journal", text: observed.joined(separator: "\n"))) }
+                if !observed.isEmpty {
+                    interruptedReadings += observed
+                    messages.append(Message(speaker: "Journal", text: observed.joined(separator: "\n")))
+                }
                 notice = Task.isCancelled ? "Response stopped." : "Apple Intelligence couldn’t finish this response."
-                if draft.isEmpty { draft = prompt }
+                if observed.isEmpty && draft.isEmpty { draft = prompt }
             }
         }
     }
