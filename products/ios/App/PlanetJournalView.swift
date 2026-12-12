@@ -7,7 +7,6 @@ struct PlanetJournalView: View {
     @State private var journal = ImportedJournal()
     @State private var roles: [PlanetReading.Role] = []
     @State private var loading = true
-    @State private var pickingFile = false
     @State private var importing = false
     @State private var errorMessage: String?
 
@@ -32,7 +31,7 @@ struct PlanetJournalView: View {
                     }
                 }
                 Section {
-                    Button(importing ? "Importing…" : "Import progress readings") { pickingFile = true }
+                    JournalImportButton(title: importing ? "Importing…" : "Import progress readings", select: importReadings)
                         .disabled(importing)
                 } footer: {
                     Text("Choose a Petit Planet readings export from Files to save progress and resident rosters on this device.")
@@ -54,23 +53,68 @@ struct PlanetJournalView: View {
                 catch { errorMessage = "Couldn’t open the saved journal." }
                 loading = false
             }
-            .fileImporter(isPresented: $pickingFile, allowedContentTypes: [.json]) { result in
-                switch result {
-                case .success(let url):
-                    importing = true
-                    Task {
-                        defer { importing = false }
-                        do { roles = try await journal.importProgress(from: url) }
-                        catch { errorMessage = "Couldn’t import progress. Choose a Petit Planet readings export containing at least one Planet Card or Chronicle reading." }
-                    }
-                case .failure(let failure):
-                    if (failure as NSError).code != NSUserCancelledError { errorMessage = "Couldn’t open the selected file." }
-                }
-            }
             .alert("Planet journal", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK") { errorMessage = nil }
             } message: { Text(errorMessage ?? "") }
         }
+    }
+
+    private func importReadings(_ result: Result<URL, Error>) {
+        importing = true
+        Task {
+            defer { importing = false }
+            do { roles = try await journal.importProgress(from: result.get()) }
+            catch {
+                if (error as NSError).code != NSUserCancelledError {
+                    errorMessage = "Couldn’t import progress. Choose a Petit Planet readings export containing at least one Planet Card or Chronicle reading."
+                }
+            }
+        }
+    }
+}
+
+/// Files copied into this app’s shared Documents folder can be opened locally, including offline.
+struct JournalImportButton: View {
+    let title: String
+    let select: (Result<URL, Error>) -> Void
+    private struct FolderListing: Identifiable {
+        let id = UUID()
+        let files: [URL]
+    }
+    @State private var listing: FolderListing?
+    @State private var browsing = false
+    @State private var browseAfterDismiss = false
+
+    var body: some View {
+        Button(title) {
+            let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey]
+            let contents = try? FileManager.default.contentsOfDirectory(at: .documentsDirectory,
+                includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles])
+            let files = (contents ?? []).filter { url in
+                guard url.pathExtension.lowercased() == "json",
+                      let values = try? url.resourceValues(forKeys: keys) else { return false }
+                return values.isRegularFile == true && values.isSymbolicLink != true
+            }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+            if files.isEmpty { browsing = true } else { listing = FolderListing(files: files) }
+        }
+        .sheet(item: $listing, onDismiss: {
+            if browseAfterDismiss { browseAfterDismiss = false; browsing = true }
+        }) { folder in
+            NavigationStack {
+                List {
+                    Button("Browse other locations…") { browseAfterDismiss = true; listing = nil }
+                    Section("Planet Journal folder") {
+                        ForEach(folder.files, id: \.self) { url in
+                            Button(url.lastPathComponent) { listing = nil; select(.success(url)) }
+                        }
+                    }
+                }
+                .navigationTitle("Choose a file")
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { listing = nil } } }
+            }
+        }
+        .fileImporter(isPresented: $browsing, allowedContentTypes: [.json], onCompletion: select)
+        .journalTransferDirectory()
     }
 }
 
@@ -207,7 +251,7 @@ private struct PlanetTimeline: View {
                 NavigationLink("Ask about this planet") { PlanetQuestions(role: role, cards: cards, goals: goals, journalID: journalID) }
                 NavigationLink("Chat on this device") { PlanetChat(scope: .init(journalID: journalID, role: role), cards: cards, goals: goals, sample: sample) }
                 NavigationLink("Plan this planet visit") {
-                    PlayPlanView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
+                    PlayPlanView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample, readings: cards)
                 }
                 NavigationLink("Recipe guide for this planet") {
                     RecipeGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)

@@ -1,6 +1,64 @@
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    func testMoveAPlanetAndItsPlayPlanThroughFiles() {
+        let app = XCUIApplication()
+        // A separate imported journal keeps the restored fixture out of other simulator journeys.
+        app.launchArguments = ["-importedPlanetJournal", UUID().uuidString]
+        app.launch()
+        func openPlan() {
+            let plan = app.buttons["Plan this planet visit"]
+            for _ in 0..<4 where !plan.isHittable { app.swipeUp() }
+            plan.tap()
+        }
+        func export(_ button: String) -> String {
+            let action = app.buttons[button]
+            if !action.isHittable { app.swipeUp() }
+            action.tap()
+            let save = app.buttons["Save"]
+            XCTAssertTrue(save.waitForExistence(timeout: 15), app.debugDescription)
+            save.tap()
+            let feedback = app.staticTexts["plan-file-feedback"]
+            XCTAssertTrue(feedback.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(feedback.label.hasPrefix("Exported "), feedback.label)
+            return String(feedback.label.dropFirst("Exported ".count))
+        }
+        func chooseFile(_ name: String) {
+            let file = app.buttons[name]
+            guard file.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+            XCTAssertTrue(app.buttons["Browse other locations…"].exists)
+            file.tap()
+        }
+        app.buttons["Explore a sample planet"].tap()
+        openPlan()
+        app.buttons["Add goal"].tap()
+        app.textFields["Goal title"].tap()
+        app.textFields["Goal title"].typeText("Visit the test orchard")
+        app.buttons["Save"].tap()
+        app.buttons["Transfer play plan"].tap()
+        let planFile = export("Export this plan to Files")
+        let readingsFile = export("Export this planet’s readings to Files")
+        app.terminate()
+        app.launch()
+        app.buttons["Import progress readings"].tap()
+        chooseFile(readingsFile)
+        let planet = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Planet 1", "fixture")).firstMatch
+        guard planet.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        planet.tap()
+        XCTAssertTrue(app.staticTexts["Open Dishes in your Omnidex"].waitForExistence(timeout: 5))
+        openPlan()
+        XCTAssertTrue(app.staticTexts["Add something you want to do next time you play."].waitForExistence(timeout: 5))
+        app.buttons["Transfer play plan"].tap()
+        app.buttons["Import a plan from Files"].tap()
+        chooseFile(planFile)
+        XCTAssertTrue(app.buttons["Restore this plan"].waitForExistence(timeout: 10))
+        app.buttons["Restore this plan"].tap()
+        XCTAssertTrue(app.staticTexts["plan-file-feedback"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["plan-file-feedback"].label, "Play plan restored.")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Visit the test orchard")).firstMatch.waitForExistence(timeout: 5))
+    }
+
     func testSaveIngredientCountAndPriceSurplusForCookingGoal() {
         let app = XCUIApplication()
         app.launch()

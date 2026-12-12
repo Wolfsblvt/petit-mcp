@@ -1,0 +1,45 @@
+import Foundation
+
+extension PlanetReading {
+    /// Export the saved, normalized readings for one planet using the collector's progress format.
+    public static func exportProgress(for role: Role, in readings: [PlanetReading]) throws -> Data {
+        let observations = readings.filter { $0.role == role }.map { $0.exportedObservation }
+        guard !observations.isEmpty else { throw PlanetHistory.ImportError.noPlanetReadings }
+        let packet: [String: Any] = ["format": "petit-readings-v1", "observations": observations, "markets": [:]]
+        return try JSONSerialization.data(withJSONObject: packet, options: [.sortedKeys])
+    }
+
+    private var exportedObservation: [String: Any] {
+        var sections: [String: [String: Any]] = [:]
+        var categories: [String: [String: Any]] = [:]
+        for (key, count) in counters {
+            let prefix = "omnidex.categories."
+            if key.hasPrefix(prefix), let dot = key.lastIndex(of: ".") {
+                let category = String(key[..<dot].dropFirst(prefix.count))
+                categories[category, default: ["type": category]][String(key[key.index(after: dot)...])] = count
+            } else if let dot = key.firstIndex(of: ".") {
+                sections[String(key[..<dot]), default: [:]][String(key[key.index(after: dot)...])] = count
+            }
+        }
+        if !categories.isEmpty {
+            sections["omnidex", default: [:]]["categories"] = categories.sorted { $0.key < $1.key }.map(\.value)
+        }
+        if let roster {
+            sections["neighbors"] = ["entries": roster.names.map { ["npc_name": $0] },
+                                     "returned_count": roster.names.count + roster.unnamedCount]
+        }
+        return ["role": ["uid": role.uid, "server": role.server], "source": source,
+                "observed_at": Self.exportTimestamp(observedAt), "facts": sections]
+    }
+
+    private static func exportTimestamp(_ date: Date) -> String {
+        let whole = Date(timeIntervalSinceReferenceDate: floor(date.timeIntervalSinceReferenceDate))
+        let fraction = date.timeIntervalSince(whole)
+        guard fraction != 0 else { return whole.ISO8601Format() }
+        // Keep original microsecond observations intact in both Python and Apple readers.
+        let micros = Int((fraction * 1_000_000).rounded())
+        let digits = whole.addingTimeInterval(Double(micros) / 1_000_000) == date
+            ? String(format: "%06d", micros) : String(format: "%09d", Int((fraction * 1_000_000_000).rounded()))
+        return String(whole.ISO8601Format().dropLast()) + "." + digits + "Z"
+    }
+}

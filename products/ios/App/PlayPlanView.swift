@@ -1,10 +1,12 @@
 import PlanetCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct PlayPlanView: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     var sample = false
+    var readings: [PlanetReading] = []
     @State private var plan: PlayGoals?
     @State private var editing: PlayGoal?
     @State private var editingBudget = false
@@ -38,6 +40,9 @@ struct PlayPlanView: View {
                 goalSection("Completed", plan.goals.filter(\.completed))
                 if scope.role == nil {
                     NavigationLink("Chat about this plan") { PlanetChat(scope: scope, cards: [], goals: journal) }
+                }
+                NavigationLink("Transfer play plan") {
+                    PlayPlanFiles(journal: journal, scope: scope, readings: readings) { restored in self.plan = restored }
                 }
             } else if error == nil { ProgressView("Opening play plan…") }
         }
@@ -85,6 +90,134 @@ struct PlayPlanView: View {
                 }
             }
         }
+    }
+}
+
+private struct PlayPlanDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.json] }
+    let data: Data
+    init(data: Data) { self.data = data }
+    init(configuration: ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
+        self.data = data
+    }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
+}
+
+extension View {
+    /// Open Files in the player's journal transfer folder when the OS supports a starting directory.
+    @ViewBuilder func journalTransferDirectory() -> some View {
+        if #available(iOS 17, *) {
+            fileDialogDefaultDirectory(.documentsDirectory)
+        } else {
+            self
+        }
+    }
+}
+
+private struct PlayPlanFiles: View {
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let readings: [PlanetReading]
+    let didRestore: (PlayGoals) -> Void
+    @State private var document: PlayPlanDocument?
+    @State private var filename = ""
+    @State private var exporting = false
+    @State private var busy = false
+    @State private var preview: PlayPlanRestore?
+    @State private var message: String?
+
+    var body: some View {
+        List {
+            Section {
+                Text(scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? "My device plan")
+                Button("Export this plan to Files") {
+                    busy = true
+                    Task {
+                        defer { busy = false }
+                        do {
+                            let date = Date()
+                            let data = try await journal.exportPlan(in: scope, at: date)
+                            showExporter(data, name: "Petit Planet play plan", date: date)
+                        } catch { message = "Couldn’t open this plan for export." }
+                    }
+                }
+                JournalImportButton(title: "Import a plan from Files", select: readPlan)
+            } footer: {
+                Text("The file contains this plan’s goals, recipes, gifts, bag counts, visits and preferences. Planet plans include the planet ID and server. Choose a private location in Files.")
+            }
+            if let role = scope.role, !readings.isEmpty {
+                Section {
+                    Button("Export this planet’s readings to Files") {
+                        do {
+                            let data = try PlanetReading.exportProgress(for: role, in: readings)
+                            showExporter(data, name: "Petit Planet readings", date: .now)
+                        } catch { message = "Couldn’t export the saved planet readings." }
+                    }
+                } header: { Text("Moving to a new device?") } footer: {
+                    Text("Save the readings and plan to a private location. On the new device, choose Import progress readings on the journal home screen. Then open this planet and restore its plan.")
+                }
+            }
+            if let preview {
+                Section("Review import") {
+                    LabeledContent("Exported", value: preview.exportedAt.formatted())
+                    Text("In the file: " + summary(preview.incoming))
+                    Text("On this device: " + summary(preview.current))
+                    if !preview.incoming.goals.isEmpty {
+                        DisclosureGroup("Goals in this file") {
+                            ForEach(preview.incoming.goals) { goal in Text(goal.title) }
+                        }
+                    }
+                    Text("Restoring replaces this plan with the saved version, including its time budget and collection focus.")
+                    Button("Restore this plan", role: .destructive) {
+                        busy = true
+                        Task {
+                            defer { busy = false }
+                            do {
+                                let restored = try await journal.restore(preview)
+                                didRestore(restored)
+                                message = "Play plan restored."
+                            } catch { message = error.localizedDescription }
+                            self.preview = nil
+                        }
+                    }
+                    Button("Cancel import") { self.preview = nil }
+                }
+            }
+            if let message { Text(message).accessibilityIdentifier("plan-file-feedback") }
+        }
+        .disabled(busy)
+        .navigationTitle("Transfer play plan")
+        .fileExporter(isPresented: $exporting, document: document, contentType: .json, defaultFilename: filename) { result in
+            switch result {
+            case .success(let url): message = "Exported " + url.lastPathComponent
+            case .failure(let error): if (error as NSError).code != NSUserCancelledError { message = "Couldn’t save the file." }
+            }
+            document = nil
+        }
+        .journalTransferDirectory()
+    }
+
+    private func readPlan(_ result: Result<URL, Error>) {
+        message = nil
+        preview = nil
+        busy = true
+        Task {
+            defer { busy = false }
+            do { preview = try await journal.previewPlan(from: result.get(), in: scope) }
+            catch { if (error as NSError).code != NSUserCancelledError { message = error.localizedDescription } }
+        }
+    }
+
+    private func showExporter(_ data: Data, name: String, date: Date) {
+        message = nil
+        document = PlayPlanDocument(data: data)
+        filename = name + " " + date.ISO8601Format().replacingOccurrences(of: ":", with: "-")
+        exporting = true
+    }
+
+    private func summary(_ plan: PlayGoals) -> String {
+        "\(plan.goals.count) goals · \(plan.cropBag.count + plan.ingredientBag.count) counted stacks · \(plan.visits.count) visit reports"
     }
 }
 
