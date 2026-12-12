@@ -24,7 +24,7 @@ public actor ModelTurn {
     private let model: String
     private var history: [Value]
     private var seen: Set<String> = []
-    private enum Phase { case waiting, executing, finished, interrupted }
+    private enum Phase { case waiting, sending, executing, finished, interrupted }
     private var phase = Phase.waiting
     public private(set) var receipts: [Receipt] = []
     public private(set) var answer: String?
@@ -63,6 +63,7 @@ public actor ModelTurn {
             body["input"] = .array(history)
             body["store"] = false
             body["stream"] = true
+            body["include"] = ["reasoning.encrypted_content"]
             body["parallel_tool_calls"] = false
         case .claude(let maxTokens):
             body["system"] = instructions
@@ -70,6 +71,56 @@ public actor ModelTurn {
             body["max_tokens"] = .int(maxTokens)
         }
         return try JSONEncoder().encode(body)
+    }
+
+    /// Send a question and continue with completed local tool results until the model answers.
+    /// The caller owns provider access and cancellation. A dropped connection never retries on its own.
+    public func run(send: @Sendable (Data) async throws -> Data) async throws -> String {
+        while true {
+            try Task.checkCancellation()
+            let body = try request()
+            phase = .sending
+            let bytes: Data
+            do {
+                bytes = try await send(body)
+            } catch {
+                phase = .waiting
+                throw error
+            }
+            phase = .waiting
+            try Task.checkCancellation()
+            switch provider {
+            case .responses:
+                try await receive(Self.completedEvent(in: bytes))
+            case .claude:
+                try await receive(bytes)
+            }
+            if let answer { return answer }
+        }
+    }
+
+    /// The HTTP body uses server-sent events. A finished item alone is not a finished response.
+    private static func completedEvent(in data: Data) throws -> Data {
+        guard let stream = String(data: data, encoding: .utf8) else { throw Failure.incompleteReply }
+        struct Event: Decodable { let type: String }
+        var fields: [Substring] = []
+        for line in stream.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).dropLast() {
+            if line.hasPrefix("data:") {
+                fields.append(line.dropFirst(5))
+            } else if line.isEmpty && !fields.isEmpty {
+                let payload = Data(fields.joined(separator: "\n").utf8)
+                fields.removeAll(keepingCapacity: true)
+                guard let event = try? JSONDecoder().decode(Event.self, from: payload) else {
+                    throw Failure.incompleteReply
+                }
+                switch event.type {
+                case "response.completed": return payload
+                case "response.incomplete", "response.failed", "error": throw Failure.incompleteReply
+                default: continue
+                }
+            }
+        }
+        throw Failure.incompleteReply
     }
 
     private struct Call {
