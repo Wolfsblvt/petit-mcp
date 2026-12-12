@@ -168,6 +168,8 @@ The server keeps goals created through MCP. Replaying a packet adds each dated s
 
 ## Portable Windows build
 
+If several planets are saved, **My Play Plan.cmd** offers a numbered list with each UID and server. Pick one for this visit or press Enter to keep the shared plan. From a terminal, `uv run petit-plan --choose-planet --minutes 15` opens the same picker with a fifteen-minute budget.
+
 On Windows x64, run `python tools/build_windows_bundle.py --output artifacts/Petit-Planet-Windows-x64.zip` using Python 3.14 and uv. The builder checks the official CPython 3.14.11 embedded archive against its published SHA-256, installs the locked browser dependencies and includes the local stdio server. The resulting ZIP runs on Windows x64 with Microsoft Edge installed. Extract it into a private folder and open **Connect Petit Planet.cmd**. After connecting, open **My Play Plan.cmd** to see a suggested first move, the evidence for it and your saved play budget. The build is unsigned.
 
 You can read the same plan from source with `uv run petit-plan --state-dir PATH`. Add `--minutes 15 --reward` to try a reward-focused session, or `--no-reward` to skip reward hunting this time. The portable equivalent is `Runtime\python.exe companion.py plan` with the same options. These session choices leave your saved preferences intact.

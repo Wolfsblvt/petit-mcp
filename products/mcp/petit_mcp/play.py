@@ -266,12 +266,39 @@ def run_goal(args, parser):
         print(f"Saved goal {args.id}.")
 
 
+def matching_roles(args) -> list[dict]:
+    return [role for role in journal().planning_roles() if (not args.uid or role["uid"] == args.uid)
+            and (not args.server or role["server"] == args.server)]
+
+
+def choose_planet_for_session(args) -> None:
+    """Offer the matching saved planets for this visit without changing any saved preference."""
+    matches = matching_roles(args)
+    if len(matches) < 2:
+        return
+    print("Which planet are you playing on?")
+    choices = {str(number): role for number, role in enumerate(matches, 1)}
+    for number, role in choices.items():
+        print(f"  {number}. UID {plain(role['uid'])} | server {plain(role['server'])}")
+    while True:
+        try:
+            answer = input("Enter a number, or press Enter for the shared plan: ").strip()
+        except EOFError:
+            return
+        if not answer:
+            return
+        if chosen := choices.get(answer):
+            args.uid, args.server = chosen["uid"], chosen["server"]
+            print(f"Planning for UID {plain(args.uid)} | server {plain(args.server)}")
+            return
+        print("Choose one of the numbers shown.")
+
+
 def selected_role(args, parser) -> dict:
     """Use one unambiguous planet or display the choices before touching its records."""
     if args.uid and args.server:
         return {"uid": args.uid, "server": args.server}
-    matches = [role for role in journal().planning_roles() if (not args.uid or role["uid"] == args.uid)
-               and (not args.server or role["server"] == args.server)]
+    matches = matching_roles(args)
     if len(matches) != 1:
         choices = ", ".join(f"{plain(r['uid'])} ({plain(r['server'])})" for r in matches)
         parser.error(f"Choose a planet with --uid and --server before {args.command}." + (f" Matches: {choices}." if choices else ""))
@@ -438,6 +465,7 @@ def main(argv=None):
     parser.add_argument("--reward", action=argparse.BooleanOptionalAction, default=None, help="Override the saved reward priority for this session")
     parser.add_argument("--uid", help="Select a saved planet by UID")
     parser.add_argument("--server", help="Select a saved planet's server")
+    parser.add_argument("--choose-planet", action="store_true", help="Choose between matching saved planets before opening a plan")
     parser.add_argument("--birthdays-on", type=date.fromisoformat, metavar="YYYY-MM-DD",
                         help="Check resident birthdays for the date shown in game")
     parser.add_argument("--visits-since", type=datetime.fromisoformat, metavar="TIMESTAMP",
@@ -507,6 +535,8 @@ def main(argv=None):
     completion.add_argument("--done", action="store_true")
     completion.add_argument("--reopen", dest="done", action="store_false")
     args = parser.parse_args(argv)
+    if args.choose_planet and args.command:
+        parser.error("--choose-planet is for opening a session plan.")
     if (args.keep or args.sell_from_bag or args.cook_before_selling) and (args.sell or args.command):
         parser.error("Use recorded bag sale options when opening a plan without explicit --sell quantities.")
     keep = {} if args.sell_from_bag else None
@@ -523,6 +553,8 @@ def main(argv=None):
         parser.error("--visits-since requires a time zone, for example 2026-03-01T10:00:00+01:00")
     if args.state_dir:
         os.environ["PETIT_STATE_DIR"] = str(args.state_dir.resolve())
+    if args.choose_planet:
+        choose_planet_for_session(args)
     if args.command in {"bag", "visit", "recipe", "changes"}:
         if any(value is not None for value in (args.minutes, args.reward, args.sell, args.birthdays_on, args.visits_since)):
             parser.error("Use session planning options when opening a plan.")

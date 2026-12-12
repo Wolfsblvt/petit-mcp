@@ -154,6 +154,15 @@ class TerminalPlan(unittest.TestCase):
         selected = self.run_plan("--uid", "100", "--server", "test")
         self.assertIn("Amber fish", selected)
         self.assertNotIn("Blue fish", selected)
+        with patch("builtins.input", side_effect=["3", "2"]):
+            picked = self.run_plan("--choose-planet", "--minutes", "15")
+        self.assertIn("Choose one of the numbers shown", picked)
+        self.assertIn("Your session: 15 minutes", picked)
+        self.assertIn("Blue fish", picked)
+        self.assertNotIn("Amber fish", picked)
+        with patch("builtins.input", return_value=""):
+            shared = self.run_plan("--choose-planet")
+        self.assertNotIn("Planning for UID", shared)
 
     def test_harvest_lists_home_and_visit_stacks_and_handles_missing_prices(self):
         state = Path(os.environ["PETIT_STATE_DIR"])

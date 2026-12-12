@@ -10,7 +10,8 @@ reports what was saved. You can close it afterward. The Player folder holds
 your sign-in profile and your journal. Keep it private.
 
 Open "My Play Plan.cmd" for a first move from this folder's journal. The plan
-shows the reasons and dates behind its suggestions. A saved reward priority
+shows the reasons and dates behind its suggestions. If you have several planets,
+choose one by number for this visit or press Enter to use the shared plan. A saved reward priority
 applies here too. To try it once in a fifteen-minute session, run:
 
   Runtime\python.exe companion.py plan --minutes 15 --reward
