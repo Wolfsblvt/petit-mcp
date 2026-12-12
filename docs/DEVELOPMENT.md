@@ -294,4 +294,6 @@ Choose **View Omnidex progress** to see unfinished categories, completed ones an
 
 Choose **Find my next reward** to compare known counts with the English Miracle Parade milestones. The phone matches Dishes, Furniture and Clothing directly. Enter individual counts for Fish, Insects, Shore-Dwellers, Crops or Flowers when you know them. Leave a field blank for unknown. If several rewards are equally close, choose one to save as a goal. Only the goal and its note persist from this screen. The next Archivist rank uses the latest dated score separately.
 
+Before connecting a planet, open **Omnidex rewards** from the journal home screen or give the counts to chat in **My play plan**. This uses only the counts you enter and saves goals to the device plan. Open a particular planet to include its dated readings.
+
 On the sample planet, enter 0 for Fish to see two equally close sample rewards. In local chat, ask which reward is closest and give any known subgroup counts. The local tool is `plan_omnidex_rewards`. It requests the public table and keeps the selected planet and counts on the phone.

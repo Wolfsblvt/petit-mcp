@@ -39,6 +39,9 @@ struct PlanetJournalView: View {
                 Section {
                     NavigationLink("Explore a sample planet") { SamplePlanetView() }
                     NavigationLink("My play plan") { PlayPlanView(journal: .device, scope: .personal) }
+                    NavigationLink("Omnidex rewards") {
+                        RewardVisit(readings: [], journal: .device, scope: .personal, sample: false)
+                    }
                     NavigationLink("Recipe guide") { RecipeGuideView() }
                     NavigationLink("Neighbor gift guide") { NeighborGuideView() }
                     NavigationLink("Home crop bids") { HomeShopView() }

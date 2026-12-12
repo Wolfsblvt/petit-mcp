@@ -21,10 +21,8 @@ struct OmnidexView: View {
             } footer: {
                 Text("Closest to finishing counts the discoveries left. Least explored compares the share collected in each category.")
             }
-            if let role = scope.role {
-                NavigationLink("Find my next reward") {
-                    RewardVisit(role: role, readings: readings, journal: journal, scope: scope, sample: sample)
-                }
+            NavigationLink("Find my next reward") {
+                RewardVisit(readings: readings, journal: journal, scope: scope, sample: sample)
             }
             let unfinished = progress.unfinished(focus)
             if !unfinished.isEmpty {
@@ -69,8 +67,7 @@ struct OmnidexView: View {
     }
 }
 
-private struct RewardVisit: View {
-    let role: PlanetReading.Role
+struct RewardVisit: View {
     let readings: [PlanetReading]
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
@@ -86,7 +83,7 @@ private struct RewardVisit: View {
         List {
             if let guide {
                 let counts = entered.compactMapValues { Int($0) }.filter { $0.value >= 0 }
-                let plan = guide.plan(role: role, readings: readings, counts: counts)
+                let plan = guide.plan(role: scope.role, readings: readings, counts: counts)
                 Section {
                     Text(plan.advice).font(.headline)
                     ForEach(plan.nearest) { track in

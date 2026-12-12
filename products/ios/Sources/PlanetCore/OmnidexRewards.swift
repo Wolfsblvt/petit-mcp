@@ -102,8 +102,8 @@ public struct OmnidexRewards: Decodable, Sendable {
     }
 
     /// The latest score may come from a different observation than the category breakdown.
-    public func plan(role: PlanetReading.Role, readings: [PlanetReading], counts: [String: Int]) -> Plan {
-        let progress = OmnidexProgress(for: role, in: readings)
+    public func plan(role: PlanetReading.Role?, readings: [PlanetReading], counts: [String: Int]) -> Plan {
+        let progress = role.flatMap { OmnidexProgress(for: $0, in: readings) }
         var known: [Track] = []
         var unknown: [String] = []
         for (key, rows) in milestones {

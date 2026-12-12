@@ -72,6 +72,16 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(answer.contains("Your count for this visit"))
         XCTAssertFalse(answer.contains("Glass float"))
         await session.close()
+
+        let personal = try await LocalPlanetSession.open(in: .personal, readings: cards, goals: PlayGoalJournal(), gradeReader: reader)
+        let tools = try await personal.catalogue()
+        let hint = try await tools.perform("plan_omnidex_rewards", argumentsJSON: "{}")
+        XCTAssertTrue(hint.contains("Give a discovery count"))
+        let flowers = try await tools.perform("plan_omnidex_rewards", argumentsJSON: #"{"subgroup_counts":{"flowers":5}}"#)
+        XCTAssertTrue(flowers.contains("Check Flowers for your closest known reward."))
+        XCTAssertFalse(flowers.contains("Older card"))
+        XCTAssertFalse(flowers.contains("Sample archivist"))
+        await personal.close()
     }
 
     func testGroupOnlyOpenTasksWithMatchingObjectives() async throws {

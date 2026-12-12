@@ -159,7 +159,6 @@ public struct LocalPlanetSession: Sendable {
                  description: "Fit the current plan’s open player goals into the available minutes. A planet with a saved collection reading can also suggest a visit. Use available_minutes for a one-time budget.",
                  inputSchema: planSchema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         let planetTools = [
-            OmnidexLookup.tool,
             NeighborLookup.birthdays,
             Tool(name: "plan_neighbor_round", title: "Who should I visit next?",
                  description: "Order listed Neighbors by your recorded visits. Today's round uses the device calendar day.",
@@ -194,7 +193,7 @@ public struct LocalPlanetSession: Sendable {
         ]
         let sharedTools = [DailyLookup.tool, SnowfallLookup.keepsake, SnowfallLookup.invitation,
                            MemoLookup.tool, ArborLookup.tool, CropGradeLookup.tool, RecipeLookup.tool, NeighborLookup.tool,
-                           NeighborLookup.plan, planTool, PlayGoalTools.list, PlayGoalTools.change]
+                           OmnidexLookup.tool, NeighborLookup.plan, planTool, PlayGoalTools.list, PlayGoalTools.change]
         let shopTools = scope == .personal && homeShop != nil ? [
             Tool(name: "check_price_watches", title: "Which price targets have been met?",
                  description: "Check device targets against the saved Starmigo display and its recorded period.",
@@ -241,8 +240,8 @@ public struct LocalPlanetSession: Sendable {
                 let report = try await CropGradeLookup.report(request.arguments ?? [:], reader: gradeReader)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
-            if request.name == OmnidexLookup.tool.name, let role = scope.role {
-                let report = try await OmnidexLookup.run(request.arguments ?? [:], role: role, readings: selected, reader: gradeReader)
+            if request.name == OmnidexLookup.tool.name {
+                let report = try await OmnidexLookup.run(request.arguments ?? [:], role: scope.role, readings: selected, reader: gradeReader)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == NeighborLookup.plan.name {
