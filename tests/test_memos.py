@@ -9,7 +9,8 @@ TABLE = {"sections": [
         {"memo": {"eng": "Mira's Shop", "deu": "Miras Laden"}, "neighbor": [
             {"ref": "neighbor.1", "name": {"eng": "Mira", "deu": "Miri"}}], "unlock": {"eng": "Visit the port"}},
         {"memo": {"eng": "Shop errands"}, "neighbor": [{"ref": "neighbor.1", "name": {"eng": "Mira"}}]}]},
-    {"id": "planet-memos", "rows": [{"memo": {"eng": "Mira's Shop", "deu": "Miras Laden"}},
+    {"id": "planet-memos", "rows": [{"memo": {"eng": "Mira's Shop", "deu": "Miras Laden"},
+                                     "description": {"eng": "Meet at the docks.", "deu": "Am Hafen treffen."}},
                                       {"memo": {"eng": "Shop"}}]},
     {"id": "feature-unlocks", "rows": [
         {"feature": {"eng": "Ferry", "deu": "Fähre"}, "unlock": {"eng": 'Finish the memo "Mira\'s Shop"'}},
@@ -24,6 +25,8 @@ class MemoLookup(unittest.IsolatedAsyncioTestCase):
             feature, = answer["entries"]
             self.assertEqual(feature["title"], "Fähre")
             self.assertEqual([m["instruction"] for m in feature["required_memo_entries"]], ["Visit the port", None])
+            self.assertEqual([m["description"] for m in feature["required_memo_entries"]], [None, "Am Hafen treffen."])
+            self.assertEqual((await plan_memo("Mira’s Shop"))["entries"][1]["description"], "Meet at the docks.")
             self.assertEqual([m["title"] for m in feature["required_memo_entries"]], ["Miras Laden"] * 2)
             reverse = await plan_memo("Mira’s Shop", neighbor="neighbor.1", language="deu")
             memo, = reverse["entries"]

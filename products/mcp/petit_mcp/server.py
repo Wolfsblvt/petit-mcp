@@ -204,7 +204,7 @@ async def get_catalogue_entry(kind: str, slug: str, language: Language = "eng") 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_memo(query: Name | None = None, neighbor: Name | None = None, language: Language = "eng",
                     limit: Annotated[int, Field(ge=1, le=50)] = 10, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
-    """Find a feature's requirement or a Memo's next listed instruction by title. Filter Memos by Neighbor name or ID. Omit both to list features."""
+    """Find a feature's requirement or a Memo's unlock condition and story clues. Filter by Neighbor name or ID. Omit both to list features."""
     return await memos.plan(query, neighbor, language, limit, offset)
 
 

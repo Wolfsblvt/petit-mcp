@@ -34,7 +34,8 @@ async def plan(query, neighbor, language, limit, offset):
         people = named(row.get("neighbor"), language)
         english = key(catalogue.localized(row.get("memo"), "eng"))
         detail = {"kind": "memo", "section": section, "title": title, "neighbors": people,
-                  "instruction": catalogue.localized(row.get("unlock"), language)}
+                  "instruction": catalogue.localized(row.get("unlock"), language),
+                  "description": catalogue.localized(row.get("description"), language)}
         if english:
             linked_memos.setdefault(english, []).append(detail)
         if not wanted and not person:
@@ -59,6 +60,7 @@ async def plan(query, neighbor, language, limit, offset):
     end = offset + limit
     return {**guide, "status": "ok" if matches else "no_matches", "total_matches": len(matches),
             "entries": [detail for _, detail in matches[offset:end]], "next_offset": end if end < len(matches) else None,
-            "coverage": "Community reference. A missing instruction means no step is listed. Check your in-game Memo "
-                        "for the current stage and completion. Multiple entries for one required Memo title are "
+            "coverage": "Community reference. Descriptions can combine clues from several stages. Only instruction "
+                        "contains a listed unlock condition. Check your in-game Memo for the current stage and completion. "
+                        "Multiple entries for one required Memo title are "
                         "possible matches for that same requirement."}
