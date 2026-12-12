@@ -40,7 +40,7 @@ The [native goal journal](../products/ios/Sources/PlanetCore/PlayGoals.swift) st
 
 Cooking goals can retain the public recipe details the player selected. Opening a goal or asking the local MCP for its saved recipe reads the same plan-scoped copy. A fresh catalogue lookup sends the recipe name or slug to Miracle Parade.
 
-The [home shop reader](../products/ios/Sources/PlanetCore/HomeShop.swift) extracts one dated crop display from a player-selected readings file. Its saved copy contains item IDs, labels, bids, observation time and price-period end. The home market screen and personal chat calculate proceeds from that same display. The source supplies no planet ID, so opening a particular planet exposes only that planet’s own tools.
+The [home shop journal](../products/ios/Sources/PlanetCore/HomeShop.swift) stores a dated crop display from Files or the official global Starmigo event. The [live reader](../products/ios/Sources/PlanetCore/StarmigoShop.swift) runs a fixed, read-only home-shop request in WebKit’s isolated client world on the event page. WebKit supplies its own session. The response projection contains only item IDs, labels, bids and price-period end. The app adds the observation time, previews the result and writes it on player confirmation. The market screen and personal chat calculate proceeds from that saved display. The source supplies no planet ID.
 
 The [Omnidex guide](../products/ios/Sources/PlanetCore/OmnidexProgress.swift) ranks unfinished categories from one dated reading. Each planet’s plan remembers whether to rank by discoveries remaining or fraction collected. Partially reported categories are visible in the guide and excluded from the ranking.
 

@@ -1,0 +1,131 @@
+import PlanetCore
+import SwiftUI
+import WebKit
+
+/// Keep sign-in and provider navigation inside WebKit. The journal only receives a reviewed display.
+@MainActor private final class ShopBrowser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
+    let view = WKWebView()
+    @Published var host = StarmigoShop.page.host ?? ""
+    @Published var notice: String?
+
+    override init() {
+        super.init()
+        view.navigationDelegate = self
+        view.uiDelegate = self
+        view.allowsBackForwardNavigationGestures = true
+        openShop()
+    }
+
+    func openShop() {
+        notice = nil
+        view.load(URLRequest(url: StarmigoShop.page))
+    }
+
+    private func providerPage(_ url: URL?) -> Bool {
+        guard let url, url.scheme == "https", let host = url.host?.lowercased(),
+              url.user == nil, url.password == nil, url.port == nil || url.port == 443 else { return false }
+        return ["hoyoverse.com", "hoyolab.com", "mihoyo.com"].contains { host == $0 || host.hasSuffix("." + $0) }
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if action.targetFrame?.isMainFrame == false || providerPage(action.request.url) {
+            decisionHandler(.allow)
+        } else {
+            notice = "This link leaves HoYoverse. Choose a sign-in method on the provider page."
+            decisionHandler(.cancel)
+        }
+    }
+
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if action.targetFrame == nil, providerPage(action.request.url) { webView.load(action.request) }
+        return nil
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        host = webView.url?.host ?? ""
+        notice = nil
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if (error as NSError).code != NSURLErrorCancelled { notice = "Couldn’t open Starmigo. Check the connection and reopen the shop." }
+    }
+}
+
+private struct ShopWebPage: UIViewRepresentable {
+    let browser: ShopBrowser
+    func makeUIView(context: Context) -> WKWebView { browser.view }
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+}
+
+struct StarmigoShopSheet: View {
+    let save: (HomeShopReading) async throws -> Void
+    @StateObject private var browser = ShopBrowser()
+    @Environment(\.dismiss) private var dismiss
+    @State private var reviewed: HomeShopReading?
+    @State private var busy = false
+    @State private var message: String?
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let reviewed {
+                    List {
+                        Section("Display to save") {
+                            LabeledContent("Observed", value: reviewed.observedAt.formatted())
+                            if let end = reviewed.endsAt { LabeledContent("Period ends", value: end.formatted()) }
+                            Text(reviewed.period(at: .now))
+                        }
+                        Section("Crop bids") {
+                            if reviewed.bids.isEmpty { Text("No crops were listed in this display.") }
+                            ForEach(Array(reviewed.bids.enumerated()), id: \.offset) { _, bid in
+                                LabeledContent(bid.label, value: reviewed.price(for: bid))
+                            }
+                        }
+                        Section {
+                            Button("Save this display") {
+                                busy = true
+                                Task { @MainActor in
+                                    defer { busy = false }
+                                    do { try await save(reviewed); dismiss() }
+                                    catch { message = "Couldn’t save the display. Your reviewed bids are still here." }
+                                }
+                            }
+                            Button("Back to shop") { self.reviewed = nil }
+                        } footer: { Text("Saving replaces the home shop display on this device.") }
+                        .disabled(busy)
+                    }
+                } else {
+                    VStack(alignment: .leading) {
+                        Text(browser.host).font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
+                        ShopWebPage(browser: browser)
+                        if let notice = browser.notice { Text(notice).font(.footnote).padding(.horizontal) }
+                        HStack {
+                            Button("Reopen shop") { browser.openShop() }
+                            Spacer()
+                            Button(busy ? "Reading…" : "Review crop bids") { review() }
+                                .buttonStyle(.borderedProminent)
+                        }.padding(.horizontal).disabled(busy)
+                    }
+                }
+            }
+            .navigationTitle("Starmigo").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+            .alert("Starmigo", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+                Button("OK") { message = nil }
+            } message: { Text(message ?? "") }
+        }
+    }
+
+    private func review() {
+        busy = true
+        Task { @MainActor in
+            defer { busy = false }
+            do { reviewed = try await StarmigoShop.read(from: browser.view) }
+            catch StarmigoShop.Failure.signIn { message = "Sign in on the official Starmigo page, open your home shop and try again." }
+            catch StarmigoShop.Failure.wrongPage { message = "Open your Starmigo shop and wait for the page to finish loading." }
+            catch { message = "Starmigo didn’t return a crop display. Check your connection and try again." }
+        }
+    }
+}
