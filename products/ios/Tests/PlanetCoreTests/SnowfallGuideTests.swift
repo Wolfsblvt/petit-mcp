@@ -34,6 +34,8 @@ final class SnowfallGuideTests: XCTestCase {
         XCTAssertTrue(Snowfall.invitation("Heyu", encounters: 2, bond: 2, at: Snowfall.end).contains("before the season ended"))
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal())
         let catalogue = try await session.catalogue()
+        XCTAssertTrue(catalogue.contains("plan_snowfall_invitation"))
+        XCTAssertFalse(catalogue.questions.contains { $0.id == "plan_snowfall_invitation" })
         let answer = try await catalogue.perform("plan_snowfall_invitation", argumentsJSON:
             #"{"neighbor":"Medowlyn","bond_level":2,"starsea_encounters":1}"#)
         XCTAssertTrue(answer.contains("Medowlyn"))

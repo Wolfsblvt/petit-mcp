@@ -22,8 +22,14 @@ public struct LocalPlanetSession: Sendable {
             tools.map { "\($0.name) — \($0.description ?? $0.title ?? $0.name)" }.joined(separator: "\n")
         }
 
+        /// A question must work on its first tap. Tools needing input stay in the full catalogue.
         public var questions: [Question] {
-            tools.filter { $0.annotations.readOnlyHint == true && $0.annotations.openWorldHint == false }
+            tools.filter { tool in
+                guard tool.annotations.readOnlyHint == true, tool.annotations.openWorldHint == false,
+                      case .object(let schema) = tool.inputSchema else { return false }
+                if case .array(let required) = schema["required"] { return required.isEmpty }
+                return true
+            }
                 .map { Question(id: $0.name, title: $0.title ?? $0.name, detail: $0.description ?? "") }
         }
 
