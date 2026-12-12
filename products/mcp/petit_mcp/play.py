@@ -782,8 +782,13 @@ def keepsake_cost(budget: dict) -> str:
     return text
 
 
-def session_keepsake(neighbor: str, checklist: daily_tasks.Checklist | None) -> None:
+def session_keepsake(query: str, checklist: daily_tasks.Checklist | None) -> None:
     """Compare the current visit's open Footprints without crediting or saving a balance."""
+    neighbor, separator, reward = query.partition("/")
+    neighbor, reward = neighbor.strip(), reward.strip()
+    if separator and not reward:
+        print("After / enter the exact reward name or catalogue ID.")
+        return
     counts = [None, None, None]
     if neighbor:
         print("Last completed stage, amount left on the next stage, Archiboos on hand.")
@@ -802,13 +807,17 @@ def session_keepsake(neighbor: str, checklist: daily_tasks.Checklist | None) -> 
                 return
     try:
         plan = asyncio.run(validate_call(plan_snowfall_keepsake)(
-            neighbor=neighbor or None, completed_stage=counts[0], remaining_for_next_stage=counts[1],
+            neighbor=neighbor or None, reward=reward or None,
+            completed_stage=counts[0], remaining_for_next_stage=counts[1],
             available_archiboos=counts[2], checklist=checklist))
     except ValidationError:
-        print("Check the Neighbor name and the size of the counts.")
+        print("Check the Neighbor, reward name and size of the counts.")
         return
     if plan["status"] == "choose_neighbor":
         print("Type 'keepsake' followed by a Neighbor: " + ", ".join(plain(p.get("name") or p["ref"]) for p in plan["neighbors"]))
+        return
+    if plan["status"] == "reward_not_found":
+        print("No matching Keepsake. Use the exact reward name or catalogue ID, or omit / to browse.")
         return
     if plan["status"] != "listed":
         print("Couldn’t load the Keepsake table. Try again later.")
@@ -820,18 +829,27 @@ def session_keepsake(neighbor: str, checklist: daily_tasks.Checklist | None) -> 
         print("Redeem before " + observation_time(plan["ends_exclusive_utc"]))
     outlook = plan.get("footprints_outlook")
     if outlook and outlook["reference_status"] == "ok":
-        print(f"Open Footprints: {outlook['potential_archiboos']} possible Archiboos, not included in your balance.")
+        potential = outlook["potential_archiboos"]
+        unit = "Archiboo" if potential == 1 else "Archiboos"
+        print(f"Open Footprints: {potential} possible {unit}, not included in your balance.")
         if outlook["unresolved_tasks"]:
             print("Unmatched tasks are excluded.")
     elif outlook:
         print("Couldn’t check your open Footprints.")
+    stages = {}
     for row in plan["matches"]:
-        rewards = ", ".join(plain(r.get("name") or r.get("ref") or "Reward") for r in row["rewards"])
-        person = row["neighbor"]
-        print(f"   {plain(person.get('name') or person['ref'])} | stage {row['stage']} | {plain(row['track'] or 'Check track')} | {rewards}")
-        print("      " + keepsake_cost(row["budget"]))
-        if row.get("extra_copy_archiboos") is not None:
-            print(f"      Extra copy: {plain(str(row['extra_copy_archiboos']))} Archiboos separately")
+        stages.setdefault((row["neighbor"]["ref"], row["stage"]), []).append(row)
+    for (ref, stage), tracks in sorted(stages.items()):
+        person = plain(tracks[0]["neighbor"].get("name") or ref)
+        print(f"   {person} | stage {stage} | {keepsake_cost(tracks[0]['budget'])}")
+        for track in tracks:
+            rewards = []
+            for item in track["rewards"]:
+                name = plain(item.get("name") or item.get("ref") or "Reward")
+                rewards.append(f"{name} x {item['qty']}" if type(item.get("qty")) is int else name)
+            print(f"      {plain(track['track'] or 'Check track')} | {', '.join(rewards) or 'Check reward in game'}")
+            if track.get("extra_copy_archiboos") is not None:
+                print(f"         Extra copy: {plain(str(track['extra_copy_archiboos']))} Archiboos separately")
 
 
 def session_choice(args, first, remaining, reopen) -> str:
@@ -840,7 +858,7 @@ def session_choice(args, first, remaining, reopen) -> str:
         print("\nEnter minutes to replan, 'changes' to catch up, or press Enter to close.")
         print("Type 'add' for a new goal or 'goals' to view and edit your list.")
         print("Type 'tasks wheel' to find a task or 'tasks total 2' to set your First Bazaar count.")
-        print("Type 'keepsake' to list Snowfall Neighbors or 'keepsake Heyu' to compare rewards.")
+        print("Type 'keepsake' for Neighbors, 'keepsake Heyu' for stages or 'keepsake / NAME' to find a reward.")
         print("Type 'plot wheat' to check a crop for this visit.")
         if args.plot:
             print("Use 'plot watered' after watering, 'plot cleared' after removing pests, or 'plot off' to remove the report.")

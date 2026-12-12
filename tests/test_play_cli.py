@@ -41,13 +41,35 @@ class TerminalPlan(unittest.TestCase):
             clock.now.return_value = snowfall.START
             output = self.run_plan("--interactive")
         self.assertIn("followed by a Neighbor: Gale", output)
-        self.assertIn("stage 1 | Travel Pass | Bell", output)
+        self.assertIn("Free | Snow pear", output)
+        self.assertIn("Travel Pass | Bell", output)
         self.assertIn("Extra copy: 3 Archiboos separately", output)
-        self.assertEqual(output.count("3 more to earn | after open Footprints: 1"), 2)
+        self.assertEqual(output.count("3 more to earn | after open Footprints: 1"), 1)
         self.assertIn("0–4 more to earn | after open Footprints: 0–2", output)
         self.assertIn("Open Footprints: 0 possible Archiboos", output)
         self.assertIn("Include the last completed stage", output)
         self.assertIn("6 Archiboos from the start", output)
+
+    def test_find_a_keepsake_across_neighbors_then_budget_just_one(self):
+        rows = []
+        for name, cost in [("Gale", 6), ("Lily", 8)]:
+            neighbor = [{"name": {"eng": name}, "ref": name.lower()}]
+            rows.extend([
+                {"neighbor": neighbor, "stage": 1, "cost": cost, "track": {"eng": "Free"},
+                 "reward": [{"name": {"eng": "Pear"}}]},
+                {"neighbor": neighbor, "stage": 1, "track": {"eng": "Travel Pass"},
+                 "reward": [{"name": {"eng": "Snow Bell"}, "qty": 2, "ref": "bell.7"}]}])
+        table = {"sections": [{"id": "neighbor-keepsakes", "rows": rows}]}
+        commands = ["keepsake / Snow Bell", "keepsake Gale / bell.7", "0 5 2", "keepsake / missing", ""]
+        with patch("builtins.input", side_effect=commands), patch(
+                "petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": table}):
+            output = self.run_plan("--interactive")
+        self.assertIn("Gale | stage 1 | 6 Archiboos from the start", output)
+        self.assertIn("Lily | stage 1 | 8 Archiboos from the start", output)
+        self.assertIn("Gale | stage 1 | 3 more to earn", output)
+        self.assertEqual(output.count("Travel Pass | Snow Bell x 2"), 3)
+        self.assertNotIn("Free | Pear", output)
+        self.assertIn("No matching Keepsake", output)
 
     def test_subgroups_plan_a_reward_before_sign_in_and_do_not_persist(self):
         table = {"sections": [{"id": "collection-milestones", "rows": [
