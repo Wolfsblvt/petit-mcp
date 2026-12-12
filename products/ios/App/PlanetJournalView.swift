@@ -35,7 +35,7 @@ struct PlanetJournalView: View {
                     Button(importing ? "Importing…" : "Import progress readings") { pickingFile = true }
                         .disabled(importing)
                 } footer: {
-                    Text("Choose a Petit Planet readings export from Files. This journal saves progress counters on this device.")
+                    Text("Choose a Petit Planet readings export from Files to save progress and resident rosters on this device.")
                 }
                 Section {
                     NavigationLink("Explore a sample planet") { SamplePlanetView() }
@@ -175,6 +175,23 @@ private struct PlanetTimeline: View {
                 }
             }
             if let role = cards.first?.role {
+                if let card = cards.first(where: { $0.roster != nil }), let roster = card.roster {
+                    NavigationLink("Resident roster") {
+                        List {
+                            Section {
+                                ForEach(roster.names, id: \.self) { name in
+                                    NavigationLink(name) {
+                                        NeighborGuideView(journal: goals, scope: .init(journalID: journalID, role: role),
+                                                          sample: sample, initialName: name)
+                                    }
+                                }
+                                if !roster.coverage.isEmpty { Text(roster.coverage).foregroundStyle(.secondary) }
+                            } header: { Text("Listed on this card") } footer: {
+                                Text("\(card.source) · \(card.observedAt.formatted())")
+                            }
+                        }.navigationTitle("Resident roster")
+                    }
+                }
                 NavigationLink("Ask about this planet") { PlanetQuestions(role: role, cards: cards, goals: goals, journalID: journalID) }
                 NavigationLink("Chat on this device") { PlanetChat(scope: .init(journalID: journalID, role: role), cards: cards, goals: goals) }
                 NavigationLink("Plan this planet visit") {

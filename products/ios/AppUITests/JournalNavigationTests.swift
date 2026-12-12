@@ -116,6 +116,24 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(level.waitForExistence(timeout: 10))
     }
 
+    func testReadNamedAndUnnamedResidentsFromTheDatedSampleCard() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Explore a sample planet"].tap()
+        let roster = app.buttons["Resident roster"]
+        if !roster.isHittable { app.swipeUp() }
+        roster.tap()
+        XCTAssertTrue(app.navigationBars["Resident roster"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Orchard Friend"].exists)
+        XCTAssertTrue(app.buttons["Cove Friend"].exists)
+        XCTAssertTrue(app.staticTexts["1 entry had no name."].exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic Planet Card")).firstMatch.exists)
+        app.buttons["Cove Friend"].tap()
+        XCTAssertTrue(app.navigationBars["Neighbor gift guide"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["Neighbor name"].value as? String, "Cove Friend")
+        XCTAssertTrue(app.buttons["Find Neighbor"].isEnabled)
+    }
+
     func testOpenASampleReadingWithoutCreatingPersonalHistory() {
         let app = XCUIApplication()
         app.launch()

@@ -2,15 +2,23 @@ import PlanetCore
 import SwiftUI
 
 struct NeighborGuideView: View {
-    var journal: PlayGoalJournal = .device
-    var scope: PlayGoalScope = .personal
-    var sample = false
-    @State private var draft = ""
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let sample: Bool
+    @State private var draft: String
     @State private var query = ""
     @State private var request: UUID?
     @State private var matches: [NeighborGuide.Neighbor] = []
     @State private var loading = false
     @State private var notice: String?
+
+    init(journal: PlayGoalJournal = .device, scope: PlayGoalScope = .personal, sample: Bool = false,
+         initialName: String = "") {
+        self.journal = journal
+        self.scope = scope
+        self.sample = sample
+        _draft = State(initialValue: initialName)
+    }
 
     var body: some View {
         List {

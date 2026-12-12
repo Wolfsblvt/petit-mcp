@@ -63,15 +63,19 @@ public final class PlanetHistory {
                                         reading.role.uid, reading.role.server, reading.source, reading.observedAt as NSDate)
         request.fetchLimit = 1
         let existing = try context.fetch(request).first
-        let previous = try existing.map(Self.reading)?.counters ?? [:]
-        let counters = previous.merging(reading.counters) { _, latest in latest }
-        if existing != nil && previous == counters { return }
+        let previous = try existing.map(Self.reading)
+        let counters = (previous?.counters ?? [:]).merging(reading.counters) { _, latest in latest }
+        let roster = reading.roster ?? previous?.roster
+        if let previous, previous.counters == counters && previous.roster == roster { return }
         let row = existing ?? NSEntityDescription.insertNewObject(forEntityName: "Reading", into: context)
         row.setValue(reading.role.uid, forKey: "uid")
         row.setValue(reading.role.server, forKey: "server")
         row.setValue(reading.source, forKey: "source")
         row.setValue(reading.observedAt, forKey: "observedAt")
-        row.setValue(try JSONEncoder().encode(counters), forKey: "counters")
+        let encoder = JSONEncoder()
+        let data = try roster.map { try encoder.encode(StoredFacts(counters: counters, roster: $0)) }
+            ?? encoder.encode(counters)
+        row.setValue(data, forKey: "counters")
     }
 
     /// Discover planets with saved observations even when the network or sign-in is unavailable.
@@ -106,12 +110,22 @@ public final class PlanetHistory {
         return request
     }
 
+    // Counter-only readings retain the original journal's flat dictionary representation.
+    private struct StoredFacts: Codable {
+        let counters: [String: Int]
+        let roster: ResidentRoster
+    }
+
     private static func reading(_ row: NSManagedObject) throws -> PlanetReading {
         guard let uid = row.value(forKey: "uid") as? String, let server = row.value(forKey: "server") as? String,
               let source = row.value(forKey: "source") as? String, let date = row.value(forKey: "observedAt") as? Date,
               let data = row.value(forKey: "counters") as? Data else { throw CocoaError(.coderReadCorrupt) }
-        return PlanetReading(role: .init(uid: uid, server: server), source: source, observedAt: date,
-                             counters: try JSONDecoder().decode([String: Int].self, from: data))
+        let decoder = JSONDecoder()
+        let role = PlanetReading.Role(uid: uid, server: server)
+        if let facts = try? decoder.decode(StoredFacts.self, from: data) {
+            return PlanetReading(role: role, source: source, observedAt: date, counters: facts.counters, roster: facts.roster)
+        }
+        return PlanetReading(role: role, source: source, observedAt: date, counters: try decoder.decode([String: Int].self, from: data))
     }
 
     private static func model() -> NSManagedObjectModel {
