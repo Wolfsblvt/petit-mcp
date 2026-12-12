@@ -182,14 +182,12 @@ private struct PlayPlanFiles: View {
             }
             document = nil
         }
-        .sheet(isPresented: $importing) {
-            JournalFilePicker(isPresented: $importing) { url in
-                busy = true
-                Task {
-                    defer { busy = false }
-                    do { preview = try await journal.previewPlan(from: url, in: scope) }
-                    catch { message = error.localizedDescription }
-                }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
+            busy = true
+            Task {
+                defer { busy = false }
+                do { preview = try await journal.previewPlan(from: result.get(), in: scope) }
+                catch { if (error as NSError).code != NSUserCancelledError { message = error.localizedDescription } }
             }
         }
     }

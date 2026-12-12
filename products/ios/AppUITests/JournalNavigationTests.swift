@@ -45,9 +45,14 @@ final class JournalNavigationTests: XCTestCase {
             let picker = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"]
             let open = picker.buttons["Open"]
             if open.exists && open.isHittable { open.tap() }
-            if !picker.waitForNonExistence(timeout: 10) {
+            if !picker.waitForNonExistence(timeout: 3) {
+                file.press(forDuration: 1)
+                let openDocument = app.buttons["Open"].firstMatch
+                if openDocument.waitForExistence(timeout: 2), openDocument.isHittable { openDocument.tap() }
+            }
+            if !picker.waitForNonExistence(timeout: 5) {
                 let attachment = XCTAttachment(screenshot: app.screenshot())
-                attachment.name = "Files picker after tapping the exported document"
+                attachment.name = "Files actions for the exported document"
                 attachment.lifetime = .keepAlways
                 add(attachment)
                 XCTFail("Document enabled: \(file.isEnabled), hittable: \(file.isHittable). " + app.debugDescription)
