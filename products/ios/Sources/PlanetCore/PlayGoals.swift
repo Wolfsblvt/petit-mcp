@@ -4,6 +4,7 @@ import Foundation
 public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     public let id: UUID
     public var title: String
+    public private(set) var note: String?
     public var priority: Int
     public var minutes: Int?
     public var completed: Bool
@@ -16,6 +17,12 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
         self.priority = priority
         self.minutes = minutes
         self.completed = completed
+    }
+
+    /// An empty editor clears the note; keep the player's internal spacing and line breaks.
+    public mutating func setNote(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        note = trimmed.isEmpty ? nil : trimmed
     }
 }
 
@@ -169,7 +176,8 @@ public actor PlayGoalJournal {
 
     /// Resolve a spoken title within this plan. Repeating an edit preserves the goal's identity.
     public func change(_ action: PlayGoalChange, title: String, id: UUID? = nil, priority: Int? = nil,
-                       minutes: Int? = nil, recipe: SavedRecipe? = nil, in scope: PlayGoalScope) throws -> PlayGoal {
+                       minutes: Int? = nil, recipe: SavedRecipe? = nil, note: String? = nil,
+                       in scope: PlayGoalScope) throws -> PlayGoal {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw InputError.invalidGoal }
         let goals = try read(scope).goals
@@ -190,9 +198,10 @@ public actor PlayGoalJournal {
             if savedDish.isEmpty || id != nil || name != recipe?.defaultGoalTitle { goal.title = name }
             if let priority { goal.priority = priority }
             if let minutes { goal.minutes = minutes }
+            if let note { goal.setNote(note) }
             if let recipe { goal.recipe = recipe.updating(goal.recipe) }
         case .finish, .reopen:
-            guard priority == nil, minutes == nil, recipe == nil else { throw InputError.invalidGoal }
+            guard priority == nil, minutes == nil, recipe == nil, note == nil else { throw InputError.invalidGoal }
             goal.completed = action == .finish
         }
         if goal != matches.first { try save(goal, in: scope) }

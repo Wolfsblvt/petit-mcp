@@ -37,12 +37,14 @@ public struct LocalPlanetSession: Sendable {
     }
 
     /// Apply a deliberate player request through MCP and return the persisted goal.
-    public func changeGoal(action: String, title: String, id: String? = nil, priority: Int? = nil, minutes: Int? = nil, recipeSlug: String? = nil) async throws -> String {
+    public func changeGoal(action: String, title: String, id: String? = nil, priority: Int? = nil,
+                           minutes: Int? = nil, recipeSlug: String? = nil, note: String? = nil) async throws -> String {
         var arguments: [String: Value] = ["action": .string(action), "title": .string(title)]
         arguments["goal_id"] = id.map(Value.string)
         arguments["priority"] = priority.map(Value.int)
         arguments["estimated_minutes"] = minutes.map(Value.int)
         arguments["recipe_slug"] = recipeSlug.map(Value.string)
+        arguments["note"] = note.map(Value.string)
         return try await call(PlayGoalTools.change.name, arguments: arguments)
     }
 
@@ -303,7 +305,8 @@ public struct LocalPlanetSession: Sendable {
         var lines = agenda.selected.enumerated().map { index, goal in
             let estimate = goal.minutes.map { ", \($0) min" } ?? ""
             let gift = goal.giftVisit.map { "\n" + $0.packingNote + " Check your bag before setting out." } ?? ""
-            let title = "\(index + 1). \(goal.title) (your priority \(goal.priority)/5\(estimate))"
+            let note = goal.note.map { "\nYour note: " + $0 } ?? ""
+            let title = "\(index + 1). \(goal.title) (your priority \(goal.priority)/5\(estimate))" + note
             if index == 0, let recipe = goal.recipe {
                 return title + "\n" + recipe.packing(in: plan).nextAction
             }

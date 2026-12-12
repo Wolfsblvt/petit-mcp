@@ -124,6 +124,7 @@ private struct PlanetTimeline: View {
             if let plan, let nextGoal = plan.agenda().selected.first {
                 Section("Your next goal") {
                     Text(nextGoal.title).font(.headline)
+                    if let note = nextGoal.note { Text(note) }
                     Text("Your priority \(nextGoal.priority)/5" + (nextGoal.minutes.map { " · \($0) min" } ?? ""))
                     if let recipe = nextGoal.recipe, let role = cards.first?.role {
                         Text(recipe.packing(in: plan).nextAction)
