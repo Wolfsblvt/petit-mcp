@@ -21,7 +21,7 @@ struct RecipeBagView: View {
                 let packing = recipe.packing(in: plan, crafts: Int(crafts) ?? 0)
                 Section("Cooking plan") {
                     LabeledContent("Crafts") { TextField("Crafts", text: $crafts).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
-                    Text(packing.report)
+                    Text(sale ?? packing.report).textSelection(.enabled)
                     if packing.covered {
                         Button("Price the remaining harvest") {
                             Task {
@@ -33,7 +33,6 @@ struct RecipeBagView: View {
                             }
                         }
                     }
-                    if let sale { Text(sale).textSelection(.enabled) }
                 }
                 Section("Count ingredients for this planet") {
                     ForEach(recipe.ingredientChoices) { item in
@@ -47,6 +46,7 @@ struct RecipeBagView: View {
                                 Text(item.id).font(.caption).foregroundStyle(.secondary)
                             }
                         }
+                        .accessibilityIdentifier("ingredient-" + item.id)
                     }
                 }
             } else if error == nil { ProgressView("Opening bag…") }
@@ -92,6 +92,35 @@ struct RecipeBagView: View {
             } catch PlayGoalJournal.InputError.missingGradeTable {
                 error = "Reopen the recipe online and add the cooking goal again to refresh its market grades."
             } catch { self.error = "Couldn’t update the count." }
+        }
+    }
+}
+
+/// Open the sample through the same saved goal and bag that the live recipe screens use.
+struct SampleCookingView: View {
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    @State private var goal: PlayGoal?
+    @State private var failed = false
+
+    var body: some View {
+        Group {
+            if let goal, let recipe = goal.recipe {
+                RecipeBagView(recipe: recipe, goalID: goal.id, journal: journal, scope: scope, sample: true)
+            } else if failed { Text("Couldn’t open the sample recipe.") }
+            else { ProgressView("Opening sample recipe…") }
+        }
+        .task {
+            guard goal == nil else { return }
+            do {
+                guard let url = Bundle.main.url(forResource: "sample-recipe", withExtension: "json") else {
+                    throw CocoaError(.fileNoSuchFile)
+                }
+                let decoder = JSONDecoder()
+                decoder.dateDecodingStrategy = .iso8601
+                let recipe = try decoder.decode(SavedRecipe.self, from: Data(contentsOf: url))
+                goal = try await journal.change(.save, title: "Cook " + recipe.title, recipe: recipe, in: scope)
+            } catch { failed = true }
         }
     }
 }

@@ -14,6 +14,11 @@ struct RecipeGuideView: View {
 
     var body: some View {
         List {
+            if sample {
+                Section {
+                    NavigationLink("Try a sample cooking goal") { SampleCookingView(journal: journal, scope: scope) }
+                } footer: { Text("An offline example in the sample planet’s bag.") }
+            }
             Section {
                 TextField("Recipe name", text: $draft).submitLabel(.search).onSubmit(search)
                 Button("Search recipes", action: search).disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

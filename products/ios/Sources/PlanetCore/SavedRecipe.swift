@@ -11,7 +11,10 @@ public struct SavedRecipe: Codable, Equatable, Sendable {
     public private(set) var requirements: [RecipeRequirement]?
     public private(set) var marketIDs: [String: String]?
     public private(set) var savedAt: Date
-    public var source: URL { URL(string: "https://miracleparade.com/recipes/")!.appendingPathComponent(slug) }
+    private var syntheticExample: Bool?
+    public var source: URL? {
+        syntheticExample == true ? nil : URL(string: "https://miracleparade.com/recipes/")!.appendingPathComponent(slug)
+    }
 
     public init(_ recipe: RecipeGuide.Recipe, at date: Date = Date()) {
         slug = recipe.slug
@@ -38,7 +41,7 @@ public struct SavedRecipe: Codable, Equatable, Sendable {
         if let station { lines.append("Cooked in: " + station) }
         if let quality { lines.append("Quality: " + quality) }
         lines += ingredients.isEmpty ? ["No ingredient list was supplied."] : ingredients
-        lines.append("Community recipe reference: " + source.absoluteString)
+        lines.append(source.map { "Community recipe reference: " + $0.absoluteString } ?? "Synthetic recipe for the sample planet.")
         return lines
     }
 

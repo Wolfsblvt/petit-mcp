@@ -143,7 +143,7 @@ private struct PlayGoalEditor: View {
                             }
                         }
                         Text("Saved " + recipe.savedAt.formatted()).font(.footnote).foregroundStyle(.secondary)
-                        Link("View on Miracle Parade", destination: recipe.source)
+                        if let source = recipe.source { Link("View on Miracle Parade", destination: source) }
                     }
                 }
                 if existing { Button("Delete goal", role: .destructive) { confirmDelete = true } }

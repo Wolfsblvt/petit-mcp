@@ -1,6 +1,28 @@
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    func testSaveIngredientCountAndPriceSurplusForCookingGoal() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Explore a sample planet"].tap()
+        let guide = app.buttons["Recipe guide for this planet"]
+        for _ in 0..<4 where !guide.isHittable { app.swipeUp() }
+        guide.tap()
+        app.buttons["Try a sample cooking goal"].tap()
+        let item = app.buttons["ingredient-crop.1"]
+        if !item.isHittable { app.swipeUp() }
+        item.tap()
+        let units = app.textFields["Units counted"]
+        units.tap()
+        units.typeText("10")
+        app.buttons["Save"].tap()
+        let price = app.buttons["Price the remaining harvest"]
+        if !price.isHittable { app.swipeDown() }
+        price.tap()
+        let total = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Total: 126 Dough", "Keep 4 × Wheat")).firstMatch
+        XCTAssertTrue(total.waitForExistence(timeout: 5))
+    }
+
     func testCountACropAndKeepPartForCooking() {
         let app = XCUIApplication()
         app.launch()
