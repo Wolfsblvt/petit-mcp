@@ -16,7 +16,7 @@ struct FirstMoveView: View {
     }
 
     var body: some View {
-        List {
+        FirstMoveDetails(journal: journal, role: role, visitMinutes: $visitMinutes) {
             Section {
                 if !roles.isEmpty {
                     Picker("Plan", selection: $role) {
@@ -31,9 +31,8 @@ struct FirstMoveView: View {
             } footer: {
                 Text("Leave the time empty to use this plan’s saved budget.")
             }
-            FirstMoveDetails(journal: journal, role: role, visitMinutes: $visitMinutes)
-                .id(role)
         }
+        .id(role)
         .navigationTitle("First move")
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
@@ -44,10 +43,11 @@ struct FirstMoveView: View {
     }
 }
 
-private struct FirstMoveDetails: View {
+private struct FirstMoveDetails<Controls: View>: View {
     let journal: ImportedJournal
     let role: PlanetReading.Role?
     @Binding var visitMinutes: String
+    @ViewBuilder let controls: () -> Controls
     private struct Visit {
         let scope: PlayGoalScope
         let readings: [PlanetReading]
@@ -66,7 +66,7 @@ private struct FirstMoveDetails: View {
     @State private var failed = false
     @State private var attempt = 0
 
-    var body: some View {
+    private var suggestions: some View {
         Section("This visit") {
             if let saved {
                 if visitMinutes == "0" {
@@ -150,6 +150,13 @@ private struct FirstMoveDetails: View {
             } else {
                 ProgressView("Opening plan…")
             }
+        }
+    }
+
+    var body: some View {
+        List {
+            controls()
+            suggestions
         }
         .sheet(item: $editing) { goal in
             if let saved {

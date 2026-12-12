@@ -329,8 +329,10 @@ final class JournalNavigationTests: XCTestCase {
         budget.typeText("15")
         app.buttons["Done"].tap()
         app.buttons["Add goal"].tap()
-        app.textFields["Goal title"].tap()
-        app.textFields["Goal title"].typeText("Water my seedlings")
+        let title = app.textFields["Goal title"]
+        guard title.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        title.tap()
+        title.typeText("Water my seedlings")
         let note = app.descendants(matching: .any)["play-goal-note"]
         note.tap()
         note.typeText("Start by the pond")
