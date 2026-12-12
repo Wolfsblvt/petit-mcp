@@ -60,7 +60,7 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
         var availableMinutes: Int?
         @Guide(description: "For plan_play_session on a planet only. If requested, use nearest_finish for fewest discoveries left or least_complete for lowest fraction collected.")
         var collectionFocus: String?
-        @Guide(description: "For compare_planet_readings only, the start of the player's requested interval as an ISO timestamp with time zone. Omit to compare the latest two readings.")
+        @Guide(description: "For compare_planet_readings or compare_neighbor_rosters, the start of the player's requested interval as an ISO timestamp with time zone. Omit to compare the latest two readings.")
         var since: String?
         @Guide(description: "For get_home_crop_bids only: the player's quantity of a single crop to value at the dated unit bids.")
         var cropUnits: Int?

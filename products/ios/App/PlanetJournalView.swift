@@ -242,6 +242,9 @@ private struct PlanetTimeline: View {
                             } header: { Text("Listed on this card") } footer: {
                                 Text("\(card.source) · \(card.observedAt.formatted())")
                             }
+                            if let change = RosterComparison(for: role, in: cards) {
+                                Section("Since the previous resident list") { Text(change.report).textSelection(.enabled) }
+                            }
                             NavigationLink("Plan Neighbor visits") {
                                 NeighborRoundView(card: card, journal: goals, scope: .init(journalID: journalID, role: role))
                             }

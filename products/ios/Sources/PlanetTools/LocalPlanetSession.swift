@@ -124,6 +124,11 @@ public struct LocalPlanetSession: Sendable {
             Tool(name: "get_resident_roster", title: "Which Neighbors were listed?",
                  description: "Read the displayed resident names from this planet's latest saved roster, with the source, date and unnamed entries. Current presence may have changed.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
+            Tool(name: "compare_neighbor_rosters", title: "Who changed on my resident list?",
+                 description: "Compare displayed names between this planet's two latest dated rosters. Supply since to compare with the last roster saved at or before that time.",
+                 inputSchema: ["type": "object", "additionalProperties": false,
+                               "properties": ["since": ["type": "string", "format": "date-time"]]],
+                 annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "next_collection_visit", title: "Which collection should I visit?",
                  description: "Suggest an unfinished Omnidex category using this planet’s usual collection focus and saved progress.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
@@ -175,7 +180,7 @@ public struct LocalPlanetSession: Sendable {
                 let report = try await CropBagTools.report(request.name, arguments: request.arguments ?? [:], journal: goals, scope: scope, shop: homeShop)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
-            guard ["plan_play_session", "get_home_crop_bids", "compare_planet_readings", "set_neighbor_visited", PlayGoalTools.change.name].contains(request.name) || request.arguments?.isEmpty != false else {
+            guard ["plan_play_session", "get_home_crop_bids", "compare_planet_readings", "compare_neighbor_rosters", "set_neighbor_visited", PlayGoalTools.change.name].contains(request.name) || request.arguments?.isEmpty != false else {
                 throw MCPError.invalidParams("This operation uses the selected planet and takes no arguments.")
             }
             let answer: String
@@ -273,6 +278,14 @@ public struct LocalPlanetSession: Sendable {
                 } else { answer = "No saved reading of this planet reports Omnidex categories." }
             case "compare_planet_readings":
                 answer = try Self.compare(selected, arguments: request.arguments ?? [:])
+            case "compare_neighbor_rosters":
+                let since = try Self.comparisonStart(request.arguments ?? [:])
+                if let role = scope.role, let change = RosterComparison(for: role, in: selected, since: since?.instant) {
+                    answer = change.report
+                } else {
+                    answer = since == nil ? "Save two dated resident lists for this planet to compare their names."
+                        : "This planet needs a saved resident list at or before the requested time and another later list."
+                }
             case "latest_planet_reading":
                 answer = Self.describe(selected.first)
             default:
@@ -346,18 +359,18 @@ public struct LocalPlanetSession: Sendable {
         return lines.joined(separator: "\n")
     }
 
+    private static func comparisonStart(_ arguments: [String: Value]) throws -> (stamp: String, instant: Date)? {
+        if arguments.isEmpty { return nil }
+        guard arguments.count == 1, case .string(let stamp) = arguments["since"], let since = PlanetReading.instant(stamp) else {
+            throw MCPError.invalidParams("Give since as a timestamp with a time zone, such as 2026-01-03T10:00:00Z.")
+        }
+        return (stamp, since)
+    }
+
     private static func compare(_ readings: [PlanetReading], arguments: [String: Value]) throws -> String {
         let earlier: PlanetReading
         let latest: PlanetReading
-        if arguments.isEmpty {
-            guard readings.count >= 2 else { return "Save two dated readings of this planet to compare its progress." }
-            earlier = readings[1]
-            latest = readings[0]
-        } else {
-            guard arguments.count == 1, case .string(let stamp) = arguments["since"],
-                  let since = PlanetReading.instant(stamp) else {
-                throw MCPError.invalidParams("Give since as a timestamp with a time zone, such as 2026-01-03T10:00:00Z.")
-            }
+        if let (stamp, since) = try comparisonStart(arguments) {
             guard let baseline = readings.first(where: { $0.observedAt <= since }) else {
                 return "This planet has no saved reading at or before \(stamp)."
             }
@@ -366,6 +379,10 @@ public struct LocalPlanetSession: Sendable {
             }
             earlier = baseline
             latest = newest
+        } else {
+            guard readings.count >= 2 else { return "Save two dated readings of this planet to compare its progress." }
+            earlier = readings[1]
+            latest = readings[0]
         }
         let comparison = try PlanetProgress(earlier: earlier, latest: latest)
         var lines = ["\(earlier.source) (\(earlier.observedAt.ISO8601Format())) → \(latest.source) (\(latest.observedAt.ISO8601Format()))"]

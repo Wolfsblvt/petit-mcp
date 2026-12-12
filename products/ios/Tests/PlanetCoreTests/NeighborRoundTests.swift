@@ -4,6 +4,30 @@ import XCTest
 import PlanetTools
 
 final class NeighborRoundTests: XCTestCase {
+    func testReturningPlayerComparesOnlyDatedResidentListsOnTheSamePlanet() async throws {
+        let role = PlanetReading.Role(uid: "7", server: "fixture")
+        let other = PlanetReading.Role(uid: "7", server: "elsewhere")
+        func card(_ time: Double, _ role: PlanetReading.Role, _ names: [String]?, unnamed: Int = 0) -> PlanetReading {
+            PlanetReading(role: role, source: "Sample card", observedAt: Date(timeIntervalSince1970: time),
+                          counters: [:], roster: names.map { .init(names: $0, unnamedCount: unnamed) })
+        }
+        let cards = [card(1, role, ["Aster", "Vale"], unnamed: 1), card(2, role, ["Cove", "Vale"]),
+                     card(3, role, ["Rue", "VALE"]), card(4, role, nil), card(5, other, ["Other resident"])]
+        let session = try await LocalPlanetSession.open(for: role, readings: cards)
+        let latest = try await session.answer("compare_neighbor_rosters")
+        XCTAssertTrue(latest.contains("Newly listed: Rue\nNo longer listed: Cove"), latest)
+        let dated = try await session.answer("compare_neighbor_rosters", since: "1970-01-01T01:00:01.5+01:00")
+        XCTAssertTrue(dated.contains("Newly listed: Rue\nNo longer listed: Aster"), dated)
+        XCTAssertTrue(dated.contains("1 earlier, 0 latest"), dated)
+        XCTAssertFalse(dated.contains("Other resident"))
+        let tooLate = try await session.answer("compare_neighbor_rosters", since: "1970-01-01T00:00:04Z")
+        XCTAssertTrue(tooLate.contains("another later list"), tooLate)
+        await session.close()
+        let emptied = try XCTUnwrap(RosterComparison(for: role, in: cards + [card(6, role, [])]))
+        XCTAssertEqual(emptied.noLongerListed, ["Rue", "VALE"])
+        XCTAssertTrue(emptied.newlyListed.isEmpty)
+    }
+
     func testTodayRollsOverOnTheLocalCalendarAndUndoPreservesEarlierReports() async throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 3600))
