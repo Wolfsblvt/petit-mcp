@@ -22,11 +22,12 @@ public struct LocalPlanetSession: Sendable {
 
     /// Read the text answer for one of this journal's local operations.
     public func answer(_ name: String, availableMinutes: Int? = nil, collectionFocus: String? = nil,
-                       cropUnits: Int? = nil, harvest: [HarvestStack]? = nil) async throws -> String {
+                       cropUnits: Int? = nil, harvest: [HarvestStack]? = nil, keep: [String: Int]? = nil) async throws -> String {
         var arguments: [String: Value] = [:]
         arguments["available_minutes"] = availableMinutes.map(Value.int)
         arguments["collection_focus"] = collectionFocus.map(Value.string)
         arguments["crop_units"] = cropUnits.map(Value.int)
+        arguments["keep"] = keep.map { .object($0.mapValues(Value.int)) }
         arguments["harvest"] = harvest.map { stacks in
             .array(stacks.map { .object(["crop": .string($0.crop), "quantity": .int($0.quantity)]) })
         }
@@ -56,6 +57,13 @@ public struct LocalPlanetSession: Sendable {
 
     public func setNeighborVisited(_ name: String, visited: Bool) async throws -> String {
         try await call("set_neighbor_visited", arguments: ["name": .string(name), "visited": .bool(visited)])
+    }
+
+    public func changeBag(action: String, itemID: String, name: String? = nil, quantity: Int? = nil) async throws -> String {
+        var args: [String: Value] = ["action": .string(action), "item_id": .string(itemID)]
+        args["quantity"] = quantity.map(Value.int)
+        args["name"] = name.map(Value.string)
+        return try await call(CropBagTools.change.name, arguments: args)
     }
 
     private func call(_ name: String, arguments: [String: Value]?) async throws -> String {
@@ -130,7 +138,8 @@ public struct LocalPlanetSession: Sendable {
                         "properties": ["crop": ["type": "string", "minLength": 1], "quantity": ["type": "integer", "minimum": 1]]]]
                  ]], annotations: .init(readOnlyHint: true, openWorldHint: false))
         ] : []
-        let tools = sharedTools + shopTools + (scope.role == nil ? [] : planetTools)
+        let bagTools = [CropBagTools.list, CropBagTools.change] + (homeShop == nil ? [] : [CropBagTools.sale])
+        let tools = sharedTools + shopTools + (scope.role == nil ? [] : planetTools + bagTools)
         await server.withMethodHandler(ListTools.self) { _ in .init(tools: tools) }
         await server.withMethodHandler(CallTool.self) { request in
             if request.name == NeighborLookup.plan.name {
@@ -146,6 +155,10 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: answer, annotations: nil, _meta: nil)])
             }
             guard tools.contains(where: { $0.name == request.name }) else { throw MCPError.invalidParams("Unknown operation for this plan.") }
+            if bagTools.contains(where: { $0.name == request.name }) {
+                let report = try await CropBagTools.report(request.name, arguments: request.arguments ?? [:], journal: goals, scope: scope, shop: homeShop)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
             guard ["plan_play_session", "get_home_crop_bids", "set_neighbor_visited", PlayGoalTools.change.name].contains(request.name) || request.arguments?.isEmpty != false else {
                 throw MCPError.invalidParams("This operation uses the selected planet and takes no arguments.")
             }

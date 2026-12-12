@@ -175,6 +175,9 @@ private struct PlanetTimeline: View {
                 }
             }
             if let role = cards.first?.role {
+                NavigationLink("Crop bag") {
+                    CropBagView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
+                }
                 if let card = cards.first(where: { $0.roster != nil }), let roster = card.roster {
                     NavigationLink("Resident roster") {
                         List {
@@ -196,7 +199,7 @@ private struct PlanetTimeline: View {
                     }
                 }
                 NavigationLink("Ask about this planet") { PlanetQuestions(role: role, cards: cards, goals: goals, journalID: journalID) }
-                NavigationLink("Chat on this device") { PlanetChat(scope: .init(journalID: journalID, role: role), cards: cards, goals: goals) }
+                NavigationLink("Chat on this device") { PlanetChat(scope: .init(journalID: journalID, role: role), cards: cards, goals: goals, sample: sample) }
                 NavigationLink("Plan this planet visit") {
                     PlayPlanView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
                 }

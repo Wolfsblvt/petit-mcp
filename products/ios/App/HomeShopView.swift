@@ -2,6 +2,13 @@ import PlanetCore
 import SwiftUI
 import UniformTypeIdentifiers
 
+extension HomeShopReading {
+    static func bundledSample() throws -> Self {
+        guard let url = Bundle.main.url(forResource: "sample-shop", withExtension: "json") else { throw CocoaError(.fileNoSuchFile) }
+        return try HomeShopJournal.latestDisplay(in: Data(contentsOf: url))
+    }
+}
+
 struct HomeShopView: View {
     @State private var reading: HomeShopReading?
     @State private var picking = false
@@ -66,8 +73,7 @@ struct HomeShopView: View {
                 if reading == nil && sample == nil {
                     Button("Explore a sample shop") {
                         do {
-                            guard let url = Bundle.main.url(forResource: "sample-shop", withExtension: "json") else { throw CocoaError(.fileNoSuchFile) }
-                            sample = try HomeShopJournal.latestDisplay(in: Data(contentsOf: url))
+                            sample = try HomeShopReading.bundledSample()
                         } catch { failure = "Couldn’t open the sample shop." }
                     }
                 }
