@@ -814,12 +814,19 @@ final class JournalNavigationTests: XCTestCase {
             let guides = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Public guides only")).firstMatch
             XCTAssertTrue(guides.exists)
             let include = app.switches["Include this journal"]
-            include.tap()
+            guard include.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+            XCTAssertEqual(include.value as? String, "0")
+            include.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+            XCTAssertEqual(include.value as? String, "1")
             let shared = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "buyer codes")).firstMatch
-            XCTAssertTrue(shared.waitForExistence(timeout: 5))
-            include.tap()
-            XCTAssertTrue(guides.waitForExistence(timeout: 5))
-            XCTAssertTrue(app.buttons["Check cloud access again"].exists || app.buttons["Start cloud chat"].exists)
+            XCTAssertTrue(shared.waitForExistence(timeout: 5), app.debugDescription)
+            include.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+            XCTAssertEqual(include.value as? String, "0")
+            XCTAssertTrue(guides.waitForExistence(timeout: 5), app.debugDescription)
+            let access = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@",
+                                                           "Check cloud access again", "Start cloud chat")).firstMatch
+            if !access.isHittable { app.swipeUp() }
+            XCTAssertTrue(access.isHittable, app.debugDescription)
             goBack(in: app)
             XCTAssertTrue(app.navigationBars["Planet chat"].waitForExistence(timeout: 10))
         }
