@@ -1,12 +1,14 @@
 """Exercise a returning player's briefing with independent card, bid and shelf readings."""
 
 from datetime import datetime
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from petit_mcp import price_history, shop_stock
+from petit_mcp import play, price_history, shop_stock
 from petit_mcp.server import get_returning_player_brief, journal
 
 
@@ -41,6 +43,20 @@ class ReturningBrief(unittest.TestCase):
         self.assertTrue(seeds["compared_with"].startswith("2026-03-01"))
         self.assertEqual(seeds["newly_listed"][0]["name"], "Seed 4")
         self.assertEqual(result["home_shelves"]["goods"]["status"], "needs_stock_reading")
+
+        with redirect_stdout(StringIO()) as output:
+            play.main(["--uid", "123", "--server", "test", "changes", "--since", since.isoformat()])
+        text = output.getvalue()
+        for expected in ["Planet 123 | test", "Profile / Level: 2 to 4", "Wheat: 2 to 4 Dough each",
+                         "The displayed bid period has ended", "Newly listed: Seed 4", "No longer listed: Seed 1",
+                         "No saved shelf reading", play.observation_time(seeds["compared_with"])]:
+            self.assertIn(expected, text)
+        with redirect_stdout(StringIO()) as multiple:
+            play.main(["changes"])
+        self.assertIn("456 | test", multiple.getvalue())
+        self.assertIn("Wheat: 3 to 4 Dough each", multiple.getvalue())
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            play.main(["changes", "--since", "2026-03-02T09:00:00"])
 
     def test_names_compare_only_dated_rosters_on_the_selected_planet(self):
         role = {"uid": "42", "server": "test"}

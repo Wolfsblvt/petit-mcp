@@ -172,6 +172,8 @@ On Windows x64, run `python tools/build_windows_bundle.py --output artifacts/Pet
 
 You can read the same plan from source with `uv run petit-plan --state-dir PATH`. Add `--minutes 15 --reward` to try a reward-focused session, or `--no-reward` to skip reward hunting this time. The portable equivalent is `Runtime\python.exe companion.py plan` with the same options. These session choices leave your saved preferences intact.
 
+To catch up after a break, run `uv run petit-plan --state-dir PATH changes`, or `Runtime\python.exe companion.py plan changes` from the Windows companion. Each section compares its latest two saved readings. For a particular visit, use `changes --since 2026-03-02T09:00:00+01:00`. If you have several planets, put `--uid UID --server SERVER` before `changes`. Crop bids and shop shelves use the collector's own readings even when you haven't picked a planet.
+
 The extracted folder contains `read-me.txt` with the local MCP client configuration. The collector and server use the same adjacent `Player` folder, or an explicit `PETIT_STATE_DIR`. Keep that folder when replacing the software. The distribution build takes application sources from the checkout and never needs a player's directory. This is a local Windows route. ChatGPT web and mobile still require remote service access.
 
 ## Catalogue provider

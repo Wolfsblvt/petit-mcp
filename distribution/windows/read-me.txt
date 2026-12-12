@@ -15,6 +15,12 @@ applies here too. To try it once in a fifteen-minute session, run:
 
   Runtime\python.exe companion.py plan --minutes 15 --reward
 
+After a break, compare the last two saved readings for each part of your planet
+and shop. Add a timestamp with a UTC offset to compare against a particular visit.
+
+  Runtime\python.exe companion.py plan changes
+  Runtime\python.exe companion.py plan changes --since 2026-03-02T09:00:00+01:00
+
 After connecting your shop and crop board, compare several stacks for one trip:
 
   Runtime\python.exe companion.py plan --sell Wheat 2 --sell Turnip 8

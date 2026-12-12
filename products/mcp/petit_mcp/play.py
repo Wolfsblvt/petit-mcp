@@ -12,7 +12,7 @@ from pydantic import TypeAdapter, ValidationError, validate_call
 from . import catalogue, recipes
 from .harvest import Harvest
 from .ingredients import BagCounts
-from .server import (edit_goal, forget_ingredient_count, forget_neighbor_visit, journal, list_goals, list_ingredient_counts,
+from .server import (edit_goal, forget_ingredient_count, forget_neighbor_visit, get_returning_player_brief, journal, list_goals, list_ingredient_counts,
                      list_neighbor_visits, plan_recipe_from_journal, record_bag_counts, record_named_bag_counts, record_neighbor_visit,
                      save_goal, what_should_i_do_next)
 
@@ -33,6 +33,72 @@ def observation_time(value: str) -> str:
     except ValueError:
         return plain(value)
     return stamp.astimezone().strftime("%Y-%m-%d %H:%M %z") if stamp.utcoffset() is not None else plain(value)
+
+
+def display_changes(brief: dict) -> str:
+    """Display each comparison against its own dated source, including gaps in what can be compared."""
+    plan = brief["planet_progress"]
+    lines = ["Changes in your saved readings"]
+    if brief["requested_since"]:
+        lines.append("Requested since " + observation_time(brief["requested_since"]))
+    if role := plan.get("role"):
+        lines.append(f"Planet {plain(role['uid'])} | {plain(role['server'])}")
+    else:
+        roles = plan.get("roles", [])
+        if roles:
+            lines.append("Choose a saved planet with --uid and --server before changes:")
+            lines.extend(f"   {plain(r['uid'])} | {plain(r['server'])}" for r in roles)
+        else:
+            lines.append("Save a Planet Card to compare this planet on a later visit.")
+    sections = ([("Planet progress", plan), ("Resident Neighbors", brief["neighbor_roster"])] if role else [])
+    sections.append(("Home crop bids", brief["home_crop_bids"]))
+    sections.extend((f"Shop {shelf}", result) for shelf, result in brief["home_shelves"].items())
+    gaps = {"needs_baseline": "No saved reading for this section.", "needs_stock_reading": "No saved shelf reading.",
+            "needs_shop_reading": "No saved crop bid reading.", "first_observation": "Only one reading saved.",
+            "no_baseline_at_requested_time": "No reading at or before the requested time.",
+            "needs_earlier_reading": "No earlier reading for this comparison.",
+            "no_later_observation": "No newer reading since the requested time.",
+            "no_newer_reading": "No newer reading since the requested time."}
+    for title, section in sections:
+        lines.extend(["", title])
+        before = section.get("compared_with") or section.get("since")
+        after = section.get("observed_at") or section.get("until") or section.get("last_seen")
+        if after:
+            interval = (observation_time(before) + " to ") if before else "Last observed "
+            lines.append(interval + observation_time(after))
+        sources = [section.get(key) for key in ("earlier_source", "latest_source", "source")]
+        if any(sources):
+            lines.append(" · ".join(plain(source) for source in dict.fromkeys(sources) if source))
+        if section.get("period_expired"):
+            lines.append("The displayed bid period has ended.")
+        if section["status"] in gaps:
+            lines.append(gaps[section["status"]])
+            continue
+        details = []
+        if "compared_fields" in section and not section["compared_fields"]:
+            details.append("No counter appeared in both readings.")
+        for change in section.get("changes", []):
+            if "field" in change:
+                field = " / ".join(part.replace("_", " ").capitalize() for part in plain(change["field"]).split("."))
+                details.append(f"{field}: {change['from']} to {change['to']}")
+            else:
+                details.append(f"{plain(change.get('name') or change['id'])}: {change['before']} to {change['after']} Dough each")
+        for key, label in [("newly_listed", "Newly listed"), ("no_longer_listed", "No longer listed"),
+                           ("unconfirmed_additions", "Possibly newly listed"), ("unconfirmed_removals", "Possibly no longer listed"),
+                           ("only_in_earlier", "Count only in earlier reading"), ("only_in_latest", "Count only in latest reading"),
+                           ("incomparable_ids", "Bids without two comparable prices")]:
+            items = section.get(key, [])
+            if items:
+                names = [plain(str(item.get("name") or item["id"])) if isinstance(item, dict) else plain(item) for item in items]
+                details.append(label + ": " + ", ".join(names))
+        if section.get("earlier_unnamed_rows") or section.get("latest_unnamed_rows"):
+            details.append(f"Unnamed roster entries: {section['earlier_unnamed_rows']} earlier, {section['latest_unnamed_rows']} latest.")
+        unidentified = section.get("unidentified_rows")
+        if (any(unidentified.values()) if isinstance(unidentified, dict) else unidentified):
+            details.append("Some rows had no item ID.")
+        lines.extend(details or ["No changes identified between the two readings."])
+    lines.extend(["", brief["coverage"]])
+    return "\n".join(lines)
 
 
 def harvest_lines(sale: dict) -> list[str]:
@@ -384,6 +450,9 @@ def main(argv=None):
     parser.add_argument("--keep", nargs=2, metavar=("ITEM_ID", "QUANTITY"), action="append",
                         help="Reserve this many units of a recorded bag item before pricing a sale. Repeat for other items.")
     commands = parser.add_subparsers(dest="command")
+    changes = commands.add_parser("changes", help="Compare saved planet progress, Neighbors, crop bids and shop shelves")
+    changes.add_argument("--since", type=datetime.fromisoformat, metavar="TIMESTAMP",
+                         help="Compare against the last reading at or before this time, including its UTC offset")
     recipe = commands.add_parser("recipe", help="See how many crafts your recorded bag covers and what to gather next")
     recipe.add_argument("dish", help="A recipe name or catalogue slug")
     recipe.add_argument("--language", default="eng", help="Recipe language, such as eng or deu")
@@ -454,10 +523,14 @@ def main(argv=None):
         parser.error("--visits-since requires a time zone, for example 2026-03-01T10:00:00+01:00")
     if args.state_dir:
         os.environ["PETIT_STATE_DIR"] = str(args.state_dir.resolve())
-    if args.command in {"bag", "visit", "recipe"}:
+    if args.command in {"bag", "visit", "recipe", "changes"}:
         if any(value is not None for value in (args.minutes, args.reward, args.sell, args.birthdays_on, args.visits_since)):
             parser.error("Use session planning options when opening a plan.")
-        if args.command == "recipe":
+        if args.command == "changes":
+            if args.since is not None and args.since.utcoffset() is None:
+                changes.error("--since requires a time zone, for example 2026-03-01T10:00:00+01:00")
+            print(display_changes(get_returning_player_brief(args.since, args.uid, args.server)))
+        elif args.command == "recipe":
             role = selected_role(args, recipe)
             try:
                 logging.getLogger("httpx").setLevel(logging.WARNING)

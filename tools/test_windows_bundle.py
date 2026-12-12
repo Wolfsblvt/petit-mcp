@@ -52,6 +52,11 @@ if __name__ == "__main__":
         packet = json.loads(exported.stdout)
         assert [row["role"] for row in packet["observations"]] == [role]
         assert "goals" not in packet
+        book.remember({"role": role, "source": "card", "observed_at": "2026-03-03T10:00:00Z",
+                       "facts": {"profile": {"level": 7}}})
+        returned = subprocess.run([sys.executable, entry, "plan", "changes", "--since", "2026-03-02T10:00:00Z"],
+                                  env=env, text=True, capture_output=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        assert "Profile / Level: 5 to 7" in returned.stdout and "No saved crop bid reading" in returned.stdout
     with tempfile.TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state,
             "PETIT_NTFY_SERVER": "http://127.0.0.1:1", "PETIT_NTFY_TOPIC": "fixture"}), \
             patch.object(sys, "argv", [str(entry), "collector", "--notify-watches"]):
