@@ -2,16 +2,17 @@ import Foundation
 
 /// One board shown during the shop visit. Only current, reachable listings are retained.
 public struct CropBoard: Codable, Equatable, Sendable {
-    struct Offer: Codable, Equatable, Sendable {
-        let itemID: String
-        let code: String
-        let unitPrice: Int?
-        let name: String?
+    /// One retained listing. Two rows for the same buyer can disagree.
+    public struct Offer: Codable, Equatable, Sendable {
+        public let itemID: String
+        public let code: String
+        public let unitPrice: Int?
+        public let name: String?
     }
 
     public let observedAt: Date
     public let rowsSeen: Int
-    let offers: [Offer]
+    public let offers: [Offer]
 
     public var coverage: String {
         "Displayed crop board · \(rowsSeen) listings · " + observedAt.ISO8601Format()

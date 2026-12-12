@@ -3,26 +3,36 @@ import PlanetTools
 import SwiftUI
 
 struct FirstMoveView: View {
-    let journal: ImportedJournal
-    let roles: [PlanetReading.Role]
-    @State private var role: PlanetReading.Role?
+    private struct Planet: Hashable {
+        let origin: DeviceJournal.Origin
+        let role: PlanetReading.Role
+    }
+
+    let files: DeviceJournal
+    let cards: DeviceJournal
+    private let planets: [Planet]
+    @State private var planet: Planet?
     @State private var visitMinutes = ""
     @FocusState private var editingMinutes: Bool
 
-    init(journal: ImportedJournal, roles: [PlanetReading.Role]) {
-        self.journal = journal
-        self.roles = roles
-        _role = State(initialValue: roles.count == 1 ? roles[0] : nil)
+    init(files: DeviceJournal, imported: [PlanetReading.Role], cards: DeviceJournal, saved: [PlanetReading.Role]) {
+        self.files = files
+        self.cards = cards
+        let choices = saved.map { Planet(origin: .planetCard, role: $0) } + imported.map { Planet(origin: .files, role: $0) }
+        planets = choices
+        _planet = State(initialValue: choices.count == 1 ? choices[0] : nil)
     }
 
     var body: some View {
-        FirstMoveDetails(journal: journal, role: role, visitMinutes: $visitMinutes) {
+        FirstMoveDetails(journal: planet?.origin == .planetCard ? cards : files,
+                         role: planet?.role, visitMinutes: $visitMinutes) {
             Section {
-                if !roles.isEmpty {
-                    Picker("Plan", selection: $role) {
-                        Text("My device plan").tag(nil as PlanetReading.Role?)
-                        ForEach(roles, id: \.self) { role in
-                            Text("Planet \(role.uid) · \(role.server)").tag(Optional(role))
+                if !planets.isEmpty {
+                    Picker("Plan", selection: $planet) {
+                        Text("My device plan").tag(nil as Planet?)
+                        ForEach(planets, id: \.self) { choice in
+                            let source = choice.origin == .planetCard ? "Planet Card" : "Files"
+                            Text("Planet \(choice.role.uid) · \(choice.role.server) · \(source)").tag(Optional(choice))
                         }
                     }
                 }
@@ -32,7 +42,7 @@ struct FirstMoveView: View {
                 Text("Leave the time empty to use this plan’s saved budget.")
             }
         }
-        .id(role)
+        .id(planet)
         .navigationTitle("First move")
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
@@ -44,7 +54,7 @@ struct FirstMoveView: View {
 }
 
 private struct FirstMoveDetails<Controls: View>: View {
-    let journal: ImportedJournal
+    let journal: DeviceJournal
     let role: PlanetReading.Role?
     @Binding var visitMinutes: String
     @ViewBuilder let controls: () -> Controls
