@@ -37,6 +37,7 @@ struct PlanetJournalView: View {
                 }
                 Section {
                     NavigationLink("Explore a sample planet") { SamplePlanetView() }
+                    NavigationLink("My play plan") { PlayPlanView(journal: .device, scope: .personal) }
                     NavigationLink("Recipe guide") { RecipeGuideView() }
                 }
             }
@@ -72,29 +73,34 @@ struct PlanetJournalView: View {
 private struct SavedPlanetView: View {
     let role: PlanetReading.Role
     let journal: ImportedJournal
-    @State private var cards: [PlanetReading]?
+    @State private var saved: (id: UUID, cards: [PlanetReading])?
     @State private var failed = false
 
     var body: some View {
         Group {
-            if let cards { PlanetTimeline(cards: cards) }
+            if let saved { PlanetTimeline(cards: saved.cards, goals: .device, journalID: saved.id) }
             else if failed { Text("Couldn’t read this planet’s history.") }
             else { ProgressView() }
         }
         .navigationTitle("Planet \(role.uid)")
         .task(id: role) {
-            do { cards = try await journal.readings(for: role) }
+            do {
+                let id = try await journal.journalID()
+                saved = (id, try await journal.readings(for: role))
+            }
             catch { failed = true }
         }
     }
 }
 
 private struct SamplePlanetView: View {
+    @State private var goals = PlayGoalJournal()
+    @State private var journalID = UUID()
     var body: some View {
         Group {
             if let url = Bundle.main.url(forResource: "progress", withExtension: "json"),
                let bytes = try? Data(contentsOf: url), let cards = try? JSONDecoder().decode([PlanetReading].self, from: bytes) {
-                PlanetTimeline(cards: cards.sorted { $0.observedAt > $1.observedAt })
+                PlanetTimeline(cards: cards.sorted { $0.observedAt > $1.observedAt }, goals: goals, journalID: journalID, sample: true)
             } else { Text("Sample readings are unavailable.") }
         }
         .navigationTitle("Sample planet")
@@ -103,9 +109,19 @@ private struct SamplePlanetView: View {
 
 private struct PlanetTimeline: View {
     let cards: [PlanetReading]
+    let goals: PlayGoalJournal
+    let journalID: UUID
+    var sample = false
+    @State private var nextGoal: PlayGoal?
 
     var body: some View {
         List {
+            if let nextGoal {
+                Section("Your next goal") {
+                    Text(nextGoal.title).font(.headline)
+                    Text("Your priority \(nextGoal.priority)/5" + (nextGoal.minutes.map { " · \($0) min" } ?? ""))
+                }
+            }
             if let role = cards.first?.role, let visit = CollectionVisit.next(for: role, in: cards) {
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
@@ -114,7 +130,7 @@ private struct PlanetTimeline: View {
                         Text("\(visit.source) · \(visit.observedAt.formatted())")
                             .font(.caption).foregroundStyle(.secondary)
                     }
-                } header: { Text("What to do next") }
+                } header: { Text("Collection visit") }
             }
             if cards.count >= 2, let progress = try? PlanetProgress(earlier: cards[1], latest: cards[0]) {
                 Section {
@@ -149,9 +165,16 @@ private struct PlanetTimeline: View {
                 }
             }
             if let role = cards.first?.role {
-                NavigationLink("Ask about this planet") { PlanetQuestions(role: role, cards: cards) }
-                NavigationLink("Chat on this device") { PlanetChat(role: role, cards: cards) }
+                NavigationLink("Ask about this planet") { PlanetQuestions(role: role, cards: cards, goals: goals, journalID: journalID) }
+                NavigationLink("Chat on this device") { PlanetChat(scope: .init(journalID: journalID, role: role), cards: cards, goals: goals) }
+                NavigationLink("Plan this planet visit") {
+                    PlayPlanView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
+                }
             }
+        }
+        .task {
+            guard let role = cards.first?.role else { return }
+            nextGoal = try? await goals.read(.init(journalID: journalID, role: role)).agenda().selected.first
         }
     }
 
@@ -160,6 +183,8 @@ private struct PlanetTimeline: View {
 private struct PlanetQuestions: View {
     let role: PlanetReading.Role
     let cards: [PlanetReading]
+    let goals: PlayGoalJournal
+    let journalID: UUID
     @State private var session: LocalPlanetSession?
     @State private var choices: [LocalPlanetSession.Question] = []
     @State private var selected: String?
@@ -180,7 +205,7 @@ private struct PlanetQuestions: View {
         .navigationTitle("Planet questions")
         .task {
             do {
-                let opened = try await LocalPlanetSession.open(for: role, readings: cards)
+                let opened = try await LocalPlanetSession.open(for: role, readings: cards, goals: goals, journalID: journalID)
                 do {
                     let available = try await opened.questions()
                     try Task.checkCancellation()

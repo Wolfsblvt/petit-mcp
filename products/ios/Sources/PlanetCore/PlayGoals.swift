@@ -1,0 +1,160 @@
+import Foundation
+
+/// A player's estimate and priority. Completing a goal keeps its history available to reopen.
+public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
+    public let id: UUID
+    public var title: String
+    public var priority: Int
+    public var minutes: Int?
+    public var completed: Bool
+
+    public init(id: UUID = UUID(), title: String, priority: Int = 3, minutes: Int? = nil, completed: Bool = false) {
+        self.id = id
+        self.title = title
+        self.priority = priority
+        self.minutes = minutes
+        self.completed = completed
+    }
+}
+
+public enum PlayGoalChange: String, Sendable { case save, finish, reopen }
+
+public struct PlayAgenda: Sendable {
+    public let selected: [PlayGoal]
+    public let needsEstimate: [PlayGoal]
+    public let outsideBudget: [PlayGoal]
+    public let remainingMinutes: Int?
+}
+
+/// The same priority and shared-minute rules used by the desktop play planner.
+public struct PlayGoals: Codable, Sendable {
+    public fileprivate(set) var goals: [PlayGoal] = []
+    public fileprivate(set) var minutes: Int?
+
+    public func agenda(availableMinutes: Int? = nil) -> PlayAgenda {
+        let budget = availableMinutes ?? minutes
+        let ranked = goals.filter { !$0.completed }.sorted {
+            if $0.priority != $1.priority { return $0.priority > $1.priority }
+            if budget != nil && $0.minutes != $1.minutes { return ($0.minutes ?? .max) < ($1.minutes ?? .max) }
+            return $0.id.uuidString < $1.id.uuidString
+        }
+        guard var remaining = budget else {
+            return PlayAgenda(selected: Array(ranked.prefix(3)), needsEstimate: [], outsideBudget: [], remainingMinutes: nil)
+        }
+        var selected: [PlayGoal] = [], unknown: [PlayGoal] = [], outside: [PlayGoal] = []
+        for goal in ranked {
+            guard let duration = goal.minutes else { unknown.append(goal); continue }
+            if duration > remaining { outside.append(goal); continue }
+            selected.append(goal)
+            remaining -= duration
+        }
+        return PlayAgenda(selected: selected, needsEstimate: unknown, outsideBudget: outside, remainingMinutes: remaining)
+    }
+}
+
+/// The personal device plan and each journal/planet plan own separate player records.
+public struct PlayGoalScope: Codable, Equatable, Sendable {
+    public static let personal = PlayGoalScope()
+    public let journalID: UUID?
+    public let role: PlanetReading.Role?
+
+    private init() { journalID = nil; role = nil }
+    public init(journalID: UUID, role: PlanetReading.Role) { self.journalID = journalID; self.role = role }
+}
+
+/// All windows in the app use one writer. A sample or test can supply an in-memory journal.
+public actor PlayGoalJournal {
+    public static let device = PlayGoalJournal(file: URL.applicationSupportDirectory
+        .appendingPathComponent("PlanetJournal", isDirectory: true).appendingPathComponent("play-goals.json"))
+    public enum InputError: Error { case invalidGoal, invalidMinutes, missingGoal, ambiguousGoal }
+    private struct Entry: Codable { let scope: PlayGoalScope; var plan: PlayGoals }
+    private let file: URL?
+    private var entries: [Entry]?
+
+    public init(file: URL? = nil) { self.file = file }
+
+    private func load() throws -> [Entry] {
+        if let entries { return entries }
+        guard let file else { return [] }
+        do {
+            let loaded = try JSONDecoder().decode([Entry].self, from: Data(contentsOf: file))
+            entries = loaded
+            return loaded
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile { return [] }
+    }
+
+    public func read(_ scope: PlayGoalScope) throws -> PlayGoals {
+        try load().first { $0.scope == scope }?.plan ?? PlayGoals()
+    }
+
+    /// Resolve a spoken title within this plan. Repeating an edit preserves the goal's identity.
+    public func change(_ action: PlayGoalChange, title: String, id: UUID? = nil, priority: Int? = nil,
+                       minutes: Int? = nil, in scope: PlayGoalScope) throws -> PlayGoal {
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { throw InputError.invalidGoal }
+        let goals = try read(scope).goals
+        let matches = goals.filter { goal in
+            if let id { return goal.id == id }
+            return goal.title.caseInsensitiveCompare(name) == .orderedSame
+        }
+        guard matches.count <= 1 else { throw InputError.ambiguousGoal }
+        guard matches.first != nil || (action == .save && id == nil) else { throw InputError.missingGoal }
+        var goal = matches.first ?? PlayGoal(title: name)
+        switch action {
+        case .save:
+            goal.title = name
+            if let priority { goal.priority = priority }
+            if let minutes { goal.minutes = minutes }
+        case .finish, .reopen:
+            guard priority == nil, minutes == nil else { throw InputError.invalidGoal }
+            goal.completed = action == .finish
+        }
+        if goal != matches.first { try save(goal, in: scope) }
+        return goal
+    }
+
+    @discardableResult
+    public func save(_ goal: PlayGoal, in scope: PlayGoalScope) throws -> PlayGoals {
+        var edited = goal
+        edited.title = goal.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !edited.title.isEmpty, (1...5).contains(edited.priority),
+              edited.minutes.map({ (1...1440).contains($0) }) != false else { throw InputError.invalidGoal }
+        return try update(scope) { plan in
+            if let index = plan.goals.firstIndex(where: { $0.id == edited.id }) { plan.goals[index] = edited }
+            else { plan.goals.append(edited) }
+        }
+    }
+
+    @discardableResult
+    public func setMinutes(_ minutes: Int?, in scope: PlayGoalScope) throws -> PlayGoals {
+        guard minutes.map({ (1...1440).contains($0) }) != false else { throw InputError.invalidMinutes }
+        return try update(scope) { $0.minutes = minutes }
+    }
+
+    @discardableResult
+    public func setCompleted(_ completed: Bool, id: UUID, in scope: PlayGoalScope) throws -> PlayGoals {
+        try update(scope) { plan in
+            guard let index = plan.goals.firstIndex(where: { $0.id == id }) else { throw InputError.missingGoal }
+            plan.goals[index].completed = completed
+        }
+    }
+
+    @discardableResult
+    public func delete(_ id: UUID, in scope: PlayGoalScope) throws -> PlayGoals {
+        try update(scope) { $0.goals.removeAll { $0.id == id } }
+    }
+
+    private func update(_ scope: PlayGoalScope, change: (inout PlayGoals) throws -> Void) throws -> PlayGoals {
+        var all = try load()
+        let index = all.firstIndex { $0.scope == scope }
+        var plan = index.map { all[$0].plan } ?? PlayGoals()
+        try change(&plan)
+        if let index { all[index].plan = plan } else { all.append(Entry(scope: scope, plan: plan)) }
+        if let file {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONEncoder().encode(all).write(to: file, options: .atomic)
+        }
+        entries = all
+        return plan
+    }
+}

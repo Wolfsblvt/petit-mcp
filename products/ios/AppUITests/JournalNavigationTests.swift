@@ -1,6 +1,44 @@
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    func testPlanFifteenMinutesAndRecoverTheSavedGoal() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["My play plan"].tap()
+        app.buttons["Add goal"].tap()
+        app.textFields["Goal title"].tap()
+        app.textFields["Goal title"].typeText("Water my seedlings")
+        app.textFields["Estimated minutes (optional)"].tap()
+        app.textFields["Estimated minutes (optional)"].typeText("10")
+        app.buttons["Save"].tap()
+        app.buttons["play-budget"].tap()
+        app.textFields["Minutes available"].tap()
+        app.textFields["Minutes available"].typeText("15")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["10 min planned · 5 min free"].waitForExistence(timeout: 10))
+        app.terminate()
+        app.launch()
+        app.buttons["My play plan"].tap()
+        let goal = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Water my seedlings")).firstMatch
+        XCTAssertTrue(goal.waitForExistence(timeout: 10))
+        goal.tap()
+        let completed = app.switches["Completed"]
+        XCTAssertEqual(completed.value as? String, "0")
+        // SwiftUI exposes the whole form row as the switch. Tap its trailing control.
+        completed.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+        XCTAssertEqual(completed.value as? String, "1")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["0 min planned · 15 min free"].waitForExistence(timeout: 10))
+        goal.tap()
+        app.buttons["Delete goal"].tap()
+        app.buttons["Delete"].tap()
+        XCTAssertTrue(app.staticTexts["Add something you want to do next time you play."].waitForExistence(timeout: 10))
+        app.buttons["play-budget"].tap()
+        app.textFields["Minutes available"].tap()
+        app.textFields["Minutes available"].typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2))
+        app.buttons["Save"].tap()
+    }
+
     func testOpenOnDeviceChatAndSeeItsAvailability() {
         let app = XCUIApplication()
         app.launch()

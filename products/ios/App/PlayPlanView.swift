@@ -1,0 +1,184 @@
+import PlanetCore
+import SwiftUI
+
+struct PlayPlanView: View {
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    var sample = false
+    @State private var plan: PlayGoals?
+    @State private var editing: PlayGoal?
+    @State private var editingBudget = false
+    @State private var error: String?
+
+    var body: some View {
+        List {
+            if let plan {
+                let agenda = plan.agenda()
+                Section {
+                    Button { editingBudget = true } label: {
+                        LabeledContent("Time available", value: plan.minutes.map { "\($0) min" } ?? "No budget")
+                    }.accessibilityIdentifier("play-budget")
+                    if let remaining = agenda.remainingMinutes, let minutes = plan.minutes {
+                        Text("\(minutes - remaining) min planned · \(remaining) min free").foregroundStyle(.secondary)
+                    }
+                } footer: {
+                    if sample { Text("Sample goals last while the sample planet is open.") }
+                    else if scope.role == nil { Text("These goals are for this device. Each saved planet also has its own play plan.") }
+                }
+                if plan.goals.isEmpty {
+                    Text("Add something you want to do next time you play.").foregroundStyle(.secondary)
+                }
+                goalSection("Next up", agenda.selected)
+                goalSection("Needs an estimate", agenda.needsEstimate)
+                goalSection("Outside this budget", agenda.outsideBudget)
+                if plan.minutes == nil {
+                    let chosen = Set(agenda.selected.map(\.id))
+                    goalSection("Other open goals", plan.goals.filter { !$0.completed && !chosen.contains($0.id) })
+                }
+                goalSection("Completed", plan.goals.filter(\.completed))
+                if scope.role == nil {
+                    NavigationLink("Chat about this plan") { PlanetChat(scope: scope, cards: [], goals: journal) }
+                }
+            } else if error == nil { ProgressView("Opening play plan…") }
+        }
+        .navigationTitle("Play plan")
+        .toolbar { Button("Add goal") { editing = PlayGoal(title: "") }.disabled(plan == nil) }
+        .task {
+            do { plan = try await journal.read(scope) }
+            catch { self.error = "Couldn’t open the saved play plan." }
+        }
+        .sheet(item: $editing) { goal in
+            PlayGoalEditor(goal: goal, existing: plan?.goals.contains { $0.id == goal.id } == true,
+                           save: { edited in plan = try await journal.save(edited, in: scope) },
+                           delete: { plan = try await journal.delete(goal.id, in: scope) })
+        }
+        .sheet(isPresented: $editingBudget) {
+            PlayBudgetEditor(minutes: plan?.minutes) { minutes in plan = try await journal.setMinutes(minutes, in: scope) }
+        }
+        .alert("Play plan", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK") { error = nil }
+        } message: { Text(error ?? "") }
+    }
+
+    @ViewBuilder private func goalSection(_ title: String, _ goals: [PlayGoal]) -> some View {
+        if !goals.isEmpty {
+            Section(title) {
+                ForEach(goals) { goal in
+                    Button { editing = goal } label: {
+                        VStack(alignment: .leading) {
+                            Text(goal.title)
+                            Text("Priority \(goal.priority)/5 · " + (goal.minutes.map { "\($0) min" } ?? "No estimate"))
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }.buttonStyle(.plain)
+                    .swipeActions {
+                        Button(goal.completed ? "Reopen" : "Finish") {
+                            Task {
+                                do { plan = try await journal.setCompleted(!goal.completed, id: goal.id, in: scope) }
+                                catch { self.error = "Couldn’t change this goal. Reopen the plan and try again." }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private func validMinutes(_ text: String) -> Bool {
+    text.isEmpty || Int(text).map { (1...1440).contains($0) } == true
+}
+
+private struct PlayGoalEditor: View {
+    @State var goal: PlayGoal
+    @State private var estimate: String
+    @State private var saving = false
+    @State private var failure = false
+    @State private var confirmDelete = false
+    @Environment(\.dismiss) private var dismiss
+    let existing: Bool
+    let save: (PlayGoal) async throws -> Void
+    let delete: () async throws -> Void
+
+    init(goal: PlayGoal, existing: Bool, save: @escaping (PlayGoal) async throws -> Void, delete: @escaping () async throws -> Void) {
+        _goal = State(initialValue: goal)
+        _estimate = State(initialValue: goal.minutes.map(String.init) ?? "")
+        self.save = save
+        self.existing = existing
+        self.delete = delete
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Goal title", text: $goal.title)
+                Stepper("Priority: \(goal.priority) of 5", value: $goal.priority, in: 1...5)
+                TextField("Estimated minutes (optional)", text: $estimate).keyboardType(.numberPad)
+                Toggle("Completed", isOn: $goal.completed)
+                if existing { Button("Delete goal", role: .destructive) { confirmDelete = true } }
+                if !validMinutes(estimate) { Text("Enter 1 to 1440 minutes, or leave the estimate empty.") }
+                if failure { Text("Couldn’t update this goal. Your changes are still here.") }
+            }
+            .navigationTitle("Play goal").navigationBarTitleDisplayMode(.inline)
+            .confirmationDialog("Delete this goal?", isPresented: $confirmDelete) {
+                Button("Delete", role: .destructive) {
+                    saving = true
+                    Task { @MainActor in
+                        defer { saving = false }
+                        do { try await delete(); dismiss() } catch { failure = true }
+                    }
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        saving = true
+                        Task { @MainActor in
+                            defer { saving = false }
+                            goal.minutes = Int(estimate)
+                            do { try await save(goal); dismiss() } catch { failure = true }
+                        }
+                    }.disabled(saving || goal.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !validMinutes(estimate))
+                }
+            }
+        }
+    }
+}
+
+private struct PlayBudgetEditor: View {
+    @State private var text: String
+    @State private var saving = false
+    @State private var failure = false
+    @Environment(\.dismiss) private var dismiss
+    let save: (Int?) async throws -> Void
+
+    init(minutes: Int?, save: @escaping (Int?) async throws -> Void) {
+        _text = State(initialValue: minutes.map(String.init) ?? "")
+        self.save = save
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Minutes available", text: $text).keyboardType(.numberPad)
+                } footer: { Text("Enter 1 to 1440 minutes, or leave empty to see your three highest-priority goals.") }
+                if failure { Text("Couldn’t save the time budget. Try again.") }
+            }
+            .navigationTitle("Session time").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        saving = true
+                        Task { @MainActor in
+                            defer { saving = false }
+                            do { try await save(Int(text)); dismiss() } catch { failure = true }
+                        }
+                    }.disabled(saving || !validMinutes(text))
+                }
+            }
+        }
+    }
+}

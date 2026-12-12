@@ -3,10 +3,12 @@ import Foundation
 
 /// Offline progress readings for one local account. Open one history per account in the app.
 public final class PlanetHistory {
+    public let accountID: UUID
     private let context: NSManagedObjectContext
 
     /// The account ID is the stable local identity of a connection, independent of its sign-in session.
     public init(accountID: UUID, directory: URL = URL.applicationSupportDirectory) throws {
+        self.accountID = accountID
         let folder = directory.appendingPathComponent("PlanetHistory", isDirectory: true)
             .appendingPathComponent(accountID.uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

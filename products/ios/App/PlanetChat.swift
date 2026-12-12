@@ -6,14 +6,15 @@ import FoundationModels
 #endif
 
 struct PlanetChat: View {
-    let role: PlanetReading.Role
+    let scope: PlayGoalScope
     let cards: [PlanetReading]
+    let goals: PlayGoalJournal
 
     var body: some View {
         Group {
             #if canImport(FoundationModels)
             if #available(iOS 26, *) {
-                DevicePlanetChat(role: role, cards: cards)
+                DevicePlanetChat(scope: scope, cards: cards, goals: goals)
             } else {
                 Text("On-device chat requires iOS 26 or later and Apple Intelligence. Planet questions work offline on this device.").padding()
             }
@@ -49,13 +50,15 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
     struct Arguments {
         @Guide(description: "The exact operation ID from the tool description.")
         var operation: String
+        @Guide(description: "For plan_play_session only: the player's available minutes for this visit, if specified.")
+        var availableMinutes: Int?
     }
 
     func call(arguments: Arguments) async throws -> String {
         guard operations.contains(arguments.operation) else {
             return "Choose an available operation: " + operations.sorted().joined(separator: ", ")
         }
-        let answer = try await session.answer(arguments.operation)
+        let answer = try await session.answer(arguments.operation, availableMinutes: arguments.availableMinutes)
         try Task.checkCancellation()
         await evidence.record(answer)
         return answer
@@ -85,9 +88,43 @@ private struct LookUpRecipe: FoundationModels.Tool {
 }
 
 @available(iOS 26, *)
+private struct ChangePlayGoal: FoundationModels.Tool {
+    let name = "change_play_goal"
+    let description = "Save, finish or reopen a goal when requested by the player. Preserve existing priorities and estimates unless the player changes them. Use a known goal ID when renaming or when titles match several goals."
+    let session: LocalPlanetSession
+    let evidence: JournalEvidence
+
+    @Generable enum Action: String { case save, finish, reopen }
+    @Generable struct Arguments {
+        var action: Action
+        var title: String
+        @Guide(description: "Existing goal ID, only when taken from a journal result.")
+        var goalID: String?
+        @Guide(description: "Player priority, 1 to 5. Supply only for a save when specified.")
+        var priority: Int?
+        @Guide(description: "Estimated duration for this goal in minutes, only for a save when specified.")
+        var estimatedMinutes: Int?
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        try Task.checkCancellation()
+        do {
+            let goal = try await session.changeGoal(action: arguments.action.rawValue, title: arguments.title,
+                                                    id: arguments.goalID, priority: arguments.priority, minutes: arguments.estimatedMinutes)
+            let receipt = "Saved goal: " + goal
+            await evidence.record(receipt)
+            return receipt
+        } catch {
+            return "The journal did not confirm this change. Check the current goals before trying again. \(error.localizedDescription)"
+        }
+    }
+}
+
+@available(iOS 26, *)
 private struct DevicePlanetChat: View {
-    let role: PlanetReading.Role
+    let scope: PlayGoalScope
     let cards: [PlanetReading]
+    let goals: PlayGoalJournal
     @State private var connection: LocalPlanetSession?
     @State private var model: LanguageModelSession?
     @State private var evidence = JournalEvidence()
@@ -163,7 +200,7 @@ private struct DevicePlanetChat: View {
         }
         guard notice == nil else { return }
         do {
-            let opened = try await LocalPlanetSession.open(for: role, readings: cards)
+            let opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals)
             do {
                 let choices = try await opened.questions()
                 let catalogue = choices.map { "\($0.id): \($0.detail)" }.joined(separator: "\n")
@@ -171,8 +208,10 @@ private struct DevicePlanetChat: View {
                 let tool = ReadPlanetJournal(description: "Read a saved observation or recommendation. Available operations:\n" + catalogue,
                                              session: opened, operations: Set(choices.map(\.id)), evidence: evidence)
                 let recipes = LookUpRecipe(session: opened, evidence: evidence)
-                model = LanguageModelSession(tools: [tool, recipes], instructions: """
-                    Help the player plan a session on the currently selected Petit Planet. Use the journal tool for personal facts.
+                let change = ChangePlayGoal(session: opened, evidence: evidence)
+                model = LanguageModelSession(tools: [tool, change, recipes], instructions: """
+                    Help the player plan a session in their open play plan or on the selected Petit Planet. Use the journal tool for personal facts and goals.
+                    Change goals only when the player asks. A time available for this visit is separate from the duration of a goal.
                     Cite the reading and its date when available. Describe unknowns honestly. Category totals cannot identify missing items.
                     """)
                 connection = opened
@@ -196,6 +235,8 @@ private struct DevicePlanetChat: View {
                 let readings = await evidence.take()
                 messages.append(Message(speaker: "Planet companion", text: answer.content, readings: readings))
             } catch {
+                let observed = await evidence.take()
+                if !observed.isEmpty { messages.append(Message(speaker: "Journal", text: observed.joined(separator: "\n"))) }
                 notice = Task.isCancelled ? "Response stopped." : "Apple Intelligence couldn’t finish this response."
                 if draft.isEmpty { draft = prompt }
             }
