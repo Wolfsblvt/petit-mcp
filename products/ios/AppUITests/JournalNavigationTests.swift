@@ -126,6 +126,14 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertEqual(app.staticTexts["plan-file-feedback"].label, "Play plan restored.")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Visit the test orchard")).firstMatch.waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        app.buttons["What should I do first?"].tap()
+        let edit = app.buttons["Edit this plan"]
+        for _ in 0..<3 where !edit.isHittable { app.swipeUp() }
+        edit.tap()
+        app.buttons["Transfer play plan"].tap()
+        XCTAssertTrue(app.buttons["Export this planet’s readings to Files"].waitForExistence(timeout: 5))
     }
 
     func testSaveIngredientCountAndPriceSurplusForCookingGoal() {
@@ -342,16 +350,29 @@ final class JournalNavigationTests: XCTestCase {
     func testPlanFifteenMinutesAndRecoverTheSavedGoal() {
         let app = XCUIApplication()
         app.launch()
-        app.buttons["My play plan"].tap()
+        app.buttons["What should I do first?"].tap()
+        let budget = app.textFields["Minutes for this visit"]
+        budget.tap()
+        budget.typeText("15")
+        app.buttons["Done"].tap()
         app.buttons["Add goal"].tap()
-        app.textFields["Goal title"].tap()
-        app.textFields["Goal title"].typeText("Water my seedlings")
+        let title = app.textFields["Goal title"]
+        guard title.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        title.tap()
+        title.typeText("Water my seedlings")
         let note = app.descendants(matching: .any)["play-goal-note"]
         note.tap()
         note.typeText("Start by the pond")
+        app.buttons["Save"].tap()
+        let estimate = app.buttons["Estimate · Water my seedlings"]
+        XCTAssertTrue(estimate.waitForExistence(timeout: 10))
+        estimate.tap()
         app.textFields["Estimated minutes (optional)"].tap()
         app.textFields["Estimated minutes (optional)"].typeText("10")
         app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["5 min left after planned goals."].waitForExistence(timeout: 10))
+        XCTAssertFalse(estimate.exists)
+        app.buttons["Edit this plan"].tap()
         app.buttons["play-budget"].tap()
         app.textFields["Minutes available"].tap()
         app.textFields["Minutes available"].typeText("15")

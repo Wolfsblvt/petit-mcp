@@ -73,7 +73,7 @@ final class NeighborRoundTests: XCTestCase {
         let reopened = PlayGoalJournal(file: file)
         let saved = try await reopened.read(scope)
         XCTAssertEqual(saved.visits.map(\.name), ["Cove"])
-        let advice = LocalPlanetSession.firstMoves(plan: saved, availableMinutes: 10, progress: nil, rosterCard: card)
+        let advice = LocalPlanetSession.firstMoves(plan: saved, agenda: saved.agenda(availableMinutes: 10), progress: nil, rosterCard: card)
         XCTAssertTrue(advice[0].contains("Look for Hill"))
         let fresh = try await LocalPlanetSession.open(in: scope, readings: [card], goals: reopened)
         let first = try await fresh.answer("plan_play_session", availableMinutes: 10)
