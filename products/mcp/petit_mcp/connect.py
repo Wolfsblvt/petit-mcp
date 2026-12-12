@@ -59,6 +59,28 @@ async def open_profile(driver, directory: Path, channel: str, *, headless: bool,
         raise CollectorBrowserError("browser_unavailable", "Check the selected browser installation on the collector host.") from None
 
 
+async def displayed_neighbor_names(page, uid: str) -> list[str]:
+    """Wait for the selected Planet Card and its visible resident rows in the same render."""
+    from playwright.async_api import Error
+
+    try:
+        result = await page.wait_for_function(r"""({uid, url}) => {
+            if (location.origin + location.pathname !== url) return false;
+            const cards = [...document.querySelectorAll('.record-page')].filter(e => e.getClientRects().length);
+            if (cards.length !== 1) return false;
+            const label = cards[0].querySelector('.uid-value')?.textContent.trim();
+            const selected = label?.normalize('NFKC').replace(/^UID\s*:\s*/i, '');
+            if (selected !== uid) return false;
+            const rows = [...cards[0].querySelectorAll('section .neighbors .neighbor')].filter(e => e.getClientRects().length);
+            const names = rows.map(row => row.querySelector('.neighbor-name')?.innerText.trim());
+            return names.length && names.every(Boolean) ? names : false;
+        }""", arg={"uid": uid, "url": CARD_PAGE}, timeout=5000)
+        return await result.json_value()
+    except Error:
+        # A partial card or a closed sign-in window still leaves the provider observations usable.
+        return []
+
+
 async def collect(directory: Path, channel: str, refresh: bool, page_url: str = MARKET_PAGE,
                   fixture=None, advance_when_saved: bool = False) -> bool:
     from playwright.async_api import Error, async_playwright
@@ -78,6 +100,7 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
     card_mode = page_url == CARD_PAGE
     expected = "card" if card_mode else "shop"
     card = CardVisit(Journal(directory / "companion.sqlite3"))
+    roster_attempted = set()
     # Both the Planet Card and historical home bids commit to the journal.
     with card.journal.open() as db:
         db.execute("BEGIN IMMEDIATE")
@@ -100,6 +123,13 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
                             saved.update(sections)
                             print(f"Saved Planet Card {request[0]}.", file=sys.stderr, flush=True)
                             changed.set()
+                            role = request[1:]
+                            if "card" in sections and "neighbors" not in card.records[role]["facts"] and role not in roster_attempted:
+                                roster_attempted.add(role)
+                                names = await displayed_neighbor_names(page, role[0])
+                                if card.remember_displayed_names(*role, names):
+                                    saved.add("neighbors")
+                                    changed.set()
                         return
                     record = observation(kind, await response.json())
                     if record is None:

@@ -57,6 +57,18 @@ class CardVisit:
         self.journal = journal
         self.records = {}
 
+    def remember_displayed_names(self, uid: str, server: str, names: list[str]) -> bool:
+        """Attach visible names only to a uniquely matched role that has already supplied a card."""
+        record = self.records.get((uid, server))
+        if not record or record["status"] != "ok" or "neighbors" in record["facts"] or not names:
+            return False
+        if sum(role_uid == uid for role_uid, _ in self.records) != 1:
+            return False
+        record["facts"]["neighbors"] = {"returned_count": len(names), "entries": [{"name": name} for name in names],
+                                       "source": "Planet Card displayed Resident Neighbors"}
+        self.journal.remember(record)
+        return True
+
     def record(self, request, envelope: dict) -> set[str]:
         if not isinstance(envelope, dict) or envelope.get("retcode") != 0 or not isinstance(envelope.get("data"), dict):
             return set()

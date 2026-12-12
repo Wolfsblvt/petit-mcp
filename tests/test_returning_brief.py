@@ -42,6 +42,27 @@ class ReturningBrief(unittest.TestCase):
         self.assertEqual(seeds["newly_listed"][0]["name"], "Seed 4")
         self.assertEqual(result["home_shelves"]["goods"]["status"], "needs_stock_reading")
 
+    def test_names_compare_only_dated_rosters_on_the_selected_planet(self):
+        role = {"uid": "42", "server": "test"}
+        def remember(day, entries, uid="42"):
+            self.book.remember({"role": {**role, "uid": uid}, "observed_at": f"2026-03-0{day}T08:00:00Z",
+                                "facts": {"neighbors": {"entries": entries}} if entries is not None else {}})
+        remember(1, [{"npc_name": "Aster"}, {"name": "Vale"}, {}])
+        remember(2, None)
+        remember(3, [{"name": "Rue"}, {"name": " VALE "}])
+        remember(4, [{"name": "Other planet"}], uid="43")
+        remember(4, None)
+        since = datetime.fromisoformat("2026-03-02T09:00:00+01:00")
+        diff = get_returning_player_brief(since, **role)["neighbor_roster"]
+        self.assertEqual((diff["newly_listed"], diff["no_longer_listed"]), (["Rue"], ["Aster"]))
+        self.assertEqual((diff["earlier_unnamed_rows"], diff["latest_unnamed_rows"]), (1, 0))
+        self.assertEqual((diff["compared_with"], diff["observed_at"]), ("2026-03-01T08:00:00Z", "2026-03-03T08:00:00Z"))
+        self.assertEqual(get_returning_player_brief()["neighbor_roster"]["status"], "choose_role")
+        remember(5, [])
+        empty = get_returning_player_brief(**role)["neighbor_roster"]
+        self.assertEqual(empty["no_longer_listed"], ["Rue", "VALE"])
+        self.assertEqual(empty["newly_listed"], [])
+
     def test_missing_and_conflicting_prices_do_not_become_changes(self):
         self.assertEqual(get_returning_player_brief()["home_crop_bids"]["status"], "needs_shop_reading")
         records = []

@@ -145,17 +145,23 @@ async def browser_specimen():
             assert [r["name"] for r in change["no_longer_listed"]] == ["Red seed"]
             assert get_shop_stock_changes("goods")["unconfirmed_removals"][0]["id"] == "81"
 
-    async def card_fixture(page):
+    async def card_fixture(page, *, displayed_uid=None):
         prefix = "https://sg-act-public-api.hoyolab.com/event/game_record_hyg/api/hyg/"
         bodies = {"role/basicInfo": {"main_land_name": "Test garden", "level": 7},
                   "index": {"codex": {"total_progress": {"cur": 10, "total": 40}}},
                   "npc/basic": {"nap_list": [{"name": "Fixture neighbor"}]}}
+        if displayed_uid is not None:
+            del bodies["npc/basic"]
         urls = {prefix + endpoint + "?uid=42&region=fixture": body for endpoint, body in bodies.items()}
         async def reply(route):
             await route.fulfill(json={"retcode": 0, "data": urls[route.request.url]},
                                 headers={"access-control-allow-origin": "*"})
         await page.route(prefix + "**", reply)
-        html = "<script>" + ";".join("fetch(" + json.dumps(url) + ")" for url in urls) + "</script>"
+        html = '<meta charset="utf-8"><script>' + ";".join("fetch(" + json.dumps(url) + ")" for url in urls) + "</script>"
+        if displayed_uid is not None:
+            html += (f'<div class="record-page"><span class="uid-value">UID：{displayed_uid}</span><section><div class="neighbors">'
+                     '<div class="neighbor"><span class="neighbor-name">Vale</span></div>'
+                     '<div hidden class="neighbor"><span class="neighbor-name">Hidden</span></div></div></section></div>')
         await page.route(CARD_PAGE, lambda route: route.fulfill(body=html, content_type="text/html"))
 
     with tempfile.TemporaryDirectory() as root:
@@ -165,6 +171,18 @@ async def browser_specimen():
         assert saved["facts"]["profile"]["level"] == 7
         assert saved["facts"]["omnidex"]["collected"] == 10
         assert saved["facts"]["neighbors"]["returned_count"] == 1
+
+    for selected_uid in ("42", "999"):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            async def display_fixture(page):
+                await card_fixture(page, displayed_uid=selected_uid)
+            assert await collect(path, channel, True, page_url=CARD_PAGE, fixture=display_fixture)
+            snapshot = Journal(path / "companion.sqlite3").latest("42", "fixture")
+            if selected_uid == "42":
+                assert snapshot["facts"]["neighbors"]["entries"] == [{"name": "Vale"}]
+            else:
+                assert "neighbors" not in snapshot["facts"]
 
     forwarded = []
     async def check_in_fixture(page):

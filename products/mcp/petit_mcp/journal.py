@@ -10,7 +10,7 @@ from .progress import compare_readings, count, progress_timeline
 from .collection import CollectionEntry, CollectionPage
 from .ingredients import BagSource, bag_receipt
 from .planning import PlayPreferences
-from .visits import Visit
+from .visits import Visit, compare_rosters
 
 
 def utc_instant(stamp: str) -> str:
@@ -307,13 +307,16 @@ class Journal:
             db.execute("INSERT OR REPLACE INTO observations VALUES (?, ?, ?, ?)",
                        (role["uid"], role["server"], snap["observed_at"], json.dumps(snap)))
 
-    def changes(self, uid: str, server: str, since: datetime | None = None):
+    def changes(self, uid: str, server: str, since: datetime | None = None, *, neighbor_roster: bool = False):
         """Compare dated snapshots, using the last baseline at or before a requested instant."""
         if since is not None and since.utcoffset() is None:
             raise ValueError("Include a timezone offset in the comparison date.")
+        readings = "SELECT at, payload FROM observations WHERE uid=? AND server=?"
+        if neighbor_roster:
+            readings += " AND json_type(payload, '$.facts.neighbors.entries')='array'"
         with self.open() as db:
             db.execute("BEGIN")
-            rows = db.execute("SELECT at, payload FROM observations WHERE uid=? AND server=? ORDER BY utc_instant(at) DESC LIMIT 2",
+            rows = db.execute(readings + " ORDER BY utc_instant(at) DESC LIMIT 2",
                               (uid, server)).fetchall()
             if not rows:
                 return {"status": "needs_baseline", "available_observations": 0}
@@ -322,15 +325,14 @@ class Journal:
                     return {"status": "first_observation", "available_observations": 1, "last_seen": rows[0]["at"]}
                 baseline = rows[1]
             else:
-                baseline = db.execute("""SELECT at, payload FROM observations WHERE uid=? AND server=?
-                    AND utc_instant(at)<=? ORDER BY utc_instant(at) DESC LIMIT 1""",
+                baseline = db.execute(readings + " AND utc_instant(at)<=? ORDER BY utc_instant(at) DESC LIMIT 1",
                     (uid, server, utc_instant(since.isoformat()))).fetchone()
                 if baseline is None:
                     return {"status": "no_baseline_at_requested_time", "requested_since": since.isoformat()}
                 if baseline["at"] == rows[0]["at"]:
                     return {"status": "no_later_observation", "last_seen": baseline["at"]}
         latest, earlier = json.loads(rows[0]["payload"]), json.loads(baseline["payload"])
-        return compare_readings(earlier, latest)
+        return compare_rosters(earlier, latest) if neighbor_roster else compare_readings(earlier, latest)
 
     def timeline(self, uid: str, server: str, since: datetime, limit: int) -> dict:
         with self.open() as db:

@@ -7,6 +7,7 @@ from pydantic import AwareDatetime, BaseModel, Field
 
 from .collection import Name, Note
 from .ingredients import PlanetUid, Region
+from .progress import count
 
 Candidates = Annotated[list[Name], Field(max_length=100)]
 
@@ -26,13 +27,38 @@ class Visit(BaseModel):
                 self.name, self.gift, self.note)
 
 
+def roster_names(roster: dict) -> tuple[dict[str, str], int]:
+    """Index the reported names without equating an unidentified row with a new Neighbor."""
+    names = {}
+    entries = roster["entries"]
+    unnamed = max(0, (count(roster.get("returned_count")) or 0) - len(entries))
+    for row in entries:
+        name = (row.get("npc_name") or row.get("name")) if isinstance(row, dict) else None
+        if isinstance(name, str) and name.strip():
+            names.setdefault(name.strip().casefold(), name.strip())
+        else:
+            unnamed += 1
+    return names, unnamed
+
+
+def compare_rosters(earlier: dict, latest: dict) -> dict:
+    """Compare displayed names independently of rows whose identity the card omitted."""
+    before, old_unnamed = roster_names(earlier["facts"]["neighbors"])
+    after, new_unnamed = roster_names(latest["facts"]["neighbors"])
+    return {"status": "compared", "compared_with": earlier["observed_at"], "observed_at": latest["observed_at"],
+            "newly_listed": [after[k] for k in sorted(after.keys() - before.keys())],
+            "no_longer_listed": [before[k] for k in sorted(before.keys() - after.keys())],
+            "earlier_unnamed_rows": old_unnamed, "latest_unnamed_rows": new_unnamed,
+            "coverage": "Changes in displayed names on two Planet Cards. Actual move-in and move-out dates are unknown."}
+
+
 def plan(latest: list[dict], roster: dict, candidates: list[str] | None, since: datetime | None, limit: int) -> dict:
     """Unrecorded visits come first, then the least recently visited of the named candidates."""
     records = {row["name"].casefold(): row for row in latest}
     if candidates is not None:
         names, source = candidates, "player-selected names"
     elif roster.get("status") == "observed":
-        names = [row.get("npc_name") or row.get("name") for row in roster["entries"] if isinstance(row, dict)]
+        names = roster_names(roster)[0].values()
         source = "named entries on the dated Planet Card"
     else:
         names, source = [r["name"] for r in latest], "names in the player's visit journal"
