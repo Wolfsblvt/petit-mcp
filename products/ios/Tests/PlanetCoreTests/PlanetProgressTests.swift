@@ -30,4 +30,19 @@ final class PlanetProgressTests: XCTestCase {
             XCTAssertEqual($0 as? PlanetProgress.ComparisonError, .reversedInterval)
         }
     }
+
+    func testFirstMoveUsesOneDatedCategoryReadingAndNeverBorrowsAnotherPlanetsCounts() throws {
+        let cards = try readings()
+        let role = cards[0].role
+        let first = try XCTUnwrap(CollectionVisit.next(for: role, in: cards))
+        XCTAssertEqual(first.category, "dishes")
+        XCTAssertEqual(first.remaining, 1)
+        XCTAssertEqual(first.observedAt, cards[1].observedAt)
+        let later = cards[1].observedAt.addingTimeInterval(60)
+        let profileOnly = PlanetReading(role: role, source: "Card", observedAt: later, counters: ["profile.level": 8])
+        XCTAssertEqual(CollectionVisit.next(for: role, in: cards + [profileOnly])?.observedAt, first.observedAt)
+        let partial = PlanetReading(role: role, source: "Chronicle", observedAt: later, counters: ["omnidex.categories.dishes.collected": 8])
+        XCTAssertNil(CollectionVisit.next(for: role, in: cards + [partial]))
+        XCTAssertNil(CollectionVisit.next(for: .init(uid: "1", server: "other"), in: cards))
+    }
 }

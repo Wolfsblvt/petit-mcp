@@ -26,19 +26,11 @@ actor ImportedJournal {
     func roles() throws -> [PlanetReading.Role] { try open().roles() }
     func readings(for role: PlanetReading.Role) throws -> [PlanetReading] { try open().readings(for: role) }
 
-    struct Packet: Decodable {
-        let format: String
-        let observations: [PlanetReading]
-    }
-
     func importProgress(from url: URL) throws -> [PlanetReading.Role] {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        let packet = try JSONDecoder().decode(Packet.self, from: Data(contentsOf: url))
-        guard ["petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4"].contains(packet.format),
-              !packet.observations.isEmpty else { throw CocoaError(.fileReadUnsupportedScheme) }
         let store = try open()
-        try store.remember(packet.observations)
+        try store.importProgress(Data(contentsOf: url))
         return try store.roles()
     }
 }

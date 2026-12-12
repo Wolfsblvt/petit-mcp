@@ -104,6 +104,16 @@ private struct PlanetTimeline: View {
 
     var body: some View {
         List {
+            if let role = cards.first?.role, let visit = CollectionVisit.next(for: role, in: cards) {
+                Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Open \(visit.category.capitalized) in your Omnidex").font(.headline)
+                        Text("\(visit.collected) of \(visit.total) recorded. This category has the fewest discoveries left among those with comparable counts.")
+                        Text("\(visit.source) · \(visit.observedAt.formatted())")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                } header: { Text("What to do next") }
+            }
             if cards.count >= 2, let progress = try? PlanetProgress(earlier: cards[1], latest: cards[0]) {
                 Section {
                     if progress.changes.isEmpty {

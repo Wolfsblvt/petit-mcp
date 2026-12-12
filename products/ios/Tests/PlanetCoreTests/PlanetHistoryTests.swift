@@ -3,6 +3,26 @@ import XCTest
 @testable import PlanetCore
 
 final class PlanetHistoryTests: XCTestCase {
+    func testImportSupportsCollectorReadingsAndRejectsAnInvalidPacketAsAWhole() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let history = try PlanetHistory(accountID: UUID(), directory: directory)
+        let fixture = try XCTUnwrap(Bundle.module.url(forResource: "progress", withExtension: "json", subdirectory: "Fixtures"))
+        let observations = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: fixture)) as? [[String: Any]])
+        func packet(_ format: String, _ rows: [[String: Any]]) throws -> Data {
+            try JSONSerialization.data(withJSONObject: ["format": format, "observations": rows, "markets": [:]])
+        }
+        XCTAssertThrowsError(try history.importProgress(packet("petit-player-v1", observations)))
+        XCTAssertThrowsError(try history.importProgress(packet("petit-readings-v4", observations + [[:]])))
+        XCTAssertTrue(try history.roles().isEmpty)
+        for version in 1...4 {
+            try history.importProgress(packet("petit-readings-v\(version)", observations + observations))
+        }
+        let roles = try history.roles()
+        XCTAssertEqual(roles.count, 1)
+        XCTAssertEqual(try history.readings(for: XCTUnwrap(roles.first)).count, 2)
+    }
+
     func testReopenedHistoryKeepsPartialReadingsAndSeparatesAccountsAndRegions() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

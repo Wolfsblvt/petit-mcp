@@ -27,6 +27,21 @@ public final class PlanetHistory {
         try remember([reading])
     }
 
+    public enum ImportError: Error { case unsupportedFormat, noPlanetReadings }
+
+    /// Read only the planet observations from a collector's readings export.
+    public func importProgress(_ data: Data) throws {
+        struct Packet: Decodable {
+            let format: String
+            let observations: [PlanetReading]
+        }
+        let packet = try JSONDecoder().decode(Packet.self, from: data)
+        guard ["petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4"].contains(packet.format)
+        else { throw ImportError.unsupportedFormat }
+        guard !packet.observations.isEmpty else { throw ImportError.noPlanetReadings }
+        try remember(packet.observations)
+    }
+
     /// Save a group from one source visit or import together. A failed save commits none of it.
     public func remember(_ readings: [PlanetReading]) throws {
         try context.performAndWait {
