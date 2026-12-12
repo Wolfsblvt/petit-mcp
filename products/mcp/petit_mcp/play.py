@@ -63,8 +63,9 @@ def display(plan: dict, *, available_planets: list[dict] | None = None) -> str:
     for index, rec in enumerate(plan["recommendations"], 1):
         lines.extend(["", f"{index}. {plain(rec['action'])}", "   " + plain(rec["reason"])])
         evidence = plain(rec["source"] or "Source unavailable")
-        if rec.get("observed_at"):
-            evidence += " | observed " + observation_time(rec["observed_at"])
+        observed_at = rec.get("observed_at") or rec.get("roster_observed_at")
+        if observed_at:
+            evidence += " | observed " + observation_time(observed_at)
         lines.append("   " + evidence)
         for mark in rec.get("milestones", []):
             rewards = ", ".join(f"{plain(r['name'])} x {r['quantity']}" for r in mark["rewards"]

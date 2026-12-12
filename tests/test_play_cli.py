@@ -83,3 +83,15 @@ class TerminalPlan(unittest.TestCase):
         output = self.run_plan("--birthdays-on", "2026-12-31")
         self.assertIn("Go fishing", output)
         self.assertIn("matching planet with a saved roster", output)
+
+    def test_visit_recommendation_dates_the_roster_even_after_a_newer_reading(self):
+        observed = "2026-03-01T10:00:00Z"
+        role = {"uid": "1", "server": "test"}
+        book = play.journal()
+        book.remember({"role": role, "source": "card", "observed_at": observed,
+                       "facts": {"neighbors": {"entries": [{"name": "Orchard Friend"}]}}})
+        book.remember({"role": role, "source": "chronicle", "observed_at": "2026-05-04T10:00:00Z",
+                       "facts": {"record_card": {"residents": 3}}})
+        output = self.run_plan()
+        self.assertIn("Look for Orchard Friend", output)
+        self.assertIn(f"dated Planet Card | observed {play.observation_time(observed)}", output)
