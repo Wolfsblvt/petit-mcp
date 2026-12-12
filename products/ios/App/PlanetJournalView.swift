@@ -121,7 +121,7 @@ private struct PlanetTimeline: View {
                         Text(progress.comparable.isEmpty ? "No counters appeared in both readings." : "The comparable counters stayed the same.")
                     }
                     ForEach(progress.changes, id: \.field) { change in
-                        LabeledContent(counterLabel(change.field), value: "\(change.before) → \(change.after)")
+                        LabeledContent(PlanetReading.counterLabel(change.field), value: "\(change.before) → \(change.after)")
                     }
                 } header: {
                     Text("Since the previous reading")
@@ -136,7 +136,7 @@ private struct PlanetTimeline: View {
                         List {
                             Text(card.observedAt.formatted())
                             ForEach(card.counters.keys.sorted(), id: \.self) { key in
-                                LabeledContent(counterLabel(key), value: String(card.counters[key, default: 0]))
+                                LabeledContent(PlanetReading.counterLabel(key), value: String(card.counters[key, default: 0]))
                             }
                         }.navigationTitle(card.source)
                     } label: {
@@ -154,10 +154,6 @@ private struct PlanetTimeline: View {
         }
     }
 
-    private func counterLabel(_ key: String) -> String {
-        key.replacingOccurrences(of: "omnidex.categories.", with: "Omnidex · ")
-            .replacingOccurrences(of: ".", with: " · ").replacingOccurrences(of: "_", with: " ").capitalized
-    }
 }
 
 private struct PlanetQuestions: View {

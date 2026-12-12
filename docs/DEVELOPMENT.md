@@ -166,7 +166,7 @@ From `products/ios`, run `swift test` with Swift 6.1 or later. The macOS workflo
 
 For a device build, manually run **Build unsigned iPhone app** on the desired revision. Its `planet-journal-unsigned` artifact contains `PlanetJournal-unsigned.ipa`, a Release build for `iphoneos` with bundle ID `com.wolfsblvt.petitplanet.journal`. The workflow summary gives the IPA’s SHA-256. A distribution operator can verify that digest and sign the build for authorized devices.
 
-Open a saved or sample planet and choose **Ask about this planet**. The app discovers questions from its in-process MCP server. Choose a question to get a collection recommendation or compare the two most recent readings. These questions work offline once the app is installed and use only the planet you opened.
+Open a saved or sample planet and choose **Ask about this planet**. Choose **What’s in my latest planet reading?** to see its date, source and recorded counts, including planet level when available. You can also ask for a collection recommendation or compare two visits. These questions work offline and use only the planet you opened.
 
 With Xcode 26 or later, **Chat on this device** can open an Apple Foundation Models session on a compatible iPhone with Apple Intelligence enabled and its model ready. Ask about the current planet and follow up within the same conversation. The model can call the local journal operations. The conversation lasts while that chat is open. If Apple reports the model is unavailable, the screen explains its status and you can return to the saved readings and direct questions.
 

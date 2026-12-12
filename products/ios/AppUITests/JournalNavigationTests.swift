@@ -28,6 +28,9 @@ final class JournalNavigationTests: XCTestCase {
         next.tap()
         let answer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "7 of 8 discoveries")).firstMatch
         XCTAssertTrue(answer.waitForExistence(timeout: 10))
+        app.buttons["What’s in my latest planet reading?"].tap()
+        let level = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Profile · Level: 5")).firstMatch
+        XCTAssertTrue(level.waitForExistence(timeout: 10))
     }
 
     func testOpenASampleReadingWithoutCreatingPersonalHistory() {

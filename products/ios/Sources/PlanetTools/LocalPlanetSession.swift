@@ -41,6 +41,9 @@ public struct LocalPlanetSession: Sendable {
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "compare_planet_readings", title: "What changed on my planet?",
                  description: "Compare this planet’s two most recent saved readings and show changes to observed counters.",
+                 inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
+            Tool(name: "latest_planet_reading", title: "What’s in my latest planet reading?",
+                 description: "Read this planet’s latest saved profile, resident and Omnidex counters with their source and date. Use for level, activity, and collection totals.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         ]
         await server.withMethodHandler(ListTools.self) { _ in .init(tools: tools) }
@@ -58,6 +61,8 @@ public struct LocalPlanetSession: Sendable {
                 }
             case "compare_planet_readings":
                 answer = try Self.compare(selected)
+            case "latest_planet_reading":
+                answer = Self.describe(selected.first)
             default:
                 throw MCPError.invalidParams("Unknown planet operation.")
             }
@@ -74,6 +79,19 @@ public struct LocalPlanetSession: Sendable {
             await server.stop()
             throw error
         }
+    }
+
+    private static func describe(_ reading: PlanetReading?) -> String {
+        guard let reading else { return "There are no saved readings for this planet." }
+        var lines = ["\(reading.source) · \(reading.observedAt.ISO8601Format())"]
+        if reading.counters.isEmpty {
+            lines.append("This reading includes no recognized progress counters.")
+        } else {
+            for (key, value) in reading.counters.sorted(by: { $0.key < $1.key }) {
+                lines.append("\(PlanetReading.counterLabel(key)): \(value)")
+            }
+        }
+        return lines.joined(separator: "\n")
     }
 
     private static func compare(_ readings: [PlanetReading]) throws -> String {

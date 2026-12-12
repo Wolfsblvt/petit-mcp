@@ -17,6 +17,12 @@ public struct PlanetReading: Decodable, Sendable {
     public let observedAt: Date
     public let counters: [String: Int]
 
+    /// Display a stored counter consistently in the journal and local tool answers.
+    public static func counterLabel(_ key: String) -> String {
+        key.replacingOccurrences(of: "omnidex.categories.", with: "Omnidex · ")
+            .replacingOccurrences(of: ".", with: " · ").replacingOccurrences(of: "_", with: " ").capitalized
+    }
+
     init(role: Role, source: String, observedAt: Date, counters: [String: Int]) {
         self.role = role
         self.source = source

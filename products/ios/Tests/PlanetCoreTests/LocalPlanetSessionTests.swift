@@ -10,7 +10,12 @@ final class LocalPlanetSessionTests: XCTestCase {
         let role = try XCTUnwrap(cards.first?.role)
         let session = try await LocalPlanetSession.open(for: role, readings: cards)
         let choices = try await session.questions()
-        XCTAssertEqual(Set(choices.map(\.id)), ["next_collection_visit", "compare_planet_readings"])
+        XCTAssertEqual(Set(choices.map(\.id)), ["next_collection_visit", "compare_planet_readings", "latest_planet_reading"])
+        let latest = try await session.answer("latest_planet_reading")
+        XCTAssertTrue(latest.contains("Synthetic Chronicle · 2026-01-03T10:30:00Z"))
+        XCTAssertTrue(latest.contains("Profile · Level: 5"))
+        XCTAssertTrue(latest.contains("Record Card · Residents: 0"))
+        XCTAssertFalse(latest.contains("Plants · Total"))
         let answer = try await session.answer("next_collection_visit")
         XCTAssertTrue(answer.contains("7 of 8"))
         XCTAssertTrue(answer.contains("Synthetic Chronicle"))
@@ -22,6 +27,8 @@ final class LocalPlanetSessionTests: XCTestCase {
         let noEvidence = try await other.answer("next_collection_visit")
         XCTAssertFalse(noEvidence.contains("7 of 8"))
         XCTAssertTrue(noEvidence.contains("no unfinished category"))
+        let otherReading = try await other.answer("latest_planet_reading")
+        XCTAssertEqual(otherReading, "There are no saved readings for this planet.")
         await other.close()
     }
 }
