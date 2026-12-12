@@ -132,7 +132,7 @@ public actor PlayGoalJournal {
     /// Store the absolute count for an option from this planet's saved recipe. Nil returns it to unknown.
     @discardableResult
     public func countIngredient(goalID: UUID, itemID: String, quantity: Int?, in scope: PlayGoalScope,
-                                now: Date = .now) throws -> PlayGoals {
+                                now: Date = .now, screenshotTakenAt: Date? = nil) throws -> PlayGoals {
         guard scope.role != nil, quantity.map({ $0 >= 0 }) != false,
               let recipe = try read(scope).goals.first(where: { $0.id == goalID })?.recipe,
               let item = recipe.ingredientChoices.first(where: { $0.id == itemID }) else { throw InputError.invalidBagCount }
@@ -142,16 +142,32 @@ public actor PlayGoalJournal {
             throw InputError.missingGradeTable
         }
         return try update(scope) { plan in
+            let record = try quantity.map { units in
+                try Self.stack(itemID: market ?? itemID, name: item.name, quantity: units,
+                               previous: recipe.count(for: item, in: plan), now: now, screenshotTakenAt: screenshotTakenAt)
+            }
             var pantry = plan.ingredientBag.filter { $0.itemID != itemID }
             if let market {
                 var crops = plan.cropBag.filter { $0.itemID != market }
-                if let quantity { crops.append(.init(itemID: market, name: item.name, quantity: quantity, observedAt: now)) }
+                if let record { crops.append(record) }
                 plan.reportedCrops = crops.sorted { ($0.label, $0.itemID) < ($1.label, $1.itemID) }
-            } else if let quantity {
-                pantry.append(.init(itemID: itemID, name: item.name, quantity: quantity, observedAt: now))
+            } else if let record {
+                pantry.append(record)
             }
             plan.reportedIngredients = pantry
         }
+    }
+
+    /// A player may correct a screenshot quantity, but an older image cannot supersede a newer count.
+    private static func stack(itemID: String, name: String?, quantity: Int, previous: BagCrop?,
+                              now: Date, screenshotTakenAt: Date?) throws -> BagCrop {
+        if let screenshotTakenAt, screenshotTakenAt > now { throw InputError.invalidBagCount }
+        if let screenshotTakenAt, let previous,
+           previous.observedAt > screenshotTakenAt || (previous.observedAt == screenshotTakenAt && previous.origin == nil) {
+            throw InputError.supersededCount
+        }
+        return BagCrop(itemID: itemID, name: name, quantity: quantity, observedAt: screenshotTakenAt ?? now,
+                       origin: screenshotTakenAt == nil ? nil : .screenshot)
     }
 
     /// Save a player's count for an exact market grade in this planet's journal.
@@ -161,18 +177,12 @@ public actor PlayGoalJournal {
         let id = itemID.trimmingCharacters(in: .whitespacesAndNewlines)
         let label = name?.trimmingCharacters(in: .whitespacesAndNewlines)
         guard scope.role != nil, !id.isEmpty, quantity >= 0 else { throw InputError.invalidBagCount }
-        if let screenshotTakenAt, screenshotTakenAt > now { throw InputError.invalidBagCount }
         return try update(scope) { plan in
             var bag = plan.cropBag
             let previous = bag.first { $0.itemID == id }
-            if let screenshotTakenAt, let previous,
-               previous.observedAt > screenshotTakenAt || (previous.observedAt == screenshotTakenAt && previous.origin == nil) {
-                throw InputError.supersededCount
-            }
             let display = (label ?? previous?.name).flatMap { $0.isEmpty ? nil : $0 }
-            let crop = BagCrop(itemID: id, name: display,
-                               quantity: quantity, observedAt: screenshotTakenAt ?? now,
-                               origin: screenshotTakenAt == nil ? nil : .screenshot)
+            let crop = try Self.stack(itemID: id, name: display, quantity: quantity, previous: previous,
+                                      now: now, screenshotTakenAt: screenshotTakenAt)
             bag.removeAll { $0.itemID == id }
             bag.append(crop)
             plan.reportedCrops = bag.sorted { ($0.label, $0.itemID) < ($1.label, $1.itemID) }

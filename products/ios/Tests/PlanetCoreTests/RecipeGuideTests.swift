@@ -57,6 +57,42 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
 }
 
 final class RecipeGuideTests: XCTestCase {
+    func testScreenshotCountsRespectMarketGradesAndNewerIngredientCorrections() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
+        let book = PlayGoalJournal()
+        let recipe = SavedRecipe(try await guide().recipe("fruit-tart"))
+        let goal = try await book.change(.save, title: "Cook tart", recipe: recipe, in: scope)
+        let captured = Date(timeIntervalSince1970: 1_000)
+        let later = captured.addingTimeInterval(30)
+        for id in ["crop.001", "forage.77"] {
+            try await book.countIngredient(goalID: goal.id, itemID: id, quantity: 2, in: scope,
+                                           now: later, screenshotTakenAt: captured)
+        }
+        let counted = try await book.read(scope)
+        XCTAssertEqual(counted.cropBag.map(\.itemID), ["001"])
+        XCTAssertEqual(counted.ingredientBag.map(\.itemID), ["forage.77"])
+        for row in counted.cropBag + counted.ingredientBag {
+            XCTAssertEqual(row.observedAt, captured)
+            XCTAssertEqual(row.origin, .screenshot)
+        }
+        XCTAssertTrue(recipe.packing(in: counted).report.contains("confirmed screenshot"))
+        XCTAssertEqual(recipe.largestCountedBatch(in: counted), 1)
+
+        try await book.recordCrop(itemID: "001", name: "Pear", quantity: 1, in: scope, now: later)
+        try await book.countIngredient(goalID: goal.id, itemID: "forage.77", quantity: 0, in: scope, now: later)
+        for id in ["crop.001", "forage.77"] {
+            do {
+                try await book.countIngredient(goalID: goal.id, itemID: id, quantity: 3, in: scope,
+                                               now: later, screenshotTakenAt: captured)
+                XCTFail("An older image replaced the current count")
+            } catch PlayGoalJournal.InputError.supersededCount { }
+        }
+        let corrected = try await book.read(scope)
+        XCTAssertEqual(corrected.cropBag.first?.quantity, 1)
+        XCTAssertEqual(corrected.ingredientBag.first?.quantity, 0)
+        XCTAssertFalse(recipe.packing(in: corrected).covered)
+    }
+
     func testSavedDishAllocatesSharedIngredientsAgainstOnePlanetBagOffline() async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: file) }
