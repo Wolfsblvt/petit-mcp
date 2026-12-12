@@ -29,7 +29,7 @@ def build(output: Path) -> None:
         stage = Path(temp)
         bundle = stage / "bundle"
         bundle.mkdir()
-        for name in ("Connect Petit Planet.cmd", "My Play Plan.cmd", "companion.py", "read-me.txt"):
+        for name in ("Connect Petit Planet.cmd", "My Play Plan.cmd", "Share with workspace.cmd", "companion.py", "read-me.txt"):
             shutil.copyfile(ROOT / "distribution" / "windows" / name, bundle / name)
         runtime = bundle / "Runtime"
         archive = stage / "embedded.zip"
@@ -46,7 +46,7 @@ def build(output: Path) -> None:
         env = {**os.environ, "UV_CACHE_DIR": str(stage / "uv-cache"), "UV_PYTHON_DOWNLOADS": "never"}
         flags = {"cwd": ROOT, "env": env, "check": True, "creationflags": subprocess.CREATE_NO_WINDOW}
         requirements = stage / "requirements.txt"
-        subprocess.run(["uv", "export", "--locked", "--extra", "browser", "--no-emit-project",
+        subprocess.run(["uv", "export", "--locked", "--extra", "browser", "--extra", "sharing", "--no-emit-project",
                         "--no-dev", "--no-header", "--output-file", str(requirements)], stdout=subprocess.DEVNULL, **flags)
         subprocess.run(["uv", "pip", "install", "--python", sys.executable, "--target", str(site),
                         "--require-hashes", "-r", str(requirements)], **flags)

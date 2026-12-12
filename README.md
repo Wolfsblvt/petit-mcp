@@ -60,6 +60,8 @@ If you already use Docker, you can build the server from source and keep your pl
 
 [Connect a local source and run the checks](docs/DEVELOPMENT.md). See [source coverage](docs/source-coverage.md) for what each answer can tell you. The longer-term destination includes a hosted service for players who want to connect without running a server. [Read the product direction](docs/VISION.md).
 
+If you operate a community development installation, players can share a saved Planet Card directly from their own computer and use it in their workspace. [Community setup and collector guide](docs/community-origin.md).
+
 Petit Planet and its game content belong to their respective owners. This independent project has no affiliation with HoYoverse.
 
 ## Try the iPhone journal in Xcode

@@ -6,7 +6,8 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_PYTHON_DOWNLOADS=never
 RUN python -m pip install --no-cache-dir uv==0.13.14
 COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY products/mcp/petit_mcp/*.py products/mcp/petit_mcp/
-RUN uv sync --locked --no-dev --no-editable
+COPY products/mcp/petit_mcp/templates/connect.html products/mcp/petit_mcp/templates/
+RUN uv sync --locked --no-dev --no-editable --extra community
 
 FROM python AS runtime
 LABEL org.opencontainers.image.title="Petit Planet MCP" \

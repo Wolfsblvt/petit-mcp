@@ -19,12 +19,16 @@ dependencies = [
 
 [project.optional-dependencies]
 browser = ["playwright==1.66.0"]
+community = ["psycopg[binary]==3.3.10"]
+sharing = ["keyring==25.7.0"]
 
 [project.scripts]
 petit-mcp = "petit_mcp.server:main"
 petit-connect = "petit_mcp.connect:main"
 petit-plan = "petit_mcp.play:main"
 petit-private-http = "petit_mcp.remote:main"
+petit-community-http = "petit_mcp.community:main"
+petit-share = "petit_mcp.share:main"
 petit-data = "petit_mcp.transfer:main"
 
 [tool.hatch.metadata]

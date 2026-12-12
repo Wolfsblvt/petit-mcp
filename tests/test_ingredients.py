@@ -58,7 +58,7 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
                                                            crafts_by_recipe={"buns": 1})
             self.assertEqual(extra["recipe_reserve"]["quantities"], {wheat: 2})
             self.assertEqual(extra["stacks"][0]["keep_quantity"], 6)
-            with patch("petit_mcp.server.recorded_sale") as sale:
+            with patch("petit_mcp.harvest.recorded_sale") as sale:
                 short = await server.plan_recorded_harvest_sale("42", "one", crafts_by_recipe={"buns": 4})
                 self.assertEqual(short["status"], "check_recipe_before_sale")
                 self.assertEqual(short["crafting_plan"]["stock_comparison"]["status"], "need_more_ingredients")

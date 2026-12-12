@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="description" content="Connect a Petit Planet companion workspace to your assistant and choose which planet readings to share.">
+  <title>Connect your workspace · Petit Planet MCP</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #23332d; background: #f7f6ef; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header, main, footer { max-width: 67rem; margin: auto; padding: 1.4rem clamp(1.2rem, 5vw, 4rem); }
+    header { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; border-bottom: 1px solid #bec7ba; }
+    header strong { font-family: Georgia, serif; font-size: 1.45rem; }
+    a { color: #225942; text-underline-offset: .18em; }
+    h1, h2, blockquote { font-family: Georgia, serif; font-weight: normal; }
+    h1 { font-size: clamp(2.7rem, 7vw, 5rem); letter-spacing: -.055em; line-height: 1; margin: 1rem 0; }
+    h2 { font-size: 1.85rem; margin: .2rem 0 .65rem; }
+    p, li { line-height: 1.55; }
+    .intro { max-width: 40rem; margin-bottom: 2rem; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: clamp(1.5rem, 4vw, 3.5rem); align-items: start; }
+    section { padding: 1.5rem 0; border-top: 1px solid #bec7ba; }
+    section p { margin: .65rem 0; }
+    label { display: block; font-size: .9rem; font-weight: 650; margin: 1rem 0 .35rem; }
+    .address { display: flex; flex-wrap: wrap; gap: .45rem; }
+    input, button { font: inherit; border: 1px solid #52675b; border-radius: .4rem; padding: .7rem; }
+    input { flex: 1 1 14rem; min-width: 0; width: 100%; background: #fff; font: .9rem ui-monospace, monospace; }
+    button, .download { background: #294d3f; color: #fff; cursor: pointer; font-weight: 600; }
+    .download { display: inline-block; padding: .65rem .85rem; border-radius: .4rem; text-decoration: none; }
+    :focus-visible { outline: 3px solid #af4a17; outline-offset: 3px; }
+    aside { padding: 1.5rem; border-radius: .6rem; background: #e4ecdf; }
+    blockquote { margin: 1rem 0; font-size: 1.4rem; line-height: 1.35; }
+    details { margin-top: 1rem; }
+    summary { cursor: pointer; color: #225942; font-weight: 600; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #e8e9df; padding: .9rem; line-height: 1.5; }
+    footer { border-top: 1px solid #bec7ba; color: #4a574d; font-size: .9rem; }
+    @media (max-width: 46rem) { .layout { grid-template-columns: minmax(0, 1fr); } }
+  </style>
+</head>
+<body>
+  <header><strong>Petit Planet MCP</strong><a href="https://github.com/Wolfsblvt/petit-mcp">Source code</a></header>
+  <main>
+    <h1>Connect your workspace</h1>
+    <p class="intro">Bring your planet readings and play goals into a conversation with your assistant. This community server is in development. Access depends on the operator who gave you this address.</p>
+    <div class="layout">
+      <div>
+        <section>
+          <h2>Connect your assistant</h2>
+          <p>In a client that supports remote MCP, add this address and choose OAuth. Sign in to the companion workspace you want to use.</p>
+          <label for="endpoint">Workspace MCP address</label>
+          <div class="address"><input id="endpoint" readonly value="$resource" spellcheck="false"><button hidden id="copy" type="button">Copy address</button></div>
+          <span id="copy-result" role="status"></span>
+          <details><summary>Using ChatGPT on the web?</summary>
+            <p>Open Plugins and choose <strong>Add custom MCP server</strong> if your workspace permits it. Use the address above, choose OAuth, and review and install the plugin. In a new chat, select the plugin with @. <a href="https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt">ChatGPT setup and availability</a></p>
+          </details>
+        </section>
+        <section>
+          <h2>Bring your planet readings</h2>
+          $windows_download
+          <p>Extract the collector ZIP on your Windows computer. Open <strong>Connect Petit Planet</strong> and sign in on the official game pages. Then open <strong>Share with workspace</strong> and enter the address above.</p>
+          <p>Choose what to share. A Planet Card shares profile and Omnidex data. Choose Neighbor names separately to plan visits. You can also share a home shop, crop board or seed board. Boards include their displayed visit codes. Review the destination and confirm your choice. Your game sign-in stays on the collector.</p>
+          <details><summary>Using the source checkout?</summary>
+            <p>From the community source version supplied by your operator, with uv and a supported browser installed, run these commands. Replace <code>PLAYER_FOLDER</code> with your private collector directory.</p>
+            <pre><code>uv run --locked --extra browser petit-connect --all --state-dir "PLAYER_FOLDER"
+uv run --locked --extra sharing petit-share --state-dir "PLAYER_FOLDER" --server "$resource" --preview</code></pre>
+            <p>To send the previewed Planet Card, repeat the second command without <code>--preview</code>. To preview displayed Neighbor names, add <code>--neighbor-roster</code>. For market readings, use <code>--home-shop garden</code>, <code>--crop-board garden</code> or <code>--seed-board garden</code>.</p>
+          </details>
+        </section>
+      </div>
+      <aside>
+        <h2>Try a first question</h2>
+        <blockquote>“I have fifteen minutes. What should I do first on my planet?”</blockquote>
+        <p>Ask when your card was last observed. Your assistant can use that reading and the goals you save here. You can start with goals even before you share a card.</p>
+        <details><summary>Manage what you shared</summary><p>Ask your assistant to list your readings, export your workspace or remove the saved history for a particular planet or shop. You can also remove a board by label. To stop repeat uploads, forget its permission on the collector too.</p></details>
+      </aside>
+    </div>
+  </main>
+  <footer>Unofficial, open-source player companion. Independent of HoYoverse.</footer>
+  <script>
+    const field = document.getElementById("endpoint");
+    const button = document.getElementById("copy");
+    const status = document.getElementById("copy-result");
+    button.hidden = false;
+    button.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(field.value);
+        status.textContent = "Address copied.";
+      } catch {
+        field.focus();
+        field.select();
+        status.textContent = "Address selected. Use your device’s Copy command.";
+      }
+    });
+  </script>
+</body>
+</html>

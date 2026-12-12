@@ -128,14 +128,19 @@ async def browser_specimen():
         async def fixture_collect(*args, **kwargs):
             return await collect(*args, **kwargs, fixture=fixture)
         with patch("petit_mcp.connect.collect", side_effect=fixture_collect):
-            receipt = await refresh_once(path, channel, "market")
+            completed = []
+            receipt = await refresh_once(path, channel, "market", completed_readings=completed)
         assert receipt["status"] == "refreshed" and receipt["last_success_at"] == receipt["finished_at"]
+        fresh = {reading["kind"]: reading for reading in completed}
+        assert set(fresh) == {"shop", "crop_list", "seed_list"}
+        assert fresh["shop"]["facts"]["crops"][0]["unit_price"] == 13
         content = (path / "shop.json").read_text(encoding="utf-8")
         assert "private-fixture" not in content
         assert json.loads(content)["facts"]["crops"][0]["unit_price"] == 13
         for filename in ("crop_list.json", "seed_list.json"):
             assert (path / filename).is_file(), f"The current visit missed {filename}"
             assert json.loads((path / filename).read_text())["visit"] == json.loads(content)["visit"]
+            assert fresh[Path(filename).stem] == json.loads((path / filename).read_text())
         with Journal(path / "companion.sqlite3").open() as db:
             points = price_history.crop_timeline(price_history.combine(price_history.saved(db)), "41")["timeline"]
             assert [point["unit_bid"] for point in points] == [7, 13]
@@ -145,7 +150,14 @@ async def browser_specimen():
             assert [r["name"] for r in change["no_longer_listed"]] == ["Red seed"]
             assert get_shop_stock_changes("goods")["unconfirmed_removals"][0]["id"] == "81"
 
-    async def card_fixture(page, *, displayed_uid=None):
+        from petit_mcp.share import fresh_reading, seed_board
+        selected = seed_board("garden", fresh["seed_list"])
+        with patch("petit_mcp.connect.collect", side_effect=fixture_collect):
+            renewed = await fresh_reading(path, selected)
+        assert renewed.label == selected.label and renewed.board_observed_at > selected.board_observed_at
+        assert renewed.listings == []
+
+    async def card_fixture(page, *, displayed_uid=None, roster_only=False):
         prefix = "https://sg-act-public-api.hoyolab.com/event/game_record_hyg/api/hyg/"
         bodies = {"role/basicInfo": {"main_land_name": "Test garden", "level": 7},
                   "index": {"codex": {"total_progress": {"cur": 10, "total": 40}}},
@@ -153,6 +165,9 @@ async def browser_specimen():
         if displayed_uid is not None:
             del bodies["npc/basic"]
         urls = {prefix + endpoint + "?uid=42&region=fixture": body for endpoint, body in bodies.items()}
+        if roster_only:
+            urls = {prefix + "npc/basic?uid=43&region=fixture": {"nap_list": [{"name": "Other planet"}]},
+                    prefix + "npc/basic?uid=42&region=fixture": {"nap_list": []}}
         async def reply(route):
             await route.fulfill(json={"retcode": 0, "data": urls[route.request.url]},
                                 headers={"access-control-allow-origin": "*"})
@@ -166,11 +181,22 @@ async def browser_specimen():
 
     with tempfile.TemporaryDirectory() as root:
         path = Path(root)
-        assert await collect(path, channel, True, page_url=CARD_PAGE, fixture=card_fixture)
+        completed = []
+        assert await collect(path, channel, True, page_url=CARD_PAGE, fixture=card_fixture, completed_readings=completed)
         saved = Journal(path / "companion.sqlite3").latest("42", "fixture")
+        assert completed == [saved]
         assert saved["facts"]["profile"]["level"] == 7
         assert saved["facts"]["omnidex"]["collected"] == 10
         assert saved["facts"]["neighbors"]["returned_count"] == 1
+        from petit_mcp.share import local_card
+        selected_roster = local_card(path, "42", "fixture", roster=True)
+        assert selected_roster.names == ["Fixture neighbor"]
+        async def roster_collect(*args, **kwargs):
+            return await collect(*args, **kwargs, fixture=lambda page: card_fixture(page, roster_only=True))
+        with patch("petit_mcp.connect.collect", side_effect=roster_collect):
+            empty_roster = await fresh_reading(path, selected_roster)
+        assert empty_roster.role == selected_roster.role and empty_roster.names == []
+        assert empty_roster.observed_at > selected_roster.observed_at
 
     for selected_uid in ("42", "999"):
         with tempfile.TemporaryDirectory() as root:
@@ -181,6 +207,13 @@ async def browser_specimen():
             snapshot = Journal(path / "companion.sqlite3").latest("42", "fixture")
             if selected_uid == "42":
                 assert snapshot["facts"]["neighbors"]["entries"] == [{"name": "Vale"}]
+                assert "neighbors" not in local_card(path, "42", "fixture").projected_facts()
+                selected = local_card(path, "42", "fixture", roster=True)
+                async def refresh_display(*args, **kwargs):
+                    return await collect(*args, **kwargs, fixture=display_fixture)
+                with patch("petit_mcp.connect.collect", side_effect=refresh_display):
+                    renewed = await fresh_reading(path, selected)
+                assert renewed.names == ["Vale"] and renewed.observed_at > selected.observed_at
             else:
                 assert "neighbors" not in snapshot["facts"]
 

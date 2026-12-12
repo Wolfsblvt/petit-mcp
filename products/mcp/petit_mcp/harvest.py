@@ -5,7 +5,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from .market import crop_quotes, unix_seconds
-from . import catalogue, crop_prices
+from . import catalogue, crop_prices, recipes
 
 
 class HarvestStack(BaseModel):
@@ -160,6 +160,31 @@ def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: in
             "board_rows_seen": len(board["facts"]["entries"]),
             "coverage": "Sell at home and visit at most one listed buyer. Only the displayed board is covered. "
                         "A partial trip leaves crops unpriced. Confirm the visit code and bids before selling."}
+
+
+async def planet_bag_sale(records: list[dict], role: dict, shop: dict, board: dict, keep: dict | None,
+                          crafts_by_recipe: recipes.CraftingList | None, language: str, limit: int, *, birthday_gifts=()) -> dict:
+    """Reserve from the same bag snapshot used to price this planet’s remaining stacks."""
+    context = {"role": role}
+    reserves = dict(keep or {})
+    gifts = {gift["id"]: gift["pack_quantity"] for gift in birthday_gifts}
+    if gifts:
+        context["birthday_reserve"] = birthday_gifts
+        for item, amount in gifts.items():
+            reserves[item] = max(reserves.get(item, 0), amount)
+    if crafts_by_recipe:
+        crafting = await recipes.plan_session(crafts_by_recipe, language, role["uid"], role["server"], records, set_aside=gifts)
+        stock = crafting.get("stock_comparison", {})
+        if stock.get("status") != "covered_by_recorded_counts":
+            return {**context, "status": "check_recipe_before_sale", "crafting_plan": crafting,
+                    "source": "player-recorded bag and Miracle Parade recipes"}
+        ingredients = stock["allocated_counts"]
+        context["recipe_reserve"] = {"crafts_by_recipe": crafts_by_recipe, "quantities": ingredients,
+                                     "source": crafting["source"], "records_used": stock["records_used"]}
+        for item, amount in ingredients.items():
+            reserves[item] = max(reserves.get(item, 0), gifts.get(item, 0) + amount)
+    result = await recorded_sale(records, shop, board, reserves, language, limit)
+    return {**result, **context}
 
 
 async def recorded_sale(records: list[dict], shop: dict, board: dict, keep: dict, language: str, limit: int) -> dict:

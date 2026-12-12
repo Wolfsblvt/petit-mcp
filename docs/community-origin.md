@@ -1,0 +1,251 @@
+# Community planning origin
+
+## Meaning
+
+This development server lets two authenticated players maintain separate plans and Planet Card readings in one PostgreSQL database. Each player can save a goal, ask what fits a play session, look up a recipe and check the public monthly reward calendar. Public registration, direct game-account linking, and hosted background refresh are under development. The public project currently offers source code.
+
+## Plan from a shared planet
+
+Ask “What does my next Luca Arbor level award?” The planner uses the latest tree level you shared for that planet, even when a newer card only contains Omnidex data. You can also name a milestone and give your available Luca to check the remaining cost. [Arbor source coverage](source-coverage.md)
+
+### Plan a round of Neighbor visits
+
+Preview the names in your last saved Planet Card Neighbor section before sharing them. Use the same command without `--preview` to choose the workspace and confirm. Substitute your own service URL, collector directory and role.
+
+```sh
+petit-share --server https://companion.example.org/mcp --state-dir /path/to/private-state --uid 42 --region test --neighbor-roster --preview
+```
+
+Ask “Who on my roster should I visit first?” The assistant can use `list_shared_neighbor_rosters` to find the planet and `plan_neighbor_round` to compare its displayed names with your own visit reports. You can also read the dated names with `get_observed_neighbors`. An empty shared roster stays empty. Giving the planner your own list lets you visit someone else. The collector shares the UID, region, reading time, names and the count of rows without a name. Residency, Bond and Starsea encounter counts remain unknown.
+
+Ask “What gifts can I take on that round?” With `plan_neighbor_gift_round`, the assistant can pack from the dated counts you recorded for that planet. One shared stack can be divided across visits. If there are too few items, the plan identifies the Neighbors who still need a gift and any favorites you can check in your bag.
+
+The usual Planet Card share covers profile and Omnidex data. The roster has its own repeat-sharing permission for each planet and workspace. Add `--refresh-first --non-interactive` to upload a new roster after approval. To stop repeat sharing just this roster, add `--forget` to its selector. To erase the hosted names and keep your other planet data, use `remove_shared_neighbor_roster`.
+
+### Read your account from a native client
+
+A client can use the development origin directly over HTTPS. Request an OAuth access token for this installation’s exact `/mcp` resource, then send it in the `Authorization: Bearer` header. The server selects the workspace from the signed-in account. The endpoints below return JSON.
+
+| Request | Required scopes | Result |
+| --- | --- | --- |
+| `GET /mcp/v1/workspace` | `planet.read` | Workspace ID, display label, write permission, saved play preferences, shared planets, Neighbor rosters, home shops, crop boards and seed boards |
+| `POST /mcp/v1/play-plan` | `planet.read` | Ranked recommendations, time budget, goal counts, selected planets and optional reward or harvest comparisons |
+| `GET /mcp/v1/returning-brief` | `planet.read` | Changes in your shared Planet Card, home crop bids, seeds and goods. Optional query fields are `since` (timestamp with offset), `uid`, `server` and `shop_label`. |
+| `GET /mcp/v1/planets/{server}/{uid}` | `planet.read` | Latest shared Planet Card, its observation and receipt times, reported source and available facts |
+| `GET /mcp/v1/planets/{server}/{uid}/neighbors` | `planet.read` | Latest separately shared Neighbor names and observation time. An empty reading returns 200. A missing reading returns 404. |
+| `GET /mcp/v1/shops/{label}` | `planet.read` | Latest shared home shop, its observation and receipt times, stock sections and crop price expiry |
+| `PATCH /mcp/v1/preferences` | `planet.read planet.write` | The player's preferences after the change |
+
+Planet entries include the UID, region (`server`) and `last_seen` observation time. Shops include the player's label, `last_seen` and the number of readings. Crop and seed boards include the label and `board_observed_at`. An empty list means the player has not shared that kind of reading. Each market label belongs to its player, who can say which planet it describes.
+
+Send `{}` to the play-plan endpoint to use the player's saved preferences. For a single session, send an object such as `{"minutes":15,"prioritize_reward":true,"language":"eng"}`. The endpoint accepts the same options as `what_should_i_do_next`, including `uid`, `server`, `shop_label`, `collection_focus`, `use_saved_preferences` and a `harvest` list of crop names and quantities. A native client can display the recommended actions, reasons and observation dates directly. Session overrides leave saved preferences intact. An invalid request returns HTTP 422.
+
+Use the identifiers from the overview to open a reading. For example, a planet with region `test` and UID `42` is at `/mcp/v1/planets/test/42`. An unshared or removed reading returns HTTP 404. A saved shop can have an expired crop period. Its prices describe the observation time.
+
+For example, send `{"default_minutes": 20}` as JSON to save a twenty-minute session. The assistant uses that budget on its next play plan. Omit a setting to keep it or supply `null` to clear it. Session length ranges from 1 to 1440 minutes and `collection_focus` accepts `nearest_finish` or `least_complete`. A missing or invalid token returns HTTP 401, missing permission returns 403, and invalid preferences return 422.
+
+Set `prioritize_reward` to `true` if you usually want the nearest Omnidex reward first. You can override that choice for one session. When dishes are the sole closest track, the planner offers a recipe to check against your in-game discovery mark. If you have recorded ingredients for that planet, it compares up to six eligible dishes with your bag and reports the counts used. Changing your bag can change the dish it suggests.
+
+### Ask your assistant
+
+You can include a `checklist` in a native or MCP play-plan request. Send the task titles, boards and completion marks the player selects. Matching Footprints and Bazaar objectives appear together in the recommendations for that session. The read-only request leaves the workspace unchanged. [Daily task examples](source-coverage.md)
+
+Ask “What changed on this planet while I was away?” Give a starting time if you want to walk through every later shared Planet Card. `get_progress_timeline` compares consecutive readings in order, and lets the assistant continue onto the next page. It distinguishes an observed decrease from a field that a later card omitted. You can also ask for just the net changes with `get_observed_changes`.
+
+The MCP connection points assistants to `petit://guide` during initialization. A client with resource support can read the guide before the player shares anything. It explains how to start a play session, choose a market label, and interpret the dates and coverage of each source.
+
+The tools shown to an assistant follow the player's connection. A read-only connection can inspect a planet and plan an activity. A connection granted `planet.write` also offers actions such as saving a goal or sharing a new reading. In a ChatGPT workspace, **Use dynamic tools** discovers the tools for each member's connection. With a shared tool snapshot, an administrator can review and refresh it when capabilities change. Every write still checks the player's grant on the server. [OpenAI custom MCP server setup](https://developers.openai.com/api/docs/guides/custom-mcp-server)
+
+For clients that can connect several accounts, the server provides a read-only profile with a stable workspace ID and a short label such as “Planet workspace a1b2c3d4e5f6”. Reconnecting the same account or granting it write access preserves the ID. The profile returns no email address, planet UID, or journal data. Each tool advertises the OAuth scopes it requires. The issuer must provide stable, non-reassigned subject identifiers for its accounts. This contract has been exercised through authenticated MCP clients. Actual ChatGPT account selection still needs a live connection. [OpenAI multi-account profile contract](https://developers.openai.com/plugins/build/auth#support-multiple-accounts)
+
+Ask “What can I cook with the bag I last counted?” The assistant can filter the cooking table by your Chef Level and cookware and check one dish at a time against the same dated counts. It puts dishes with enough recorded ingredients first on each page. Unknown ingredient options and quality requirements are visible. Ask for a combined crafting plan before spending the same ingredients on several dishes.
+
+The portable Windows build includes **Share with workspace.cmd**. After connecting the first-party pages, open it and choose a saved Planet Card, home shop or paired Greenmarket Board. Enter the trusted service's HTTPS MCP address. The collector uses the same service sign-in, workspace confirmation and per-reading permissions as the command line. The ZIP can be built from source using the [Windows build instructions](DEVELOPMENT.md#portable-windows-build).
+
+Ask the assistant to remember your usual session length or whether you prefer to work on the nearest or least-complete Omnidex categories. Your hosted workspace keeps these choices for the next visit. Give a different duration or focus for today, or ask it to forget a saved choice. Your workspace export includes both settings and clearing the workspace removes them.
+
+You can keep a collection journal even before sharing a Planet Card. Tell the assistant “I’m looking for this fish on my planet. Remember where I want to try next.” With your planet’s UID and server, it can record a wanted entry, recommend it on your next visit, and mark it discovered when you tell it you found one. You can list entries by category, edit the note or forget the entry. Your notes appear in a full workspace export and are removed by a confirmed workspace clear.
+
+When planning a creature outing, supply the in-game season, clock hour or biome to compare your wanted creatures with their listed spawn conditions. Only numeric creature catalogue IDs enter the external lookup. Your planet identity and personal notes stay in the workspace and its response to your assistant.
+
+Tell the assistant how much time you have. It fits your recorded goals into one budget in priority order, gives you the sequence and the minutes left, and identifies goals that still need an estimate. Additional collection suggestions draw on the Planet Cards you have shared.
+
+The authenticated `share_planet_observation` tool accepts one dated observation from a player's local collector. It selects the role, reported source, profile and aggregate Omnidex fields. The service records its provenance as a player-shared reading. Replaying a reading is safe. A later submission can add a missing section at the same timestamp, while conflicting values are reported to the caller.
+
+Ask for `list_planets` to see which readings you have shared. `get_saved_planet` takes the UID and server from that list. When one planet matches, `what_should_i_do_next` uses its most nearly complete Omnidex category alongside the goals that fit your session. `remove_shared_planet` deletes that planet's readings in your workspace. Collection counts do not identify individual discoveries.
+
+The assistant can also help you gather ingredients or choose a gift for a Neighbor. Tell it the quantities you have counted for a planet and ask it to remember them with `record_ingredient_count`. Then ask what you still need for a recipe. `plan_recipe_from_journal` uses your dated counts and keeps unknown stacks visible. You can list or forget your counts independently of shared Planet Cards. For gift planning, supply the names of the items you are considering. The assistant can look up their catalogue IDs and compare them with `plan_neighbor_visit`.
+
+Ask “What changed since I last played?” for a returning-player brief. It compares your shared planet counters, home crop bids, seeds and goods. When your workspace has one planet and one shop, you can ask without choosing either. With several, select a planet by UID and server and a shop by its label. Each section gives its own observation dates. A shop label belongs to your workspace and can be selected independently of the planet.
+
+For just the planet counters, use `get_observed_changes`. A date and time with a timezone selects the last card observed on or before that moment as the baseline. A counter seen on just one card is listed separately. With only one reading the assistant can tell you when it was taken.
+
+Ask “What can I take to this Neighbor from my bag?” to match their listed favorites against counts recorded for this planet. The suggestion names the gift, the last count and its date. The assistant can also start from an item and use `find_item_uses` to look up its reported gift or crafting uses.
+
+Want to try a less explored part of the game? Ask which category has the lowest completion percentage. `get_collection_progress` ranks the categories in your shared card, including counts and observation time. For a play plan that uses this choice, ask for `collection_focus="least_complete"`. The default recommends the category with the fewest discoveries left.
+
+Ask “Which Omnidex reward am I closest to?” to compare your shared card with the public reward table. The answer includes the next threshold for each measured category and your archivist score. Give a narrower count, such as the number of fish species recorded, when you want to check a subgroup. The service sends only the table name and language to the catalogue.
+
+When you can identify several entries on one Omnidex page, ask the assistant to record them together as discovered or wanted. `record_collection_page` saves the names on your selected planet, keeps your individual notes and reports entries with newer observations. Listings you leave out keep their previous state.
+
+For dishes, tell the assistant your Chef Level and the cookware you want to use. `plan_dish_discoveries` checks the cooking catalogue, puts wanted recipes first among matches and excludes dishes you marked discovered on this planet. When you choose one, the assistant can check its ingredient slots against your recorded bag. Your Omnidex dish total alone cannot identify a recipe you already know.
+
+Ask “I want three White Daisies and two Pink Mooncycle Roses in my bag. Where could I gather both?” The companion compares the target quantities with your last counts, then groups the outstanding items by their catalogue locations. If a location covers several known shortages it appears first. An unchecked stack is a reminder to look in your bag before making the trip.
+
+## Share a home shop
+
+Ask “What did my home shop have?” or “How has my Wheat bid changed?” after sharing a Starmigo reading. A shop has no provider-supplied planet UID. Give it a label and keep a separate collector directory for each player. Use the same label on later shares to extend its history.
+
+```sh
+uv run --locked --extra sharing petit-share --state-dir /path/to/private-state --server https://companion.example.org/mcp --home-shop garden --preview
+uv run --locked --extra sharing petit-share --state-dir /path/to/private-state --server https://companion.example.org/mcp --home-shop garden
+```
+
+The home shop preview shows the local crop bids, seeds, goods and reported crop-period deadline. A home shop approval covers only these fields under the chosen label in this workspace. After confirming once, `--non-interactive` can repeat that share.
+
+Use `list_shared_shops` to see the labels in your workspace. `get_shared_shop` returns the latest display, including its date. `get_crop_price_history` compares saved bids under one label. Ask “Was that a good price?” with `assess_home_crop_bids` and the shop label to compare each dated bid with the published base and price range for its harvest grade. The workspace downloads the public table and keeps your shop label and bids private. A play plan can surface home bids during the reported crop period. When several shops are available, supply a label. A shop's stock list describes what was displayed at the time of collection.
+
+Ask “Which seeds appeared since my last visit?” with `get_shop_stock_changes`, your shop label, and either `seeds` or `goods`. Give a date with its timezone to look farther back. The companion compares two saved displays for that shelf and shows their dates. With a single reading it shows what was there and says that the earlier display is missing.
+
+Ask “What can I sell from my bag if I keep two wheat?” The `plan_recorded_harvest_sale` tool uses the recorded bag for a selected planet, your chosen shop label and the quantities to keep by catalogue ID. It prices identified grades at home and compares selling the surplus on one visit when a matching board is available. A newer standalone home reading can price your bag while the older board awaits a refresh. The calculation leaves your counts in place.
+
+Ask “I want to bake four Gingerbread Cookies. What could I sell at my garden shop afterwards?” Give the sale tool `crafts_by_recipe` with the recipe slugs and craft counts, or give the first-move planner `crafts_before_sale` and your `shop_label`. The workspace allocates ingredients across all dishes before it prices the spare crops. If a dish is short, the plan identifies the unfilled slots. The JSON play-plan endpoint accepts the same options. Shop labels are independent of planet IDs, so the planner asks which shop to use when you omit the label.
+
+Ask “How much Dough should I bring for three Wheat Seeds and four Rice Seeds, and can I buy both in one visit?” with `plan_seed_shopping`. Give your market label to see the home shelf and seed listings you shared under it. The planner groups matching listings by visit code and shows when the board was read. A code can cover several requested seeds. Check the listing in game before traveling. You can get the catalogue estimate before sharing a market.
+
+To include visiting players’ seed listings, open the seed board in the local collector and preview it:
+
+```sh
+uv run --locked --extra sharing petit-share --state-dir /path/to/private-state --server https://companion.example.org/mcp --seed-board garden --preview
+```
+
+The preview shows the names, item IDs, visit codes, observation time and any reported stale flags. Repeat without `--preview` to approve this board for the displayed workspace. Home shops, crop boards and seed boards each have separate approvals. The workspace keeps the latest seed board for each label, including an observed empty board. Ask for `list_seed_boards` to see the dates. Use `--seed-board garden --forget` to stop repeat sharing and `remove_seed_board` to erase that label’s hosted seed listings and codes. A full export includes the retained listings.
+
+To check whether you can afford that trip, supply a Dough budget or select the planet whose balance you recorded. `get_recorded_wallet` reads that planet’s dated currency counts. A shop label identifies a market, so selecting a shop and selecting the planet paying for the seeds are separate choices.
+
+An assistant that can read images can save clearly legible bag counts from a screenshot you supply. Give it the planet and capture time. With `record_named_bag_counts`, the workspace matches transcribed names locally against the public catalogue in your language. Ambiguous names come back for clarification. The workspace stores accepted counts with their source and preserves a later player correction when the same screenshot is transcribed again. See [bag and screenshot coverage](source-coverage.md) for examples.
+
+To stop repeat sharing for one label on this device, use the same command with `--home-shop garden --forget`. To delete that label's hosted history, ask for `remove_shared_shop`. Keeping local consent permits future shares from the collector.
+
+## Compare buyers for a harvest
+
+Ask “I have two Wheat and three Corn. How much could I earn at home, and is one visit worth the trip?” The assistant can compare the total from selling at home with selling some stacks to a single listed buyer. It shows the gain and the visit code for a qualifying buyer. A partially priced harvest is identified as such.
+
+You can also give the same harvest when asking “What should I do first?” A confirmed buyer can lead your list alongside the goals that fit your session. The assistant uses your sole shared board automatically when you ask without naming a planet. If you name a planet or have multiple boards, choose the shop label you mean.
+
+Open the home shop and Greenmarket Board in one collector visit. Preview the bids and listed visit codes on your device before choosing whether to send them to your own workspace.
+
+```sh
+uv run --locked --extra sharing petit-share --state-dir /path/to/private-state --server https://companion.example.org/mcp --crop-board garden --preview
+```
+
+To share, repeat the command without `--preview` and confirm the destination. Board sharing has its own approval, even if you already share a home shop called `garden`. Only the latest paired board per label is kept in the workspace. The planner needs a known, unexpired crop period to recommend a trip. If a repeat collection fails, the collector reports the failure on your device and keeps the previous hosted board.
+
+Ask for `list_crop_boards` to see your labels and dates. To stop repeat uploads, add `--forget` to the board command. To erase the stored bids and visit codes, ask for `remove_crop_board` with that label. A full workspace export includes listed codes while the board is stored, including after the crop period ends.
+
+## Export or clear hosted data
+
+Ask for a summary of your hosted workspace with `get_workspace(include_data_summary=true)`. It gives the number of goals, ingredient counts, shared Planet Cards and home shop readings. To keep a copy, request `export_workspace_data` from a client you trust with your player data. The JSON includes every dated reading, goal and count in a consistent database snapshot. This full export becomes visible to the client that requests it.
+
+To clear the journal, review the account and counts first. `clear_workspace_data` requires write access and the exact workspace and revision you reviewed. If the records change before the deletion starts, review the updated summary. A successful clear removes the reviewed records together. Your local journal and the identity provider's account remain separate. To stop future uploads, also forget the collector's local permission and revoke its grant at the authorization provider. Backup retention is a separate operator responsibility.
+
+## Send your local reading to this workspace
+
+Use this with a community server you trust. Get its HTTPS address from the operator. On the computer where you used `petit-connect --planet-card`, point the collector at the same private state directory. These examples use a placeholder server and directory.
+
+```sh
+uv run --locked --extra sharing petit-share --state-dir /path/to/private-state --server https://companion.example.org/mcp --preview
+uv run --locked --extra sharing petit-share --state-dir /path/to/private-state --server https://companion.example.org/mcp
+```
+
+The preview shows the selected UID, region, time and sections locally. If several planets are present, select one with `--uid` and `--region`. Sharing sends that role, timestamp, reported source, and the available profile and aggregate Omnidex fields. Your game browser session stays on the computer.
+
+On the first share, sign in to the companion service in your browser. Then check the destination shown in your terminal and confirm the planet. When the issuer supplies a verified email, the collector displays it. Otherwise it displays the workspace identifier, which you can compare with `get_workspace` in your assistant. A cancelled confirmation leaves the reading on your computer. Repeating an approved share sends the latest locally saved reading. Use `--non-interactive` for repeat runs after approval.
+
+The collector protects its service authorization with Windows Credential Manager, macOS Keychain or Linux Secret Service. Run `petit-share` with the same server and directory plus `--forget` to clear the local sign-in and sharing permissions for that service. To remove existing hosted readings, use `remove_shared_planet` in your workspace. To revoke the service grant at its source, use the authorization provider's connected-app settings.
+
+After confirming a share, you can have that computer refresh and upload a new reading while you play. Close the dedicated sign-in window first. For the home shop example above:
+
+```sh
+uv run --locked --extra browser --extra sharing petit-share --state-dir /path/to/private-state --server https://companion.example.org/mcp --home-shop garden --non-interactive --refresh-first --interval-minutes 30
+```
+
+For a Planet Card, replace `--home-shop garden` with the approved `--uid` and `--region`. Omit the interval for one attempt. Each pass checks the destination and current local permission before visiting the official source. An unavailable source or a visit returning another role leaves the hosted reading in place. Press Ctrl+C to stop the loop.
+
+Ask the hosted assistant when a reading was taken, when it first reached the workspace, and whether the collector reported trouble afterward. Older readings can have an unknown receipt time. With `--refresh-first`, an unsuccessful visit sends a short failure reason for the approved planet or shop. The workspace attaches the report and its arrival time to the last shared reading. A newer reading starts with no failure report. No other planet's identity or upstream error text is sent. If the collector is offline, the workspace can only report what it last received.
+
+For several recipes, ask the assistant to use `plan_crafting_session` with the quantities you want to make. It shares the bag counts from your selected planet across the whole list and reports how much of each ingredient still needs gathering or checking.
+
+## Run a development installation
+
+Give players the root URL of your community installation. Its setup page shows the exact HTTPS MCP address from your service configuration and explains how to connect an assistant, collect a reading on their computer and confirm the destination. Players can use goals before sharing game data. The setup page works without signing into a player account. Opening it does not connect a game account.
+
+On Linux, install the source checkout with `uv sync --locked --extra community`. Supply a dedicated PostgreSQL database and a role with permission to create the application's table. Use your secret manager for the database connection string. The service uses the Python MCP SDK's OAuth resource-server support and an independently operated authorization server.
+
+| Environment setting | Expected value |
+| --- | --- |
+| `PETIT_DATABASE_URL` | Connection string for the community database |
+| `PETIT_WINDOWS_DOWNLOAD_URL` | Optional public HTTPS link to the Windows x64 collector ZIP you distribute. The setup page shows a download button when set. Use only a build you have verified and intend to distribute. |
+| `PETIT_PUBLIC_URL` | HTTPS resource identifier ending in `/mcp` |
+| `PETIT_OAUTH_ISSUER` | Exact issuer of the OAuth user access tokens |
+| `PETIT_OAUTH_JWKS` | Fixed HTTPS signing-key endpoint for that issuer |
+| `PETIT_OIDC_OFFLINE_ACCESS` | Set to `1` when your OpenID Connect issuer requires explicit offline consent to renew a player's session. Enable the `openid` and `offline_access` scopes on that issuer first. |
+| `PETIT_PORT` | Optional loopback port, default 8187 |
+
+On a Linux host with Docker Engine, build the image from this checkout with `docker build -t petit-planet:local .`. Keep the settings above in a private environment file outside the checkout. The command below uses the host network so the service can reach a host-local PostgreSQL instance and listen on the host’s loopback address. Run your HTTPS ingress on that host. PostgreSQL holds the player workspaces across container replacement.
+
+```sh
+docker run --rm --name petit-community --network host --env-file /private/petit-community.env petit-planet:local petit-community-http
+```
+
+Start with `uv run --locked --extra community petit-community-http`. It creates the journal tables and listens on IPv4 loopback. The resource publishes discovery at `/.well-known/oauth-protected-resource/mcp`. The authorization server handles consent, refresh and revocation.
+
+The desktop collector publishes its public client metadata at `/oauth/desktop-collector.json` on the configured service origin. An issuer advertising `client_id_metadata_document_supported` can use that HTTPS URL as the client ID. Otherwise the collector requests dynamic client registration. Configure the issuer for native public clients, authorization code with S256 PKCE, the IPv4 loopback redirect `http://127.0.0.1:41283/callback`, and renewable user grants. The issuer must support one of these registration methods.
+
+Configure the resource for delegated human users. Its access tokens must carry the configured resource as audience, the player's stable subject, the OAuth client ID and a space-separated scope grant in a signed RS256 access JWT. Issuer and subject together identify the workspace.
+
+With offline access enabled, the collector asks for consent when it first opens the authorization page. A returning collector uses its saved refresh grant for this service's exact MCP URL. These permissions apply to the companion workspace. Players separately choose which game readings to share. Issuers that already provide renewable grants with the two planet scopes can keep the default settings. [OpenID Connect offline access](https://openid.net/specs/openid-connect-core-1_0.html#OfflineAccess).
+
+Reading requires `planet.read`. Adding, replacing or deleting a goal also requires `planet.write`. Personal data is selected from the verified request. Reusing the same goal ID in two workspaces creates independent goals. Catalogue lookups are shared public reference data.
+
+## Watch a crop price
+
+Before deciding what to sell, you can ask “I want Plump Wheat. My Farming Skill is 2. What should I do for this plot?” The crop care planner can look up the grow conditions, next skill milestone, and fertilizers available at your reported level. Tell it if the plot is watered or has pests. This lookup works with a read-only connection and an empty workspace.
+
+Tell the assistant “Watch Wheat at garden for a unit bid of at least 8.” Use the label you chose when sharing that market. You can save the target before sharing a reading, update it later or ask to forget it. Ask which watches are met, or ask what to do next. A matching bid includes the label, observation time, price and target. A board match also includes the visit code when the listing has one.
+
+The assistant checks the most recent shared home crop observation for each watched label. A board can contribute visiting prices only when it came with that home reading. Expired prices need a new reading. You can keep different targets at different markets. If you ask for advice on a particular planet, supply its market label to include its price watches. Hosted watches are checked when you ask.
+
+## Plan a round of Neighbor visits
+
+Tell the assistant which planet you played on, whom you visited and when. You can also name a gift or leave a note for next time. Correct a report using the same Neighbor name and visit time, or ask to forget that visit.
+
+Ask “I can visit Rue, Aster or Vale. Whom should I see first?” The assistant can put Neighbors with no recorded visit first, followed by those you visited longest ago. Give it a starting time if you want to set aside everyone you already visited during this round. When you leave out the names, the hosted planner uses the contacts in your visit journal. Shared Planet Cards omit your roster. Check in-game for current presence and gift eligibility.
+
+Visit notes belong to your player workspace and planet. They appear in your workspace export and are included when you clear the reviewed workspace.
+
+## Recover hosted journals after a database loss
+
+The community database holds every player's goals, bag counts, collection notes, play preferences, Planet Cards and shop history. Capture the dedicated database with a PostgreSQL role that can read all those tables. Use an operator-only archive directory and store completed archives under your backup access and retention policy. The archive contains private player data. Use a new filename for each capture.
+
+```sh
+umask 077
+pg_dump --format=custom --dbname=service=petit_source --file=player-journals.dump
+pg_restore --list player-journals.dump
+```
+
+Here `petit_source` is a libpq service configured for the source database. For a recovery drill, create an empty isolated database from `template0` and configure a different service, `petit_recovery`, for that target. Connect as the intended owner of the restored tables. Keep the recovery service off the public ingress and use a trusted archive.
+
+```sh
+pg_restore --single-transaction --no-owner --no-acl --dbname=service=petit_recovery player-journals.dump
+```
+
+Start the matching companion version against the recovered database. Keep the configured OAuth issuer and stable player subjects so sign-in resolves the same workspaces. Reapply the target's database permissions. Using an authorized test account, read a known goal, count and dated observation through MCP, then compare the revision returned by `export_workspace_data` to a revision recorded at capture time for that workspace. Writes made after the capture belong to a later recovery point.
+
+The Linux CI exercise captures two synthetic players, restores the archive into a different database, and checks each player's complete exported revision and records through authenticated MCP. A production recovery also needs the identity provider, operator access, service settings and an archive available after the host is lost. The database archive covers the journals. The collector's browser sign-in stays on the player's device. [PostgreSQL backup](https://www.postgresql.org/docs/17/app-pgdump.html) · [PostgreSQL restore](https://www.postgresql.org/docs/17/app-pgrestore.html).
+
+## Exercise two players
+
+Set `PETIT_TEST_DATABASE_URL` to a disposable PostgreSQL database and run `uv run --locked --extra community python -m unittest discover -s tests -p test_community.py`. The test uses a local signing key and two synthetic users, saves a differently named goal under the same ID for each, and compares their answers over Streamable HTTP. It also checks discovery, the read-only grant and clearing reviewed journal data.
+
+A loopback exercise with `oidc-provider` 9.16.1 used its default refresh-token policy, dynamic registration, synthetic player consent, S256 PKCE and a resource-specific JWT to call `get_workspace`. After the local access grant expired, a fresh collector renewed it for the same MCP resource and read the same workspace without opening a browser. URL-based client identification is covered by the offline suite. Public ingress, the deployed issuer, ChatGPT consent, game-account linking, identity-account deletion and recovery still require qualification for a public installation.

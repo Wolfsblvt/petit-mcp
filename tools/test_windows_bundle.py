@@ -1,6 +1,7 @@
 """Use the extracted runtime to exercise its normal player entry and an isolated Edge fixture."""
 
 import asyncio
+import json
 import os
 from pathlib import Path
 import runpy
@@ -9,6 +10,42 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import AsyncMock, patch
+
+
+def check_workspace_preview(launcher, entry):
+    from petit_mcp.journal import Journal
+
+    with tempfile.TemporaryDirectory() as state:
+        root = Path(state)
+        book = Journal(root / "companion.sqlite3")
+        observed = "2026-03-01T10:00:00Z"
+        role = {"uid": "42", "server": "test"}
+        book.remember({"role": role, "source": "HoYoLAB Planet Card", "observed_at": observed,
+                       "facts": {"profile": {"level": 7}, "neighbors": {"entries": [{"name": "Fixture neighbor"}]}}})
+        (root / "shop.json").write_text(json.dumps({"source": "Starmigo", "kind": "shop", "observed_at": observed,
+                                                  "visit": "fixture", "facts": {"goods": [], "crops": []}}), encoding="utf-8")
+        (root / "crop_list.json").write_text(json.dumps({"source": "Starmigo", "kind": "crop_list",
+            "observed_at": observed, "visit": "fixture", "facts": {"entries": [{"visit_code": "fixture-buyer"}]}}),
+            encoding="utf-8")
+        server = "https://workspace.example.test/mcp"
+        (root / "seed_list.json").write_text(json.dumps({"source": "Starmigo", "kind": "seed_list",
+            "observed_at": observed, "facts": {"entries": [{"name": "Seed", "visit_code": "fixture-seeds"}]}}), encoding="utf-8")
+        for replies, expected in [(["1", server], ["--uid", "42", "--region", "test"]),
+                                  (["2", server], ["--uid", "42", "--region", "test", "--neighbor-roster"]),
+                                  (["3", "garden", server], ["--home-shop", "garden"]),
+                                  (["4", "garden", server], ["--crop-board", "garden"]),
+                                  (["5", "garden", server], ["--seed-board", "garden"])]:
+            with patch("builtins.input", side_effect=replies):
+                args = launcher["choose_share"](root)
+            assert args == ["--server", server, *expected]
+            preview = subprocess.run([sys.executable, str(entry), "share", *args, "--preview"],
+                                     env={**os.environ, "PETIT_STATE_DIR": state}, check=True, capture_output=True,
+                                     text=True, creationflags=subprocess.CREATE_NO_WINDOW)
+            assert preview.stdout.strip().endswith("preview")
+            assert ("fixture-buyer" in preview.stdout) == ("--crop-board" in expected)
+            assert ("fixture-seeds" in preview.stdout) == ("--seed-board" in expected)
+            assert ("Fixture neighbor" in preview.stdout) == ("--neighbor-roster" in expected)
+        assert not (root / "community-login.sqlite3").exists()
 
 
 if __name__ == "__main__":
@@ -20,6 +57,7 @@ if __name__ == "__main__":
     launcher["load_packages"]()
     if any(not Path(p).resolve().is_relative_to(runtime) for p in sys.path):
         raise SystemExit("The portable runtime is loading a path outside the bundle.")
+    check_workspace_preview(launcher, entry)
     from petit_mcp.card import CARD_PAGE
     from petit_mcp.market import MARKET_PAGE
     with tempfile.TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state}), \
