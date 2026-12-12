@@ -52,13 +52,15 @@ def build(output: Path) -> None:
                         "--require-hashes", "-r", str(requirements)], **flags)
         package = site / "petit_mcp"
         package.mkdir()
-        modules = subprocess.check_output(["git", "ls-files", "products/mcp/petit_mcp/*.py"], cwd=ROOT, text=True,
-                                          creationflags=subprocess.CREATE_NO_WINDOW).splitlines()
-        for module in modules:
-            relative = Path(module).relative_to("products/mcp/petit_mcp")
+        package_files = subprocess.check_output(
+            ["git", "ls-files", "products/mcp/petit_mcp/*.py", "products/mcp/petit_mcp/play-plan.html"],
+            cwd=ROOT, text=True, creationflags=subprocess.CREATE_NO_WINDOW,
+        ).splitlines()
+        for source_file in package_files:
+            relative = Path(source_file).relative_to("products/mcp/petit_mcp")
             destination = package / relative
             destination.parent.mkdir(exist_ok=True, parents=True)
-            shutil.copyfile(ROOT / module, destination)
+            shutil.copyfile(ROOT / source_file, destination)
         shutil.copyfile(ROOT / "LICENSE", bundle / "LICENSE")
         revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True,
                                            creationflags=subprocess.CREATE_NO_WINDOW).strip()

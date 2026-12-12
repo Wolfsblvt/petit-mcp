@@ -41,6 +41,10 @@ than the bag covers, the plan shows which ingredients to check before selling.
 Add --birthdays-on with your in-game date to set aside the gifts packed
 for today's visits before allocating the rest to your dishes and sale.
 
+To see how many you can cook and what you need for one more, run:
+
+  Runtime\python.exe companion.py plan recipe "Gingerbread Cookie"
+
 You can plan from your own goals before signing in. In a terminal opened in
 the extracted folder, use:
 

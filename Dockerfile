@@ -5,7 +5,7 @@ WORKDIR /src
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_PYTHON_DOWNLOADS=never
 RUN python -m pip install --no-cache-dir uv==0.13.14
 COPY pyproject.toml uv.lock README.md LICENSE ./
-COPY products/mcp/petit_mcp/*.py products/mcp/petit_mcp/
+COPY products/mcp/petit_mcp/*.py products/mcp/petit_mcp/play-plan.html products/mcp/petit_mcp/
 RUN uv sync --locked --no-dev --no-editable
 
 FROM python AS runtime
