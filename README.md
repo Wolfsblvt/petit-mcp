@@ -62,7 +62,7 @@ Petit Planet and its game content belong to their respective owners. This indepe
 
 ## Try the iPhone journal in Xcode
 
-Open the native project and choose **Explore a sample planet**. The sample has seven of eight dishes, so the journal suggests opening Dishes in the Omnidex. You can inspect the dated observations behind that suggestion. The app also imports progress from a readings export and keeps it on the device. Direct phone sign-in and the on-device assistant are in development. [Run the iPhone app](docs/DEVELOPMENT.md#native-game-operations) · [Native companion design](docs/ios-companion.md)
+Open the native project and choose **Explore a sample planet → Ask about this planet → What should I do next?** The sample has seven of eight dishes, so the journal suggests opening Dishes in the Omnidex and names the dated reading behind its answer. You can also compare two visits or import your own readings from Files. The questions run locally over MCP. Direct phone sign-in and free-text chat are in development. [Run the iPhone app](docs/DEVELOPMENT.md#native-game-operations) · [Native companion design](docs/ios-companion.md)
 
 <a href="docs/images/iphone-sample-planet.png"><img src="docs/images/iphone-sample-planet.png" width="270" alt="iPhone simulator showing the sample planet’s Dishes recommendation, changes since its previous reading and its dated sources"></a>
 
