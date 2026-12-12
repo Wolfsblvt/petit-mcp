@@ -37,11 +37,12 @@ def crop_quotes(shop: dict, board: dict, crop: str) -> dict:
     if len(identities) > 1:
         return {"status": "choose_crop_id", "choices": [{"id": item_id, "name": name} for item_id, name in identities.items()]}
     item_id, name = next(iter(identities.items()))
-    home_price = next((r["unit_price"] for r in home if r.get("id") is not None and str(r["id"]) == item_id
-                       and type(r.get("unit_price")) is int), None)
+    home_prices = {r["unit_price"] for r in home if r.get("id") is not None and str(r["id"]) == item_id
+                   and type(r.get("unit_price")) is int}
+    home_price = next(iter(home_prices)) if len(home_prices) == 1 else None
     bids = sorted((r for r in active if r.get("id") is not None and str(r["id"]) == item_id),
                   key=lambda r: r["unit_price"], reverse=True)
-    if home_price is None and not bids:
+    if not home_prices and not bids:
         return {"status": "no_home_bid", "available_crops": [r["name"] for r in home if r.get("name")]}
     visit_prices: dict[str, set[int]] = {}
     for row in bids:
@@ -55,7 +56,8 @@ def crop_quotes(shop: dict, board: dict, crop: str) -> dict:
         status = "needs_bid_confirmation"
     return {"status": status, "crop": name or item_id, "item_id": item_id, "home_unit_bid": home_price,
             "board_bids": comparable, "visit_prices": visit_prices, "matching_listings": len(bids),
-            "conflicting_visit_bids": conflicts, "board_compared": joint}
+            "conflicting_visit_bids": conflicts, "board_compared": joint,
+            "conflicting_home_bids": sorted(home_prices) if len(home_prices) > 1 else []}
 
 
 def watch_result(watch: dict, shop: dict, board: dict) -> dict:
@@ -68,10 +70,14 @@ def watch_result(watch: dict, shop: dict, board: dict) -> dict:
         return {**result, **quotes}
     bids, joint, price = quotes["board_bids"], quotes["board_compared"], quotes["home_unit_bid"]
     conflicts = quotes["conflicting_visit_bids"]
+    home_conflicts = quotes.get("conflicting_home_bids", [])
+    if home_conflicts:
+        result["conflicting_home_bids"] = home_conflicts
     if conflicts:
         result["conflicting_visit_bids"] = conflicts
     if price is None and not bids:
-        return {**result, "status": "needs_bid_confirmation", "observed_at": board["observed_at"]}
+        return {**result, "status": "needs_bid_confirmation",
+                "observed_at": shop["observed_at"] if home_conflicts else board["observed_at"]}
     result.update(location="home", observed_at=shop["observed_at"], board_compared=joint)
     if bids and (price is None or bids[0]["unit_price"] > price):
         price = bids[0]["unit_price"]
@@ -80,7 +86,8 @@ def watch_result(watch: dict, shop: dict, board: dict) -> dict:
     result["period_ends_unix"] = unix_seconds(shop["facts"]["crop_refresh_end_unix"])
     if price >= watch["minimum_unit_bid"]:
         return {**result, "status": "target_met"}
-    if any(max(prices) >= watch["minimum_unit_bid"] for prices in conflicts.values()):
+    if any(bid >= watch["minimum_unit_bid"] for bid in home_conflicts) or any(
+            max(prices) >= watch["minimum_unit_bid"] for prices in conflicts.values()):
         return {**result, "status": "needs_bid_confirmation"}
     return {**result, "status": "below_target" if joint else "needs_board_read"}
 

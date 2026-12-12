@@ -15,7 +15,7 @@ from . import account, catalogue, checkin, crop_prices, farming, gathering, hunt
 from .journal import Journal
 from . import arbor, bag_names, daily_tasks, memos, seed_shopping, snowfall, wallet
 from .connection_status import connection_status, saved_check_in
-from .harvest import Harvest, harvest_sale, include_harvest
+from .harvest import Harvest, harvest_sale, include_harvest, recorded_sale
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, compare_stock, observation_time, plan_from_records
 from .market import crop_quotes, latest_market, saved_market, stock_matches, unix_seconds, watch_result
@@ -563,6 +563,7 @@ def find_crop_buyers(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
                               "visit_code": r.get("visit_code")} for r in best[:limit]],
             "board_rows_seen": len(rows), "matching_listings": quotes["matching_listings"],
             "conflicting_visit_bids": quotes["conflicting_visit_bids"], "observed_at": board["observed_at"],
+            "conflicting_home_bids": quotes.get("conflicting_home_bids", []),
             "home_observed_at": shop["observed_at"], "home_period_ends_unix": unix_seconds(shop["facts"]["crop_refresh_end_unix"]),
             "coverage": "Matching current listings. Different prices for the same crop and visit code need confirmation. "
                         "Check availability before visiting."}
@@ -573,6 +574,15 @@ def plan_harvest_sale(harvest: Harvest,
                       limit: Annotated[int, Field(ge=1, le=20)] = 5) -> dict:
     """Compare selling the harvest at home with making one trip. Supply the crops and quantities you want to sell."""
     return harvest_sale(get_market_observation("shop"), get_market_observation("crop_list"), harvest, limit)
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, keep: BagCounts | None = None,
+                                     language: Language = "eng", limit: Annotated[int, Field(ge=1, le=20)] = 5) -> dict:
+    """Price the crops in this planet's dated bag, keep chosen quantities by catalogue ID, and compare a single buyer visit."""
+    result = await recorded_sale(journal().ingredient_counts(uid, server), get_market_observation("shop"),
+                                 get_market_observation("crop_list"), keep or {}, language, limit)
+    return {**result, "role": {"uid": uid, "server": server}}
 
 
 @mcp.tool(annotations=READ_LOCAL)

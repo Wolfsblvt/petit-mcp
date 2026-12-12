@@ -1,8 +1,10 @@
 """Use prices from one visit to price several stacks without inventing a buyer."""
 
 import unittest
+from unittest.mock import patch
 
-from petit_mcp.harvest import HarvestStack, harvest_sale
+from petit_mcp.harvest import HarvestStack, harvest_sale, recorded_sale
+from petit_mcp.market import watch_result
 
 
 class HarvestSales(unittest.TestCase):
@@ -45,6 +47,16 @@ class HarvestSales(unittest.TestCase):
         self.assertIsNone(incomplete["partial_trips"][0]["total_proceeds"])
         self.assertEqual(incomplete["partial_trips"][0]["unpriced_stacks"], 1)
 
+    def test_conflicting_home_rows_do_not_set_proceeds_or_trigger_a_price_watch(self):
+        self.shop["facts"]["crops"].append({"id": 1, "name": "Wheat", "unit_price": 99})
+        plan = self.plan(("Wheat", 2))
+        self.assertIsNone(plan["home"]["total_proceeds"])
+        self.assertEqual(plan["home"]["lines"][0]["conflicting_home_bids"], [5, 99])
+        self.assertIsNone(plan["complete_trips"][0]["gain_over_home"])
+        result = watch_result({"crop": "Wheat", "minimum_unit_bid": 50}, self.shop, {})
+        self.assertEqual(result["status"], "needs_bid_confirmation")
+        self.assertEqual(result["observed_at"], self.shop["observed_at"])
+
     def test_require_one_identity_and_one_consistent_price_per_destination(self):
         self.assertEqual(self.plan(("Wheat", 1), ("1", 1))["status"], "duplicate_crop")
         self.offer("Confused", 4, 90, name="Wheat")
@@ -58,3 +70,31 @@ class HarvestSales(unittest.TestCase):
         self.assertEqual(self.plan(("Corn", 1))["status"], "needs_fresh_prices")
         self.board["visit"] = "different"
         self.assertEqual(self.plan(("Corn", 1))["status"], "needs_joint_refresh")
+
+
+class RecordedHarvest(unittest.IsolatedAsyncioTestCase):
+    async def test_reserve_and_grade_filter_survive_a_shared_display_name(self):
+        ids = ["crop.1", "crop.2", "crop.3", "forage.3"]
+        rows = [{"item": [{"ref": key, "name": {"eng": "Wheat"}}],
+                 "grade": {"eng": "Plump" if key.endswith(".2") else "Regular"}} for key in ids]
+        records = [{"item_id": key, "source": "player", "observed_at": "2026-03-01T10:00:00Z", "quantity": qty}
+                   for key, qty in [("crop.1", 10), ("crop.2", 7), ("crop.3", 5), ("crop.9", 2), ("item.1", 30)]]
+        shop = {"observed_at": "2026-03-01T11:00:00Z", "visit": "fixture", "crop_period_expired": False,
+                "facts": {"crop_refresh_end_unix": 4102444800, "crops": [{"id": 1, "name": "Wheat", "unit_price": 7}]}}
+        board = {"visit": "fixture", "observed_at": shop["observed_at"], "facts": {"entries": [
+            {"id": 1, "name": "Wheat", "unit_price": 9, "stale_period": False, "visit_code": "Garden"}]}}
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": {"sections": [{"rows": rows}]}}) as fetch:
+            answer = await recorded_sale(records, shop, board, {"crop.1": 4, "crop.2": 7}, "eng", 5)
+        fetch.assert_awaited_once_with("/datasets/crop-grades", langs="eng")
+        self.assertEqual([r["status"] for r in answer["stacks"]], ["priced", "reserved", "ambiguous_market_id"])
+        self.assertEqual(answer["unmatched_crop_ids"], ["crop.9"])
+        self.assertEqual(answer["stacks"][0]["observed_at"], records[0]["observed_at"])
+        self.assertEqual(answer["sale"]["home"]["total_proceeds"], 42)
+        self.assertEqual(answer["sale"]["complete_trips"][0]["total_proceeds"], 54)
+
+    async def test_no_bag_or_expired_market_skips_public_lookup(self):
+        with patch("petit_mcp.catalogue.fetch") as fetch:
+            self.assertEqual((await recorded_sale([], {}, {}, {}, "eng", 5))["status"], "no_positive_crop_or_forage_counts")
+            answer = await recorded_sale([{"item_id": "crop.1", "quantity": 3}], {"crop_period_expired": True}, {}, {}, "eng", 5)
+            self.assertEqual(answer["status"], "needs_fresh_prices")
+            fetch.assert_not_called()

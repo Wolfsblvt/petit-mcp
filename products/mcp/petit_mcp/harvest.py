@@ -5,6 +5,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from .market import crop_quotes, unix_seconds
+from . import catalogue, crop_prices
 
 
 class HarvestStack(BaseModel):
@@ -95,7 +96,8 @@ def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: in
             return {"status": "duplicate_crop", "crop": stack.crop, "action": "Combine both quantities into one stack."}
         seen.add(key)
         stacks.append({"crop": stack.crop, "item_id": item_id, "quantity": stack.quantity,
-                       "home_unit_bid": quote.get("home_unit_bid")})
+                       "home_unit_bid": quote.get("home_unit_bid"),
+                       "conflicting_home_bids": quote.get("conflicting_home_bids", [])})
         for code, prices in quote.get("visit_prices", {}).items():
             destinations.setdefault(code, {})[stack.crop] = prices
 
@@ -121,3 +123,53 @@ def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: in
             "board_rows_seen": len(board["facts"]["entries"]),
             "coverage": "Sell at home and visit at most one listed buyer. Only the displayed board is covered. "
                         "A partial trip leaves crops unpriced. Confirm the visit code and bids before selling."}
+
+
+async def recorded_sale(records: list[dict], shop: dict, board: dict, keep: dict, language: str, limit: int) -> dict:
+    """Match recorded quantities to the exact published harvest grade before pricing the surplus."""
+    candidates = [r for r in records if r["item_id"].startswith(("crop.", "forage.")) and r["quantity"] > 0]
+    result = {"source": "player-recorded bag and Starmigo Greenmarket", "stacks": [], "currency": "Dough",
+              "unmatched_crop_ids": [],
+              "coverage": "Only recorded stacks above your keep quantity are considered. "
+                          "Check the dated counts before selling. The journal is unchanged."}
+    if not candidates:
+        return {**result, "status": "no_positive_crop_or_forage_counts"}
+    if shop.get("crop_period_expired") is not False:
+        return {**result, "status": "needs_fresh_prices", "shop_observed_at": shop.get("observed_at")}
+    reference = await catalogue.fetch("/datasets/crop-grades", langs=language)
+    grades = crop_prices.grade_index(reference.pop("data", None), language)
+    result.update(catalogue=reference, shop_observed_at=shop["observed_at"])
+    if reference["status"] != "ok" or not grades:
+        return {**result, "status": reference["status"] if reference["status"] != "ok" else "source_schema_changed"}
+    offered = []
+    for record in candidates:
+        identity = record["item_id"]
+        item_id = identity.split(".", 1)[1]
+        variants = grades.get(item_id, [])
+        if not any(v["catalogue_id"] == identity for v in variants):
+            if identity.startswith("crop."):
+                result["unmatched_crop_ids"].append(identity)
+            continue
+        reserved = min(keep.get(identity, 0), record["quantity"])
+        quantity = record["quantity"] - reserved
+        row = {**record, "keep_quantity": reserved, "available_to_sell": quantity}
+        result["stacks"].append(row)
+        if len(variants) != 1:
+            row["status"] = "ambiguous_market_id"
+            continue
+        row.update(name=variants[0]["name"], grade=variants[0]["grade"])
+        if quantity == 0:
+            row["status"] = "reserved"
+            continue
+        quote = crop_quotes(shop, board, item_id)
+        home = quote.get("home_unit_bid")
+        row.update(home_unit_bid=home, home_proceeds=home * quantity if home is not None else None,
+                   conflicting_home_bids=quote.get("conflicting_home_bids", []))
+        if home is None and not any(len(prices) == 1 for prices in quote.get("visit_prices", {}).values()):
+            row["status"] = "no_confirmed_destination"
+            continue
+        row["status"] = "priced"
+        offered.append(HarvestStack(crop=item_id, quantity=quantity))
+    if not offered:
+        return {**result, "status": "no_priced_surplus"}
+    return {**result, "status": "priced_surplus", "sale": harvest_sale(shop, board, offered, limit)}
