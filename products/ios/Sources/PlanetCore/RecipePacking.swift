@@ -154,6 +154,8 @@ extension RecipePacking {
             return .unavailable("Two ingredients point to the same market stack. Refresh the recipes before selling.")
         }
         let allocation = allocate(requirements, needed: needed, counts: counts)
+        // A missing alternative in a filled slot could release a shared stack for an unfilled one.
+        let unchecked = requirements.contains { slot in slot.partial || slot.choices.contains { counts[$0.id] == nil } }
         var lines: [String] = []
         var firstCheck: String?
         var oldestCount: Date?
@@ -191,8 +193,7 @@ extension RecipePacking {
                     if options != slot.label { step += " Eligible items include \(options)." }
                     firstCheck = step
                 }
-                let unchecked = slot.partial || slot.choices.contains { counts[$0.id] == nil }
-                lines.append(unchecked ? "  Check your bag for \(remaining) more. Some alternatives are uncounted or unlisted."
+                lines.append(unchecked ? "  Check your bag for \(remaining) more. Some alternatives in this plan are uncounted or unlisted."
                                        : "  Still need \(remaining) after allocating the recorded stacks.")
             }
         }
