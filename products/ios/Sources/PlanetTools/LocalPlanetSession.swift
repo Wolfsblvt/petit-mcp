@@ -193,7 +193,7 @@ public struct LocalPlanetSession: Sendable {
         ]
         let sharedTools = [DailyLookup.tool, SnowfallLookup.keepsake, SnowfallLookup.invitation,
                            MemoLookup.tool, ArborLookup.tool, CropGradeLookup.tool, RecipeLookup.tool, NeighborLookup.tool,
-                           NeighborLookup.plan, planTool, PlayGoalTools.list, PlayGoalTools.change]
+                           OmnidexLookup.tool, NeighborLookup.plan, planTool, PlayGoalTools.list, PlayGoalTools.change]
         let shopTools = scope == .personal && homeShop != nil ? [
             Tool(name: "check_price_watches", title: "Which price targets have been met?",
                  description: "Check device targets against the saved Starmigo display and its recorded period.",
@@ -238,6 +238,10 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == CropGradeLookup.tool.name {
                 let report = try await CropGradeLookup.report(request.arguments ?? [:], reader: gradeReader)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == OmnidexLookup.tool.name {
+                let report = try await OmnidexLookup.run(request.arguments ?? [:], role: scope.role, readings: selected, reader: gradeReader)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == NeighborLookup.plan.name {

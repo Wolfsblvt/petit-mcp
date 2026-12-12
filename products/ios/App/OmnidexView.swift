@@ -6,6 +6,8 @@ struct OmnidexView: View {
     @Binding var focus: CollectionFocus
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
+    let readings: [PlanetReading]
+    let sample: Bool
     @State private var saving = false
     @State private var failed = false
 
@@ -18,6 +20,9 @@ struct OmnidexView: View {
                 if failed { Text("Couldn’t save the focus for this planet. Try again.") }
             } footer: {
                 Text("Closest to finishing counts the discoveries left. Least explored compares the share collected in each category.")
+            }
+            NavigationLink("Find my next reward") {
+                RewardVisit(readings: readings, journal: journal, scope: scope, sample: sample)
             }
             let unfinished = progress.unfinished(focus)
             if !unfinished.isEmpty {
@@ -58,6 +63,103 @@ struct OmnidexView: View {
                 try await journal.setCollectionFocus(choice, in: scope)
                 focus = choice
             } catch { failed = true }
+        }
+    }
+}
+
+struct RewardVisit: View {
+    let readings: [PlanetReading]
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let sample: Bool
+    @State private var guide: OmnidexRewards?
+    @State private var entered: [String: String] = [:]
+    @State private var draft: OmnidexRewards.Track?
+    @State private var saved = Set<String>()
+    @State private var failure: String?
+    @State private var attempt = 0
+
+    var body: some View {
+        List {
+            if let guide {
+                let counts = entered.compactMapValues { Int($0) }.filter { $0.value >= 0 }
+                let plan = guide.plan(role: scope.role, readings: readings, counts: counts)
+                Section {
+                    Text(plan.advice).font(.headline)
+                    ForEach(plan.nearest) { track in
+                        trackRow(track)
+                        if saved.contains(track.id) {
+                            Text("Added to your play plan").foregroundStyle(.secondary)
+                        } else {
+                            Button("Plan a visit · \(track.id.capitalized)") { draft = track }
+                        }
+                    }
+                } header: {
+                    Text(sample ? "Sample rewards" : "Closest known milestones")
+                } footer: {
+                    Text("Choose one track. Your counts can’t confirm a specific discovery or a claimed reward.")
+                }
+                Section {
+                    ForEach(OmnidexRewards.subgroups, id: \.self) { key in
+                        LabeledContent(key.capitalized) {
+                            TextField("", text: Binding(get: { entered[key] ?? "" }, set: { entered[key] = $0 }),
+                                      prompt: Text("Unknown"))
+                                .keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                        }
+                        if entered[key]?.isEmpty == false && counts[key] == nil {
+                            Text("Use a whole number starting at zero. This count is excluded.")
+                        }
+                    }
+                } header: {
+                    Text("Subgroup counts")
+                } footer: {
+                    Text("The Planet Card groups plants and creatures. Enter only the counts you know. These entries clear when you leave.")
+                }
+                let others = plan.tracks.dropFirst(plan.nearest.count)
+                if !others.isEmpty {
+                    Section("Other known counts") {
+                        ForEach(others) { track in trackRow(track) }
+                    }
+                }
+                if let rank = plan.rank { Section("Archivist") { Text(rank) } }
+                if !plan.unknown.isEmpty {
+                    Text("Missing counts · " + plan.unknown.joined(separator: ", ")).foregroundStyle(.secondary)
+                }
+                if !sample { Link("Miracle Parade · Omnidex", destination: OmnidexRewards.source) }
+            } else if let failure {
+                Text(failure)
+                Button("Try again") { attempt += 1 }
+            } else { ProgressView("Opening reward table…") }
+        }
+        .navigationTitle("Omnidex rewards")
+        .scrollDismissesKeyboard(.immediately)
+        .task(id: attempt) {
+            failure = nil
+            do {
+                if sample {
+                    guard let file = Bundle.main.url(forResource: "sample-omnidex", withExtension: "json") else {
+                        throw CocoaError(.fileNoSuchFile)
+                    }
+                    guide = try JSONDecoder().decode(OmnidexRewards.self, from: Data(contentsOf: file))
+                } else { guide = try await OmnidexRewards.load() }
+            } catch {
+                if !Task.isCancelled { failure = error.localizedDescription }
+            }
+        }
+        .sheet(item: $draft) { track in
+            PlayGoalEditor(goal: track.goal(sample: sample), existing: false, journal: journal, scope: scope, sample: sample,
+                           save: { edited in
+                               _ = try await journal.save(edited, in: scope)
+                               saved.insert(track.id)
+                           }, delete: {})
+        }
+    }
+
+    private func trackRow(_ track: OmnidexRewards.Track) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(track.summary).font(.headline)
+            if !track.prizes.isEmpty { Text(track.prizes) }
+            Text(track.source).font(.footnote).foregroundStyle(.secondary)
         }
     }
 }

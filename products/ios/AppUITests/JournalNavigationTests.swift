@@ -540,6 +540,25 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Next visit: Cove Friend"].waitForExistence(timeout: 5))
     }
 
+    func testChooseBetweenTiedOmnidexRewards() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Explore a sample planet"].tap()
+        app.buttons["View Omnidex progress"].tap()
+        app.buttons["Find my next reward"].tap()
+        XCTAssertTrue(app.staticTexts["Check Dishes for your closest known reward."].waitForExistence(timeout: 5))
+        let fish = app.textFields["Fish"]
+        fish.tap()
+        fish.typeText("0")
+        XCTAssertTrue(app.staticTexts["Check Dishes or Fish for your closest known reward."].waitForExistence(timeout: 5))
+        let plan = app.buttons["Plan a visit · Dishes"]
+        if !plan.isHittable { app.swipeDown() }
+        plan.tap()
+        XCTAssertEqual(app.textFields["Goal title"].value as? String, "Check Dishes in the Omnidex")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["Added to your play plan"].waitForExistence(timeout: 5))
+    }
+
     func testOpenASampleReadingWithoutCreatingPersonalHistory() {
         let app = XCUIApplication()
         app.launch()

@@ -39,6 +39,9 @@ struct PlanetJournalView: View {
                 Section {
                     NavigationLink("Explore a sample planet") { SamplePlanetView() }
                     NavigationLink("My play plan") { PlayPlanView(journal: .device, scope: .personal) }
+                    NavigationLink("Omnidex rewards") {
+                        RewardVisit(readings: [], journal: .device, scope: .personal, sample: false)
+                    }
                     NavigationLink("Recipe guide") { RecipeGuideView() }
                     NavigationLink("Neighbor gift guide") { NeighborGuideView() }
                     NavigationLink("Home crop bids") { HomeShopView() }
@@ -198,7 +201,8 @@ private struct PlanetTimeline: View {
                         }
                     }
                     NavigationLink("View Omnidex progress") {
-                        OmnidexView(progress: progress, focus: $focus, journal: goals, scope: .init(journalID: journalID, role: role))
+                        OmnidexView(progress: progress, focus: $focus, journal: goals,
+                                     scope: .init(journalID: journalID, role: role), readings: cards, sample: sample)
                     }
                 } header: { Text("Collection visit") }
             }

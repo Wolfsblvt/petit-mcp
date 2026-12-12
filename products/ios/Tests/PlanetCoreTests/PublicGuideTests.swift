@@ -1,5 +1,5 @@
 import Foundation
-import PlanetCore
+@testable import PlanetCore
 import PlanetTools
 import XCTest
 
@@ -9,7 +9,8 @@ private final class FixtureGuides: URLProtocol, @unchecked Sendable {
     override func stopLoading() {}
 
     override func startLoading() {
-        let fixtures = [MemoGuide.source: "sample-memos", DailyGuide.source: "sample-daily",
+        let fixtures = [OmnidexRewards.source: "sample-omnidex",
+                        MemoGuide.source: "sample-memos", DailyGuide.source: "sample-daily",
                         SnowfallGuide.source: "sample-snowfall"]
         guard let url = request.url, let fixture = fixtures[url], !request.httpShouldHandleCookies,
               let file = Bundle.module.url(forResource: fixture, withExtension: "json", subdirectory: "Fixtures"),
@@ -41,6 +42,46 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(answer.contains("7 more Archiboos to earn."))
         XCTAssertTrue(answer.contains(SnowfallGuide.source.absoluteString))
         await session.close()
+    }
+
+    func testNearestRewardUsesReportedSubgroupsAndIndependentScore() async throws {
+        let role = PlanetReading.Role(uid: "1", server: "fixture")
+        let cards = [
+            PlanetReading(role: role, source: "Older card", observedAt: Date(timeIntervalSince1970: 1), counters: [
+                "omnidex.categories.dishes.collected": 7, "omnidex.categories.dishes.total": 8,
+                "omnidex.categories.plants.collected": 5, "omnidex.score": 1]),
+            PlanetReading(role: role, source: "Score reading", observedAt: Date(timeIntervalSince1970: 2), counters: ["omnidex.score": 97]),
+            PlanetReading(role: .init(uid: "1", server: "other"), source: "Other", observedAt: Date(timeIntervalSince1970: 3),
+                          counters: ["omnidex.score": 110, "omnidex.categories.dishes.collected": 8])
+        ]
+        let reader = fixtureReader()
+        let guide = try await OmnidexRewards.load(using: reader)
+        let plan = guide.plan(role: role, readings: cards, counts: ["fish": 0, "crops": 4])
+        XCTAssertEqual(plan.nearest.map(\.id), ["dishes", "fish"])
+        XCTAssertTrue(plan.unknown.contains("flowers"))
+        XCTAssertTrue(plan.report.contains("Orchard ribbon × 2"))
+        XCTAssertTrue(plan.report.contains("Older card"))
+        XCTAssertTrue(plan.report.contains("Crops · 4 · Last listed milestone reached"))
+        XCTAssertTrue(plan.report.contains("Sample archivist · 3 points to go"))
+        XCTAssertTrue(plan.report.contains("Score reading"))
+        let session = try await LocalPlanetSession.open(in: .init(journalID: UUID(), role: role),
+            readings: cards, goals: PlayGoalJournal(), gradeReader: reader)
+        let catalogue = try await session.catalogue()
+        let answer = try await catalogue.perform("plan_omnidex_rewards", argumentsJSON: #"{"subgroup_counts":{"flowers":5}}"#)
+        XCTAssertTrue(answer.contains("Check Dishes or Flowers"))
+        XCTAssertTrue(answer.contains("Your count for this visit"))
+        XCTAssertFalse(answer.contains("Glass float"))
+        await session.close()
+
+        let personal = try await LocalPlanetSession.open(in: .personal, readings: cards, goals: PlayGoalJournal(), gradeReader: reader)
+        let tools = try await personal.catalogue()
+        let hint = try await tools.perform("plan_omnidex_rewards", argumentsJSON: "{}")
+        XCTAssertTrue(hint.contains("Give a discovery count"))
+        let flowers = try await tools.perform("plan_omnidex_rewards", argumentsJSON: #"{"subgroup_counts":{"flowers":5}}"#)
+        XCTAssertTrue(flowers.contains("Check Flowers for your closest known reward."))
+        XCTAssertFalse(flowers.contains("Older card"))
+        XCTAssertFalse(flowers.contains("Sample archivist"))
+        await personal.close()
     }
 
     func testGroupOnlyOpenTasksWithMatchingObjectives() async throws {
