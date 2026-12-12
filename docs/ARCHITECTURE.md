@@ -34,8 +34,10 @@ The local history uses a Core Data SQLite file per account in Application Suppor
 
 The [local MCP session](../products/ios/Sources/PlanetTools/LocalPlanetSession.swift) connects a client and server through the Swift SDK’s in-memory transport. Opening a planet scopes the session to its saved readings. The questions screen discovers the available tools and invokes the chosen operation through MCP. The tools can show counters from the latest reading, recommend a collection visit and compare two dated readings. The app opens no network listener for these calls.
 
-The selected assistant design uses Apple’s on-device model by default. Optional Apple Private Cloud Compute, OpenAI and Claude providers change where inference runs while tool execution remains on the phone. Model-directed tool selection and discovery are part of that design.
+On compatible devices, the native chat uses Apple’s Foundation Models framework. It discovers local journal questions over MCP, can look up a public recipe and can change a play goal at the player’s request. The simulator exercises chat availability. An answer from the model on a physical iPhone remains to be verified. Apple Private Cloud Compute, OpenAI and Claude are planned provider choices.
 
 The [native goal journal](../products/ios/Sources/PlanetCore/PlayGoals.swift) stores player-authored goals and session budgets in an atomic Application Support document. A single actor serves the device’s windows. The home plan has its own scope. Saved planet plans carry the local journal ID, UID and server, and the sample uses an in-memory journal. The native list and the MCP session use the same priority and time-budget calculation.
+
+The [Omnidex guide](../products/ios/Sources/PlanetCore/OmnidexProgress.swift) ranks unfinished categories from one dated reading. Each planet’s plan remembers whether to rank by discoveries remaining or fraction collected. Partially reported categories are visible in the guide and excluded from the ranking.
 
 Port the useful Python behavior and source semantics without requiring Python, a desktop collector or a hosted Petit endpoint on the native path. The current private/hosted distributions remain independent products. See [the native companion design](ios-companion.md) for the execution boundary, account-access work, provider qualifications and public distribution acceptance.
