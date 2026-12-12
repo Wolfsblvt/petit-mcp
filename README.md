@@ -12,19 +12,18 @@ Try a personal play plan on your computer, or [open the iPhone journal in Xcode]
 
 ## Try a short play session
 
-On Windows x64, the portable build includes **Connect Petit Planet.cmd** and **My Play Plan.cmd**. Connect once, then open My Play Plan to see a suggested first move, why it matters, and when its supporting data was observed. The development build is available from source. [Windows build and player setup](docs/DEVELOPMENT.md#portable-windows-build).
+You can try a visit before connecting a game account or an assistant. On Windows x64, [build the portable folder](docs/DEVELOPMENT.md#portable-windows-build), open **My Play Plan.cmd** and enter `15` for a fifteen-minute visit. Use **Connect Petit Planet.cmd** later to bring in dated planet and shop readings.
 
-With [uv](https://docs.astral.sh/uv/) and Python 3.12+ installed, you can get a personal plan from the terminal before connecting a game account or an assistant.
+From a terminal with [uv](https://docs.astral.sh/uv/) and Python 3.12+ installed, start the same visit from source.
 
 ```sh
 git clone https://github.com/Wolfsblvt/petit-mcp.git
 cd petit-mcp
 uv sync --locked
-uv run --locked petit-plan goal set garden "Plan my garden" --estimate 10 --priority 5
-uv run --locked petit-plan --minutes 15
+uv run --locked petit-plan --interactive --minutes 15
 ```
 
-The plan puts your garden first and leaves five minutes free. Replace the example with your own activity. Use `petit-plan goal finish garden` through the same `uv run --locked` command when you finish. [Local goals and player folders](docs/DEVELOPMENT.md#your-first-play-plan).
+Type `add`. Try **Water the garden**, enter `10` minutes and press Enter through the optional priority and note. In a fresh journal, the garden comes first with five minutes to spare. Type `finish` to see what fits in those five minutes, `undo` to reopen the goal or `goals` to edit your list. [Local goals and player folders](docs/DEVELOPMENT.md#your-first-play-plan).
 
 To use the same journal with an assistant, add this configuration in a client that supports MCP stdio servers. Replace the directory with the absolute path to your checkout.
 
@@ -41,7 +40,7 @@ To use the same journal with an assistant, add this configuration in a client th
 
 Ask **“Remember that planning my garden is a high-priority ten-minute goal. I have fifteen minutes. What should I do first?”** The assistant can save the goal, recommend it and recover it after a restart. Ask it to look up a crop or recipe to see reference data from [Miracle Parade](https://miracleparade.com).
 
-For ChatGPT web or mobile, the development route uses your own authenticated remote MCP server. The first-move card shows the recommended activity, goals that need more time and the dated notes behind the plan. [Preview the card and set up a private connection](docs/private-origin.md#read-a-play-plan).
+For ChatGPT web or mobile, the development route uses your own authenticated remote MCP server. In a compatible host, the play card lets you change your time budget, compare daily task objectives and check the next Omnidex rewards. [Preview the card and set up a private connection](docs/private-origin.md#read-a-play-plan).
 
 If you already use Docker, you can build the server from source and keep your player journal in a named volume. [Local Docker setup](docs/DEVELOPMENT.md#run-the-local-mcp-server-in-a-container).
 
@@ -70,7 +69,7 @@ Petit Planet and its game content belong to their respective owners. This indepe
 
 Run `products/ios/PlanetJournal.xcodeproj` in Xcode. Open **Home crop bids → Explore a sample shop** and enter eight units. The sample wheat earns 136 Dough at home or 168 at Sample Garden. Open a readings file from your own shop and crop board to compare the bids from that visit.
 
-Open **Neighbor gift guide** before signing in to look up a Neighbor’s birthday and gift preferences. On-device chat can look them up, too.
+Open **Neighbor gift guide** to look up a Neighbor’s preferences. With a saved roster, open **Resident birthdays** and choose the date on your planet to plan gifts for the next seven days.
 
 To try cooking offline, open **Explore a sample planet → Recipe guide for this planet → Try a sample cooking goal**. Count ten Wheat and tap **Price the remaining harvest**. Four wheat go into the Sample Garden Loaf and the remaining six would earn 126 Dough at Sample Garden. With your own planet open, you can save a cooking or crafting goal from the recipe guide. When it ranks first for your visit, the journal offers its ingredient list so you can correct a count and see how that changes the plan.
 

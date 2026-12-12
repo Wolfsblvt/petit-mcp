@@ -14,7 +14,9 @@ Run `uv run python -m unittest discover -s tests` for the offline suite, includi
 
 ### Your first play plan
 
-From the source checkout, run these commands to save an activity, plan a session, and mark the activity finished.
+From the source checkout, run `uv run --locked petit-plan --interactive --minutes 15` and type `add` to save a goal. A ten-minute goal leaves five minutes for the rest of the visit. The [interactive controls](#portable-windows-build) also work in the terminal.
+
+For a scriptable sequence, use a stable goal ID such as `garden`. Reusing an ID with `goal set` replaces that goal.
 
 ```sh
 uv run --locked petit-plan goal set garden "Plan my garden" --estimate 10 --priority 5
