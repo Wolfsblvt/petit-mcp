@@ -2,6 +2,19 @@
       <p class="label">First move</p>
       <div id="first"></div>
       <div id="checklist"></div>
+      <details id="task-search" hidden>
+        <summary>Find tasks for this visit</summary>
+        <fieldset>
+          <label for="task-query">Task, objective or board</label>
+          <div class="options">
+            <input id="task-query" type="search" maxlength="300" placeholder="Try wheel or fishing">
+            <button type="button" id="find-tasks">Search</button>
+          </div>
+          <p id="task-feedback" role="status" class="source"></p>
+          <div id="task-matches"></div>
+          <div class="options"><button type="button" id="add-tasks" hidden>Add to plan</button></div>
+        </fieldset>
+      </details>
       <fieldset id="planet-picker" hidden><legend>Plan for a planet</legend><div class="options" id="planet-options"></div></fieldset>
       <fieldset id="shop-picker" hidden><legend>Choose a shop</legend><div class="options" id="shop-options"></div></fieldset>
       <p id="planet-status" class="source" role="status" hidden></p>
@@ -150,6 +163,75 @@
         return Number.isInteger(quantity) ? quantity + " × " + item.name : item.name;
       }).join(", ");
     }
+    const names = {footprints: "Footprints", "footprints-starter": "Starter Footprints",
+      mingle: "Mingle", "bazaar-first-tasks": "First Bazaar tasks"};
+    const taskQuery = document.getElementById("task-query");
+    const addTasks = document.getElementById("add-tasks");
+    let listedTasks = [];
+    function clearMatches() {
+      byId("task-matches").replaceChildren();
+      byId("task-matches").onchange = null;
+      addTasks.onclick = null;
+      byId("task-feedback").textContent = "";
+      addTasks.hidden = true;
+    }
+    function showMatches(data) {
+      const feedback = byId("task-feedback");
+      if (data?.status !== "ok" || !Array.isArray(data.matches)) {
+        feedback.textContent = "Couldn’t load the task guide. Try again or tell your assistant what you see.";
+        return;
+      }
+      if (!data.matches.length) {
+        feedback.textContent = "No matching tasks. Try a shorter word.";
+        return;
+      }
+      feedback.textContent = "Choose only open tasks you see in the game. Your assistant receives the tasks you add.";
+      const choices = [];
+      for (const match of data.matches) {
+        const selected = listedTasks.some(t => t.board === match.board && t.title === match.title && t.action === match.action);
+        const label = element("label");
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.disabled = selected || !match.checklist_task;
+        const text = element("span", (names[match.board] ?? match.board) + " · " + match.title);
+        const hint = selected ? "Already in this plan" : "Check the objective in game";
+        const facts = [match.title !== match.action && match.action, setLabel(match), box.disabled && hint];
+        text.append(element("small", facts.filter(Boolean).join(" · ")));
+        label.append(box, text);
+        byId("task-matches").append(label);
+        choices.push({box, task: match.checklist_task});
+      }
+      const chosen = () => choices.filter(c => c.box.checked).map(c => c.task);
+      addTasks.hidden = false;
+      addTasks.disabled = true;
+      byId("task-matches").onchange = () => { addTasks.disabled = !chosen().length; };
+      addTasks.onclick = () => {
+        const report = toolArguments.checklist ?? {};
+        const tasks = [...(report.tasks ?? []), ...chosen()];
+        if (tasks.length > 100) {
+          feedback.textContent = "A plan holds up to 100 tasks. Remove some or select fewer.";
+          return;
+        }
+        choose("your updated boards", {checklist: {...report, tasks}});
+      };
+    }
+    function findTasks() {
+      const query = taskQuery.value.trim();
+      if (!query) { taskQuery.focus(); return; }
+      clearMatches();
+      byId("task-feedback").textContent = "Searching the task guide…";
+      const id = nextId++;
+      setPending({id, onSearch: showMatches});
+      const args = {query, language: toolArguments.language ?? "eng"};
+      send({id, method: "tools/call", params: {name: "search_daily_tasks", arguments: args}});
+    }
+    taskQuery.addEventListener("input", clearMatches);
+    taskQuery.addEventListener("keydown", event => { if (event.key === "Enter") findTasks(); });
+    document.getElementById("find-tasks").addEventListener("click", findTasks);
+    function setLabel(task) {
+      const sets = task.listed_sets ?? [];
+      return sets.length ? (sets.length === 1 ? "Set " : "Sets ") + sets.join(", ") : "";
+    }
     function dailyChecklist(plan, multiplePlanets) {
       if (!plan) return [];
       const details = document.createElement("details");
@@ -158,12 +240,10 @@
         details.append(element("p", "Couldn’t match these tasks with the catalogue. Check the boards in game."));
         return [details];
       }
-      const names = {footprints: "Footprints", "footprints-starter": "Starter Footprints",
-        mingle: "Mingle", "bazaar-first-tasks": "First Bazaar tasks"};
       const report = toolArguments?.checklist;
       const editable = hostCapabilities.serverTools && !multiplePlanets && report;
       if (editable) {
-        details.open = Boolean(byId("checklist").querySelector("details[open]"));
+        details.open = byId("task-search").open || Boolean(byId("checklist").querySelector("details[open]"));
         details.append(element("p", "Update each board separately for this visit. The game and journal stay unchanged.", "source"));
       }
       function action(row, task, label, changes) {
@@ -173,17 +253,17 @@
         button.type = "button";
         button.setAttribute("aria-label", label + " · " + (names[task.board] || task.board) + " · " + task.title);
         button.addEventListener("click", () => {
-          const tasks = report.tasks.map((original, i) => indices.includes(i) ? {...original, ...changes} : original);
+          const tasks = changes
+            ? report.tasks.map((original, i) => indices.includes(i) ? {...original, ...changes} : original)
+            : report.tasks.filter((_, i) => !indices.includes(i));
           choose("your updated boards", {checklist: {...report, tasks}});
         });
-        const controls = element("div", "", "options");
+        const controls = row.querySelector(".options") ?? element("div", "", "options");
         controls.append(button);
-        row.append(controls);
+        if (!controls.parentNode) row.append(controls);
       }
       function entry(task, title) {
-        const sets = task.listed_sets ?? [];
-        const label = sets.length ? (sets.length === 1 ? "Set " : "Sets ") + sets.join(", ") : "";
-        return element("li", [names[task.board] || task.board, title, label, task.note,
+        return element("li", [names[task.board] || task.board, title, setLabel(task), task.note,
           rewards(task.listed_rewards)].filter(Boolean).join(" · "));
       }
       for (const activity of plan.activities) {
@@ -191,13 +271,17 @@
         for (const task of activity.tasks) {
           const row = entry(task, task.title);
           action(row, task, "Mark done", {done: true});
+          action(row, task, "Remove");
           list.append(row);
         }
         details.append(element("h2", activity.action), list);
       }
       for (const task of plan.unresolved) {
         if (task.done) continue;
-        details.append(element("h2", "Check " + task.title));
+        const check = element("div");
+        check.append(element("h2", "Check " + task.title));
+        action(check, task, "Remove");
+        details.append(check);
         if (!task.choices.length) {
           details.append(element("p", "No matching objective on " + (names[task.board] || task.board) + "."));
           continue;
@@ -222,6 +306,7 @@
         for (const task of plan.reported_done) {
           const row = entry(task, task.title);
           action(row, task, "Reopen", {done: false});
+          action(row, task, "Remove");
           list.append(row);
         }
         details.append(element("h2", "Reported complete"), list);
@@ -322,6 +407,13 @@
       if (plan.reward_message) byId("first").append(element("p", plan.reward_message, "source"));
       const roles = plan.matching_planets ?? [];
       byId("checklist").replaceChildren(...dailyChecklist(plan.daily_plan, roles.length > 1));
+      const search = byId("task-search");
+      search.hidden = !hostCapabilities.serverTools || toolArguments === null || roles.length > 1;
+      search.open = false;
+      clearMatches();
+      taskQuery.value = "";
+      const daily = plan.daily_plan;
+      listedTasks = [...(daily?.activities ?? []).flatMap(a => a.tasks), ...(daily?.reported_done ?? [])];
       const labels = plan.recorded_harvest?.labels ?? plan.harvest_comparison?.boards?.map(b => b.label) ?? [];
       showPickers(roles, selected ?? (roles.length === 1 ? roles[0] : null), labels, plan.shop_label);
       byId("bag").replaceChildren(...bagPacking(plan.recorded_harvest));

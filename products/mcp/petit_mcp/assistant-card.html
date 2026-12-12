@@ -25,11 +25,18 @@
       border: 1px solid var(--rule); border-radius: .5rem; background: var(--paper); cursor: pointer; }
     .options button[aria-pressed="true"] { border-color: var(--leaf); font-weight: 650; }
     #checklist .options { margin-block: .35rem .65rem; }
-    #duration input, #counts input, #checklist input, #progress input, select { width: 6rem; padding: .4rem; border: 1px solid var(--rule); border-radius: .5rem;
+    #duration input, #counts input, #checklist input, #progress input, #task-query, select { width: 6rem; padding: .4rem; border: 1px solid var(--rule); border-radius: .5rem;
       color: var(--ink); background: var(--paper); font: inherit; }
     #counts label, #progress label { display: flex; justify-content: space-between; gap: .5rem; align-items: center; margin: .4rem 0; }
     #counts input, #checklist input, #progress input { min-height: 44px; text-align: right; }
     #counts .options { margin-top: .8rem; }
+    #task-query { flex: 1 1 9rem; min-width: 0; min-height: 44px; }
+    #task-matches label { display: flex; align-items: center; gap: .75rem; min-height: 44px; padding: .45rem 0; }
+    #task-matches input { width: 1.15rem; height: 1.15rem; flex-shrink: 0; accent-color: var(--leaf); }
+    #task-matches small { display: block; color: var(--muted); }
+    #task-search fieldset { margin-top: .5rem; }
+    #task-search .options { margin-top: .5rem; }
+    #add-tasks { color: var(--paper); background: var(--leaf); }
     select { width: 100%; min-height: 44px; margin-block: .35rem .7rem; }
     #duration button, #compare-rewards, #progress button { background: var(--leaf); color: var(--paper); }
     ol { margin: .5rem 0 0; padding-left: 1.5rem; }
@@ -94,7 +101,7 @@
     }
     function setPending(request) {
       pending = request;
-      const controls = "#checklist button, #checklist input, #progress fieldset, #reward, #neighbor-picker";
+      const controls = "#checklist button, #checklist input, #task-search fieldset, #progress fieldset, #reward, #neighbor-picker";
       for (const control of document.querySelectorAll(controls)) control.disabled = Boolean(request);
     }
     function choose(label, args) {
@@ -154,9 +161,13 @@
         shops = [];
         render(message.params);
       } else if (ready && pending && message.id === pending.id && !message.method) {
-        const {args, minutes} = pending;
+        const {args, minutes, onSearch} = pending;
         setPending(null);
         const data = message.result?.structuredContent;
+        if (onSearch) {
+          onSearch(message.error || message.result?.isError ? null : data);
+          return;
+        }
         const planet = args.uid && args.server ? {uid: args.uid, server: args.server} : null;
         if (message.error || message.result?.isError || !data ||
             (planet && !matchesPlanet(data, planet)) || (args.shop_label && args.shop_label !== data.shop_label) ||

@@ -223,6 +223,60 @@ async def browser_specimen():
                     await revise("Update total", bazaar_first_completed=0)
                     assert "3 more to reach 3" in await frame.locator("#checklist").inner_text()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await frame.get_by_text("Find tasks for this visit").click()
+                    query = frame.get_by_role("searchbox", name="Task, objective or board")
+                    await query.fill("wheel")
+                    await query.press("Enter")
+                    await page.wait_for_function("requests.at(-1).params.name === 'search_daily_tasks'")
+                    search = await page.evaluate("requests.at(-1)")
+                    assert search["params"]["arguments"] == {"query": "wheel", "language": "eng"}
+                    await deliver(id=search["id"], result={"structuredContent": {"status": "rate_limited"}})
+                    await frame.get_by_text("Couldn’t load the task guide.", exact=False).wait_for()
+                    assert await query.input_value() == "wheel"
+                    await frame.get_by_role("button", name="Search", exact=True).click()
+                    await page.wait_for_function("id => requests.at(-1).id !== id", arg=search["id"])
+                    with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": table}):
+                        hits = await daily_tasks.search("wheel", "eng")
+                    await deliver(id=await page.evaluate("requests.at(-1).id"), result={"structuredContent": hits})
+                    assert await frame.get_by_role("checkbox", name="Footprints · Wheel", exact=False).is_disabled()
+                    assert await frame.get_by_role("checkbox", name="Mingle", exact=False).is_disabled()
+
+                    # Start without a board, add two matching counters in one replan, then remove just one.
+                    visit = {"minutes": 10, "language": "deu"}
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": visit})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        "recommendations": [{"action": "Choose an activity."}]}})
+                    await frame.get_by_role("heading", name="Choose an activity.").wait_for()
+                    await frame.get_by_text("Find tasks for this visit").click()
+                    await query.fill("wheel")
+                    await query.press("Enter")
+                    await page.wait_for_function("requests.at(-1).params.arguments?.language === 'deu'")
+                    search = await page.evaluate("requests.at(-1)")
+                    assert search["params"]["arguments"] == {"query": "wheel", "language": "deu"}
+                    await deliver(id=search["id"], result={"structuredContent": hits})
+                    await frame.get_by_role("checkbox", name="Footprints · Wheel").check()
+                    await frame.get_by_role("checkbox", name="Mingle").check()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    chosen = [hit["checklist_task"] for hit in hits["matches"]]
+                    for label in ["Add to plan", "Remove · Mingle"]:
+                        if label.startswith("Remove"):
+                            chosen.pop()
+                        before = await page.evaluate("requests.length")
+                        await frame.get_by_role("button", name=label).click()
+                        await page.wait_for_function("n => requests.length === n + 1", arg=before)
+                        call = await page.evaluate("requests.at(-1)")
+                        assert call["params"] == {"name": "what_should_i_do_next",
+                                                  "arguments": {**visit, "checklist": {"tasks": chosen}}}
+                        suggestions = []
+                        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": table}):
+                            updated = await daily_tasks.include(suggestions, daily_tasks.Checklist(tasks=chosen), "deu")
+                        await deliver(id=call["id"], result={"structuredContent": {
+                            "recommendations": suggestions, "daily_plan": updated, "session_plan": {
+                                "planned_minutes": 0, "remaining_minutes": 10, "available_minutes": 10}}})
+                        await page.wait_for_function("n => requests.length === n + 2", arg=before)
+                        assert await page.evaluate("requests.at(-1).params.structuredContent.checklist.tasks") == chosen
+                    assert await frame.locator("h1").inner_text() == "Play the wheel"
+                    assert "Mingle" not in await frame.locator("#checklist").inner_text()
                     await page.evaluate("n => requests.splice(n)", prior_requests)
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
                         "recommendations": rows, **omnidex_rewards.prioritize(rows, {"status": "rate_limited"})}})
@@ -247,6 +301,7 @@ async def browser_specimen():
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
                         "recommendations": [{"action": "Choose a planet."}], "matching_planets": planets}})
                     await frame.get_by_role("heading", name="Choose a planet.").wait_for()
+                    assert not await frame.locator("#task-search").is_visible()
                     assert not await frame.locator("#counts").is_visible()
                     await frame.get_by_role("button", name="42 · garden").click()
                     await page.wait_for_function("requests.length === 10")
