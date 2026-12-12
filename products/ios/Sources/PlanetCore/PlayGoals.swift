@@ -37,6 +37,8 @@ public struct PlayGoals: Codable, Sendable {
     public var visits: [ReportedVisit] { reportedVisits ?? [] }
     fileprivate var reportedCrops: [BagCrop]?
     public var cropBag: [BagCrop] { reportedCrops ?? [] }
+    fileprivate var reportedIngredients: [BagCrop]?
+    public var ingredientBag: [BagCrop] { reportedIngredients ?? [] }
 
     public func agenda(availableMinutes: Int? = nil) -> PlayAgenda {
         let budget = availableMinutes ?? minutes
@@ -73,7 +75,7 @@ public struct PlayGoalScope: Codable, Equatable, Sendable {
 public actor PlayGoalJournal {
     public static let device = PlayGoalJournal(file: URL.applicationSupportDirectory
         .appendingPathComponent("PlanetJournal", isDirectory: true).appendingPathComponent("play-goals.json"))
-    public enum InputError: Error { case invalidGoal, invalidMinutes, missingGoal, ambiguousGoal, invalidVisit, invalidBagCount }
+    public enum InputError: Error { case invalidGoal, invalidMinutes, missingGoal, ambiguousGoal, invalidVisit, invalidBagCount, missingGradeTable }
     private struct Entry: Codable { let scope: PlayGoalScope; var plan: PlayGoals }
     private let file: URL?
     private var entries: [Entry]?
@@ -92,6 +94,31 @@ public actor PlayGoalJournal {
 
     public func read(_ scope: PlayGoalScope) throws -> PlayGoals {
         try load().first { $0.scope == scope }?.plan ?? PlayGoals()
+    }
+
+    /// Store the absolute count for an option from this planet's saved recipe. Nil returns it to unknown.
+    @discardableResult
+    public func countIngredient(goalID: UUID, itemID: String, quantity: Int?, in scope: PlayGoalScope,
+                                now: Date = .now) throws -> PlayGoals {
+        guard scope.role != nil, quantity.map({ $0 >= 0 }) != false,
+              let recipe = try read(scope).goals.first(where: { $0.id == goalID })?.recipe,
+              let item = recipe.ingredientChoices.first(where: { $0.id == itemID }) else { throw InputError.invalidBagCount }
+        let market = recipe.marketIDs?[itemID]
+        // A missing public grade table cannot tell whether this stack already has a shop count.
+        if recipe.marketIDs == nil && (itemID.hasPrefix("forage.") || itemID.hasPrefix("crop.")) {
+            throw InputError.missingGradeTable
+        }
+        return try update(scope) { plan in
+            var pantry = plan.ingredientBag.filter { $0.itemID != itemID }
+            if let market {
+                var crops = plan.cropBag.filter { $0.itemID != market }
+                if let quantity { crops.append(.init(itemID: market, name: item.name, quantity: quantity, observedAt: now)) }
+                plan.reportedCrops = crops.sorted { ($0.label, $0.itemID) < ($1.label, $1.itemID) }
+            } else if let quantity {
+                pantry.append(.init(itemID: itemID, name: item.name, quantity: quantity, observedAt: now))
+            }
+            plan.reportedIngredients = pantry
+        }
     }
 
     /// Save a player's count for an exact market grade in this planet's journal.

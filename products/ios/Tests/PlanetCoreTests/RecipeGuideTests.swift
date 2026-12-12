@@ -22,6 +22,18 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
             body = "[" + recipe + "]"; status = 200
         } else if url.path == "/v1/recipe/orchard-soup", fields == ["langs": "eng"] {
             body = recipe; status = 200
+        } else if url.path == "/v1/recipe/fruit-tart", fields == ["langs": "eng"] {
+            body = """
+            {"id":"recipe.9","slug":"fruit-tart","name":{"eng":"Fruit Tart"},"dish":{"slots":[
+              {"label":{"eng":"Fruit"},"qty":2,"options":[{"fits":[
+                {"id":"crop.001","name":{"eng":"Pear"}},{"id":"forage.77","name":{"eng":"Berry"}}]}]},
+              {"label":{"eng":"Pear"},"qty":2,"options":[{"fits":[{"id":"crop.001","name":{"eng":"Pear"}}]}]}
+            ]}}
+            """
+            status = 200
+        } else if url.path == "/v1/datasets/crop-grades", fields == ["langs": "eng"] {
+            body = #"{"sections":[{"rows":[{"item":[{"ref":"crop.001","name":{"eng":"Pear"}}]}]}]}"#
+            status = 200
         } else if url.path == "/v1/recipe/busy" {
             body = ""; status = 429
         } else {
@@ -36,6 +48,45 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
 }
 
 final class RecipeGuideTests: XCTestCase {
+    func testSavedDishAllocatesSharedIngredientsAgainstOnePlanetBagOffline() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
+        let book = PlayGoalJournal(file: file)
+        let recipe = SavedRecipe(try await guide().recipe("fruit-tart"))
+        let goal = try await book.change(.save, title: "Cook tart", recipe: recipe, in: scope)
+        _ = try await book.recordCrop(itemID: "001", name: "Pear", quantity: 2, in: scope)
+        _ = try await book.recordCrop(itemID: "77", name: "Berry", quantity: 100, in: scope)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: book)
+        let id = goal.id.uuidString
+        let initial = try await session.lookupRecipe(savedGoalID: id)
+        XCTAssertTrue(initial.contains("Check the ingredients"))
+        XCTAssertTrue(initial.contains("uncounted"))
+        _ = try await session.changeBag(action: "record", itemID: "forage.77", quantity: 2, recipeGoalID: id)
+        let loaded = try await PlayGoalJournal(file: file).read(scope)
+        let saved = try XCTUnwrap(loaded.goals.first?.recipe)
+        let ready = saved.packing(in: loaded)
+        XCTAssertTrue(ready.covered, ready.report)
+        XCTAssertEqual(ready.marketReserves, ["001": 2])
+        XCTAssertTrue(ready.report.contains("Keep 2 × Berry [forage.77]"))
+        // The unlinked market stack numbered 77 cannot be silently sold under a recipe reserve.
+        XCTAssertTrue(ready.sale(in: loaded, using: nil).contains("Confirm the market grade"))
+        _ = try await book.forgetCrop(itemID: "77", in: scope)
+        let sale = try await session.lookupRecipe(savedGoalID: id, priceSurplus: true)
+        XCTAssertTrue(sale.contains("No recorded surplus"), sale)
+        let double = try await session.lookupRecipe(savedGoalID: id, crafts: 2)
+        XCTAssertTrue(double.contains("Check the ingredients"))
+        _ = try await session.changeBag(action: "record", itemID: "crop.001", quantity: 0, recipeGoalID: id)
+        let zero = try await book.read(scope)
+        XCTAssertEqual(zero.cropBag.first?.quantity, 0)
+        _ = try await session.changeBag(action: "forget", itemID: "forage.77", recipeGoalID: id)
+        let forgotten = try await book.read(scope)
+        XCTAssertTrue(forgotten.ingredientBag.isEmpty)
+        let other = try await book.read(.init(journalID: UUID(), role: scope.role!))
+        XCTAssertTrue(other.cropBag.isEmpty && other.ingredientBag.isEmpty)
+        await session.close()
+    }
+
     private func guide() -> RecipeGuide {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [FixtureRecipes.self]

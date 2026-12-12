@@ -48,7 +48,7 @@ struct PlayPlanView: View {
             catch { self.error = "Couldn’t open the saved play plan." }
         }
         .sheet(item: $editing) { goal in
-            PlayGoalEditor(goal: goal, existing: plan?.goals.contains { $0.id == goal.id } == true,
+            PlayGoalEditor(goal: goal, existing: plan?.goals.contains { $0.id == goal.id } == true, journal: journal, scope: scope, sample: sample,
                            save: { edited in plan = try await journal.save(edited, in: scope) },
                            delete: { plan = try await journal.delete(goal.id, in: scope) })
         }
@@ -97,14 +97,21 @@ private struct PlayGoalEditor: View {
     @State private var confirmDelete = false
     @Environment(\.dismiss) private var dismiss
     let existing: Bool
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let sample: Bool
     let save: (PlayGoal) async throws -> Void
     let delete: () async throws -> Void
 
-    init(goal: PlayGoal, existing: Bool, save: @escaping (PlayGoal) async throws -> Void, delete: @escaping () async throws -> Void) {
+    init(goal: PlayGoal, existing: Bool, journal: PlayGoalJournal, scope: PlayGoalScope, sample: Bool,
+         save: @escaping (PlayGoal) async throws -> Void, delete: @escaping () async throws -> Void) {
         _goal = State(initialValue: goal)
         _estimate = State(initialValue: goal.minutes.map(String.init) ?? "")
         self.save = save
         self.existing = existing
+        self.journal = journal
+        self.scope = scope
+        self.sample = sample
         self.delete = delete
     }
 
@@ -130,6 +137,11 @@ private struct PlayGoalEditor: View {
                         if let quality = recipe.quality { LabeledContent("Quality", value: quality) }
                         if recipe.ingredients.isEmpty { Text("No ingredient list was supplied.") }
                         ForEach(Array(recipe.ingredients.enumerated()), id: \.offset) { _, line in Text(line) }
+                        if scope.role != nil {
+                            NavigationLink("Check ingredients in my bag") {
+                                RecipeBagView(recipe: recipe, goalID: goal.id, journal: journal, scope: scope, sample: sample)
+                            }
+                        }
                         Text("Saved " + recipe.savedAt.formatted()).font(.footnote).foregroundStyle(.secondary)
                         Link("View on Miracle Parade", destination: recipe.source)
                     }
