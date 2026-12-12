@@ -87,6 +87,13 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         partial = await what_should_i_do_next(minutes=15, harvest=[*stacks, HarvestStack(crop="Unknown", quantity=1)])
         self.assertIn("Fish at the pond", partial["recommendations"][0]["action"])
         self.assertIsNone(partial["harvest_comparison"]["partial_trips"][0]["total_proceeds"])
+        offer = partial["recommendations"][1]
+        self.assertEqual((offer["visit_code"], offer["known_proceeds"], offer["unpriced_crops"]), ("Garden", 44, ["Unknown"]))
+        self.assertIn("44 Dough", offer["reason"])
+        home_partial = await what_should_i_do_next(harvest=[stacks[0], HarvestStack(crop="Unknown", quantity=1)])
+        home = home_partial["recommendations"][-1]
+        self.assertEqual((home["known_proceeds"], home["unpriced_crops"]), (20, ["Unknown"]))
+        self.assertNotIn("visit_code", home)
         self.market(end="1")
         stale = await what_should_i_do_next(harvest=stacks)
         self.assertEqual(stale["harvest_comparison"]["status"], "needs_fresh_prices")

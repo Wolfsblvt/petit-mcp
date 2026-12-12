@@ -37,12 +37,23 @@ def harvest_suggestion(comparison: dict) -> dict:
             reason += f" That is {trip['gain_over_home']} more than selling everything at home."
         return {**evidence, "action": "Check the listed buyer before selling your harvest.", "reason": reason,
                 "visit_code": trip["visit_code"]}
-    total = comparison["home"]["total_proceeds"]
+    home = comparison["home"]
+    total = home["total_proceeds"]
     if total is not None:
         return {**evidence, "action": "Check the home bid for your harvest.",
                 "reason": f"Home would pay {total}. No confirmed buyer on this board improves that total."}
-    return {**evidence, "action": "Check the missing crop bids before choosing a buyer.",
-            "reason": "No single confirmed destination prices the entire harvest."}
+    partial = comparison["partial_trips"][0] if comparison["partial_trips"] else home
+    missing = [line["crop"] for line in partial["lines"] if line["proceeds"] is None]
+    if len(missing) == len(partial["lines"]):
+        return {**evidence, "action": "Check the missing crop bids before choosing a buyer.",
+                "reason": "None of the supplied stacks has a confirmed sale price.", "unpriced_crops": missing}
+    code = partial["visit_code"]
+    action = f"Check buyer {code} for the priced part of your harvest." if code else "Check the priced stacks at home."
+    where = "at home or on this visit" if code else "at home"
+    subtotal = partial["known_proceeds"]
+    return {**evidence, **({"visit_code": code} if code else {}), "action": action,
+            "reason": f"The priced stacks would earn {subtotal} Dough {where}. Still unpriced: {', '.join(missing)}.",
+            "known_proceeds": subtotal, "unpriced_crops": missing}
 
 
 def include_harvest(suggestions: list[dict], comparison: dict) -> list[dict]:
