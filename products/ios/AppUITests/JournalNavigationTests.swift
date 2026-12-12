@@ -231,9 +231,15 @@ final class JournalNavigationTests: XCTestCase {
     func testAskForTheNextActivityFromLocalTools() {
         let app = XCUIApplication()
         app.launch()
-        app.buttons["Explore a sample planet"].tap()
+        let sample = app.buttons["Explore a sample planet"]
+        let samplePage = app.navigationBars["Sample planet"]
+        let ready = NSPredicate(format: "exists == true AND enabled == true")
+        let homeReady = XCTNSPredicateExpectation(predicate: ready, object: app.buttons["What should I do first?"])
+        XCTAssertEqual(XCTWaiter.wait(for: [homeReady], timeout: 15), .completed)
+        sample.tap()
+        guard samplePage.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         let questions = app.buttons["Ask about this planet"]
-        if !questions.isHittable { app.swipeUp() }
+        for _ in 0..<4 where !questions.isHittable { app.swipeUp() }
         questions.tap()
         let next = app.buttons["What should I do next?"]
         XCTAssertTrue(next.waitForExistence(timeout: 10))
