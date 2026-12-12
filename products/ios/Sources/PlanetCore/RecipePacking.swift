@@ -44,6 +44,43 @@ extension SavedRecipe {
         return market ?? other
     }
 
+    private func recordedCounts(in plan: PlayGoals) -> [String: BagCrop] {
+        Dictionary(uniqueKeysWithValues: ingredientChoices.compactMap { ingredient in
+            count(for: ingredient, in: plan).map { (ingredient.id, $0) }
+        })
+    }
+
+    /// Full crafts supported by the counted stacks and the published ingredient choices.
+    /// Missing recipe requirements leave the batch size unknown.
+    public func largestCountedBatch(in plan: PlayGoals) -> Int? {
+        guard let requirements, !requirements.isEmpty else { return nil }
+        let counts = recordedCounts(in: plan)
+        var upper = Int.max
+        var amounts: [Int] = []
+        for slot in requirements {
+            guard let amount = slot.quantity, amount > 0, !slot.choices.isEmpty else { return nil }
+            amounts.append(amount)
+            let available = slot.choices.reduce(0) { total, item in
+                let sum = total.addingReportingOverflow(counts[item.id]?.quantity ?? 0)
+                return sum.overflow ? Int.max : sum.partialValue
+            }
+            upper = min(upper, available / amount)
+        }
+        var lower = 0
+        while lower < upper {
+            let gap = upper - lower
+            let candidate = lower + gap / 2 + gap % 2
+            let needed = amounts.map { $0 * candidate }
+            let used = allocate(requirements, needed: needed, counts: counts)
+            let covered = zip(needed, used).allSatisfy { target, stacks in
+                stacks.values.reduce(0, +) == target
+            }
+            if covered { lower = candidate }
+            else { upper = candidate - 1 }
+        }
+        return lower
+    }
+
     public func packing(in plan: PlayGoals, crafts: Int = 1) -> RecipePacking {
         guard crafts > 0 else {
             let message = "Enter a positive number of crafts."
@@ -54,9 +91,7 @@ extension SavedRecipe {
             return .init(covered: false, report: "This saved recipe has no ingredient IDs. " + message,
                          nextAction: message, marketReserves: [:])
         }
-        let counts = Dictionary(uniqueKeysWithValues: ingredientChoices.compactMap { ingredient in
-            count(for: ingredient, in: plan).map { (ingredient.id, $0) }
-        })
+        let counts = recordedCounts(in: plan)
         let needed = requirements.map { slot -> Int? in
             guard let amount = slot.quantity, amount > 0 else { return nil }
             let (total, overflow) = amount.multipliedReportingOverflow(by: crafts)

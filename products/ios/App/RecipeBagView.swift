@@ -39,6 +39,13 @@ struct RecipeBagView: View {
                 let packing = recipe.packing(in: plan, crafts: Int(crafts) ?? 0)
                 Section(recipe.isMaterialCraft ? "Crafting plan" : "Cooking plan") {
                     LabeledContent("Crafts") { TextField("Crafts", text: $crafts).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
+                    if let batch = recipe.largestCountedBatch(in: plan) {
+                        if batch > 0 {
+                            Button("Use largest counted batch (\(batch))") { crafts = String(batch) }
+                        } else {
+                            Text("Your recorded counts don’t cover one craft yet.").foregroundStyle(.secondary)
+                        }
+                    }
                     Text(sale ?? packing.report).textSelection(.enabled)
                     if packing.covered {
                         Button("Price the remaining harvest") {

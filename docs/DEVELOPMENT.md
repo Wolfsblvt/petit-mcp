@@ -198,6 +198,8 @@ The packing list assigns each recorded unit to one ingredient slot. When the bag
 
 To try it offline, open **Explore a sample planet → Recipe guide for this planet → Try a sample cooking goal**. Count ten Wheat for the Sample Garden Loaf, then tap **Price the remaining harvest**. Four wheat go into the loaf. Selling the remaining six at Sample Garden would earn 126 Dough at the sample reading time.
 
+Tap **Use largest counted batch (2)** to plan two loaves from those same ten wheat. Pricing the remaining two wheat now gives 42 Dough. The calculation works offline for saved cooking and crafting goals, shares stacks across eligible slots, and keeps your original count. You can also ask on-device chat how many crafts the saved bag covers.
+
 Open `products/ios/PlanetJournal.xcodeproj` in Xcode, choose the **PlanetJournal** scheme and run on an iPhone simulator. **Explore a sample planet** opens two synthetic observations without writing them to your journal. **Import progress readings** opens Files and reads the Planet Card and Chronicle observations from a `petit-data export-readings` JSON file. The journal keeps progress on the device. Direct phone sign-in is still in development.
 
 From `products/ios`, run `swift test` with Swift 6.1 or later. The macOS workflow also runs the app on an iPhone simulator. The shared sample lives in `Tests/PlanetCoreTests/Fixtures/progress.json`.
