@@ -96,11 +96,6 @@ struct PlanetCardSheet: View {
                             LabeledContent("Region", value: reviewed.role.server)
                             LabeledContent("Observed", value: reviewed.observedAt.formatted())
                         }
-                        Section("Progress on this card") {
-                            ForEach(reviewed.counters.keys.sorted(), id: \.self) { key in
-                                LabeledContent(PlanetReading.counterLabel(key), value: String(reviewed.counters[key, default: 0]))
-                            }
-                        }
                         Button("Save to this device") {
                             busy = true
                             Task { @MainActor in
@@ -110,6 +105,11 @@ struct PlanetCardSheet: View {
                             }
                         }.disabled(busy)
                         Button("Back to card") { self.reviewed = nil }.disabled(busy)
+                        Section("Progress on this card") {
+                            ForEach(reviewed.counters.keys.sorted(), id: \.self) { key in
+                                LabeledContent(PlanetReading.counterLabel(key), value: String(reviewed.counters[key, default: 0]))
+                            }
+                        }
                     }
                 } else {
                     Text(browser.host).font(.footnote).foregroundStyle(.secondary).padding(.horizontal)

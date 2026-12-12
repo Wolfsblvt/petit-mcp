@@ -34,7 +34,7 @@ struct PlanetJournalView: View {
                     if loading {
                         ProgressView()
                     } else if roles.isEmpty {
-                        Text("No readings saved on this device.").foregroundStyle(.secondary)
+                        Text(savedCards.isEmpty ? "No readings saved on this device." : "No readings imported from Files.").foregroundStyle(.secondary)
                     }
                     ForEach(roles, id: \.self) { role in
                         NavigationLink(value: role) {

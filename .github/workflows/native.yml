@@ -29,6 +29,7 @@ jobs:
           xcrun simctl bootstatus "$phone" -b
           xcodebuild test -project PlanetJournal.xcodeproj -scheme PlanetJournal \
             -destination "id=$phone" -parallel-testing-enabled NO \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 180 \
             -derivedDataPath "$RUNNER_TEMP/planet-ios" -resultBundlePath "$RUNNER_TEMP/journal-test.xcresult"
       - name: Identify an app launch crash
         if: failure() && env.JOURNAL_SIMULATOR != ''
