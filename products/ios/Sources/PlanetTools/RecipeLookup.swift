@@ -76,13 +76,16 @@ enum RecipeLookup {
 extension LocalPlanetSession {
     /// Ask the public catalogue through the same MCP operation the native assistant uses.
     public func lookupRecipe(query: String? = nil, slug: String? = nil, savedGoalID: String? = nil, crafts: Int? = nil,
-                             priceSurplus: Bool? = nil) async throws -> String {
+                             priceSurplus: Bool? = nil, alsoMake: [(goalID: String, crafts: Int)] = []) async throws -> String {
         var arguments: [String: Value] = [:]
         arguments["query"] = query.map(Value.string)
         arguments["slug"] = slug.map(Value.string)
         arguments["saved_goal_id"] = savedGoalID.map(Value.string)
         arguments["crafts"] = crafts.map(Value.int)
         arguments["price_surplus"] = priceSurplus.map(Value.bool)
+        if !alsoMake.isEmpty {
+            arguments["also_make"] = .array(alsoMake.map { .object(["saved_goal_id": .string($0.goalID), "crafts": .int($0.crafts)]) })
+        }
         let result = try await client.callTool(name: RecipeLookup.tool.name, arguments: arguments)
         let answer = result.content.compactMap { part -> String? in
             guard case .text(let text, _, _) = part else { return nil }

@@ -131,6 +131,9 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(result.contains("Recorded counts cover these 2 recipes together."), result)
         XCTAssertTrue(result.contains("keep 4 · 1 available"), result)
         XCTAssertFalse(result.contains("Largest batch"))
+        let chat = try await session.lookupRecipe(savedGoalID: food.id.uuidString, priceSurplus: true,
+                                                  alsoMake: [(seat.id.uuidString, 2)])
+        XCTAssertEqual(chat, result)
         let unchanged = try await book.read(scope)
         XCTAssertEqual(unchanged, ready)
         _ = try await book.change(.finish, title: seat.title, id: seat.id, in: scope)
