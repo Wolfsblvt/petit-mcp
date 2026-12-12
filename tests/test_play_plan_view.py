@@ -71,6 +71,7 @@ async def browser_specimen():
                     frame = page.frame_locator("iframe")
                     await frame.get_by_text("Tell your assistant which UID and server to use.").wait_for()
                     assert await frame.get_by_role("button").count() == 0
+                    assert not await frame.locator("#duration").is_visible()
                     await deliver(method="ui/notifications/tool-input", params={"arguments": original})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": result.structuredContent})
                     pick = frame.get_by_role("button", name="42 · hill")
@@ -117,6 +118,39 @@ async def browser_specimen():
                     await page.wait_for_function("requests.length === 6")
                     assert await page.evaluate("requests[5].params.arguments") == {
                         **original, "uid": "42", "server": "garden", "shop_label": "orchard"}
+
+                    for goal, duration, priority in [("Plant fruit", 12, 5), ("Water seedlings", 4, 3)]:
+                        added = await client.call_tool("save_goal", {"id": goal.split()[0].lower(), "title": goal,
+                                                                    "minutes": duration, "priority": priority})
+                        assert not added.isError
+                    options = {**original, "server": "garden", "uid": "42"}
+                    full = await client.call_tool("what_should_i_do_next", options)
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": options})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": full.structuredContent})
+                    await frame.get_by_role("heading", name="Plant fruit").wait_for()
+                    minutes = frame.get_by_role("spinbutton", name="Minutes for this visit")
+                    assert await minutes.input_value() == "15"
+                    await minutes.fill("0")
+                    await frame.get_by_role("button", name="Replan").click()
+                    assert await minutes.evaluate("e => !e.validity.valid")
+                    await minutes.fill("5")
+                    await minutes.press("Enter")
+                    await page.wait_for_function("requests.length === 7")
+                    shorter = await page.evaluate("requests[6]")
+                    assert shorter["params"] == {"name": "what_should_i_do_next", "arguments": {**options, "minutes": 5}}
+                    await deliver(id=shorter["id"], result={"structuredContent": full.structuredContent})
+                    await frame.get_by_text("Choose again or ask your assistant.", exact=False).wait_for()
+                    await frame.get_by_role("button", name="Replan").click()
+                    await page.wait_for_function("requests.length === 8")
+                    retry = await page.evaluate("requests[7]")
+                    short = await client.call_tool(**retry["params"])
+                    await deliver(id=retry["id"], result={"structuredContent": short.structuredContent})
+                    await frame.get_by_role("heading", name="Water seedlings").wait_for()
+                    assert "4 of 5 min" in await frame.locator("#time").inner_text()
+                    await page.wait_for_function("requests.length === 9")
+                    assert await page.evaluate("requests[8].params.structuredContent") == {
+                        "selected_planet": {"uid": "42", "server": "garden"}, "visit_minutes": 5}
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
 
                     save_visits(state)
                     source = (await client.read_resource("ui://petit-planet/changes-v1.html")).contents[0].text

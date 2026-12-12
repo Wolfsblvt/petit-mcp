@@ -17,13 +17,16 @@
     .source, #time { font-size: .85rem; color: var(--muted); }
     #time, details { border-top: 1px solid var(--rule); margin-top: 1rem; padding-top: .75rem; }
     details summary { cursor: pointer; color: var(--leaf); font-weight: 650; }
-    summary:focus-visible, button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+    summary:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
     .options { display: flex; flex-wrap: wrap; gap: .5rem; }
     fieldset { margin: 1rem 0 .4rem; padding: 0; border: 0; min-width: 0; }
     fieldset legend { padding: 0; margin-bottom: .35rem; font-weight: 650; }
     .options button { min-height: 44px; padding: .4rem .8rem; font: inherit; color: var(--leaf);
       border: 1px solid var(--rule); border-radius: .5rem; background: var(--paper); cursor: pointer; }
     .options button[aria-pressed="true"] { border-color: var(--leaf); font-weight: 650; }
+    #duration input { width: 6rem; padding: .4rem; border: 1px solid var(--rule); border-radius: .5rem;
+      color: var(--ink); background: var(--paper); font: inherit; }
+    #duration button { background: var(--leaf); color: var(--paper); }
     ol { margin: .5rem 0 0; padding-left: 1.5rem; }
     ul { margin: .5rem 0; padding-left: 1.5rem; }
     li { padding-left: .2rem; }
@@ -86,7 +89,7 @@
     }
     function choose(label, args) {
       const id = nextId++;
-      pending = {id, args: {...toolArguments, ...args}};
+      pending = {id, args: {...toolArguments, ...args}, minutes: args.minutes};
       planetStatus("Opening the " + viewName + " for " + label + "…");
       send({id, method: "tools/call", params: {name: toolName, arguments: pending.args}});
     }
@@ -127,6 +130,7 @@
       } else if (ready && message.method === "ui/notifications/tool-input") {
         pending = null;
         toolArguments = message.params?.arguments ?? {};
+        status("Opening your " + viewName + "…");
         showPickers([], null, [], null);
       } else if (ready && message.method === "ui/notifications/tool-result") {
         pending = null;
@@ -134,12 +138,13 @@
         shops = [];
         render(message.params);
       } else if (ready && pending && message.id === pending.id && !message.method) {
-        const {args} = pending;
+        const {args, minutes} = pending;
         pending = null;
         const data = message.result?.structuredContent;
         const planet = args.uid && args.server ? {uid: args.uid, server: args.server} : null;
         if (message.error || message.result?.isError || !data ||
-            (planet && !matchesPlanet(data, planet)) || (args.shop_label && args.shop_label !== data.shop_label)) {
+            (planet && !matchesPlanet(data, planet)) || (args.shop_label && args.shop_label !== data.shop_label) ||
+            (minutes && data.session_plan?.available_minutes !== minutes)) {
           planetStatus("Couldn’t open that " + viewName + ". Choose again or ask your assistant.");
           return;
         }
@@ -156,6 +161,10 @@
         if (args.shop_label) {
           selection.selected_shop = args.shop_label;
           labels.push("shop " + args.shop_label);
+        }
+        if (minutes) {
+          selection.visit_minutes = minutes;
+          labels.push(minutes + " minutes for this visit");
         }
         if (hostCapabilities.updateModelContext?.structuredContent) {
           send({id: nextId++, method: "ui/update-model-context", params: {structuredContent: selection}});

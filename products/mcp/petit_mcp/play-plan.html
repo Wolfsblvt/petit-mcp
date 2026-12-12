@@ -6,12 +6,30 @@
       <p id="planet-status" class="source" role="status" hidden></p>
       <div id="bag"></div>
       <p id="time" hidden></p>
+      <fieldset id="duration" hidden>
+        <legend>Minutes for this visit</legend>
+        <div class="options">
+          <input type="number" id="minutes" aria-label="Minutes for this visit" inputmode="numeric" min="1" max="1440" step="1" required>
+          <button type="button" id="replan">Replan</button>
+        </div>
+        <p class="source">Your usual budget stays the same.</p>
+      </fieldset>
       <details id="deferred" hidden><summary>Goals outside this plan</summary><ul id="deferred-goals"></ul></details>
       <details id="rest" hidden><summary id="rest-title"></summary><ol id="later" start="2"></ol></details>
     </section>
     <script>
     const toolName = "what_should_i_do_next";
     const viewName = "play plan";
+    const minutesInput = document.getElementById("minutes");
+    function replan() {
+      if (!minutesInput.reportValidity()) return;
+      const minutes = minutesInput.valueAsNumber;
+      choose(minutes + " min", {minutes});
+    }
+    document.getElementById("replan").addEventListener("click", replan);
+    minutesInput.addEventListener("keydown", event => {
+      if (event.key === "Enter") replan();
+    });
     const matchesPlanet = (plan, chosen) => (plan?.recommendations?.length || plan?.action) &&
       plan.matching_planets?.some(role => samePlanet(role, chosen));
     function harvestDetails(row, sale) {
@@ -125,6 +143,8 @@
       showPickers(roles, selected ?? (roles.length === 1 ? roles[0] : null), labels, plan.shop_label);
       byId("bag").replaceChildren(...bagPacking(plan.recorded_harvest));
       const budget = plan.session_plan;
+      byId("duration").hidden = !hostCapabilities.serverTools || toolArguments === null;
+      minutesInput.value = budget?.available_minutes ?? "";
       byId("time").hidden = !budget;
       if (budget) {
         byId("time").textContent = budget.planned_minutes + " of " + budget.available_minutes +

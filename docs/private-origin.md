@@ -12,6 +12,8 @@ When a connected assistant supports MCP Apps, asking “What should I do first i
 
 Browser preview of the MCP card using a synthetic journal. The two lists are expanded.
 
+If you have less time than expected, change **Minutes for this visit** and choose **Replan**. The card asks the planner for a fresh answer with the new time and your other selections. It leaves the saved budget alone. This control needs a host that can supply the original question arguments and call the planner again.
+
 With several matching planets, choose a UID and server under **Plan for a planet** to rerun the same question. The budget, recipe quantities and other choices carry forward. You can switch planets again to compare the answers. Hosts that provide tool calls and the original question arguments can display the buttons. Other hosts list the UIDs and servers for you to give your assistant.
 
 For a harvest recommendation, expand **What to sell where**. Each stack shows the quantity to take, the home bid or listed buyer, and the expected Dough. A partial estimate identifies crops with no confirmed price. If a buyer is recommended, the visit code appears alongside the action so you can check the bid in game.
