@@ -31,7 +31,8 @@ struct RecipeBagView: View {
     @State private var edit: RecipeIngredient?
     @State private var quantity = ""
     @State private var saving = false
-    @State private var sale: String?
+    @State private var showSale = false
+    @State private var shop: HomeShopReading?
 
     var body: some View {
         List {
@@ -46,14 +47,19 @@ struct RecipeBagView: View {
                             Text("Your recorded counts don’t cover one craft yet.").foregroundStyle(.secondary)
                         }
                     }
-                    Text(sale ?? packing.report).textSelection(.enabled)
+                    if showSale {
+                        let dates = [Date.now] + [shop?.observedAt, shop?.board?.observedAt, shop?.endsAt].compactMap { $0 }
+                        TimelineView(.explicit(dates.sorted())) { context in
+                            let at = sample ? (shop?.board?.observedAt ?? shop?.observedAt ?? context.date) : context.date
+                            MarketAdviceView(advice: packing.saleAdvice(in: plan, using: shop, at: at))
+                        }
+                    } else { Text(packing.report).textSelection(.enabled) }
                     if packing.covered {
                         Button("Price the remaining harvest") {
                             Task {
                                 do {
-                                    let shop = try await HomeShopReading.forJournal(sample: sample)
-                                    let at = sample ? (shop?.board?.observedAt ?? shop?.observedAt ?? .now) : Date.now
-                                    sale = packing.sale(in: plan, using: shop, at: at)
+                                    shop = try await HomeShopReading.forJournal(sample: sample)
+                                    showSale = true
                                 } catch { self.error = "Couldn’t open the shop reading." }
                             }
                         }
@@ -78,7 +84,7 @@ struct RecipeBagView: View {
             if let error { Text(error) }
         }
         .navigationTitle(recipe.title)
-        .onChange(of: crafts) { _ in sale = nil }
+        .onChange(of: crafts) { _ in showSale = false }
         .task {
             do { plan = try await journal.read(scope) }
             catch { self.error = "Couldn’t open the bag for this planet." }
@@ -113,7 +119,7 @@ struct RecipeBagView: View {
                 let updated = try await journal.countIngredient(goalID: goalID, itemID: item.id, quantity: quantity, in: scope)
                 plan = updated
                 countsChanged?(updated)
-                sale = nil
+                showSale = false
                 error = nil
                 edit = nil
             } catch PlayGoalJournal.InputError.missingGradeTable {

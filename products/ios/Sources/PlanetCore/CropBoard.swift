@@ -32,11 +32,15 @@ extension HomeShopReading {
 
     /// Compare one crop stack to the reachable bids in the paired display.
     public func boardComparison(for bid: Bid, units: Int?, at now: Date) -> String? {
+        boardAdvice(for: bid, units: units, at: now)?.text
+    }
+
+    public func boardAdvice(for bid: Bid, units: Int?, at now: Date) -> MarketAdvice? {
         guard let board else { return nil }
         guard observedAt <= now, board.observedAt <= now, let endsAt, now < endsAt else {
-            return "Refresh the shop and board before choosing where to sell."
+            return MarketAdvice("Refresh the shop and board before choosing where to sell.")
         }
-        guard let itemID = bid.itemID, !itemID.isEmpty else { return "Crop ID unknown. Cannot match a buyer." }
+        guard let itemID = bid.itemID, !itemID.isEmpty else { return MarketAdvice("Crop ID unknown. Cannot match a buyer.") }
         let buyers = Dictionary(grouping: board.offers.filter { $0.itemID == itemID }, by: \.code)
         var best: (code: String, unitPrice: Int)?
         var conflicts = 0
@@ -48,10 +52,10 @@ extension HomeShopReading {
             best = (first.code, price)
         }
         let caution = conflicts == 0 ? "" : " Buyers with conflicting or incomplete bids: \(conflicts)."
-        guard let best else { return "No confirmed visit bid for this crop on the displayed board." + caution }
+        guard let best else { return MarketAdvice("No confirmed visit bid for this crop on the displayed board." + caution) }
         let home = bids.filter { $0.itemID == itemID }.allSatisfy { $0.unitPrice == bid.unitPrice } ? bid.unitPrice : nil
         if let home, home >= best.unitPrice {
-            return "Sell at home. The highest confirmed visit bid was \(best.unitPrice) Dough per unit." + caution
+            return MarketAdvice("Sell at home. The highest confirmed visit bid was \(best.unitPrice) Dough per unit." + caution)
         }
         var result = "Check buyer \(best.code) · \(best.unitPrice) Dough per unit"
         if let units, units > 0 {
@@ -63,6 +67,6 @@ extension HomeShopReading {
             }
         }
         if home == nil { result += " · home comparison unavailable" }
-        return result + "." + caution
+        return MarketAdvice(result + "." + caution, visitCode: best.code)
     }
 }

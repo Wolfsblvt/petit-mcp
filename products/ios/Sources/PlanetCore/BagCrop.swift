@@ -23,11 +23,15 @@ extension PlayGoals {
 
     /// Compare only the surplus the player chose to sell, using their selected shop display.
     public func bagSale(using shop: HomeShopReading?, keep: [String: Int] = [:], at now: Date = .now) -> String {
+        bagSaleAdvice(using: shop, keep: keep, at: now).text
+    }
+
+    public func bagSaleAdvice(using shop: HomeShopReading?, keep: [String: Int] = [:], at now: Date = .now) -> MarketAdvice {
         let bag = cropBag
-        guard !bag.isEmpty else { return bagReport }
+        guard !bag.isEmpty else { return MarketAdvice(bagReport) }
         let ids = Set(bag.map(\.itemID))
         guard keep.allSatisfy({ ids.contains($0.key) && $0.value >= 0 }) else {
-            return "Use recorded crop IDs and nonnegative whole quantities to keep."
+            return MarketAdvice("Use recorded crop IDs and nonnegative whole quantities to keep.")
         }
         var stacks: [HarvestStack] = []
         var lines: [String] = []
@@ -37,10 +41,11 @@ extension PlayGoals {
             if surplus > 0 { stacks.append(HarvestStack(crop: crop.itemID, quantity: surplus)) }
             lines.append("\(crop.label) [\(crop.itemID)] · \(crop.quantity) counted · keep \(reserve) · \(surplus) available · \(crop.observedAt.ISO8601Format())")
         }
-        let advice: String
-        if stacks.isEmpty { advice = "No recorded surplus to sell." }
-        else if let shop { advice = shop.harvestReport(stacks, at: now, exactItemIDs: true) }
-        else { advice = "Open a dated shop and board in Home crop bids to price your surplus." }
-        return ([advice, "Player-reported counts for the selected planet"] + lines).joined(separator: "\n")
+        let advice: MarketAdvice
+        if stacks.isEmpty { advice = MarketAdvice("No recorded surplus to sell.") }
+        else if let shop { advice = shop.harvestAdvice(stacks, at: now, exactItemIDs: true) }
+        else { advice = MarketAdvice("Open a dated shop and board in Home crop bids to price your surplus.") }
+        let text = ([advice.text, "Player-reported counts for the selected planet"] + lines).joined(separator: "\n")
+        return MarketAdvice(text, visitCode: advice.visitCode)
     }
 }

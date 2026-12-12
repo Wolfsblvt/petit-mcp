@@ -80,7 +80,15 @@ final class CropBoardTests: XCTestCase {
         let shop = try HomeShopJournal.latestDisplay(in: Data(contentsOf: url))
         let date = try XCTUnwrap(shop.board?.observedAt)
         let stacks = [HarvestStack(crop: "wheat", quantity: 2), HarvestStack(crop: "sample-turnip", quantity: 8)]
-        let result = shop.harvestReport(stacks, at: date)
+        let advice = shop.harvestAdvice(stacks, at: date)
+        XCTAssertEqual(advice.visitCode, "Sample Hill")
+        let bid = try XCTUnwrap(shop.bids.first { $0.itemID == "sample-wheat" })
+        XCTAssertEqual(shop.boardAdvice(for: bid, units: 2, at: date)?.visitCode, "Sample Garden")
+        let deadline = try XCTUnwrap(shop.endsAt)
+        XCTAssertNil(shop.boardAdvice(for: bid, units: 2, at: deadline)?.visitCode)
+        XCTAssertNil(shop.harvestAdvice(stacks, at: deadline).visitCode)
+        XCTAssertNil(shop.harvestAdvice([.init(crop: "unknown", quantity: 1)], at: date).visitCode)
+        let result = advice.text
         for expected in ["Check buyer Sample Hill", "Total: 130 Dough", "home at 17 each · 34 Dough",
                          "Sample Hill at 12 each · 96 Dough", "1 unpriced stack"] {
             XCTAssertTrue(result.contains(expected), result)
