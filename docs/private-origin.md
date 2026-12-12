@@ -18,7 +18,9 @@ For a [Snowfall Keepsake](source-coverage.md#season-of-snowfall-keepsakes), tell
 
 Browser preview with synthetic rewards and progress. One Archiboo would still be missing after collecting the listed rewards.
 
-Tell the assistant which tasks are open and on which boards. Expand **Your task boards** to see which counters share an objective, distinguish similar titles by set and check the next one-time Bazaar milestone if you supplied a completed count. For a reward-focused plan, **Next Omnidex rewards** shows the recorded counts, their sources and the rewards listed for each nearest threshold. Confirm progress and claims in game.
+Tell the assistant which tasks are open and on which boards. Expand **Your task boards** to see which counters share an objective. In an interactive card, choose the matching set for a repeated title, then use **Mark done** or **Reopen** to replan. Check each board separately. If the Bazaar credited a task, enter the new completed count and press **Update total** to see the next milestone. The card never increments that total on its own.
+
+These edits affect this visit only. Switching to another planet clears the report. The game and your journal stay unchanged. For a reward-focused plan, **Next Omnidex rewards** shows the recorded counts, their sources and the rewards listed for each nearest threshold. Confirm progress and claims in game.
 
 Try “I’ve discovered nine flowers. What should I do first in fifteen minutes?” You can give counts before connecting a planet. Changing the time keeps those counts for the current plan. Switching to another planet clears them and looks for rewards on that planet instead.
 

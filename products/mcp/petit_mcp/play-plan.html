@@ -150,7 +150,7 @@
         return Number.isInteger(quantity) ? quantity + " × " + item.name : item.name;
       }).join(", ");
     }
-    function dailyChecklist(plan) {
+    function dailyChecklist(plan, multiplePlanets) {
       if (!plan) return [];
       const details = document.createElement("details");
       details.append(element("summary", "Your task boards"));
@@ -160,6 +160,26 @@
       }
       const names = {footprints: "Footprints", "footprints-starter": "Starter Footprints",
         mingle: "Mingle", "bazaar-first-tasks": "First Bazaar tasks"};
+      const report = toolArguments?.checklist;
+      const editable = hostCapabilities.serverTools && !multiplePlanets && report;
+      if (editable) {
+        details.open = Boolean(byId("checklist").querySelector("details[open]"));
+        details.append(element("p", "Update each board separately for this visit. The game and journal stay unchanged.", "source"));
+      }
+      function action(row, task, label, changes) {
+        const indices = task.report_indices;
+        if (!editable || !indices?.length || !indices.every(i => report.tasks?.[i]?.board === task.board)) return;
+        const button = element("button", label);
+        button.type = "button";
+        button.setAttribute("aria-label", label + " · " + (names[task.board] || task.board) + " · " + task.title);
+        button.addEventListener("click", () => {
+          const tasks = report.tasks.map((original, i) => indices.includes(i) ? {...original, ...changes} : original);
+          choose("your updated boards", {checklist: {...report, tasks}});
+        });
+        const controls = element("div", "", "options");
+        controls.append(button);
+        row.append(controls);
+      }
       function entry(task, title) {
         const sets = task.listed_sets ?? [];
         const label = sets.length ? (sets.length === 1 ? "Set " : "Sets ") + sets.join(", ") : "";
@@ -168,7 +188,11 @@
       }
       for (const activity of plan.activities) {
         const list = document.createElement("ul");
-        for (const task of activity.tasks) list.append(entry(task, task.title));
+        for (const task of activity.tasks) {
+          const row = entry(task, task.title);
+          action(row, task, "Mark done", {done: true});
+          list.append(row);
+        }
         details.append(element("h2", activity.action), list);
       }
       for (const task of plan.unresolved) {
@@ -179,11 +203,28 @@
           continue;
         }
         const list = document.createElement("ul");
-        for (const choice of task.choices) list.append(entry(choice, choice.action));
-        details.append(list, element("p", "Tell your assistant which objective you see."));
+        for (const choice of task.choices) {
+          const row = entry(choice, choice.action);
+          if (choice.listed_sets?.length === 1 &&
+              task.choices.filter(c => c.listed_sets?.includes(choice.listed_sets[0])).length === 1) {
+            const number = choice.listed_sets[0];
+            action(row, task, "Use set " + number, {set_number: number});
+          }
+          list.append(row);
+        }
+        details.append(list);
+        if (list.querySelectorAll("button").length !== task.choices.length) {
+          details.append(element("p", "Tell your assistant which objective you see."));
+        }
       }
       if (plan.reported_done.length) {
-        details.append(element("p", "Reported complete: " + plan.reported_done.map(task => task.title).join(", ")));
+        const list = document.createElement("ul");
+        for (const task of plan.reported_done) {
+          const row = entry(task, task.title);
+          action(row, task, "Reopen", {done: false});
+          list.append(row);
+        }
+        details.append(element("h2", "Reported complete"), list);
       }
       const bazaar = plan.one_time_bazaar_milestones;
       if (bazaar) {
@@ -191,6 +232,27 @@
         details.append(element("h2", "First Bazaar tasks · " + bazaar.current + " completed"));
         details.append(element("p", next ? [next.remaining + " more to reach " + next.threshold,
           rewards(next.rewards)].filter(Boolean).join(" · ") : "No further milestone listed."));
+      }
+      if (editable && (bazaar || report.tasks?.some(t => t.board === "bazaar-first-tasks"))) {
+        const label = element("label", "Completed total on the First Bazaar board");
+        label.htmlFor = "bazaar-total";
+        const total = document.createElement("input");
+        total.id = label.htmlFor;
+        total.type = "number";
+        total.inputMode = "numeric";
+        total.min = "0";
+        total.required = true;
+        total.value = report.bazaar_first_completed ?? "";
+        const update = () => {
+          if (total.reportValidity()) choose("the Bazaar", {checklist: {...report, bazaar_first_completed: total.valueAsNumber}});
+        };
+        total.addEventListener("keydown", event => { if (event.key === "Enter") update(); });
+        const button = element("button", "Update total");
+        button.type = "button";
+        button.addEventListener("click", update);
+        const controls = element("div", "", "options");
+        controls.append(total, button);
+        details.append(label, controls);
       }
       details.append(element("p", "Check progress and seasonal rewards in game. Tasks have no time estimate.", "source"));
       return [details];
@@ -258,8 +320,8 @@
       const sale = plan.harvest_comparison ?? plan.recorded_harvest?.sale;
       byId("first").replaceChildren(recommendation(rows[0], "h1", sale));
       if (plan.reward_message) byId("first").append(element("p", plan.reward_message, "source"));
-      byId("checklist").replaceChildren(...dailyChecklist(plan.daily_plan));
       const roles = plan.matching_planets ?? [];
+      byId("checklist").replaceChildren(...dailyChecklist(plan.daily_plan, roles.length > 1));
       const labels = plan.recorded_harvest?.labels ?? plan.harvest_comparison?.boards?.map(b => b.label) ?? [];
       showPickers(roles, selected ?? (roles.length === 1 ? roles[0] : null), labels, plan.shop_label);
       byId("bag").replaceChildren(...bagPacking(plan.recorded_harvest));

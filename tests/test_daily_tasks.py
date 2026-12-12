@@ -41,6 +41,8 @@ class DailyTaskPlan(unittest.IsolatedAsyncioTestCase):
             daily = response["daily_plan"]
             self.assertEqual([g["action"] for g in daily["activities"]], ["Play the wheel", "Catch fish"])
             self.assertEqual(daily["reported_done"][0]["listed_rewards"], [{"name": "Gelee", "qty": 5}])
+            self.assertEqual(daily["reported_done"][0]["report_indices"], [3, 4])
+            self.assertEqual([task["report_indices"] for task in first["daily_tasks"]], [[1], [2]])
             self.assertEqual(daily["one_time_bazaar_milestones"]["next_threshold"]["remaining"], 1)
             self.assertEqual(response["session_plan"]["remaining_minutes"], 15)
             self.assertNotIn("daily_plan", await server.what_should_i_do_next())
@@ -53,6 +55,7 @@ class DailyTaskPlan(unittest.IsolatedAsyncioTestCase):
             daily = await daily_tasks.include(suggestions, daily_tasks.Checklist(tasks=selections), "eng")
             self.assertEqual(suggestions[0]["task_to_check"]["status"], "choose_objective")
             self.assertEqual([r["status"] for r in daily["unresolved"]], ["choose_objective", "no_match"])
+            self.assertEqual([r["report_indices"] for r in daily["unresolved"]], [[0], [1]])
             self.assertEqual([c["listed_sets"] for c in daily["unresolved"][0]["choices"]], [[1], [2]])
             selections[0]["set_number"] = 2
             await daily_tasks.include(suggestions, daily_tasks.Checklist(tasks=selections), "eng")

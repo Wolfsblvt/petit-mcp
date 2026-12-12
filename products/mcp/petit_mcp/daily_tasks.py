@@ -68,16 +68,19 @@ async def plan(report: Checklist, language):
         return {**reference, "status": "source_schema_changed"}
     resolved = {}
     unresolved = []
-    for task in report.tasks:
+    for index, task in enumerate(report.tasks):
         options = matches(task, table, language)
         if len(options) != 1:
-            unresolved.append({**task.model_dump(), "status": "choose_objective" if options else "no_match",
+            unresolved.append({**task.model_dump(), "report_indices": [index],
+                               "status": "choose_objective" if options else "no_match",
                                "choices": [entry for _, entry in options]})
             continue
         objective, entry = options[0]
         identity = (task.board, entry["title"], objective)
-        previous = resolved.get(identity)
-        resolved[identity] = {**entry, "done": task.done or bool(previous and previous["done"])}
+        # A player can name the same task by title and by objective. Reopening must update both reports.
+        current = resolved.setdefault(identity, {**entry, "done": False, "report_indices": []})
+        current["report_indices"].append(index)
+        current["done"] |= task.done
 
     groups = {}
     for (board, title, objective), entry in resolved.items():

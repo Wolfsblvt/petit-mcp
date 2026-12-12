@@ -180,6 +180,49 @@ async def browser_specimen():
                     assert "Pick pears · Set 2" in tasks and "Water trees · Set 3" in tasks
                     assert "1 more to reach 3 · 1 × Ticket" in tasks
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    assert await frame.locator("#checklist button").count() == 0
+
+                    prior_requests = await page.evaluate("requests.length")
+                    report = checklist.model_dump(exclude_none=True)
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": {"checklist": report, "minutes": 10}})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        "recommendations": rows, "daily_plan": boards}})
+                    async def revise(label, index=None, **change):
+                        before = await page.evaluate("requests.length")
+                        await frame.get_by_role("button", name=label).click()
+                        await page.wait_for_function("n => requests.length === n + 1", arg=before)
+                        call = await page.evaluate("requests.at(-1)")
+                        if index is None:
+                            report.update(change)
+                        else:
+                            report["tasks"][index].update(change)
+                        assert call["params"] == {"name": "what_should_i_do_next",
+                                                   "arguments": {"checklist": report, "minutes": 10}}
+                        suggestions = []
+                        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": table}):
+                            revised = await daily_tasks.include(suggestions, daily_tasks.Checklist(**report), "eng")
+                        await deliver(id=call["id"], result={"structuredContent": {
+                            "recommendations": suggestions, "daily_plan": revised, "session_plan": {
+                                "planned_minutes": 0, "remaining_minutes": 10, "available_minutes": 10}}})
+                        await page.wait_for_function("n => requests.length === n + 2", arg=before)
+                        assert await page.evaluate("requests.at(-1).params.structuredContent") == {
+                            "visit_minutes": 10, "checklist": report}
+
+                    await revise("Use set 3 · Footprints · Garden", 2, set_number=3)
+                    assert "Pick pears" not in await frame.locator("#checklist").inner_text()
+                    await revise("Mark done · Footprints · Wheel", 0, done=True)
+                    assert await frame.get_by_role("button", name="Mark done · Mingle").is_visible()
+                    await revise("Mark done · Mingle", 1, done=True)
+                    assert await frame.locator("h1").inner_text() == "Water trees"
+                    await revise("Reopen · Footprints · Wheel", 0, done=False)
+                    assert await frame.locator("h1").inner_text() == "Play the wheel"
+                    total = frame.get_by_role("spinbutton", name="Completed total on the First Bazaar board")
+                    assert await total.input_value() == "2"
+                    await total.fill("0")
+                    await revise("Update total", bazaar_first_completed=0)
+                    assert "3 more to reach 3" in await frame.locator("#checklist").inner_text()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await page.evaluate("n => requests.splice(n)", prior_requests)
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
                         "recommendations": rows, **omnidex_rewards.prioritize(rows, {"status": "rate_limited"})}})
                     assert "limiting requests" in await frame.locator("#first").inner_text()
@@ -197,7 +240,7 @@ async def browser_specimen():
                     assert not await frame.locator("#checklist").inner_text()
 
                     # A reported subgroup count follows a time change, never a switch to another planet.
-                    counted = {"subgroup_counts": {"flowers": 8}, "minutes": 15}
+                    counted = {"subgroup_counts": {"flowers": 8}, "minutes": 15, "checklist": report}
                     planets = [{"uid": "42", "server": "garden"}, {"uid": "42", "server": "hill"}]
                     await deliver(method="ui/notifications/tool-input", params={"arguments": counted})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
@@ -223,7 +266,8 @@ async def browser_specimen():
                     await frame.get_by_role("button", name="42 · hill").click()
                     await page.wait_for_function("requests.length === 14")
                     assert await page.evaluate("requests[13].params.arguments") == {
-                        **planets[1], "minutes": 10, "subgroup_counts": None, "prioritize_reward": True}
+                        **planets[1], "minutes": 10, "subgroup_counts": None, "prioritize_reward": True,
+                        "checklist": None}
                     switched = await page.evaluate("requests[13]")
                     await deliver(id=switched["id"], result={"structuredContent": {
                         "recommendations": [{"action": "Check the garden."}], "matching_planets": planets[1:],
@@ -250,7 +294,7 @@ async def browser_specimen():
                     await page.wait_for_function("requests.length === 17")
                     selection = await page.evaluate("requests[16].params.structuredContent")
                     assert selection == {"selected_planet": planets[1], "prioritize_reward": True,
-                                         "visit_minutes": 10, "subgroup_counts": values}
+                                         "visit_minutes": 10, "subgroup_counts": values, "checklist": None}
                     assert await fish.input_value() == "0"
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     await frame.get_by_role("button", name="Skip rewards").click()
