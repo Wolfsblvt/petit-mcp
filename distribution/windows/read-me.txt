@@ -32,6 +32,13 @@ catalogue ID you chose. To keep four of that item while pricing the rest:
 
   Runtime\python.exe companion.py plan --sell-from-bag --keep ITEM_ID 4
 
+To keep the ingredients for a dish and price the remaining crop stacks, use:
+
+  Runtime\python.exe companion.py plan --cook-before-selling "Gingerbread Cookie" 4
+
+Repeat --cook-before-selling for another dish. If a recipe calls for more
+than the bag covers, the plan shows which ingredients to check before selling.
+
 You can plan from your own goals before signing in. In a terminal opened in
 the extracted folder, use:
 

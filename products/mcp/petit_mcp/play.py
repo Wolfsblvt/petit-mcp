@@ -9,6 +9,7 @@ from pathlib import Path
 
 from pydantic import TypeAdapter, ValidationError, validate_call
 
+from . import catalogue, recipes
 from .harvest import Harvest
 from .ingredients import BagCounts
 from .server import (forget_ingredient_count, forget_neighbor_visit, journal, list_goals, list_ingredient_counts,
@@ -105,6 +106,25 @@ def display(plan: dict, *, available_planets: list[dict] | None = None) -> str:
     if bag := plan.get("recorded_harvest"):
         if bag.get("role"):
             lines.append("\nRecorded bag: " + plain(bag["role"]["uid"]) + " | " + plain(bag["role"]["server"]))
+        if reserve := bag.get("recipe_reserve"):
+            lines.append("Set aside for cooking:")
+            names = {row["item_id"]: row.get("name") for row in reserve["records_used"]}
+            for item, amount in reserve["quantities"].items():
+                lines.append(f"   {amount} x {plain(names.get(item) or item)} [{plain(item)}]")
+        if cooking := bag.get("crafting_plan"):
+            if cooking.get("failed_recipe"):
+                lines.append(f"   Could not read {plain(cooking['failed_recipe'])}: {plain(cooking['status'])}")
+            for dish in cooking.get("recipes", []):
+                lines.append(f"   {dish['crafts']} x {plain(dish.get('name') or dish['slug'])}")
+                if not dish["requirements"]:
+                    lines.append("      Check the ingredients in game. The catalogue supplied no slots.")
+                for slot in dish["requirements"]:
+                    missing = slot["stock"]["unfilled"]
+                    label = plain(slot.get("label") or "Ingredient")
+                    if missing is None or not slot.get("alternatives"):
+                        lines.append(f"      {label}: check the required quantity and options in game.")
+                    elif missing:
+                        lines.append(f"      {label}: {missing} still unfilled from recorded counts.")
         for row in bag.get("stacks", []):
             lines.append(f"   {plain(row['item_id'])}: {row['quantity']} recorded, keep {row['keep_quantity']}, "
                          f"{row['available_to_sell']} available | {plain(row['status'])} | {observation_time(row['observed_at'])}")
@@ -235,6 +255,41 @@ def run_visit(args, parser):
         parser.error(f"Invalid {problem['loc'][0]}. {problem['msg']}")
 
 
+async def cooking_list(entries):
+    """Resolve displayed dish names locally. A lowercase catalogue slug can be used directly."""
+    portions = {}
+    for label, amount in entries:
+        try:
+            count = int(amount)
+        except ValueError:
+            count = 0
+        if count < 1:
+            raise ValueError("Give each dish a positive whole number of crafts.")
+        if label in portions:
+            raise ValueError("Give each dish once with the total number of crafts.")
+        portions[label] = count
+    names = [name for name in portions if not catalogue.SEGMENT.fullmatch(name)]
+    matched = {}
+    if names:
+        result = await catalogue.match_names(names, "eng", kind="recipe")
+        if result["status"] != "ok":
+            raise ValueError(f"Recipe names unavailable: {plain(result['status'])}. Try the catalogue slug.")
+        if result["unresolved"]:
+            row = result["unresolved"][0]
+            choices = ", ".join(plain(option["slug"]) for option in row["candidates"] if option.get("slug"))
+            raise ValueError(f"No unique recipe for {plain(row['name'])}. Use its catalogue slug." + (f" Matches: {choices}." if choices else ""))
+        matched = result["matched"]
+    crafts = {}
+    for name, count in portions.items():
+        slug = matched[name].get("slug") if name in matched else name
+        if not isinstance(slug, str) or not catalogue.SEGMENT.fullmatch(slug):
+            raise ValueError(f"No usable catalogue slug for {plain(name)}.")
+        if slug in crafts:
+            raise ValueError("Two entries select the same dish. Give its total craft count once.")
+        crafts[slug] = count
+    return TypeAdapter(recipes.CraftingList).validate_python(crafts)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state-dir", type=Path, help="The same private folder used by petit-connect")
@@ -249,6 +304,8 @@ def main(argv=None):
     parser.add_argument("--sell", nargs=2, metavar=("CROP", "QUANTITY"), action="append",
                         help="Value a harvest stack using your saved shop and board. Repeat for more crops.")
     parser.add_argument("--sell-from-bag", action="store_true", help="Compare the sale of recorded crops on one planet")
+    parser.add_argument("--cook-before-selling", nargs=2, metavar=("DISH", "CRAFTS"), action="append",
+                        help="Set aside ingredients before pricing the surplus. Use an English recipe name or catalogue slug. Repeat for several dishes.")
     parser.add_argument("--keep", nargs=2, metavar=("ITEM_ID", "QUANTITY"), action="append",
                         help="Reserve this many units of a recorded bag item before pricing a sale. Repeat for other items.")
     commands = parser.add_subparsers(dest="command")
@@ -288,8 +345,8 @@ def main(argv=None):
     edit.add_argument("--estimate", type=int, help="Your estimate in minutes")
     edit.add_argument("--priority", type=int, choices=range(1, 6), default=3, help="Priority from 1 to 5 (highest)")
     args = parser.parse_args(argv)
-    if (args.keep or args.sell_from_bag) and (args.sell or args.command):
-        parser.error("Use --sell-from-bag or --keep when opening a plan without explicit --sell quantities.")
+    if (args.keep or args.sell_from_bag or args.cook_before_selling) and (args.sell or args.command):
+        parser.error("Use recorded bag sale options when opening a plan without explicit --sell quantities.")
     keep = {} if args.sell_from_bag else None
     if args.keep:
         try:
@@ -324,9 +381,15 @@ def main(argv=None):
             harvest = TypeAdapter(Harvest).validate_python([{"crop": crop, "quantity": qty} for crop, qty in args.sell])
         except ValidationError:
             parser.error("--sell expects a crop name or item ID (1–100 characters) and a positive whole quantity, for up to 100 stacks.")
+    try:
+        cooking = asyncio.run(cooking_list(args.cook_before_selling)) if args.cook_before_selling else None
+    except ValidationError:
+        parser.error("Choose up to 20 recipes with a positive craft count each.")
+    except ValueError as error:
+        parser.error(str(error))
     result = asyncio.run(what_should_i_do_next(minutes=args.minutes, prioritize_reward=args.reward, uid=args.uid,
                                                server=args.server, harvest=harvest, birthdays_on=args.birthdays_on,
-                                               visits_since=args.visits_since, keep_in_bag=keep))
+                                               visits_since=args.visits_since, keep_in_bag=keep, crafts_before_sale=cooking))
     available = None
     if (args.uid is not None or args.server is not None) and not result["matching_planets"]:
         available = journal().planning_roles()

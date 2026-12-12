@@ -32,6 +32,22 @@ class TerminalPlan(unittest.TestCase):
         with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
             self.run_plan("--sell", "Wheat", "2", "--keep", "crop.1", "4")
 
+    def test_cook_before_selling_prices_only_surplus_and_explains_a_shortage(self):
+        self.run_plan("--uid", "42", "--server", "fixture", "bag", "record", "--id", "crop.1", "4")
+        def recipe(slug, crafts, language):
+            return {"status": "ok", "name": "Pear Tart", "crafts": crafts, "requirements": [
+                {"label": "Pear", "quantity": crafts * 2, "alternatives": [{"id": "crop.1", "name": "Pear"}]}]}
+        lookup = {"status": "ok", "matched": {"Pear Tart": {"slug": "pear-tart"}}, "unresolved": []}
+        with patch("petit_mcp.recipes.plan", side_effect=recipe), patch("petit_mcp.catalogue.match_names", return_value=lookup) as names:
+            served = self.run_plan("--cook-before-selling", "Pear Tart", "2")
+            self.assertIn("4 x Pear [crop.1]", served)
+            self.assertIn("4 recorded, keep 4, 0 available", served)
+            short = self.run_plan("--cook-before-selling", "pear-tart", "3")
+            self.assertIn("Pear: 2 still unfilled", short)
+            names.assert_awaited_once_with(["Pear Tart"], "eng", kind="recipe")
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                self.run_plan("--cook-before-selling", "pear-tart", "0")
+
     def test_bag_updates_keep_newer_counts_and_distinguish_zero_from_forgetting(self):
         role = ["--uid", "42", "--server", "fixture"]
         when = "2026-03-01T10:00:00Z"
