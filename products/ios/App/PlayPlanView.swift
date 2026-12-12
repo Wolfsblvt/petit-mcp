@@ -45,7 +45,7 @@ struct PlayPlanView: View {
         .toolbar { Button("Add goal") { editing = PlayGoal(title: "") }.disabled(plan == nil) }
         .task {
             do { plan = try await journal.read(scope) }
-            catch { error = "Couldn’t open the saved play plan." }
+            catch { self.error = "Couldn’t open the saved play plan." }
         }
         .sheet(item: $editing) { goal in
             PlayGoalEditor(goal: goal, existing: plan?.goals.contains { $0.id == goal.id } == true,
@@ -75,7 +75,7 @@ struct PlayPlanView: View {
                         Button(goal.completed ? "Reopen" : "Finish") {
                             Task {
                                 do { plan = try await journal.setCompleted(!goal.completed, id: goal.id, in: scope) }
-                                catch { error = "Couldn’t change this goal. Reopen the plan and try again." }
+                                catch { self.error = "Couldn’t change this goal. Reopen the plan and try again." }
                             }
                         }
                     }
