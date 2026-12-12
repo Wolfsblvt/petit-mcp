@@ -24,7 +24,7 @@
     .options button { min-height: 44px; padding: .4rem .8rem; font: inherit; color: var(--leaf);
       border: 1px solid var(--rule); border-radius: .5rem; background: var(--paper); cursor: pointer; }
     .options button[aria-pressed="true"] { border-color: var(--leaf); font-weight: 650; }
-    #checklist .options { margin-block: .35rem .65rem; }
+    #checklist .options, #plot-result .options { margin-block: .35rem .65rem; }
     #duration input, #counts input, #checklist input, #progress input, #task-query, #plot input, select { width: 6rem; padding: .4rem; border: 1px solid var(--rule); border-radius: .5rem;
       color: var(--ink); background: var(--paper); font: inherit; }
     #counts label, #progress label { display: flex; justify-content: space-between; gap: .5rem; align-items: center; margin: .4rem 0; }
@@ -103,7 +103,7 @@
     }
     function setPending(request) {
       pending = request;
-      const controls = "#checklist button, #checklist input, #task-search fieldset, #plot fieldset, #progress fieldset, #reward, #neighbor-picker";
+      const controls = "#checklist button, #checklist input, #task-search fieldset, #plot fieldset, #plot-result button, #progress fieldset, #reward, #neighbor-picker";
       for (const control of document.querySelectorAll(controls)) control.disabled = Boolean(request);
     }
     function choose(label, args) {

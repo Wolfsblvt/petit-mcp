@@ -43,6 +43,7 @@ class FarmingPlan(unittest.IsolatedAsyncioTestCase):
             moves = [{"action": "Visit the orchard"}]
             report = await farming.include(moves, farming.Plot(pests_present=True), "eng")
             self.assertEqual([m["action"] for m in moves], ["Remove the pests.", "Visit the orchard"])
+            self.assertEqual(moves[0]["plot_condition"], "pests_present")
             self.assertEqual(report["plot"], {"target_grade": "regular", "pests_present": True})
             moves = moves[1:]
             await farming.include(moves, farming.Plot(pests_present=False), "eng")

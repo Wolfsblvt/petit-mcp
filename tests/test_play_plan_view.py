@@ -382,11 +382,14 @@ async def browser_specimen():
                         {"id": "care", "rows": [{"check": {"eng": "The plot is watered"}, "effect": {"eng": "Water helps."}},
                                                  {"check": {"eng": "Pests are on the plant"}, "effect": {"eng": "Lower quality."}}]}]}
                     seeds = {"sections": [{"id": "crops", "rows": [{"crop": {"eng": "Wheat"}, "stages": 2, "seed_price": 7}]}]}
-                    checked = dict(ordinary.structuredContent)
-                    checked["recommendations"] = list(checked["recommendations"])
-                    with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **k: {
-                            "status": "ok", "data": guide if path == "/datasets/farming" else seeds}):
-                        checked["plot_plan"] = await farming.include(checked["recommendations"], farming.Plot(**report), "eng")
+                    async def plot_plan(current):
+                        answer = dict(ordinary.structuredContent)
+                        answer["recommendations"] = list(answer["recommendations"])
+                        with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **k: {
+                                "status": "ok", "data": guide if path == "/datasets/farming" else seeds}):
+                            answer["plot_plan"] = await farming.include(answer["recommendations"], farming.Plot(**current), "eng")
+                        return answer
+                    checked = await plot_plan(report)
                     await deliver(id=check["id"], result={"structuredContent": checked})
                     await page.wait_for_function("requests.length === 2")
                     assert await page.evaluate("requests[1].params.structuredContent.plot") == report
@@ -421,9 +424,27 @@ async def browser_specimen():
                     assert garden["params"]["arguments"] == {**planets[0], "plot": report}
                     await deliver(id=garden["id"], result={"structuredContent": {**checked, "matching_planets": planets[:1]}})
                     await page.wait_for_function("requests.length === 6")
+                    for index, (label, fields) in enumerate([
+                        ("I watered it", {"watered_this_stage": True}),
+                        ("I see pests", {"pests_present": True}),
+                        ("I cleared the pests", {"pests_present": False}),
+                    ]):
+                        button = frame.get_by_role("button", name=label)
+                        await button.click()
+                        count = 7 + index * 2
+                        await page.wait_for_function(f"requests.length === {count}")
+                        event = await page.evaluate("requests.at(-1)")
+                        assert await button.is_disabled()
+                        report = {**report, **fields}
+                        assert event["params"]["arguments"] == {**planets[0], "plot": report}
+                        updated_plan = await plot_plan(report)
+                        await deliver(id=event["id"], result={"structuredContent": {**updated_plan, "matching_planets": planets[:1]}})
+                        await page.wait_for_function(f"requests.length === {count + 1}")
+                        assert await page.evaluate("requests.at(-1).params.structuredContent.plot") == report
+                    await frame.get_by_text("You reported this stage watered and free of pests.").wait_for()
                     await frame.get_by_role("button", name="42 · hill").click()
-                    await page.wait_for_function("requests.length === 7")
-                    assert await page.evaluate("requests[6].params.arguments") == {**planets[1], "plot": None}
+                    await page.wait_for_function("requests.length === 13")
+                    assert await page.evaluate("requests[12].params.arguments") == {**planets[1], "plot": None}
 
                     invitation = await client.call_tool("what_should_i_do_next", {
                         "snowfall_invitation": {"neighbor": "Heyu", "starsea_encounters": 0}})

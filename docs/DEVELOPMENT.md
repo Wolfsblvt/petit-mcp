@@ -18,6 +18,8 @@ From the source checkout, run `uv run --locked petit-plan --interactive --minute
 
 In an assistant, try “I have 15 minutes. My wheat has pests, and I haven’t checked the water yet. What first?” Both MCP servers accept a single `plot` report in `what_should_i_do_next`. A confirmed care problem goes before ordinary goals. An unconfirmed check follows them. The plan leaves your goal estimates intact. In a compatible interactive card, **Check a growing crop** lets you update or remove the report. Switching to another planet clears it. For the full fertilizer and skill reference, ask for `plan_crop_care`.
 
+After you check the plot in game, use **I watered it** or **I cleared the pests** beside the recommendation. If a condition is still unknown, choose the answer that matches what you see. Each button updates just that part of the current report.
+
 For a scriptable sequence, use a stable goal ID such as `garden`. Reusing an ID with `goal set` replaces that goal.
 
 ```sh

@@ -32,6 +32,7 @@ async def include(suggestions: list[dict], plot: Plot, language: str) -> dict:
     first = (confirmed or steps)[0]
     crop = result.get("crop", {}).get("name")
     move = {"action": f"{crop} · {first['action']}" if crop else first["action"],
+            "plot_condition": first["condition"],
             "reason": first["reference"] or "Check this growth stage in game.",
             "source": "player report and Miracle Parade" if confirmed else "Miracle Parade · condition unknown"}
     if confirmed:
@@ -60,13 +61,13 @@ def named(value, language: str) -> list[dict]:
 
 def plot_checks(care: list[dict], watered: bool | None, pests: bool | None, language: str) -> list[dict]:
     checks = []
-    for reported, needs_care, label, action, confirm in (
-        (watered, False, "The plot is watered", "Water this plot.", "Check whether the plot is watered for this stage."),
-        (pests, True, "Pests are on the plant", "Remove the pests.", "Check the plant for pests."),
+    for field, reported, needs_care, label, action, confirm in (
+        ("watered_this_stage", watered, False, "The plot is watered", "Water this plot.", "Check whether the plot is watered for this stage."),
+        ("pests_present", pests, True, "Pests are on the plant", "Remove the pests.", "Check the plant for pests."),
     ):
         row = next((r for r in care if catalogue.localized(r.get("check"), "eng") == label), None)
         if row and (reported is None or reported == needs_care):
-            checks.append({"action": confirm if reported is None else action,
+            checks.append({"condition": field, "action": confirm if reported is None else action,
                            "basis": "condition_unknown" if reported is None else "player_report",
                            "reference": catalogue.localized(row.get("effect"), language)})
     return checks

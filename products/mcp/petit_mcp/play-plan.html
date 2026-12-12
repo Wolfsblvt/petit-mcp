@@ -86,6 +86,25 @@
     });
     document.getElementById("clear-plot").addEventListener("click", () => choose("the rest of this visit", {plot: null}));
 
+    function plotChoices(step, report) {
+      const controls = element("div", "", "options");
+      const field = step.condition;
+      function add(label, value) {
+        const button = element("button", label);
+        button.type = "button";
+        button.addEventListener("click", () => choose("this plot", {plot: {...report, [field]: value}}));
+        controls.append(button);
+      }
+      if (field === "watered_this_stage") {
+        add(report[field] == null ? "Already watered" : "I watered it", true);
+        if (report[field] == null) add("Needs water", false);
+      } else if (field === "pests_present") {
+        add(report[field] == null ? "No pests" : "I cleared the pests", false);
+        if (report[field] == null) add("I see pests", true);
+      }
+      return controls;
+    }
+
     function showPlot(plan, editable, first) {
       const report = plan?.plot ?? {};
       byId("plot").hidden = !editable;
@@ -108,9 +127,15 @@
       if (plan.status !== "planned") {
         result.append(element("p", "Farming guide unavailable. Check this stage in game or try again."));
       }
+      const primary = plan.care_now.find(step => step.condition && step.condition === first.plot_condition);
+      if (primary && editable) result.prepend(plotChoices(primary, report));
       for (const step of plan.care_now) {
-        if (first.action.endsWith(step.action) && first.reason === step.reference) continue;
+        if (step === primary) continue;
         result.append(element("p", [step.action, step.reference].filter(Boolean).join(" ")));
+        if (editable) result.append(plotChoices(step, report));
+      }
+      if (report.watered_this_stage && report.pests_present === false) {
+        result.append(element("p", "You reported this stage watered and free of pests."));
       }
       if (target.skill_status === "higher_level_needed") {
         result.append(element("p", "Requires Farming Skill " + target.required_skill + ". You reported level " + report.farming_skill + "."));
@@ -128,7 +153,8 @@
       }
       const next = plan.next_listed_skill_level;
       if (next) result.append(element("p", ["Next level " + next.level, next.goal, next.perk].filter(Boolean).join(" · ")));
-      result.append(element("p", "Miracle Parade · Your plot report applies to this stage. Harvest time and grade are uncertain.", "source"));
+      result.append(element("p", "Miracle Parade · Harvest time and grade are uncertain. " +
+        (editable ? "Updates tell your assistant what you checked this stage." : "Your report applies to this stage."), "source"));
     }
     function replan() {
       if (!minutesInput.reportValidity()) return;
