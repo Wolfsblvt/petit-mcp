@@ -20,6 +20,20 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
         let status: Int
         if url.path == "/v1/recipe", fields == ["q": "Soup & fruit", "limit": "12", "locale": "eng", "langs": "eng"] {
             body = "[" + recipe + "]"; status = 200
+        } else if url.path == "/v1/datasets/cooking", fields == ["langs": "eng"] {
+            body = """
+            {"sections":[{"id":"dishes","rows":[
+                {"dish":[{"ref":"recipe.1"}]},
+                {"chef":1,"cookware":{"eng":"Oven"},"dish":[{"ref":"recipe.9"}]},
+                {"chef":2,"cookware":{"eng":"Oven"},"dish":[{"ref":"recipe.11"}]},
+                {"chef":1,"cookware":{"eng":"Blender"},"dish":[{"ref":"recipe.12"}]},
+                {"dish":[{"ref":"recipe.20"},{"ref":"recipe.21"},{"ref":"recipe.22"},{"ref":"recipe.23"}]}
+            ]}]}
+            """
+            status = 200
+        } else if url.path == "/v1/recipe", fields == ["langs": "eng"] {
+            body = #"[{"id":"recipe.1","slug":"orchard-soup"},{"id":"recipe.9","slug":"fruit-tart"}]"#
+            status = 200
         } else if url.path == "/v1/recipe/orchard-soup", fields == ["langs": "eng"] {
             body = recipe; status = 200
         } else if url.path == "/v1/recipe/fruit-tart", fields == ["langs": "eng"] {
@@ -57,6 +71,41 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
 }
 
 final class RecipeGuideTests: XCTestCase {
+    func testPantryComparesEachDishSeparatelyAndKeepsUnknownUnlocks() async throws {
+        let guide = guide()
+        let book = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
+        let tart = SavedRecipe(try await guide.recipe("fruit-tart"))
+        let goal = try await book.change(.save, title: "Cook tart", recipe: tart, in: scope)
+        try await book.countIngredient(goalID: goal.id, itemID: "crop.001", quantity: 4, in: scope)
+        let bench = SavedRecipe(try await guide.recipe("garden-bench"))
+        _ = try await book.change(.save, title: "Build bench", recipe: bench, in: scope)
+        let plan = try await book.read(scope)
+        let menu = try await guide.menu(chefLevel: 1, cookware: "oven", offset: 0)
+        XCTAssertEqual(menu.total, 6)
+        XCTAssertEqual(menu.nextOffset, 5)
+        XCTAssertEqual(menu.unavailable, ["recipe.20", "recipe.21", "recipe.22"])
+        XCTAssertEqual(menu.choices(in: plan).map(\.id), ["recipe.9", "recipe.1"])
+        let last = try await guide.menu(chefLevel: 1, cookware: "oven", offset: 5)
+        XCTAssertEqual(last.unavailable, ["recipe.23"])
+        XCTAssertNil(last.nextOffset)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: book, recipes: guide)
+        let tools = try await session.catalogue()
+        let online = try await tools.perform("find_dishes_from_my_bag", argumentsJSON:
+            #"{"browse":true,"chef_level":1,"cookware":"Oven"}"#)
+        XCTAssertTrue(online.contains("Recorded counts cover 1 × Fruit Tart"), online)
+        XCTAssertTrue(online.contains("Next offset: 5"), online)
+        XCTAssertTrue(online.contains("Orchard Soup"), online)
+        do { _ = try await guide.recipe("busy"); XCTFail("Expected provider backoff") }
+        catch RecipeGuide.Failure.rateLimited { }
+        let saved = try await tools.perform("find_dishes_from_my_bag", argumentsJSON: "{}")
+        XCTAssertTrue(saved.contains(goal.id.uuidString), saved)
+        XCTAssertFalse(saved.contains("Garden Bench"), saved)
+        let after = try await book.read(scope)
+        XCTAssertEqual(after, plan)
+        await session.close()
+    }
+
     func testScreenshotCountsRespectMarketGradesAndNewerIngredientCorrections() async throws {
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
         let book = PlayGoalJournal()

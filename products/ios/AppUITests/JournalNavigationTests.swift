@@ -182,6 +182,33 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Export this planet’s readings to Files"].waitForExistence(timeout: 5))
     }
 
+    func testCompareSavedDishesWithOneStackOffline() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Explore a sample planet"].tap()
+        let guide = app.buttons["Recipe guide for this planet"]
+        for _ in 0..<4 where !guide.isHittable { app.swipeUp() }
+        guide.tap()
+        app.buttons["Try two recipes together"].tap()
+        let wheat = app.buttons["ingredient-crop.1"]
+        XCTAssertTrue(wheat.waitForExistence(timeout: 10))
+        if !wheat.isHittable { app.swipeUp() }
+        wheat.tap()
+        let units = app.textFields["Units counted"]
+        units.tap()
+        units.typeText("3")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(units.waitForNonExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["What can I make?"].tap()
+        let covered = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Recorded counts cover 1 × Sample Wheat Crackers")).firstMatch
+        XCTAssertTrue(covered.waitForExistence(timeout: 5), app.debugDescription)
+        let short = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "1 unfilled")).firstMatch
+        XCTAssertTrue(short.exists, app.debugDescription)
+        covered.tap()
+        XCTAssertTrue(wheat.waitForExistence(timeout: 5))
+    }
+
     func testReserveWheatForBothRecipesBeforePricing() {
         let app = XCUIApplication()
         app.launch()

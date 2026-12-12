@@ -216,7 +216,7 @@ public struct LocalPlanetSession: Sendable {
                         "properties": ["crop": ["type": "string", "minLength": 1], "quantity": ["type": "integer", "minimum": 1]]]]
                  ]], annotations: .init(readOnlyHint: true, openWorldHint: false))
         ] : []
-        let bagTools = [CropBagTools.list, CropBagTools.change] + (homeShop == nil ? [] : [CropBagTools.sale])
+        let bagTools = [CropBagTools.list, CropBagTools.change, PantryLookup.tool] + (homeShop == nil ? [] : [CropBagTools.sale])
         let tools = sharedTools + shopTools + (scope.role == nil ? [] : planetTools + bagTools)
         // The practice journal demonstrates the bundled price period. Personal readings age during a conversation.
         let sampleDate = samplePrices ? homeShop.map { max($0.observedAt, $0.board?.observedAt ?? $0.observedAt) } : nil
@@ -276,6 +276,11 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == CollectionTools.list.name || request.name == CollectionTools.record.name {
                 let report = try await CollectionTools.report(request.name, arguments: request.arguments ?? [:], journal: goals, scope: scope)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == PantryLookup.tool.name {
+                let plan = try await goals.read(scope)
+                let report = try await PantryLookup.report(request.arguments ?? [:], guide: recipes, plan: plan)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if bagTools.contains(where: { $0.name == request.name }) {
