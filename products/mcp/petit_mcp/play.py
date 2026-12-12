@@ -7,7 +7,9 @@ import logging
 import os
 from pathlib import Path
 
-from .server import what_should_i_do_next
+from pydantic import ValidationError, validate_call
+
+from .server import journal, list_goals, save_goal, what_should_i_do_next
 
 
 def plain(value: str) -> str:
@@ -24,15 +26,16 @@ def observation_time(value: str) -> str:
     return stamp.astimezone().strftime("%Y-%m-%d %H:%M %z") if stamp.utcoffset() is not None else plain(value)
 
 
-def display(plan: dict) -> str:
+def display(plan: dict, *, available_planets: list[dict] | None = None) -> str:
     """Render the recommended actions with their evidence and any player-estimated budget."""
     lines = ["Your Petit Planet play plan"]
     budget = plan["session_plan"]
     if budget:
-        lines.append(f"Your session: {budget['available_minutes']} minutes. Recorded goals use {budget['planned_minutes']} minutes.")
+        lines.append(f"Your session: {budget['available_minutes']} minutes. Recorded goals use {budget['planned_minutes']} minutes. "
+                     f"Unallocated: {budget['remaining_minutes']} minutes.")
     for index, rec in enumerate(plan["recommendations"], 1):
         lines.extend(["", f"{index}. {plain(rec['action'])}", "   " + plain(rec["reason"])])
-        evidence = plain(rec["source"])
+        evidence = plain(rec["source"] or "Source unavailable")
         if rec.get("observed_at"):
             evidence += " | observed " + observation_time(rec["observed_at"])
         lines.append("   " + evidence)
@@ -66,11 +69,43 @@ def display(plan: dict) -> str:
                 lines.append(f"   Check {plain(grade['ingredient'] or 'ingredient')} grade: {plain(str(grade['grade']))}.")
         if rec.get("note"):
             lines.append("   " + plain(rec["note"]))
-    if len(plan["matching_planets"]) > 1:
-        lines.append("\nChoose a planet with --uid and --server for its collection suggestions.")
+    if available_planets is not None:
+        lines.append("\nNo saved planet matches that selection.")
+    choices = plan["matching_planets"] if available_planets is None else available_planets
+    if len(choices) > 1 or (available_planets is not None and choices):
+        lines.append("\nChoose a saved planet using --uid and --server:")
+        for role in choices:
+            lines.append(f"   UID {plain(role['uid'])} | server {plain(role['server'])}")
     elif not plan["matching_planets"] and plan["market_status"] != "saved_observation":
+        if not plan["open_goals"]:
+            lines.append('\nTo plan without signing in, use goal set garden "Plan my garden" --estimate 10. Then open the plan again.')
         lines.append("\nConnect your Planet Card or home shop to include its readings in your plan.")
     return "\n".join(lines)
+
+
+def run_goal(args, parser):
+    """Edit the same private goals the MCP planner reads."""
+    if args.goal_action == "list":
+        records = list_goals()["goals"]
+        for record in records:
+            status = "done" if record["done"] else "open"
+            estimate = f"{record['minutes']} minutes" if record["minutes"] is not None else "time unknown"
+            print(f"{plain(record['id'])} | {status} | priority {record['priority']} | {estimate} | {plain(record['title'])}")
+        if not records:
+            print("Your journal has no goals yet.")
+    elif args.goal_action == "finish":
+        if not journal().finish_goal(args.id):
+            parser.error("That goal ID is absent. Use goal list to see your saved goals.")
+        print(f"Finished goal {plain(args.id)}.")
+    else:
+        try:
+            validate_call(save_goal)(id=args.id, title=args.title, priority=args.priority, minutes=args.estimate)
+        except ValidationError as error:
+            problem = error.errors(include_input=False)[0]
+            parser.error(f"Invalid {problem['loc'][0]}. {problem['msg']}")
+        except ValueError as error:
+            parser.error(str(error))
+        print(f"Saved goal {args.id}.")
 
 
 def main(argv=None):
@@ -80,14 +115,33 @@ def main(argv=None):
     parser.add_argument("--reward", action=argparse.BooleanOptionalAction, default=None, help="Override the saved reward priority for this session")
     parser.add_argument("--uid", help="Select a saved planet by UID")
     parser.add_argument("--server", help="Select a saved planet's server")
+    commands = parser.add_subparsers(dest="command")
+    goals = commands.add_parser("goal", help="Keep goals in the same journal your assistant uses")
+    actions = goals.add_subparsers(dest="goal_action", required=True)
+    actions.add_parser("list", help="Show saved goals, including finished ones")
+    finish = actions.add_parser("finish", help="Mark a goal as complete")
+    finish.add_argument("id")
+    edit = actions.add_parser("set", help="Save or replace a goal with this ID")
+    edit.add_argument("id", help="A short identifier such as garden")
+    edit.add_argument("title")
+    edit.add_argument("--estimate", type=int, help="Your estimate in minutes")
+    edit.add_argument("--priority", type=int, choices=range(1, 6), default=3, help="Priority from 1 to 5 (highest)")
     args = parser.parse_args(argv)
     if args.minutes is not None and not 1 <= args.minutes <= 1440:
         parser.error("--minutes must be between 1 and 1440")
     if args.state_dir:
         os.environ["PETIT_STATE_DIR"] = str(args.state_dir.resolve())
+    if args.command == "goal":
+        if any(value is not None for value in (args.minutes, args.reward, args.uid, args.server)):
+            parser.error("Use session options when opening a plan. Use goal set --estimate for a goal's duration.")
+        run_goal(args, goals)
+        return
     logging.getLogger("httpx").setLevel(logging.WARNING)
     result = asyncio.run(what_should_i_do_next(minutes=args.minutes, prioritize_reward=args.reward, uid=args.uid, server=args.server))
-    print(display(result))
+    available = None
+    if (args.uid is not None or args.server is not None) and not result["matching_planets"]:
+        available = journal().planning_roles()
+    print(display(result, available_planets=available))
 
 
 if __name__ == "__main__":

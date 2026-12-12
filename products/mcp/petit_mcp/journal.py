@@ -147,6 +147,11 @@ class Journal:
         with self.open() as db:
             return [dict(row) for row in db.execute("SELECT * FROM goals ORDER BY done, priority DESC, id")]
 
+    def finish_goal(self, key: str) -> bool:
+        """Mark just the completion flag, preserving the player's title, priority and estimate."""
+        with self.open() as db:
+            return bool(db.execute("UPDATE goals SET done=1 WHERE id=?", (key,)).rowcount)
+
     def delete_goal(self, key: str):
         with self.open() as db:
             removed = db.execute("DELETE FROM goals WHERE id=?", (key,)).rowcount

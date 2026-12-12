@@ -12,15 +12,19 @@
 
 On Windows x64, the portable build includes **Connect Petit Planet.cmd** and **My Play Plan.cmd**. Connect once, then open My Play Plan to see a suggested first move, why it matters, and when its supporting data was observed. The development build is available from source. [Windows build and player setup](docs/DEVELOPMENT.md#portable-windows-build).
 
-With [uv](https://docs.astral.sh/uv/) and Python 3.12+ installed, clone the repository and prepare the local server.
+With [uv](https://docs.astral.sh/uv/) and Python 3.12+ installed, you can get a personal plan from the terminal before connecting a game account or an assistant.
 
 ```sh
 git clone https://github.com/Wolfsblvt/petit-mcp.git
 cd petit-mcp
 uv sync --locked
+uv run --locked petit-plan goal set garden "Plan my garden" --estimate 10 --priority 5
+uv run --locked petit-plan --minutes 15
 ```
 
-In a client that supports MCP stdio servers, add this configuration. Replace the directory with the absolute path to your checkout.
+The plan puts your garden first and leaves five minutes free. Replace the example with your own activity. Use `petit-plan goal finish garden` through the same `uv run --locked` command when you finish. [Local goals and player folders](docs/DEVELOPMENT.md#your-first-play-plan).
+
+To use the same journal with an assistant, add this configuration in a client that supports MCP stdio servers. Replace the directory with the absolute path to your checkout.
 
 ```json
 {

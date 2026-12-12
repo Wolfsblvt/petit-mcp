@@ -12,7 +12,24 @@ Run `uv run python -m unittest discover -s tests` for the offline suite, includi
 
 ## Private player data
 
+### Your first play plan
+
+From the source checkout, run these commands to save an activity, plan a session, and mark the activity finished.
+
+```sh
+uv run --locked petit-plan goal set garden "Plan my garden" --estimate 10 --priority 5
+uv run --locked petit-plan --minutes 15
+uv run --locked petit-plan goal finish garden
+uv run --locked petit-plan goal list
+```
+
+The estimate is your own. The plan fits open goals into the time you give it. Reusing an ID with `goal set` replaces its title, estimate and priority and reopens it. An assistant connected to this journal can use the same goals. If the journal contains several planets, the terminal shows the saved UID and server choices. Pass both with `--uid` and `--server` to see one planet's collection and Neighbor suggestions.
+
+### Choose the player folder
+
 `PETIT_STATE_DIR` selects your journal and saved market observations. The default is `.petit-planet` under your home directory. Use a private folder outside the source checkout. Each installation directory represents **one player**. Keep separate folders for separate players. Local SQLite stores goals and Chronicle history. The browser profile is local sign-in state and deserves the same protection as your normal browser profile.
+
+For a custom folder, put `--state-dir PATH` before `goal` or the session options on each `petit-plan` command. Pass that same path to `petit-connect --state-dir PATH` and set `PETIT_STATE_DIR` in your MCP client's server environment. A portable Windows build uses its adjacent `Player` folder by default.
 
 ### Starmigo market
 

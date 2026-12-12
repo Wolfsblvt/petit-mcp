@@ -15,6 +15,14 @@ applies here too. To try it once in a fifteen-minute session, run:
 
   Runtime\python.exe companion.py plan --minutes 15 --reward
 
+You can plan from your own goals before signing in. In a terminal opened in
+the extracted folder, use:
+
+  Runtime\python.exe companion.py plan goal set garden "Plan my garden" --estimate 10
+  Runtime\python.exe companion.py plan --minutes 15
+  Runtime\python.exe companion.py plan goal finish garden
+  Runtime\python.exe companion.py plan goal list
+
 To use the data with a local MCP client that supports stdio, set its command
 to the full path of Runtime\python.exe in this folder. Set the first argument
 to the full path of companion.py and the second to serve. For example:
