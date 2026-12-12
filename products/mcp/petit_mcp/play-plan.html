@@ -17,7 +17,13 @@
     .source, #time { font-size: .85rem; color: var(--muted); }
     #time, details { border-top: 1px solid var(--rule); margin-top: 1rem; padding-top: .75rem; }
     details summary { cursor: pointer; color: var(--leaf); font-weight: 650; }
-    summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+    summary:focus-visible, button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+    #planet-options { display: flex; flex-wrap: wrap; gap: .5rem; }
+    #planet-picker { margin: 1rem 0 .4rem; padding: 0; border: 0; min-width: 0; }
+    #planet-picker legend { padding: 0; margin-bottom: .35rem; font-weight: 650; }
+    #planet-options button { min-height: 44px; padding: .4rem .8rem; font: inherit; color: var(--leaf);
+      border: 1px solid var(--rule); border-radius: .5rem; background: var(--paper); cursor: pointer; }
+    #planet-options button[aria-pressed="true"] { border-color: var(--leaf); font-weight: 650; }
     ol { margin: .5rem 0 0; padding-left: 1.5rem; }
     ul { margin: .5rem 0; padding-left: 1.5rem; }
     li { padding-left: .2rem; }
@@ -30,6 +36,8 @@
     <section id="plan" hidden>
       <p class="label">First move</p>
       <div id="first"></div>
+      <fieldset id="planet-picker" hidden><legend>Plan for a planet</legend><div id="planet-options"></div></fieldset>
+      <p id="planet-status" class="source" role="status" hidden></p>
       <div id="bag"></div>
       <p id="time" hidden></p>
       <details id="deferred" hidden><summary>Goals outside this plan</summary><ul id="deferred-goals"></ul></details>
@@ -144,7 +152,42 @@
       byId("status").hidden = false;
       byId("status").textContent = text;
     }
-    function render(result) {
+    let hostCapabilities = {};
+    let planArguments = null;
+    let nextId = 2;
+    let pendingPlanet = null;
+    function planetStatus(text) {
+      byId("planet-status").textContent = text;
+      byId("planet-status").hidden = !text;
+    }
+    function showPlanets(roles, selected) {
+      const options = byId("planet-options");
+      options.replaceChildren();
+      byId("planet-picker").hidden = roles.length <= 1;
+      planetStatus("");
+      if (roles.length <= 1) return;
+      const canChoose = hostCapabilities.serverTools && planArguments !== null;
+      for (const role of roles) {
+        const label = role.uid + " · " + role.server;
+        if (!canChoose) {
+          options.append(element("span", label));
+          continue;
+        }
+        const button = element("button", label);
+        button.type = "button";
+        button.setAttribute("aria-pressed", String(role.uid === selected?.uid && role.server === selected?.server));
+        button.addEventListener("click", () => {
+          const id = nextId++;
+          pendingPlanet = {id, label, uid: role.uid, server: role.server, roles};
+          planetStatus("Opening the plan for " + label + "…");
+          send({id, method: "tools/call", params: {name: "what_should_i_do_next",
+            arguments: {...planArguments, uid: role.uid, server: role.server}}});
+        });
+        options.append(button);
+      }
+      if (!canChoose) planetStatus("Tell your assistant which UID and server to use.");
+    }
+    function render(result, selected) {
       const plan = result?.structuredContent;
       if (result?.isError || !Array.isArray(plan?.recommendations)) {
         status("The play plan couldn’t be displayed. Ask for your next move again.");
@@ -154,6 +197,7 @@
       if (!rows.length) { status("This plan has no suggested moves."); return; }
       const sale = plan.harvest_comparison ?? plan.recorded_harvest?.sale;
       byId("first").replaceChildren(recommendation(rows[0], "h1", sale));
+      showPlanets(selected?.roles ?? plan.matching_planets ?? [], selected);
       byId("bag").replaceChildren(...bagPacking(plan.recorded_harvest));
       const budget = plan.session_plan;
       byId("time").hidden = !budget;
@@ -196,13 +240,39 @@
       if (event.source !== window.parent || message?.jsonrpc !== "2.0") return;
       if (message.id === 1 && !ready && !message.method) {
         if (!message.result) { status("This assistant couldn’t open the play-plan view."); return; }
+        hostCapabilities = message.result.hostCapabilities ?? {};
         applyContext(message.result.hostContext);
         ready = true;
         send({method: "ui/notifications/initialized", params: {}});
         new ResizeObserver(() => send({method: "ui/notifications/size-changed",
           params: {height: Math.ceil(document.body.getBoundingClientRect().height)}})).observe(document.body);
+      } else if (ready && message.method === "ui/notifications/tool-input") {
+        pendingPlanet = null;
+        planArguments = message.params?.arguments ?? {};
+        showPlanets([]);
       } else if (ready && message.method === "ui/notifications/tool-result") {
+        pendingPlanet = null;
         render(message.params);
+      } else if (ready && pendingPlanet && message.id === pendingPlanet.id && !message.method) {
+        const chosen = pendingPlanet;
+        pendingPlanet = null;
+        const plan = message.result?.structuredContent;
+        if (message.error || message.result?.isError || !plan?.recommendations?.length ||
+            !plan.matching_planets?.some(role => role.uid === chosen.uid && role.server === chosen.server)) {
+          planetStatus("Couldn’t open that planet’s plan. Choose again or ask your assistant.");
+          return;
+        }
+        render(message.result, chosen);
+        planetStatus("Showing planet " + chosen.label);
+        const heading = byId("first").querySelector("h1");
+        if (heading) { heading.tabIndex = -1; heading.focus(); }
+        if (hostCapabilities.updateModelContext?.structuredContent) {
+          send({id: nextId++, method: "ui/update-model-context", params: {
+            structuredContent: {selected_planet: {uid: chosen.uid, server: chosen.server}}}});
+        } else if (hostCapabilities.updateModelContext?.text) {
+          send({id: nextId++, method: "ui/update-model-context", params: {
+            content: [{type: "text", text: "The player selected planet " + chosen.label + " in the play plan."}]}});
+        }
       } else if (ready && message.method === "ui/notifications/host-context-changed") {
         applyContext(message.params);
       }
