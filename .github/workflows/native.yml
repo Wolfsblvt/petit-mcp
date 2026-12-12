@@ -23,6 +23,7 @@ jobs:
         run: swift test
       - name: Exercise the journal, local tools and chat availability on iPhone
         id: simulator
+        if: ${{ !cancelled() }}
         run: |
           test -d "$(xcrun --sdk iphonesimulator --show-sdk-path)/System/Library/Frameworks/FoundationModels.framework"
           # Exercise the newest installed iPhone runtime consistently.
