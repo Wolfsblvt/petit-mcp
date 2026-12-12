@@ -17,6 +17,8 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+public enum PlayGoalChange: String, Sendable { case save, finish, reopen }
+
 public struct PlayAgenda: Sendable {
     public let selected: [PlayGoal]
     public let needsEstimate: [PlayGoal]
@@ -64,7 +66,7 @@ public struct PlayGoalScope: Codable, Equatable, Sendable {
 public actor PlayGoalJournal {
     public static let device = PlayGoalJournal(file: URL.applicationSupportDirectory
         .appendingPathComponent("PlanetJournal", isDirectory: true).appendingPathComponent("play-goals.json"))
-    public enum InputError: Error { case invalidGoal, invalidMinutes, missingGoal }
+    public enum InputError: Error { case invalidGoal, invalidMinutes, missingGoal, ambiguousGoal }
     private struct Entry: Codable { let scope: PlayGoalScope; var plan: PlayGoals }
     private let file: URL?
     private var entries: [Entry]?
@@ -83,6 +85,32 @@ public actor PlayGoalJournal {
 
     public func read(_ scope: PlayGoalScope) throws -> PlayGoals {
         try load().first { $0.scope == scope }?.plan ?? PlayGoals()
+    }
+
+    /// Resolve a spoken title within this plan. Repeating an edit preserves the goal's identity.
+    public func change(_ action: PlayGoalChange, title: String, id: UUID? = nil, priority: Int? = nil,
+                       minutes: Int? = nil, in scope: PlayGoalScope) throws -> PlayGoal {
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { throw InputError.invalidGoal }
+        let goals = try read(scope).goals
+        let matches = goals.filter { goal in
+            if let id { return goal.id == id }
+            return goal.title.caseInsensitiveCompare(name) == .orderedSame
+        }
+        guard matches.count <= 1 else { throw InputError.ambiguousGoal }
+        guard matches.first != nil || (action == .save && id == nil) else { throw InputError.missingGoal }
+        var goal = matches.first ?? PlayGoal(title: name)
+        switch action {
+        case .save:
+            goal.title = name
+            if let priority { goal.priority = priority }
+            if let minutes { goal.minutes = minutes }
+        case .finish, .reopen:
+            guard priority == nil, minutes == nil else { throw InputError.invalidGoal }
+            goal.completed = action == .finish
+        }
+        if goal != matches.first { try save(goal, in: scope) }
+        return goal
     }
 
     @discardableResult

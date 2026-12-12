@@ -10,7 +10,7 @@ final class LocalPlanetSessionTests: XCTestCase {
         let role = try XCTUnwrap(cards.first?.role)
         let session = try await LocalPlanetSession.open(for: role, readings: cards)
         let choices = try await session.questions()
-        XCTAssertEqual(Set(choices.map(\.id)), ["plan_play_session", "next_collection_visit", "compare_planet_readings", "latest_planet_reading"])
+        XCTAssertEqual(Set(choices.map(\.id)), ["plan_play_session", "list_play_goals", "next_collection_visit", "compare_planet_readings", "latest_planet_reading"])
         let latest = try await session.answer("latest_planet_reading")
         XCTAssertTrue(latest.contains("Synthetic Chronicle · 2026-01-03T10:30:00Z"))
         XCTAssertTrue(latest.contains("Profile · Level: 5"))
@@ -52,10 +52,56 @@ final class LocalPlanetSessionTests: XCTestCase {
         try await journal.save(PlayGoal(title: "Check my shopping list", minutes: 2), in: .personal)
         let personal = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
         let choices = try await personal.questions()
-        XCTAssertEqual(choices.map(\.id), ["plan_play_session"])
+        XCTAssertEqual(Set(choices.map(\.id)), ["plan_play_session", "list_play_goals"])
         let personalAnswer = try await personal.answer("plan_play_session", availableMinutes: 5)
         XCTAssertTrue(personalAnswer.contains("Check my shopping list"))
         XCTAssertFalse(personalAnswer.contains("Visit neighbors"))
         await personal.close()
+    }
+
+    func testAssistantGoalEditsAreScopedRepeatableAndVisibleToThePlanner() async throws {
+        let journal = PlayGoalJournal()
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
+        let created = try await session.changeGoal(action: "save", title: "Check the market", priority: 5, minutes: 8)
+        let repeated = try await session.changeGoal(action: "save", title: "Check the market")
+        XCTAssertEqual(created, repeated)
+        let plan = try await session.answer("plan_play_session", availableMinutes: 10)
+        XCTAssertTrue(plan.contains("2 min left"))
+        let finished = try await session.changeGoal(action: "finish", title: "Check the market")
+        let repeatFinish = try await session.changeGoal(action: "finish", title: "Check the market")
+        XCTAssertEqual(finished, repeatFinish)
+        let listing = try await session.answer("list_play_goals")
+        XCTAssertEqual(listing, finished)
+        let stored = try await journal.read(.personal)
+        XCTAssertEqual(stored.goals.count, 1)
+        XCTAssertTrue(stored.goals[0].completed)
+        let resumed = try await session.changeGoal(action: "reopen", title: "Check the market")
+        XCTAssertEqual(created, resumed)
+        await session.close()
+    }
+
+    func testAmbiguousTitlesNeedAnIDFromTheOpenPlan() async throws {
+        let journal = PlayGoalJournal()
+        let first = PlayGoal(title: "Visit the market", minutes: 5)
+        let second = PlayGoal(title: first.title, minutes: 10)
+        let foreign = PlayGoal(title: first.title)
+        let other = PlayGoalScope(journalID: UUID(), role: .init(uid: "another", server: "fixture"))
+        try await journal.save(first, in: .personal)
+        try await journal.save(second, in: .personal)
+        try await journal.save(foreign, in: other)
+
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
+        for id in [nil, foreign.id.uuidString] as [String?] {
+            do {
+                _ = try await session.changeGoal(action: "finish", title: first.title, id: id)
+                XCTFail("An ambiguous title or an ID from another plan must leave goals untouched")
+            } catch {}
+        }
+        _ = try await session.changeGoal(action: "finish", title: second.title, id: second.id.uuidString)
+        let personal = try await journal.read(.personal)
+        let separate = try await journal.read(other)
+        XCTAssertEqual(personal.goals.filter(\.completed).map(\.id), [second.id])
+        XCTAssertFalse(separate.goals[0].completed)
+        await session.close()
     }
 }

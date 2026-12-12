@@ -176,4 +176,6 @@ Open **My play plan** to plan before importing a planet. Add goals with prioriti
 
 For goals specific to a saved planet, open it and choose **Plan this planet visit**. **What should I do next?** uses those goals and can suggest a separate collection visit from a dated reading. In on-device chat, asking “What fits in ten minutes?” can use a one-visit budget while keeping the saved one. **Chat about this plan** on the home plan uses the device goals. Sample-planet edits last for that sample visit.
 
+When on-device chat is available, try “Remember to check the market. That takes eight minutes,” then “I finished checking the market.” The local tools can list goals, save estimates and mark goals complete or open again. Check **My play plan** or the selected planet’s plan to see the saved change. A repeated request for the same goal keeps its existing record.
+
 Open a saved planet to see a collection activity when a dated reading includes both counts for an unfinished Omnidex category. The journal suggests the one with the fewest discoveries left and shows the source date. In the sample, Dishes has seven of eight discoveries. Open the in-game Omnidex to inspect individual entries.

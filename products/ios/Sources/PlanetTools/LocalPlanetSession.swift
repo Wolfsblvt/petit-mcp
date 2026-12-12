@@ -16,13 +16,26 @@ public struct LocalPlanetSession: Sendable {
     /// Discover the operations offered by this session through MCP.
     public func questions() async throws -> [Question] {
         let result = try await client.listTools()
-        return result.tools.filter { $0.annotations.openWorldHint == false }
+        return result.tools.filter { $0.annotations.readOnlyHint == true && $0.annotations.openWorldHint == false }
             .map { Question(id: $0.name, title: $0.title ?? $0.name, detail: $0.description ?? "") }
     }
 
     /// Read the text answer for one of this journal's local operations.
     public func answer(_ name: String, availableMinutes: Int? = nil) async throws -> String {
         let arguments: [String: Value]? = availableMinutes.map { ["available_minutes": .int($0)] }
+        return try await call(name, arguments: arguments)
+    }
+
+    /// Apply a deliberate player request through MCP and return the persisted goal.
+    public func changeGoal(action: String, title: String, id: String? = nil, priority: Int? = nil, minutes: Int? = nil) async throws -> String {
+        var arguments: [String: Value] = ["action": .string(action), "title": .string(title)]
+        arguments["goal_id"] = id.map(Value.string)
+        arguments["priority"] = priority.map(Value.int)
+        arguments["estimated_minutes"] = minutes.map(Value.int)
+        return try await call(PlayGoalTools.change.name, arguments: arguments)
+    }
+
+    private func call(_ name: String, arguments: [String: Value]?) async throws -> String {
         let result = try await client.callTool(name: name, arguments: arguments)
         guard result.isError != true else { throw MCPError.internalError("The planet operation failed.") }
         return result.content.compactMap { content in
@@ -62,7 +75,8 @@ public struct LocalPlanetSession: Sendable {
                  description: "Read this planet’s latest saved profile, resident and Omnidex counters with their source and date. Use for level, activity, and collection totals.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         ]
-        let tools = [RecipeLookup.tool, planTool] + (scope.role == nil ? [] : planetTools)
+        let sharedTools = [RecipeLookup.tool, planTool, PlayGoalTools.list, PlayGoalTools.change]
+        let tools = sharedTools + (scope.role == nil ? [] : planetTools)
         await server.withMethodHandler(ListTools.self) { _ in .init(tools: tools) }
         await server.withMethodHandler(CallTool.self) { request in
             if request.name == RecipeLookup.tool.name {
@@ -70,11 +84,16 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: answer, annotations: nil, _meta: nil)])
             }
             guard tools.contains(where: { $0.name == request.name }) else { throw MCPError.invalidParams("Unknown operation for this plan.") }
-            guard request.name == "plan_play_session" || request.arguments?.isEmpty != false else {
+            guard ["plan_play_session", PlayGoalTools.change.name].contains(request.name) || request.arguments?.isEmpty != false else {
                 throw MCPError.invalidParams("This operation uses the selected planet and takes no arguments.")
             }
             let answer: String
             switch request.name {
+            case PlayGoalTools.list.name:
+                let plan = try await goals.read(scope)
+                answer = plan.goals.isEmpty ? "This play plan has no saved goals." : plan.goals.map(PlayGoalTools.describe).joined(separator: "\n")
+            case PlayGoalTools.change.name:
+                answer = try await PlayGoalTools.apply(request.arguments ?? [:], journal: goals, scope: scope)
             case "plan_play_session":
                 let arguments = request.arguments ?? [:]
                 guard arguments.keys.allSatisfy({ $0 == "available_minutes" }) else { throw MCPError.invalidParams("Use available_minutes for this operation.") }
