@@ -16,6 +16,7 @@ public struct PlanetReading: Decodable, Sendable {
     public let source: String
     public let observedAt: Date
     public let counters: [String: Int]
+    public let roster: ResidentRoster?
 
     /// Display a stored counter consistently in the journal and local tool answers.
     public static func counterLabel(_ key: String) -> String {
@@ -23,11 +24,12 @@ public struct PlanetReading: Decodable, Sendable {
             .replacingOccurrences(of: ".", with: " · ").replacingOccurrences(of: "_", with: " ").capitalized
     }
 
-    init(role: Role, source: String, observedAt: Date, counters: [String: Int]) {
+    init(role: Role, source: String, observedAt: Date, counters: [String: Int], roster: ResidentRoster? = nil) {
         self.role = role
         self.source = source
         self.observedAt = observedAt
         self.counters = counters
+        self.roster = roster
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -44,7 +46,9 @@ public struct PlanetReading: Decodable, Sendable {
             throw DecodingError.dataCorruptedError(forKey: .observedAt, in: fields, debugDescription: "Expected a dated observation with a time zone.")
         }
         observedAt = instant
-        counters = try fields.decode(CardFacts.self, forKey: .facts).counters
+        let facts = try fields.decode(CardFacts.self, forKey: .facts)
+        counters = facts.counters
+        roster = facts.roster
     }
 
     static func instant(_ timestamp: String) -> Date? {
@@ -76,7 +80,8 @@ private struct ObservedCount: Decodable {
 
 private struct CardFacts: Decodable {
     let counters: [String: Int]
-    private enum Sections: String, CodingKey { case profile, record_card, omnidex }
+    let roster: ResidentRoster?
+    private enum Sections: String, CodingKey { case profile, record_card, omnidex, neighbors }
     private enum Omnidex: String, CodingKey { case categories }
     private struct Category: Decodable {
         let type_id: ObservedCount?
@@ -87,6 +92,7 @@ private struct CardFacts: Decodable {
 
     init(from decoder: Decoder) throws {
         let sections = try decoder.container(keyedBy: Sections.self)
+        roster = (try? sections.decode(CardNeighbors.self, forKey: .neighbors))?.roster
         var result: [String: Int] = [:]
         let fields: [(Sections, [String])] = [
             (.profile, ["level", "tree_level", "active_days"]),
@@ -112,5 +118,51 @@ private struct CardFacts: Decodable {
             }
         }
         counters = result
+    }
+}
+
+private struct CardNeighbors: Decodable {
+    let roster: ResidentRoster
+    private enum Keys: String, CodingKey { case entries, returned_count }
+    private struct Row: Decodable {
+        let name: String?
+        private enum Keys: String, CodingKey { case npc_name, name }
+
+        init(from decoder: Decoder) throws {
+            let fields = try? decoder.container(keyedBy: Keys.self)
+            for key in [Keys.npc_name, .name] {
+                if let text = try? fields?.decode(String.self, forKey: key) {
+                    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty { name = trimmed; return }
+                }
+            }
+            name = nil
+        }
+    }
+
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: Keys.self)
+        let rows = try fields.decode([Row].self, forKey: .entries)
+        let reported = try fields.decodeIfPresent(ObservedCount.self, forKey: .returned_count)?.value ?? 0
+        var unnamed = max(0, reported - rows.count)
+        var seen = Set<String>()
+        var names: [String] = []
+        for row in rows {
+            guard let name = row.name else { unnamed += 1; continue }
+            if seen.insert(name.folding(options: .caseInsensitive, locale: nil)).inserted { names.append(name) }
+        }
+        roster = ResidentRoster(names: names, unnamedCount: unnamed)
+    }
+}
+
+/// Displayed names and unidentified entries from one dated card.
+public struct ResidentRoster: Codable, Equatable, Sendable {
+    public let names: [String]
+    public let unnamedCount: Int
+
+    public var coverage: String {
+        if unnamedCount == 1 { return "1 entry had no name." }
+        if unnamedCount > 1 { return "\(unnamedCount) entries had no name." }
+        return names.isEmpty ? "The card returned no resident entries." : ""
     }
 }

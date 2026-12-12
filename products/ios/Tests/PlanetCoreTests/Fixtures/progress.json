@@ -5,6 +5,7 @@
     "observed_at": "2026-01-03T11:00:00.123456+01:00",
     "facts": {
       "profile": {"level": "5", "active_days": 0, "tree_level": false, "planet": "Test"},
+      "neighbors": {"entries": [{"npc_name": "Orchard Friend"}, {"name": "Cove Friend"}, {}], "returned_count": 3},
       "omnidex": {"collected": 17, "categories": [{"type_id": "2", "collected": "03", "total": 8}, {"type_id": 3, "collected": 7, "total": 8}]}
     }
   },

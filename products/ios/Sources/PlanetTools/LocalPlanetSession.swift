@@ -86,6 +86,9 @@ public struct LocalPlanetSession: Sendable {
                  description: "Fit the current plan’s open player goals into the available minutes. A planet with a saved collection reading can also suggest a visit. Use available_minutes for a one-time budget.",
                  inputSchema: planSchema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         let planetTools = [
+            Tool(name: "get_resident_roster", title: "Which Neighbors were listed?",
+                 description: "Read the displayed resident names from this planet's latest saved roster, with the source, date and unnamed entries. Current presence may have changed.",
+                 inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "next_collection_visit", title: "Which collection should I visit?",
                  description: "Suggest an unfinished Omnidex category using this planet’s usual collection focus and saved progress.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
@@ -171,6 +174,11 @@ public struct LocalPlanetSession: Sendable {
                 } else {
                     answer = "The saved readings have no unfinished category with both a collected count and a total."
                 }
+            case "get_resident_roster":
+                if let card = selected.first(where: { $0.roster != nil }), let roster = card.roster {
+                    let lines = ["\(card.source) · \(card.observedAt.ISO8601Format())"] + roster.names + [roster.coverage]
+                    answer = lines.filter { !$0.isEmpty }.joined(separator: "\n")
+                } else { answer = "No saved reading of this planet includes a resident roster. Import a Planet Card with a Neighbor list." }
             case "get_collection_progress":
                 if let progress {
                     let focus = try await goals.read(scope).collectionFocus ?? .nearestFinish
