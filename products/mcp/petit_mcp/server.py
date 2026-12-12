@@ -354,10 +354,11 @@ async def find_dishes_from_my_bag(uid: PlanetUid, server: Region, chef_level: re
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | None = None,
                               season: hunting.Season | None = None, planet_hour: hunting.Hour | None = None,
-                              language: Language = "eng", offset: Annotated[int, Field(ge=0)] = 0) -> dict:
-    """Find islets for your wanted creatures, catch clues, and matches for the supplied in-game biome, season or hour."""
+                              language: Language = "eng", offset: Annotated[int, Field(ge=0)] = 0,
+                              weather: hunting.Weather | None = None) -> dict:
+    """Find islets and catch clues for wanted creatures. Compare the in-game biome, season, hour or weather."""
     page = journal().collection_entries(uid, server, "wanted", None, 25, offset, creatures_only=True)
-    return await hunting.outing(page, biome, season, planet_hour, language)
+    return await hunting.outing(page, biome, season, planet_hour, language, weather)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))

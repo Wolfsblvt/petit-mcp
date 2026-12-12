@@ -53,6 +53,43 @@ class CreatureOuting(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(answer["islet_stops"]["status"], "rate_limited")
             self.assertTrue(all(t["fit"] == "unconfirmed" for t in answer["targets"]))
 
+    async def test_weather_must_fit_the_same_window_as_the_islet_and_hour(self):
+        islet = [{"id": hunting.STARSEA_ISLETS}]
+        creatures = [
+            {"id": "critter.1", "kind": "critter", "spawn": [
+                {"biomes": islet, "weather": ["rain"], "hours": [[18, 6]]},
+                {"biomes": islet, "weather": ["snow"], "hours": [[6, 18]]}]},
+            {"id": "critter.2", "kind": "critter", "spawn": [
+                {"biomes": [{"id": "planetoid.hexia"}], "weather": ["rain"]},
+                {"biomes": islet, "weather": ["snow"]}]},
+            {"id": "critter.3", "kind": "critter", "spawn": [{"biomes": islet}]},
+        ]
+        stops = [{"kind": "islet", "id": "islet.cove", "creatures": creatures}]
+
+        def public(path, **params):
+            self.assertNotIn("weather", params)
+            return {"status": "ok", "data": {"/entities": creatures, "/islet": stops}[path]}
+
+        with TemporaryDirectory() as root, patch.dict("os.environ", {"PETIT_STATE_DIR": root}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=public):
+            for creature in creatures:
+                server.record_collection_entry("42", "one", creature["id"], "Fixture", "wanted")
+            night = await server.plan_creature_outing("42", "one", planet_hour=22, weather="rain")
+            self.assertEqual(night["conditions"]["weather"], "rain")
+            stop, = night["islet_stops"]["stops"]
+            self.assertEqual(stop["targets"], ["critter.1", "critter.3"])
+            self.assertEqual(stop["matching_conditions"], ["critter.1"])
+            day = await server.plan_creature_outing("42", "one", planet_hour=12, weather="rain")
+            self.assertEqual(day["islet_stops"]["stops"][0]["targets"], ["critter.3"])
+            dry = await server.plan_creature_outing("42", "one", weather="dry")
+            self.assertEqual([(t["entry_id"], t["fit"]) for t in dry["targets"] if t["fit"] != "outside"],
+                             [("critter.3", "unconfirmed")])
+
+    def test_partial_weather_data_cannot_exclude_a_trip(self):
+        for listed in (None, [], "rain", ["rain", None], ["rain", "mist"]):
+            self.assertIsNone(hunting.weather_matches(listed, "dry"))
+        self.assertTrue(hunting.weather_matches(["Snow", "mist"], "snow"))
+
     async def test_mainland_daytime_rule_does_not_send_the_player_to_a_nighttime_islet_catch(self):
         rules = [{"biomes": [{"id": "planetoid.hexia"}], "hours": [[6, 18]]},
                  {"biomes": [{"id": hunting.STARSEA_ISLETS}], "hours": [[18, 6]]}]

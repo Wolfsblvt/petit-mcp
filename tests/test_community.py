@@ -583,12 +583,15 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     public_lookup.assert_not_awaited()
                 await answer(alice, "record_collection_entry", {**role, "state": "wanted", "category": "creatures",
                              "name": "Koi", "entry_id": "critter.41001"})
-                catalogue_rows = {"/entities": [{"id": "critter.41001", "kind": "critter"}],
+                catalogue_rows = {"/entities": [{"id": "critter.41001", "kind": "critter",
+                                                  "spawn": [{"weather": ["rain"]}]}],
                                   "/islet": [{"id": "islet.lake", "kind": "islet", "name": "Lake",
                                               "creatures": [{"id": "critter.41001"}]}]}
                 with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **_: {"status": "ok", "data": catalogue_rows[path]}):
                     outing = await answer(reader, "plan_creature_outing", role)
                     self.assertEqual(outing["islet_stops"]["stops"][0]["targets"], ["critter.41001"])
+                    dry = await answer(reader, "plan_creature_outing", {**role, "weather": "dry"})
+                    self.assertEqual(dry["islet_stops"]["stops"], [])
                     self.assertEqual((await answer(bob, "plan_creature_outing", role))["islet_stops"]["stops"], [])
                 await answer(alice, "forget_collection_entry", {**role, "entry_id": "critter.41001"})
                 example_shop = {"source": "Starmigo", "kind": "shop", "label": "garden",

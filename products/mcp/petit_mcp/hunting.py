@@ -1,13 +1,14 @@
 """Compare a player's wanted creatures with the catalogue's listed spawn conditions."""
 
 import re
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 
 from pydantic import Field
 
 from . import catalogue
 
 Season = Literal["spring", "summer", "autumn", "winter"]
+Weather = Literal["rain", "snow", "dry"]
 Hour = Annotated[int, Field(ge=0, le=23, strict=True)]
 PUBLIC_ID = re.compile(r"critter\.[0-9]{1,20}")
 STARSEA_ISLETS = "planetoid.starsea"
@@ -33,7 +34,19 @@ def hour_matches(ranges, hour: int) -> bool | None:
     return None if uncertain else False
 
 
-def listed_window(rule: dict, biome: str | None, season: Season | None, hour: int | None):
+def weather_matches(listed: object, weather: Weather) -> bool | None:
+    """Only rule out a catch when the entire weather list is understood."""
+    if not isinstance(listed, list) or not listed:
+        return None
+    labels = [label.casefold() for label in listed if isinstance(label, str)]
+    if weather in labels:
+        return True
+    if len(labels) != len(listed) or any(label not in get_args(Weather) for label in labels):
+        return None
+    return False
+
+
+def listed_window(rule: dict, biome: str | None, season: Season | None, hour: int | None, weather: Weather | None):
     results = []
     raw_biomes = rule.get("biomes")
     biomes = [row.get("id") if isinstance(row, dict) else None for row in raw_biomes] if isinstance(raw_biomes, list) else []
@@ -52,6 +65,8 @@ def listed_window(rule: dict, biome: str | None, season: Season | None, hour: in
             results.append(False if labels and len(labels) == len(raw_seasons) else None)
     if hour is not None:
         results.append(hour_matches(rule.get("hours"), hour))
+    if weather is not None:
+        results.append(weather_matches(rule.get("weather"), weather))
     if False in results:
         return "outside"
     if None in results or not results:
@@ -59,8 +74,9 @@ def listed_window(rule: dict, biome: str | None, season: Season | None, hour: in
     return "matches"
 
 
-def condition_fit(rules, biome, season, hour):
-    results = [listed_window(rule, biome, season, hour) if isinstance(rule, dict) else "unconfirmed" for rule in rules]
+def condition_fit(rules, biome, season, hour, weather):
+    results = [listed_window(rule, biome, season, hour, weather) if isinstance(rule, dict) else "unconfirmed"
+               for rule in rules]
     if "matches" in results:
         return "matches"
     if results and all(result == "outside" for result in results):
@@ -81,14 +97,15 @@ def catch_clues(ref: dict, language: str) -> dict:
     return clues
 
 
-async def islet_stops(targets: list[dict], biome: str | None, season: Season | None, hour: int | None, language: str) -> dict:
+async def islet_stops(targets: list[dict], biome: str | None, season: Season | None, hour: int | None,
+                      language: str, weather: Weather | None = None) -> dict:
     """Join the shared islet directory to eligible creature IDs locally and rank possible stops."""
     if biome is not None and biome != STARSEA_ISLETS:
         return {"status": "other_biome_selected", "stops": []}
     eligible = {}
     for row in targets:
         if PUBLIC_ID.fullmatch(row["entry_id"]) and row["fit"] != "outside":
-            fit = condition_fit(row["spawn"], STARSEA_ISLETS, season, hour)
+            fit = condition_fit(row["spawn"], STARSEA_ISLETS, season, hour, weather)
             if fit != "outside":
                 eligible[row["entry_id"]] = fit
     if not eligible:
@@ -116,7 +133,8 @@ async def islet_stops(targets: list[dict], biome: str | None, season: Season | N
     return {**source, "stops": stops}
 
 
-async def outing(page: dict, biome: str | None, season: Season | None, hour: int | None, language: str) -> dict:
+async def outing(page: dict, biome: str | None, season: Season | None, hour: int | None,
+                 language: str, weather: Weather | None = None) -> dict:
     entries = page["entries"]
     ids = [row["entry_id"] for row in entries if PUBLIC_ID.fullmatch(row["entry_id"])]
     refs = {}
@@ -136,14 +154,15 @@ async def outing(page: dict, biome: str | None, season: Season | None, hour: int
         ref = refs.get(entry["entry_id"]) or {}
         raw = ref.get("spawn")
         rules = raw if isinstance(raw, list) else []
-        fit = condition_fit(rules, biome, season, hour)
+        fit = condition_fit(rules, biome, season, hour, weather)
         targets.append({"entry_id": entry["entry_id"], "name": entry["name"], "player_note": entry["note"],
                         "player_recorded_at": entry["observed_at"], "catalogue_slug": ref.get("slug"),
                         "habitat": catalogue.localized(ref.get("habitat"), language), "catch_clues": catch_clues(ref, language),
                         "spawn": rules, "fit": fit})
     rank = {"matches": 0, "unconfirmed": 1, "outside": 2}
     return {"targets": sorted(targets, key=lambda row: rank[row["fit"]]), "catalogue": source,
-            "islet_stops": await islet_stops(targets, biome, season, hour, language),
-            "conditions": {"biome": biome, "season": season, "planet_hour": hour}, "next_offset": page["next_offset"],
+            "islet_stops": await islet_stops(targets, biome, season, hour, language, weather),
+            "conditions": {"biome": biome, "season": season, "planet_hour": hour, "weather": weather},
+            "next_offset": page["next_offset"],
             "coverage": "Islets list possible catches on this page of wanted targets. Condition matches apply to a creature's "
                         "published spawn rules. Confirm access, local conditions and sightings in game."}
