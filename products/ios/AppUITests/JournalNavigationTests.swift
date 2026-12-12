@@ -76,6 +76,25 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(comparison.waitForExistence(timeout: 5))
     }
 
+    func testCheckAPlotAndPlanAnotherVisit() {
+        let app = XCUIApplication()
+        openSampleGuide("Crop care", in: app)
+        let water = app.segmentedControls.element(boundBy: 0)
+        XCTAssertTrue(water.waitForExistence(timeout: 5), app.debugDescription)
+        water.buttons["No"].tap()
+        let list = app.collectionViews.firstMatch
+        let action = app.staticTexts["Water this plot. A dry stage reduces quality."]
+        XCTAssertTrue(action.waitForExistence(timeout: 5), app.debugDescription)
+        let plan = app.buttons["Plan a plot check"]
+        if !plan.isHittable { list.swipeUp() }
+        plan.tap()
+        let title = app.textFields["Goal title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertEqual(title.value as? String, "Check the plot for Regular growth")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["In your plan · Check the plot for Regular growth"].waitForExistence(timeout: 5))
+    }
+
     func testSnowfallBudgetBecomesAnEditableGoal() {
         let app = XCUIApplication()
         openSampleGuide("Season of Snowfall", in: app)

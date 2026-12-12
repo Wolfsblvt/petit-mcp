@@ -224,6 +224,10 @@ Open **Memos and unlocks** to browse feature requirements or search by title, Ne
 
 To try it offline, open **Explore a sample planet → Memos and unlocks** and plan the Orchard ferry. Two sample Memos share the required title. The guide keeps both clues visible so you can choose the relevant step.
 
+Open **Crop care** from the journal or a planet. Pick a crop and target grade, enter your Farming Skill if known and report watering and pests for this stage. Leave either condition on **Unsure** to get a check instead of assuming a problem. The phone requests the English farming and crop tables from Miracle Parade. Plot details stay on the phone for this lookup. **Plan a plot check** opens an editable goal in the current play plan. The goal keeps the target and growing conditions so you can check the plot again when you visit.
+
+**Explore a sample planet → Crop care** uses fictional Sunbeans offline. The local MCP operation `plan_crop_care` uses the public tables. Ask about a crop by its base name, with optional skill, target grade and current plot conditions.
+
 Open **Daily tasks** in the device journal or on one planet. Select only open tasks, using the objective and set to distinguish repeated titles. Activities shared by several boards rise to the top. Save one as a goal with your own estimate to include it in a timed visit. Choose **First Bazaar tasks** and enter your completed count for the next one-time reward. The sample planet includes an offline orchard board.
 
 Choose **Save checklist** to keep the selected tasks in this plan. Open **Saved checklist** from the plan even offline. Mark or reopen each counter separately after checking the game. Goals and the First Bazaar total stay independent. Unsaved selections and the entered total disappear when you leave Daily tasks. The first-move answer suggests an open activity without assigning it a duration. On another device calendar day it asks you to verify the tasks. The app never assumes a game reset. Clear the checklist or confirm a replacement to start fresh.
