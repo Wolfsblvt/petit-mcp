@@ -37,12 +37,15 @@ struct CropBagView: View {
         }
         .navigationTitle("Crop bag")
         .task {
-            do { plan = try await journal.read(scope) }
+            let savedPlan: PlayGoals
+            do { savedPlan = try await journal.read(scope) }
             catch { self.error = "Couldn’t open this planet’s crop counts."; return }
             do { shop = try await HomeShopReading.forJournal(sample: sample) }
             catch { self.error = "Couldn’t read the home shop. You can still record a crop by item ID." }
+            // The editor takes the shop visible when its sheet opens.
+            plan = savedPlan
         }
-        .sheet(item: $editor) { draft in
+        .sheet(item: $editor) { [shop] draft in
             CropEditor(draft: draft, shop: shop, sample: sample) { value, forget in
                 if forget { plan = try await journal.forgetCrop(itemID: value.itemID, in: scope) }
                 else {
