@@ -63,10 +63,11 @@ public struct LocalPlanetSession: Sendable {
         try await call("set_neighbor_visited", arguments: ["name": .string(name), "visited": .bool(visited)])
     }
 
-    public func changeBag(action: String, itemID: String, name: String? = nil, quantity: Int? = nil) async throws -> String {
+    public func changeBag(action: String, itemID: String, name: String? = nil, quantity: Int? = nil, recipeGoalID: String? = nil) async throws -> String {
         var args: [String: Value] = ["action": .string(action), "item_id": .string(itemID)]
         args["quantity"] = quantity.map(Value.int)
         args["name"] = name.map(Value.string)
+        args["recipe_goal_id"] = recipeGoalID.map(Value.string)
         return try await call(CropBagTools.change.name, arguments: args)
     }
 
@@ -160,7 +161,7 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: answer, annotations: nil, _meta: nil)])
             }
             if request.name == RecipeLookup.tool.name {
-                let answer = try await RecipeLookup.run(request.arguments ?? [:], guide: recipes, goals: goals, scope: scope)
+                let answer = try await RecipeLookup.run(request.arguments ?? [:], guide: recipes, goals: goals, scope: scope, shop: homeShop)
                 return .init(content: [.text(text: answer, annotations: nil, _meta: nil)])
             }
             guard tools.contains(where: { $0.name == request.name }) else { throw MCPError.invalidParams("Unknown operation for this plan.") }

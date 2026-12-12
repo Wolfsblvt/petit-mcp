@@ -13,6 +13,8 @@ public actor RecipeGuide {
         private let name: LocalText
         private let extra: [Fact]?
         public let dish: Dish?
+        fileprivate(set) var marketIDs: [String: String]?
+        private enum CodingKeys: String, CodingKey { case id, slug, name, extra, dish }
         public var title: String { name.eng ?? slug }
         public var ingredients: String? { fact("Ingredients") }
         public var station: String? { fact("Cooked in") }
@@ -33,9 +35,21 @@ public actor RecipeGuide {
                     var seen = Set<String>()
                     return (options ?? []).flatMap { $0.fits ?? [] }.compactMap { $0.name.eng }.filter { seen.insert($0).inserted }
                 }
+                var requirement: RecipeRequirement {
+                    let items = (options ?? []).flatMap { $0.fits ?? [] }
+                    var seen = Set<String>()
+                    let choices: [RecipeIngredient] = items.compactMap { item in
+                        guard let id = item.id, !id.isEmpty, seen.insert(id).inserted else { return nil }
+                        return RecipeIngredient(id: id, name: item.name.eng ?? id)
+                    }
+                    return RecipeRequirement(label: title, quantity: qty, choices: choices,
+                                             partial: options?.contains { $0.partial == true || $0.fits == nil } != false
+                                                 || items.contains { $0.id?.isEmpty != false })
+                }
                 private struct Option: Decodable, Sendable {
+                    let partial: Bool?
                     let fits: [Item]?
-                    struct Item: Decodable, Sendable { let name: LocalText }
+                    struct Item: Decodable, Sendable { let id: String?; let name: LocalText }
                 }
             }
         }
@@ -50,6 +64,19 @@ public actor RecipeGuide {
 
     public func recipe(_ slug: String) async throws -> Recipe {
         guard slug.range(of: #"^[a-z0-9][a-z0-9-]{0,119}$"#, options: .regularExpression) != nil else { throw Failure.invalidSlug }
-        return try await reader.read(Recipe.self, path: "recipe/" + slug, route: "recipe-detail", params: [])
+        var recipe = try await reader.read(Recipe.self, path: "recipe/" + slug, route: "recipe-detail", params: [])
+        let ids = Set((recipe.dish?.slots ?? []).flatMap { $0.requirement.choices.map(\.id) })
+        if ids.contains(where: { $0.hasPrefix("forage.") || $0.hasPrefix("crop.") }) {
+            do {
+                let grades = try await reader.cropGrades()
+                if !grades.isEmpty {
+                    recipe.marketIDs = Dictionary(uniqueKeysWithValues: grades.filter { ids.contains($0.id) }.map { ($0.id, $0.itemID) })
+                }
+            } catch {
+                try Task.checkCancellation()
+                // The recipe is still useful. A missing grade table leaves the market connection unknown.
+            }
+        } else { recipe.marketIDs = [:] }
+        return recipe
     }
 }

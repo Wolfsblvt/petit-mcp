@@ -1,0 +1,13 @@
+{
+  "slug": "sample-garden-loaf",
+  "title": "Sample Garden Loaf",
+  "station": "Sample oven",
+  "ingredients": ["4 × Wheat"],
+  "hasIngredientSlots": true,
+  "requirements": [
+    {"label": "Wheat", "quantity": 4, "choices": [{"id": "crop.1", "name": "Wheat"}], "partial": false}
+  ],
+  "marketIDs": {"crop.1": "sample-wheat"},
+  "savedAt": "2026-03-01T10:00:00Z",
+  "syntheticExample": true
+}

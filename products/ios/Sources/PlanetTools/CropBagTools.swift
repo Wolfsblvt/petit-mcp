@@ -15,10 +15,11 @@ enum CropBagTools {
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 
     static let change = Tool(name: "change_crop_bag", title: "Record or forget a crop count",
-        description: "Record a quantity reported by the player by exact market item ID, or forget that record when requested. A zero is a known count.",
+        description: "Record or forget a player-reported count by market ID. For an ingredient, supply its catalogue item_id and recipe_goal_id from a saved recipe. Zero is a known count.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["action", "item_id"],
             "properties": ["action": ["type": "string", "enum": ["record", "forget"]], "item_id": ["type": "string"],
-                           "name": ["type": "string"], "quantity": ["type": "integer", "minimum": 0]]],
+                           "name": ["type": "string"], "quantity": ["type": "integer", "minimum": 0],
+                           "recipe_goal_id": ["type": "string", "format": "uuid"]]],
         annotations: .init(readOnlyHint: false, openWorldHint: false))
 
     static func report(_ operation: String, arguments: [String: Value], journal: PlayGoalJournal,
@@ -43,6 +44,21 @@ enum CropBagTools {
             guard case .string(let action) = arguments["action"], case .string(let id) = arguments["item_id"],
                   !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw MCPError.invalidParams("Choose record or forget and an exact market item ID.")
+            }
+            if let value = arguments["recipe_goal_id"] {
+                guard case .string(let goalID) = value, let goal = UUID(uuidString: goalID) else {
+                    throw MCPError.invalidParams("Use an existing recipe goal ID.")
+                }
+                let count: Int?
+                if action == "forget", arguments.count == 3 { count = nil }
+                else if action == "record", arguments.count == 4, case .int(let n) = arguments["quantity"], n >= 0 { count = n }
+                else { throw MCPError.invalidParams("Use the recipe goal and item IDs, plus a quantity only when recording.") }
+                do {
+                    _ = try await journal.countIngredient(goalID: goal, itemID: id, quantity: count, in: scope)
+                } catch PlayGoalJournal.InputError.missingGradeTable {
+                    throw MCPError.invalidParams("Refresh the saved recipe online to match its market grades.")
+                }
+                return count.map { "Recorded \($0) units of \(id)." } ?? "The count for \(id) is now unknown."
             }
             if action == "forget", arguments.count == 2 {
                 return try await journal.forgetCrop(itemID: id, in: scope).bagReport

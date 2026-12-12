@@ -92,7 +92,7 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
 @available(iOS 26, *)
 private struct ChangeCropBag: FoundationModels.Tool {
     let name = "change_crop_bag"
-    let description = "Record a quantity when the player reports their count, or forget that count by explicit request. Obtain the exact market item ID from a journal reading or the player."
+    let description = "Record a player-reported count or forget a count on request. Use a market ID for a crop, or a saved recipe goal ID and the exact catalogue ingredient ID returned by lookup_cooking_recipe."
     let session: LocalPlanetSession
     let evidence: JournalEvidence
 
@@ -102,11 +102,12 @@ private struct ChangeCropBag: FoundationModels.Tool {
         var itemID: String
         var cropName: String?
         var quantity: Int?
+        var recipeGoalID: String?
     }
 
     func call(arguments: Arguments) async throws -> String {
         let result = try await session.changeBag(action: arguments.action.rawValue, itemID: arguments.itemID,
-                                                 name: arguments.cropName, quantity: arguments.quantity)
+                                                 name: arguments.cropName, quantity: arguments.quantity, recipeGoalID: arguments.recipeGoalID)
         await evidence.record(result)
         return result
     }
@@ -194,7 +195,7 @@ private struct PlanNeighborGift: FoundationModels.Tool {
 @available(iOS 26, *)
 private struct LookUpRecipe: FoundationModels.Tool {
     let name = "lookup_cooking_recipe"
-    let description = "Read a cooking goal’s saved recipe by its goal ID, even offline. For a live lookup, send only a recipe name or catalogue slug to Miracle Parade."
+    let description = "Look up a recipe by public name or catalogue slug. Use a saved planet goal ID to check its ingredients against the bag offline or price a surplus sale after reserving them."
     let session: LocalPlanetSession
     let evidence: JournalEvidence
 
@@ -205,10 +206,13 @@ private struct LookUpRecipe: FoundationModels.Tool {
         var slug: String?
         @Guide(description: "For an offline recipe, supply only its goal ID from the current plan’s goal list.")
         var savedGoalID: String?
+        @Guide(description: "For a saved planet recipe only: number of crafts to plan.") var crafts: Int?
+        @Guide(description: "For a saved planet recipe only: true if the player asks to price the remaining harvest.") var priceSurplus: Bool?
     }
 
     func call(arguments: Arguments) async throws -> String {
-        let answer = try await session.lookupRecipe(query: arguments.query, slug: arguments.slug, savedGoalID: arguments.savedGoalID)
+        let answer = try await session.lookupRecipe(query: arguments.query, slug: arguments.slug, savedGoalID: arguments.savedGoalID,
+                                                   crafts: arguments.crafts, priceSurplus: arguments.priceSurplus)
         try Task.checkCancellation()
         await evidence.record(answer)
         return answer

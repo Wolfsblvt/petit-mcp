@@ -1,6 +1,6 @@
 import Foundation
 
-/// One quantity the player reported for an exact Starmigo crop grade.
+/// One dated stack, keyed by its market ID in the crop bag or its catalogue ID in the ingredient bag.
 public struct BagCrop: Codable, Equatable, Sendable, Identifiable {
     public let itemID: String
     public let name: String?
