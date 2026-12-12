@@ -129,6 +129,9 @@ final class RecipeGuideTests: XCTestCase {
         let ready = try await session.lookupRecipe(savedGoalID: id, crafts: 2)
         XCTAssertTrue(ready.contains("Recorded counts cover 2 × Garden Bench."), ready)
         XCTAssertTrue(ready.contains("Keep 4 × Reeds [forage.77]"), ready)
+        let next = try await session.answer("plan_play_session")
+        XCTAssertTrue(next.contains("Seat by the pond"), next)
+        XCTAssertTrue(next.contains("Recorded counts cover 1 × Garden Bench."), next)
         await session.close()
     }
 
