@@ -23,31 +23,16 @@ jobs:
         id: simulator
         run: |
           test -d "$(xcrun --sdk iphonesimulator --show-sdk-path)/System/Library/Frameworks/FoundationModels.framework"
-          phone=$(xcrun simctl list devices available --json | jq -er '[.devices | to_entries[] | select(.key | contains(".iOS-")) | select((.key | split(".iOS-")[1] | split("-")[0] | tonumber) >= 26) | .value[] | select(.name | startswith("iPhone"))][0].udid')
+          # An unordered runtime list can select an older Files provider that cannot reopen its own exports.
+          phone=$(xcrun simctl list devices available --json | jq -er '
+            [.devices | to_entries[] | select(.key | contains(".iOS-"))
+             | (.key | split(".iOS-")[1] | split("-") | map(tonumber)) as $version
+             | select($version[0] >= 26) | .value[] | select(.name | startswith("iPhone"))
+             | {version: $version, udid}] | max_by(.version).udid // empty')
           xcrun simctl bootstatus "$phone" -b
-          echo "JOURNAL_SIMULATOR=$phone" >> "$GITHUB_ENV"
           xcodebuild test -project PlanetJournal.xcodeproj -scheme PlanetJournal \
-            -only-testing:JournalUITests/JournalNavigationTests/testMoveAPlanetAndItsPlayPlanThroughFiles \
             -destination "id=$phone" -parallel-testing-enabled NO \
             -derivedDataPath "$RUNNER_TEMP/planet-ios" -resultBundlePath "$RUNNER_TEMP/journal-test.xcresult"
-      - name: Inspect the synthetic Files export after an import failure
-        if: failure() && steps.simulator.outcome == 'failure'
-        run: |
-          xcrun simctl listapps "$JOURNAL_SIMULATOR" | plutil -convert json -o "$RUNNER_TEMP/simulator-apps.json" -
-          python3 - <<'PY'
-          import json, os
-          from pathlib import Path
-          from urllib.parse import unquote, urlparse
-          apps = json.loads((Path(os.environ["RUNNER_TEMP"]) / "simulator-apps.json").read_text())
-          location = apps["com.apple.DocumentsApp"]["GroupContainers"]["group.com.apple.FileProvider.LocalStorage"]
-          storage = Path(unquote(urlparse(location).path)) / "File Provider Storage"
-          for file in sorted(storage.glob("Petit Planet *")):
-              print(file.name, "bytes", file.stat().st_size)
-              if file.is_file():
-                  packet = json.loads(file.read_bytes())
-                  print("format", packet.get("format"), "goals", len(packet.get("plan", {}).get("goals", [])))
-          PY
-          xcrun simctl spawn "$JOURNAL_SIMULATOR" log show --last 3m --style compact --predicate '(process == "fileproviderd" OR subsystem BEGINSWITH "com.apple.DocumentManager") AND (messageType == error OR messageType == fault)' | tail -60
       - name: Export simulator screenshots
         if: ${{ !cancelled() && steps.simulator.outcome != 'skipped' }}
         run: xcrun xcresulttool export attachments --path "$RUNNER_TEMP/journal-test.xcresult" --output-path "$RUNNER_TEMP/journal-screens"

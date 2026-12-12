@@ -45,14 +45,9 @@ final class JournalNavigationTests: XCTestCase {
             let picker = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"]
             let open = picker.buttons["Open"]
             if open.exists && open.isHittable { open.tap() }
-            if !picker.waitForNonExistence(timeout: 3) {
-                file.press(forDuration: 1)
-                let openDocument = app.buttons["Open"].firstMatch
-                if openDocument.waitForExistence(timeout: 2), openDocument.isHittable { openDocument.tap() }
-            }
-            if !picker.waitForNonExistence(timeout: 5) {
+            if !picker.waitForNonExistence(timeout: 10) {
                 let attachment = XCTAttachment(screenshot: app.screenshot())
-                attachment.name = "Files actions for the exported document"
+                attachment.name = "Files picker after tapping the exported document"
                 attachment.lifetime = .keepAlways
                 add(attachment)
                 XCTFail("Document enabled: \(file.isEnabled), hittable: \(file.isHittable). " + app.debugDescription)
@@ -72,7 +67,7 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Import progress readings"].tap()
         chooseFile(readingsFile)
         let planet = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Planet 1", "fixture")).firstMatch
-        XCTAssertTrue(planet.waitForExistence(timeout: 10), app.debugDescription)
+        guard planet.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         planet.tap()
         XCTAssertTrue(app.staticTexts["Open Dishes in your Omnidex"].waitForExistence(timeout: 5))
         openPlan()
