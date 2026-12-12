@@ -10,12 +10,13 @@ public struct LocalPlanetSession: Sendable {
     public struct Question: Identifiable, Sendable {
         public let id: String
         public let title: String
+        public let detail: String
     }
 
     /// Discover the operations offered by this session through MCP.
     public func questions() async throws -> [Question] {
         let result = try await client.listTools()
-        return result.tools.map { Question(id: $0.name, title: $0.title ?? $0.name) }
+        return result.tools.map { Question(id: $0.name, title: $0.title ?? $0.name, detail: $0.description ?? "") }
     }
 
     /// Read the text answer for one of this journal's local operations.

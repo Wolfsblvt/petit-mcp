@@ -149,6 +149,7 @@ private struct PlanetTimeline: View {
             }
             if let role = cards.first?.role {
                 NavigationLink("Ask about this planet") { PlanetQuestions(role: role, cards: cards) }
+                NavigationLink("Chat on this device") { PlanetChat(role: role, cards: cards) }
             }
         }
     }

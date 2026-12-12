@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   native:
-    runs-on: macos-15
+    runs-on: macos-26
     defaults:
       run:
         working-directory: products/ios
@@ -19,9 +19,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: Test native game operations on macOS
         run: swift test
-      - name: Open the sample planet in the iPhone app
+      - name: Exercise the journal, local tools and chat availability on iPhone
         run: |
-          phone=$(xcrun simctl list devices available --json | jq -er '[.devices | to_entries[] | select(.key | contains(".iOS-")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
+          test -d "$(xcrun --sdk iphonesimulator --show-sdk-path)/System/Library/Frameworks/FoundationModels.framework"
+          phone=$(xcrun simctl list devices available --json | jq -er '[.devices | to_entries[] | select(.key | contains(".iOS-")) | select((.key | split(".iOS-")[1] | split("-")[0] | tonumber) >= 26) | .value[] | select(.name | startswith("iPhone"))][0].udid')
+          xcrun simctl bootstatus "$phone" -b
           xcodebuild test -project PlanetJournal.xcodeproj -scheme PlanetJournal \
             -destination "id=$phone" -parallel-testing-enabled NO \
             -derivedDataPath "$RUNNER_TEMP/planet-ios" -resultBundlePath "$RUNNER_TEMP/journal-test.xcresult"
