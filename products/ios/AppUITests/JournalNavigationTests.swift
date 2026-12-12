@@ -14,6 +14,8 @@ final class JournalNavigationTests: XCTestCase {
         units.typeText("8")
         let value = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "136 Dough for 8", "136 Dough for 8")).firstMatch
         XCTAssertTrue(value.waitForExistence(timeout: 5))
+        let visit = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "32 more than home")).firstMatch
+        XCTAssertTrue(visit.waitForExistence(timeout: 5))
         app.terminate()
         app.launch()
         app.buttons["Home crop bids"].tap()

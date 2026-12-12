@@ -12,6 +12,7 @@ public struct HomeShopReading: Codable, Equatable, Sendable {
     public let observedAt: Date
     public let endsAt: Date?
     public let bids: [Bid]
+    public internal(set) var board: CropBoard?
 
     public func price(for bid: Bid, units: Int? = nil) -> String {
         guard let value = bid.unitPrice else { return "Price unknown" }
@@ -32,10 +33,12 @@ public struct HomeShopReading: Codable, Equatable, Sendable {
     public func report(at now: Date = Date(), units: Int? = nil) -> String {
         var lines = ["Starmigo home shop · " + observedAt.ISO8601Format(), period(at: now)]
         if let endsAt { lines.append("Period ends: " + endsAt.ISO8601Format()) }
+        lines.append(board?.coverage ?? "No crop board from the same visit is attached.")
         if bids.isEmpty { lines.append("No crops were listed in this display.") }
         for bid in bids {
             let id = bid.itemID.map { " [\($0)]" } ?? ""
             lines.append("\(bid.label)\(id): \(price(for: bid, units: units))")
+            if let comparison = boardComparison(for: bid, units: units, at: now) { lines.append(comparison) }
         }
         lines.append("This imported shop display has no planet identifier.")
         return lines.joined(separator: "\n")
@@ -75,17 +78,59 @@ public actor HomeShopJournal {
         var observations = packet.home_price_history ?? []
         if let shop = packet.markets?.shop { observations.append(shop) }
         let displays = try observations.compactMap { try $0.display() }
-        guard let latest = displays.max(by: { $0.observedAt < $1.observedAt }) else { throw ImportError.noCropDisplay }
+        guard var latest = displays.max(by: { $0.observedAt < $1.observedAt }) else { throw ImportError.noCropDisplay }
         guard displays.allSatisfy({ $0.observedAt != latest.observedAt || $0 == latest }) else { throw ImportError.conflictingReadings }
+        if let shop = packet.markets?.shop, try shop.display() == latest,
+           let visit = shop.visit, !visit.isEmpty, let board = packet.markets?.crop_list, board.visit == visit {
+            latest.board = board.display()
+        }
         return latest
     }
 }
 
 private struct Packet: Decodable {
-    struct Markets: Decodable { let shop: Shop? }
+    struct Markets: Decodable {
+        let shop: Shop?
+        let crop_list: BoardPacket?
+
+        private enum CodingKeys: String, CodingKey { case shop, crop_list }
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            shop = try values.decodeIfPresent(Shop.self, forKey: .shop)
+            // An unreadable optional board must leave a usable home display available.
+            crop_list = try? values.decode(BoardPacket.self, forKey: .crop_list)
+        }
+    }
     let format: String
     let markets: Markets?
     let home_price_history: [Shop]?
+}
+
+private struct BoardPacket: Decodable {
+    struct Facts: Decodable { let entries: [Entry]? }
+    struct Entry: Decodable {
+        let id: Shop.Identifier?
+        let unit_price: Int?
+        let stale_period: Bool?
+        let visit_code: String?
+    }
+    let source: String
+    let kind: String
+    let visit: String?
+    let observed_at: String
+    let facts: Facts
+
+    func display() -> CropBoard? {
+        guard source == "Starmigo", kind == "crop_list", let observed = PlanetReading.instant(observed_at),
+              let entries = facts.entries else { return nil }
+        var offers: [CropBoard.Offer] = []
+        for row in entries where row.stale_period == false {
+            guard let id = row.id?.text, !id.isEmpty,
+                  let code = row.visit_code?.trimmingCharacters(in: .whitespacesAndNewlines), !code.isEmpty else { continue }
+            offers.append(.init(itemID: id, code: code, unitPrice: row.unit_price.flatMap { $0 >= 0 ? $0 : nil }))
+        }
+        return CropBoard(observedAt: observed, rowsSeen: entries.count, offers: offers)
+    }
 }
 
 private struct Shop: Decodable {
@@ -103,6 +148,7 @@ private struct Shop: Decodable {
         }
     }
     let source: String
+    let visit: String?
     let kind: String
     let observed_at: String
     let facts: Facts

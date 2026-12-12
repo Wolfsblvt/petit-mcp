@@ -15,10 +15,18 @@ struct HomeShopView: View {
             if let reading = reading ?? sample {
                 Section(sample == nil ? "Starmigo home shop" : "Sample shop · synthetic bids") {
                     LabeledContent("Observed", value: reading.observedAt.formatted())
-                    TimelineView(.explicit(([Date.now, reading.observedAt] + [reading.endsAt].compactMap { $0 }).sorted())) { context in
-                        Text(reading.period(at: context.date))
+                    if sample != nil {
+                        Text("Sample comparison at the time of this reading")
+                    } else {
+                        TimelineView(.explicit(([Date.now, reading.observedAt] + [reading.endsAt].compactMap { $0 }).sorted())) { context in
+                            Text(reading.period(at: context.date))
+                        }
                     }
                     if let end = reading.endsAt { LabeledContent("Period ends", value: end.formatted()) }
+                    if let board = reading.board {
+                        LabeledContent("Crop board", value: "\(board.rowsSeen) listings")
+                        LabeledContent("Board observed", value: board.observedAt.formatted())
+                    }
                 }
                 Section("Crop bids") {
                     if reading.bids.isEmpty { Text("No crops were listed in this display.") }
@@ -30,6 +38,13 @@ struct HomeShopView: View {
                         VStack(alignment: .leading) {
                             LabeledContent(bid.label, value: reading.price(for: bid, units: Int(quantity)))
                             if let id = bid.itemID { Text("Item " + id).font(.caption).foregroundStyle(.secondary) }
+                            if let board = reading.board {
+                                TimelineView(.explicit(([Date.now, reading.observedAt, board.observedAt] + [reading.endsAt].compactMap { $0 }).sorted())) { context in
+                                    let asOf = sample == nil ? context.date : max(reading.observedAt, board.observedAt)
+                                    Text(reading.boardComparison(for: bid, units: Int(quantity), at: asOf) ?? "")
+                                        .font(.subheadline).textSelection(.enabled)
+                                }
+                            }
                         }
                     }
                 }
@@ -48,7 +63,7 @@ struct HomeShopView: View {
                 if opening { ProgressView("Opening reading…") }
                 if let failure { Text(failure).foregroundStyle(.secondary) }
             } footer: {
-                Text("Choose a Petit Planet readings export containing a Starmigo home shop. The newest crop display in the file replaces the one saved here. Starmigo supplies no planet ID for this display.")
+                Text("Choose a readings export with a Starmigo home shop. The newest display replaces the saved one. A matching crop board from the same visit includes its listed buyer codes. Confirm availability in game before traveling. This display has no planet ID.")
             }
         }
         .navigationTitle("Home crop bids")
