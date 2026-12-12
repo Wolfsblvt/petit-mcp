@@ -58,6 +58,40 @@ final class CropBoardTests: XCTestCase {
         XCTAssertFalse(advice.contains("OtherGrade"))
     }
 
+    func testWatchOrderingFollowsTheVisitWithoutSpendingGoalMinutes() async throws {
+        let shop = try HomeShopJournal.latestDisplay(in: packet())
+        let journal = PlayGoalJournal()
+        _ = try await journal.setWatch(itemID: "41", minimum: 20, display: shop)
+        _ = try await journal.save(PlayGoal(title: "Water the orchard", minutes: 5), in: .personal)
+        let plan = try await journal.setMinutes(60, in: .personal)
+        let deadline = try XCTUnwrap(shop.endsAt)
+        let boundary = deadline.addingTimeInterval(-600)
+        let agenda = plan.agenda(availableMinutes: 10)
+        XCTAssertEqual(shop.watchPriorityStart(minutes: 10), boundary)
+        XCTAssertNil(shop.watchLead(at: boundary.addingTimeInterval(-1), minutes: 10, agenda: agenda))
+        XCTAssertNotNil(shop.watchLead(at: boundary, minutes: 10, agenda: agenda))
+        XCTAssertNil(shop.watchLead(at: deadline, minutes: 10, agenda: agenda))
+        XCTAssertTrue(shop.watchReport(plan.watches, at: deadline, matchesOnly: true).isEmpty)
+
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal, homeShop: shop,
+                                                        samplePrices: true)
+        let long = try await session.answer("plan_play_session")
+        XCTAssertTrue(long.hasPrefix("Sample prices\nCheck the bid first."))
+        XCTAssertTrue(long.contains(deadline.ISO8601Format()))
+        XCTAssertTrue(long.contains("55 min left"))
+        let short = try await session.answer("plan_play_session", availableMinutes: 10)
+        XCTAssertTrue(short.hasPrefix("1. Water the orchard"))
+        XCTAssertTrue(short.contains("Target met"))
+        XCTAssertTrue(short.contains("5 min left"))
+        let tooShort = try await session.answer("plan_play_session", availableMinutes: 3)
+        XCTAssertTrue(tooShort.hasPrefix("Sample prices\nCheck the bid first. A price target has been met."))
+        _ = try await journal.setWatch(itemID: "41", minimum: 22, display: shop)
+        let below = try await session.answer("plan_play_session")
+        XCTAssertTrue(below.hasPrefix("1. Water the orchard"))
+        XCTAssertFalse(below.contains("buyer Garden"))
+        await session.close()
+    }
+
     func testDeviceWatchSurvivesTransferAndIsVisibleInPersonalPlanningOnly() async throws {
         let shop = try HomeShopJournal.latestDisplay(in: packet())
         let journal = PlayGoalJournal()
