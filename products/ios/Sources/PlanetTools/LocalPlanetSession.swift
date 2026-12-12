@@ -372,8 +372,16 @@ public struct LocalPlanetSession: Sendable {
                 if !agenda.needsEstimate.isEmpty { moves.append("Needs an estimate: " + agenda.needsEstimate.map(\.title).joined(separator: ", ")) }
                 if !agenda.outsideBudget.isEmpty { moves.append("Outside this budget: " + agenda.outsideBudget.map(\.title).joined(separator: ", ")) }
                 if scope == .personal, let homeShop, !plan.watches.isEmpty {
-                    let matches = homeShop.watchReport(plan.watches, at: sampleDate ?? .now, matchesOnly: true)
-                    if !matches.isEmpty { moves.append((sampleDate == nil ? "" : "Sample prices\n") + matches) }
+                    let now = sampleDate ?? .now
+                    let matches = homeShop.watchReport(plan.watches, at: now, matchesOnly: true)
+                    if !matches.isEmpty {
+                        let prefix = sampleDate == nil ? "" : "Sample prices\n"
+                        if let lead = homeShop.watchLead(at: now, minutes: minutes ?? plan.minutes, agenda: agenda) {
+                            moves.insert(prefix + lead + "\n" + matches, at: 0)
+                        } else {
+                            moves.append(prefix + matches)
+                        }
+                    }
                 }
                 answer = moves.joined(separator: "\n")
             case "set_neighbor_visited":

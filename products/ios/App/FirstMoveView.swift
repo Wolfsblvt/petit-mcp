@@ -76,13 +76,36 @@ private struct FirstMoveDetails<Controls: View>: View {
     @State private var failed = false
     @State private var attempt = 0
 
-    private var suggestions: some View {
+    @ViewBuilder private func priceTargets(_ saved: Visit, at now: Date, lead: String?) -> some View {
+        if saved.scope == .personal, let shop, let end = shop.endsAt {
+            let hits = saved.plan.watches.compactMap { watch -> (PriceWatch, MarketAdvice)? in
+                let result = watch.evaluate(shop, at: now)
+                return result.reached ? (watch, result.advice) : nil
+            }
+            if !hits.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let lead { Text(lead).font(.headline) }
+                    ForEach(hits, id: \.0.id) { watch, advice in
+                        Text(watch.label).font(.headline)
+                        MarketAdviceView(advice: advice)
+                    }
+                    Text("Period ends " + end.formatted()).font(.subheadline)
+                    Text("Shop observed " + shop.observedAt.formatted()).font(.footnote)
+                    Text("Check the bid in game. This shop has no planet ID.").font(.footnote)
+                }
+            }
+        }
+    }
+
+    private func suggestions(at now: Date) -> some View {
         Section("This visit") {
             if let saved {
                 if visitMinutes == "0" {
                     Text("That’s all the time planned. Enter more minutes to keep playing.")
                 } else if validMinutes(visitMinutes) {
                     let agenda = saved.plan.agenda(availableMinutes: Int(visitMinutes))
+                    let lead = shop?.watchLead(at: now, minutes: Int(visitMinutes) ?? saved.plan.minutes, agenda: agenda)
+                    if let lead { priceTargets(saved, at: now, lead: lead) }
                     let advice = LocalPlanetSession.firstMoves(plan: saved.plan, agenda: agenda,
                                                                progress: saved.progress, rosterCard: saved.rosterCard)
                     ForEach(Array(advice.enumerated()), id: \.offset) { index, line in
@@ -99,6 +122,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                             .disabled(updating)
                         }
                     }
+                    if lead == nil { priceTargets(saved, at: now, lead: nil) }
                     ForEach(agenda.needsEstimate) { goal in
                         Button("Estimate · \(goal.title)") { editing = goal }.disabled(updating)
                     }
@@ -136,23 +160,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                     }
                 }
                 if saved.scope == .personal, !saved.plan.watches.isEmpty {
-                    if let shop {
-                        let times = [Date.now, shop.observedAt, shop.endsAt, shop.board?.observedAt].compactMap { $0 }
-                        TimelineView(.explicit(times.sorted())) { context in
-                            ForEach(saved.plan.watches) { watch in
-                                let result = watch.evaluate(shop, at: context.date)
-                                if result.reached {
-                                    VStack(alignment: .leading) {
-                                        Text(watch.label).font(.headline)
-                                        MarketAdviceView(advice: result.advice)
-                                        Text("Shop observed " + shop.observedAt.formatted()).font(.footnote)
-                                    }
-                                }
-                            }
-                        }
-                    } else if shopFailed {
-                        Text("Couldn’t open the shop to check price targets.")
-                    }
+                    if shopFailed { Text("Couldn’t open the shop to check price targets.") }
                     NavigationLink("Check price watches") { HomeShopView() }
                 }
                 if let card = saved.rosterCard {
@@ -172,9 +180,14 @@ private struct FirstMoveDetails<Controls: View>: View {
     }
 
     var body: some View {
-        List {
-            controls()
-            suggestions
+        let minutes = Int(visitMinutes) ?? saved?.plan.minutes
+        let times = [Date.now, shop?.observedAt, shop?.endsAt, shop?.board?.observedAt,
+                     shop?.watchPriorityStart(minutes: minutes)].compactMap { $0 }
+        TimelineView(.explicit(times.sorted())) { context in
+            List {
+                controls()
+                suggestions(at: context.date)
+            }
         }
         .sheet(item: $editing) { goal in
             if let saved {

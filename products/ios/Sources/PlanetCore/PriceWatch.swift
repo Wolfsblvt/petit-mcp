@@ -40,6 +40,22 @@ public struct PriceWatch: Codable, Equatable, Identifiable, Sendable {
 }
 
 extension HomeShopReading {
+    /// Reconsider a bid as soon as its deadline moves inside the player's visit.
+    public func watchPriorityStart(minutes: Int?) -> Date? {
+        guard let minutes, minutes > 0 else { return nil }
+        return endsAt?.addingTimeInterval(-Double(minutes) * 60)
+    }
+
+    /// The caller still checks each exact grade against the display before showing this advice.
+    public func watchLead(at now: Date, minutes: Int?, agenda: PlayAgenda) -> String? {
+        guard observedAt <= now, let endsAt, now < endsAt else { return nil }
+        if let start = watchPriorityStart(minutes: minutes), now >= start {
+            return "Check the bid first. This price period ends during your visit."
+        }
+        if agenda.selected.isEmpty { return "Check the bid first. A price target has been met." }
+        return nil
+    }
+
     public var watchableCrops: [Bid] {
         var seen = Set<String>()
         return (bids + boardOnlyCrops).filter { bid in
@@ -56,6 +72,7 @@ extension HomeShopReading {
         }
         guard !lines.isEmpty else { return matchesOnly ? "" : "No price watches saved on this device." }
         var report = ["Starmigo home shop · \(observedAt.ISO8601Format()) · \(period(at: now))"]
+        if let endsAt { report.append("Period ends: " + endsAt.ISO8601Format()) }
         if let board { report.append(board.coverage) }
         return (report + lines + ["Check the bid in game. This shop has no planet ID."]).joined(separator: "\n")
     }
