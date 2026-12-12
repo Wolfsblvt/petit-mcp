@@ -20,4 +20,4 @@ jobs:
       - name: Test native game operations on macOS
         run: swift test
       - name: Compile the companion core for iOS Simulator
-        run: xcodebuild -scheme PlanetCore -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/planet-ios" build CODE_SIGNING_ALLOWED=NO
+        run: swift build --target PlanetCore --triple arm64-apple-ios16.0-simulator --sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)"
