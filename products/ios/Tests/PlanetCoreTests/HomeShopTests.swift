@@ -49,6 +49,79 @@ final class HomeShopTests: XCTestCase {
         await planet.close()
     }
 
+    func testImportAndResaveHistoryWithoutCarryingBuyerCodesIntoPastBids() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let saved = directory.appendingPathComponent("saved.json")
+        let journal = HomeShopJournal(file: saved)
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-shop", withExtension: "json", subdirectory: "Fixtures"))
+        let sample = try await journal.importFile(url)
+        XCTAssertNotNil(sample.board)
+        XCTAssertEqual(sample.priceHistory(itemID: "sample-wheat").last?.change, 4)
+        let current = shop(2, crops: [["id": "sample-wheat", "name": "Wheat", "unit_price": 15]])
+        let selected = try await journal.importReading(packet(current))
+        let repeated = try await journal.importReading(packet(current))
+        XCTAssertEqual(repeated, selected)
+        let reopened = try await HomeShopJournal(file: saved).read()
+        XCTAssertEqual(reopened, selected)
+        XCTAssertEqual(selected.priceHistory(itemID: "sample-wheat").map(\.change), [nil, 4, -2])
+        XCTAssertFalse(try String(contentsOf: saved, encoding: .utf8).contains("Sample Garden"))
+        do {
+            _ = try await journal.clearHistory(of: sample, keepSelected: false)
+            XCTFail("Should not replace a newer save")
+        } catch HomeShopJournal.ImportError.conflictingReadings { }
+        let kept = try await journal.clearHistory(of: selected, keepSelected: true)
+        let cleared = try XCTUnwrap(kept)
+        XCTAssertFalse(cleared.hasOtherPrices)
+        XCTAssertEqual(cleared.bids, selected.bids)
+        let after = try await journal.read()
+        XCTAssertEqual(after, cleared)
+        _ = try await journal.clearHistory(of: cleared, keepSelected: false)
+        let forgotten = try await journal.read()
+        XCTAssertNil(forgotten)
+    }
+
+    func testPriceHistoryPagesWithinTheSameMillisecond() throws {
+        var first = shop(1, crops: [["id": 41, "unit_price": 10]])
+        var last = shop(1, crops: [["id": 41, "unit_price": 16]])
+        first["observed_at"] = "2026-12-01T12:00:00.123125Z"
+        last["observed_at"] = "2026-12-01T12:00:00.123875Z"
+        let reading = try HomeShopJournal.latestDisplay(in: packet(last, history: [first]))
+        let page = reading.priceHistoryReport(crop: "41", limit: 1, before: nil)
+        let cursor = try XCTUnwrap(page.split(separator: "\n").dropFirst().first?.split(separator: " ").first)
+        let date = try XCTUnwrap(PlanetReading.instant(String(cursor)))
+        XCTAssertEqual(date, reading.observedAt)
+        let previous = reading.priceHistoryReport(crop: "41", limit: 1, before: date)
+        XCTAssertTrue(previous.contains("10 Dough per unit"), previous)
+    }
+
+    func testPriceHistorySeparatesGradesAndNeverCalculatesAcrossAGap() async throws {
+        let first = shop(1, crops: [["id": 41, "name": "Wheat", "unit_price": 10]])
+        let unknown = shop(2, crops: [["id": 41, "name": "Wheat", "unit_price": NSNull()]])
+        let conflict = shop(3, crops: [["id": 41, "unit_price": 11], ["id": 41, "unit_price": 12]])
+        let missing = shop(4, crops: [["id": 42, "name": "Wheat", "unit_price": 80]])
+        let last = shop(5, crops: [["id": 41, "name": "Wheat", "unit_price": 14]])
+        let reading = try HomeShopJournal.latestDisplay(in: packet(last, history: [missing, first, unknown, conflict, last]))
+        let timeline = reading.priceHistory(itemID: "41")
+        XCTAssertEqual(timeline.map(\.price), ["10 Dough per unit", "Price unknown", "Conflicting or incomplete bids",
+                                              "Not listed", "14 Dough per unit"])
+        XCTAssertTrue(timeline.allSatisfy { $0.change == nil })
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), homeShop: reading)
+        let tools = try await session.catalogue()
+        let operation = "get_crop_price_history"
+        let choose = try await tools.perform(operation, argumentsJSON: #"{"crop":"wheat"}"#)
+        XCTAssertTrue(choose.contains("41, 42"), choose)
+        let earlier = try await tools.perform(operation, argumentsJSON: #"{"crop":"41","before":"2026-12-03T12:00:00Z","limit":1}"#)
+        XCTAssertTrue(earlier.contains("2026-12-02") && earlier.contains("Price unknown"), earlier)
+        XCTAssertFalse(earlier.contains("Conflicting") || earlier.contains("10 Dough"))
+        await session.close()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "fixture"))
+        let planet = try await LocalPlanetSession.open(in: scope, readings: [], goals: PlayGoalJournal(), homeShop: reading)
+        let planetTools = try await planet.catalogue()
+        XCTAssertFalse(planetTools.contains(operation))
+        await planet.close()
+    }
+
     func testReminderUsesOnlyFutureTimesFromAnObservedPeriod() throws {
         let display = try HomeShopJournal.latestDisplay(in: packet(shop(2, crops: [])))
         let end = try XCTUnwrap(display.endsAt)

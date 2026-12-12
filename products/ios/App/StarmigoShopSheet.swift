@@ -134,9 +134,7 @@ struct StarmigoShopSheet: View {
                             }
                             Button("Back to shop") { self.reviewed = nil }
                         } footer: {
-                            Text(reviewed.board == nil
-                                 ? "Saving replaces the previous shop and buyer list with these home bids."
-                                 : "Saving replaces the previous shop and buyer list with these home bids and buyer listings on this device.")
+                            Text("Saving keeps dated home bids on this device. The previous buyer list is replaced. Only the buyer listings shown here will be saved.")
                         }
                         .disabled(busy)
                     }

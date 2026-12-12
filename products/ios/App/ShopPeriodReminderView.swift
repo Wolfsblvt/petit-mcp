@@ -17,7 +17,11 @@ struct ShopPeriodReminderView: View {
     @State private var busy = false
     @State private var needsSettings = false
 
-    private let identifier = "home-shop-period"
+    private static let identifier = "home-shop-period"
+
+    static func cancelReminder() {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifier])
+    }
     private let leadMinutes = [1, 5, 15, 60]
 
     var body: some View {
@@ -37,7 +41,7 @@ struct ShopPeriodReminderView: View {
                             Text("For the previously saved period ending " + pending.periodEnd.formatted() + ".")
                         }
                         Button("Cancel reminder") {
-                            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifier])
+                            Self.cancelReminder()
                             self.scheduled = nil
                             feedback = "Reminder canceled."
                         }
@@ -67,7 +71,7 @@ struct ShopPeriodReminderView: View {
 
     private func readPendingReminder() async {
         let requests = await UNUserNotificationCenter.current().pendingNotificationRequests()
-        guard let request = requests.first(where: { $0.identifier == identifier }),
+        guard let request = requests.first(where: { $0.identifier == Self.identifier }),
               let trigger = request.trigger as? UNCalendarNotificationTrigger,
               let time = trigger.nextTriggerDate(),
               let end = request.content.userInfo["periodEnd"] as? Double else {
@@ -101,7 +105,7 @@ struct ShopPeriodReminderView: View {
             calendar.timeZone = .gmt
             let components = calendar.dateComponents([.timeZone, .year, .month, .day, .hour, .minute, .second], from: triggerDate)
             let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
-            try await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: trigger))
+            try await center.add(UNNotificationRequest(identifier: Self.identifier, content: content, trigger: trigger))
             await readPendingReminder()
             if scheduled == nil { feedback = "The reminder is no longer pending." }
         } catch {
