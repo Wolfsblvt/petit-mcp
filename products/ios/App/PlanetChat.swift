@@ -41,7 +41,7 @@ struct PlanetChat: View {
         Group {
             #if canImport(FoundationModels)
             if #available(iOS 26, *) {
-                DevicePlanetChat(scope: scope, cards: cards, goals: goals, sample: sample, draft: openingQuestion)
+                ApplePlanetChat(scope: scope, cards: cards, goals: goals, sample: sample, provider: .device, draft: openingQuestion)
             } else {
                 unavailable("On-device chat requires iOS 26 or later and Apple Intelligence. Planet questions work offline on this device.")
             }
@@ -376,11 +376,94 @@ private struct ChangePlayGoal: FoundationModels.Tool {
 }
 
 @available(iOS 26, *)
-private struct DevicePlanetChat: View {
+@MainActor
+private struct AppleChatProvider {
+    let name: String
+    let isCloud: Bool
+    let unavailable: () -> String?
+    let makeSession: ([any FoundationModels.Tool], String, Transcript?) -> LanguageModelSession
+
+    static let device = Self(name: "Apple Intelligence · On this device", isCloud: false, unavailable: {
+        switch SystemLanguageModel.default.availability {
+        case .unavailable(.deviceNotEligible): return "This device doesn’t support Apple Intelligence. You can still use Planet questions."
+        case .unavailable(.appleIntelligenceNotEnabled): return "Turn on Apple Intelligence in Settings to chat on this device."
+        case .unavailable(.modelNotReady): return "Apple’s on-device model is still getting ready. Planet questions are available now."
+        case .available: return nil
+        default: return "Apple Intelligence is currently unavailable. Planet questions are still available."
+        }
+    }, makeSession: { tools, instructions, transcript in
+        if let transcript { return LanguageModelSession(tools: tools, transcript: transcript) }
+        return LanguageModelSession(tools: tools, instructions: instructions)
+    })
+
+    #if compiler(>=6.4)
+    @available(iOS 27, *)
+    static func cloud(_ model: PrivateCloudComputeLanguageModel) -> Self {
+        Self(name: "Apple · Private Cloud Compute", isCloud: true, unavailable: {
+            switch model.availability {
+            case .available:
+                return model.quotaUsage.isLimitReached ? "You’ve reached Apple’s daily cloud limit. Return to on-device chat or try again later." : nil
+            case .unavailable(.deviceNotEligible): return "Private Cloud Compute isn’t available on this device."
+            case .unavailable(.systemNotReady): return "Private Cloud Compute isn’t ready yet. Try again later."
+            default: return "Private Cloud Compute is unavailable. You can still use the journal."
+            }
+        }, makeSession: { tools, instructions, transcript in
+            if let transcript { return LanguageModelSession(model: model, tools: tools, transcript: transcript) }
+            return LanguageModelSession(model: model, tools: tools, instructions: instructions)
+        })
+    }
+    #endif
+}
+
+#if compiler(>=6.4)
+@available(iOS 27, *)
+private struct CloudConversation: View {
     let scope: PlayGoalScope
     let cards: [PlanetReading]
     let goals: PlayGoalJournal
     let sample: Bool
+    @State private var model = PrivateCloudComputeLanguageModel()
+    @State private var started = false
+
+    var body: some View {
+        let provider = AppleChatProvider.cloud(model)
+        VStack(spacing: 0) {
+            if started {
+                ApplePlanetChat(scope: scope, cards: cards, goals: goals, sample: sample, provider: provider)
+            } else {
+                List {
+                    Section("Start a separate conversation") {
+                        Text("Your on-device messages stay in that chat. Apple’s Private Cloud Compute receives this new conversation, tool instructions and the results used to answer you.")
+                        Text("Results can include planet IDs, notes, counts and buyer codes. Changes you request are saved in the same journal on this phone.")
+                        Text("Return to Planet chat to use the on-device model. Switching back leaves this conversation behind.")
+                    }
+                    Section("Apple cloud access") {
+                        if let reason = provider.unavailable() {
+                            Text(reason)
+                            Button("Check cloud access again") { model = PrivateCloudComputeLanguageModel() }
+                        } else {
+                            Button("Start cloud chat") { started = true }
+                        }
+                        Text("Apple applies a daily usage limit. This app never switches providers automatically.")
+                    }
+                }
+            }
+            if model.isAvailable, case .belowLimit(let info) = model.quotaUsage.status, info.isApproachingLimit {
+                Text("Approaching Apple’s daily cloud limit.").font(.footnote).padding()
+            }
+        }
+        .navigationTitle("Private Cloud Compute")
+    }
+}
+#endif
+
+@available(iOS 26, *)
+private struct ApplePlanetChat: View {
+    let scope: PlayGoalScope
+    let cards: [PlanetReading]
+    let goals: PlayGoalJournal
+    let sample: Bool
+    let provider: AppleChatProvider
     @State private var connection: LocalPlanetSession?
     @State private var catalogue: LocalPlanetSession.Catalogue?
     @State private var transcript: Transcript?
@@ -426,7 +509,7 @@ private struct DevicePlanetChat: View {
                         }
                         if let notice { Text(notice).foregroundStyle(.secondary) }
                         if catalogue == nil && notice != nil { Button("Check availability again") { attempt += 1 } }
-                        if catalogue == nil && notice == nil { ProgressView("Opening on-device chat…") }
+                        if catalogue == nil && notice == nil { ProgressView("Opening chat…") }
                         if response != nil { ProgressView("Reading your question…") }
                     }.frame(maxWidth: .infinity, alignment: .leading).padding()
                 }
@@ -437,7 +520,7 @@ private struct DevicePlanetChat: View {
             if catalogue != nil {
                 Divider()
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Apple Intelligence · On this device").font(.caption).foregroundStyle(.secondary)
+                    Text(provider.name).font(.caption).foregroundStyle(.secondary)
                     Text("Catalogue lookups send the recipe or Neighbor name or slug to Miracle Parade.").font(.caption).foregroundStyle(.secondary)
                     TextField("Ask about this planet", text: $draft, axis: .vertical)
                         .textFieldStyle(.roundedBorder).lineLimit(1...4)
@@ -446,6 +529,18 @@ private struct DevicePlanetChat: View {
                 }.padding()
             }
         }
+        #if compiler(>=6.4)
+        .toolbar {
+            if #available(iOS 27, *), !provider.isCloud {
+                ToolbarItem(placement: .bottomBar) {
+                    NavigationLink("Private Cloud Compute") {
+                        CloudConversation(scope: scope, cards: cards, goals: goals, sample: sample)
+                    }
+                    .disabled(response != nil)
+                }
+            }
+        }
+        #endif
         .task(id: attempt) { await connect() }
         .onDisappear {
             response?.cancel()
@@ -457,14 +552,7 @@ private struct DevicePlanetChat: View {
 
     @MainActor
     private func connect() async {
-        notice = nil
-        switch SystemLanguageModel.default.availability {
-        case .unavailable(.deviceNotEligible): notice = "This device doesn’t support Apple Intelligence. You can still use Planet questions."
-        case .unavailable(.appleIntelligenceNotEnabled): notice = "Turn on Apple Intelligence in Settings to chat on this device."
-        case .unavailable(.modelNotReady): notice = "Apple’s on-device model is still getting ready. Planet questions are available now."
-        case .available: break
-        default: notice = "Apple Intelligence is currently unavailable. Planet questions are still available."
-        }
+        notice = provider.unavailable()
         guard notice == nil else { return }
         do {
             var shop: HomeShopReading?
@@ -499,7 +587,7 @@ private struct DevicePlanetChat: View {
                                            session: connection, operations: Set(questions.map(\.id)), evidence: evidence))
         }
         let schemas = try catalogue.schemas(for: ids)
-        let current = LanguageModelSession(tools: tools, instructions: """
+        let instructions = """
             Help the player plan a visit to their open Petit Planet or personal play plan. Use tools for personal facts and goals. Read current state again before relying on an earlier answer, as the player may have edited the journal.
             Use a specialized tool when available. For other operations use perform_journal_tool with the input schema below.
             If the selection is incomplete, call discover_journal_tools to list operations and get more schemas in this turn.
@@ -507,20 +595,22 @@ private struct DevicePlanetChat: View {
             Cite sources and dates. Category totals cannot identify missing items. The home shop has no planet ID.
             Selected operations and their MCP input schemas:
             \(schemas)
-            """)
+            """
+        let current = provider.makeSession(tools, instructions, nil)
         guard let transcript else { return current }
         // Keep the conversation and tool receipts, replacing only the previous turn's tool definitions.
         let history = Array(transcript).filter { entry in
             if case .instructions = entry { return false }
             return true
         }
-        return LanguageModelSession(tools: tools, transcript: Transcript(entries: Array(current.transcript) + history))
+        return provider.makeSession(tools, instructions, Transcript(entries: Array(current.transcript) + history))
     }
 
     @MainActor
     private func send() {
         let prompt = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let connection, let catalogue, !prompt.isEmpty, response == nil else { return }
+        if let reason = provider.unavailable() { notice = reason; return }
         let context = messages.suffix(4).map { "\($0.speaker): \($0.text.prefix(600))" }.joined(separator: "\n")
         draft = ""
         notice = nil
@@ -551,7 +641,7 @@ private struct DevicePlanetChat: View {
                     interruptedReadings += observed.map(\.text)
                     messages.append(Message(speaker: "Journal", text: observed.map(\.text).joined(separator: "\n"), readings: observed))
                 }
-                notice = Task.isCancelled ? "Response stopped." : "Apple Intelligence couldn’t finish this response."
+                notice = Task.isCancelled ? "Response stopped." : provider.unavailable() ?? "Apple Intelligence couldn’t finish this response."
                 if observed.isEmpty && draft.isEmpty { draft = prompt }
             }
         }

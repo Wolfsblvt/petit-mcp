@@ -791,6 +791,19 @@ final class JournalNavigationTests: XCTestCase {
         let settled = NSPredicate { _, _ in available.exists || unavailable.exists }
         let availability = XCTNSPredicateExpectation(predicate: settled, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [availability], timeout: 15), .completed)
+        #if compiler(>=6.4)
+        if #available(iOS 27, *) {
+            let cloud = app.buttons["Private Cloud Compute"]
+            XCTAssertTrue(cloud.waitForExistence(timeout: 5))
+            cloud.tap()
+            let disclosure = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Your on-device messages stay")).firstMatch
+            XCTAssertTrue(disclosure.waitForExistence(timeout: 5), app.debugDescription)
+            XCTAssertFalse(app.buttons["Send"].exists)
+            XCTAssertTrue(app.buttons["Check cloud access again"].exists || app.buttons["Start cloud chat"].exists)
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            XCTAssertTrue(app.navigationBars["Planet chat"].waitForExistence(timeout: 10))
+        }
+        #endif
         app.buttons["Ask the journal"].tap()
         let progress = app.buttons["What changed on my planet?"]
         XCTAssertTrue(progress.waitForExistence(timeout: 10))
