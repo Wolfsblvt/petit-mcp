@@ -430,7 +430,9 @@ struct PlanetQuestions: View {
         }
         .navigationTitle("Planet questions")
         .sheet(item: $selected) { question in
-            if let session { JournalAnswer(question: question, session: session, planetary: scope.role != nil) }
+            if let session {
+                JournalAnswer(question: question, session: session, scope: scope, cards: cards, goals: goals, sample: sample)
+            }
         }
         .task(id: attempt) {
             failure = nil
@@ -460,7 +462,10 @@ struct PlanetQuestions: View {
 private struct JournalAnswer: View {
     let question: LocalPlanetSession.Question
     let session: LocalPlanetSession
-    let planetary: Bool
+    let scope: PlayGoalScope
+    let cards: [PlanetReading]
+    let goals: PlayGoalJournal
+    let sample: Bool
     @Environment(\.dismiss) private var dismiss
     @State private var options = Options()
     @State private var answer: String?
@@ -481,7 +486,7 @@ private struct JournalAnswer: View {
                     switch question.id {
                     case "plan_play_session":
                         TextField("Minutes for this visit", text: $options.minutes).keyboardType(.numberPad)
-                        if planetary {
+                        if scope.role != nil {
                             Picker("Collection focus", selection: $options.focus) {
                                 Text("Usual focus").tag(nil as CollectionFocus?)
                                 ForEach(CollectionFocus.allCases, id: \.self) { focus in
@@ -506,30 +511,63 @@ private struct JournalAnswer: View {
                     if let answer { Text(answer).textSelection(.enabled) }
                     else { ProgressView("Reading…") }
                 }
+                JournalAnswerLinks(operations: [question.id], scope: scope, cards: cards, goals: goals, sample: sample)
+            }
+            // Refresh on return from an edit while preserving this answer’s visit settings.
+            .task(id: options) {
+                guard validMinutes(options.minutes) else {
+                    answer = "Enter a whole number from 1 to 1440 minutes."
+                    return
+                }
+                guard options.units.isEmpty || (Int(options.units) ?? 0) > 0 else {
+                    answer = "Enter a positive whole number of units."
+                    return
+                }
+                answer = nil
+                do {
+                    let result = try await session.answer(question.id, availableMinutes: Int(options.minutes),
+                                                          collectionFocus: options.focus?.rawValue, cropUnits: Int(options.units),
+                                                          since: options.useDate ? options.date.ISO8601Format() : nil)
+                    try Task.checkCancellation()
+                    answer = result
+                } catch {
+                    if !Task.isCancelled { answer = "Couldn’t read this answer. Close it and try again." }
+                }
             }
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Journal answer")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Close answer") { dismiss() } }
         }
-        .task(id: options) {
-            guard validMinutes(options.minutes) else {
-                answer = "Enter a whole number from 1 to 1440 minutes."
-                return
+    }
+}
+
+/// Only real journal operations can suggest destinations. The model never supplies navigation targets.
+struct JournalAnswerLinks: View {
+    let operations: [String]
+    let scope: PlayGoalScope
+    let cards: [PlanetReading]
+    let goals: PlayGoalJournal
+    let sample: Bool
+
+    var body: some View {
+        let used = Set(operations)
+        if !used.isDisjoint(with: ["plan_play_session", "list_play_goals", "change_play_goal", "plan_neighbor_gift"]) {
+            NavigationLink("Open this play plan") {
+                PlayPlanView(journal: goals, scope: scope, sample: sample, readings: cards, openedFromAnswer: true)
             }
-            guard options.units.isEmpty || (Int(options.units) ?? 0) > 0 else {
-                answer = "Enter a positive whole number of units."
-                return
+        }
+        if let role = scope.role {
+            if !used.isDisjoint(with: ["get_crop_bag", "change_crop_bag"]) {
+                NavigationLink("Check this crop bag") {
+                    CropBagView(journal: goals, scope: scope, sample: sample)
+                }
             }
-            answer = nil
-            do {
-                let result = try await session.answer(question.id, availableMinutes: Int(options.minutes),
-                                                      collectionFocus: options.focus?.rawValue, cropUnits: Int(options.units),
-                                                      since: options.useDate ? options.date.ISO8601Format() : nil)
-                try Task.checkCancellation()
-                answer = result
-            } catch {
-                if !Task.isCancelled { answer = "Couldn’t read this answer. Close it and try again." }
+            if !used.isDisjoint(with: ["plan_neighbor_round", "set_neighbor_visited", "get_resident_roster", "compare_neighbor_rosters"]),
+               let card = cards.first(where: { $0.role == role && $0.roster != nil }) {
+                NavigationLink("Open today’s visits") {
+                    NeighborRoundView(card: card, journal: goals, scope: scope)
+                }
             }
         }
     }

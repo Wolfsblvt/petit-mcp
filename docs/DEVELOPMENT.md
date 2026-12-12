@@ -278,6 +278,8 @@ With Xcode 26 or later, **Chat on this device** can open an Apple Foundation Mod
 
 Choose **Ask the journal** in chat for direct answers, even when Apple Intelligence is unavailable. These questions work offline. Try a different visit length or collection focus without changing your defaults. To compare planet readings or resident lists from a particular visit, turn on **Compare from a date** and select a local time. On the device plan, enter a quantity to price at each recorded home bid.
 
+From **What should I do next?**, choose **Open this play plan**. Add a five-minute goal and go back. A twelve-minute visit now has seven minutes left if that’s your only goal. The direct answer reads your edits and keeps the visit length you entered. Answers about crop counts and Neighbor rounds also link to those records on the current planet. In on-device chat, the links follow the tools that ran. Earlier messages keep the readings from that turn.
+
 Open **What should I do first?** on the journal home screen for a recommendation that works offline. With one imported planet, the screen opens its plan. Otherwise it starts with your device plan. The **Plan** menu lets you choose any saved planet or your device plan. Enter the minutes you have today to try a shorter or longer visit. Leaving the field empty uses your saved budget. A planet with a dated Omnidex reading can suggest which category to visit.
 
 Choose **Add goal** on the first-move screen to start a plan. With a time budget, tap **Estimate** beside an untimed goal, or **Edit** beside a goal that does not fit. Saving recalculates this visit using the same time limit. **Edit this plan** also gives access to the selected planet’s readings export through **Transfer play plan**.

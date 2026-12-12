@@ -7,6 +7,7 @@ struct PlayPlanView: View {
     let scope: PlayGoalScope
     var sample = false
     var readings: [PlanetReading] = []
+    var openedFromAnswer = false
     @State private var plan: PlayGoals?
     @State private var editing: PlayGoal?
     @State private var editingBudget = false
@@ -38,7 +39,7 @@ struct PlayPlanView: View {
                     goalSection("Other open goals", plan.goals.filter { !$0.completed && !chosen.contains($0.id) })
                 }
                 goalSection("Completed", plan.goals.filter(\.completed))
-                if scope.role == nil {
+                if scope.role == nil && !openedFromAnswer {
                     NavigationLink("Chat about this plan") { PlanetChat(scope: scope, cards: [], goals: journal) }
                 }
                 NavigationLink("Transfer play plan") {
