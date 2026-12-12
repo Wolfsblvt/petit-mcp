@@ -173,6 +173,25 @@ public struct DailyGuide: Decodable, Sendable {
 
         public var open: [Activity] { DailyGuide.group(entries.filter { !completed.contains($0.id) }) }
 
+        /// Describe the saved snapshot even if today's catalogue or the player's boards have changed.
+        public var report: String {
+            var lines = ["Checklist saved \(savedAt.ISO8601Format()) · \(completed.count) of \(entries.count) checked off.",
+                         "Player checkmarks only. Verify these counters in game after a reset."]
+            let remaining = open
+            for activity in remaining {
+                lines.append("Unchecked · \(activity.action)")
+                lines += activity.tasks.map(\.details)
+            }
+            if remaining.isEmpty { lines.append("All selected tasks are checked off.") }
+            for entry in entries where completed.contains(entry.id) {
+                lines.append("Checked off · \(entry.label) · \(entry.action)")
+            }
+            if let rewards = Snowfall.Footprints(remaining, savedAt: savedAt) {
+                lines.append(rewards.summary)
+            }
+            return lines.joined(separator: "\n")
+        }
+
         public func changing(_ id: Int, done: Bool) -> Self {
             var changed = self
             if done { changed.completed.insert(id) }

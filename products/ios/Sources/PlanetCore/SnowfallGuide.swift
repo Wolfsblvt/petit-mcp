@@ -12,24 +12,29 @@ public enum Snowfall {
     public struct Footprints: Sendable {
         public let potential: Int
         public let details: String
+        private let savedAt: Date?
 
-        public init?(_ activities: [DailyGuide.Activity]) {
+        public init?(_ activities: [DailyGuide.Activity], savedAt: Date? = nil) {
             var total = 0
             var lines: [String] = []
             var counted = Set<Int>()
             for entry in activities.flatMap(\.tasks) {
-                guard let amount = entry.archiboos, counted.insert(entry.id).inserted else { continue }
+                guard let amount = entry.archiboos, amount > 0, counted.insert(entry.id).inserted else { continue }
                 guard total <= Int.max - amount else { return nil }
                 total += amount
                 lines.append("\(entry.label) · \(entry.action) · \(amount)")
             }
             guard total > 0 else { return nil }
             potential = total
+            self.savedAt = savedAt
             details = lines.joined(separator: "\n")
         }
 
         public var summary: String {
-            "Open Footprints list \(potential) Archiboos. Check each reward in game."
+            if let savedAt {
+                return "Unchecked Footprints list \(potential) Archiboos. Confirm these tasks from \(savedAt.formatted()) are still open."
+            }
+            return "Open Footprints list \(potential) Archiboos. Check each reward in game."
         }
     }
 

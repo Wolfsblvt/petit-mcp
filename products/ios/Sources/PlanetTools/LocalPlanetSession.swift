@@ -193,7 +193,7 @@ public struct LocalPlanetSession: Sendable {
         ]
         let sharedTools = [DailyLookup.search, DailyLookup.tool, SnowfallLookup.keepsake, SnowfallLookup.invitation,
                            MemoLookup.tool, ArborLookup.tool, CropGradeLookup.tool, RecipeLookup.tool, NeighborLookup.tool,
-                           OmnidexLookup.tool, NeighborLookup.plan, planTool, PlayGoalTools.list, PlayGoalTools.change]
+                           OmnidexLookup.tool, NeighborLookup.plan, planTool, PlayGoalTools.list, PlayGoalTools.tasks, PlayGoalTools.change]
         let shopTools = scope == .personal && homeShop != nil ? [
             Tool(name: "check_price_watches", title: "Which price targets have been met?",
                  description: "Check device targets against the saved Starmigo display and its recorded period.",
@@ -321,6 +321,9 @@ public struct LocalPlanetSession: Sendable {
                     }
                     answer = prefix + homeShop.report(at: sampleDate ?? .now, units: units)
                 }
+            case PlayGoalTools.tasks.name:
+                let plan = try await goals.read(scope)
+                answer = plan.checklist?.report ?? "No checklist saved in this plan. Select tasks in Daily tasks and choose Save checklist."
             case PlayGoalTools.list.name:
                 let plan = try await goals.read(scope)
                 answer = plan.goals.isEmpty ? "This play plan has no saved goals." : plan.goals.map(PlayGoalTools.describe).joined(separator: "\n")
