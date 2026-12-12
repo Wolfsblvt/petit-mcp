@@ -46,6 +46,10 @@ public struct LocalPlanetSession: Sendable {
         return try await call(NeighborLookup.tool.name, arguments: arguments)
     }
 
+    public func planGiftVisit(neighborSlug: String, giftID: String) async throws -> String {
+        try await call(NeighborLookup.plan.name, arguments: ["slug": .string(neighborSlug), "gift_id": .string(giftID)])
+    }
+
     private func call(_ name: String, arguments: [String: Value]?) async throws -> String {
         let result = try await client.callTool(name: name, arguments: arguments)
         guard result.isError != true else { throw MCPError.internalError("The planet operation failed.") }
@@ -95,7 +99,7 @@ public struct LocalPlanetSession: Sendable {
                  description: "Read this planet’s latest saved profile, resident and Omnidex counters with their source and date. Use for level, activity, and collection totals.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         ]
-        let sharedTools = [RecipeLookup.tool, NeighborLookup.tool, planTool, PlayGoalTools.list, PlayGoalTools.change]
+        let sharedTools = [RecipeLookup.tool, NeighborLookup.tool, NeighborLookup.plan, planTool, PlayGoalTools.list, PlayGoalTools.change]
         let shopTools = scope == .personal && homeShop != nil ? [
             Tool(name: "get_home_crop_bids", title: "What did my home shop offer?",
                  description: "Read home bids and reachable buyers from the matching board, including crops listed only by buyers. Supply crop_units to estimate proceeds for each crop and gains where the home price is known.",
@@ -105,6 +109,10 @@ public struct LocalPlanetSession: Sendable {
         let tools = sharedTools + shopTools + (scope.role == nil ? [] : planetTools)
         await server.withMethodHandler(ListTools.self) { _ in .init(tools: tools) }
         await server.withMethodHandler(CallTool.self) { request in
+            if request.name == NeighborLookup.plan.name {
+                let goal = try await NeighborLookup.save(request.arguments ?? [:], guide: neighbors, journal: goals, scope: scope)
+                return .init(content: [.text(text: PlayGoalTools.describe(goal), annotations: nil, _meta: nil)])
+            }
             if request.name == NeighborLookup.tool.name {
                 let answer = try await NeighborLookup.run(request.arguments ?? [:], guide: neighbors)
                 return .init(content: [.text(text: answer, annotations: nil, _meta: nil)])
@@ -205,7 +213,8 @@ public struct LocalPlanetSession: Sendable {
         let focus = focus ?? plan.collectionFocus ?? .nearestFinish
         var lines = agenda.selected.enumerated().map { index, goal in
             let estimate = goal.minutes.map { ", \($0) min" } ?? ""
-            return "\(index + 1). \(goal.title) (your priority \(goal.priority)/5\(estimate))"
+            let gift = goal.giftVisit.map { "\n" + $0.packingNote + " Check your bag before setting out." } ?? ""
+            return "\(index + 1). \(goal.title) (your priority \(goal.priority)/5\(estimate))" + gift
         }
         if let visit = progress?.unfinished(focus).first {
             lines.append(Self.describe(visit) + " Time needed is unknown. Focus: " + focus.title + ".")

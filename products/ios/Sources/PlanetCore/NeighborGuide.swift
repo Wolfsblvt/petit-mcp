@@ -12,7 +12,7 @@ public struct NeighborGuide: Sendable {
         public var title: String { name?["eng"] ?? slug }
     }
 
-    public enum Reaction: String, CaseIterable, Sendable {
+    public enum Reaction: String, CaseIterable, Codable, Sendable {
         case loved = "Loved", liked = "Liked", disliked = "Disliked", conflicting = "Conflicting reports"
     }
     public struct Gift: Identifiable, Sendable {
@@ -29,7 +29,9 @@ public struct NeighborGuide: Sendable {
             var lines = [neighbor.title]
             if let birthday { lines.append("Birthday: " + birthday) }
             for reaction in Reaction.allCases {
-                let choices = gifts.filter { $0.reaction == reaction }.map(\.title)
+                let choices = gifts.filter { $0.reaction == reaction }.map { gift in
+                    gift.title == gift.id ? gift.id : "\(gift.title) [\(gift.id)]"
+                }
                 if !choices.isEmpty { lines.append(reaction.rawValue + ": " + choices.joined(separator: ", ")) }
             }
             if gifts.isEmpty { lines.append("No gift preferences are listed for this Neighbor.") }

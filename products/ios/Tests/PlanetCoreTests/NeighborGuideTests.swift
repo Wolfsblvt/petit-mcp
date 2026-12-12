@@ -38,6 +38,55 @@ private final class GiftCatalogue: URLProtocol, @unchecked Sendable {
 }
 
 final class NeighborGuideTests: XCTestCase {
+    func testPlanGiftOverMCPAndReadItOfflineFromTheSamePlanet() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [GiftCatalogue.self]
+        let guide = NeighborGuide(session: URLSession(configuration: config))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("plans.json")
+        let journal = PlayGoalJournal(file: file)
+        let role = PlanetReading.Role(uid: "123", server: "sample")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, neighbors: guide)
+        let answer = try await session.planGiftVisit(neighborSlug: "orchard-friend", giftID: "sample.1")
+        XCTAssertTrue(answer.contains("Bring Pear Lantern to Orchard Friend."))
+        var goals = try await journal.read(scope).goals
+        let first = try XCTUnwrap(goals.first)
+        _ = try await journal.change(.save, title: "Afternoon round", id: first.id, priority: 5, minutes: 8, in: scope)
+        _ = try await session.planGiftVisit(neighborSlug: "orchard-friend", giftID: "sample.1")
+        let repeated = try await journal.read(scope).goals
+        XCTAssertEqual(repeated.first?.giftVisit, first.giftVisit)
+        _ = try await session.planGiftVisit(neighborSlug: "orchard-friend", giftID: "sample.3")
+        do {
+            _ = try await session.planGiftVisit(neighborSlug: "orchard-friend", giftID: "unlisted")
+            XCTFail("An unlisted gift cannot be saved from the catalogue.")
+        } catch { }
+        await session.close()
+        let reopened = PlayGoalJournal(file: file)
+        goals = try await reopened.read(scope).goals
+        XCTAssertEqual(goals.count, 1)
+        XCTAssertEqual(goals.first?.id, first.id)
+        XCTAssertEqual(goals.first?.giftVisit?.reaction, .liked)
+        let personal = try await reopened.read(.personal)
+        XCTAssertTrue(personal.goals.isEmpty)
+        let offline = try await LocalPlanetSession.open(in: scope, readings: [], goals: reopened)
+        let advice = try await offline.answer("plan_play_session", availableMinutes: 8)
+        for expected in ["Afternoon round", "priority 5/5", "8 min", "Bring sample.3 to Orchard Friend"] {
+            XCTAssertTrue(advice.contains(expected), expected)
+        }
+        let list = try await offline.answer("list_play_goals")
+        XCTAssertTrue(list.contains("https://miracleparade.com/neighbors/orchard-friend"))
+        _ = try await reopened.setCompleted(true, id: first.id, in: scope)
+        let visit = try await guide.visit("orchard-friend")
+        let next = try await reopened.planGiftVisit(visit, giftID: "sample.1", in: scope)
+        XCTAssertNotEqual(next.id, first.id)
+        let history = try await reopened.read(scope).goals
+        XCTAssertEqual(history.first?.giftVisit?.giftID, "sample.3")
+        XCTAssertEqual(history.first?.completed, true)
+        await offline.close()
+    }
+
     func testReadGiftsByPublicNameOverMCPAndKeepUncertainReactionsVisible() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [GiftCatalogue.self]
