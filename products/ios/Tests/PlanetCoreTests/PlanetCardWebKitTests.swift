@@ -2,6 +2,7 @@ import Foundation
 import WebKit
 import XCTest
 import PlanetCore
+import PlanetTools
 
 final class PlanetCardWebKitTests: XCTestCase {
     /// Exercise the bundled reader in WebKit's isolated world, then save exactly what came across the bridge.
@@ -43,7 +44,19 @@ final class PlanetCardWebKitTests: XCTestCase {
         let account = UUID()
         try PlanetHistory(accountID: account, directory: directory).remember(reading)
         let reopened = try PlanetHistory(accountID: account, directory: directory)
-        let saved = try reopened.readings(for: .init(uid: "100000001", server: "test_region"))
+        let role = PlanetReading.Role(uid: "100000001", server: "test_region")
+        let saved = try reopened.readings(for: role)
         XCTAssertEqual(saved.first?.counters, ["omnidex.categories.dishes.collected": 7, "omnidex.categories.dishes.total": 8])
+
+        let goals = PlayGoalJournal()
+        try await goals.save(PlayGoal(title: "Water seedlings", minutes: 10), in: .init(journalID: reopened.accountID, role: role))
+        try await goals.save(PlayGoal(title: "Device-only errand"), in: .personal)
+        let session = try await LocalPlanetSession.open(for: role, readings: saved, goals: goals, journalID: reopened.accountID)
+        let answer = try await session.answer("plan_play_session", availableMinutes: 15)
+        await session.close()
+        XCTAssertTrue(answer.contains("Water seedlings"))
+        XCTAssertTrue(answer.contains("5 min left"))
+        XCTAssertTrue(answer.contains("7 of 8"))
+        XCTAssertFalse(answer.contains("Device-only errand"))
     }
 }

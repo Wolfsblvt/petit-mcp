@@ -38,4 +38,6 @@ The [local MCP session](../products/ios/Sources/PlanetTools/LocalPlanetSession.s
 
 The selected assistant design uses Apple’s on-device model by default. Optional Apple Private Cloud Compute, OpenAI and Claude providers change where inference runs while tool execution remains on the phone. Model-directed tool selection and discovery are part of that design.
 
+The [native goal journal](../products/ios/Sources/PlanetCore/PlayGoals.swift) stores player-authored goals and session budgets in an atomic Application Support document. A single actor serves the device’s windows. The home plan has its own scope. Saved planet plans carry the local journal ID, UID and server, and the sample uses an in-memory journal. The native list and the MCP session use the same priority and time-budget calculation.
+
 Port the useful Python behavior and source semantics without requiring Python, a desktop collector or a hosted Petit endpoint on the native path. The current private/hosted distributions remain independent products. See [the native companion design](ios-companion.md) for the execution boundary, account-access work, provider qualifications and public distribution acceptance.

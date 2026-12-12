@@ -28,6 +28,7 @@ actor DeviceJournal {
     }
 
     func roles() throws -> [PlanetReading.Role] { try open().roles() }
+    func journalID() throws -> UUID { try open().accountID }
     func readings(for role: PlanetReading.Role) throws -> [PlanetReading] { try open().readings(for: role) }
     func save(_ card: PlanetReading) throws -> [PlanetReading.Role] {
         let store = try open()

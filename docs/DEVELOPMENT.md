@@ -160,9 +160,11 @@ The running server reuses public catalogue responses for the freshness interval 
 
 ## Native game operations
 
-Open `products/ios/PlanetJournal.xcodeproj` in Xcode, choose the **PlanetJournal** scheme and run on an iPhone simulator. **Explore a sample planet** opens two synthetic observations. **Import progress readings** reads the Planet Card and Chronicle observations from a `petit-data export-readings` JSON file through Files.
+Open `products/ios/PlanetJournal.xcodeproj` in Xcode, choose the **PlanetJournal** scheme and run on an iPhone simulator. **Explore a sample planet** opens two synthetic observations without writing them to your journal. **Import progress readings** reads the Planet Card and Chronicle observations from a `petit-data export-readings` JSON file through Files.
 
 To try reading directly, choose **Open HoYoLAB Planet Card**, sign in on the provider page and open the planet you want to keep. Choose **Review this card**, check the UID, region and progress, then choose **Save to this device**. The saved card is available offline. It records the planet you chose to view. Account ownership and other roles are still unverified. If the provider declines the read, check the sign-in and use **Reopen card**. **Connection → Clear HoYoLAB sign-in** clears this app’s web session and keeps saved observations. The first-party data read has worked in a signed-in desktop browser. Physical iPhone sign-in and live reads still need verification.
+
+Open **Recipe guide** to search Miracle Parade by a recipe name. Select a match to see the listed ingredients, quantities, ingredient options and cooking station when the catalogue supplies them. The lookup sends the search term or recipe slug to the community service. It works before connecting a planet. Choose **Add cooking goal** to remember the dish in **My play plan**, where you can give it a priority and a time estimate. In on-device chat, ask for a dish’s ingredients or where to cook it. Keep catalogue requirements separate from inventory and recipe unlocks on your planet.
 
 From `products/ios`, run `swift test` with Swift 6.1 or later. The macOS workflow also runs the app on an iPhone simulator. The shared sample lives in `Tests/PlanetCoreTests/Fixtures/progress.json`.
 
@@ -171,5 +173,11 @@ For a device build, manually run **Build unsigned iPhone app** on the desired re
 Open a saved or sample planet and choose **Ask about this planet**. Choose **What’s in my latest planet reading?** to see its date, source and recorded counts, including planet level when available. You can also ask for a collection recommendation or compare two visits. These questions work offline and use only the planet you opened.
 
 With Xcode 26 or later, **Chat on this device** can open an Apple Foundation Models session on a compatible iPhone with Apple Intelligence enabled and its model ready. Ask about the current planet and follow up within the same conversation. The model can call the local journal operations. The conversation lasts while that chat is open. If Apple reports the model is unavailable, the screen explains its status and you can return to the saved readings and direct questions.
+
+Open **My play plan** to plan before importing a planet. Add goals with priorities from 1 to 5 and optional time estimates, then set **Time available**. Higher-priority goals get the first chance to fit. At the same priority, shorter estimates go first. A 10-minute goal in a 15-minute session leaves five minutes free. The plan shows goals that exceed the remaining time or need an estimate. Tap a goal to edit, finish, reopen or delete it. Your goals and time budget survive restarting the app.
+
+For goals specific to a saved planet, open it and choose **Plan this planet visit**. **What should I do next?** uses those goals and can suggest a separate collection visit from a dated reading. In on-device chat, asking “What fits in ten minutes?” can use a one-visit budget while keeping the saved one. **Chat about this plan** on the home plan uses the device goals. Sample-planet edits last for that sample visit.
+
+When on-device chat is available, try “Remember to check the market. That takes eight minutes,” then “I finished checking the market.” The local tools can list goals, save estimates and mark goals complete or open again. Check **My play plan** or the selected planet’s plan to see the saved change. A repeated request for the same goal keeps its existing record.
 
 Open a saved planet to see a collection activity when a dated reading includes both counts for an unfinished Omnidex category. The journal suggests the one with the fewest discoveries left and shows the source date. In the sample, Dishes has seven of eight discoveries. Open the in-game Omnidex to inspect individual entries.
