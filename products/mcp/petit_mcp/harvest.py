@@ -176,7 +176,7 @@ async def recorded_sale(records: list[dict], shop: dict, board: dict, keep: dict
         home = quote.get("home_unit_bid")
         row.update(home_unit_bid=home, home_proceeds=home * quantity if home is not None else None,
                    conflicting_home_bids=quote.get("conflicting_home_bids", []))
-        if home is None and not any(len(prices) == 1 for prices in quote.get("visit_prices", {}).values()):
+        if home is None and not any(len(prices) == 1 and None not in prices for prices in quote.get("visit_prices", {}).values()):
             row["status"] = "no_confirmed_destination"
             continue
         row["status"] = "priced"

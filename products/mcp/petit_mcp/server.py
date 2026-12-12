@@ -590,7 +590,7 @@ def find_crop_buyers(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
             "conflicting_visit_bids": quotes["conflicting_visit_bids"], "observed_at": board["observed_at"],
             "conflicting_home_bids": quotes.get("conflicting_home_bids", []),
             "home_observed_at": shop["observed_at"], "home_period_ends_unix": unix_seconds(shop["facts"]["crop_refresh_end_unix"]),
-            "coverage": "Matching current listings. Different prices for the same crop and visit code need confirmation. "
+            "coverage": "Matching current listings. Conflicting or incomplete prices for one crop and buyer need confirmation. "
                         "Check availability before visiting."}
 
 
@@ -738,7 +738,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                "observed_at": comparison["observed_at"], "rows_examined": comparison["board_rows_seen"]})
     elif comparison.get("conflicting_visit_bids"):
         suggestions.append({"action": f"Confirm the listed price for {comparison['crop']} before travelling.",
-                            "reason": "The same buyer advertised different prices for this crop in one reading.",
+                            "reason": "The same buyer has conflicting or incomplete prices for this crop in one reading.",
                             "source": "Starmigo Greenmarket", "observed_at": comparison["observed_at"],
                             "conflicting_visit_bids": comparison["conflicting_visit_bids"]})
     elif comparison.get("home_proceeds") is not None:
