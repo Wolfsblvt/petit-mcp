@@ -128,6 +128,22 @@ class TerminalPlan(unittest.TestCase):
         self.run_plan("goal", "set", "garden", "Plant three flowers", "--note", "")
         self.assertNotIn("Start by the pond", self.run_plan("goal", "list"))
 
+    def test_partial_goal_edit_preserves_unmentioned_fields(self):
+        self.run_plan("goal", "set", "garden", "Plant flowers", "--estimate", "10", "--priority", "5")
+        self.run_plan("goal", "finish", "garden")
+        self.run_plan("goal", "edit", "garden", "--note", "Start by the pond")
+        saved = self.run_plan("goal", "list")
+        self.assertIn("garden | done | priority 5 | 10 minutes | Plant flowers", saved)
+        self.assertIn("Start by the pond", saved)
+        self.run_plan("goal", "edit", "garden", "--reopen", "--clear-estimate", "--clear-note")
+        saved = self.run_plan("goal", "list")
+        self.assertIn("garden | open | priority 5 | time unknown | Plant flowers", saved)
+        self.assertNotIn("pond", saved)
+        for args in [("garden",), ("missing", "--note", "No such goal"), ("garden", "--priority", "2", "--estimate", "0")]:
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                self.run_plan("goal", "edit", *args)
+        self.assertEqual(self.run_plan("goal", "list"), saved)
+
     def test_choose_one_of_two_saved_planets(self):
         for uid, name in (("100", "Amber fish"), ("200", "Blue fish")):
             record_collection_entry(uid, "test", "local.fish", name, "wanted")

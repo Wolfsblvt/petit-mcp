@@ -4,9 +4,22 @@ from typing import Annotated, Any, NotRequired, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, with_config
 
+from .collection import Name, Note
+
 from .progress import CollectionFocus
 
 Minutes = Annotated[int, Field(ge=1, le=1440)]
+
+
+@with_config(ConfigDict(extra="forbid"))
+class GoalEdits(TypedDict, total=False):
+    """Only supplied fields change. Null clears the estimate or the note."""
+
+    title: Name
+    priority: Annotated[int, Field(ge=1, le=5)]
+    minutes: Minutes | None
+    done: StrictBool
+    note: Note | None
 
 
 @with_config(ConfigDict(extra="allow"))

@@ -9,7 +9,7 @@ import sqlite3
 from .progress import compare_readings, count, progress_timeline
 from .collection import CollectionEntry, CollectionPage
 from .ingredients import BagSource, bag_receipt
-from .planning import PlayPreferences
+from .planning import GoalEdits, PlayPreferences
 from .visits import Visit, compare_rosters
 
 
@@ -146,12 +146,32 @@ class Journal:
                 title=excluded.title, priority=excluded.priority, minutes=excluded.minutes, done=excluded.done""",
                        (key, title, priority, minutes, done))
             if note is not None:
-                if note.strip():
-                    db.execute("INSERT INTO goal_notes VALUES (?,?) ON CONFLICT(id) DO UPDATE SET note=excluded.note",
-                               (key, note.strip()))
-                else:
-                    db.execute("DELETE FROM goal_notes WHERE id=?", (key,))
+                self._write_goal_note(db, key, note)
         return {"id": key, "status": "saved"}
+
+    @staticmethod
+    def _write_goal_note(db, key: str, note: str | None):
+        if note and note.strip():
+            db.execute("INSERT INTO goal_notes VALUES (?,?) ON CONFLICT(id) DO UPDATE SET note=excluded.note",
+                       (key, note.strip()))
+        else:
+            db.execute("DELETE FROM goal_notes WHERE id=?", (key,))
+
+    def edit_goal(self, key: str, changes: GoalEdits) -> dict:
+        """Apply one player's edits together without replacing other fields or creating a missing goal."""
+        if not changes:
+            raise ValueError("Choose at least one goal field to change.")
+        with self.open() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if not db.execute("SELECT 1 FROM goals WHERE id=?", (key,)).fetchone():
+                return {"id": key, "status": "not_found"}
+            fields = [name for name in ("title", "priority", "minutes", "done") if name in changes]
+            if fields:
+                assignments = ", ".join(f"{name}=?" for name in fields)
+                db.execute(f"UPDATE goals SET {assignments} WHERE id=?", [*(changes[name] for name in fields), key])
+            if "note" in changes:
+                self._write_goal_note(db, key, changes["note"])
+        return {"id": key, "status": "updated"}
 
     @staticmethod
     def read_goals(db) -> list[dict]:

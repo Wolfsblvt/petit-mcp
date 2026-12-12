@@ -19,7 +19,7 @@ from .harvest import Harvest, harvest_sale, include_harvest, include_recorded_ha
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, compare_stock, observation_time, plan_from_records
 from .market import crop_quotes, latest_market, saved_market, stock_matches, unix_seconds, watch_result
-from .planning import Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, plan_goals, session_settings
+from .planning import GoalEdits, Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, plan_goals, session_settings
 from .progress import CollectionFocus, collection_progress, collection_suggestion
 
 mcp = FastMCP("Petit Planet", instructions=(
@@ -425,7 +425,7 @@ async def plan_crafting_session(uid: PlanetUid, server: Region, crafts_by_recipe
 def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=300)],
               priority: Annotated[int, Field(ge=1, le=5)] = 3,
               minutes: Minutes | None = None, done: bool = False, note: Note | None = None) -> dict:
-    """Create or replace a local player goal. Priority 5 is highest. Omit note to keep it or send empty text to clear it."""
+    """Create or replace a player goal. Priority 5 is highest. Omit note to keep it. Use edit_goal for partial changes."""
     if not title.strip():
         raise ValueError("Give the goal a title.")
     return journal().save_goal(id, title.strip(), priority, minutes, done, note)
@@ -435,6 +435,12 @@ def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=3
 def list_goals() -> dict:
     """List this player's recorded plans, including completed goals."""
     return {"source": "player journal", "goals": journal().list_goals()}
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+def edit_goal(id: GoalId, changes: GoalEdits) -> dict:
+    """Change only the named fields of an existing goal. Null clears minutes or note. Set done to false to reopen it."""
+    return journal().edit_goal(id, changes)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))

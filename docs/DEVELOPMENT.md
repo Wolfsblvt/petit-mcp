@@ -23,7 +23,7 @@ uv run --locked petit-plan goal finish garden
 uv run --locked petit-plan goal list
 ```
 
-Attach an instruction with `goal set garden "Plan my garden" --estimate 10 --priority 5 --note "Start by the pond"`. The first move and the goal list show that note. Omitting `--note` when revising a goal preserves it. An assistant can clear the note by passing an empty string to `save_goal`. Full player backups with goal notes use `petit-player-v12`. Readings-only exports leave player goals and notes in the journal.
+Update just the fields you want with `uv run --locked petit-plan goal edit garden --estimate 5 --note "Start by the pond"`. The first move and the goal list show that note. A finished goal stays finished when you edit it. Use `--reopen` to put it back in the plan, or `--clear-note` and `--clear-estimate` to remove those values. An assistant can make the same changes with `edit_goal`. Full player backups with goal notes use `petit-player-v12`. Readings-only exports leave player goals and notes in the journal.
 
 With a saved Starmigo shop and crop board from the same visit, add the stacks you want to sell. For example, `uv run --locked petit-plan --sell Wheat 2 --sell Turnip 8` shows which stacks to sell at home, which to take to one listed buyer, and their proceeds in Dough. If several grades share a name, rerun with the item ID shown. A missing bid leaves that crop unpriced and the plan shows the subtotal for the other stacks.
 

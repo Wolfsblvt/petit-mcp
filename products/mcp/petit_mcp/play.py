@@ -12,7 +12,7 @@ from pydantic import TypeAdapter, ValidationError, validate_call
 from . import catalogue, recipes
 from .harvest import Harvest
 from .ingredients import BagCounts
-from .server import (forget_ingredient_count, forget_neighbor_visit, journal, list_goals, list_ingredient_counts,
+from .server import (edit_goal, forget_ingredient_count, forget_neighbor_visit, journal, list_goals, list_ingredient_counts,
                      list_neighbor_visits, plan_recipe_from_journal, record_bag_counts, record_named_bag_counts, record_neighbor_visit,
                      save_goal, what_should_i_do_next)
 
@@ -20,6 +20,10 @@ from .server import (forget_ingredient_count, forget_neighbor_visit, journal, li
 def plain(value: str) -> str:
     """Keep player and catalogue text on its own printable terminal line."""
     return " ".join("".join(c if c.isprintable() else " " for c in value).split())
+
+
+def minutes_text(count: int) -> str:
+    return f"{count} minute" if count == 1 else f"{count} minutes"
 
 
 def observation_time(value: str) -> str:
@@ -64,8 +68,9 @@ def display(plan: dict, *, available_planets: list[dict] | None = None) -> str:
     lines = ["Your Petit Planet play plan"]
     budget = plan["session_plan"]
     if budget:
-        lines.append(f"Your session: {budget['available_minutes']} minutes. Recorded goals use {budget['planned_minutes']} minutes. "
-                     f"Unallocated: {budget['remaining_minutes']} minutes.")
+        lines.append(f"Your session: {minutes_text(budget['available_minutes'])}. "
+                     f"Recorded goals use {minutes_text(budget['planned_minutes'])}. "
+                     f"Unallocated: {minutes_text(budget['remaining_minutes'])}.")
         for goal in budget.get("goals_that_did_not_fit", []):
             lines.append(f"   Outside this budget: {plain(goal['title'])} ({goal['estimated_minutes']} min)")
         for goal in budget.get("goals_without_estimates", []):
@@ -165,7 +170,7 @@ def run_goal(args, parser):
         records = list_goals()["goals"]
         for record in records:
             status = "done" if record["done"] else "open"
-            estimate = f"{record['minutes']} minutes" if record["minutes"] is not None else "time unknown"
+            estimate = minutes_text(record["minutes"]) if record["minutes"] is not None else "time unknown"
             print(f"{plain(record['id'])} | {status} | priority {record['priority']} | {estimate} | {plain(record['title'])}")
             if record.get("note"):
                 print("   " + plain(record["note"]))
@@ -177,6 +182,15 @@ def run_goal(args, parser):
         print(f"Finished goal {plain(args.id)}.")
     else:
         try:
+            if args.goal_action == "edit":
+                changes = {field: getattr(args, field) for field in ("title", "priority", "done", "note") if hasattr(args, field)}
+                if hasattr(args, "estimate"):
+                    changes["minutes"] = args.estimate
+                result = validate_call(edit_goal)(id=args.id, changes=changes)
+                if result["status"] == "not_found":
+                    parser.error("That goal ID is absent. Use goal list to see your saved goals.")
+                print(f"Updated goal {args.id}.")
+                return
             validate_call(save_goal)(id=args.id, title=args.title, priority=args.priority, minutes=args.estimate, note=args.note)
         except ValidationError as error:
             problem = error.errors(include_input=False)[0]
@@ -409,6 +423,20 @@ def main(argv=None):
     edit.add_argument("--note", help="Instruction to show with this goal. Supply empty text to clear it.")
     edit.add_argument("--estimate", type=int, help="Your estimate in minutes")
     edit.add_argument("--priority", type=int, choices=range(1, 6), default=3, help="Priority from 1 to 5 (highest)")
+    change = actions.add_parser("edit", help="Change only the specified fields of an existing goal",
+                                argument_default=argparse.SUPPRESS)
+    change.add_argument("id")
+    change.add_argument("--title")
+    change.add_argument("--priority", type=int, choices=range(1, 6))
+    duration = change.add_mutually_exclusive_group()
+    duration.add_argument("--estimate", type=int, help="New estimate in minutes")
+    duration.add_argument("--clear-estimate", dest="estimate", action="store_const", const=None)
+    note = change.add_mutually_exclusive_group()
+    note.add_argument("--note")
+    note.add_argument("--clear-note", dest="note", action="store_const", const=None)
+    completion = change.add_mutually_exclusive_group()
+    completion.add_argument("--done", action="store_true")
+    completion.add_argument("--reopen", dest="done", action="store_false")
     args = parser.parse_args(argv)
     if (args.keep or args.sell_from_bag or args.cook_before_selling) and (args.sell or args.command):
         parser.error("Use recorded bag sale options when opening a plan without explicit --sell quantities.")
