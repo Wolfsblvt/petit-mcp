@@ -7,7 +7,9 @@ struct CreatureOutingView: View {
     let scope: PlayGoalScope
     let sample: Bool
     @State private var guide: CreatureGuide?
-    @State private var notes: [CollectionNote] = []
+    @State private var plan: PlayGoals?
+    @State private var lastCatch: CollectionNote?
+    @FocusState private var searching: Bool
     @State private var conditions = CreatureGuide.Conditions()
     @State private var query = ""
     @State private var error: String?
@@ -22,10 +24,11 @@ struct CreatureOutingView: View {
                     Button("Reload") { attempt += 1 }
                 }
             }
-            if let guide {
-                let outing = guide.outing(for: notes, conditions: conditions)
+            if let guide, let plan {
+                let outing = guide.outing(for: plan.collectionNotes, conditions: conditions)
                 Section {
                     TextField("Find a creature by name", text: $query)
+                        .focused($searching)
                     if !query.isEmpty {
                         let found = guide.creatures.filter { $0.title.localizedCaseInsensitiveContains(query) }
                         if found.isEmpty { Text("No matching English names.") }
@@ -33,10 +36,12 @@ struct CreatureOutingView: View {
                             VStack(alignment: .leading) {
                                 Text(creature.title).font(.headline)
                                 Text(creature.clues).font(.subheadline)
-                                if let note = notes.first(where: { $0.category == .creatures && $0.name.lowercased() == creature.title.lowercased() }) {
+                                if let note = plan.collectionEntry(named: creature.title, category: .creatures) {
                                     Text(note.state.rawValue.capitalized).foregroundStyle(.secondary)
                                 } else {
-                                    Button("Look for \(creature.title)") { add(creature) }.disabled(saving)
+                                    Button("Look for \(creature.title)") {
+                                        record(creature.title, as: .wanted, replacing: nil)
+                                    }.disabled(saving)
                                 }
                             }
                         }
@@ -66,6 +71,12 @@ struct CreatureOutingView: View {
                                 Text(creature.title).font(.headline)
                                 Text(creature.fit(conditions).rawValue)
                                 Text(creature.clues).font(.subheadline).foregroundStyle(.secondary)
+                                if let entry = plan.collectionEntry(named: creature.title, category: .creatures) {
+                                    if !entry.note.isEmpty { Text("Your note: " + entry.note) }
+                                    Button("Caught \(entry.name)") {
+                                        record(entry.name, as: .discovered, replacing: entry)
+                                    }.buttonStyle(.bordered).disabled(saving)
+                                }
                             }
                         }
                     }
@@ -79,10 +90,21 @@ struct CreatureOutingView: View {
             } else if error == nil { ProgressView("Checking creatures and islets…") }
         }
         .navigationTitle("Creature outing")
+        .safeAreaInset(edge: .bottom) {
+            if let lastCatch {
+                VStack(spacing: 6) {
+                    Text("Recorded \(lastCatch.name) as discovered in your notes.").font(.subheadline)
+                    Button("Undo catch") { record(lastCatch.name, as: .wanted, replacing: lastCatch) }
+                        .disabled(saving)
+                }
+                .frame(maxWidth: .infinity).padding().background(.bar)
+            }
+        }
         .task(id: attempt) {
             error = nil
             do {
-                notes = try await journal.read(scope).collectionNotes
+                plan = try await journal.read(scope)
+                lastCatch = nil
                 if sample {
                     guard let file = Bundle.main.url(forResource: "sample-outing", withExtension: "json") else {
                         throw CocoaError(.fileNoSuchFile)
@@ -112,17 +134,19 @@ struct CreatureOutingView: View {
         }
     }
 
-    private func add(_ creature: CreatureGuide.Creature) {
+    private func record(_ name: String, as state: CollectionNote.State, replacing previous: CollectionNote?) {
         saving = true
+        searching = false
         Task { @MainActor in
             defer { saving = false }
             do {
-                try await journal.recordCollection(creature.title, category: .creatures, state: .wanted,
-                                                   replacing: nil, in: scope)
-                notes = try await journal.read(scope).collectionNotes
+                let saved = try await journal.recordCollection(name, category: .creatures, state: state,
+                                                                replacing: previous, in: scope)
+                plan = try await journal.read(scope)
+                lastCatch = state == .discovered ? saved : nil
                 query = ""
                 error = nil
-            } catch { self.error = "Couldn’t add this name. Reload your notes and try again." }
+            } catch { self.error = "Couldn’t confirm the change. Reload your notes to check \(name)." }
         }
     }
 }

@@ -721,6 +721,16 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Sample Bend"].waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(app.staticTexts["Open the sample river route"].exists)
         XCTAssertFalse(app.staticTexts["Sample Grove"].exists)
+        let caught = app.buttons["Caught Blue fin"]
+        for _ in 0..<3 where !caught.isHittable { app.collectionViews.firstMatch.swipeUp() }
+        caught.tap()
+        let undo = app.buttons["Undo catch"]
+        guard undo.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        XCTAssertFalse(app.staticTexts["Sample Bend"].exists)
+        undo.tap()
+        XCTAssertTrue(app.staticTexts["Sample Bend"].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["collection-wanted-creatures/blue fin"].waitForExistence(timeout: 5))
     }
 
     func testRecordAPersonalDiscoveryFromOmnidexProgress() {
