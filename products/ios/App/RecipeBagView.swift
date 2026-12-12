@@ -37,7 +37,7 @@ struct RecipeBagView: View {
         List {
             if let plan {
                 let packing = recipe.packing(in: plan, crafts: Int(crafts) ?? 0)
-                Section("Cooking plan") {
+                Section(recipe.isMaterialCraft ? "Crafting plan" : "Cooking plan") {
                     LabeledContent("Crafts") { TextField("Crafts", text: $crafts).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
                     Text(sale ?? packing.report).textSelection(.enabled)
                     if packing.covered {
@@ -52,7 +52,7 @@ struct RecipeBagView: View {
                         }
                     }
                 }
-                Section("Count ingredients for this planet") {
+                Section(recipe.isMaterialCraft ? "Count crafting materials" : "Count ingredients for this planet") {
                     ForEach(recipe.ingredientChoices) { item in
                         let record = recipe.count(for: item, in: plan)
                         Button {
@@ -110,7 +110,7 @@ struct RecipeBagView: View {
                 error = nil
                 edit = nil
             } catch PlayGoalJournal.InputError.missingGradeTable {
-                error = "Reopen the recipe online and add the cooking goal again to refresh its market grades."
+                error = "Reopen the recipe online and add the goal again to refresh its market grades."
             } catch { self.error = "Couldn’t update the count." }
         }
     }

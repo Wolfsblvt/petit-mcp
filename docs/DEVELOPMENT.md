@@ -178,6 +178,8 @@ The running server reuses public catalogue responses for the freshness interval 
 
 Open **Recipe guide** to search Miracle Parade by a recipe name. Select a match to see the listed ingredients, quantities, ingredient options and cooking station when the catalogue supplies them. The lookup sends the search term or recipe slug to the community service. It works before connecting a planet.
 
+For furniture and other crafting recipes, **Crafting materials** shows the quantity of each fixed material. Choose **Add crafting goal** in a planet’s guide to save the list and compare multiple crafts with its recorded bag offline. The phone looks up material names by their public catalogue IDs. When no name is available it keeps the ID so you can still record the matching stack.
+
 Open **Neighbor gift guide**, enter a Neighbor’s name and select a match to see their listed birthday and gift reactions. You can also ask on-device chat what to bring them. The app looks up public catalogue entries and resolves the listed gift IDs to names. Conflicting reactions appear together. A gift missing from the catalogue has an unknown reaction. Check your bag before setting out.
 
 On a saved planet, open **Resident roster** to see who appeared on its most recent card with a Neighbor list. The source and date appear beneath the names. The roster works offline and identifies any entries the card left unnamed. Tap a name to open the gift guide with the search filled in. **Find Neighbor** sends the name to the public catalogue. You can also choose **Which Neighbors were listed?** in **Ask about this planet**. A newer reading with only a resident count leaves the dated list available.

@@ -187,7 +187,7 @@ public actor PlayGoalJournal {
         case .save:
             guard recipe == nil || goal.giftVisit == nil else { throw InputError.invalidGoal }
             // A repeat tap on a dish should keep the name the player gave its goal.
-            if savedDish.isEmpty || id != nil || name != recipe.map({ "Cook " + $0.title }) { goal.title = name }
+            if savedDish.isEmpty || id != nil || name != recipe?.defaultGoalTitle { goal.title = name }
             if let priority { goal.priority = priority }
             if let minutes { goal.minutes = minutes }
             if let recipe { goal.recipe = recipe.updating(goal.recipe) }

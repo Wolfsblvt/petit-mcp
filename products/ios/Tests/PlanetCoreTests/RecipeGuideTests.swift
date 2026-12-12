@@ -31,6 +31,15 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
             ]}}
             """
             status = 200
+        } else if url.path == "/v1/recipe/garden-bench", fields == ["langs": "eng"] {
+            body = """
+            {"id":"recipe.10","slug":"garden-bench","name":{"eng":"Garden Bench"},"materials":[
+                {"qty":2,"item":{"id":"forage.77"}},{"qty":1,"item":{"id":"material.2"}}]}
+            """
+            status = 200
+        } else if url.path == "/v1/entities", fields == ["langs": "eng", "ids": "forage.77,material.2"] {
+            body = #"[{"id":"forage.77","name":{"eng":"Reeds"}}]"#
+            status = 200
         } else if url.path == "/v1/datasets/crop-grades", fields == ["langs": "eng"] {
             body = #"{"sections":[{"rows":[{"item":[{"ref":"crop.001","name":{"eng":"Pear"}}]}]}]}"#
             status = 200
@@ -97,6 +106,30 @@ final class RecipeGuideTests: XCTestCase {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [FixtureRecipes.self]
         return RecipeGuide(session: URLSession(configuration: config))
+    }
+
+    func testCraftingMaterialsSurviveOfflineAndUseOnePlanetsRecordedCounts() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
+        let journal = PlayGoalJournal(file: file)
+        let recipe = SavedRecipe(try await guide().recipe("garden-bench"))
+        XCTAssertEqual(recipe.defaultGoalTitle, "Craft Garden Bench")
+        XCTAssertEqual(recipe.ingredients, ["2 × Reeds", "1 × material.2"])
+        let goal = try await journal.change(.save, title: recipe.defaultGoalTitle, recipe: recipe, in: scope)
+        _ = try await journal.change(.save, title: "Seat by the pond", id: goal.id, in: scope)
+        let savedAgain = try await journal.change(.save, title: recipe.defaultGoalTitle, recipe: recipe, in: scope)
+        XCTAssertEqual(savedAgain.title, "Seat by the pond")
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: PlayGoalJournal(file: file))
+        let id = goal.id.uuidString
+        _ = try await session.changeBag(action: "record", itemID: "forage.77", quantity: 4, recipeGoalID: id)
+        let short = try await session.lookupRecipe(savedGoalID: id, crafts: 2)
+        XCTAssertTrue(short.contains("material.2: 0 of 2 allocated."), short)
+        _ = try await session.changeBag(action: "record", itemID: "material.2", quantity: 2, recipeGoalID: id)
+        let ready = try await session.lookupRecipe(savedGoalID: id, crafts: 2)
+        XCTAssertTrue(ready.contains("Recorded counts cover 2 × Garden Bench."), ready)
+        XCTAssertTrue(ready.contains("Keep 4 × Reeds [forage.77]"), ready)
+        await session.close()
     }
 
     func testSearchAndReadCookingRequirementsOverLocalMCP() async throws {
