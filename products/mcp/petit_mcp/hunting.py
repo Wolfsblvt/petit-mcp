@@ -3,9 +3,10 @@
 import re
 from typing import Annotated, Literal, get_args
 
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from . import catalogue
+from .ingredients import ItemId
 
 Season = Literal["spring", "summer", "autumn", "winter"]
 Weather = Literal["rain", "snow", "dry"]
@@ -14,6 +15,17 @@ PUBLIC_ID = re.compile(r"critter\.[0-9]{1,20}")
 STARSEA_ISLETS = "planetoid.starsea"
 CATCH_FIELDS = {"Distribution": "distribution", "Islets": "islets", "Shadow size": "shadow_size",
                 "Catch difficulty": "catch_difficulty"}
+
+
+class Outing(BaseModel):
+    """Conditions the player reports for one visit, in the game's local time."""
+
+    model_config = ConfigDict(extra="forbid")
+    season: Season | None = None
+    weather: Weather | None = None
+    planet_hour: Hour | None = None
+    biome: ItemId | None = None
+    offset: Annotated[int, Field(ge=0, strict=True)] = 0
 
 
 def hour_matches(ranges, hour: int) -> bool | None:
@@ -166,3 +178,49 @@ async def outing(page: dict, biome: str | None, season: Season | None, hour: int
             "next_offset": page["next_offset"],
             "coverage": "Islets list possible catches on this page of wanted targets. Condition matches apply to a creature's "
                         "published spawn rules. Confirm access, local conditions and sightings in game."}
+
+
+async def include(suggestions: list[dict], page: dict, report: Outing, language: str) -> dict:
+    """Pick a conditional first stop without blending mainland and islet rules."""
+    trip = await outing(page, report.biome, report.season, report.planet_hour, language, report.weather)
+    targets = {row["entry_id"]: row for row in trip["targets"]}
+    stops = trip["islet_stops"]["stops"]
+    best = stops[0] if stops else None
+    has_conditions = any(value is not None for value in trip["conditions"].values())
+    confirmed_stop = best["matching_conditions"] if best and has_conditions else []
+    matched = [row for row in targets.values() if row["fit"] == "matches"]
+    possible = [row for row in targets.values() if row["fit"] == "unconfirmed"]
+    details = {"report": report.model_dump(exclude_none=True), "next_offset": trip["next_offset"],
+               "catalogue_status": trip["catalogue"]["status"], "islet_status": trip["islet_stops"]["status"],
+               "outside": [row["name"] for row in targets.values() if row["fit"] == "outside"]}
+    source = "player collection journal"
+    if trip["catalogue"]["status"] == "ok" or trip["islet_stops"]["status"] == "ok":
+        source += " and Miracle Parade"
+    if best and (confirmed_stop or not matched):
+        ids = confirmed_stop or best["targets"]
+        names = ", ".join(targets[key]["name"] for key in ids)
+        place = best["name"] or best["id"]
+        action = f"Check {place} for {names}."
+        reason = ("The listed islet rules fit your report. Confirm access and sightings in game."
+                  if confirmed_stop else "These catches are listed here. Check the conditions and access in game.")
+        details["stop"] = {"name": place, "unlock": best["listed_unlock"],
+                           "possible": [targets[key]["name"] for key in best["targets"] if key not in ids]}
+    elif matched or possible:
+        target = (matched or possible)[0]
+        action = f"Look for {target['name']}." if matched else f"Check the conditions for {target['name']}."
+        reason = ("The listed rules fit your report. Confirm the catch in game." if matched else
+                  "Your wanted list names this creature. The catalogue could not confirm a matching window.")
+        if target["habitat"]:
+            reason += " Habitat: " + target["habitat"]
+    elif targets:
+        action = "Try another time or change the outing conditions."
+        reason = "The listed rules exclude every wanted creature on this page."
+    else:
+        action = "Choose a creature to add to your wanted list." if not report.offset else "Return to the first outing page."
+        reason = "There are no wanted creatures on this page."
+    move = {"action": action, "reason": reason, "source": source, "creature_outing": True}
+    if matched or confirmed_stop:
+        suggestions.insert(0, move)
+    else:
+        suggestions.append(move)
+    return details

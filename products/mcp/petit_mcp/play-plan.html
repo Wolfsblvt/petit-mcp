@@ -17,6 +17,33 @@
         </div>
         <p class="source">Your usual budget stays the same.</p>
       </fieldset>
+      <div id="outing-result"></div>
+      <details id="outing" hidden>
+        <summary>Plan a creature outing</summary>
+        <fieldset>
+          <div class="fields">
+            <label>Weather<select id="outing-weather">
+              <option value="">Any</option><option value="rain">Rain</option>
+              <option value="snow">Snow</option><option value="dry">Dry</option>
+            </select></label>
+            <label>In-game hour<input id="outing-hour" type="number" inputmode="numeric" min="0" max="23" step="1" placeholder="0–23"></label>
+            <label>Season<select id="outing-season">
+              <option value="">Any</option><option value="spring">Spring</option><option value="summer">Summer</option>
+              <option value="autumn">Autumn</option><option value="winter">Winter</option>
+            </select></label>
+            <label>Location<select id="outing-biome">
+              <option value="">Any</option><option value="planetoid.starsea">Starsea islets</option>
+              <option value="planetoid.hexia">Hexia</option><option value="planetoid.tafa">Tafa</option>
+            </select></label>
+          </div>
+          <div class="options">
+            <button type="button" id="apply-outing">Check wanted creatures</button>
+            <button type="button" id="more-outing">Next 25</button>
+            <button type="button" id="clear-outing">Remove outing</button>
+          </div>
+          <p class="source">Checks up to 25 wanted creatures at a time. Leave unknown conditions blank. Your assistant receives these choices for this visit.</p>
+        </fieldset>
+      </details>
       <details id="plot" hidden>
         <summary>Check a growing crop</summary>
         <fieldset>
@@ -59,6 +86,40 @@
     const toolName = "what_should_i_do_next";
     const viewName = "play plan";
     const minutesInput = document.getElementById("minutes");
+    const outingFields = ["weather", "season", "biome"];
+    function checkOuting(offset) {
+      const hour = byId("outing-hour");
+      if (!hour.reportValidity()) return;
+      const report = {offset};
+      if (hour.value) report.planet_hour = hour.valueAsNumber;
+      for (const field of outingFields) {
+        const value = byId("outing-" + field).value;
+        if (value) report[field] = value;
+      }
+      choose("your outing", {creature_outing: report});
+    }
+    document.getElementById("apply-outing").addEventListener("click", () => checkOuting(0));
+    document.getElementById("clear-outing").addEventListener("click", () => choose("the rest of this visit", {creature_outing: null}));
+    function showOuting(plan, editable) {
+      const panel = byId("outing");
+      panel.hidden = !editable;
+      panel.open = false;
+      const report = plan?.report ?? {};
+      byId("outing-hour").value = report.planet_hour ?? "";
+      const biome = byId("outing-biome");
+      biome.querySelector("[data-custom]")?.remove();
+      if (report.biome && !Array.from(biome.options).some(option => option.value === report.biome)) {
+        const custom = new Option(report.biome, report.biome);
+        custom.dataset.custom = "true";
+        biome.add(custom);
+      }
+      for (const field of outingFields) byId("outing-" + field).value = report[field] ?? "";
+      byId("clear-outing").hidden = !plan;
+      const more = byId("more-outing");
+      more.hidden = plan?.next_offset == null;
+      more.onclick = () => checkOuting(plan.next_offset);
+      panel.oninput = () => { more.hidden = true; };
+    }
     const conditions = {watered_this_stage: "plot-water", pests_present: "plot-pests"};
     document.getElementById("apply-plot").addEventListener("click", () => {
       const level = byId("plot-level");
@@ -372,7 +433,7 @@
       details.append(element("p", "Check progress and seasonal rewards in game. Tasks have no time estimate.", "source"));
       return [details];
     }
-    function recommendation(row, heading, sale) {
+    function recommendation(row, heading, sale, outing) {
       const block = document.createDocumentFragment();
       block.append(element(heading, row.action));
       if (row.reason) block.append(element("p", row.reason));
@@ -392,6 +453,15 @@
         }
       }
       if (facts.length) block.append(element("p", facts.join(" · "), "source"));
+      if (row.creature_outing && outing) {
+        const report = outing.report;
+        const hour = report.planet_hour == null ? "" : report.planet_hour + ":00";
+        const summary = [report.weather, report.season, hour, report.biome?.replace("planetoid.", "")].filter(Boolean);
+        if (summary.length) block.append(element("p", summary.join(" · "), "source"));
+        if (outing.stop?.unlock) block.append(element("p", "Access · " + outing.stop.unlock));
+        if (outing.stop?.possible?.length) block.append(element("p", "Check conditions · " + outing.stop.possible.join(", ")));
+        if (outing.outside.length) block.append(element("p", "Outside these conditions · " + outing.outside.join(", "), "source"));
+      }
       const invite = row.snowfall_invitation;
       if (invite?.player_report) {
         const report = invite.player_report;
@@ -433,12 +503,13 @@
       if (!rows.length && plan.action) rows.push({action: plan.action});
       if (!rows.length) { status("This plan has no suggested moves."); return; }
       const sale = plan.harvest_comparison ?? plan.recorded_harvest?.sale;
-      byId("first").replaceChildren(recommendation(rows[0], "h1", sale));
+      byId("first").replaceChildren(recommendation(rows[0], "h1", sale, plan.outing_plan));
       if (plan.reward_message) byId("first").append(element("p", plan.reward_message, "source"));
       const roles = plan.matching_planets ?? [];
       byId("checklist").replaceChildren(...dailyChecklist(plan.daily_plan, roles.length > 1));
       const editable = hostCapabilities.serverTools && toolArguments !== null && roles.length <= 1;
       showPlot(plan.plot_plan, editable, rows[0]);
+      showOuting(plan.outing_plan, editable && roles.length === 1);
       const daily = plan.daily_plan;
       const listed = [...(daily?.activities ?? []).flatMap(a => a.tasks), ...(daily?.reported_done ?? [])];
       presentTaskSearch(listed, editable, checklist => choose("your updated boards", {checklist}));
@@ -467,9 +538,15 @@
       byId("deferred").hidden = !deferred.childElementCount;
       const later = byId("later");
       later.replaceChildren();
+      const outingResult = byId("outing-result");
+      outingResult.replaceChildren();
       for (const row of rows.slice(1)) {
+        if (row.creature_outing) {
+          outingResult.append(recommendation(row, "h2", sale, plan.outing_plan));
+          continue;
+        }
         const li = document.createElement("li");
-        li.append(recommendation(row, "h2", sale));
+        li.append(recommendation(row, "h2", sale, plan.outing_plan));
         later.append(li);
       }
       byId("rest").hidden = later.childElementCount === 0;

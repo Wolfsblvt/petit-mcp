@@ -90,6 +90,34 @@ class CreatureOuting(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(hunting.weather_matches(listed, "dry"))
         self.assertTrue(hunting.weather_matches(["Snow", "mist"], "snow"))
 
+    async def test_first_move_uses_the_matching_islet_instead_of_the_latest_wanted_name(self):
+        def public(path, **params):
+            def creature(key, weather):
+                return {"id": key, "kind": "critter", "spawn": [
+                    {"biomes": [{"id": hunting.STARSEA_ISLETS}], "weather": [weather]}]}
+            data = {"/entities": [creature("critter.1", "rain"), creature("critter.2", "snow")],
+                    "/islet": [{"kind": "islet", "id": "islet.lake", "name": "Lake",
+                                "unlock": {"game": "Find the dock"}, "creatures": [{"id": "critter.1"}]}]}
+            return {"status": "ok", "data": data[path]}
+
+        with TemporaryDirectory() as root, patch.dict("os.environ", {"PETIT_STATE_DIR": root}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=public) as lookup:
+            server.record_collection_entry("42", "one", "critter.1", "Pond fish", "wanted")
+            server.record_collection_entry("42", "one", "critter.2", "Snow crab", "wanted")
+            await server.what_should_i_do_next()
+            lookup.assert_not_awaited()
+            trip = await server.what_should_i_do_next(creature_outing=hunting.Outing(weather="rain"))
+            self.assertEqual(trip["recommendations"][0]["action"], "Check Lake for Pond fish.")
+            self.assertEqual(trip["outing_plan"]["stop"]["unlock"], "Find the dock")
+            self.assertEqual(trip["outing_plan"]["outside"], ["Snow crab"])
+            dry = await server.what_should_i_do_next(creature_outing=hunting.Outing(weather="dry"))
+            self.assertNotIn("Look for", dry["recommendations"][0]["action"])
+            lookup.reset_mock()
+            server.record_collection_entry("42", "two", "critter.3", "Other planet", "wanted")
+            both = await server.what_should_i_do_next(creature_outing=hunting.Outing(weather="rain"))
+            lookup.assert_not_awaited()
+            self.assertNotIn("outing_plan", both)
+
     async def test_mainland_daytime_rule_does_not_send_the_player_to_a_nighttime_islet_catch(self):
         rules = [{"biomes": [{"id": "planetoid.hexia"}], "hours": [[6, 18]]},
                  {"biomes": [{"id": hunting.STARSEA_ISLETS}], "hours": [[18, 6]]}]

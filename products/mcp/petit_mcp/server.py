@@ -737,14 +737,16 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                birthdays_on: date | None = None, visits_since: AwareDatetime | None = None,
                                keep_in_bag: Annotated[dict[ItemId, ItemCount], Field(max_length=500)] | None = None,
                                crafts_before_sale: recipes.CraftingList | None = None,
-                               subgroup_counts: omnidex_rewards.SubgroupCounts | None = None) -> PrivatePlayPlan:
+                               subgroup_counts: omnidex_rewards.SubgroupCounts | None = None,
+                               creature_outing: hunting.Outing | None = None) -> PrivatePlayPlan:
     """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, reward priority or
     seasonal invitation target. Give birthdays_on for the in-game birthday date. Give visits_since with a time
     zone to skip Neighbors already visited in this round. To price this planet's recorded crops, pass keep_in_bag
     with reserve quantities by catalogue ID, {} for all surplus, or crafts_before_sale with the planned crafts per recipe slug.
     Packed birthday gifts are set aside before allocating ingredients and pricing the remainder.
     Pass reported subgroup_counts to prioritize nearby Omnidex rewards for this visit, even without a card.
-    Give plot for one growing crop. Only report watering and pests actually checked this stage."""
+    Give plot for one growing crop. Only report watering and pests actually checked this stage.
+    Provide creature_outing to compare wanted creatures with this visit's weather, season, biome and planet_hour."""
     if harvest is not None and crop is not None:
         raise ValueError("Include the crop and its quantity in the harvest, or provide the single crop separately.")
     pricing_bag = keep_in_bag is not None or crafts_before_sale is not None
@@ -824,11 +826,17 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                             "price_range_lookup": "assess_home_crop_bids",
                             "observed_at": shop["observed_at"], "expires_unix": shop["facts"]["crop_refresh_end_unix"]})
     birthday_visits = neighbors.birthday_moves(birthday_plan) if birthday_plan else []
+    outing_plan = None
     if len(roles) == 1:
         role = roles[0]
-        wanted = book.collection_entries(**role, state="wanted", category=None, limit=1, offset=0)["entries"]
-        if wanted:
-            suggestions.append(target_suggestion(wanted[0]))
+        if creature_outing is not None:
+            page = book.collection_entries(**role, state="wanted", category=None, limit=25,
+                                           offset=creature_outing.offset, creatures_only=True)
+            outing_plan = await hunting.include(suggestions, page, creature_outing, language)
+        else:
+            wanted = book.collection_entries(**role, state="wanted", category=None, limit=1, offset=0)["entries"]
+            if wanted:
+                suggestions.append(target_suggestion(wanted[0]))
         card = book.collection_card(book.latest(**role) or {})
         if suggestion := collection_suggestion(card, collection_focus):
             suggestions.append(suggestion)
@@ -867,6 +875,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
             **({"recorded_harvest": bag_sale} if bag_sale is not None else {}),
             **({"daily_plan": daily} if daily is not None else {}),
             **({"plot_plan": plot_plan} if plot_plan is not None else {}),
+            **({"outing_plan": outing_plan} if outing_plan is not None else {}),
             **reward_info,
             "matching_planets": roles, **({"harvest_comparison": sale} if sale is not None else {}),
             "coverage": "Recorded goals and observed shop period. Daily tasks come from the supplied checklist. "

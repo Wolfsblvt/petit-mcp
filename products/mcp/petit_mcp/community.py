@@ -1373,11 +1373,13 @@ def application(settings: CommunitySettings, keys=None):
                                     plot: farming.Plot | None = None,
                                     keep_in_bag: Annotated[dict[ItemId, ItemCount], Field(max_length=500)] | None = None,
                                     crafts_before_sale: recipes.CraftingList | None = None,
-                                    subgroup_counts: omnidex_rewards.SubgroupCounts | None = None) -> WorkspacePlayPlan:
+                                    subgroup_counts: omnidex_rewards.SubgroupCounts | None = None,
+                                    creature_outing: hunting.Outing | None = None) -> WorkspacePlayPlan:
         """Choose a first move from goals, time and shared readings. Include a checklist, harvest, reward or invitation.
         To sell recorded surplus, select a shop label and give keep_in_bag ({} for everything) or crafts_before_sale.
         Pass reported subgroup_counts to prioritize nearby Omnidex rewards for this visit, even without a card.
-        Give plot for one growing crop. Only report watering and pests actually checked this stage."""
+        Give plot for one growing crop. Only report watering and pests actually checked this stage.
+        Provide creature_outing to compare wanted creatures with this visit's weather, season, biome and planet_hour."""
         player = player_subject()
         pricing_bag = keep_in_bag is not None or crafts_before_sale is not None
         if pricing_bag and harvest is not None:
@@ -1398,10 +1400,16 @@ def application(settings: CommunitySettings, keys=None):
                         "observed_at": match["observed_at"], "source": match["source"], "watch": match})
         roles = [role for role in await journal.planning_roles(player) if (uid is None or uid == role["uid"])
                  and (server is None or server == role["server"])]
+        outing_plan = None
         if len(roles) == 1:
-            wanted = await journal.collection_entries(player, roles[0]["uid"], roles[0]["server"], "wanted", None, 1, 0)
-            if wanted["entries"]:
-                suggestions.append(target_suggestion(wanted["entries"][0]))
+            if creature_outing is not None:
+                page = await journal.collection_entries(player, roles[0]["uid"], roles[0]["server"], "wanted", None,
+                                                        25, creature_outing.offset, creatures_only=True)
+                outing_plan = await hunting.include(suggestions, page, creature_outing, language)
+            else:
+                wanted = await journal.collection_entries(player, roles[0]["uid"], roles[0]["server"], "wanted", None, 1, 0)
+                if wanted["entries"]:
+                    suggestions.append(target_suggestion(wanted["entries"][0]))
             card = await journal.latest_card(player, roles[0]["uid"], roles[0]["server"], prefer_categories=True)
             if suggestion := collection_suggestion(card or {}, collection_focus):
                 suggestions.append(suggestion)
@@ -1483,6 +1491,7 @@ def application(settings: CommunitySettings, keys=None):
                 **({"shop_label": shop_label} if shop_label is not None else {}),
                 **({"daily_plan": daily} if daily is not None else {}),
                 **({"plot_plan": plot_plan} if plot_plan is not None else {}),
+                **({"outing_plan": outing_plan} if outing_plan is not None else {}),
                 **reward_info,
                 "matching_planets": roles, **({"harvest_comparison": sale} if sale is not None else {}),
                 **({"recorded_harvest": bag_sale} if bag_sale is not None else {}),

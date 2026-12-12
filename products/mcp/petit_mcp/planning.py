@@ -73,6 +73,7 @@ class PlayPlan(TypedDict):
     harvest_comparison: NotRequired[dict[str, Any] | None]
     daily_plan: NotRequired[dict[str, Any] | None]
     plot_plan: NotRequired[dict[str, Any] | None]
+    outing_plan: NotRequired[dict[str, Any] | None]
 
 
 class PrivatePlayPlan(PlayPlan):

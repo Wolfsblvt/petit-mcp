@@ -446,6 +446,38 @@ async def browser_specimen():
                     await page.wait_for_function("requests.length === 13")
                     assert await page.evaluate("requests[12].params.arguments") == {**planets[1], "plot": None}
 
+                    saved = await client.call_tool("record_collection_entry", {
+                        **planets[0], "entry_id": "local.pond", "name": "Pond fish", "state": "wanted", "category": "creatures"})
+                    assert not saved.isError
+                    await page.evaluate("window.requests=[]")
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": {}})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": result.structuredContent})
+                    await frame.get_by_role("button", name="42 · garden").click()
+                    await page.wait_for_function("requests.length === 1")
+                    async def answer_visit():
+                        request = await page.evaluate("requests.at(-1)")
+                        response = await client.call_tool("what_should_i_do_next", request["params"]["arguments"])
+                        assert not response.isError, response.content
+                        await deliver(id=request["id"], result={"structuredContent": response.structuredContent})
+                    await answer_visit()
+                    await page.wait_for_function("requests.length === 2")
+                    await frame.get_by_text("Plan a creature outing").click()
+                    outing = frame.locator("#outing")
+                    await outing.get_by_label("Weather").select_option("rain")
+                    await outing.get_by_label("In-game hour").fill("0")
+                    await outing.get_by_role("button", name="Check wanted creatures").click()
+                    await page.wait_for_function("requests.length === 3")
+                    conditions = {"weather": "rain", "planet_hour": 0, "offset": 0}
+                    assert await page.evaluate("requests[2].params.arguments") == {**planets[0], "creature_outing": conditions}
+                    await answer_visit()
+                    await page.wait_for_function("requests.length === 4")
+                    assert await page.evaluate("requests[3].params.structuredContent.creature_outing") == conditions
+                    await frame.get_by_text("rain · 0:00").wait_for()
+                    assert await frame.get_by_text("rain · 0:00").count() == 1
+                    await frame.get_by_role("button", name="42 · hill").click()
+                    await page.wait_for_function("requests.length === 5")
+                    assert await page.evaluate("requests[4].params.arguments") == {**planets[1], "creature_outing": None}
+
                     invitation = await client.call_tool("what_should_i_do_next", {
                         "snowfall_invitation": {"neighbor": "Heyu", "starsea_encounters": 0}})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": invitation.structuredContent})

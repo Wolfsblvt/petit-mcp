@@ -20,6 +20,10 @@ In an assistant, try “I have 15 minutes. My wheat has pests, and I haven’t c
 
 After you check the plot in game, use **I watered it** or **I cleared the pests** beside the recommendation. If a condition is still unknown, choose the answer that matches what you see. Each button updates just that part of the current report.
 
+Try “It’s raining at 10 pm on my planet. Which of my wanted creatures should I look for first?” Both MCP servers accept `creature_outing` in `what_should_i_do_next`, for example `{"weather":"rain","planet_hour":22}`. Choose one planet. In a compatible play-plan card, **Plan a creature outing** also lets you select the season and location, check the next 25 entries or clear the request. Switching planets clears the conditions.
+
+A matching window can put a catch ahead of ordinary goals. Uncertain stops stay visible beside the controls. The plan leaves goal durations alone and never records a catch. Ask for `plan_creature_outing` for the detailed conditions and alternative stops.
+
 For a scriptable sequence, use a stable goal ID such as `garden`. Reusing an ID with `goal set` replaces that goal.
 
 ```sh
