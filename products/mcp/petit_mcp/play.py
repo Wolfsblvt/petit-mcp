@@ -11,7 +11,6 @@ from uuid import uuid4
 from pydantic import TypeAdapter, ValidationError, validate_call
 
 from . import catalogue, daily_tasks, omnidex_rewards, recipes
-from .farming import rows
 from .harvest import Harvest
 from .ingredients import BagCounts
 from .server import (edit_goal, forget_ingredient_count, forget_neighbor_visit, get_returning_player_brief, journal, list_goals, list_ingredient_counts,
@@ -131,10 +130,6 @@ def harvest_lines(sale: dict) -> list[str]:
     return lines
 
 
-BOARD_NAMES = {"footprints": "Footprints", "footprints-starter": "Starter Footprints",
-               "mingle": "Mingle", "bazaar-first-tasks": "First Bazaar"}
-
-
 def milestone_rewards(mark: dict) -> str:
     return ", ".join(f"{plain(r['name'])} x {r['quantity']}" for r in mark["rewards"]
                      if r.get("quantity") is not None and r.get("name"))
@@ -142,7 +137,7 @@ def milestone_rewards(mark: dict) -> str:
 
 def task_label(task: daily_tasks.VisibleTask) -> str:
     suffix = f" (set {task.set_number})" if task.set_number else ""
-    return f"{BOARD_NAMES[task.board]} | {plain(task.title)}{suffix}"
+    return f"{daily_tasks.BOARD_NAMES[task.board]} | {plain(task.title)}{suffix}"
 
 
 def task_lines(report: daily_tasks.Checklist, daily: dict) -> list[str]:
@@ -600,41 +595,23 @@ def session_rewards(args: argparse.Namespace, counts: list[str]) -> bool:
 
 def find_tasks(query: str) -> list[daily_tasks.VisibleTask]:
     """Search the public table locally. Never send player text to the catalogue."""
-    reference = asyncio.run(catalogue.fetch("/datasets/daily-tasks", langs="eng"))
+    reference = asyncio.run(daily_tasks.search(query, "eng"))
     if reference["status"] != "ok":
         print("Couldn’t load the task guide. Try again later.")
         return []
     choices = []
-    key = catalogue.name_key(query)
-    table = reference.get("data", {})
-    for board in BOARD_NAMES:
-        seen = set()
-        for row in rows(table, board):
-            title = catalogue.localized(row.get("task"), "eng")
-            if not isinstance(title, str) or title in seen:
-                continue
-            seen.add(title)
-            try:
-                task = daily_tasks.VisibleTask(board=board, title=title)
-            except ValidationError:
-                continue
-            # Several sets can list the same counter. Only split a title for distinct objectives.
-            matches = daily_tasks.matches(task, table, "eng")
-            for _, entry in matches:
-                if entry["title"] != task.title:
-                    continue
-                sets = entry.get("listed_sets", [])
-                if len(matches) > 1 and not sets:
-                    continue
-                option = task.model_copy(update={"set_number": sets[0]}) if len(matches) > 1 else task
-                label = task_label(option)
-                if sets and len(matches) == 1:
-                    label += (" (set " if len(sets) == 1 else " (sets ") + ", ".join(map(str, sets)) + ")"
-                if entry["action"] != title:
-                    label += " | " + plain(entry["action"])
-                if key in catalogue.name_key(label):
-                    choices.append(option)
-                    print(f"   {len(choices)}. {label}")
+    for entry in reference["matches"]:
+        if "checklist_task" not in entry:
+            continue
+        task = daily_tasks.VisibleTask.model_validate(entry["checklist_task"])
+        label = task_label(task)
+        sets = entry.get("listed_sets", [])
+        if sets and task.set_number is None:
+            label += (" (set " if len(sets) == 1 else " (sets ") + ", ".join(map(str, sets)) + ")"
+        if entry["action"] != task.title:
+            label += " | " + plain(entry["action"])
+        choices.append(task)
+        print(f"   {len(choices)}. {label}")
     if not choices:
         print("No matching task. Try a word from its English title, board or objective.")
     return choices

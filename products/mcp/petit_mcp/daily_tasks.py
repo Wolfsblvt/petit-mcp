@@ -2,19 +2,23 @@
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 
 from . import catalogue
 from .collection import Name
 from .farming import named, rows
 from .omnidex_rewards import thresholds
 
+Board = Literal["footprints", "footprints-starter", "mingle", "bazaar-first-tasks"]
+BOARD_NAMES = {"footprints": "Footprints", "footprints-starter": "Starter Footprints",
+               "mingle": "Mingle", "bazaar-first-tasks": "First Bazaar"}
+
 
 class VisibleTask(BaseModel):
     """One displayed task. A set number can distinguish similar Footprints objectives."""
 
     model_config = ConfigDict(extra="forbid")
-    board: Literal["footprints", "footprints-starter", "mingle", "bazaar-first-tasks"]
+    board: Board
     title: Name
     set_number: Annotated[int, Field(ge=1)] | None = None
     done: StrictBool = False
@@ -28,44 +32,97 @@ class Checklist(BaseModel):
     bazaar_first_completed: Annotated[int, Field(ge=0)] | None = None
 
 
-def matches(task, table, language):
+def _entries(table: dict, board: Board, language: str, set_number: int | None = None, exact: str | None = None):
+    """Keep translated and English names together when identical counters occur in several sets."""
     options = []
-    query = catalogue.name_key(task.title)
-    for row in rows(table, task.board):
-        if task.set_number is not None and task.set_number != row.get("set"):
-            continue
-        if query not in catalogue.title_keys(row.get("task"), language) | catalogue.title_keys(row.get("goal"), language):
+    for row in rows(table, board):
+        if set_number is not None and set_number != row.get("set"):
             continue
         title = catalogue.localized(row.get("task"), language)
-        if not title:
+        if not isinstance(title, str) or not title.strip():
             continue
-        objective = row.get("goal") or (row["task"] if task.board == "mingle" else None)
-        record = {"board": task.board, "title": title, "action": catalogue.localized(objective, language),
+        objective = row.get("goal") or (row["task"] if board == "mingle" else None)
+        aliases = catalogue.title_keys(row["task"], language) | catalogue.title_keys(objective, language)
+        if exact and exact not in aliases:
+            continue
+        record = {"board": board, "title": title, "action": catalogue.localized(objective, language),
                   "note": catalogue.localized(row.get("note"), language), "listed_rewards": named(row.get("reward"), language)}
-        if task.board in ("footprints", "footprints-starter"):
+        if board in ("footprints", "footprints-starter"):
             amounts = [r.get("qty") for r in named(row.get("reward"), "eng") if r["name"] == "Snowspring Archiboo"]
             if len(amounts) == 1 and type(amounts[0]) is int and amounts[0] > 0:
                 record["snowfall_archiboos"] = amounts[0]
-        if not record["action"]:
+        if not isinstance(record["action"], str) or not record["action"].strip():
             continue
         canonical = catalogue.name_key(catalogue.localized(objective, "eng"))
-        matching = next((sets for action, entry, sets in options if action == canonical and entry == record), None)
+        matching = next((sets for action, entry, keys, sets in options
+                         if action == canonical and entry == record and aliases == keys), None)
         if matching is None:
             matching = []
-            options.append((canonical, record, matching))
-        if type(row.get("set")) is int and row["set"] not in matching:
+            options.append((canonical, record, aliases, matching))
+        if type(row.get("set")) is int and row["set"] > 0 and row["set"] not in matching:
             matching.append(row["set"])
-    return [(action, {**entry, **({"listed_sets": sets} if sets else {})}) for action, entry, sets in options]
+    for action, entry, aliases, sets in options:
+        if sets:
+            entry["listed_sets"] = sets
+        yield action, entry, aliases
+
+
+def matches(task: VisibleTask, table: dict, language: str):
+    query = catalogue.name_key(task.title)
+    return [(action, entry) for action, entry, _ in _entries(table, task.board, language, task.set_number, query)]
+
+
+async def _load(language: str) -> tuple[dict, dict]:
+    reference = await catalogue.fetch("/datasets/daily-tasks", langs="eng" if language == "eng" else f"{language},eng")
+    table = reference.pop("data", {})
+    if reference["status"] == "ok" and not any(rows(table, section) for section in (*BOARD_NAMES, "bazaar-first-rewards")):
+        reference["status"] = "source_schema_changed"
+    return reference, table
+
+
+def _selection(entry: dict, entries: list) -> dict | None:
+    """Prefer a name, then a set-specific name or exact objective if two counters share a title."""
+    for title in dict.fromkeys((entry["title"], entry["action"])):
+        try:
+            task = VisibleTask(board=entry["board"], title=title)
+        except ValidationError:
+            continue
+        key = catalogue.name_key(task.title)
+        variants = [other for _, other, keys in entries if key in keys]
+        if len(variants) == 1:
+            return task.model_dump(exclude_defaults=True)
+        for number in entry.get("listed_sets", []):
+            if sum(number in other.get("listed_sets", []) for other in variants) == 1:
+                return {"board": task.board, "title": task.title, "set_number": number}
+    return None
+
+
+async def search(query: str, language: str, board: Board | None = None) -> dict:
+    """Search the guide locally. Offer a checklist input only when the planner can identify that counter."""
+    reference, table = await _load(language)
+    if reference["status"] != "ok":
+        return reference
+    key = catalogue.name_key(query)
+    found = []
+    for name in [board] if board else BOARD_NAMES:
+        entries = list(_entries(table, name, language))
+        for _, entry, aliases in entries:
+            set_match = any(key == f"set {n}" for n in entry.get("listed_sets", []))
+            if not set_match and not any(key in field for field in (*aliases, name, BOARD_NAMES[name].casefold())):
+                continue
+            if selection := _selection(entry, entries):
+                entry["checklist_task"] = selection
+            found.append(entry)
+    return {**reference, "matches": found,
+            "coverage": "Reference tasks only. Confirm the board and objective before using checklist_task. "
+                        "Listed sets are alternatives. Check seasonal rewards in game."}
 
 
 async def plan(report: Checklist, language):
     """Resolve the reported board entries and group open tasks by their underlying activity."""
-    reference = await catalogue.fetch("/datasets/daily-tasks", langs="eng" if language == "eng" else f"{language},eng")
-    table = reference.pop("data", {})
+    reference, table = await _load(language)
     if reference["status"] != "ok":
         return {**reference, "player_report": report.model_dump(exclude_none=True)}
-    if not any(rows(table, section) for section in ("footprints", "footprints-starter", "mingle", "bazaar-first-tasks", "bazaar-first-rewards")):
-        return {**reference, "status": "source_schema_changed"}
     resolved = {}
     unresolved = []
     for index, task in enumerate(report.tasks):

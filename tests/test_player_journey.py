@@ -35,6 +35,7 @@ class PlayerJourney(unittest.IsolatedAsyncioTestCase):
                     await client.initialize()
                     tools = {t.name: t for t in (await client.list_tools()).tools}
                     self.assertIn("get_planet_snapshot", tools)
+                    self.assertTrue(tools["search_daily_tasks"].annotations.readOnlyHint)
                     if visit == 0:
                         for name in ("what_should_i_do_next", "get_returning_player_brief", "plan_snowfall_keepsake"):
                             view_uri = tools[name].meta["ui"]["resourceUri"]

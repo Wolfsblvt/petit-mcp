@@ -36,7 +36,8 @@ from .progress import CollectionFocus, collection_progress, collection_suggestio
 from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, plan_goals, session_settings
 from .server import (CHANGES_VIEW, PLAY_PLAN_VIEW, SNOWFALL_VIEW, register_cards, GoalId, Language, READ_LOCAL, READ_SOURCE,
                      find_item_uses, get_catalogue_entry, match_catalogue_names,
-                     plan_crop_care, plan_memo, plan_neighbor_visit, plan_recipe, plan_snowfall_keepsake, search_catalogue)
+                     plan_crop_care, plan_memo, plan_neighbor_visit, plan_recipe, plan_snowfall_keepsake, search_catalogue,
+                     search_daily_tasks)
 
 READ = "planet.read"
 WRITE = "planet.write"
@@ -826,7 +827,7 @@ def application(settings: CommunitySettings, keys=None):
             allowed_hosts=[public.netloc, "127.0.0.1:*", "localhost:*"], allowed_origins=[f"https://{public.netloc}"]))
 
     for tool in (search_catalogue, match_catalogue_names, get_catalogue_entry, find_item_uses, plan_recipe, plan_neighbor_visit,
-                 plan_crop_care, plan_memo):
+                 plan_crop_care, plan_memo, search_daily_tasks):
         app.add_tool(tool, annotations=READ_SOURCE)
     app.add_tool(plan_snowfall_keepsake, title="Plan a Snowfall Keepsake", annotations=READ_SOURCE,
                  meta={"ui": {"resourceUri": SNOWFALL_VIEW}})
@@ -849,6 +850,7 @@ def application(settings: CommunitySettings, keys=None):
             "With an empty workspace, ask what the player wants to do or use search_catalogue for ideas. "
             "For a farming question, plan_crop_care uses the player's reported skill, crop and plot conditions. "
             "Use plan_memo for a named feature unlock or a Memo instruction. Check the player's stage in-game. "
+            "Use search_daily_tasks for partial names and plan only from tasks the player confirms. "
             "Use plan_snowfall_keepsake to budget for a seasonal reward using the player's stage, balance and open Footprints. "
             "Players can share a dated reading from their collector. To remember a goal, a price watch or a visit, "
             "use the matching write tool when the player requests it and the connection offers it. "

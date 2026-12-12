@@ -26,6 +26,33 @@ def task(board, title, **fields):
 
 
 class DailyTaskPlan(unittest.IsolatedAsyncioTestCase):
+    async def test_partial_names_produce_exact_localized_checklist_choices(self):
+        with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": TABLE}) as fetch:
+            english = await server.search_daily_tasks("port", language="deu")
+            fetch.assert_awaited_once_with("/datasets/daily-tasks", langs="deu,eng")
+            german = await server.search_daily_tasks("HAFEN", language="deu")
+            self.assertEqual(english, german)
+            self.assertEqual(english["matches"][0]["checklist_task"], task("mingle", "Besuche den Hafen"))
+            wheel = await server.search_daily_tasks("wheel")
+            self.assertEqual([m["board"] for m in wheel["matches"]], ["footprints", "bazaar-first-tasks"])
+            self.assertEqual(wheel["matches"][0]["listed_sets"], [1, 3])
+            self.assertNotIn("set_number", wheel["matches"][0]["checklist_task"])
+            self.assertEqual((await server.search_daily_tasks("set 3"))["matches"], wheel["matches"][:1])
+            insects = await server.search_daily_tasks("insect", board="footprints-starter")
+            self.assertEqual(len(insects["matches"]), 1)
+            self.assertEqual(insects["matches"][0]["checklist_task"], task("footprints-starter", "Sell Creatures", set_number=2))
+            confirmed = [m["checklist_task"] for m in wheel["matches"] + insects["matches"]]
+            plan = await daily_tasks.plan(daily_tasks.Checklist(tasks=confirmed), "eng")
+            self.assertEqual(plan["unresolved"], [])
+            self.assertEqual([a["action"] for a in plan["activities"]], ["Play the wheel", "Sell insects"])
+            self.assertEqual((await server.search_daily_tasks("wheel", board="mingle"))["matches"], [])
+
+    async def test_no_match_is_distinct_from_an_unavailable_guide(self):
+        with patch("petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": {}},
+                                                             {"status": "rate_limited", "retry_after": "7"}]):
+            self.assertEqual((await server.search_daily_tasks("port"))["status"], "source_schema_changed")
+            self.assertEqual(await server.search_daily_tasks("fish"), {"status": "rate_limited", "retry_after": "7"})
+
     async def test_real_plan_groups_matching_tasks_and_excludes_completed_reports(self):
         data = daily_tasks.Checklist(tasks=[task("footprints", "Pond"), task("footprints", "Wheel"),
             task("bazaar-first-tasks", "A Bazaar ride"), task("mingle", "Visit the port", done=True),
