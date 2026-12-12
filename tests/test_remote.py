@@ -26,9 +26,10 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
         signing = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         keys = SimpleNamespace(get_signing_key_from_jwt=lambda _: SimpleNamespace(key=signing.public_key()))
         app = application(settings, keys)
-        def admitted_header(email):
+        def admitted_header(email, **overrides):
             claims = {"iss": settings.issuer, "sub": "fixture", "aud": settings.audience,
                       "exp": datetime.now(UTC) + timedelta(minutes=5), "email": email}
+            claims.update(overrides)
             return {"Cf-Access-Jwt-Assertion": jwt.encode(claims, signing, algorithm="RS256")}
 
         payload = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
@@ -43,6 +44,25 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(response.status_code, expected)
                 if expected == 200:
                     self.assertEqual(response.json()["result"]["serverInfo"]["name"], "Petit Planet")
+
+            for name, changes in (("issuer", {"iss": "https://other.example.test"}),
+                                  ("audience", {"aud": "another-app"}),
+                                  ("expiry", {"exp": datetime.now(UTC) - timedelta(minutes=1)})):
+                with self.subTest(claim=name):
+                    headers = {"Accept": "application/json, text/event-stream", **admitted_header(settings.email, **changes)}
+                    response = await client.post("/mcp", headers=headers, json=payload)
+                    self.assertEqual(response.status_code, 401)
+                    self.assertEqual(response.json()["error"], "authentication_required")
+
+            assertion, = admitted_header(settings.email).items()
+            for name, extra, expected in (("duplicate assertion", [assertion], 401),
+                                          ("foreign host", [("Host", "elsewhere.example.test")], 421),
+                                          ("foreign origin", [("Origin", "https://elsewhere.example.test")], 403),
+                                          ("configured origin", [("Origin", "https://planet.example.test")], 200)):
+                with self.subTest(request=name):
+                    headers = [("Accept", "application/json, text/event-stream"), assertion, *extra]
+                    response = await client.post("/mcp", headers=headers, json=payload)
+                    self.assertEqual(response.status_code, expected)
 
             with TemporaryDirectory() as state, TemporaryDirectory() as collector, patch.dict(
                     os.environ, {"PETIT_STATE_DIR": state, "PETIT_HOYOLAB_SESSION": ""}):
