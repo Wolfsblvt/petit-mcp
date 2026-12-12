@@ -26,7 +26,19 @@ final class JournalNavigationTests: XCTestCase {
         }
         func chooseFile(_ basename: String) {
             let file = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", basename)).firstMatch
-            if !file.waitForExistence(timeout: 4), app.buttons["Recents"].exists { app.buttons["Recents"].tap() }
+            if !file.waitForExistence(timeout: 2) {
+                let browse = app.tabBars.buttons["Browse"]
+                if browse.waitForExistence(timeout: 5) { browse.tap() }
+                let local = app.staticTexts["On My iPhone"].firstMatch
+                if !file.waitForExistence(timeout: 2), local.exists && local.isHittable { local.tap() }
+                let downloads = app.staticTexts["Downloads"].firstMatch
+                if !file.waitForExistence(timeout: 2), downloads.exists && downloads.isHittable { downloads.tap() }
+                let search = app.searchFields["Search"].firstMatch
+                if !file.waitForExistence(timeout: 2), search.exists && search.isHittable {
+                    search.tap()
+                    search.typeText(basename + "\n")
+                }
+            }
             XCTAssertTrue(file.waitForExistence(timeout: 10), app.debugDescription)
             file.tap()
         }
