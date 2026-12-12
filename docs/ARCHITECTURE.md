@@ -42,6 +42,8 @@ Cooking goals can retain the public recipe details the player selected. Opening 
 
 The [home shop reader](../products/ios/Sources/PlanetCore/HomeShop.swift) extracts one dated crop display from a player-selected readings file. Its saved copy contains item IDs, labels, bids, observation time and price-period end. The home market screen and personal chat calculate proceeds from that same display. The source supplies no planet ID, so opening a particular planet exposes only that planet’s own tools.
 
+The import also keeps an optional crop board when the latest home display belongs to the same collector visit. The [crop comparison](../products/ios/Sources/PlanetCore/CropBoard.swift) matches item IDs, groups current listings by buyer code, and excludes buyers whose bids disagree or are incomplete. It reports the best confirmed reachable bid on the displayed board and the gain for one stack over its home bid. The shop’s deadline bounds a current recommendation.
+
 The [Omnidex guide](../products/ios/Sources/PlanetCore/OmnidexProgress.swift) ranks unfinished categories from one dated reading. Each planet’s plan remembers whether to rank by discoveries remaining or fraction collected. Partially reported categories are visible in the guide and excluded from the ranking.
 
 Port the useful Python behavior and source semantics without requiring Python, a desktop collector or a hosted Petit endpoint on the native path. The current private/hosted distributions remain independent products. See [the native companion design](ios-companion.md) for the execution boundary, account-access work, provider qualifications and public distribution acceptance.

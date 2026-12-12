@@ -5,12 +5,24 @@
     "shop": {
       "source": "Starmigo",
       "kind": "shop",
+      "visit": "sample-visit",
       "observed_at": "2026-03-01T10:00:00Z",
       "facts": {
         "crop_refresh_end_unix": 1772366400,
         "crops": [
           {"id": "sample-wheat", "name": "Wheat", "unit_price": 17},
           {"id": "sample-pear", "name": "Pear", "unit_price": null}
+        ]
+      }
+    },
+    "crop_list": {
+      "source": "Starmigo",
+      "kind": "crop_list",
+      "visit": "sample-visit",
+      "observed_at": "2026-03-01T10:01:00Z",
+      "facts": {
+        "entries": [
+          {"id": "sample-wheat", "name": "Wheat", "unit_price": 21, "visit_code": "Sample Garden", "stale_period": false}
         ]
       }
     }

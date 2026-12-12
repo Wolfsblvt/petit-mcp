@@ -91,7 +91,7 @@ public struct LocalPlanetSession: Sendable {
         let sharedTools = [RecipeLookup.tool, planTool, PlayGoalTools.list, PlayGoalTools.change]
         let shopTools = scope == .personal && homeShop != nil ? [
             Tool(name: "get_home_crop_bids", title: "What did my home shop offer?",
-                 description: "Read the dated home shop display and its price period. Optionally estimate the proceeds for crop_units of each crop separately at the recorded bids.",
+                 description: "Read home bids and compare reachable buyers when the saved shop includes a matching crop board. Supply crop_units to estimate proceeds and gains for that quantity of each crop separately.",
                  inputSchema: ["type": "object", "additionalProperties": false, "properties": [
                     "crop_units": ["type": "integer", "minimum": 1]]], annotations: .init(readOnlyHint: true, openWorldHint: false))
         ] : []
