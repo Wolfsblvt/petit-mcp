@@ -592,8 +592,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(outing["islet_stops"]["stops"][0]["targets"], ["critter.41001"])
                     dry = await answer(reader, "plan_creature_outing", {**role, "weather": "dry"})
                     self.assertEqual(dry["islet_stops"]["stops"], [])
-                    visit = await answer(reader, "what_should_i_do_next", {**role, "creature_outing": {"weather": "dry"}})
-                    self.assertEqual(visit["outing_plan"]["outside"], ["Koi"])
+                    dry_plan = await answer(reader, "what_should_i_do_next", {**role, "creature_outing": {"weather": "dry"}})
+                    self.assertEqual(dry_plan["outing_plan"]["outside"], ["Koi"])
                     self.assertEqual((await answer(bob, "plan_creature_outing", role))["islet_stops"]["stops"], [])
                 await answer(alice, "forget_collection_entry", {**role, "entry_id": "critter.41001"})
                 example_shop = {"source": "Starmigo", "kind": "shop", "label": "garden",
