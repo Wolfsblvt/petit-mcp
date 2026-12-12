@@ -46,6 +46,7 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("Check Lake for Rain Koi.", output)
         self.assertIn("Access: Find the dock", output)
         self.assertIn("Try Rain Koi at 19:00 today in game if the other conditions hold.", output)
+        self.assertIn("Check Lake for Rain Koi. Access: Find the dock", output)
         self.assertEqual(output.count("Outing: rain | 00:00"), 2)
         self.assertIn("Already discovered", output)
         self.assertNotIn("Other planet", output)

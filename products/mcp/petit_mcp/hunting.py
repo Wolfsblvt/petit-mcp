@@ -117,18 +117,32 @@ def catch_clues(ref: dict, language: str) -> dict:
     return clues
 
 
+def earliest_check(targets: list[dict]) -> dict | None:
+    """Group only the targets that share the next suggested in-game hour."""
+    later = [row for row in targets if "next_check" in row]
+    if not later:
+        return None
+    soonest = min((row["next_check"] for row in later), key=lambda t: (t["next_day"], t["planet_hour"]))
+    return {**soonest, "targets": [row["entry_id"] for row in later if row["next_check"] == soonest]}
+
+
 async def islet_stops(targets: list[dict], biome: str | None, season: Season | None, hour: int | None,
-                      language: str, weather: Weather | None = None) -> dict:
+                      language: str, weather: Weather | None = None, later: dict | None = None) -> dict:
     """Join the shared islet directory to eligible creature IDs locally and rank possible stops."""
     if biome is not None and biome != STARSEA_ISLETS:
         return {"status": "other_biome_selected", "stops": []}
     eligible = {}
+    upcoming = {}
     for row in targets:
+        if later and row["entry_id"] in later["targets"]:
+            # The next matching window can be mainland-only, even for an islet creature.
+            if condition_fit(row["spawn"], STARSEA_ISLETS, season, later["planet_hour"], weather) == "matches":
+                upcoming[row["entry_id"]] = "matches"
         if PUBLIC_ID.fullmatch(row["entry_id"]) and row["fit"] != "outside":
             fit = condition_fit(row["spawn"], STARSEA_ISLETS, season, hour, weather)
             if fit != "outside":
                 eligible[row["entry_id"]] = fit
-    if not eligible:
+    if not eligible and not upcoming:
         return {"status": "no_eligible_catalogue_targets", "stops": []}
     source = await catalogue.fetch("/islet", langs=language)
     if source["status"] != "ok":
@@ -136,6 +150,16 @@ async def islet_stops(targets: list[dict], biome: str | None, season: Season | N
     rows = source.pop("data")
     if not isinstance(rows, list):
         return {"status": "source_schema_changed", "source": catalogue.SOURCE, "stops": []}
+    result = {**source, "stops": rank_stops(rows, eligible, language)}
+    if upcoming:
+        result["next_stops"] = rank_stops(rows, upcoming, language)
+    return result
+
+
+def rank_stops(rows: list, eligible: dict, language: str) -> list[dict]:
+    """Rank one clock window using the shared directory, keeping possible catches separate."""
+    if not eligible:
+        return []
     stops = []
     for row in rows:
         if not isinstance(row, dict) or row.get("kind") != "islet" or not isinstance(row.get("id"), str):
@@ -150,7 +174,7 @@ async def islet_stops(targets: list[dict], biome: str | None, season: Season | N
                           "listed_unlock": catalogue.localized(unlock.get("game") or unlock.get("value"), language),
                           "targets": ids, "matching_conditions": [key for key in ids if eligible[key] == "matches"]})
     stops.sort(key=lambda stop: (-len(stop["matching_conditions"]), -len(stop["targets"]), stop["id"]))
-    return {**source, "stops": stops}
+    return stops
 
 
 async def outing(page: dict, biome: str | None, season: Season | None, hour: int | None,
@@ -180,9 +204,11 @@ async def outing(page: dict, biome: str | None, season: Season | None, hour: int
                         "player_recorded_at": entry["observed_at"], "catalogue_slug": ref.get("slug"),
                         "habitat": catalogue.localized(ref.get("habitat"), language), "catch_clues": catch_clues(ref, language),
                         "spawn": rules, "fit": fit, **({"next_check": later} if later else {})})
+    later = earliest_check(targets)
     rank = {"matches": 0, "unconfirmed": 1, "outside": 2}
     return {"targets": sorted(targets, key=lambda row: rank[row["fit"]]), "catalogue": source,
-            "islet_stops": await islet_stops(targets, biome, season, hour, language, weather),
+            "islet_stops": await islet_stops(targets, biome, season, hour, language, weather, later),
+            **({"next_check": later} if later else {}),
             "conditions": {"biome": biome, "season": season, "planet_hour": hour, "weather": weather},
             "next_offset": page["next_offset"],
             "coverage": "Islets list possible catches on this page of wanted targets. Condition matches apply to a creature's "
@@ -203,15 +229,22 @@ async def include(suggestions: list[dict], page: dict, report: Outing, language:
     details = {"report": report.model_dump(exclude_none=True), "next_offset": trip["next_offset"],
                "catalogue_status": trip["catalogue"]["status"], "islet_status": trip["islet_stops"]["status"],
                "outside": [row["name"] for row in targets.values() if row["fit"] == "outside"]}
-    later = [row for row in targets.values() if "next_check" in row]
     advice = None
-    if later:
-        soonest = min((row["next_check"] for row in later), key=lambda t: (t["next_day"], t["planet_hour"]))
-        names = [row["name"] for row in later if row["next_check"] == soonest]
-        day = "tomorrow" if soonest["next_day"] else "today"
-        details["next_check"] = {**soonest, "names": names}
-        advice = (f"Try {', '.join(names)} at {soonest['planet_hour']:02}:00 {day} in game "
+    route = ""
+    if later := trip.get("next_check"):
+        names = [targets[key]["name"] for key in later["targets"]]
+        day = "tomorrow" if later["next_day"] else "today"
+        details["next_check"] = {"planet_hour": later["planet_hour"], "next_day": later["next_day"], "names": names}
+        advice = (f"Try {', '.join(names)} at {later['planet_hour']:02}:00 {day} in game "
                   "if the other conditions hold.")
+        if next_stops := trip["islet_stops"].get("next_stops"):
+            stop = next_stops[0]
+            place = stop["name"] or stop["id"]
+            catches = [targets[key]["name"] for key in stop["targets"]]
+            details["next_check"]["stop"] = {"name": place, "targets": catches, "unlock": stop["listed_unlock"]}
+            route = f" Check {place} for {', '.join(catches)}."
+            if stop["listed_unlock"]:
+                route += " Access: " + stop["listed_unlock"]
     source = "player collection journal"
     if trip["catalogue"]["status"] == "ok" or trip["islet_stops"]["status"] == "ok":
         source += " and Miracle Parade"
@@ -239,6 +272,7 @@ async def include(suggestions: list[dict], page: dict, report: Outing, language:
         reason = "There are no wanted creatures on this page."
     if advice and (matched or possible):
         reason += " " + advice
+    reason += route
     move = {"action": action, "reason": reason, "source": source, "creature_outing": True}
     if matched or confirmed_stop:
         suggestions.insert(0, move)

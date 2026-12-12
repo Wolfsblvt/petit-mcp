@@ -81,6 +81,7 @@ class CreatureOuting(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(stop["matching_conditions"], ["critter.1"])
             day = await server.plan_creature_outing("42", "one", planet_hour=12, weather="rain")
             self.assertEqual(day["islet_stops"]["stops"][0]["targets"], ["critter.3"])
+            self.assertEqual(day["islet_stops"]["next_stops"][0]["targets"], ["critter.1"])
             later = {t["entry_id"]: t["next_check"] for t in day["targets"] if "next_check" in t}
             self.assertEqual(later, {"critter.1": {"planet_hour": 19, "next_day": False}})
             self.assertFalse(any("next_check" in t for t in night["targets"]))
@@ -116,6 +117,35 @@ class CreatureOuting(unittest.IsolatedAsyncioTestCase):
             move = plan["recommendations"][0]
             self.assertIn("Look for", move["action"])
             self.assertIn("Try critter.4 at 10:00 today", move["reason"])
+
+    async def test_later_stop_only_names_catches_with_matching_islet_rules_at_that_hour(self):
+        def window(place, hours):
+            return {"biomes": [{"id": place}], "hours": [hours]}
+
+        night = window(hunting.STARSEA_ISLETS, [18, 6])
+        mainland = window("planetoid.hexia", [18, 6])
+        table = [{"id": "critter.1", "kind": "critter", "spawn": [night]},
+                 {"id": "critter.2", "kind": "critter", "spawn": [mainland, window(hunting.STARSEA_ISLETS, [21, 6])]},
+                 {"id": "critter.3", "kind": "critter", "spawn": [window(hunting.STARSEA_ISLETS, [6, 18])]}]
+        islets = [{"kind": "islet", "id": "islet.cove", "name": "Cove", "creatures": table,
+                   "unlock": {"game": "Find the dock"}}]
+
+        def public(path, **params):
+            return {"status": "ok", "data": {"/entities": table, "/islet": islets}[path]}
+
+        with TemporaryDirectory() as root, patch.dict("os.environ", {"PETIT_STATE_DIR": root}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=public) as fetch:
+            for row, name in zip(table, ["Night fish", "Mainland fish", "Day fish"]):
+                server.record_collection_entry("42", "one", row["id"], name, "wanted")
+            plan = await server.what_should_i_do_next(creature_outing=hunting.Outing(planet_hour=12))
+            self.assertEqual([call.args[0] for call in fetch.await_args_list], ["/entities", "/islet"])
+            move = plan["recommendations"][0]
+            self.assertEqual(move["action"], "Check Cove for Day fish.")
+            self.assertIn("Check Cove for Night fish. Access: Find the dock", move["reason"])
+            check = plan["outing_plan"]["next_check"]
+            self.assertCountEqual(check["names"], ["Night fish", "Mainland fish"])
+            self.assertEqual(check["stop"]["targets"], ["Night fish"])
+            self.assertEqual(check["stop"]["unlock"], "Find the dock")
 
     def test_partial_weather_data_cannot_exclude_a_trip(self):
         for listed in (None, [], "rain", ["rain", None], ["rain", "mist"]):
