@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 import PlanetCore
 import PlanetTools
@@ -54,22 +55,53 @@ struct PlanetJournalView: View {
                 catch { errorMessage = "Couldn’t open the saved journal." }
                 loading = false
             }
-            .fileImporter(isPresented: $pickingFile, allowedContentTypes: [.json]) { result in
-                switch result {
-                case .success(let url):
+            .sheet(isPresented: $pickingFile) {
+                JournalFilePicker(isPresented: $pickingFile) { url in
                     importing = true
                     Task {
                         defer { importing = false }
                         do { roles = try await journal.importProgress(from: url) }
                         catch { errorMessage = "Couldn’t import progress. Choose a Petit Planet readings export containing at least one Planet Card or Chronicle reading." }
                     }
-                case .failure(let failure):
-                    if (failure as NSError).code != NSUserCancelledError { errorMessage = "Couldn’t open the selected file." }
                 }
             }
             .alert("Planet journal", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK") { errorMessage = nil }
             } message: { Text(errorMessage ?? "") }
+        }
+    }
+}
+
+/// Imports a private copy. The journal only reads the chosen export and never edits its original.
+struct JournalFilePicker: UIViewControllerRepresentable {
+    @Binding var isPresented: Bool
+    let onPick: (URL) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.json], asCopy: true)
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {
+        context.coordinator.picker = self
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        var picker: JournalFilePicker
+
+        init(_ picker: JournalFilePicker) { self.picker = picker }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            picker.isPresented = false
+            if let url = urls.first { picker.onPick(url) }
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            picker.isPresented = false
         }
     }
 }
