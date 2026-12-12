@@ -64,11 +64,40 @@ def include_harvest(suggestions: list[dict], comparison: dict) -> list[dict]:
     return [*suggestions, move]
 
 
+def recipe_check(crafting: dict) -> tuple[str, str]:
+    """Choose one concrete bag or catalogue check from the shared crafting allocation."""
+    if slug := crafting.get("failed_recipe"):
+        return (f"Check the recipe for {slug} before selling.",
+                "The catalogue could not supply this recipe. Its ingredients have not been set aside.")
+    for recipe in crafting["recipes"]:
+        title = recipe.get("name") or recipe["slug"]
+        if not recipe["requirements"]:
+            return f"Open the {title} recipe in game.", "The catalogue supplied no ingredients for this recipe."
+        for requirement in recipe["requirements"]:
+            stock = requirement["stock"]
+            label = requirement.get("label") or "ingredient"
+            choices = requirement["alternatives"]
+            missing = stock["unfilled"]
+            if missing is None or not choices:
+                return (f"Check the {label} requirement for {title} in game.",
+                        "The catalogue is missing the required quantity or the list of eligible items.")
+            if not missing:
+                continue
+            unchecked = set(stock["unrecorded_options"])
+            examples = [item["name"] for item in choices if item.get("name") and
+                        (not unchecked or item["id"] in unchecked)]
+            reason = f"The recorded bag leaves {missing} unfilled for this slot after reservations."
+            if examples and examples != [label]:
+                reason += " Check " + " or ".join(examples[:3]) + "."
+            return f"Check your bag for {missing} × {label} for {title} before selling.", reason
+    return "Check the recipes before selling.", "The recorded bag does not cover the full crafting list."
+
+
 def include_recorded_harvest(suggestions: list[dict], result: dict) -> list[dict]:
     """Keep bag provenance and unpriced surplus visible when a sale becomes a first move."""
     if result["status"] == "check_recipe_before_sale":
-        return [*suggestions, {"action": "Check the recipe ingredients before selling your harvest.",
-                               "reason": "The recipe and dated bag do not confirm enough ingredients for all requested crafts.",
+        action, reason = recipe_check(result["crafting_plan"])
+        return [*suggestions, {"action": action, "reason": reason,
                                "source": result["source"], "bag_sale_status": result["status"]}]
     if sale := result.get("sale"):
         move = harvest_suggestion(sale)
