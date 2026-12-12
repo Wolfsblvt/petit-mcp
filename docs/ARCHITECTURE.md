@@ -2,7 +2,9 @@
 
 ## Meaning
 
-One Python application serves a single player's journal over MCP. Local assistants use stdio. A private installation can expose the same tools over authenticated HTTP.
+The current implementation is a Python application serving a single player's journal over MCP. Local assistants use stdio. A private installation can expose the same tools over authenticated HTTP. The selected self-contained native app is described separately below and has not yet been implemented.
+
+## Current Python implementation
 
 | Component | Responsibility |
 | --- | --- |
@@ -23,3 +25,11 @@ One Python application serves a single player's journal over MCP. Local assistan
 MCP clients can read `what_should_i_do_next` from `structuredContent` using its advertised output schema. Each recommendation includes the action, reason and source, alongside evidence specific to that activity. The session budget and settings describe which goal estimates fit and where the player's preferences came from. A client reading the JSON text still receives the existing plan. In the structured result, a null optional reward or harvest field means that comparison was not supplied.
 
 The private installation uses SQLite and a directory for one player's dedicated browser connection. A remote origin can instead receive normalized readings from that collector. The [private HTTP guide](private-origin.md) describes the access boundary. A community service for unrelated players also needs per-player authorization, storage isolation, revocation and an operated endpoint.
+
+## Selected native architecture
+
+The planned public iOS app uses SwiftUI and a Swift companion core containing direct source adapters, account/session handling, local state, deterministic game operations and the agent runtime. A real MCP server and client communicate through an in-process transport. The native interface and model tools share the same application operations.
+
+Apple’s on-device model is the default; optional Apple Private Cloud Compute, OpenAI and Claude providers change where inference runs while tool execution remains on the phone. The complete implemented tool catalogue stays reachable through model-directed selection and discovery.
+
+Port the useful Python behavior and source semantics without requiring Python, a desktop collector or a hosted Petit endpoint on the native path. The current private/hosted distributions remain independent products. See [the native companion design](ios-companion.md) for the execution boundary, account-access work, provider qualifications and public distribution acceptance.

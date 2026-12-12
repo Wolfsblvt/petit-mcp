@@ -2,7 +2,7 @@
 
 ## Meaning
 
-These choices explain why the companion is built this way.
+These choices explain why the companion is built this way. The current Python implementation and the selected native architecture have different execution boundaries; planned behavior is identified explicitly.
 
 ### Start with the player's next action
 
@@ -10,8 +10,40 @@ Different players prioritize different activities. Wolf selected “what should 
 
 ### Preserve source access for hosted modifications
 
-Wolf selected AGPL-3.0-or-later. Use it for original project code. Upstream game data, art and catalogue material keep their own terms.
+Wolf selected AGPL-3.0-or-later. Use it for original project code. Upstream game data, art and catalogue material keep their own terms. The native architecture update does not change this license decision; the concrete App Store distribution and dependency terms still need to be resolved for that release.
 
-### Use the Python account client and MCP SDK
+### Use the Python account client and MCP SDK for the existing distribution
 
-The maintained genshin.py client already handles bound roles and Petit Planet Chronicle requests. Building on it keeps signing and upstream identity handling in one place. A second backend runtime would add a protocol port or a bridge. Revisit this choice if the released client loses the necessary account paths.
+The maintained genshin.py client already handles bound roles and Petit Planet Chronicle requests. Building on it kept signing and upstream identity handling in one place for the initial private and hosted MCP. That remains the rationale for the current Python implementation.
+
+**Revised scope, 12 December 2026:** this choice does not make Python or a remotely running backend a dependency of the native app. Wolf explicitly selected a complete phone-contained community product, including a rewrite where needed. Port its integrations and useful behavior into a Swift core instead of embedding Python or operating a bridge. The earlier argument against a second runtime is superseded for the native distribution because it would otherwise contradict the selected product.
+
+### Contain the public native product on the phone
+
+**Decision:** SwiftUI, a Swift companion core and an in-process MCP server/client; direct source requests, local account custody and local history. Preserve the existing private and hosted MCP as separate distribution paths.
+
+**Why:** ordinary players should install an App Store app and use their own planet without configuring infrastructure. A native interface attached to our hosted backend would not satisfy Wolf’s requested product boundary.
+
+**Consequence:** source authentication and acquisition must be implemented on iOS, including the behavior currently supplied by the desktop collector. Hosted-MCP completion is not a prerequisite for native delivery.
+
+**Source:** Wolf’s 12 December 2026 product correction, preserved in [Vision](VISION.md), and the selected [native architecture](ios-companion.md).
+
+### Keep the complete tool catalogue available
+
+**Decision:** use model-directed tool-ID selection, schema loading and discovery/expansion when the selected model benefits from it. Do not impose a permanent small tool set.
+
+**Why:** Wolf explicitly proposed a small selection call followed by the main call with the selected tools. Context management should preserve capability rather than redefine it.
+
+**Consequence:** the main conversation can acquire additional tools and complete multi-domain tasks. Models that can use the full relevant catalogue need not run an unnecessary selector.
+
+**Source:** Wolf’s 12 December correction and the tool-selection design in [the native companion](ios-companion.md#complete-tools-with-model-directed-selection).
+
+### Make local inference the default and cloud models a choice
+
+**Decision:** support Apple on-device first, optional Apple Private Cloud Compute, and user-funded OpenAI and Claude access. Support provider-authorized subscription login where a real native integration contract exists.
+
+**Why:** Wolf wants a privacy-aware community app with a useful default and advanced users’ choice of larger models. Keeping the core on the phone does not require prohibiting optional remote inference.
+
+**Consequence:** tools and private storage stay local; selected prompt/history/tool results may go to the explicitly chosen model provider. OpenAI’s native ChatGPT-plan route needs the applicable authorization. Current Claude Linked Billing is not consumer subscription login and requires a backend, so it is not the selected native route.
+
+**Source:** Wolf’s 12 December correction and the current primary-source qualifications in [model providers](ios-companion.md#model-providers-and-access).

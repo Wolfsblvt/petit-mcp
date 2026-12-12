@@ -1,0 +1,211 @@
+# A public Petit Planet companion on the phone
+
+## Meaning
+
+Build an open-source iOS companion that ordinary players can install from the App Store and use with their own planet. The app contains the source integrations, account/session handling, history, game operations, MCP server, agent loop and native interface. Apple’s on-device model is the default chat engine. Players may deliberately choose Apple Private Cloud Compute, OpenAI or Claude without moving the companion’s runtime to a developer-operated backend.
+
+This is the selected product and engineering direction from Wolf’s 12 December 2026 correction, documented by Nyxara. It describes planned behavior; the repository currently implements the Python MCP described in [Architecture](ARCHITECTURE.md). It does not claim that a native app, provider approval or phone account connection has shipped.
+
+> “I want an app, running solely on the phone. One that is public, that we can submit to the app store, and people use.”
+
+## The complete product
+
+A player installs the app, connects their own game account through an understandable phone flow, and gets useful personal information immediately. They can browse their planet and markets, plan an evening of play, maintain goals and ask a capable assistant to use the same operations. The player supplies no server, desktop collector, developer environment or app-specific hosting account.
+
+The app is valuable outside chat. Its overview, collection views, market comparisons, recipe details, Neighbor plans, observations and reminders remain accessible when a model is unavailable. Cards and illustrations make actual game information readable. A conversation can open a relevant detail view or update a plan; the detail view can become context for a conversation.
+
+The full destination includes the existing MCP’s useful operation families and further obtainable personal data. A first native delivery sequences that work; it does not replace the destination with a catalogue browser, a chat demonstration or a small permanent subset of tools.
+
+“Running on the phone” describes where application logic and private state live. Live account and market information still requires HTTPS requests to the original sources. Optional cloud inference sends selected context to the chosen model provider. Neither requires our own application server.
+
+## Execution and code boundaries
+
+Use SwiftUI for the interface and a native Swift package for the companion core. Keep the current Python private/hosted product operational while porting behavior. The native application must not embed Python, depend on a Python bridge or call a hosted Petit backend to perform its ordinary work.
+
+| Component in the app | Responsibility |
+| --- | --- |
+| Source adapters | Direct account, Chronicle, Starmigo and catalogue requests; source-specific authentication, decoding, rate limits and errors |
+| Companion core | Normalized facts, source identity, region/time semantics, deterministic comparisons, recipes, planning and capability coverage |
+| Local store | Account-scoped observations, history, goals, notes, inventory reports, watches and conversation state |
+| Tool registry | Complete implemented operation catalogue, schemas, descriptions, effects and callable implementations |
+| MCP server and client | A real local MCP interface over an in-process transport, used by the app’s agent |
+| Agent runtime | Tool selection/discovery, provider sessions, tool execution, cancellation, continuation and context management |
+| Model adapters | Apple on-device, Apple Private Cloud Compute, OpenAI and Claude inference |
+| Native presentation | Browsing, rich chat cards, account settings, model settings, notifications, import and export |
+
+The official [Swift MCP SDK](https://github.com/modelcontextprotocol/swift-sdk) supplies an in-memory client/server transport. Connect both ends inside the app process. This satisfies the local-server requirement without an HTTP listener or an independently running daemon. Pin a released SDK and use that release’s API; the stable and release-candidate branches currently differ.
+
+The native UI and tools call the same application operations. Keep arithmetic, ownership checks, inventory allocation and source freshness in ordinary code. Model choice affects interpretation and explanation, not whether a harvest calculation uses the correct units.
+
+Suggested source placement is a Swift core package plus an iOS application under the existing product repository, with provider-specific code separated from game behavior. Create only the modules the actual implementation needs. Public operation schemas and sanitized examples should make parity review possible across Swift and Python.
+
+### Port the useful behavior, not the desktop process
+
+The existing Python code is a working specification and an integration reference. Preserve its distinctions, results and failure behavior while implementing native equivalents. Important families include connection/capability reporting, account snapshots, change summaries, Greenmarket listings and sale comparisons, goals and notes, recipes and ingredient allocation, Arbor rewards, Memos, daily tasks, seasonal plans and Neighbor visits.
+
+Reuse synthetic fixtures and expected domain results where their licenses permit it. Maintain a concrete capability comparison during migration so a missing Swift operation cannot silently become a product decision. Where the source provides only category totals, neither runtime may infer which individual items the player owns.
+
+A native port is additional engineering work. It is selected because the requested product must work independently on the phone. The original advantage of genshin.py remains relevant to the Python distribution; it no longer determines the native execution boundary.
+
+## Personal data and phone account access
+
+Account access is part of the application, not a setup task delegated to the player. Support role/region selection, reconnecting, changed accounts, expired sessions, source challenges, disconnecting and removing local data.
+
+Port the supported account readers and their request signing to native requests. Preserve separate coverage for role discovery, Chronicle profile/progress, Planet Card and Starmigo. A logged-in web page does not itself prove that every API reader has a usable session.
+
+Some current Starmigo observations come from a Playwright-controlled browser. That mechanism cannot simply be renamed into an iOS component. Implement the necessary phone acquisition path with direct requests where supported and an app-owned web session where the source requires browser interaction. Establish the exact authentication and data-read behavior on a real device.
+
+For a source’s normal web login, a dedicated WKWebView/WKWebsiteDataStore can be a candidate. Its cookie store and carefully scoped page interaction may support subsequent reads where the source allows that flow. ASWebAuthenticationSession belongs to a provider-defined callback flow; it is not an interface for extracting arbitrary Safari cookies. WebKit navigation callbacks also do not expose every fetch/XHR response body. The implementation must account for these differences rather than assuming desktop network interception exists on iOS.
+
+Success means obtaining the real fields needed by the product: verified role identity, item/crop identifiers, price and unit, listing scope, deadline, Star Code and observation times where available. Reading only a few visible labels is insufficient if it discards those semantics. Source challenges and unsupported fields must stay visible and actionable.
+
+Credentials remain in device-protected storage. Never put source cookies, refresh tokens or API keys into tool arguments, model context, exported diagnostics or the public repository. Ordinary source login happens with the source, without asking users to paste credentials into chat.
+
+Phone authentication and renewal remain implementation questions, not established working behavior. They are owned integration work within this destination. A compulsory desktop helper or hosted collector would fail the native product’s acceptance condition.
+
+## A useful native interface
+
+The main views should support actual play:
+
+- **Planet:** current personal observations, changes since the last visit, goals and a suggested next activity with reasons and timestamps.
+- **Market:** comparable crop listings, home versus visiting prices, proceeds for a recorded quantity, reservations for recipes/goals and Star Code copying.
+- **Collections and crafting:** reference entries joined to known personal progress, recipes, substitutions, required materials and shopping/collection plans.
+- **Neighbors and activities:** visits, gift packing, Memos, daily tasks and seasonal plans using the account facts and player records that actually exist.
+- **Journal and watches:** goals, notes, explicit inventory reports, watch conditions and the observations behind a notification.
+- **Chat:** a conversation capable of reading and changing the same companion state, with links to those views and structured result cards.
+- **Connections and privacy:** source coverage, session status, selected model, allowed cloud context, export, deletion and diagnostic controls.
+
+Use icons and permitted images beside real entities, including accessible labels and useful empty states. Show when something is a catalogue fact, an account observation, a player report or a recommendation. Cached information should remain usable with its original timestamp.
+
+Layouts should adapt to normal iPhones, larger/folding displays and iPad. A wider screen can show a collection or market alongside the current plan/conversation. Do not make a particular phone model the public app’s only meaningful experience.
+
+Screenshot and share-sheet import can fill gaps the sources do not expose. Prefer local OCR and available on-device vision. Show the extracted items/counts and let the player correct them before they become durable facts. Store those records as player-confirmed observations, not official account reads. Optional cloud image analysis follows the same explicit provider/data choice as chat.
+
+Widgets and App Intents can expose selected cached facts, saved plans and useful actions. They use the same core and truthful freshness rules; they do not imply an always-running agent.
+
+## Complete tools with model-directed selection
+
+Keep every implemented tool reachable. There is no product-wide limit of five tools, twenty tools or one fixed domain per conversation. Apple’s small-toolset recommendation is context/performance guidance, not a documented five-tool API ceiling. The catalogue grows when useful capabilities exist.
+
+Wolf’s proposed selection step is the default strategy where a complete set of schemas would waste the chosen model’s context:
+
+1. Build a compact catalogue of stable tool IDs and short descriptions from the full local registry.
+2. Give the on-device model the request, relevant recent context, current screen/selection and that catalogue.
+3. Have it return a typed list of tool IDs.
+4. Validate the IDs and load their complete schemas for the main model call.
+5. Execute requested tools locally and continue the conversation with their results.
+6. Let the main call discover or request additional tools and expand the active set during the same turn.
+
+The selector is an optimization, not an authority that permanently withholds capabilities. Recover from an empty, invalid or incomplete selection through discovery, expansion or another selection call. A multi-domain request must remain possible. For example, the assistant can check a bag, reserve ingredients for a goal, compare sale opportunities and revise the evening’s plan in one conversation.
+
+Apple documents dynamic instructions/profiles and a planner tool that activates skills by ID. That is a supported mechanism for adapting tool availability between model requests. Our exact registry, selector output and discovery behavior are product implementation choices, not a requirement to copy Apple’s example. See [dynamic sessions](https://developer.apple.com/documentation/foundationmodels/composing-dynamic-sessions-with-instructions-and-profiles) and [context management](https://developer.apple.com/documentation/foundationmodels/managing-the-context-window).
+
+A provider with sufficient context can receive the entire useful catalogue directly. Decide by the model’s actual context capacity, schema size and measured behavior, rather than a hard tool count. Preserve the full local transcript while selecting or summarizing what a particular inference call needs. Use paging and structured summaries for large source results; do not dump a whole database into every prompt.
+
+The agent loop belongs to the phone for every provider. Cloud models return function calls; the app invokes its local tools and sends the required results back. Do not select a cloud “remote MCP” feature that requires making the phone’s server publicly reachable.
+
+Cancellation, retries and provider changes must not repeat a completed state change. Record operation outcomes and resume or explain them coherently. Preserve ordinary companion writes; this design does not add a blanket permission prompt before every tool.
+
+## Model providers and access
+
+The model is replaceable while the companion remains local. The initial implementation uses Apple’s system model and adds the following providers as complete, supported choices. Exact models come from runtime availability or the provider’s supported catalogue, rather than a permanently hard-coded marketing name.
+
+| Provider | Planned access | Where inference runs | Material qualification |
+| --- | --- | --- | --- |
+| Apple on-device | Foundation Models system model | Phone | Supported hardware/OS, enabled/downloaded model and runtime availability |
+| Apple Private Cloud Compute | Foundation Models PCC integration | Apple cloud | Managed entitlement, distribution eligibility and user quota |
+| OpenAI | User API key; Sign in with ChatGPT where approved for plan usage | OpenAI | API billing and ChatGPT-plan authorization are distinct routes |
+| Claude | User API key | Anthropic | A native consumer-subscription OAuth route is not established by the current documentation |
+
+### Apple on-device
+
+Use the system model out of the box when available. Start with iOS 27 APIs for the native design, with runtime capability detection and an explicit compatibility policy before release. Read the actual model/context capabilities; do not assume every supported iPhone has the same context or vision features.
+
+Model unavailability should explain the actual state and leave browsing/tools through the native interface useful. It must not silently enable cloud inference. Downloaded open-weight models can later fit the same provider seam if there is a concrete benefit, without making model management a normal player’s setup burden.
+
+### Apple Private Cloud Compute
+
+PCC is a real optional Foundation Models provider, not a hypothetical relay to build ourselves. Apple currently documents native access without a developer API key, a 32K context and user quotas. Public App Store access requires its managed entitlement and eligibility, including the Small Business Program and the documented download threshold. Test distribution has different eligibility rules. These conditions must be verified for the publishing account; approval is not already granted. [Apple PCC](https://developer.apple.com/private-cloud-compute/) · [Foundation Models integration](https://developer.apple.com/documentation/foundationmodels/adding-server-side-intelligence-with-private-cloud-compute)
+
+Keep signing/entitlement verification separate from model availability checks. Display quota or temporary unavailability clearly. If the user permits fallback to the local model, continue with an appropriate context and existing tool receipts. Never silently switch a local-only conversation to PCC.
+
+### OpenAI API keys and ChatGPT login
+
+Provide a user-owned API-key route with the credential stored on the phone and requests sent directly to OpenAI. Usage belongs to that user’s API billing account; the project does not embed a shared developer key.
+
+Also implement the documented Sign in with ChatGPT route when the app has the relevant plan-use access. Current OpenAI documentation includes a native public-client flow: system-browser authorization, a registered HTTPS app callback, PKCE and on-device token exchange without a client secret or application backend. A static associated-domain file is compatible with this architecture. Identity-only sign-in does not grant model inference. [Native sign-in](https://developers.openai.com/siwc/native-mobile) · [Plan access](https://developers.openai.com/siwc/quickstart)
+
+The separate open-source token-sharing flow currently documents a loopback callback. Do not assume that its registration mechanism and the native registered-client flow are interchangeable. Qualify the exact public iOS route with OpenAI’s registration/review requirements and supported scopes. Subscription login is a selected integration with provider conditions, not a promise that any OAuth token can spend any subscription.
+
+For authorized plan inference, follow the documented Responses endpoint, permitted account model catalogue and client-managed state requirements. Tools still execute on the phone. [Open-source sign-in](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) · [Models and inference](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference)
+
+### Claude API keys and the subscription distinction
+
+Provide direct Claude API access using the player’s own Console API credential, subject to the applicable provider distribution terms. Verify the supported native integration and usage behavior before advertising it as a released option.
+
+Current Claude Linked Billing OAuth is not consumer subscription login: it connects a Console billing organization and requires a developer backend with workload identity. That does not meet this app’s selected boundary. Claude Code sign-in also does not establish a general OAuth contract for an independent native app. Do not extract its tokens or advertise “use your Claude subscription” without a supported contract. [Linked Billing architecture](https://platform.claude.com/docs/en/manage-claude/oauth-apps/overview) · [Account eligibility](https://support.claude.com/en/articles/18467148-use-your-claude-platform-account-in-a-third-party-app)
+
+Anthropic separately documents an App Attest beta for direct requests from genuine native apps without our proxy. It bills the developer workspace, rather than the player’s consumer subscription. It is a possible future funded mode, not the default and not a spending decision made by this plan. [App Attest](https://platform.claude.com/docs/en/manage-claude/app-attest)
+
+The model-adapter design leaves room for a supported Claude consumer-login route when one exists. Its absence does not block the rest of the app or the BYOK provider.
+
+## Privacy that matches the actual data flow
+
+The default is local inference, local history and local credentials. The app needs no developer-operated account or database. Calls to original sources still reveal the normal request/account information to those sources.
+
+Cloud inference is an explicit choice. Explain which provider receives the current message, selected history, images, tool schemas and tool results. Provide usable controls for personal account facts and screenshot sharing. Credentials never become model context. Apple’s review guidelines require explicit permission before personal information is shared with third-party AI. [App Review Guidelines, 5.1.2](https://developer.apple.com/app-store/review/guidelines/#data-use-and-sharing)
+
+Switching providers does not automatically upload the complete local history. Build a suitable context for the selected provider under the player’s settings. Keep the full conversation locally, preserve facts needed for continuity, and make any excluded personal context visible when it affects the answer.
+
+Use Keychain and appropriate file protection, account-scoped storage, privacy-conscious backup choices and redacted diagnostics. Make export/deletion and disconnection understandable. Removing a local credential stops this app’s access; explain separately when upstream session revocation is needed.
+
+Optional synchronization, shared plans or cross-device history may be added later with an explicit design and opt-in. They are not required to make the first public app usable, and there is no invisible synchronization service in this architecture.
+
+## Reference data, icons and images
+
+Fetch selected community APIs directly from the phone and cache according to their terms, freshness and rate limits. Keep public catalogue caches distinct from private observations. Honor retry guidance, coalesce duplicate requests and avoid fetching an entire catalogue for every conversation.
+
+Miracle Parade is an existing integration source. Preserve origin URLs, entity identifiers, version/freshness and source-specific restrictions. API availability, repository software licensing and rights to game artwork are separate questions. Do not treat an API response as permission to relicense every included image. [Miracle Parade API terms](https://github.com/ptrlrd/miracle-parade/blob/main/API_TERMS.md)
+
+Use licensed or permitted entity art with attribution and a defined cache policy. Do not commit harvested art into the project’s code license. Sources whose terms exclude mobile use cannot be a silent native dependency; seek a concrete integration agreement or use another source.
+
+Rich chat presentation comes from structured operations and native views: a price comparison, a recipe/material list, a Neighbor gift card or a plan can be rendered reliably. A model does not need to invent layout code to show useful images and actions.
+
+## Freshness, background work and reminders
+
+Run source refreshes when the app is active and through system-supported background opportunities. Cache observations with source time and fetch time. A stale record remains a dated observation, not “live” because the app displays it attractively.
+
+iOS does not promise a permanently running application process or precise periodic background polling. Consequently, an entirely phone-operated price watch can notify only after the app has had a chance to obtain a qualifying observation. Schedule known time-based reminders locally. Do not advertise guaranteed instant market alerts while the app is suspended or force-closed. [Apple background execution guidance](https://developer.apple.com/forums/thread/685525)
+
+This is a lifecycle property to explain in watch settings and status. It is not a reason to require a hosted backend. Any future hosted alert service would be separately optional and would disclose the changed data/operation boundary.
+
+## Existing MCP clients and ChatGPT presentation
+
+Retain the private Python MCP and the hosted community MCP as independent product distributions. They serve players who prefer an external assistant or a hosted connection. Their authentication, multi-tenant operations and ingress work remain valid for those distributions.
+
+The native app does not wait for hosted sign-in, a public endpoint or a ChatGPT connector. Shared source semantics, schemas and examples matter; sharing a remotely running process is not required.
+
+Rich ChatGPT embeds are a separate client presentation track. A published ChatGPT app can later render structured companion results through its supported UI integration. ChatGPT cannot directly reach an in-process server inside a suspended iPhone app. Serving that separate experience must not quietly turn into a prerequisite for native browsing or local chat.
+
+## Delivery approach and product acceptance
+
+Deliver the native runtime, usable account connection, browsing and local assistant together as the first coherent native tranche. Continue through complete useful operation parity, richer personal data, imports, adaptive presentation and the optional model providers. Qualify source authentication and provider registration in parallel with implementation so those external conditions are exposed early.
+
+The owning project workplace carries the active order, assigned work and delivery evidence. This document preserves the architecture and complete product; it is not a second synchronized task queue.
+
+The public native destination is delivered when:
+
+- A new community player can install the distributed app, connect their own supported account and get an accurate useful personal answer without our backend, a desktop collector or self-hosting.
+- The app performs source reads, storage, planning and MCP tool execution locally, and ordinary native browsing works independently of chat.
+- The full implemented catalogue is available to the assistant, including multi-domain requests and recovery when the selector initially omits a needed tool.
+- Source timestamps, missing fields, expired sessions, region differences, offline states and reported inventory are represented correctly.
+- Local inference is the default. Each available cloud provider has a working, truthful authentication/billing flow and explicit data-sharing behavior.
+- Tool retries, cancellation and provider changes preserve completed operations without duplicate writes.
+- Native views, screenshots/imports, accessible images and larger-screen layouts support real gameplay rather than merely demonstrating chat.
+- Reminders and watches behave within the actual iOS lifecycle and state their freshness.
+- An ordinary player can export/delete local data, disconnect accounts and understand what a selected remote provider received.
+- TestFlight/device evidence and the actual App Store release complete distribution; a developer build or published source alone does not close the goal.
+
+Public release also needs accurate privacy/support pages, source attribution, a buildable repository and normal contributor/support information. The project’s existing AGPL-3.0-or-later decision remains in force. Resolve the exact native distribution/dependency license terms before submission; any required additional permission or license change is a concrete maintainer decision, not something silently introduced by this architecture update.
+
+Provider onboarding, a managed entitlement or a source-specific agreement may require a real external action. Prepare those from the actual integration. This plan does not require speculative pre-project emails to HoYoverse, launch public infrastructure, spend developer-funded inference credit or claim any platform approval has already occurred.
