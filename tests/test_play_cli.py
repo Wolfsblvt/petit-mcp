@@ -119,6 +119,15 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("Outside this budget: Make a cake (8 min)", plan)
         self.assertIn("No estimate yet: Try the pond", plan)
 
+    def test_finished_goal_keeps_its_note_until_the_player_clears_it(self):
+        self.run_plan("goal", "set", "garden", "Plant flowers", "--note", " Start by the pond ")
+        self.run_plan("goal", "finish", "garden")
+        self.assertIn("Start by the pond", self.run_plan("goal", "list"))
+        self.run_plan("goal", "set", "garden", "Plant three flowers")
+        self.assertIn("Start by the pond", self.run_plan())
+        self.run_plan("goal", "set", "garden", "Plant three flowers", "--note", "")
+        self.assertNotIn("Start by the pond", self.run_plan("goal", "list"))
+
     def test_choose_one_of_two_saved_planets(self):
         for uid, name in (("100", "Amber fish"), ("200", "Blue fish")):
             record_collection_entry(uid, "test", "local.fish", name, "wanted")

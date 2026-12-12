@@ -9,18 +9,20 @@ import sqlite3
 import sys
 import tempfile
 
+from pydantic import TypeAdapter
+
 from .account import now
 from . import checkin, price_history, shop_stock
 from .connect import save
 from .journal import Journal
-from .collection import CollectionEntry
+from .collection import CollectionEntry, Note
 from .ingredients import RecordedIngredient
 from .market import latest_market, newer_market
 from .planning import PlayPreferences
 from .visits import Visit
 
 MARKETS = ("shop", "crop_list", "seed_list")
-PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 12))
+PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 13))
 READING_FORMATS = ("petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4")
 
 
@@ -43,7 +45,7 @@ def player_packet(directory: Path, *, readings_only: bool) -> tuple[dict, dict]:
             web_status = checkin.saved(db)
             if not readings_only:
                 preferences = Journal.read_preferences(db)
-                goals = [dict(row) for row in db.execute("SELECT id,title,priority,minutes,done FROM goals ORDER BY id")]
+                goals = sorted(Journal.read_goals(db), key=lambda goal: goal["id"])
                 watches = [dict(row) for row in db.execute("SELECT crop, minimum_unit_bid FROM crop_watches ORDER BY crop_key")]
                 for row in db.execute("SELECT * FROM dated_bag_counts ORDER BY uid,server,item_id"):
                     entry = dict(row)
@@ -96,13 +98,16 @@ def player_packet(directory: Path, *, readings_only: bool) -> tuple[dict, dict]:
             backup.update(crop_watches=watches, ingredient_counts=ingredients, collection_entries=collection,
                           play_preferences=preferences)
     has_screenshots = any(row.get("source") == "screenshot" for row in ingredients)
-    if visits or "prioritize_reward" in preferences or has_screenshots:
+    has_goal_notes = any("note" in goal for goal in goals)
+    if visits or "prioritize_reward" in preferences or has_screenshots or has_goal_notes:
         backup.update(format="petit-player-v10" if "prioritize_reward" in preferences else "petit-player-v9",
                       crop_watches=watches, ingredient_counts=ingredients,
                       collection_entries=collection, play_preferences=preferences, home_price_history=history,
                       home_stock_history=stock, neighbor_visits=visits)
         if has_screenshots:
             backup["format"] = "petit-player-v11"
+        if has_goal_notes:
+            backup["format"] = "petit-player-v12"
     result = {"goals": len(goals), "crop_watches": len(watches), "observations": len(observations), "markets": len(markets)}
     if ingredients:
         result["ingredient_counts"] = len(ingredients)
@@ -273,6 +278,10 @@ def restore_player(source: Path, directory: Path) -> dict:
             for goal in goals:
                 db.execute("INSERT INTO goals VALUES (?, ?, ?, ?, ?)",
                            tuple(goal[k] for k in ("id", "title", "priority", "minutes", "done")))
+                if version >= 12 and "note" in goal:
+                    note = TypeAdapter(Note).validate_python(goal["note"])
+                    if note:
+                        db.execute("INSERT INTO goal_notes VALUES (?,?)", (goal["id"], note))
             for snap in observations:
                 role = snap["role"]
                 if not isinstance(snap["facts"], dict):

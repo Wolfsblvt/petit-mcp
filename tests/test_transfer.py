@@ -14,6 +14,23 @@ from petit_mcp.transfer import export_player, ingest_readings, main, restore_pla
 
 
 class PlayerTransfer(unittest.TestCase):
+    def test_goal_notes_travel_only_in_full_backups(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            book = Journal(root / "source" / "companion.sqlite3")
+            book.save_goal("garden", "Water flowers", 4, 10, False, "East path\nBring seeds")
+            full, readings = root / "player.json", root / "readings.json"
+            export_player(book.path.parent, full)
+            export_player(book.path.parent, readings, readings_only=True)
+            self.assertEqual(json.loads(full.read_text())["format"], "petit-player-v12")
+            self.assertNotIn("East path", readings.read_text())
+            restore_player(full, root / "restored")
+            restored = Journal(root / "restored" / "companion.sqlite3")
+            self.assertEqual(restored.list_goals()[0]["note"], "East path\nBring seeds")
+            restored.delete_goal("garden")
+            restored.save_goal("garden", "A different goal", 3, None, False)
+            self.assertNotIn("note", restored.list_goals()[0])
+
     def test_piped_readings_preserve_display_names_and_leave_goals_on_their_own_device(self):
         with tempfile.TemporaryDirectory() as temp:
             collector, server = Path(temp) / "collector", Path(temp) / "server"

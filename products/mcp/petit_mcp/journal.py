@@ -38,6 +38,10 @@ class Journal:
                         id TEXT PRIMARY KEY, title TEXT NOT NULL, priority INTEGER NOT NULL,
                         minutes INTEGER, done INTEGER NOT NULL DEFAULT 0
                     );
+                    CREATE TABLE IF NOT EXISTS goal_notes (id TEXT PRIMARY KEY, note TEXT NOT NULL);
+                    CREATE TRIGGER IF NOT EXISTS remove_deleted_goal_note AFTER DELETE ON goals BEGIN
+                        DELETE FROM goal_notes WHERE id=OLD.id;
+                    END;
                     CREATE TABLE IF NOT EXISTS play_preferences (name TEXT PRIMARY KEY, value TEXT NOT NULL);
                     CREATE TABLE IF NOT EXISTS web_check_in (slot INTEGER PRIMARY KEY CHECK(slot=1),
                         observed_at TEXT NOT NULL, checked_in INTEGER NOT NULL, days_claimed INTEGER NOT NULL);
@@ -136,16 +140,29 @@ class Journal:
         with self.open() as db:
             return {r["source"]: dict(r) for r in db.execute("SELECT * FROM collector_refresh")}
 
-    def save_goal(self, key: str, title: str, priority: int, minutes: int | None, done: bool):
+    def save_goal(self, key: str, title: str, priority: int, minutes: int | None, done: bool, note: str | None = None):
         with self.open() as db:
             db.execute("""INSERT INTO goals VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET
                 title=excluded.title, priority=excluded.priority, minutes=excluded.minutes, done=excluded.done""",
                        (key, title, priority, minutes, done))
+            if note is not None:
+                if note.strip():
+                    db.execute("INSERT INTO goal_notes VALUES (?,?) ON CONFLICT(id) DO UPDATE SET note=excluded.note",
+                               (key, note.strip()))
+                else:
+                    db.execute("DELETE FROM goal_notes WHERE id=?", (key,))
         return {"id": key, "status": "saved"}
+
+    @staticmethod
+    def read_goals(db) -> list[dict]:
+        """Read player goals and optional instructions in a single journal snapshot."""
+        rows = db.execute("""SELECT goals.*, note FROM goals LEFT JOIN goal_notes USING (id)
+                             ORDER BY done, priority DESC, goals.id""")
+        return [{key: row[key] for key in row.keys() if key != "note" or row[key] is not None} for row in rows]
 
     def list_goals(self):
         with self.open() as db:
-            return [dict(row) for row in db.execute("SELECT * FROM goals ORDER BY done, priority DESC, id")]
+            return self.read_goals(db)
 
     def finish_goal(self, key: str) -> bool:
         """Mark just the completion flag, preserving the player's title, priority and estimate."""

@@ -167,6 +167,8 @@ def run_goal(args, parser):
             status = "done" if record["done"] else "open"
             estimate = f"{record['minutes']} minutes" if record["minutes"] is not None else "time unknown"
             print(f"{plain(record['id'])} | {status} | priority {record['priority']} | {estimate} | {plain(record['title'])}")
+            if record.get("note"):
+                print("   " + plain(record["note"]))
         if not records:
             print("Your journal has no goals yet.")
     elif args.goal_action == "finish":
@@ -175,7 +177,7 @@ def run_goal(args, parser):
         print(f"Finished goal {plain(args.id)}.")
     else:
         try:
-            validate_call(save_goal)(id=args.id, title=args.title, priority=args.priority, minutes=args.estimate)
+            validate_call(save_goal)(id=args.id, title=args.title, priority=args.priority, minutes=args.estimate, note=args.note)
         except ValidationError as error:
             problem = error.errors(include_input=False)[0]
             parser.error(f"Invalid {problem['loc'][0]}. {problem['msg']}")
@@ -404,6 +406,7 @@ def main(argv=None):
     edit = actions.add_parser("set", help="Save or replace a goal with this ID")
     edit.add_argument("id", help="A short identifier such as garden")
     edit.add_argument("title")
+    edit.add_argument("--note", help="Instruction to show with this goal. Supply empty text to clear it.")
     edit.add_argument("--estimate", type=int, help="Your estimate in minutes")
     edit.add_argument("--priority", type=int, choices=range(1, 6), default=3, help="Priority from 1 to 5 (highest)")
     args = parser.parse_args(argv)

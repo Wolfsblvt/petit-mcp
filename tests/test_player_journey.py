@@ -51,8 +51,9 @@ class PlayerJourney(unittest.IsolatedAsyncioTestCase):
                         invalid = await client.call_tool("record_bag_counts", {"uid": "1", "server": "test",
                             "counts": {"crop.1": 99, "forage.2": -1}})
                         self.assertTrue(invalid.isError)
-                        for _ in range(2):
-                            result = await client.call_tool("save_goal", {"id": "garden", "title": "Plan my garden", "minutes": 10, "priority": 5})
+                        for fields in ({"note": "Start behind the windmill"}, {}):
+                            result = await client.call_tool("save_goal", {"id": "garden", "title": "Plan my garden",
+                                                                        "minutes": 10, "priority": 5, **fields})
                             self.assertFalse(result.isError)
                         deferred = await client.call_tool("save_goal", {"id": "orchard", "title": "Plant the orchard", "minutes": 8})
                         self.assertFalse(deferred.isError)
@@ -66,6 +67,7 @@ class PlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(answer["session_settings"]["minutes_source"], "saved")
                     self.assertEqual(answer["open_goals"], 2)
                     self.assertEqual(answer["recommendations"][0]["goal_id"], "garden")
+                    self.assertEqual(result.structuredContent["recommendations"][0]["note"], "Start behind the windmill")
                     self.assertEqual(answer["recommendations"][1]["note"], "Try the pond")
                     self.assertEqual(answer["session_plan"]["ordered_goal_ids"], ["garden"])
                     self.assertEqual(answer["session_plan"]["remaining_minutes"], 5)

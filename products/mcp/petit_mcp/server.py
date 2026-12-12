@@ -424,11 +424,11 @@ async def plan_crafting_session(uid: PlanetUid, server: Region, crafts_by_recipe
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
 def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=300)],
               priority: Annotated[int, Field(ge=1, le=5)] = 3,
-              minutes: Minutes | None = None, done: bool = False) -> dict:
-    """Create or replace a local player goal. Reuse its ID on retries. Priority 5 is highest."""
+              minutes: Minutes | None = None, done: bool = False, note: Note | None = None) -> dict:
+    """Create or replace a local player goal. Priority 5 is highest. Omit note to keep it or send empty text to clear it."""
     if not title.strip():
         raise ValueError("Give the goal a title.")
-    return journal().save_goal(id, title.strip(), priority, minutes, done)
+    return journal().save_goal(id, title.strip(), priority, minutes, done, note)
 
 
 @mcp.tool(annotations=READ_LOCAL)

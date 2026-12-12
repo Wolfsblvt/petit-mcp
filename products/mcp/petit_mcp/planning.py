@@ -120,8 +120,11 @@ def plan_goals(active: list[dict], minutes: int | None) -> tuple[list[dict], dic
                 outside_budget.append({"goal_id": goal["id"], "title": goal["title"], "estimated_minutes": duration})
                 continue
             remaining -= duration
-        selected.append({"action": goal["title"], "source": "player goal", "goal_id": goal["id"],
-                         "reason": f"Player priority {goal['priority']}/5.", "estimated_minutes": duration})
+        move = {"action": goal["title"], "source": "player goal", "goal_id": goal["id"],
+                "reason": f"Player priority {goal['priority']}/5.", "estimated_minutes": duration}
+        if goal.get("note"):
+            move["note"] = goal["note"]
+        selected.append(move)
     if minutes is None:
         return selected, None
     return selected, {"available_minutes": minutes, "planned_minutes": minutes - remaining,
