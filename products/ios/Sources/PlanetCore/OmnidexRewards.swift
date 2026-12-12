@@ -1,0 +1,145 @@
+import Foundation
+
+/// Public discovery milestones and Archivist ranks. Progress stays on the selected planet.
+public struct OmnidexRewards: Decodable, Sendable {
+    private struct Section: Decodable {
+        let id: String
+        let rows: [Row]
+    }
+
+    private struct Row: Decodable {
+        let category, title: [String: String]?
+        let count, score, rank: Int?
+        let reward: [Item]?
+
+        var prizes: String {
+            (reward ?? []).compactMap { item -> String? in
+                guard let name = item.name?["eng"] else { return nil }
+                return name + (item.qty.map { " × \($0)" } ?? "")
+            }.joined(separator: ", ")
+        }
+    }
+
+    private struct Item: Decodable {
+        let name: [String: String]?
+        let qty: Int?
+    }
+
+    public struct Track: Identifiable, Sendable {
+        public let id: String
+        public let current: Int
+        public let source: String
+        public let next: Int?
+        public let prizes: String
+        public var gap: Int? { next.map { $0 - current } }
+
+        public var summary: String {
+            guard let next, let gap else { return "\(id.capitalized) · \(current) · Last listed milestone reached" }
+            return "\(id.capitalized) · \(current) of \(next) · \(gap) to go"
+        }
+
+        public func goal(sample: Bool) -> PlayGoal {
+            var goal = PlayGoal(title: "Check \(id.capitalized) in the Omnidex")
+            let table = sample ? "Sample rewards" : "Miracle Parade"
+            goal.setNote([summary, prizes, source, table, "Check discoveries and claims in game."].filter { !$0.isEmpty }.joined(separator: "\n"))
+            return goal
+        }
+    }
+
+    public struct Plan: Sendable {
+        public let tracks: [Track]
+        public let rank: String?
+        public let unknown: [String]
+
+        public var nearest: [Track] {
+            guard let gap = tracks.first?.gap else { return [] }
+            return tracks.filter { $0.gap == gap }
+        }
+
+        public var advice: String {
+            let names = nearest.map { $0.id.capitalized }.joined(separator: " or ")
+            if !names.isEmpty { return "Check \(names) for your closest known reward." }
+            if tracks.isEmpty { return "Enter a subgroup count to find a reward." }
+            return "No higher milestone is listed for the known counts."
+        }
+
+        public var report: String {
+            var lines = [advice]
+            for track in tracks {
+                lines.append([track.summary, track.prizes, track.source].filter { !$0.isEmpty }.joined(separator: "\n"))
+            }
+            if let rank { lines.append(rank) }
+            if !unknown.isEmpty { lines.append("Unknown counts: " + unknown.joined(separator: ", ")) }
+            lines.append("Miracle Parade · \(OmnidexRewards.source.absoluteString)\nCheck discoveries and claims in game.")
+            return lines.joined(separator: "\n\n")
+        }
+    }
+
+    public static let subgroups = ["fish", "insects", "shore-dwellers", "crops", "flowers"]
+    public static let source = URL(string: "https://api.miracleparade.com/v1/datasets/omnidex?langs=eng")!
+    private let milestones: [String: [Row]]
+    private let ranks: [Row]
+
+    public static func load(using reader: CatalogueReader = .shared) async throws -> Self {
+        try await reader.read(Self.self, path: "datasets/omnidex", route: "datasets", params: [])
+    }
+
+    private enum CodingKeys: CodingKey { case sections }
+
+    public init(from decoder: Decoder) throws {
+        let data = try decoder.container(keyedBy: CodingKeys.self)
+        let sections = try data.decode([Section].self, forKey: .sections)
+        var tracks: [String: [Row]] = [:]
+        for row in sections.first(where: { $0.id == "collection-milestones" })?.rows ?? [] {
+            guard let category = row.category?["eng"], let count = row.count, count >= 0 else {
+                throw CatalogueReader.Failure.unavailable
+            }
+            tracks[category.lowercased(), default: []].append(row)
+        }
+        guard !tracks.isEmpty else { throw CatalogueReader.Failure.unavailable }
+        milestones = tracks
+        ranks = sections.first { $0.id == "archivist-ranks" }?.rows ?? []
+    }
+
+    /// The latest score may come from a different observation than the category breakdown.
+    public func plan(role: PlanetReading.Role, readings: [PlanetReading], counts: [String: Int]) -> Plan {
+        let progress = OmnidexProgress(for: role, in: readings)
+        var known: [Track] = []
+        var unknown: [String] = []
+        for (key, rows) in milestones {
+            let current: Int
+            let source: String
+            if Self.subgroups.contains(key), let count = counts[key], count >= 0 {
+                current = count
+                source = "Your count for this visit"
+            } else if ["dishes", "furniture", "clothing"].contains(key), let progress,
+                      let category = progress.categories.first(where: { $0.id == key }),
+                      let count = category.collected, count >= 0, count <= (category.total ?? .max) {
+                current = count
+                source = "\(progress.source) · \(progress.observedAt.ISO8601Format())"
+            } else {
+                unknown.append(key)
+                continue
+            }
+            let next = rows.filter { ($0.count ?? 0) > current }.min { ($0.count ?? 0) < ($1.count ?? 0) }
+            known.append(Track(id: key, current: current, source: source, next: next?.count, prizes: next?.prizes ?? ""))
+        }
+        known.sort { lhs, rhs in
+            if lhs.gap != rhs.gap { return (lhs.gap ?? .max) < (rhs.gap ?? .max) }
+            return lhs.id < rhs.id
+        }
+        let scoreCard = readings.filter { $0.role == role && $0.counters["omnidex.score"] != nil }
+            .sorted { $0.observedAt == $1.observedAt ? $0.source < $1.source : $0.observedAt > $1.observedAt }.first
+        return Plan(tracks: known, rank: nextRank(scoreCard), unknown: unknown.sorted())
+    }
+
+    private func nextRank(_ reading: PlanetReading?) -> String? {
+        guard let reading, let score = reading.counters["omnidex.score"], score >= 0, !ranks.isEmpty else { return nil }
+        let source = "\(reading.source) · \(reading.observedAt.ISO8601Format())"
+        let next = ranks.filter { ($0.score ?? 0) > score }.min { ($0.score ?? 0) < ($1.score ?? 0) }
+        guard let next, let threshold = next.score else { return "Archivist · \(score) points · Last listed rank reached\n" + source }
+        let label = next.title?["eng"] ?? next.rank.map { "Rank \($0)" } ?? "Next rank"
+        return ["\(label) · \(threshold - score) points to go", "\(score) of \(threshold) points", next.prizes, source]
+            .filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+}

@@ -1,0 +1,23 @@
+{
+  "sections": [
+    {
+      "id": "collection-milestones",
+      "rows": [
+        {"category":{"eng":"Dishes"},"count":8,"reward":[{"name":{"eng":"Orchard ribbon"},"qty":2}]},
+        {"category":{"eng":"Dishes"},"count":5,"reward":[{"name":{"eng":"Tea towel"}}]},
+        {"category":{"eng":"Flowers"},"count":6,"reward":[{"name":{"eng":"Pressed petals"}}]},
+        {"category":{"eng":"Crops"},"count":4,"reward":[{"name":{"eng":"Sample seed"}}]},
+        {"category":{"eng":"Fish"},"count":1,"reward":[{"name":{"eng":"Glass float"}}]},
+        {"category":{"eng":"Insects"},"count":6,"reward":[{"name":{"eng":"Silk"}}]},
+        {"category":{"eng":"Shore-Dwellers"},"count":7,"reward":[{"name":{"eng":"White shell"}}]}
+      ]
+    },
+    {
+      "id": "archivist-ranks",
+      "rows": [
+        {"rank":1,"score":0,"title":{"eng":"Apprentice"}},
+        {"rank":2,"score":100,"title":{"eng":"Sample archivist"},"reward":[{"name":{"eng":"Sample badge"}}]}
+      ]
+    }
+  ]
+}

@@ -198,7 +198,8 @@ private struct PlanetTimeline: View {
                         }
                     }
                     NavigationLink("View Omnidex progress") {
-                        OmnidexView(progress: progress, focus: $focus, journal: goals, scope: .init(journalID: journalID, role: role))
+                        OmnidexView(progress: progress, focus: $focus, journal: goals,
+                                     scope: .init(journalID: journalID, role: role), readings: cards, sample: sample)
                     }
                 } header: { Text("Collection visit") }
             }
