@@ -66,7 +66,7 @@ struct HomeShopView: View {
                 if opening { ProgressView("Opening reading…") }
                 if let failure { Text(failure).foregroundStyle(.secondary) }
             } footer: {
-                Text("Review and save the official home shop, or open a readings file. A file can include listed buyers from the same visit. Saving a fresh home shop replaces the previous display and its buyer list. Check availability before traveling. This shop has no planet ID.")
+                Text("Review the official home shop or open a readings file. Include the crop board to compare buyers from the same visit. Saving replaces the previous display and buyer list. Check availability before traveling. This shop has no planet ID.")
             }
         }
         .navigationTitle("Home crop bids")

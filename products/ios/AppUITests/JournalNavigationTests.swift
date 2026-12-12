@@ -18,6 +18,10 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Open Starmigo shop"].tap()
         XCTAssertTrue(app.navigationBars["Starmigo"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Review crop bids"].exists)
+        let board = app.switches["Include crop board and listed buyer codes"]
+        XCTAssertEqual(board.value as? String, "0")
+        board.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertEqual(board.value as? String, "1")
         app.buttons["Close"].tap()
         app.buttons["Explore a sample shop"].tap()
         let units = app.textFields["Units of one crop (optional)"]
