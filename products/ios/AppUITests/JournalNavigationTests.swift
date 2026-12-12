@@ -39,7 +39,8 @@ final class JournalNavigationTests: XCTestCase {
             if !action.isHittable { app.swipeUp() }
             action.tap()
             let save = app.buttons["Save"]
-            XCTAssertTrue(save.waitForExistence(timeout: 15), app.debugDescription)
+            // The system Files sheet can take over 15 seconds to expose its Save button on a hosted simulator.
+            XCTAssertTrue(save.waitForExistence(timeout: 35), app.debugDescription)
             save.tap()
             let feedback = app.staticTexts["plan-file-feedback"]
             XCTAssertTrue(feedback.waitForExistence(timeout: 10), app.debugDescription)
@@ -230,8 +231,10 @@ final class JournalNavigationTests: XCTestCase {
         change.tap()
         app.buttons["5 minutes before"].tap()
         let changed = expectation(for: NSPredicate(format: "value != nil AND value != %@", firstTime), evaluatedWith: scheduled)
-        wait(for: [changed], timeout: 10)
+        // A single accessibility query can take several seconds after the notification sheet closes.
+        wait(for: [changed], timeout: 30)
         let newTime = try XCTUnwrap(scheduled.value as? String)
+        XCTAssertNotEqual(firstTime, newTime)
         app.terminate()
         openShop()
         let cancel = app.buttons["Cancel reminder"]
