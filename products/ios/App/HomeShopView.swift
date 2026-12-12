@@ -13,6 +13,7 @@ struct HomeShopView: View {
     var body: some View {
         List {
             if let reading = reading ?? sample {
+                let boardOnly = reading.boardOnlyCrops
                 Section(sample == nil ? "Starmigo home shop" : "Sample shop · synthetic bids") {
                     LabeledContent("Observed", value: reading.observedAt.formatted())
                     if sample != nil {
@@ -29,8 +30,8 @@ struct HomeShopView: View {
                     }
                 }
                 Section("Crop bids") {
-                    if reading.bids.isEmpty { Text("No crops were listed in this display.") }
-                    else {
+                    if reading.bids.isEmpty { Text("No crops were listed at home.") }
+                    if !reading.bids.isEmpty || !boardOnly.isEmpty {
                         TextField("Units of one crop (optional)", text: $quantity).keyboardType(.numberPad)
                         if !quantity.isEmpty && (Int(quantity) ?? 0) <= 0 { Text("Enter a positive whole number.").font(.footnote) }
                     }
@@ -38,12 +39,19 @@ struct HomeShopView: View {
                         VStack(alignment: .leading) {
                             LabeledContent(bid.label, value: reading.price(for: bid, units: Int(quantity)))
                             if let id = bid.itemID { Text("Item " + id).font(.caption).foregroundStyle(.secondary) }
-                            if let board = reading.board {
-                                TimelineView(.explicit(([Date.now, reading.observedAt, board.observedAt] + [reading.endsAt].compactMap { $0 }).sorted())) { context in
-                                    let asOf = sample == nil ? context.date : max(reading.observedAt, board.observedAt)
-                                    Text(reading.boardComparison(for: bid, units: Int(quantity), at: asOf) ?? "")
-                                        .font(.subheadline).textSelection(.enabled)
+                            comparison(for: bid, in: reading)
+                        }
+                    }
+                }
+                if !boardOnly.isEmpty {
+                    Section("On the board only") {
+                        ForEach(boardOnly, id: \.itemID) { crop in
+                            VStack(alignment: .leading) {
+                                Text(crop.label)
+                                if crop.name != nil, let id = crop.itemID {
+                                    Text("Item " + id).font(.caption).foregroundStyle(.secondary)
                                 }
+                                comparison(for: crop, in: reading)
                             }
                         }
                     }
@@ -88,6 +96,17 @@ struct HomeShopView: View {
                 }
             case .failure(let error):
                 if (error as NSError).code != NSUserCancelledError { failure = "Couldn’t open the selected file." }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func comparison(for bid: HomeShopReading.Bid, in reading: HomeShopReading) -> some View {
+        if let board = reading.board {
+            TimelineView(.explicit(([Date.now, reading.observedAt, board.observedAt] + [reading.endsAt].compactMap { $0 }).sorted())) { context in
+                let asOf = sample == nil ? context.date : max(reading.observedAt, board.observedAt)
+                Text(reading.boardComparison(for: bid, units: Int(quantity), at: asOf) ?? "")
+                    .font(.subheadline).textSelection(.enabled)
             }
         }
     }

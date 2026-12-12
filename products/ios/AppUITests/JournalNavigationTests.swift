@@ -24,6 +24,11 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(value.waitForExistence(timeout: 5))
         let visit = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "32 more than home")).firstMatch
         XCTAssertTrue(visit.waitForExistence(timeout: 5))
+        let turnips = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Sample Hill", "96 Dough for 8")).firstMatch
+        let list = app.collectionViews.firstMatch
+        for _ in 0..<3 where !turnips.exists { list.swipeUp() }
+        XCTAssertTrue(turnips.exists)
         app.terminate()
         app.launch()
         app.buttons["Home crop bids"].tap()

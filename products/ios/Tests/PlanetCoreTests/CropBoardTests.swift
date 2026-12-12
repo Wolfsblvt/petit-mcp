@@ -14,7 +14,7 @@ final class CropBoardTests: XCTestCase {
                       "crops": [["id": 41, "name": "Wheat", "unit_price": 17]]]
         ]
         func offer(_ id: String, _ price: Int?, _ code: String, stale: Bool? = false) -> [String: Any] {
-            var row: [String: Any] = ["id": id, "visit_code": code]
+            var row: [String: Any] = ["id": id, "name": "Wheat", "visit_code": code]
             row["unit_price"] = price
             row["stale_period"] = stale
             return row
@@ -50,10 +50,19 @@ final class CropBoardTests: XCTestCase {
         for expected in ["10 listings", "Garden", "168 Dough for 8", "32 more than home", "incomplete bids: 2"] {
             XCTAssertTrue(result.contains(expected), expected)
         }
-        for excluded in ["OtherGrade", "Gone", "Disputed", "Missing", "Meadow", "Unclear"] {
+        let sections = result.components(separatedBy: "Board only · ")
+        XCTAssertEqual(sections.count, 2)
+        XCTAssertFalse(sections[0].contains("OtherGrade"))
+        let extra = try XCTUnwrap(sections.last)
+        for expected in ["Wheat [042]", "OtherGrade", "800 Dough for 8", "home comparison unavailable"] {
+            XCTAssertTrue(extra.contains(expected), expected)
+        }
+        XCTAssertFalse(extra.contains("more than home"))
+        for excluded in ["Gone", "Disputed", "Missing", "Meadow", "Unclear"] {
             XCTAssertFalse(result.contains(excluded), excluded)
         }
         XCTAssertFalse(shop.report(at: end).contains("Garden"))
+        XCTAssertFalse(shop.report(at: end).contains("OtherGrade"))
         XCTAssertTrue(shop.report(at: end).contains("Refresh the shop and board"))
     }
 
