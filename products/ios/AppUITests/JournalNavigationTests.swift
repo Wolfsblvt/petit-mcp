@@ -48,9 +48,6 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Record a crop count"].tap()
         app.buttons["Choose from shop"].tap()
         app.buttons["shop-grade-sample-wheat"].tap()
-        app.buttons["Read a bag screenshot"].tap()
-        XCTAssertTrue(app.buttons["Choose a bag screenshot"].waitForExistence(timeout: 5))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
         let units = app.textFields["Units counted"]
         units.tap()
         units.typeText("10")
@@ -63,6 +60,32 @@ final class JournalNavigationTests: XCTestCase {
         let estimate = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
             "Total: 126 Dough", "10 counted · keep 4 · 6 available")).firstMatch
         XCTAssertTrue(estimate.waitForExistence(timeout: 5))
+    }
+
+    func testConfirmScreenshotCountForChosenGrade() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Explore a sample planet"].tap()
+        let bag = app.buttons["Crop bag"]
+        if !bag.isHittable { app.swipeUp() }
+        bag.tap()
+        app.buttons["Record a crop count"].tap()
+        app.buttons["Choose from shop"].tap()
+        app.buttons["shop-grade-sample-wheat"].tap()
+        app.buttons["Read a bag screenshot"].tap()
+        XCTAssertTrue(app.buttons["Choose a bag screenshot"].exists)
+        app.buttons["Try the sample bag screenshot"].tap()
+        let twelve = app.buttons["screenshot-quantity-12"].firstMatch
+        XCTAssertTrue(twelve.waitForExistence(timeout: 30))
+        twelve.tap()
+        let use = app.buttons["Use this count"]
+        if !use.isHittable { app.swipeUp() }
+        use.tap()
+        XCTAssertEqual(app.textFields["Units counted"].value as? String, "12")
+        app.buttons["Save"].tap()
+        let record = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                       "12 units", "confirmed screenshot")).firstMatch
+        XCTAssertTrue(record.waitForExistence(timeout: 5))
     }
 
     func testCompareTwoStacksAtOneBuyer() {

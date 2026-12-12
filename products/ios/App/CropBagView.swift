@@ -43,7 +43,7 @@ struct CropBagView: View {
             catch { self.error = "Couldn’t read the home shop. You can still record a crop by item ID." }
         }
         .sheet(item: $editor) { draft in
-            CropEditor(draft: draft, shop: shop) { value, forget in
+            CropEditor(draft: draft, shop: shop, sample: sample) { value, forget in
                 if forget { plan = try await journal.forgetCrop(itemID: value.itemID, in: scope) }
                 else {
                     guard let count = Int(value.units) else { throw PlayGoalJournal.InputError.invalidBagCount }
@@ -73,6 +73,7 @@ private struct CropDraft: Identifiable {
 private struct CropEditor: View {
     @State var draft: CropDraft
     let shop: HomeShopReading?
+    let sample: Bool
     let save: (CropDraft, Bool) async throws -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var saving = false
@@ -104,7 +105,7 @@ private struct CropEditor: View {
                 TextField("Crop name (optional)", text: $draft.name)
                 TextField("Units counted", text: $draft.units).keyboardType(.numberPad)
                 NavigationLink("Read a bag screenshot") {
-                    ScreenshotCountView { quantity, takenAt in
+                    ScreenshotCountView(sample: sample) { quantity, takenAt in
                         draft.units = String(quantity)
                         draft.screenshotTakenAt = takenAt
                         error = nil
@@ -158,9 +159,11 @@ private struct CropEditor: View {
 }
 
 private struct ScreenshotCountView: View {
+    let sample: Bool
     let choose: (Int, Date) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var selection: PhotosPickerItem?
+    private enum Input: Equatable { case photo(PhotosPickerItem), sample }
+    @State private var input: Input?
     @State private var preview: UIImage?
     @State private var candidates: [ScreenshotCount] = []
     @State private var reading = false
@@ -170,8 +173,14 @@ private struct ScreenshotCountView: View {
 
     var body: some View {
         Form {
-            PhotosPicker(selection: $selection, matching: .images) {
+            PhotosPicker(selection: Binding<PhotosPickerItem?>(get: {
+                if case .photo(let item) = input { return item }
+                return nil
+            }, set: { item in if let item { input = .photo(item) } }), matching: .images) {
                 Text(preview == nil ? "Choose a bag screenshot" : "Choose another screenshot")
+            }
+            if sample, preview == nil, !reading {
+                Button("Try the sample bag screenshot") { input = .sample }
             }
             if reading { ProgressView("Reading text on this device…") }
             if let error { Text(error) }
@@ -181,6 +190,7 @@ private struct ScreenshotCountView: View {
                     Section("Select the count beside your crop") {
                         ForEach(Array(candidates.enumerated()), id: \.offset) { _, candidate in
                             Button(candidate.line) { units = String(candidate.quantity) }
+                                .accessibilityIdentifier("screenshot-quantity-\(candidate.quantity)")
                         }
                     }
                 }
@@ -198,28 +208,34 @@ private struct ScreenshotCountView: View {
             }
         }
         .navigationTitle("Bag screenshot")
-        .task(id: selection) {
-            guard let selection else { return }
-            preview = nil
-            units = ""
-            candidates = []
-            error = nil
-            reading = true
-            defer { if !Task.isCancelled { reading = false } }
-            do {
-                guard let data = try await selection.loadTransferable(type: Data.self),
-                      let image = UIImage(data: data) else { throw CocoaError(.fileReadCorruptFile) }
-                try Task.checkCancellation()
-                preview = image
-                let rows = try await ScreenshotCount.read(data)
-                try Task.checkCancellation()
-                candidates = rows
-                if rows.isEmpty { error = "No clear stack count found. You can enter a number you can read in the image." }
-            } catch {
-                guard !Task.isCancelled else { return }
-                self.error = preview == nil ? "Couldn’t open this image. Choose a screenshot available on this device."
-                    : "Couldn’t recognize the text. You can still read the image and enter its count."
+        .task(id: input) { if let input { await read(input) } }
+    }
+
+    @MainActor private func read(_ input: Input) async {
+        preview = nil
+        units = ""
+        candidates = []
+        error = nil
+        reading = true
+        defer { if !Task.isCancelled { reading = false } }
+        do {
+            let bytes: Data?
+            switch input {
+            case .photo(let item): bytes = try await item.loadTransferable(type: Data.self)
+            case .sample:
+                bytes = try Bundle.main.url(forResource: "sample-crop-bag", withExtension: "png").map { try Data(contentsOf: $0) }
             }
+            guard let data = bytes, let image = UIImage(data: data) else { throw CocoaError(.fileReadCorruptFile) }
+            try Task.checkCancellation()
+            preview = image
+            let rows = try await ScreenshotCount.read(data)
+            try Task.checkCancellation()
+            candidates = rows
+            if rows.isEmpty { error = "No clear stack count found. You can enter a number you can read in the image." }
+        } catch {
+            guard !Task.isCancelled else { return }
+            self.error = preview == nil ? "Couldn’t open this image. Choose a screenshot available on this device."
+                : "Couldn’t recognize the text. You can still read the image and enter its count."
         }
     }
 }
