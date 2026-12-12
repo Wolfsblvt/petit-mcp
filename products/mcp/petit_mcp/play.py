@@ -15,7 +15,8 @@ from . import catalogue, daily_tasks, farming, hunting, omnidex_rewards, recipes
 from .harvest import Harvest
 from .ingredients import BagCounts
 from .progress import ReadingSource
-from .server import (edit_goal, forget_ingredient_count, forget_neighbor_visit, get_returning_player_brief, journal, list_goals, list_ingredient_counts,
+from .server import (edit_goal, find_dishes_from_my_bag, forget_ingredient_count, forget_neighbor_visit, get_returning_player_brief,
+                     journal, list_goals, list_ingredient_counts,
                      list_neighbor_visits, plan_recipe_from_journal, record_bag_counts, record_named_bag_counts, record_neighbor_visit,
                      plan_snowfall_keepsake, record_collection_page, save_goal, what_should_i_do_next)
 
@@ -412,39 +413,54 @@ def selected_role(args, parser) -> dict:
     return matches[0]
 
 
+def show_bag(role: dict) -> None:
+    """List saved quantities offline, including known zeroes."""
+    rows = validate_call(list_ingredient_counts)(**role)["counts"]
+    for row in rows:
+        print(f"{plain(row['item_id'])} | {row['quantity']} | {plain(row['source'])} | {observation_time(row['observed_at'])}")
+    if not rows:
+        print("No bag counts recorded for this planet.")
+
+
+def forget_stack(role: dict, item_id: str) -> None:
+    """Remove just this planet's dated count."""
+    result = validate_call(forget_ingredient_count)(**role, item_id=item_id)
+    print("Forgot the count." if result["removed"] else "No count recorded for that item.")
+
+
+def record_stack(role: dict, item: str, quantity: int, *, by_id: bool, at: datetime | None = None,
+                 source: str = "player_report", language: str = "eng") -> None:
+    """Match a displayed name locally or use an exact ID offline. Only save a unique reading."""
+    if by_id:
+        receipt = validate_call(record_bag_counts)(**role, counts={item: quantity}, observed_at=at, source=source)
+    else:
+        result = asyncio.run(validate_call(record_named_bag_counts)(**role,
+            readings=[{"name": item, "quantity": quantity}], observed_at=at, source=source, language=language))
+        if result["status"] != "ok":
+            raise ValueError(f"Catalogue lookup: {plain(result['status'])}. Try again or use an exact item ID.")
+        if result["unresolved"]:
+            unresolved = result["unresolved"][0]
+            options = ", ".join(plain(row["id"]) for row in unresolved.get("candidates", []))
+            raise ValueError("No unique catalogue match. Use an exact item ID." + (f" Matches: {options}." if options else ""))
+        receipt = result["journal"]
+    if receipt["recorded"]:
+        print(f"Recorded {plain(receipt['recorded'][0])} | {quantity} | {observation_time(receipt['observed_at'])}")
+    elif receipt.get("same_time_counts_preserved"):
+        print("Kept the existing count from the same observation time.")
+    else:
+        print("Kept the newer count already in your bag.")
+
+
 def run_bag(args, parser):
     """Use the same dated counts and public-name matching as the MCP tools."""
     role = selected_role(args, parser)
     try:
         if args.bag_action == "list":
-            rows = validate_call(list_ingredient_counts)(**role)["counts"]
-            for row in rows:
-                print(f"{plain(row['item_id'])} | {row['quantity']} | {plain(row['source'])} | {observation_time(row['observed_at'])}")
-            if not rows:
-                print("No bag counts recorded for this planet.")
-            return
-        if args.bag_action == "forget":
-            result = validate_call(forget_ingredient_count)(**role, item_id=args.item_id)
-            print("Forgot the count." if result["removed"] else "No count recorded for that item.")
-            return
-        if args.by_id:
-            receipt = validate_call(record_bag_counts)(**role, counts={args.item: args.quantity}, observed_at=args.at, source=args.source)
+            show_bag(role)
+        elif args.bag_action == "forget":
+            forget_stack(role, args.item_id)
         else:
-            result = asyncio.run(validate_call(record_named_bag_counts)(**role,
-                readings=[{"name": args.item, "quantity": args.quantity}], observed_at=args.at, source=args.source, language=args.language))
-            if result["status"] != "ok":
-                parser.error(f"Catalogue lookup: {plain(result['status'])}. Try again or use bag record --id ITEM_ID QUANTITY.")
-            if result["unresolved"]:
-                unresolved = result["unresolved"][0]
-                options = ", ".join(plain(row["id"]) for row in unresolved.get("candidates", []))
-                parser.error("No unique catalogue match. Use bag record --id with an exact item ID." + (f" Matches: {options}." if options else ""))
-            receipt = result["journal"]
-        if receipt["recorded"]:
-            print(f"Recorded {plain(receipt['recorded'][0])} | {args.quantity} | {observation_time(receipt['observed_at'])}")
-        elif receipt.get("same_time_counts_preserved"):
-            print("Kept the existing count from the same observation time.")
-        else:
-            print("Kept the newer count already in your bag.")
+            record_stack(role, args.item, args.quantity, by_id=args.by_id, at=args.at, source=args.source, language=args.language)
     except ValueError as error:
         if isinstance(error, ValidationError):
             problem = error.errors(include_input=False)[0]
@@ -523,19 +539,31 @@ async def cooking_list(entries, language="eng"):
     return TypeAdapter(recipes.CraftingList).validate_python(crafts)
 
 
-async def recipe_from_bag(args, role):
+def show_shortages(slots: list[dict]) -> None:
+    """Combine missing quantities with the same label while keeping the slot count visible."""
+    missing = {}
+    for slot in slots:
+        if slot["unfilled"]:
+            label = slot.get("label") or slot.get("ingredient") or "Ingredient"
+            missing.setdefault(label, []).append(slot["unfilled"])
+    for label, amounts in missing.items():
+        suffix = f" across {len(amounts)} slots" if len(amounts) > 1 else ""
+        print(f"   {plain(label)}: {sum(amounts)} still unfilled{suffix}")
+
+
+async def recipe_from_bag(dish: str, role: dict, language: str = "eng") -> None:
     """Show the largest counted batch and the missing ingredients for one more craft."""
-    direct = catalogue.SEGMENT.fullmatch(args.dish)
-    slug = args.dish if direct else (await recipe_slugs([args.dish], args.language))[args.dish]
+    direct = catalogue.SEGMENT.fullmatch(dish)
+    slug = dish if direct else (await recipe_slugs([dish], language))[dish]
     plan = validate_call(plan_recipe_from_journal)
-    result = await plan(**role, slug=slug, language=args.language)
+    result = await plan(**role, slug=slug, language=language)
     if direct and result["status"] == "not_found":
-        matched = (await recipe_slugs([args.dish], args.language))[args.dish]
+        matched = (await recipe_slugs([dish], language))[dish]
         if matched != slug:
-            result = await plan(**role, slug=matched, language=args.language)
+            result = await plan(**role, slug=matched, language=language)
     if result["status"] != "ok":
         raise ValueError(f"Recipe lookup: {plain(result['status'])}. Check the name or catalogue slug and try again.")
-    print(plain(result.get("name") or args.dish))
+    print(plain(result.get("name") or dish))
     comparison = result["stock_comparison"]
     capacity = comparison["batch_capacity"]
     if capacity is None:
@@ -546,8 +574,7 @@ async def recipe_from_bag(args, role):
     names = {item["id"]: item.get("name") or item["id"] for slot in result["requirements"] for item in slot["alternatives"]}
     print(f"For craft {crafts + 1}:")
     shortages = capacity["next_batch_shortages"]
-    for slot in shortages:
-        print(f"   {plain(slot['label'] or 'Ingredient slot')}: {slot['unfilled']} still unfilled")
+    show_shortages(shortages)
     unchecked = dict.fromkeys(item for slot in shortages for item in slot["unrecorded_options"])
     if not unchecked and capacity["next_batch_status"] == "check_unrecorded_counts":
         # A substitute in a filled slot can free its counted ingredient for another slot.
@@ -974,6 +1001,104 @@ def session_outing(args: argparse.Namespace, query: str) -> bool:
     return True
 
 
+def show_dishes(page: dict) -> None:
+    """Compare alternatives without implying a shared bag can cover the whole menu."""
+    if page["status"] == "needs_bag_counts":
+        print(page["action"])
+        return
+    if page["status"] != "ok":
+        print(f"Cooking guide unavailable: {plain(page['status'])}. Try again later.")
+        return
+    if not page["dishes"]:
+        print("No matching dishes on this page. Try 'dishes' without filters.")
+        return
+    labels = {"covered_by_recorded_counts": "Counted stacks cover one craft",
+              "check_ingredient_grades": "Check grades", "check_unrecorded_counts": "Check uncounted stacks",
+              "need_more_ingredients": "Short of ingredients", "incomplete_recipe": "Incomplete recipe",
+              "recipe_unavailable": "Recipe unavailable"}
+    print("Miracle Parade | Each dish uses your saved counts separately. Check unlocks and stock in game.")
+    for number, dish in enumerate(page["dishes"], 1):
+        name = plain(dish["name"] or dish["recipe_id"])
+        level = dish["chef_level"] or "?"
+        station = plain(dish["cookware"] or "Cookware unknown")
+        print(f"  {number}. {name} | Chef {level} | {station} | {labels[dish['stock_status']]}")
+        show_shortages(dish.get("slots", []))
+        for check in dish.get("check_grades_for", []):
+            print(f"     {plain(check['ingredient'] or 'Ingredient')} grade: {plain(str(check['grade']))}")
+    print("Enter a dish number for batch sizes, missing ingredients and count dates.")
+    if page["next_offset"] is not None:
+        print("Type 'next' for more dishes.")
+
+
+def session_kitchen(args: argparse.Namespace) -> bool:
+    """Work with one planet's bag. Return to the same visit and replan after a count changes."""
+    roles = matching_roles(args)
+    if len(roles) != 1:
+        print("Choose one saved planet to open its kitchen.")
+        return False
+    role = roles[0]
+    print(f"Kitchen | UID {plain(role['uid'])} | server {plain(role['server'])}")
+    print("Use 'count Apple 4' or 'id ITEM_ID 4' to save an absolute count. 'bag' lists counts. 'forget ITEM_ID' removes one.")
+    print("Try 'dishes', 'dishes 2 Cooking Pot' or 'recipe NAME'. Press Enter to return to your visit.")
+    page = {}
+    filters = {}
+    changed = False
+    while True:
+        line = input("Kitchen > ").strip()
+        if not line:
+            return changed
+        command, _, value = line.partition(" ")
+        command, value = command.lower(), value.strip()
+        try:
+            if command == "bag":
+                show_bag(role)
+            elif command in {"count", "id", "forget"}:
+                if command == "forget":
+                    forget_stack(role, value)
+                else:
+                    item, _, quantity = value.rpartition(" ")
+                    if not item.strip() or not quantity.isdecimal() or len(quantity) > 19:
+                        print("Enter a name or ID followed by the number in your bag, including zero.")
+                        continue
+                    record_stack(role, item.strip(), int(quantity), by_id=command == "id")
+                page = {}
+                changed = True
+            elif command in {"dishes", "next"}:
+                if command == "dishes":
+                    page = {}
+                    level, _, station = value.partition(" ")
+                    if level.isdecimal():
+                        filters = {"chef_level": int(level), "cookware": station.strip() or None}
+                    else:
+                        filters = {"cookware": value or None}
+                    offset = 0
+                else:
+                    offset = page.get("next_offset")
+                    if offset is None:
+                        print("No next page. Type 'dishes' to start a comparison.")
+                        continue
+                page = asyncio.run(validate_call(find_dishes_from_my_bag)(**role, **filters, offset=offset))
+                show_dishes(page)
+            elif line.isdecimal():
+                dishes = page.get("dishes", [])
+                if len(line) > 2 or not 1 <= int(line) <= len(dishes):
+                    print("Choose a number from the current 'dishes' list.")
+                    continue
+                dish = dishes[int(line) - 1]
+                if dish.get("slug"):
+                    asyncio.run(recipe_from_bag(dish["slug"], role))
+                else:
+                    print("This dish has no catalogue details. Check the recipe in game.")
+            elif command == "recipe" and value:
+                asyncio.run(recipe_from_bag(value, role))
+            else:
+                print("Choose bag, count, id, forget, dishes, next or recipe. Enter returns to the visit.")
+        except ValidationError as error:
+            print("Check your kitchen entry. " + plain(error.errors(include_input=False)[0]["msg"]))
+        except ValueError as error:
+            print(plain(str(error)))
+
+
 def session_choice(args, first, remaining, reopen) -> str:
     """Keep the possible actions visible after comparing readings or correcting input."""
     while True:
@@ -982,6 +1107,7 @@ def session_choice(args, first, remaining, reopen) -> str:
         print("Type 'tasks wheel' to find a task or 'tasks total 2' to set your First Bazaar count.")
         print("Type 'keepsake' for Neighbors, 'keepsake Heyu' for stages or 'keepsake / NAME' to find a reward.")
         print("Type 'plot wheat' to check a crop for this visit.")
+        print("Type 'kitchen' to count ingredients and find dishes you can make.")
         print("Use 'want koi', 'wanted' or 'caught' for creatures. Try 'outing rain 22' or 'outing off'.")
         if args.plot:
             print("Use 'plot watered' after watering, 'plot cleared' after removing pests, or 'plot off' to remove the report.")
@@ -1000,6 +1126,10 @@ def session_choice(args, first, remaining, reopen) -> str:
         try:
             choice = input("> ").strip().lower()
             command, _, query = choice.partition(" ")
+            if choice == "kitchen":
+                if session_kitchen(args):
+                    return "refresh"
+                continue
             if command in {"want", "wanted", "caught"}:
                 if session_creature(args, command, query.strip()):
                     return "refresh"
@@ -1220,7 +1350,7 @@ def main(argv=None):
             role = selected_role(args, recipe)
             try:
                 logging.getLogger("httpx").setLevel(logging.WARNING)
-                asyncio.run(recipe_from_bag(args, role))
+                asyncio.run(recipe_from_bag(args.dish, role, args.language))
             except ValueError as error:
                 recipe.error(str(error))
         elif args.command == "bag":

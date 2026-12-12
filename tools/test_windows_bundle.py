@@ -101,9 +101,13 @@ if __name__ == "__main__":
         book.remember({"role": {**role, "server": "second"}, "source": "card", "observed_at": "2026-03-03T10:00:00Z",
                        "facts": {"profile": {"level": 9}}})
         picked = subprocess.run([os.environ["COMSPEC"], "/d", "/c", shortcut.name], cwd=shortcut.parent, env=env,
-                                input="2\n15\nfinish\nundo\nchanges\n\n", text=True, capture_output=True, check=True,
+                                input="2\n15\nkitchen\nid crop.1 0\nbag\ndishes\n\nfinish\nundo\nchanges\n\n",
+                                text=True, capture_output=True, check=True,
                                 creationflags=subprocess.CREATE_NO_WINDOW)
         assert "Planning for UID 42 | server second" in picked.stdout and "1. Water the garden" in picked.stdout
+        assert "Kitchen | UID 42 | server second" in picked.stdout and "crop.1 | 0 | player_report" in picked.stdout
+        assert "Record a positive count" in picked.stdout
+        assert book.ingredient_counts("42", "second")[0]["quantity"] == 0
         assert "Finished Water the garden." in picked.stdout and "Your session: 5 minutes" in picked.stdout
         assert "Reopened Water the garden." in picked.stdout and "Changes in your saved readings" in picked.stdout
         assert "Profile / Level: 5 to 7" not in picked.stdout

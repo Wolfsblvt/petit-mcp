@@ -20,6 +20,25 @@ readings. When a goal is first, type finish to mark it done and use its
 estimate to adjust the remaining time. Type undo to reopen the last goal.
 Press Enter to close. Your usual budget stays the same.
 
+On one saved planet, type kitchen to compare dishes with your bag. For
+example, if you have four apples, try these lines one at a time:
+
+  count Apple 4
+  dishes 2 Cooking Pot
+  1
+
+The first line saves the total in your bag. The second checks dishes for
+Chef Level 2 and a Cooking Pot. Type dishes alone to skip the filters.
+Each dish is a separate option. A number shows how many batches your
+counts cover and which ingredients to check next. Type next for more.
+Use bag to see dated counts and forget ITEM_ID to clear one.
+Press Enter to return to your visit.
+
+To find a creature, type want koi and choose a result by number. Try
+outing rain 22 if it is raining at 22:00 in game. The plan can suggest
+a later time and an islet. Type caught koi to record a discovery or
+wanted to see what remains. The weather and hour last for this visit.
+
 A saved reward priority applies here too. To try it once for fifteen minutes, run:
 
   Runtime\python.exe companion.py plan --minutes 15 --reward

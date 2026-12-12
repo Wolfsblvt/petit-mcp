@@ -24,6 +24,62 @@ class TerminalPlan(unittest.TestCase):
             play.main(args)
         return output.getvalue()
 
+    def test_kitchen_uses_one_dated_bag_and_keeps_cooking_filters_between_pages(self):
+        self.run_plan("--uid", "42", "--server", "other", "bag", "record", "--id", "crop.1", "25")
+        role = ["--uid", "42", "--server", "one"]
+        self.run_plan(*role, "bag", "record", "--id", "crop.1", "0")
+        rows = [{"chef": 1, "cookware": "Cooking Pot", "dish": [{"ref": f"recipe.{i}", "name": f"Soup {i}"}]}
+                for i in range(1, 8)]
+        rows.append({"chef": 2, "cookware": "Cooking Pot", "dish": [{"ref": "recipe.9", "name": "Too advanced"}]})
+        rows.append({"chef": 1, "cookware": "Oven", "dish": [{"ref": "recipe.8", "name": "Wrong cookware"}]})
+        items = {f"recipe.{i}": {"slug": f"soup-{i}", "name": f"Soup {i}"} for i in range(1, 10)}
+
+        def public(path, **params):
+            if path == "/datasets/cooking":
+                return {"status": "ok", "data": {"sections": [{"id": "dishes", "rows": rows}]}}
+            return {"status": "ok", "data": [{"id": "crop.1", "kind": "crop", "name": "Sweet Pear"}]}
+
+        def recipe(slug, crafts, language):
+            if slug == "soup-3":
+                return {"status": "ok", "name": slug, "requirements": [
+                    {"label": "Fruit", "quantity": 1, "alternatives": [{"id": "crop.2"}]} for _ in range(2)]}
+            return {"status": "ok", "name": slug, "requirements": [
+                {"label": "Pear", "quantity": 6 if slug == "soup-1" else 2,
+                 "alternatives": [{"id": "crop.1", "name": "Sweet Pear"}]}]}
+
+        commands = ["kitchen", "dishes", "count Sweet Pear 5", "bag", "dishes 1 Cooking Pot", "1",
+                    "next", "1", "next", "id crop.1 0", "1", "dishes", "", ""]
+        with patch("builtins.input", side_effect=commands), patch("petit_mcp.catalogue.fetch", side_effect=public), \
+                patch("petit_mcp.catalogue.describe_items", return_value=items), patch("petit_mcp.recipes.plan", side_effect=recipe):
+            output = self.run_plan(*role, "--interactive", "--minutes", "12")
+        self.assertIn("crop.1 | 5 | player_report", output)
+        self.assertIn("1. Soup 2 | Chef 1 | Cooking Pot | Counted stacks cover one craft", output)
+        self.assertIn("Pear: 1 still unfilled", output)
+        self.assertIn("Fruit: 2 still unfilled across 2 slots", output)
+        self.assertIn("1. Soup 7", output)
+        self.assertNotIn("Too advanced", output)
+        self.assertNotIn("Wrong cookware", output)
+        self.assertEqual(output.count("2 complete crafts"), 2)
+        self.assertEqual(output.count("Record a positive count"), 2)
+        self.assertIn("No next page", output)
+        self.assertIn("Choose a number from the current", output)
+        self.assertIn("crop.1 | 0", self.run_plan(*role, "bag", "list"))
+        self.assertIn("crop.1 | 25", self.run_plan("--server", "other", "bag", "list"))
+
+    def test_kitchen_refuses_ambiguous_planets_and_counts_without_ending_the_visit(self):
+        for server in ("one", "two"):
+            self.run_plan("--uid", "42", "--server", server, "bag", "record", "--id", "crop.1", "3")
+        with patch("builtins.input", side_effect=["", "kitchen", ""]):
+            self.assertIn("Choose one saved planet", self.run_plan("--interactive", "--choose-planet"))
+        rows = [{"id": key, "kind": "crop", "name": "Pear"} for key in ["crop.1", "crop.2"]]
+        commands = ["kitchen", "count Pear 10", "id crop.1 -3", "bag", "forget crop.1", "bag", "", ""]
+        with patch("builtins.input", side_effect=commands), patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": rows}):
+            output = self.run_plan("--server", "one", "--interactive")
+        self.assertIn("No unique catalogue match", output)
+        self.assertIn("crop.1 | 3", output)
+        self.assertIn("No bag counts recorded", output)
+        self.assertIn("crop.1 | 3", self.run_plan("--server", "two", "bag", "list"))
+
     def test_want_plan_and_record_a_catch_for_one_planet(self):
         record_collection_entry("42", "one", "critter.2", "Snail", "wanted", "creatures", "my private clue")
         record_collection_entry("42", "two", "critter.3", "Other planet", "wanted", "creatures")

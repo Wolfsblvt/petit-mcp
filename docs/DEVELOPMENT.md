@@ -196,6 +196,10 @@ On one saved planet, type `want koi` to search the public English creature list 
 
 Use `outing rain 22` for a rainy 10 pm visit. Each new report replaces the previous conditions. Combine an hour from 0 to 23, a season, weather (`rain`, `snow` or `dry`) and a location (`starsea`, `hexia` or `tafa`). Omit anything unknown. Use `outing next` for the next 25 targets and `outing off` to clear the report. The conditions disappear when you close the shortcut. Your collection stays saved.
 
+Type `kitchen` on a saved planet. Use `count Apple 4` if you have four apples. This replaces the saved count for that item. Enter zero for an empty stack or use `forget ITEM_ID` to return it to unknown. Type `bag` to see dated counts and IDs. An ambiguous English name stays unsaved. Use `id ITEM_ID 4` with the exact ID to record a count offline.
+
+Try `dishes 2 Cooking Pot` to check six alternatives at a time for Chef Level 2. Either filter can be omitted. Use `next` to keep the filters and turn the page. A dish number opens the batch estimate, dated counts and what you still need for one more craft. You can also use `recipe Aromatic Fruit Tea` directly. Each comparison uses your whole bag independently. The planner leaves your stock unchanged. Press Enter to return to the same visit.
+
 Type `rewards` to compare Omnidex discoveries. Enter the counts you know, for example `flowers 9 fish 0`. Changing the visit length keeps those counts. Type `rewards fish 18` to replace the entire list, `rewards card` to return to the saved card alone or `rewards off` to put your usual activities first. Your counts and changes to reward priority expire when you close the plan.
 
 Type `tasks wheel` to search the English task table by board, name or objective. Enter the numbers for the tasks you see, separated by spaces. The plan groups activities that could advance several counters. Check each counter in game, then use the numbers under **Your task boards** to mark a task complete (`tasks done 1`), reopen it (`tasks reopen 1`) or remove it (`tasks remove 1`).
