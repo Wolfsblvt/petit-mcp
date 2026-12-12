@@ -366,7 +366,9 @@ Choose **My collection notes → Plan a creature outing** to search English name
 
 Under **Your targets**, tap **Caught** beside a name to mark it discovered and recalculate the stops. **Undo catch** puts it back on the route. Both keep your clue and leave official counts alone.
 
-On the sample planet, search for **Blue fin** and **Gold beetle**. Sample Bend lists both on a rainy summer night. At noon only the beetle remains possible on that islet. For a real outing the app reads the public [creatures](https://api.miracleparade.com/v1/critter?langs=eng) and [islets](https://api.miracleparade.com/v1/islet?langs=eng) from Miracle Parade. Your names, notes and filters stay on the phone for matching. The local assistant can call `plan_creature_outing` on a planet.
+On the sample planet, search for **Blue fin** and **Gold beetle**. Sample Bend lists both on a rainy summer night. At noon only the beetle remains possible on that islet. **Later on the islets** suggests checking for the fish at 19:00 if those conditions hold. Choose dry weather and that suggestion disappears. The calculation uses your reported hour, independent of the phone’s time zone.
+
+For a real outing the app reads the public [creatures](https://api.miracleparade.com/v1/critter?langs=eng) and [islets](https://api.miracleparade.com/v1/islet?langs=eng) from Miracle Parade. Your names, notes and filters stay on the phone for matching. The local assistant can call `plan_creature_outing` on a planet.
 
 Before connecting a planet, open **Omnidex rewards** from the journal home screen or give the counts to chat in **My play plan**. This uses only the counts you enter and saves goals to the device plan. Open a particular planet to include its dated readings.
 

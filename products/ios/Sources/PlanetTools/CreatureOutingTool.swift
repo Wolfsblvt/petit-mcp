@@ -44,6 +44,10 @@ enum CreatureOutingTool {
         for stop in outing.stops {
             lines.append("\(stop.title) · \(stop.names.joined(separator: ", ")) · \(stop.unlock ?? "Check access")")
         }
+        if let later = outing.later {
+            lines.append(later.suggestion + " Check the weather and season again before you go.")
+            if let unlock = later.stop.unlock { lines.append("Access · " + unlock) }
+        }
         for creature in outing.targets {
             lines.append("\(creature.title) · \(creature.fit(conditions).rawValue)\n" + creature.clues)
             if let record = plan.collectionEntry(named: creature.title, category: .creatures), !record.note.isEmpty {

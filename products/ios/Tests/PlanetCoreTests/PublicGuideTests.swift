@@ -91,6 +91,21 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(fin.clues.contains("Shadow size · Small"))
     }
 
+    func testMorningIsletCheckRollsOverWithoutUsingThePhonesTimeZone() throws {
+        let data = #"""
+        {
+          "creatures": [{"id":"a","name":{"eng":"Day fish"},
+            "spawn":[{"biomes":[{"id":"planetoid.starsea"}],"hours":[[6,18]]}]}],
+          "islets": [{"id":"lake","name":{"eng":"Lake"},"creatures":[{"id":"a"}]}]
+        }
+        """#
+        let guide = try JSONDecoder().decode(CreatureGuide.self, from: Data(data.utf8))
+        let note = CollectionNote(category: .creatures, name: "Day fish", state: .wanted, note: "", reportedAt: .now)
+        let trip = guide.outing(for: [note], conditions: .init(hour: 23))
+        XCTAssertTrue(trip.stops.isEmpty)
+        XCTAssertEqual(trip.later?.suggestion, "Try Lake at 7:00 tomorrow in game for Day fish.")
+    }
+
     func testCreatureToolRanksSharedStopsWithoutSendingPlayerNames() async throws {
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
         let journal = PlayGoalJournal()
@@ -103,11 +118,17 @@ final class PublicGuideTests: XCTestCase {
         let night = try await tools.perform("plan_creature_outing", argumentsJSON:
             #"{"planet_hour":22,"season":"summer","weather":"rain"}"#)
         XCTAssertTrue(night.contains("Sample Bend · Blue fin, Gold beetle · Open the sample river route"))
+        XCTAssertFalse(night.contains("Try Sample Bend"))
         XCTAssertTrue(night.contains("No unique English match · Unlisted sample"))
         XCTAssertFalse(night.contains("Pond snail"))
         let day = try await tools.perform("plan_creature_outing", argumentsJSON: #"{"planet_hour":12}"#)
         XCTAssertTrue(day.contains("Sample Bend · Gold beetle"))
         XCTAssertFalse(day.contains("Sample Bend · Blue fin"))
+        XCTAssertTrue(day.contains("Try Sample Bend at 19:00 today in game for Blue fin."), day)
+        let dry = try await tools.perform("plan_creature_outing", argumentsJSON: #"{"planet_hour":12,"weather":"dry"}"#)
+        XCTAssertFalse(dry.contains("Try Sample Bend"))
+        let unknown = try await tools.perform("plan_creature_outing", argumentsJSON: "{}")
+        XCTAssertFalse(unknown.contains("Try Sample Bend"))
         await session.close()
     }
 

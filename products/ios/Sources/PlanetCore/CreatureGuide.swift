@@ -102,10 +102,23 @@ public struct CreatureGuide: Decodable, Sendable {
         public let names: [String]
     }
 
+    /// A time to check on the planet clock, assuming the other reported conditions still hold.
+    public struct LaterStop: Sendable {
+        public let hour: Int
+        public let nextDay: Bool
+        public let stop: Stop
+
+        public var suggestion: String {
+            let day = nextDay ? "tomorrow" : "today"
+            return "Try \(stop.title) at \(hour):00 \(day) in game for " + stop.names.joined(separator: ", ") + "."
+        }
+    }
+
     public struct Outing: Sendable {
         public let targets: [Creature]
         public let unmatched: [String]
         public let stops: [Stop]
+        public let later: LaterStop?
     }
 
     public let creatures: [Creature]
@@ -132,7 +145,13 @@ public struct CreatureGuide: Decodable, Sendable {
             else { unmatched.append(note.name) }
         }
         let eligible = matched.filter { $0.fit(conditions, onIslet: true) != .outside }
-        let stops = islets.compactMap { place -> Stop? in
+        return Outing(targets: matched, unmatched: unmatched, stops: stops(for: eligible),
+                      later: laterStop(for: matched, conditions: conditions))
+    }
+
+    private func stops(for eligible: [Creature]) -> [Stop] {
+        guard !eligible.isEmpty else { return [] }
+        return islets.compactMap { place -> Stop? in
             let links = Set(place.creatures.map(\.id))
             let names = eligible.filter { links.contains($0.id) }.map(\.title)
             guard !names.isEmpty else { return nil }
@@ -141,6 +160,21 @@ public struct CreatureGuide: Decodable, Sendable {
         }.sorted { a, b in
             a.names.count == b.names.count ? a.title < b.title : a.names.count > b.names.count
         }
-        return Outing(targets: matched, unmatched: unmatched, stops: stops)
+    }
+
+    private func laterStop(for targets: [Creature], conditions: Conditions) -> LaterStop? {
+        guard let hour = conditions.hour, (0..<24).contains(hour) else { return nil }
+        let waiting = targets.filter { $0.fit(conditions, onIslet: true) != .possible }
+        guard !waiting.isEmpty else { return nil }
+        // A mainland match now doesn't answer when a wanted creature can be found on an islet.
+        var later = conditions
+        for time in (hour + 1)..<(hour + 24) {
+            later.hour = time % 24
+            let matching = waiting.filter { $0.fit(later, onIslet: true) == .possible }
+            if let stop = stops(for: matching).first {
+                return LaterStop(hour: time % 24, nextDay: time >= 24, stop: stop)
+            }
+        }
+        return nil
     }
 }

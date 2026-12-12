@@ -65,6 +65,18 @@ struct CreatureOutingView: View {
                     } header: { Text("Possible islet stops") } footer: {
                         Text("Stops with more targets come first. Check access and conditions in game. Missing rules and exact changeover hours stay on the list.")
                     }
+                    if let later = outing.later {
+                        Section {
+                            Text(later.suggestion)
+                            if let unlock = later.stop.unlock {
+                                Text(unlock).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        } header: {
+                            Text("Later on the islets")
+                        } footer: {
+                            Text("This hour is inside a listed window. Check the weather and season again before you go.")
+                        }
+                    }
                     Section("Your targets") {
                         ForEach(outing.targets) { creature in
                             VStack(alignment: .leading, spacing: 4) {
