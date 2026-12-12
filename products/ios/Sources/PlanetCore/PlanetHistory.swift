@@ -1,0 +1,109 @@
+import CoreData
+import Foundation
+
+/// Offline progress readings for one local account. Open one history per account in the app.
+public final class PlanetHistory {
+    private let context: NSManagedObjectContext
+
+    /// The account ID is the stable local identity of a connection, independent of its sign-in session.
+    public init(accountID: UUID, directory: URL = URL.applicationSupportDirectory) throws {
+        let folder = directory.appendingPathComponent("PlanetHistory", isDirectory: true)
+            .appendingPathComponent(accountID.uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let coordinator = NSPersistentStoreCoordinator(managedObjectModel: Self.model())
+        var options: [AnyHashable: Any] = [:]
+        #if os(iOS)
+        options[NSPersistentStoreFileProtectionKey] = FileProtectionType.completeUntilFirstUserAuthentication
+        #endif
+        try coordinator.addPersistentStore(ofType: NSSQLiteStoreType, configurationName: nil,
+                                           at: folder.appendingPathComponent("readings.sqlite"), options: options)
+        context = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
+        context.performAndWait { context.persistentStoreCoordinator = coordinator }
+    }
+
+    /// Save a reading or extend a partial reading from the same source, role and instant.
+    /// If a repeated source field changed, keep its latest supplied value.
+    public func remember(_ reading: PlanetReading) throws {
+        try context.performAndWait {
+            do {
+                let request = NSFetchRequest<NSManagedObject>(entityName: "Reading")
+                request.predicate = NSPredicate(format: "uid == %@ AND server == %@ AND source == %@ AND observedAt == %@",
+                                                reading.role.uid, reading.role.server, reading.source, reading.observedAt as NSDate)
+                request.fetchLimit = 1
+                let existing = try context.fetch(request).first
+                let row = existing ?? NSEntityDescription.insertNewObject(forEntityName: "Reading", into: context)
+                let previous = try existing.map(Self.reading)?.counters ?? [:]
+                let counters = previous.merging(reading.counters) { _, latest in latest }
+                if existing != nil && previous == counters { return }
+                row.setValue(reading.role.uid, forKey: "uid")
+                row.setValue(reading.role.server, forKey: "server")
+                row.setValue(reading.source, forKey: "source")
+                row.setValue(reading.observedAt, forKey: "observedAt")
+                row.setValue(try JSONEncoder().encode(counters), forKey: "counters")
+                try context.save()
+            } catch {
+                context.rollback()
+                throw error
+            }
+        }
+    }
+
+    /// Discover planets with saved observations even when the network or sign-in is unavailable.
+    public func roles() throws -> [PlanetReading.Role] {
+        try context.performAndWait {
+            let request = NSFetchRequest<NSDictionary>(entityName: "Reading")
+            request.resultType = .dictionaryResultType
+            request.propertiesToFetch = ["uid", "server"]
+            request.returnsDistinctResults = true
+            request.sortDescriptors = [NSSortDescriptor(key: "server", ascending: true), NSSortDescriptor(key: "uid", ascending: true)]
+            return try context.fetch(request).map {
+                guard let uid = $0["uid"] as? String, let server = $0["server"] as? String else { throw CocoaError(.coderReadCorrupt) }
+                return PlanetReading.Role(uid: uid, server: server)
+            }
+        }
+    }
+
+    /// Browse the newest readings first. A limit of two supplies the current and previous observation.
+    public func readings(for role: PlanetReading.Role, limit: Int? = nil) throws -> [PlanetReading] {
+        if let limit, limit <= 0 { return [] }
+        return try context.performAndWait {
+            let request = Self.request(for: role)
+            request.sortDescriptors = [NSSortDescriptor(key: "observedAt", ascending: false), NSSortDescriptor(key: "source", ascending: true)]
+            request.fetchLimit = limit ?? 0
+            return try context.fetch(request).map(Self.reading)
+        }
+    }
+
+    private static func request(for role: PlanetReading.Role) -> NSFetchRequest<NSManagedObject> {
+        let request = NSFetchRequest<NSManagedObject>(entityName: "Reading")
+        request.predicate = NSPredicate(format: "uid == %@ AND server == %@", role.uid, role.server)
+        return request
+    }
+
+    private static func reading(_ row: NSManagedObject) throws -> PlanetReading {
+        guard let uid = row.value(forKey: "uid") as? String, let server = row.value(forKey: "server") as? String,
+              let source = row.value(forKey: "source") as? String, let date = row.value(forKey: "observedAt") as? Date,
+              let data = row.value(forKey: "counters") as? Data else { throw CocoaError(.coderReadCorrupt) }
+        return PlanetReading(role: .init(uid: uid, server: server), source: source, observedAt: date,
+                             counters: try JSONDecoder().decode([String: Int].self, from: data))
+    }
+
+    private static func model() -> NSManagedObjectModel {
+        let reading = NSEntityDescription()
+        reading.name = "Reading"
+        reading.managedObjectClassName = NSStringFromClass(NSManagedObject.self)
+        let fields: [(String, NSAttributeType)] = [("uid", .stringAttributeType), ("server", .stringAttributeType),
+            ("source", .stringAttributeType), ("observedAt", .dateAttributeType), ("counters", .binaryDataAttributeType)]
+        reading.properties = fields.map { name, type in
+            let attribute = NSAttributeDescription()
+            attribute.name = name
+            attribute.attributeType = type
+            attribute.isOptional = false
+            return attribute
+        }
+        reading.uniquenessConstraints = [["uid", "server", "source", "observedAt"]]
+        let model = NSManagedObjectModel()
+        model.entities = [reading]
+        return model
+    }
+}

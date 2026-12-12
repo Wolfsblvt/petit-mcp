@@ -2,15 +2,27 @@ import Foundation
 
 /// One dated Planet Card or Chronicle reading. Missing counters stay absent.
 public struct PlanetReading: Decodable, Sendable {
-    public struct Role: Decodable, Equatable, Sendable {
+    public struct Role: Decodable, Hashable, Sendable {
         public let uid: String
         public let server: String
+
+        public init(uid: String, server: String) {
+            self.uid = uid
+            self.server = server
+        }
     }
 
     public let role: Role
     public let source: String
     public let observedAt: Date
     public let counters: [String: Int]
+
+    init(role: Role, source: String, observedAt: Date, counters: [String: Int]) {
+        self.role = role
+        self.source = source
+        self.observedAt = observedAt
+        self.counters = counters
+    }
 
     private enum CodingKeys: String, CodingKey {
         case role, source, facts
@@ -22,15 +34,21 @@ public struct PlanetReading: Decodable, Sendable {
         role = try fields.decode(Role.self, forKey: .role)
         source = try fields.decode(String.self, forKey: .source)
         let timestamp = try fields.decode(String.self, forKey: .observedAt)
-        let clock = ISO8601DateFormatter()
-        clock.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let fractional = clock.date(from: timestamp)
-        clock.formatOptions = [.withInternetDateTime]
-        guard let instant = fractional ?? clock.date(from: timestamp) else {
+        guard let instant = Self.instant(timestamp) else {
             throw DecodingError.dataCorruptedError(forKey: .observedAt, in: fields, debugDescription: "Expected a dated observation with a time zone.")
         }
         observedAt = instant
         counters = try fields.decode(CardFacts.self, forKey: .facts).counters
+    }
+
+    private static func instant(_ timestamp: String) -> Date? {
+        let clock = ISO8601DateFormatter()
+        guard let dot = timestamp.firstIndex(of: ".") else { return clock.date(from: timestamp) }
+        // The formatter on older Apple OS versions truncates to milliseconds. A source may supply microseconds.
+        let fraction = timestamp[timestamp.index(after: dot)...].prefix { $0.isASCII && $0.isNumber }
+        guard !fraction.isEmpty, let seconds = Double("0." + fraction),
+              let whole = clock.date(from: String(timestamp[..<dot]) + timestamp[fraction.endIndex...]) else { return nil }
+        return whole.addingTimeInterval(seconds)
     }
 }
 
