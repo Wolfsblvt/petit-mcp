@@ -559,12 +559,13 @@ class CommunityJournal:
                 "last_reported_failure": record["last_reported_failure"],
                 "crop_period_expired": datetime.now(UTC).timestamp() >= end if end else None}
 
-    async def shop_readings(self, player, label, limit, *, crops_only=False, before=None):
+    async def shop_readings(self, player, label, limit, *, crops_only=False, before=None, inclusive=False):
         async with self.connect() as conn:
             result = await conn.execute("""SELECT observed_at,facts,first_received_at,last_reported_failure FROM petit_home_shops
                 WHERE issuer=%s AND player=%s AND label=%s AND (NOT %s OR facts ? 'crops')
-                AND (%s::timestamptz IS NULL OR observed_at < %s)
-                ORDER BY observed_at DESC LIMIT %s""", (self.settings.issuer, player, label, crops_only, before, before, limit))
+                AND (%s::timestamptz IS NULL OR observed_at < %s OR (%s AND observed_at = %s))
+                ORDER BY observed_at DESC LIMIT %s""", (self.settings.issuer, player, label, crops_only, before, before,
+                                                      inclusive, before, limit))
             return [{"kind": "shop", "source": "Starmigo", "observed_at": row["observed_at"].astimezone(UTC).isoformat(),
                      "first_received_at": row["first_received_at"].isoformat() if row["first_received_at"] else None,
                      "last_reported_failure": row["last_reported_failure"],
@@ -1225,6 +1226,35 @@ def application(settings: CommunitySettings, keys=None):
         """Compare your latest shared Planet Card with the previous reading or the last on or before a given time."""
         return await journal.changes(player_subject(), uid, server, since)
 
+    @app.tool(title="What changed since I last played?", annotations=READ_LOCAL)
+    async def get_returning_player_brief(since: AwareDatetime | None = None, uid: PlanetUid | None = None,
+                                         server: Region | None = None, shop_label: ShopLabel | None = None) -> dict:
+        """Compare dated shared planet counters, home crop bids and shelves. Choose a shop independently of the planet."""
+        player = player_subject()
+        roles = await journal.planets(player)
+        matches = [r for r in roles if (uid is None or uid == r["uid"]) and (server is None or server == r["server"])]
+        if len(matches) == 1:
+            role = {k: matches[0][k] for k in ("uid", "server")}
+            progress = {**await journal.changes(player, role["uid"], role["server"], since), "role": role}
+        else:
+            progress = {"status": "choose_role" if matches else "no_matching_shared_planet", "roles": matches or roles}
+        result = {"requested_since": since.isoformat() if since else None, "planet_progress": progress,
+                  "coverage": "Each section compares its own dated player-shared readings. "
+                              "A shop label has no inferred connection to a planet. Events between readings are unknown."}
+        shops = await journal.shops(player)
+        if shop_label is None and len(shops) == 1:
+            shop_label = shops[0]["label"]
+        if not any(shop["label"] == shop_label for shop in shops):
+            return {**result, "shop_status": "choose_shop" if shop_label is None and shops else "no_matching_shared_shop",
+                    "shops": shops}
+        rows = await journal.shop_readings(player, shop_label, 2, crops_only=True)
+        if since is not None:
+            rows.extend(await journal.shop_readings(player, shop_label, 1, crops_only=True, before=since, inclusive=True))
+        bids = price_history.bid_changes(price_history.combine([], *rows), since)
+        shelves = {shelf: await get_shop_stock_changes(shop_label, shelf, since) for shelf in shop_stock.SHELVES}
+        return {**result, "shop_status": "selected", "shop_label": shop_label, "home_shelves": shelves,
+                "home_crop_bids": {**bids, "source": "player-shared Starmigo shop"}}
+
     @app.tool(annotations=READ_LOCAL)
     async def get_progress_timeline(uid: PlanetUid, server: Region, since: AwareDatetime,
                                     limit: Annotated[int, Field(ge=1, le=50)] = 10) -> dict:
@@ -1337,14 +1367,15 @@ def application(settings: CommunitySettings, keys=None):
                 "action": None if suggestions else "Choose a shared planet or record a goal with a time estimate.",
                 "coverage": "Your hosted goals and player-shared readings. Direct upstream account linking is in development."}
 
-    return workspace_http(app, settings, journal, what_should_i_do_next)
+    return workspace_http(app, settings, journal, what_should_i_do_next, get_returning_player_brief)
 
 
-def workspace_http(mcp: FastMCP, settings: CommunitySettings, journal: CommunityJournal, plan_session):
+def workspace_http(mcp: FastMCP, settings: CommunitySettings, journal: CommunityJournal, plan_session, returning_brief):
     """Expose the same session planner and journal to clients using JSON over HTTPS."""
     app = mcp.streamable_http_app()
     # A function adapter validates the actual MCP handler's parameters and returns its pending call.
     plan_request = TypeAdapter(plan_session)
+    brief_request = TypeAdapter(returning_brief)
     metadata_url = build_resource_metadata_url(AnyHttpUrl(settings.resource))
     private = {"Cache-Control": "private, no-store"}
     require_read = Middleware(RequireAuthMiddleware, required_scopes=[READ], resource_metadata_url=metadata_url)
@@ -1387,6 +1418,14 @@ def workspace_http(mcp: FastMCP, settings: CommunitySettings, journal: Community
     def reading_response(reading):
         return JSONResponse(reading, status_code=404 if reading["status"] == "no_saved_observation" else 200, headers=private)
 
+    async def player_brief(request):
+        try:
+            pending = brief_request.validate_python(dict(request.query_params))
+        except ValidationError as exc:
+            fields = [{"path": error["loc"], "message": error["msg"]} for error in exc.errors(include_input=False)]
+            return JSONResponse({"error": "invalid_returning_brief", "fields": fields}, status_code=422, headers=private)
+        return JSONResponse(await pending, headers=private)
+
     async def planet_reading(request):
         try:
             role = Role.model_validate(request.path_params)
@@ -1411,6 +1450,7 @@ def workspace_http(mcp: FastMCP, settings: CommunitySettings, journal: Community
 
     app.router.routes.extend([
         Route("/mcp/v1/workspace", workspace_overview, methods=["GET"], middleware=[require_read]),
+        Route("/mcp/v1/returning-brief", player_brief, methods=["GET"], middleware=[require_read]),
         Route("/mcp/v1/play-plan", session_plan, methods=["POST"], middleware=[require_read]),
         Route("/mcp/v1/planets/{server}/{uid}", planet_reading, methods=["GET"], middleware=[require_read]),
         Route("/mcp/v1/planets/{server}/{uid}/neighbors", neighbor_reading, methods=["GET"], middleware=[require_read]),

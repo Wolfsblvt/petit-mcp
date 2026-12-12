@@ -30,6 +30,7 @@ A client can use the development origin directly over HTTPS. Request an OAuth ac
 | --- | --- | --- |
 | `GET /mcp/v1/workspace` | `planet.read` | Workspace ID, display label, write permission, saved play preferences, shared planets, Neighbor rosters, home shops, crop boards and seed boards |
 | `POST /mcp/v1/play-plan` | `planet.read` | Ranked recommendations, time budget, goal counts, selected planets and optional reward or harvest comparisons |
+| `GET /mcp/v1/returning-brief` | `planet.read` | Changes in your shared Planet Card, home crop bids, seeds and goods. Optional query fields are `since` (timestamp with offset), `uid`, `server` and `shop_label`. |
 | `GET /mcp/v1/planets/{server}/{uid}` | `planet.read` | Latest shared Planet Card, its observation and receipt times, reported source and available facts |
 | `GET /mcp/v1/planets/{server}/{uid}/neighbors` | `planet.read` | Latest separately shared Neighbor names and observation time. An empty reading returns 200. A missing reading returns 404. |
 | `GET /mcp/v1/shops/{label}` | `planet.read` | Latest shared home shop, its observation and receipt times, stock sections and crop price expiry |
@@ -75,7 +76,9 @@ Ask for `list_planets` to see which readings you have shared. `get_saved_planet`
 
 The assistant can also help you gather ingredients or choose a gift for a Neighbor. Tell it the quantities you have counted for a planet and ask it to remember them with `record_ingredient_count`. Then ask what you still need for a recipe. `plan_recipe_from_journal` uses your dated counts and keeps unknown stacks visible. You can list or forget your counts independently of shared Planet Cards. For gift planning, supply the names of the items you are considering. The assistant can look up their catalogue IDs and compare them with `plan_neighbor_visit`.
 
-Ask “What changed since I last played?” to compare your latest two shared cards for one planet. If you give a date and time with a timezone, `get_observed_changes` uses the last card observed at or before that moment as its baseline. The answer gives both dates and shows which profile and Omnidex counters changed. A counter seen on just one card is listed separately. With only one reading the assistant can tell you when it was taken.
+Ask “What changed since I last played?” for a returning-player brief. It compares your shared planet counters, home crop bids, seeds and goods. When your workspace has one planet and one shop, you can ask without choosing either. With several, select a planet by UID and server and a shop by its label. Each section gives its own observation dates. A shop label belongs to your workspace and can be selected independently of the planet.
+
+For just the planet counters, use `get_observed_changes`. A date and time with a timezone selects the last card observed on or before that moment as the baseline. A counter seen on just one card is listed separately. With only one reading the assistant can tell you when it was taken.
 
 Ask “What can I take to this Neighbor from my bag?” to match their listed favorites against counts recorded for this planet. The suggestion names the gift, the last count and its date. The assistant can also start from an item and use `find_item_uses` to look up its reported gift or crafting uses.
 

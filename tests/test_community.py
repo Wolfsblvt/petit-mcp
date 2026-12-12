@@ -134,6 +134,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             other = self.token("reader", READ, audience="https://another.example.test/mcp")
             self.assertEqual((await self.http.get(path, headers={"Authorization": "Bearer " + other})).status_code, 401)
             reader = {"Authorization": "Bearer " + self.token("reader", READ)}
+            brief_path = "/mcp/v1/returning-brief"
+            self.assertEqual((await self.http.get(brief_path)).status_code, 401)
+            invalid = await self.http.get(brief_path, headers=reader, params={"since": "2025-01-02T18:00"})
+            self.assertEqual(invalid.status_code, 422)
             plan_path = "/mcp/v1/play-plan"
             self.assertEqual((await self.http.post(plan_path, json={})).status_code, 401)
             for body in (b"{", b'[]', b'{"player":"somebody"}', b'{"minutes":0}', b'{"harvest":[{"crop":"Rice","quantity":0}]}'):
@@ -585,6 +589,17 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 timeline = await answer(reader, "get_crop_price_history", {"label": "garden", "crop": "9"})
                 self.assertEqual([p["unit_bid"] for p in timeline["timeline"]], [5, 8])
                 self.assertEqual(timeline["timeline"][-1]["delta"], 3)
+                options = {"since": "2025-01-01T13:00:00+01:00"}
+                brief = await answer(reader, "get_returning_player_brief", options)
+                self.assertEqual(brief["shop_label"], "garden")
+                self.assertEqual(brief["home_crop_bids"]["changes"][0]["delta"], 3)
+                self.assertEqual(brief["home_shelves"]["seeds"]["no_longer_listed"][0]["name"], "Red seed")
+                native = await self.http.get("/mcp/v1/returning-brief", headers={"Authorization": "Bearer " + reader},
+                                             params=options)
+                self.assertEqual(native.json(), brief)
+                self.assertEqual(native.headers["cache-control"], "private, no-store")
+                self.assertEqual((await answer(bob, "get_returning_player_brief", options))["home_crop_bids"]["status"],
+                                 "no_newer_reading")
                 latest = await answer(reader, "get_shared_shop", {"label": "garden"})
                 self.assertIsNone(latest["last_reported_failure"])
                 self.assertNotIn("unshared", json.dumps(latest))
