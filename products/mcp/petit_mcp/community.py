@@ -3,7 +3,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 import json
 import os
@@ -85,8 +85,7 @@ class PlayerTokenVerifier:
         if not claims or not all(isinstance(claims[k], str) and claims[k] for k in ("sub", "scope", "client_id")):
             return None
         return AccessToken(token=token, client_id=claims["client_id"], scopes=claims["scope"].split(),
-                           expires_at=int(claims["exp"]), resource=self.settings.resource, subject=claims["sub"],
-                           claims={"email": claims.get("email") if claims.get("email_verified") is True else None})
+                           expires_at=int(claims["exp"]), resource=self.settings.resource, subject=claims["sub"])
 
 
 class PlayerWorkspaceMCP(FastMCP):
@@ -144,8 +143,13 @@ def workspace_identity(issuer: str) -> dict:
     """Describe the workspace and permissions of the verified connection."""
     key = workspace_id(issuer, player_subject())
     token = get_access_token()
-    return {"workspace_id": key, "display": (token.claims or {}).get("email") or key[:12],
-            "write_allowed": WRITE in token.scopes}
+    return {"workspace_id": key, "display": key[:12], "write_allowed": WRITE in token.scopes}
+
+
+def check_observation_time(stamp: datetime) -> None:
+    """Allow small clock differences without letting a future reading outrank subsequent visits."""
+    if stamp > datetime.now(UTC) + timedelta(minutes=2):
+        raise ValueError("Check your device clock. A reading cannot be more than two minutes in the future.")
 
 
 class CommunityJournal:
@@ -233,6 +237,7 @@ class CommunityJournal:
             return await self.read_preferences(conn, player)
 
     async def record_collection(self, player: str, entry: CollectionEntry):
+        check_observation_time(entry.observed_at)
         async with self.connect() as conn:
             result = await conn.execute("""INSERT INTO petit_collection_entries VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT(issuer,player,uid,server,entry_id) DO UPDATE SET name=excluded.name, state=excluded.state,
@@ -242,6 +247,7 @@ class CommunityJournal:
             return {"entry_id": entry.entry_id, "status": "recorded" if result.rowcount else "newer_entry_preserved"}
 
     async def record_collection_page(self, player: str, page: CollectionPage) -> dict:
+        check_observation_time(page.observed_at)
         async with self.connect() as conn:
             result = await conn.execute("""INSERT INTO petit_collection_entries
                 SELECT %s,%s,%s,%s,entry.id,entry.name,%s,%s,'',%s
@@ -281,6 +287,7 @@ class CommunityJournal:
             return {"entry_id": entry_id, "removed": bool(result.rowcount)}
 
     async def record_visit(self, player: str, visit: visits.Visit):
+        check_observation_time(visit.visited_at)
         async with self.connect() as conn:
             await conn.execute("""INSERT INTO petit_neighbor_visits VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT(issuer,player,uid,server,name_key,visited_at) DO UPDATE SET
@@ -332,6 +339,7 @@ class CommunityJournal:
         return {"status": "recorded" if result["recorded"] else "newer_count_preserved", "item_id": item_id}
 
     async def record_bag_counts(self, player, uid, server, counts, observed_at, source: BagSource = "player_report"):
+        check_observation_time(observed_at)
         owner = (self.settings.issuer, player, uid, server)
         same_time = set()
         async with self.connect() as conn:
@@ -369,6 +377,7 @@ class CommunityJournal:
     async def share(self, player: str, card: SubmittedCard) -> dict:
         from psycopg.types.json import Jsonb
 
+        check_observation_time(card.observed_at)
         key = (self.settings.issuer, player, card.role.uid, card.role.server, card.observed_at)
         facts = card.projected_facts()
         async with self.connect() as conn:
@@ -438,6 +447,7 @@ class CommunityJournal:
     async def share_shop(self, player: str, shop: SubmittedShop) -> dict:
         from psycopg.types.json import Jsonb
 
+        check_observation_time(shop.observed_at)
         key = (self.settings.issuer, player, shop.label, shop.observed_at)
         facts = shop.facts.model_dump(exclude_none=True)
         async with self.connect() as conn:
@@ -455,6 +465,9 @@ class CommunityJournal:
         """Keep the latest reading of each approved board per player and label."""
         from psycopg.types.json import Jsonb
 
+        check_observation_time(board.board_observed_at)
+        if isinstance(board, SubmittedBoard):
+            check_observation_time(board.home_observed_at)
         key = (self.settings.issuer, player, board.label)
         reading = board.model_dump(mode="json", exclude_none=True)
         table = BOARD_TABLES["seed" if isinstance(board, SubmittedSeedBoard) else "crop"]
@@ -930,6 +943,7 @@ def application(settings: CommunitySettings, keys=None):
         """Save checked counts by displayed name in your workspace. Screenshot readings require the capture time."""
         player = player_subject(write=True)
         stamp = observation_time(source, observed_at)
+        check_observation_time(stamp)
         result = await bag_names.resolve(readings, language)
         if result.get("counts"):
             result["journal"] = await journal.record_bag_counts(player, uid, server, result["counts"], stamp, source)

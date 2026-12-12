@@ -160,7 +160,9 @@ uv run --locked --extra sharing petit-share --state-dir /path/to/private-state -
 
 The preview shows the selected UID, region, time and sections locally. If several planets are present, select one with `--uid` and `--region`. Sharing sends that role, timestamp, reported source, and the available profile and aggregate Omnidex fields. Your game browser session stays on the computer.
 
-On the first share, sign in to the companion service in your browser. Then check the destination shown in your terminal and confirm the planet. When the issuer supplies a verified email, the collector displays it. Otherwise it displays the workspace identifier, which you can compare with `get_workspace` in your assistant. A cancelled confirmation leaves the reading on your computer. Repeating an approved share sends the latest locally saved reading. Use `--non-interactive` for repeat runs after approval.
+On the first share, sign in to the companion service in your browser. Then check the destination shown in your terminal and confirm the planet. Compare the twelve characters shown by the collector with the workspace nickname in your assistant or the display value from `get_workspace`. The workspace responses omit your sign-in email. A cancelled confirmation leaves the reading on your computer. Repeating an approved share sends the latest locally saved reading. Use `--non-interactive` for repeat runs after approval.
+
+If a device clock is more than two minutes ahead, the service refuses future-dated observations so they cannot displace your next visit. Roster dates must already be in the past. Check the clock and time zone, then collect a fresh reading. The service keeps the original time of accepted readings.
 
 The collector protects its service authorization with Windows Credential Manager, macOS Keychain or Linux Secret Service. Run `petit-share` with the same server and directory plus `--forget` to clear the local sign-in and sharing permissions for that service. To remove existing hosted readings, use `remove_shared_planet` in your workspace. To revoke the service grant at its source, use the authorization provider's connected-app settings.
 

@@ -62,6 +62,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
     def token(self, player, scopes, *, audience=None):
         claims = {"iss": self.settings.issuer, "sub": player, "aud": audience or self.settings.resource, "scope": scopes,
                   "iat": datetime.now(UTC), "jti": str(uuid4()),
+                  "email": "player@example.test", "email_verified": True,
                   "client_id": "test-client", "exp": datetime.now(UTC) + timedelta(minutes=5)}
         return jwt.encode(claims, self.signing, algorithm="RS256", headers={"typ": "at+jwt"})
 
@@ -119,12 +120,66 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             workspace = await self.call(self.token("reader", READ), "get_workspace")
             self.assertFalse(json.loads(workspace["content"][0]["text"])["write_allowed"])
             key = json.loads(workspace["content"][0]["text"])["workspace_id"]
+            self.assertEqual(json.loads(workspace["content"][0]["text"])["display"], key[:12])
+            self.assertNotIn("player@example.test", json.dumps(workspace))
             for scope in (READ, f"{READ} {WRITE}"):
                 result = await self.call(self.token("reader", scope), "get_connected_profile")
+                self.assertNotIn("player@example.test", json.dumps(result))
                 self.assertEqual(result["structuredContent"], {"id": key, "nickname": f"Planet workspace {key[:12]}"})
                 self.assertEqual(json.loads(result["content"][0]["text"]), result["structuredContent"])
             other = await self.call(self.token("another-player", READ), "get_connected_profile")
             self.assertNotEqual(other["structuredContent"]["id"], key)
+
+    async def test_future_observations_are_refused_before_any_database_write(self):
+        role = {"uid": "42", "server": "test"}
+        future = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+        past = "2026-03-01T10:00:00Z"
+        card = {"role": role, "source": "HoYoLAB Planet Card", "facts": {"profile": {"level": 9}}}
+        shop = {"label": "garden", "kind": "shop", "source": "Starmigo", "facts": {"goods": []}}
+        board = {"label": "garden", "board_observed_at": future, "listings": []}
+        async with self.running():
+            token = self.token(str(uuid4()), f"{READ} {WRITE}")
+            workspace = await self.call(token, "get_workspace")
+            target = {"expected_workspace": json.loads(workspace["content"][0]["text"])["workspace_id"]}
+            dated = {**role, "observed_at": future}
+            submissions = [
+                ("share_planet_observation", {**target, "card": {**card, "observed_at": future}}),
+                ("share_home_shop", {**target, "shop": {**shop, "observed_at": future}}),
+                ("share_seed_board", {**target, "board": board}),
+                ("share_crop_board", {**target, "board": {**board, "home_observed_at": past}}),
+                ("share_crop_board", {**target, "board": {**board, "home_observed_at": future, "board_observed_at": past}}),
+                ("record_ingredient_count", {**dated, "item_id": "crop.1", "quantity": 3}),
+                ("record_bag_counts", {**dated, "counts": {"crop.1": 3}}),
+                ("record_named_bag_counts", {**dated, "readings": [{"name": "Wheat", "quantity": 3}]}),
+                ("record_neighbor_visit", {**role, "name": "Vale", "visited_at": future}),
+                ("record_collection_entry", {**dated, "entry_id": "fish.1", "name": "Fish", "state": "wanted"}),
+                ("record_collection_page", {**dated, "category": "creatures", "state": "wanted", "entries": {"fish.1": "Fish"}}),
+            ]
+            with patch.object(CommunityJournal, "connect") as database, patch("petit_mcp.bag_names.resolve") as catalogue:
+                for name, args in submissions:
+                    with self.subTest(name=name):
+                        result = await self.call(token, name, args)
+                        self.assertTrue(result["isError"])
+                        self.assertIn("device clock", result["content"][0]["text"])
+                database.assert_not_called()
+                catalogue.assert_not_called()
+
+            if os.environ.get("PETIT_TEST_DATABASE_URL"):
+                await CommunityJournal(self.settings).prepare()
+                fresh = (datetime.now(UTC) + timedelta(seconds=30)).isoformat()
+                with patch("petit_mcp.bag_names.resolve", return_value={"counts": {"crop.1": 3}}):
+                    for name, args in submissions:
+                        with self.subTest(refresh=name):
+                            reading = json.loads(json.dumps(args).replace(future, fresh))
+                            accepted = await self.call(token, name, reading)
+                            self.assertFalse(accepted["isError"], accepted["content"])
+                export = await self.call(token, "export_workspace_data")
+                records = json.loads(export["content"][0]["text"])["records"]
+                for key in ("shared_planet_observations", "home_shop_readings", "seed_boards", "crop_boards",
+                            "ingredient_counts", "neighbor_visits", "collection_entries"):
+                    self.assertEqual(len(records[key]), 1, key)
+                self.assertEqual(datetime.fromisoformat(records["crop_boards"][0]["board_observed_at"]),
+                                 datetime.fromisoformat(fresh))
 
     async def test_native_client_uses_the_same_resource_and_scope(self):
         path = "/mcp/v1/workspace"
@@ -175,6 +230,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     return json.loads(result["content"][0]["text"])
                 workspace = (await mcp("get_workspace"))["workspace_id"]
                 empty = await self.http.get("/mcp/v1/workspace", headers=reader)
+                self.assertEqual(empty.json()["display"], workspace[:12])
+                self.assertNotIn("player@example.test", empty.text)
                 self.assertEqual(empty.json()["planets"], [])
                 self.assertEqual(empty.json()["preferences"], {})
                 for path in ("/mcp/v1/planets/test/42", "/mcp/v1/shops/garden"):

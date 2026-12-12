@@ -276,7 +276,7 @@ async def run(args):
     def confirm(workspace, reading):
         if args.non_interactive:
             return False
-        print(f"Destination {json.dumps(args.server)}, account {json.dumps(workspace['display'])}.")
+        print(f"Destination {json.dumps(args.server)}, workspace {workspace['workspace_id'][:12]}.")
         if isinstance(reading, SubmittedRoster):
             description = "planet's displayed Neighbor roster"
         elif isinstance(reading, SubmittedBoard):
