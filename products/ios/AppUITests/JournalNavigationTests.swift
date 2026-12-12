@@ -1,9 +1,18 @@
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    private func openJournalRow(_ name: String, in app: XCUIApplication) {
+        let list = app.collectionViews.firstMatch
+        guard list.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        let row = list.buttons[name]
+        for _ in 0..<4 where !row.isHittable { list.swipeUp() }
+        guard row.isHittable else { return XCTFail("Could not reach \(name)\n" + app.debugDescription) }
+        row.tap()
+    }
+
     private func openSampleGuide(_ name: String, in app: XCUIApplication) {
         app.launch()
-        app.buttons["Explore a sample planet"].tap()
+        openJournalRow("Explore a sample planet", in: app)
         let list = app.collectionViews.firstMatch
         XCTAssertTrue(list.waitForExistence(timeout: 5))
         // SwiftUI can expose a row below the viewport with no activation point until the list scrolls.
@@ -98,7 +107,7 @@ final class JournalNavigationTests: XCTestCase {
             XCTAssertTrue(app.buttons["Browse other locations…"].exists)
             file.tap()
         }
-        app.buttons["Explore a sample planet"].tap()
+        openJournalRow("Explore a sample planet", in: app)
         openPlan()
         app.buttons["Add goal"].tap()
         app.textFields["Goal title"].tap()
@@ -139,7 +148,7 @@ final class JournalNavigationTests: XCTestCase {
     func testSaveIngredientCountAndPriceSurplusForCookingGoal() {
         let app = XCUIApplication()
         app.launch()
-        app.buttons["Explore a sample planet"].tap()
+        openJournalRow("Explore a sample planet", in: app)
         let guide = app.buttons["Recipe guide for this planet"]
         for _ in 0..<4 where !guide.isHittable { app.swipeUp() }
         guide.tap()
@@ -182,7 +191,7 @@ final class JournalNavigationTests: XCTestCase {
     func testCountACropAndKeepPartForCooking() {
         let app = XCUIApplication()
         app.launch()
-        app.buttons["Explore a sample planet"].tap()
+        openJournalRow("Explore a sample planet", in: app)
         let bag = app.buttons["Crop bag"]
         if !bag.isHittable { app.swipeUp() }
         bag.tap()
@@ -206,7 +215,7 @@ final class JournalNavigationTests: XCTestCase {
     func testConfirmScreenshotCountForChosenGrade() {
         let app = XCUIApplication()
         app.launch()
-        app.buttons["Explore a sample planet"].tap()
+        openJournalRow("Explore a sample planet", in: app)
         let bag = app.buttons["Crop bag"]
         if !bag.isHittable { app.swipeUp() }
         bag.tap()
@@ -236,7 +245,7 @@ final class JournalNavigationTests: XCTestCase {
     func testCompareTwoStacksAtOneBuyer() {
         let app = XCUIApplication()
         app.launch()
-        app.buttons["Home crop bids"].tap()
+        openJournalRow("Home crop bids", in: app)
         app.buttons["Explore a sample shop"].tap()
         app.buttons["Compare my harvest"].tap()
         let wheat = app.textFields["Units of Wheat"]
@@ -262,7 +271,7 @@ final class JournalNavigationTests: XCTestCase {
     func testPlayerCanFindNeighborGuideBeforeSigningIn() {
         let app = XCUIApplication()
         app.launch()
-        app.buttons["Neighbor gift guide"].firstMatch.tap()
+        openJournalRow("Neighbor gift guide", in: app)
         XCTAssertTrue(app.textFields["Neighbor name"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Find Neighbor"].isEnabled)
     }
@@ -278,7 +287,7 @@ final class JournalNavigationTests: XCTestCase {
         app.launchEnvironment["JOURNAL_TEST_HOME_SHOP"] = String(decoding: try JSONSerialization.data(withJSONObject: reading), as: UTF8.self)
         func openShop() {
             app.launch()
-            app.buttons["Home crop bids"].tap()
+            openJournalRow("Home crop bids", in: app)
         }
         openShop()
         let initial = app.buttons["Remind me before bids expire"]
@@ -314,7 +323,7 @@ final class JournalNavigationTests: XCTestCase {
     func testPracticeWatchTracksTheBestListedPriceAndCanBeRemoved() {
         let app = XCUIApplication()
         app.launch()
-        app.buttons["Home crop bids"].tap()
+        openJournalRow("Home crop bids", in: app)
         app.buttons["Explore a sample shop"].tap()
         app.buttons["Price watches"].tap()
         let minimum = app.textFields["Minimum Dough per unit"]
@@ -335,7 +344,7 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments += ["-ReviewSampleBoard"]
         app.launch()
-        app.buttons["Home crop bids"].tap()
+        openJournalRow("Home crop bids", in: app)
         let open = app.buttons["Open Starmigo shop"]
         for _ in 0..<4 where !open.isHittable { app.swipeUp() }
         open.tap()
@@ -362,7 +371,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Listed buyer codes"].waitForExistence(timeout: 5))
         app.terminate()
         app.launch()
-        app.buttons["Home crop bids"].tap()
+        openJournalRow("Home crop bids", in: app)
         let listings = app.buttons["Listed buyer codes"]
         XCTAssertTrue(listings.waitForExistence(timeout: 5))
         listings.tap()
@@ -372,7 +381,7 @@ final class JournalNavigationTests: XCTestCase {
     func testOpenHomeShopBeforeConnectingAPlanet() {
         let app = XCUIApplication()
         app.launch()
-        app.buttons["Home crop bids"].tap()
+        openJournalRow("Home crop bids", in: app)
         XCTAssertTrue(app.navigationBars["Home crop bids"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Open shop reading from Files"].exists)
         app.buttons["Open Starmigo shop"].tap()
@@ -399,7 +408,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(turnips.exists)
         app.terminate()
         app.launch()
-        app.buttons["Home crop bids"].tap()
+        openJournalRow("Home crop bids", in: app)
         XCTAssertTrue(app.buttons["Explore a sample shop"].waitForExistence(timeout: 5))
     }
 
@@ -467,7 +476,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Choose a shorter goal or allow more time for this visit."].waitForExistence(timeout: 5))
         app.buttons["Done"].tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.buttons["My play plan"].tap()
+        openJournalRow("My play plan", in: app)
         XCTAssertTrue(app.staticTexts["10 min planned · 5 min free"].waitForExistence(timeout: 5))
         let goal = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Water my seedlings")).firstMatch
         XCTAssertTrue(goal.waitForExistence(timeout: 10))
@@ -493,7 +502,7 @@ final class JournalNavigationTests: XCTestCase {
     func testOpenOnDeviceChatAndSeeItsAvailability() {
         let app = XCUIApplication()
         app.launch()
-        app.buttons["Explore a sample planet"].tap()
+        openJournalRow("Explore a sample planet", in: app)
         let chat = app.buttons["Chat on this device"]
         if !chat.isHittable { app.swipeUp() }
         chat.tap()
@@ -516,12 +525,11 @@ final class JournalNavigationTests: XCTestCase {
     func testAskForTheNextActivityFromLocalTools() {
         let app = XCUIApplication()
         app.launch()
-        let sample = app.buttons["Explore a sample planet"]
         let samplePage = app.navigationBars["Sample planet"]
         let ready = NSPredicate(format: "exists == true AND enabled == true")
         let homeReady = XCTNSPredicateExpectation(predicate: ready, object: app.buttons["What should I do first?"])
         XCTAssertEqual(XCTWaiter.wait(for: [homeReady], timeout: 15), .completed)
-        sample.tap()
+        openJournalRow("Explore a sample planet", in: app)
         guard samplePage.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         let questions = app.buttons["Ask about this planet"]
         for _ in 0..<4 where !questions.isHittable { app.swipeUp() }
@@ -563,7 +571,7 @@ final class JournalNavigationTests: XCTestCase {
     func testReadNamedAndUnnamedResidentsFromTheDatedSampleCard() {
         let app = XCUIApplication()
         app.launch()
-        app.buttons["Explore a sample planet"].tap()
+        openJournalRow("Explore a sample planet", in: app)
         let roster = app.buttons["Resident roster"]
         if !roster.isHittable { app.swipeUp() }
         roster.tap()
@@ -593,7 +601,7 @@ final class JournalNavigationTests: XCTestCase {
     func testChooseBetweenTiedOmnidexRewards() {
         let app = XCUIApplication()
         app.launch()
-        app.buttons["Explore a sample planet"].tap()
+        openJournalRow("Explore a sample planet", in: app)
         app.buttons["View Omnidex progress"].tap()
         app.buttons["Find my next reward"].tap()
         XCTAssertTrue(app.staticTexts["Check Dishes for your closest known reward."].waitForExistence(timeout: 5))
@@ -624,7 +632,7 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         XCTAssertTrue(app.staticTexts["No readings saved on this device."].waitForExistence(timeout: 10))
-        app.buttons["Explore a sample planet"].tap()
+        openJournalRow("Explore a sample planet", in: app)
         XCTAssertTrue(app.navigationBars["Sample planet"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Open Dishes in your Omnidex"].exists)
         app.buttons["View Omnidex progress"].tap()

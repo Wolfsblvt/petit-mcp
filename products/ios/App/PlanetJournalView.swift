@@ -21,6 +21,7 @@ struct PlanetJournalView: View {
             List {
                 NavigationLink("What should I do first?") { FirstMoveView(files: journal, imported: roles, cards: cardJournal, saved: savedCards) }
                     .disabled(loading)
+                NavigationLink("Home crop bids") { HomeShopView() }.disabled(clearingSignIn)
                 Section {
                     Button("Open HoYoLAB Planet Card") { showingCard = true }.disabled(clearingSignIn)
                     ForEach(savedCards, id: \.self) { role in
@@ -57,7 +58,6 @@ struct PlanetJournalView: View {
                     }
                     NavigationLink("Recipe guide") { RecipeGuideView() }
                     NavigationLink("Neighbor gift guide") { NeighborGuideView() }
-                    NavigationLink("Home crop bids") { HomeShopView() }.disabled(clearingSignIn)
                     NavigationLink("Luca Arbor guide") { ArborView(readings: [], role: nil) }
                     NavigationLink("Season of Snowfall") {
                         SnowfallView(journal: .device, scope: .personal, sample: false)
