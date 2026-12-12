@@ -132,6 +132,13 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Neighbor gift guide"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.textFields["Neighbor name"].value as? String, "Cove Friend")
         XCTAssertTrue(app.buttons["Find Neighbor"].isEnabled)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["Plan Neighbor visits"].tap()
+        XCTAssertTrue(app.staticTexts["Next visit: Cove Friend"].waitForExistence(timeout: 5))
+        app.buttons["Mark Cove Friend visited today"].tap()
+        XCTAssertTrue(app.staticTexts["Next visit: Orchard Friend"].waitForExistence(timeout: 5))
+        app.buttons["Undo today’s visit to Cove Friend"].tap()
+        XCTAssertTrue(app.staticTexts["Next visit: Cove Friend"].waitForExistence(timeout: 5))
     }
 
     func testOpenASampleReadingWithoutCreatingPersonalHistory() {

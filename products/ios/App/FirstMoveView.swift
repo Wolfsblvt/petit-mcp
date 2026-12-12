@@ -48,7 +48,7 @@ private struct FirstMoveDetails: View {
     let journal: ImportedJournal
     let role: PlanetReading.Role?
     let visitMinutes: String
-    @State private var saved: (scope: PlayGoalScope, plan: PlayGoals, progress: OmnidexProgress?)?
+    @State private var saved: (scope: PlayGoalScope, plan: PlayGoals, progress: OmnidexProgress?, rosterCard: PlanetReading?)?
     @State private var failed = false
     @State private var attempt = 0
 
@@ -57,7 +57,7 @@ private struct FirstMoveDetails: View {
             if let saved {
                 if validMinutes(visitMinutes) {
                     let advice = LocalPlanetSession.firstMoves(plan: saved.plan, availableMinutes: Int(visitMinutes),
-                                                               progress: saved.progress)
+                                                               progress: saved.progress, rosterCard: saved.rosterCard)
                     ForEach(Array(advice.enumerated()), id: \.offset) { index, line in
                         Text(line).font(index == 0 ? .headline : .body).textSelection(.enabled)
                     }
@@ -65,6 +65,13 @@ private struct FirstMoveDetails: View {
                     Text("Enter a whole number from 1 to 1440 minutes.")
                 }
                 NavigationLink("Edit this plan") { PlayPlanView(journal: .device, scope: saved.scope) }
+                if let card = saved.rosterCard {
+                    NavigationLink("Plan Neighbor visits") {
+                        NeighborRoundView(card: card, journal: .device, scope: saved.scope) { updated in
+                            self.saved = (saved.scope, updated, saved.progress, card)
+                        }
+                    }
+                }
             } else if failed {
                 Text("Couldn’t open this plan.")
                 Button("Try again") { attempt += 1 }
@@ -77,13 +84,16 @@ private struct FirstMoveDetails: View {
             do {
                 var scope = PlayGoalScope.personal
                 var progress: OmnidexProgress?
+                var rosterCard: PlanetReading?
                 if let role {
                     scope = PlayGoalScope(journalID: try await journal.journalID(), role: role)
-                    progress = OmnidexProgress(for: role, in: try await journal.readings(for: role))
+                    let readings = try await journal.readings(for: role)
+                    progress = OmnidexProgress(for: role, in: readings)
+                    rosterCard = readings.first { $0.roster != nil }
                 }
                 let plan = try await PlayGoalJournal.device.read(scope)
                 try Task.checkCancellation()
-                saved = (scope, plan, progress)
+                saved = (scope, plan, progress, rosterCard)
             } catch {
                 if !Task.isCancelled { saved = nil; failed = true }
             }
