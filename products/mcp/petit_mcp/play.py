@@ -15,7 +15,7 @@ from .harvest import Harvest
 from .ingredients import BagCounts
 from .server import (edit_goal, forget_ingredient_count, forget_neighbor_visit, get_returning_player_brief, journal, list_goals, list_ingredient_counts,
                      list_neighbor_visits, plan_recipe_from_journal, record_bag_counts, record_named_bag_counts, record_neighbor_visit,
-                     save_goal, what_should_i_do_next)
+                     plan_snowfall_keepsake, save_goal, what_should_i_do_next)
 
 
 def plain(value: str) -> str:
@@ -753,12 +753,94 @@ def session_plot(args: argparse.Namespace, crop: str) -> bool:
     return True
 
 
+def keepsake_cost(budget: dict) -> str:
+    """Distinguish current costs from possible earnings and missing stage information."""
+    status = budget["status"]
+    if status == "stage_already_reached":
+        return "Stage reached. Check the claim in game."
+    if status == "stage_cost_unconfirmed":
+        return f"Check the cost of stage {budget['stage']} in game."
+    if status == "check_next_stage_amount":
+        return f"Check the amount left. The full next stage costs {budget['full_next_stage_cost']} Archiboos."
+    if status == "progress_unknown":
+        return f"{budget['archiboos_from_start']} Archiboos from the start"
+    if status == "next_stage_progress_unknown":
+        if "additional_archiboos_at_most" not in budget:
+            return f"{budget['archiboos_from_stage_boundary']} Archiboos before partial progress"
+        low, high = budget["additional_archiboos_at_least"], budget["additional_archiboos_at_most"]
+        text = f"{low}–{high} more to earn" if high else "Balance covers this stage"
+        if high and (span := budget.get("shortfall_range_if_listed_rewards_collected")):
+            text += f" | after open Footprints: {span['minimum']}–{span['maximum']}"
+        return text
+    gap = budget["additional_archiboos_needed"]
+    if gap is None:
+        return f"{budget['archiboos_to_reach_stage']} Archiboos before subtracting your balance"
+    text = f"{gap} more to earn" if gap else "Balance covers this stage"
+    possible = budget.get("shortfall_if_listed_rewards_collected")
+    if possible is not None and possible < gap:
+        text += f" | after open Footprints: {possible}"
+    return text
+
+
+def session_keepsake(neighbor: str, checklist: daily_tasks.Checklist | None) -> None:
+    """Compare the current visit's open Footprints without crediting or saving a balance."""
+    counts = [None, None, None]
+    if neighbor:
+        print("Last completed stage, amount left on the next stage, Archiboos on hand.")
+        values = input("Example: 0 3 2. Use ? for unknown or Enter to browse: ").split()
+        if values:
+            if len(values) != 3 or any(v != "?" and not v.isdecimal() for v in values):
+                print("Use three nonnegative whole numbers or ? in place of an unknown count.")
+                return
+            if values[0] == "?" and values[1] != "?":
+                print("Include the last completed stage. Use 0 before stage one.")
+                return
+            try:
+                counts = [None if v == "?" else int(v) for v in values]
+            except ValueError:
+                print("Check the size of the counts.")
+                return
+    try:
+        plan = asyncio.run(validate_call(plan_snowfall_keepsake)(
+            neighbor=neighbor or None, completed_stage=counts[0], remaining_for_next_stage=counts[1],
+            available_archiboos=counts[2], checklist=checklist))
+    except ValidationError:
+        print("Check the Neighbor name and the size of the counts.")
+        return
+    if plan["status"] == "choose_neighbor":
+        print("Type 'keepsake' followed by a Neighbor: " + ", ".join(plain(p.get("name") or p["ref"]) for p in plan["neighbors"]))
+        return
+    if plan["status"] != "listed":
+        print("Couldn’t load the Keepsake table. Try again later.")
+        return
+    print("\nSnowfall Keepsakes | Miracle Parade | Verify claims and Travel Pass access in game.")
+    if plan["pass_period"] != "active":
+        print("The redemption period is closed." if plan["pass_period"] == "ended" else "The season hasn’t started.")
+    else:
+        print("Redeem before " + observation_time(plan["ends_exclusive_utc"]))
+    outlook = plan.get("footprints_outlook")
+    if outlook and outlook["reference_status"] == "ok":
+        print(f"Open Footprints: {outlook['potential_archiboos']} possible Archiboos, not included in your balance.")
+        if outlook["unresolved_tasks"]:
+            print("Unmatched tasks are excluded.")
+    elif outlook:
+        print("Couldn’t check your open Footprints.")
+    for row in plan["matches"]:
+        rewards = ", ".join(plain(r.get("name") or r.get("ref") or "Reward") for r in row["rewards"])
+        person = row["neighbor"]
+        print(f"   {plain(person.get('name') or person['ref'])} | stage {row['stage']} | {plain(row['track'] or 'Check track')} | {rewards}")
+        print("      " + keepsake_cost(row["budget"]))
+        if row.get("extra_copy_archiboos") is not None:
+            print(f"      Extra copy: {plain(str(row['extra_copy_archiboos']))} Archiboos separately")
+
+
 def session_choice(args, first, remaining, reopen) -> str:
     """Keep the possible actions visible after comparing readings or correcting input."""
     while True:
         print("\nEnter minutes to replan, 'changes' to catch up, or press Enter to close.")
         print("Type 'add' for a new goal or 'goals' to view and edit your list.")
         print("Type 'tasks wheel' to find a task or 'tasks total 2' to set your First Bazaar count.")
+        print("Type 'keepsake' to list Snowfall Neighbors or 'keepsake Heyu' to compare rewards.")
         print("Type 'plot wheat' to check a crop for this visit.")
         if args.plot:
             print("Use 'plot watered' after watering, 'plot cleared' after removing pests, or 'plot off' to remove the report.")
@@ -776,6 +858,9 @@ def session_choice(args, first, remaining, reopen) -> str:
             print(f"Type 'undo' to reopen {plain(reopen['action'])}.")
         try:
             choice = input("> ").strip().lower()
+            if choice == "keepsake" or choice.startswith("keepsake "):
+                session_keepsake(choice[8:].strip(), args.checklist)
+                continue
             if choice == "plot" or choice.startswith("plot "):
                 if session_plot(args, choice[4:].strip()):
                     return "refresh"

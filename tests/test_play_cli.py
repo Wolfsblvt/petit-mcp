@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from petit_mcp import play
+from petit_mcp import play, snowfall
 from petit_mcp.server import record_collection_entry, record_neighbor_visit
 
 
@@ -23,6 +23,31 @@ class TerminalPlan(unittest.TestCase):
         with redirect_stdout(StringIO()) as output:
             play.main(args)
         return output.getvalue()
+
+    def test_keepsakes_compare_open_footprints_and_keep_the_same_visit(self):
+        stage = {"neighbor": [{"name": {"eng": "Gale"}, "ref": "neighbor.7"}], "stage": 1}
+        tables = {
+            "/datasets/season-of-snowfall": {"sections": [{"id": "neighbor-keepsakes", "rows": [
+                {**stage, "track": {"eng": "Free"}, "cost": 6, "reward": [{"name": {"eng": "Snow pear"}}]},
+                {**stage, "track": {"eng": "Travel Pass"}, "repeat": 3, "reward": [{"name": {"eng": "Bell"}}]}]}]},
+            "/datasets/daily-tasks": {"sections": [{"id": "footprints", "rows": [
+                {"task": {"eng": "Garden"}, "goal": {"eng": "Water trees"},
+                 "reward": [{"name": {"eng": "Snowspring Archiboo"}, "qty": 2}]}]}]}}
+        commands = ["keepsake", "tasks trees", "1", "keepsake Gale", "0 5 2", "keepsake Gale", "0 ? 2",
+                    "tasks done 1", "keepsake Gale", "0 5 2", "keepsake Gale", "? 3 2", "keepsake Gale", "", ""]
+        with patch("builtins.input", side_effect=commands), patch(
+                "petit_mcp.catalogue.fetch", side_effect=lambda path, **k: {"status": "ok", "data": tables[path]}), patch(
+                "petit_mcp.snowfall.datetime", wraps=datetime) as clock:
+            clock.now.return_value = snowfall.START
+            output = self.run_plan("--interactive")
+        self.assertIn("followed by a Neighbor: Gale", output)
+        self.assertIn("stage 1 | Travel Pass | Bell", output)
+        self.assertIn("Extra copy: 3 Archiboos separately", output)
+        self.assertEqual(output.count("3 more to earn | after open Footprints: 1"), 2)
+        self.assertIn("0–4 more to earn | after open Footprints: 0–2", output)
+        self.assertIn("Open Footprints: 0 possible Archiboos", output)
+        self.assertIn("Include the last completed stage", output)
+        self.assertIn("6 Archiboos from the start", output)
 
     def test_subgroups_plan_a_reward_before_sign_in_and_do_not_persist(self):
         table = {"sections": [{"id": "collection-milestones", "rows": [
