@@ -1,6 +1,8 @@
 """Use catalogue gift preferences to help a player choose what to bring on a visit."""
 
-from . import catalogue
+from datetime import date
+
+from . import catalogue, visits
 from .ingredients import compare_stock
 
 PREFERENCES = {"loved": "lovedGifts", "liked": "likedGifts", "disliked": "dislikedGifts"}
@@ -84,18 +86,26 @@ async def pack_round(itinerary: dict, records: list[dict], language: str) -> dic
     answer = {**itinerary, "packing_list": []}
     if not itinerary["suggestions"]:
         return {**answer, "gift_status": "no_visits_to_pack"}
-    reference = await catalogue.fetch("/neighbor", langs=language if language == "eng" else f"{language},eng")
-    entries = reference.pop("data", None)
+    reference, by_name, refs = await neighbor_index(language)
     answer["gift_reference"] = reference
     if reference["status"] != "ok":
         return {**answer, "gift_status": reference["status"]}
+    return await pack_stops(answer, by_name, refs, records, language)
+
+
+async def neighbor_index(language: str) -> tuple[dict, dict, list]:
+    """Fetch the same public table for every roster, including translated names and gift references."""
+    reference = await catalogue.fetch("/neighbor", langs=language if language == "eng" else f"{language},eng")
+    entries = reference.pop("data", None)
+    if reference["status"] != "ok":
+        return reference, {}, []
     if not isinstance(entries, list) or not entries:
-        return {**answer, "gift_status": "source_schema_changed"}
+        return {**reference, "status": "source_schema_changed"}, {}, []
     by_name = {}
     refs = []
     for entry in entries:
         if not isinstance(entry, dict) or entry.get("kind") != "neighbor":
-            return {**answer, "gift_status": "source_schema_changed"}
+            return {**reference, "status": "source_schema_changed"}, {}, []
         parsed = preferences_for(entry)
         if parsed is not None:
             refs.extend(parsed[0])
@@ -103,11 +113,68 @@ async def pack_round(itinerary: dict, records: list[dict], language: str) -> dic
         keys.update(catalogue.name_key(entry.get(field)) for field in ("slug", "id"))
         for key in keys - {""}:
             by_name.setdefault(key, []).append((entry, parsed))
+    return reference, by_name, refs
+
+
+def birthday_in_window(entry: dict, starting: date, days: int) -> tuple[bool, date | None]:
+    """Distinguish a missing/invalid calendar date from a known birthday outside the window."""
+    birthday = entry.get("birthday")
+    value = birthday.get("value") if isinstance(birthday, dict) else None
+    if not isinstance(value, dict):
+        return False, None
+    month, day = value.get("month"), value.get("day")
+    if type(month) is not int or type(day) is not int or not (1 <= month <= 12 and 1 <= day <= 31):
+        return False, None
+    try:
+        date(2000, month, day)  # Leap-year validation admits February 29.
+    except ValueError:
+        return False, None
+    for year in range(starting.year, min(starting.year + 1, date.max.year) + 1):
+        try:
+            occasion = date(year, month, day)
+        except ValueError:
+            continue
+        if 0 <= (occasion - starting).days < days:
+            return True, occasion
+    return True, None
+
+
+async def birthdays(roster: dict, records: list[dict], starting: date, days: int, language: str) -> dict:
+    """Select birthdays of dated residents before allocating gifts from this player's recorded bag."""
+    if roster.get("status") != "observed":
+        return roster
+    names, unnamed = visits.roster_names(roster)
+    answer = {"status": "planned", "roster_observed_at": roster["observed_at"], "starting": starting.isoformat(),
+              "days": days, "unnamed_roster_rows": unnamed, "unresolved": [], "suggestions": [], "packing_list": []}
+    if not names:
+        return {**answer, "status": "no_named_residents"}
+    reference, by_name, refs = await neighbor_index(language)
+    answer["gift_reference"] = reference
+    if reference["status"] != "ok":
+        return {**answer, "status": reference["status"]}
+    for name in names.values():
+        matches = by_name.get(catalogue.name_key(name), [])
+        if len(matches) != 1:
+            answer["unresolved"].append({"name": name, "reason": "ambiguous_name" if matches else "unmatched_name"})
+            continue
+        known, occasion = birthday_in_window(matches[0][0], starting, days)
+        if not known:
+            answer["unresolved"].append({"name": name, "reason": "unknown_birthday"})
+        elif occasion is not None:
+            answer["suggestions"].append({"name": name, "birthday_on": occasion.isoformat(),
+                                          "days_until": (occasion - starting).days})
+    answer["suggestions"].sort(key=lambda row: (row["days_until"], row["name"].casefold()))
+    if not answer["suggestions"]:
+        return answer
+    return await pack_stops(answer, by_name, refs, records, language)
+
+
+async def pack_stops(answer: dict, by_name: dict, refs: list, records: list[dict], language: str) -> dict:
     # Resolve the source's public gift list independently of who is on a player's roster or what is in their bag.
     descriptions = await catalogue.describe_items(refs, language)
     bag = {record["item_id"]: record for record in records}
     stops, options = [], []
-    for stop in itinerary["suggestions"]:
+    for stop in answer["suggestions"]:
         planned = dict(stop)
         stops.append(planned)
         matches = by_name.get(catalogue.name_key(stop["name"]), [])

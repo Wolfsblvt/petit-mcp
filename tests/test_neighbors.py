@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -9,6 +9,37 @@ from petit_mcp.journal import Journal
 
 
 class VisitPlanning(unittest.IsolatedAsyncioTestCase):
+    async def test_resident_birthdays_cross_year_and_share_only_public_catalogue_inputs(self):
+        residents = ["Willow", "Birch", "Juniper", "February", "Busted", "Private alias", "Twin"]
+        rows = [("Juniper", 1, 2), ("Birch", 1, 1), ("Willow", 12, 31), ("February", 2, 29),
+                ("Busted", 2, 31), ("Twin", 1, 1), ("Twin", 12, 31)]
+        table = [{"id": f"neighbor.{i}", "kind": "neighbor", "name": {"eng": name},
+                  "birthday": {"value": {"month": month, "day": day}}, "lovedGifts": [{"id": "item.1"}]}
+                 for i, (name, month, day) in enumerate(rows)]
+        stamp = "2026-12-30T12:00:00+00:00"
+        with TemporaryDirectory() as tmp, patch.dict("os.environ", {"PETIT_STATE_DIR": tmp}), patch(
+                "petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": table}) as fetch, patch(
+                "petit_mcp.catalogue.describe_items", return_value={}) as gifts:
+            server.journal().remember({"role": {"uid": "42", "server": "one"}, "observed_at": stamp, "source": "fixture",
+                                       "facts": {"neighbors": {"entries": [{"name": n} for n in residents],
+                                                               "returned_count": len(residents) + 1}}})
+            server.record_ingredient_count("42", "one", "item.1", 1, datetime.fromisoformat(stamp))
+            result = await server.plan_resident_birthdays("42", "one", date(2026, 12, 31), 2)
+            self.assertEqual([(r["name"], r["days_until"]) for r in result["suggestions"]], [("Willow", 0), ("Birch", 1)])
+            self.assertEqual(result["suggestions"][1]["birthday_on"], "2027-01-01")
+            self.assertEqual(result["packing_list"][0]["pack_quantity"], 1)
+            self.assertEqual(result["unnamed_roster_rows"], 1)
+            self.assertEqual({r["name"]: r["reason"] for r in result["unresolved"]},
+                             {"Busted": "unknown_birthday", "Twin": "ambiguous_name", "Private alias": "unmatched_name"})
+            fetch.assert_awaited_once_with("/neighbor", langs="eng")
+            self.assertNotIn("Private alias", str(gifts.await_args))
+            leap = await server.plan_resident_birthdays("42", "one", date(2028, 2, 28), 2)
+            self.assertEqual([r["birthday_on"] for r in leap["suggestions"]], ["2028-02-29"])
+            ordinary = await server.plan_resident_birthdays("42", "one", date(2027, 2, 28), 2)
+            self.assertEqual(ordinary["suggestions"], [])
+            missing = await server.plan_resident_birthdays("42", "other", date(2027, 1, 1))
+            self.assertEqual(missing["status"], "no_neighbor_observation")
+
     async def test_gift_round_shares_stacks_across_stops_and_keeps_private_names_local(self):
         def person(name, loved, liked=(), disliked=()):
             def refs(ids):

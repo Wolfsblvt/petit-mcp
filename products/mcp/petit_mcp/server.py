@@ -3,7 +3,7 @@
 import asyncio
 import os
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -262,6 +262,16 @@ async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: v
     """Plan whom to visit and what to bring from your dated bag. Give since to exclude visits already made this round."""
     itinerary = plan_neighbor_round(uid, server, candidates, since, limit)
     return await neighbors.pack_round(itinerary, journal().ingredient_counts(uid, server), language)
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_resident_birthdays(uid: PlanetUid, server: Region, starting: date,
+                                  days: Annotated[int, Field(ge=1, le=366)] = 7, language: Language = "eng") -> dict:
+    """Find birthdays among residents on your dated Planet Card and choose gifts. Supply the calendar date shown
+    in game and the number of dates to include, counting that date as the first. Check birthday events in game."""
+    book = journal()
+    return await neighbors.birthdays(book.observed_neighbors(uid, server), book.ingredient_counts(uid, server),
+                                     starting, days, language)
 
 
 @mcp.tool(annotations=READ_SOURCE)
