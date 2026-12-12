@@ -10,7 +10,8 @@ from uuid import uuid4
 
 from pydantic import TypeAdapter, ValidationError, validate_call
 
-from . import catalogue, omnidex_rewards, recipes
+from . import catalogue, daily_tasks, omnidex_rewards, recipes
+from .farming import rows
 from .harvest import Harvest
 from .ingredients import BagCounts
 from .server import (edit_goal, forget_ingredient_count, forget_neighbor_visit, get_returning_player_brief, journal, list_goals, list_ingredient_counts,
@@ -130,7 +131,46 @@ def harvest_lines(sale: dict) -> list[str]:
     return lines
 
 
-def display(plan: dict, *, available_planets: list[dict] | None = None, interactive: bool = False) -> str:
+BOARD_NAMES = {"footprints": "Footprints", "footprints-starter": "Starter Footprints",
+               "mingle": "Mingle", "bazaar-first-tasks": "First Bazaar"}
+
+
+def milestone_rewards(mark: dict) -> str:
+    return ", ".join(f"{plain(r['name'])} x {r['quantity']}" for r in mark["rewards"]
+                     if r.get("quantity") is not None and r.get("name"))
+
+
+def task_label(task: daily_tasks.VisibleTask) -> str:
+    suffix = f" (set {task.set_number})" if task.set_number else ""
+    return f"{BOARD_NAMES[task.board]} | {plain(task.title)}{suffix}"
+
+
+def task_lines(report: daily_tasks.Checklist, daily: dict) -> list[str]:
+    """Keep edit numbers stable when a completion changes the recommended order."""
+    lines = ["", "Your task boards for this visit"]
+    if daily.get("status") != "ok":
+        lines.append("The task guide is unavailable. Your selections are still here.")
+    for number, task in enumerate(report.tasks, 1):
+        state = "done" if task.done else "open"
+        lines.append(f"   {number}. [{state}] {task_label(task)}")
+    for activity in daily.get("activities", []):
+        numbers = [str(i + 1) for task in activity["tasks"] for i in task["report_indices"]]
+        lines.append(f"   {plain(activity['action'])} | check " + ", ".join(numbers))
+    for task in daily.get("unresolved", []):
+        lines.append(f"   Check the objective for {plain(task['title'])} in game.")
+    if report.bazaar_first_completed is not None:
+        detail = f"First Bazaar: {report.bazaar_first_completed} completed"
+        if mark := daily.get("one_time_bazaar_milestones", {}).get("next_threshold"):
+            detail += f", {mark['remaining']} more to reach {mark['threshold']}"
+            if rewards := milestone_rewards(mark):
+                detail += " for " + rewards
+        lines.append(detail)
+    lines.append("Check counters separately in game. Tasks have no time estimate.")
+    return lines
+
+
+def display(plan: dict, *, available_planets: list[dict] | None = None, interactive: bool = False,
+            checklist: daily_tasks.Checklist | None = None) -> str:
     """Render the recommended actions with their evidence and any player-estimated budget."""
     lines = ["Your Petit Planet play plan"]
     budget = plan["session_plan"]
@@ -152,8 +192,7 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
             evidence += " | observed " + observation_time(observed_at)
         lines.append("   " + evidence)
         for mark in rec.get("milestones", []):
-            rewards = ", ".join(f"{plain(r['name'])} x {r['quantity']}" for r in mark["rewards"]
-                                if r.get("quantity") is not None and r.get("name"))
+            rewards = milestone_rewards(mark)
             detail = f"   {plain(mark['track'])}: {mark['count']} recorded, next reward at {mark['threshold']}"
             if rewards:
                 detail += f" for {rewards}"
@@ -218,6 +257,8 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
             lines.append("   Unmatched crop IDs: " + ", ".join(plain(item) for item in bag["unmatched_crop_ids"]))
         if sale := bag.get("sale"):
             lines.extend(harvest_lines(sale))
+    if checklist:
+        lines.extend(task_lines(checklist, plan.get("daily_plan") or {}))
     birthday_message = (plan.get("birthday_plan") or {}).get("message")
     if birthday_message:
         lines.extend(["", plain(birthday_message)])
@@ -557,11 +598,110 @@ def session_rewards(args: argparse.Namespace, counts: list[str]) -> bool:
     return True
 
 
+def find_tasks(query: str) -> list[daily_tasks.VisibleTask]:
+    """Search the public table locally. Never send player text to the catalogue."""
+    reference = asyncio.run(catalogue.fetch("/datasets/daily-tasks", langs="eng"))
+    if reference["status"] != "ok":
+        print("Couldn’t load the task guide. Try again later.")
+        return []
+    choices = []
+    key = catalogue.name_key(query)
+    table = reference.get("data", {})
+    for board in BOARD_NAMES:
+        seen = set()
+        for row in rows(table, board):
+            title = catalogue.localized(row.get("task"), "eng")
+            if not isinstance(title, str) or title in seen:
+                continue
+            seen.add(title)
+            try:
+                task = daily_tasks.VisibleTask(board=board, title=title)
+            except ValidationError:
+                continue
+            # Several sets can list the same counter. Only split a title for distinct objectives.
+            matches = daily_tasks.matches(task, table, "eng")
+            for _, entry in matches:
+                if entry["title"] != task.title:
+                    continue
+                sets = entry.get("listed_sets", [])
+                if len(matches) > 1 and not sets:
+                    continue
+                option = task.model_copy(update={"set_number": sets[0]}) if len(matches) > 1 else task
+                label = task_label(option)
+                if sets and len(matches) == 1:
+                    label += (" (set " if len(sets) == 1 else " (sets ") + ", ".join(map(str, sets)) + ")"
+                if entry["action"] != title:
+                    label += " | " + plain(entry["action"])
+                if key in catalogue.name_key(label):
+                    choices.append(option)
+                    print(f"   {len(choices)}. {label}")
+    if not choices:
+        print("No matching task. Try a word from its English title, board or objective.")
+    return choices
+
+
+def session_tasks(args: argparse.Namespace, query: str) -> bool:
+    """Edit a visit-only checklist without inferring credit on another board."""
+    report = args.checklist or daily_tasks.Checklist()
+    if not query:
+        query = input("Find a task by board, title or objective (e.g. wheel), or Enter to cancel: ").strip()
+        if not query:
+            return False
+    action, _, value = query.partition(" ")
+    if query == "total off":
+        report.bazaar_first_completed = None
+    elif action == "total":
+        try:
+            total = int(value)
+            if total < 0:
+                raise ValueError
+        except ValueError:
+            print("Enter the completed total shown on the First Bazaar board, for example 'tasks total 2'.")
+            return False
+        report.bazaar_first_completed = total
+    elif action in {"done", "reopen", "remove"}:
+        if not value.isdecimal() or len(value) > 3 or not 1 <= int(value) <= len(report.tasks):
+            print("Choose a task number from your boards.")
+            return False
+        index = int(value) - 1
+        if action == "remove":
+            report.tasks.pop(index)
+        else:
+            report.tasks[index].done = action == "done"
+    else:
+        choices = find_tasks(query)
+        if not choices:
+            return False
+        selection = input("Numbers of the tasks on your boards, separated by spaces (Enter cancels): ").split()
+        if not selection:
+            return False
+        if any(not n.isdecimal() or len(n) > 4 or not 1 <= int(n) <= len(choices) for n in selection):
+            print("Use only numbers from the search results. No tasks added.")
+            return False
+        tasks = report.tasks.copy()
+        for n in selection:
+            task = choices[int(n) - 1]
+            if not any(t.board == task.board and t.title == task.title and t.set_number == task.set_number for t in tasks):
+                tasks.append(task)
+        try:
+            report = daily_tasks.Checklist(tasks=tasks, bazaar_first_completed=report.bazaar_first_completed)
+        except ValidationError:
+            print("A visit holds up to 100 tasks. Remove a task before adding more.")
+            return False
+    args.checklist = report if report.tasks or report.bazaar_first_completed is not None else None
+    return True
+
+
 def session_choice(args, first, remaining, reopen) -> str:
     """Keep the possible actions visible after comparing readings or correcting input."""
     while True:
         print("\nEnter minutes to replan, 'changes' to catch up, or press Enter to close.")
         print("Type 'add' for a new goal or 'goals' to view and edit your list.")
+        print("Type 'tasks wheel' to find a task or 'tasks total 2' to set your First Bazaar count.")
+        if args.checklist and args.checklist.bazaar_first_completed is not None:
+            print("Type 'tasks total off' to clear the count.")
+        if args.checklist and args.checklist.tasks:
+            print("Use your board numbers with 'tasks done 1', 'tasks reopen 1' or 'tasks remove 1'.")
         if args.subgroup:
             print("This visit's discovery counts: " + ", ".join(f"{key} {count}" for key, count in args.subgroup.items()))
         print("Type 'rewards' to compare Omnidex counts or 'rewards off' to skip rewards.")
@@ -572,6 +712,10 @@ def session_choice(args, first, remaining, reopen) -> str:
             print(f"Type 'undo' to reopen {plain(reopen['action'])}.")
         try:
             choice = input("> ").strip().lower()
+            if choice == "tasks" or choice.startswith("tasks "):
+                if session_tasks(args, choice[5:].strip()):
+                    return "refresh"
+                continue
             if choice in {"add", "goals"}:
                 session_goal(create=choice == "add")
                 return "refresh"
@@ -594,6 +738,7 @@ def session_choice(args, first, remaining, reopen) -> str:
 def play_session(args, harvest, keep, cooking) -> None:
     """Keep the original planet and packing choices while the player adjusts this visit."""
     minutes = args.minutes
+    args.checklist = None
     reopen = None
     restore_minutes = None
     while True:
@@ -603,13 +748,13 @@ def play_session(args, harvest, keep, cooking) -> None:
             print("That uses the planned time. Enter more minutes to keep playing.")
         else:
             result = asyncio.run(what_should_i_do_next(minutes=minutes, prioritize_reward=args.reward, uid=args.uid,
-                                                       subgroup_counts=args.subgroup,
+                                                       subgroup_counts=args.subgroup, checklist=args.checklist,
                                                        server=args.server, harvest=harvest, birthdays_on=args.birthdays_on,
                                                        visits_since=args.visits_since, keep_in_bag=keep, crafts_before_sale=cooking))
             available = None
             if (args.uid is not None or args.server is not None) and not result["matching_planets"]:
                 available = journal().planning_roles()
-            print(display(result, available_planets=available, interactive=args.interactive))
+            print(display(result, available_planets=available, interactive=args.interactive, checklist=args.checklist))
             if not args.interactive:
                 return
             if result["recommendations"] and result["recommendations"][0].get("goal_id"):

@@ -60,6 +60,52 @@ class TerminalPlan(unittest.TestCase):
         self.assertNotIn("supply a discovery count", final)
         self.assertNotIn("This visit's discovery counts", final)
 
+    def test_boards_share_a_move_but_keep_their_own_numbers_and_credit(self):
+        table = {"sections": [
+            {"id": "footprints", "rows": [{"set": n, "task": "Lucky Wheel", "goal": "Spin the wheel"} for n in (1, 4)]},
+            {"id": "bazaar-first-tasks", "rows": [{"task": "Hat Trick", "goal": "Spin the wheel"}]},
+            {"id": "bazaar-first-rewards", "rows": [{"count": 3, "reward": [{"name": "Jelly", "qty": 5}]}]},
+            {"id": "footprints-starter", "rows": [{"set": 1, "task": "Sell", "goal": "Sell fish"},
+                                                   {"set": 2, "task": "Sell", "goal": "Sell bugs"}]}]}
+        commands = ["tasks", "wheel", "1 2 2", "tasks sell", "2", "tasks total 2", "tasks done 1",
+                    "tasks done 2", "7", "tasks reopen 1", "tasks wheel", "2", "tasks remove 3", "", ""]
+        with patch("builtins.input", side_effect=commands), patch(
+                "petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": table}) as fetch:
+            output = self.run_plan("--interactive")
+            for call in fetch.await_args_list:
+                self.assertEqual(call.args, ("/datasets/daily-tasks",))
+                self.assertEqual(call.kwargs, {"langs": "eng"})
+            self.assertNotIn("Your task boards", self.run_plan("--interactive"))
+        self.assertIn("Lucky Wheel (sets 1, 4)", output)
+        self.assertIn("Spin the wheel | check 1, 2", output)
+        self.assertIn("Spin the wheel | check 2", output)
+        self.assertIn("1. Sell bugs", output)
+        final = output.rsplit("Your Petit Planet play plan", 1)[1]
+        self.assertIn("Your session: 7 minutes", final)
+        self.assertIn("1. [open] Footprints | Lucky Wheel", final)
+        self.assertIn("2. [done] First Bazaar | Hat Trick", final)
+        self.assertIn("First Bazaar: 2 completed, 1 more to reach 3 for Jelly x 5", final)
+        self.assertNotIn("Sell bugs", final)
+        self.assertNotIn("3. [open]", final)
+
+    def test_board_corrections_keep_the_previous_report_when_lookup_fails(self):
+        data = {"sections": [{"id": "mingle", "rows": [{"task": "Wave"}]}]}
+        commands = ["tasks wave", "1 2", "tasks wave", "1", "tasks remove 0", "tasks total -1",
+                    "tasks", "", "tasks total 0", "tasks total off", "tasks remove 1", ""]
+        with patch("builtins.input", side_effect=commands), patch(
+                "petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": data} for _ in range(3)]
+                + [{"status": "rate_limited"}] * 2):
+            output = self.run_plan("--interactive")
+        self.assertIn("No tasks added", output)
+        self.assertIn("Choose a task number", output)
+        self.assertIn("Enter the completed total", output)
+        _, counted, cleared, final = output.rsplit("Your Petit Planet play plan", 3)
+        self.assertIn("guide is unavailable", counted)
+        self.assertIn("First Bazaar: 0 completed", counted)
+        self.assertNotIn("First Bazaar: 0 completed", cleared)
+        self.assertIn("1. [open] Mingle | Wave", cleared)
+        self.assertNotIn("Your task boards", final)
+
     def test_keep_the_whole_recorded_bag_without_needing_a_market_or_catalogue(self):
         self.run_plan("--uid", "1", "--server", "fixture", "bag", "record", "--id", "crop.1", "4")
         output = self.run_plan("--sell-from-bag", "--keep", "crop.1", "4")
