@@ -25,7 +25,7 @@ final class JournalNavigationTests: XCTestCase {
             return (name as NSString).deletingPathExtension
         }
         func chooseFile(_ basename: String) {
-            let file = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", basename)).firstMatch
+            let file = app.cells.matching(NSPredicate(format: "label BEGINSWITH %@", basename)).firstMatch
             if !file.waitForExistence(timeout: 2) {
                 let browse = app.tabBars.buttons["Browse"]
                 if browse.waitForExistence(timeout: 5) { browse.tap() }
@@ -39,8 +39,14 @@ final class JournalNavigationTests: XCTestCase {
                     search.typeText(basename + "\n")
                 }
             }
-            XCTAssertTrue(file.waitForExistence(timeout: 10), app.debugDescription)
-            file.tap()
+            guard file.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+            // In the Files grid the cell's midpoint falls on the filename. Open the document thumbnail.
+            let icon = file.images.firstMatch
+            if icon.exists { icon.tap() } else { file.tap() }
+            let picker = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"]
+            let open = picker.buttons["Open"]
+            if open.exists && open.isHittable { open.tap() }
+            XCTAssertTrue(picker.waitForNonExistence(timeout: 10), app.debugDescription)
         }
         app.buttons["Explore a sample planet"].tap()
         openPlan()
