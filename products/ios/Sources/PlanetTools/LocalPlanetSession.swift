@@ -392,7 +392,7 @@ public struct LocalPlanetSession: Sendable {
                 lines.append("Add a goal to your play plan to choose a first activity.")
             }
         }
-        if let remaining = agenda.remainingMinutes { lines.append("\(remaining) min unallocated after planned goals.") }
+        if let remaining = agenda.remainingMinutes { lines.append("\(remaining) min left after planned goals.") }
         if !agenda.needsEstimate.isEmpty { lines.append("Needs an estimate: " + agenda.needsEstimate.map(\.title).joined(separator: ", ")) }
         if !agenda.outsideBudget.isEmpty { lines.append("Outside this budget: " + agenda.outsideBudget.map(\.title).joined(separator: ", ")) }
         return lines
