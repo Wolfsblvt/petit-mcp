@@ -176,6 +176,9 @@ private struct PlanetTimeline: View {
                 NavigationLink("Plan this planet visit") {
                     PlayPlanView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
                 }
+                NavigationLink("Recipe guide for this planet") {
+                    RecipeGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
+                }
             }
         }
         .task {

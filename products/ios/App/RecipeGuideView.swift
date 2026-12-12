@@ -2,6 +2,9 @@ import PlanetCore
 import SwiftUI
 
 struct RecipeGuideView: View {
+    var journal: PlayGoalJournal = .device
+    var scope: PlayGoalScope = .personal
+    var sample = false
     @State private var draft = ""
     @State private var searchID: UUID?
     @State private var query = ""
@@ -20,7 +23,7 @@ struct RecipeGuideView: View {
             if !recipes.isEmpty {
                 Section("Recipes matching “\(query)”") {
                     ForEach(recipes) { recipe in
-                        NavigationLink { RecipeDetailView(summary: recipe) } label: {
+                        NavigationLink { RecipeDetailView(summary: recipe, journal: journal, scope: scope, sample: sample) } label: {
                             VStack(alignment: .leading) {
                                 Text(recipe.title)
                                 if let ingredients = recipe.ingredients { Text(ingredients).font(.footnote).foregroundStyle(.secondary) }
@@ -59,6 +62,9 @@ struct RecipeGuideView: View {
 
 private struct RecipeDetailView: View {
     let summary: RecipeGuide.Recipe
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let sample: Bool
     @State private var full: RecipeGuide.Recipe?
     @State private var message: String?
     @State private var attempt = 0
@@ -67,6 +73,7 @@ private struct RecipeDetailView: View {
 
     var body: some View {
         let recipe = full ?? summary
+        let planName = scope.role == nil ? "My play plan" : "This planet’s plan"
         List {
             Section {
                 if let station = recipe.station { LabeledContent("Cooked in", value: station) }
@@ -87,23 +94,26 @@ private struct RecipeDetailView: View {
                 Text(message)
                 Button("Try again") { attempt += 1 }
             } else if full == nil { ProgressView("Loading ingredient options…") }
-            Section("My play plan") {
+            Section(planName) {
                 Button("Add cooking goal") {
                     addingGoal = true
                     Task { @MainActor in
                         defer { addingGoal = false }
                         do {
-                            let goal = try await PlayGoalJournal.device.change(.save, title: "Cook " + recipe.title, recipe: SavedRecipe(recipe), in: .personal)
-                            if goal.completed { goalNotice = "Already completed in My play plan." }
-                            else if full == nil { goalNotice = "Saved the available recipe details in My play plan." }
-                            else { goalNotice = "Recipe saved in My play plan for offline use." }
+                            let goal = try await journal.change(.save, title: "Cook " + recipe.title, recipe: SavedRecipe(recipe), in: scope)
+                            if goal.completed { goalNotice = "Already completed in this plan." }
+                            else if full == nil { goalNotice = "Saved the available recipe details in this plan." }
+                            else { goalNotice = "Recipe saved in this plan for offline use." }
                         } catch PlayGoalJournal.InputError.ambiguousGoal {
-                            goalNotice = "Several goals have this name. Open My play plan to choose one."
+                            goalNotice = "Several goals have this name. Open the plan to choose one."
                         } catch { goalNotice = "Couldn’t save the cooking goal. Try again." }
                     }
                 }.disabled(addingGoal || (full == nil && message == nil))
                 if let goalNotice { Text(goalNotice).font(.footnote).foregroundStyle(.secondary) }
-                NavigationLink("Open My play plan") { PlayPlanView(journal: .device, scope: .personal) }
+                NavigationLink(scope.role == nil ? "Open My play plan" : "Open this planet’s plan") {
+                    PlayPlanView(journal: journal, scope: scope, sample: sample)
+                }
+                if sample { Text("Cooking goals in the sample last while the sample planet is open.").font(.footnote) }
             }
             Link("View on Miracle Parade", destination: recipe.source)
         }
