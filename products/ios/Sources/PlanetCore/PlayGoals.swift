@@ -82,7 +82,7 @@ public struct PlayGoalScope: Codable, Equatable, Sendable {
 public actor PlayGoalJournal {
     public static let device = PlayGoalJournal(file: URL.applicationSupportDirectory
         .appendingPathComponent("PlanetJournal", isDirectory: true).appendingPathComponent("play-goals.json"))
-    public enum InputError: Error { case invalidGoal, invalidMinutes, missingGoal, ambiguousGoal, invalidVisit, invalidBagCount, missingGradeTable }
+    public enum InputError: Error { case invalidGoal, invalidMinutes, missingGoal, ambiguousGoal, invalidVisit, invalidBagCount, missingGradeTable, supersededCount }
     private struct Entry: Codable { let scope: PlayGoalScope; var plan: PlayGoals }
     private let file: URL?
     private var entries: [Entry]?
@@ -131,16 +131,22 @@ public actor PlayGoalJournal {
     /// Save a player's count for an exact market grade in this planet's journal.
     @discardableResult
     public func recordCrop(itemID: String, name: String?, quantity: Int, in scope: PlayGoalScope,
-                           now: Date = .now) throws -> PlayGoals {
+                           now: Date = .now, screenshotTakenAt: Date? = nil) throws -> PlayGoals {
         let id = itemID.trimmingCharacters(in: .whitespacesAndNewlines)
         let label = name?.trimmingCharacters(in: .whitespacesAndNewlines)
         guard scope.role != nil, !id.isEmpty, quantity >= 0 else { throw InputError.invalidBagCount }
+        if let screenshotTakenAt, screenshotTakenAt > now { throw InputError.invalidBagCount }
         return try update(scope) { plan in
             var bag = plan.cropBag
             let previous = bag.first { $0.itemID == id }
+            if let screenshotTakenAt, let previous,
+               previous.observedAt > screenshotTakenAt || (previous.observedAt == screenshotTakenAt && previous.origin == nil) {
+                throw InputError.supersededCount
+            }
             let display = (label ?? previous?.name).flatMap { $0.isEmpty ? nil : $0 }
             let crop = BagCrop(itemID: id, name: display,
-                               quantity: quantity, observedAt: now)
+                               quantity: quantity, observedAt: screenshotTakenAt ?? now,
+                               origin: screenshotTakenAt == nil ? nil : .screenshot)
             bag.removeAll { $0.itemID == id }
             bag.append(crop)
             plan.reportedCrops = bag.sorted { ($0.label, $0.itemID) < ($1.label, $1.itemID) }

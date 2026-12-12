@@ -1,4 +1,5 @@
 import PlanetCore
+import PhotosUI
 import SwiftUI
 
 struct CropBagView: View {
@@ -21,7 +22,7 @@ struct CropBagView: View {
                         } label: {
                             VStack(alignment: .leading) {
                                 LabeledContent(crop.label, value: "\(crop.quantity) units")
-                                Text("\(crop.itemID) · counted \(crop.observedAt.formatted())").font(.caption).foregroundStyle(.secondary)
+                                Text("\(crop.itemID) · \(crop.sourceLabel) · \(crop.observedAt.formatted())").font(.caption).foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -42,11 +43,12 @@ struct CropBagView: View {
             catch { self.error = "Couldn’t read the home shop. You can still record a crop by item ID." }
         }
         .sheet(item: $editor) { draft in
-            CropEditor(draft: draft, shop: shop) { value, forget in
+            CropEditor(draft: draft, shop: shop, sample: sample) { value, forget in
                 if forget { plan = try await journal.forgetCrop(itemID: value.itemID, in: scope) }
                 else {
                     guard let count = Int(value.units) else { throw PlayGoalJournal.InputError.invalidBagCount }
-                    plan = try await journal.recordCrop(itemID: value.itemID, name: value.name, quantity: count, in: scope)
+                    plan = try await journal.recordCrop(itemID: value.itemID, name: value.name, quantity: count,
+                                                        in: scope, screenshotTakenAt: value.screenshotTakenAt)
                 }
             }
         }
@@ -59,6 +61,7 @@ private struct CropDraft: Identifiable {
     var itemID: String
     var name: String
     var units: String
+    var screenshotTakenAt: Date?
     init(existing: BagCrop? = nil) {
         self.existing = existing
         itemID = existing?.itemID ?? ""
@@ -70,10 +73,11 @@ private struct CropDraft: Identifiable {
 private struct CropEditor: View {
     @State var draft: CropDraft
     let shop: HomeShopReading?
+    let sample: Bool
     let save: (CropDraft, Bool) async throws -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var saving = false
-    @State private var failed = false
+    @State private var error: String?
     @State private var forgetting = false
     @State private var choosingShopGrade = false
 
@@ -100,11 +104,22 @@ private struct CropEditor: View {
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                 TextField("Crop name (optional)", text: $draft.name)
                 TextField("Units counted", text: $draft.units).keyboardType(.numberPad)
+                NavigationLink("Read a bag screenshot") {
+                    ScreenshotCountView(sample: sample) { quantity, takenAt in
+                        draft.units = String(quantity)
+                        draft.screenshotTakenAt = takenAt
+                        error = nil
+                    }
+                }
+                if let takenAt = draft.screenshotTakenAt {
+                    Text("From your screenshot taken \(takenAt.formatted())").font(.footnote)
+                    Button("Use a current manual count") { draft.screenshotTakenAt = nil; draft.units = "" }
+                }
                 if let existing = draft.existing {
                     Text("Last counted \(existing.observedAt.formatted())").font(.footnote)
                     Button("Forget this count", role: .destructive) { forgetting = true }
                 }
-                if failed { Text("Couldn’t save the change. Your previous count is still available.") }
+                if let error { Text(error) }
             }
             .disabled(saving)
             .navigationDestination(isPresented: $choosingShopGrade) {
@@ -136,7 +151,91 @@ private struct CropEditor: View {
         Task {
             defer { saving = false }
             do { try await save(draft, forget); dismiss() }
-            catch { failed = true }
+            catch PlayGoalJournal.InputError.supersededCount {
+                error = "This crop already has a count from that time or later. Check the screenshot time or record a current count."
+            } catch { self.error = "Couldn’t save the change. Your previous count is still available." }
+        }
+    }
+}
+
+private struct ScreenshotCountView: View {
+    let sample: Bool
+    let choose: (Int, Date) -> Void
+    @Environment(\.dismiss) private var dismiss
+    private enum Input: Equatable { case photo(PhotosPickerItem), sample }
+    @State private var input: Input?
+    @State private var preview: UIImage?
+    @State private var candidates: [ScreenshotCount] = []
+    @State private var reading = false
+    @State private var units = ""
+    @State private var takenAt = Date.now
+    @State private var error: String?
+
+    var body: some View {
+        Form {
+            PhotosPicker(selection: Binding<PhotosPickerItem?>(get: {
+                if case .photo(let item) = input { return item }
+                return nil
+            }, set: { item in if let item { input = .photo(item) } }), matching: .images) {
+                Text(preview == nil ? "Choose a bag screenshot" : "Choose another screenshot")
+            }
+            if sample, preview == nil, !reading {
+                Button("Try the sample bag screenshot") { input = .sample }
+            }
+            if reading { ProgressView("Reading text on this device…") }
+            if let error { Text(error) }
+            if let preview, !reading {
+                Image(uiImage: preview).resizable().scaledToFit().accessibilityLabel("Your selected screenshot")
+                if !candidates.isEmpty {
+                    Section("Select the count beside your crop") {
+                        ForEach(Array(candidates.enumerated()), id: \.offset) { _, candidate in
+                            Button(candidate.line) { units = String(candidate.quantity) }
+                                .accessibilityIdentifier("screenshot-quantity-\(candidate.quantity)")
+                        }
+                    }
+                }
+                Section {
+                    TextField("Units visible in screenshot", text: $units).keyboardType(.numberPad)
+                    DatePicker("Screenshot taken", selection: $takenAt, in: ...Date.now)
+                    Button("Use this count") {
+                        guard let quantity = Int(units), quantity >= 0 else { return }
+                        choose(quantity, takenAt)
+                        dismiss()
+                    }.disabled((Int(units) ?? -1) < 0)
+                } header: { Text("Check the quantity and capture time") } footer: {
+                    Text("Save the crop on the next screen. Only the confirmed count and time enter your bag.")
+                }
+            }
+        }
+        .navigationTitle("Bag screenshot")
+        .task(id: input) { if let input { await read(input) } }
+    }
+
+    @MainActor private func read(_ input: Input) async {
+        preview = nil
+        units = ""
+        candidates = []
+        error = nil
+        reading = true
+        defer { if !Task.isCancelled { reading = false } }
+        do {
+            let bytes: Data?
+            switch input {
+            case .photo(let item): bytes = try await item.loadTransferable(type: Data.self)
+            case .sample:
+                bytes = try Bundle.main.url(forResource: "sample-crop-bag", withExtension: "png").map { try Data(contentsOf: $0) }
+            }
+            guard let data = bytes, let image = UIImage(data: data) else { throw CocoaError(.fileReadCorruptFile) }
+            try Task.checkCancellation()
+            preview = image
+            let rows = try await ScreenshotCount.read(data)
+            try Task.checkCancellation()
+            candidates = rows
+            if rows.isEmpty { error = "No clear stack count found. You can enter a number you can read in the image." }
+        } catch {
+            guard !Task.isCancelled else { return }
+            self.error = preview == nil ? "Couldn’t open this image. Choose a screenshot available on this device."
+                : "Couldn’t recognize the text. You can still read the image and enter its count."
         }
     }
 }
