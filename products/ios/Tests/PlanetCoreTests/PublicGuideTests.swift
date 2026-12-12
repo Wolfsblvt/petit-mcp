@@ -119,6 +119,29 @@ final class PublicGuideTests: XCTestCase {
         await session.close()
     }
 
+    func testSearchUsesTheSameBoardAndSetAsTheNativeGuide() async throws {
+        let reader = fixtureReader()
+        let guide = try await DailyGuide.load(using: reader)
+        XCTAssertEqual(guide.search("Set 3").map(\.action), ["Gather pears"])
+        XCTAssertEqual(guide.search("pear trees").map(\.board), [.footprints, .mingle])
+        XCTAssertEqual(guide.search("  ", on: .mingle).count, 1)
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), gradeReader: reader)
+        let catalogue = try await session.catalogue()
+        let answer = try await catalogue.perform("search_daily_tasks", argumentsJSON:
+            #"{"query":" PEAR ","board":"footprints"}"#)
+        XCTAssertTrue(answer.contains("footprints · Garden day · Set 1 · Water the pear trees"))
+        XCTAssertTrue(answer.contains("footprints · Garden day · Set 2, 3 · Gather pears"))
+        XCTAssertFalse(answer.contains("mingle"))
+        XCTAssertTrue(answer.contains("Check which"))
+        let plan = try await catalogue.perform("plan_daily_tasks", argumentsJSON:
+            #"{"open":[{"board":"footprints","title":"Garden day","set":3}]}"#)
+        XCTAssertTrue(plan.hasPrefix("Gather pears\n"))
+        XCTAssertFalse(plan.contains("Water the pear trees"))
+        let none = try await catalogue.perform("search_daily_tasks", argumentsJSON: #"{"query":"Hilltop"}"#)
+        XCTAssertTrue(none.contains("No matching task"))
+        await session.close()
+    }
+
     func testLookupAndSaveAnUnlockWithSeveralCandidateMemos() async throws {
         let reader = fixtureReader()
         let guide = try await MemoGuide.load(using: reader)
