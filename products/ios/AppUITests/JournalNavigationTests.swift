@@ -47,6 +47,16 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertEqual(app.textFields["Goal title"].value as? String, "Water the pear trees")
         app.buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts["Added to your play plan"].waitForExistence(timeout: 5))
+        app.buttons["Save checklist"].tap()
+        let saved = app.buttons["Saved checklist"]
+        XCTAssertTrue(saved.waitForExistence(timeout: 5))
+        saved.tap()
+        let done = app.buttons["Mark done Footprints · Garden day · Set 1"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        done.tap()
+        XCTAssertTrue(app.staticTexts["All selected tasks are checked off."].waitForExistence(timeout: 5))
+        app.buttons["Reopen Footprints · Garden day · Set 1"].tap()
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
     }
 
     func testSnowfallBudgetBecomesAnEditableGoal() {

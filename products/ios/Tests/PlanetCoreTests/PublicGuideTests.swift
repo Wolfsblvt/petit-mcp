@@ -89,6 +89,48 @@ final class PublicGuideTests: XCTestCase {
         await personal.close()
     }
 
+    func testSavedBoardsSurviveRelaunchAndTransferWithSeparateCounters() async throws {
+        let guide = try await DailyGuide.load(using: fixtureReader())
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let journal = PlayGoalJournal(file: file)
+        let board = DailyGuide.Checklist(guide: guide, openIDs: [0, 2, 0])
+        XCTAssertEqual(board.open.first?.tasks.count, 2)
+        try await journal.saveChecklist(board, replacing: nil, in: .personal)
+        let marked = board.changing(0, done: true)
+        try await journal.saveChecklist(marked, replacing: board, in: .personal)
+        do {
+            try await journal.saveChecklist(nil, replacing: board, in: .personal)
+            XCTFail("An older window cleared updated checkmarks")
+        } catch PlayGoalJournal.InputError.changedChecklist {}
+
+        let reopened = PlayGoalJournal(file: file)
+        let plan = try await reopened.read(.personal)
+        XCTAssertEqual(plan.checklist?.open.first?.tasks.map(\.id), [2])
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: reopened, gradeReader: fixtureReader())
+        let answer = try await session.answer("plan_play_session")
+        await session.close()
+        XCTAssertTrue(answer.contains("Mingle"))
+        XCTAssertFalse(answer.contains("Garden day"))
+        let data = try await reopened.exportPlan(in: .personal)
+        let target = PlayGoalJournal()
+        let planet = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "fixture"))
+        do {
+            _ = try await target.previewPlan(data, in: planet)
+            XCTFail("Device checklist imported into a planet")
+        } catch PlayPlanFileError.wrongPlan {}
+        let preview = try await target.previewPlan(data, in: .personal)
+        let restored = try await target.restore(preview)
+        XCTAssertEqual(restored.checklist, marked)
+        XCTAssertNil(marked.changing(2, done: true).advice())
+        XCTAssertEqual(marked.changing(0, done: false), board)
+        let tomorrow = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 1, to: board.savedAt))
+        XCTAssertTrue(try XCTUnwrap(marked.advice(at: tomorrow)).contains("still open"))
+        try await target.saveChecklist(nil, replacing: marked, in: .personal)
+        let cleared = try await target.read(.personal)
+        XCTAssertNil(cleared.checklist)
+    }
+
     func testGroupOnlyOpenTasksWithMatchingObjectives() async throws {
         let reader = fixtureReader()
         let guide = try await DailyGuide.load(using: reader)

@@ -31,7 +31,7 @@ public struct DailyGuide: Decodable, Sendable {
         let qty: Int?
     }
 
-    public enum Board: String, CaseIterable, Sendable {
+    public enum Board: String, CaseIterable, Codable, Sendable {
         case footprints, starter = "footprints-starter", mingle, bazaar = "bazaar-first-tasks"
 
         public var label: String {
@@ -44,7 +44,7 @@ public struct DailyGuide: Decodable, Sendable {
         }
     }
 
-    public struct Entry: Identifiable, Sendable {
+    public struct Entry: Identifiable, Codable, Equatable, Sendable {
         public let id: Int
         public let board: Board
         public let title, action, note, prizes: String
@@ -126,17 +126,60 @@ public struct DailyGuide: Decodable, Sendable {
         return "First Bazaar · \(next - completed) more to reach \(next) · \(prize)"
     }
 
-    /// Keep the player's order on ties. A shared objective is a suggestion, never a completion claim.
-    public func activities(openIDs: [Int]) -> [Activity] {
+    private func selection(_ ids: [Int]) -> [Entry] {
         var seen = Set<Int>()
+        return ids.filter { entries.indices.contains($0) && seen.insert($0).inserted }.map { entries[$0] }
+    }
+
+    public func activities(openIDs: [Int]) -> [Activity] {
+        Self.group(selection(openIDs))
+    }
+
+    /// Keep the player's order on ties. A shared objective is a suggestion, never a completion claim.
+    private static func group(_ items: [Entry]) -> [Activity] {
         var groups: [String: [Entry]] = [:]
         var order: [String] = []
-        for id in openIDs where entries.indices.contains(id) && seen.insert(id).inserted {
-            let item = entries[id]
+        for item in items {
             if groups[item.action] == nil { order.append(item.action) }
             groups[item.action, default: []].append(item)
         }
         return order.map { Activity(action: $0, tasks: groups[$0] ?? []) }
             .sorted { $0.tasks.count > $1.tasks.count }
+    }
+
+    /// Entry numbers belong to this saved copy of the table. Never join them to a newer table.
+    public struct Checklist: Codable, Equatable, Sendable {
+        public let savedAt: Date
+        public let entries: [Entry]
+        public private(set) var completed: Set<Int> = []
+
+        public init(guide: DailyGuide, openIDs: [Int], at date: Date = .now) {
+            savedAt = date
+            entries = guide.selection(openIDs)
+        }
+
+        public var open: [Activity] { DailyGuide.group(entries.filter { !completed.contains($0.id) }) }
+
+        public func changing(_ id: Int, done: Bool) -> Self {
+            var changed = self
+            if done { changed.completed.insert(id) }
+            else { changed.completed.remove(id) }
+            return changed
+        }
+
+        var valid: Bool {
+            let ids = Set(entries.map(\.id))
+            return !entries.isEmpty && ids.count == entries.count && completed.isSubset(of: ids)
+                && entries.allSatisfy { !$0.title.isEmpty && !$0.action.isEmpty }
+        }
+
+        public func advice(at date: Date = .now) -> String? {
+            guard let first = open.first else { return nil }
+            guard Calendar.current.isDate(savedAt, inSameDayAs: date) else {
+                return "Check whether your tasks from \(savedAt.formatted(date: .abbreviated, time: .omitted)) are still open."
+            }
+            let names = first.tasks.map(\.label).joined(separator: ", ")
+            return "\(first.action) · \(names). From your saved checklist. Check each counter in game. Time needed is unknown."
+        }
     }
 }

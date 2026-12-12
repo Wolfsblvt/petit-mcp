@@ -439,6 +439,7 @@ public struct LocalPlanetSession: Sendable {
             }
             return title + gift
         }
+        if let next = plan.checklist?.advice() { lines.append(next) }
         if let visit = progress?.unfinished(focus).first {
             lines.append(Self.describe(visit) + " Time needed is unknown. Focus: " + focus.title + ".")
         }

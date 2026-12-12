@@ -56,7 +56,7 @@ extension PlayGoalJournal {
 
 private extension PlayGoals {
     var hasValidRecords: Bool {
-        guard minutes.map({ (1...1440).contains($0) }) != false,
+        guard checklist?.valid != false, minutes.map({ (1...1440).contains($0) }) != false,
               Set(goals.map(\.id)).count == goals.count else { return false }
         guard Set(watches.map(\.itemID)).count == watches.count,
               watches.allSatisfy({ !$0.itemID.isEmpty && !$0.name.isEmpty && $0.minimum > 0 }) else { return false }
