@@ -2,6 +2,22 @@ import MCP
 import PlanetCore
 
 enum NeighborLookup {
+    static let plan = Tool(name: "plan_neighbor_gift", title: "Plan a Neighbor gift visit",
+        description: "When asked, save a selected catalogue gift for a Neighbor in this plan. Replaces the gift on an open visit to that Neighbor. Use lookup_neighbor_gifts for the slug and gift ID.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["slug", "gift_id"],
+                      "properties": ["slug": ["type": "string"], "gift_id": ["type": "string"]]],
+        annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: true))
+
+    static func save(_ arguments: [String: Value], guide: NeighborGuide, journal: PlayGoalJournal,
+                     scope: PlayGoalScope) async throws -> PlayGoal {
+        guard arguments.count == 2, case .string(let slug) = arguments["slug"], case .string(let id) = arguments["gift_id"],
+              !id.isEmpty else { throw MCPError.invalidParams("Supply the Neighbor slug and listed gift ID.") }
+        let visit = try await guide.visit(slug)
+        do { return try await journal.planGiftVisit(visit, giftID: id, in: scope) }
+        catch PlayGoalJournal.InputError.invalidGoal { throw MCPError.invalidParams("Choose a gift listed for this Neighbor.") }
+        catch PlayGoalJournal.InputError.ambiguousGoal { throw MCPError.invalidParams("Several visits to this Neighbor are open. Finish the earlier visit first.") }
+    }
+
     static let tool = Tool(name: "lookup_neighbor_gifts", title: "What should I bring a Neighbor?",
         description: "Search the public Miracle Parade catalogue by Neighbor name. Use a returned slug for loved, liked and disliked gifts and the listed birthday.",
         inputSchema: ["type": "object", "additionalProperties": false,

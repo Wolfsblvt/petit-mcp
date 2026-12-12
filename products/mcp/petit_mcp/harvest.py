@@ -37,12 +37,23 @@ def harvest_suggestion(comparison: dict) -> dict:
             reason += f" That is {trip['gain_over_home']} more than selling everything at home."
         return {**evidence, "action": "Check the listed buyer before selling your harvest.", "reason": reason,
                 "visit_code": trip["visit_code"]}
-    total = comparison["home"]["total_proceeds"]
+    home = comparison["home"]
+    total = home["total_proceeds"]
     if total is not None:
         return {**evidence, "action": "Check the home bid for your harvest.",
                 "reason": f"Home would pay {total}. No confirmed buyer on this board improves that total."}
-    return {**evidence, "action": "Check the missing crop bids before choosing a buyer.",
-            "reason": "No single confirmed destination prices the entire harvest."}
+    partial = comparison["partial_trips"][0] if comparison["partial_trips"] else home
+    missing = [line["crop"] for line in partial["lines"] if line["proceeds"] is None]
+    if len(missing) == len(partial["lines"]):
+        return {**evidence, "action": "Check the missing crop bids before choosing a buyer.",
+                "reason": "None of the supplied stacks has a confirmed sale price.", "unpriced_crops": missing}
+    code = partial["visit_code"]
+    action = f"Check buyer {code} for the priced part of your harvest." if code else "Check the priced stacks at home."
+    where = "at home or on this visit" if code else "at home"
+    subtotal = partial["known_proceeds"]
+    return {**evidence, **({"visit_code": code} if code else {}), "action": action,
+            "reason": f"The priced stacks would earn {subtotal} Dough {where}. Still unpriced: {', '.join(missing)}.",
+            "known_proceeds": subtotal, "unpriced_crops": missing}
 
 
 def include_harvest(suggestions: list[dict], comparison: dict) -> list[dict]:
@@ -51,6 +62,61 @@ def include_harvest(suggestions: list[dict], comparison: dict) -> list[dict]:
     if comparison.get("complete_trips"):
         return [move, *suggestions]
     return [*suggestions, move]
+
+
+def recipe_check(crafting: dict) -> tuple[str, str]:
+    """Choose one concrete bag or catalogue check from the shared crafting allocation."""
+    if slug := crafting.get("failed_recipe"):
+        return (f"Check the recipe for {slug} before selling.",
+                "The catalogue could not supply this recipe. Its ingredients have not been set aside.")
+    for recipe in crafting["recipes"]:
+        title = recipe.get("name") or recipe["slug"]
+        if not recipe["requirements"]:
+            return f"Open the {title} recipe in game.", "The catalogue supplied no ingredients for this recipe."
+        for requirement in recipe["requirements"]:
+            stock = requirement["stock"]
+            label = requirement.get("label") or "ingredient"
+            choices = requirement["alternatives"]
+            missing = stock["unfilled"]
+            if missing is None or not choices:
+                return (f"Check the {label} requirement for {title} in game.",
+                        "The catalogue is missing the required quantity or the list of eligible items.")
+            if not missing:
+                continue
+            unchecked = set(stock["unrecorded_options"])
+            examples = [item["name"] for item in choices if item.get("name") and
+                        (not unchecked or item["id"] in unchecked)]
+            reason = f"The recorded bag leaves {missing} unfilled for this slot after reservations."
+            if examples and examples != [label]:
+                reason += " Check " + " or ".join(examples[:3]) + "."
+            return f"Check your bag for {missing} × {label} for {title} before selling.", reason
+    return "Check the recipes before selling.", "The recorded bag does not cover the full crafting list."
+
+
+def include_recorded_harvest(suggestions: list[dict], result: dict) -> list[dict]:
+    """Keep bag provenance and unpriced surplus visible when a sale becomes a first move."""
+    if result["status"] == "check_recipe_before_sale":
+        action, reason = recipe_check(result["crafting_plan"])
+        return [*suggestions, {"action": action, "reason": reason,
+                               "source": result["source"], "bag_sale_status": result["status"]}]
+    if sale := result.get("sale"):
+        move = harvest_suggestion(sale)
+        move["source"] = result["source"]
+        move["reason"] += " This estimate covers only the priced surplus from your dated bag counts."
+        move["unpriced_item_ids"] = result["unmatched_crop_ids"] + [
+            row["item_id"] for row in result["stacks"] if row["available_to_sell"] and row["status"] != "priced"]
+        return [move, *suggestions] if sale.get("complete_trips") else [*suggestions, move]
+    actions = {
+        "needs_fresh_prices": "Refresh the shop and board before pricing your recorded harvest.",
+        "no_positive_crop_or_forage_counts": "Record the crop quantities in your bag.",
+        "all_reserved": "Keep your recorded harvest for later.",
+        "no_priced_surplus": "Check the grades and missing bids for your surplus.",
+    }
+    reason = ("Your keep quantities cover every recorded crop and forage stack." if result["status"] == "all_reserved"
+              else "Your recorded bag has no confirmed sale estimate.")
+    return [*suggestions, {"action": actions.get(result["status"], "Check the crop grade catalogue before selling."),
+                          "source": result["source"], "reason": reason,
+                          "bag_sale_status": result["status"]}]
 
 
 def sale_option(stacks: list[dict], visit_code: str | None, bids: dict) -> dict:
@@ -134,6 +200,9 @@ async def recorded_sale(records: list[dict], shop: dict, board: dict, keep: dict
                           "Check the dated counts before selling. The journal is unchanged."}
     if not candidates:
         return {**result, "status": "no_positive_crop_or_forage_counts"}
+    if all(keep.get(r["item_id"], 0) >= r["quantity"] for r in candidates):
+        return {**result, "status": "all_reserved", "stacks": [
+            {**r, "keep_quantity": r["quantity"], "available_to_sell": 0, "status": "reserved"} for r in candidates]}
     if shop.get("crop_period_expired") is not False:
         return {**result, "status": "needs_fresh_prices", "shop_observed_at": shop.get("observed_at")}
     reference = await catalogue.fetch("/datasets/crop-grades", langs=language)
@@ -147,7 +216,7 @@ async def recorded_sale(records: list[dict], shop: dict, board: dict, keep: dict
         item_id = identity.split(".", 1)[1]
         variants = grades.get(item_id, [])
         if not any(v["catalogue_id"] == identity for v in variants):
-            if identity.startswith("crop."):
+            if identity.startswith("crop.") and keep.get(identity, 0) < record["quantity"]:
                 result["unmatched_crop_ids"].append(identity)
             continue
         reserved = min(keep.get(identity, 0), record["quantity"])
@@ -165,7 +234,7 @@ async def recorded_sale(records: list[dict], shop: dict, board: dict, keep: dict
         home = quote.get("home_unit_bid")
         row.update(home_unit_bid=home, home_proceeds=home * quantity if home is not None else None,
                    conflicting_home_bids=quote.get("conflicting_home_bids", []))
-        if home is None and not any(len(prices) == 1 for prices in quote.get("visit_prices", {}).values()):
+        if home is None and not any(len(prices) == 1 and None not in prices for prices in quote.get("visit_prices", {}).values()):
             row["status"] = "no_confirmed_destination"
             continue
         row["status"] = "priced"

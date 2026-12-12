@@ -20,6 +20,8 @@ struct PlanetJournalView: View {
     var body: some View {
         NavigationStack {
             List {
+                NavigationLink("What should I do first?") { FirstMoveView(files: journal, imported: roles, cards: cardJournal, saved: savedCards) }
+                    .disabled(loading)
                 Section {
                     Button("Open HoYoLAB Planet Card") { showingCard = true }.disabled(clearingSignIn)
                     ForEach(savedCards, id: \.self) { role in
@@ -46,7 +48,7 @@ struct PlanetJournalView: View {
                     Button(importing ? "Importing…" : "Import progress readings") { pickingFile = true }
                         .disabled(importing)
                 } footer: {
-                    Text("Choose a Petit Planet readings export from Files. This journal saves progress counters on this device.")
+                    Text("Choose a Petit Planet readings export from Files to save progress and resident rosters on this device.")
                 }
                 Section {
                     NavigationLink("Explore a sample planet") { SamplePlanetView() }
@@ -155,15 +157,20 @@ private struct PlanetTimeline: View {
     let goals: PlayGoalJournal
     let journalID: UUID
     var sample = false
-    @State private var nextGoal: PlayGoal?
+    @State private var plan: PlayGoals?
     @State private var focus: CollectionFocus = .nearestFinish
 
     var body: some View {
         List {
-            if let nextGoal {
+            if let plan, let nextGoal = plan.agenda().selected.first {
                 Section("Your next goal") {
                     Text(nextGoal.title).font(.headline)
                     Text("Your priority \(nextGoal.priority)/5" + (nextGoal.minutes.map { " · \($0) min" } ?? ""))
+                    if let recipe = nextGoal.recipe, let role = cards.first?.role {
+                        Text(recipe.packing(in: plan).nextAction)
+                        RecipeIngredientLink(goal: nextGoal, journal: goals, scope: .init(journalID: journalID, role: role),
+                                             sample: sample) { self.plan = $0 }
+                    }
                 }
             }
             if let role = cards.first?.role, let progress = OmnidexProgress(for: role, in: cards) {
@@ -214,25 +221,108 @@ private struct PlanetTimeline: View {
                 }
             }
             if let role = cards.first?.role {
+                NavigationLink("Crop bag") {
+                    CropBagView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
+                }
+                if let card = cards.first(where: { $0.roster != nil }), let roster = card.roster {
+                    NavigationLink("Resident roster") {
+                        List {
+                            Section {
+                                ForEach(roster.names, id: \.self) { name in
+                                    NavigationLink(name) {
+                                        NeighborGuideView(journal: goals, scope: .init(journalID: journalID, role: role),
+                                                          sample: sample, initialName: name)
+                                    }
+                                }
+                                if !roster.coverage.isEmpty { Text(roster.coverage).foregroundStyle(.secondary) }
+                            } header: { Text("Listed on this card") } footer: {
+                                Text("\(card.source) · \(card.observedAt.formatted())")
+                            }
+                            NavigationLink("Plan Neighbor visits") {
+                                NeighborRoundView(card: card, journal: goals, scope: .init(journalID: journalID, role: role))
+                            }
+                        }.navigationTitle("Resident roster")
+                    }
+                }
                 NavigationLink("Ask about this planet") { PlanetQuestions(role: role, cards: cards, goals: goals, journalID: journalID) }
-                NavigationLink("Chat on this device") { PlanetChat(scope: .init(journalID: journalID, role: role), cards: cards, goals: goals) }
+                NavigationLink("Chat on this device") { PlanetChat(scope: .init(journalID: journalID, role: role), cards: cards, goals: goals, sample: sample) }
                 NavigationLink("Plan this planet visit") {
                     PlayPlanView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
                 }
                 NavigationLink("Recipe guide for this planet") {
                     RecipeGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
                 }
-                NavigationLink("Neighbor gift guide") { NeighborGuideView() }
+                NavigationLink("Neighbor gift guide") {
+                    NeighborGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
+                }
             }
         }
         .task {
             guard let role = cards.first?.role else { return }
-            let plan = try? await goals.read(.init(journalID: journalID, role: role))
-            nextGoal = plan?.agenda().selected.first
+            plan = try? await goals.read(.init(journalID: journalID, role: role))
             focus = plan?.collectionFocus ?? .nearestFinish
         }
     }
 
+}
+
+struct NeighborRoundView: View {
+    let card: PlanetReading
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    var changed: (PlayGoals) -> Void = { _ in }
+    @State private var plan: PlayGoals?
+    @State private var saving = false
+    @State private var failure: String?
+
+    var body: some View {
+        TimelineView(.everyMinute) { clock in
+            List {
+                if let failure {
+                    Text(failure)
+                    Button("Reload visit journal") { Task { await load() } }
+                }
+                if let plan, let round = NeighborRound(card: card, reports: plan.visits, now: clock.date) {
+                    Section {
+                        if let next = round.next { Text("Next visit: \(next.name)").font(.headline) }
+                        else { Text(round.advice) }
+                    } footer: { Text("\(card.source) · \(card.observedAt.formatted()). Today follows your device calendar.") }
+                    Section("Visit journal") {
+                        ForEach(round.stops) { stop in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(stop.name).font(.headline)
+                                Text(stop.lastReport.map { "Last reported visit: \($0.formatted())" } ?? "No visit recorded")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                                Button(stop.visitedToday ? "Undo today’s visit" : "Mark visited today") {
+                                    saving = true
+                                    Task { await mark(stop) }
+                                }.buttonStyle(.borderless).disabled(saving)
+                                    .accessibilityLabel(stop.visitedToday ? "Undo today’s visit to \(stop.name)" : "Mark \(stop.name) visited today")
+                            }
+                        }
+                        if let coverage = card.roster?.coverage, !coverage.isEmpty { Text(coverage).foregroundStyle(.secondary) }
+                    }
+                } else if failure == nil { ProgressView("Opening visit journal…") }
+            }
+        }
+        .navigationTitle("Neighbor visits")
+        .task { await load() }
+    }
+
+    @MainActor private func load() async {
+        do { plan = try await journal.read(scope); failure = nil }
+        catch { failure = "Couldn’t read this planet’s visits." }
+    }
+
+    @MainActor private func mark(_ stop: NeighborRound.Stop) async {
+        defer { saving = false }
+        do {
+            let updated = try await journal.setVisited(!stop.visitedToday, name: stop.name, in: scope)
+            plan = updated
+            changed(updated)
+            failure = nil
+        } catch { failure = "Couldn’t save the visit. Try again." }
+    }
 }
 
 private struct PlanetQuestions: View {

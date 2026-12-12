@@ -22,7 +22,8 @@
       "observed_at": "2026-03-01T10:01:00Z",
       "facts": {
         "entries": [
-          {"id": "sample-wheat", "name": "Wheat", "unit_price": 21, "visit_code": "Sample Garden", "stale_period": false}
+          {"id": "sample-wheat", "name": "Wheat", "unit_price": 21, "visit_code": "Sample Garden", "stale_period": false},
+          {"id": "sample-turnip", "name": "Turnip", "unit_price": 12, "visit_code": "Sample Hill", "stale_period": false}
         ]
       }
     }

@@ -139,7 +139,8 @@ def birthday_in_window(entry: dict, starting: date, days: int) -> tuple[bool, da
     return True, None
 
 
-async def birthdays(roster: dict, records: list[dict], starting: date, days: int, language: str) -> dict:
+async def birthdays(roster: dict, records: list[dict], starting: date, days: int, language: str,
+                    visited: dict[str, str] | None = None) -> dict:
     """Select birthdays of dated residents before allocating gifts from this player's recorded bag."""
     if roster.get("status") != "observed":
         return roster
@@ -161,12 +162,32 @@ async def birthdays(roster: dict, records: list[dict], starting: date, days: int
         if not known:
             answer["unresolved"].append({"name": name, "reason": "unknown_birthday"})
         elif occasion is not None:
-            answer["suggestions"].append({"name": name, "birthday_on": occasion.isoformat(),
-                                          "days_until": (occasion - starting).days})
+            stop = {"name": name, "birthday_on": occasion.isoformat(), "days_until": (occasion - starting).days}
+            if visited and name.casefold() in visited:
+                answer.setdefault("already_visited", []).append({**stop, "visited_at": visited[name.casefold()]})
+            else:
+                answer["suggestions"].append(stop)
     answer["suggestions"].sort(key=lambda row: (row["days_until"], row["name"].casefold()))
     if not answer["suggestions"]:
         return answer
     return await pack_stops(answer, by_name, refs, records, language)
+
+
+def birthday_moves(plan: dict) -> list[dict]:
+    """Make the matched birthdays actionable without treating a dated bag count as a fresh inventory."""
+    moves = []
+    for stop in plan.get("suggestions", []):
+        gift = stop.get("gift")
+        reason = f"Their catalogue birthday matches the in-game date you supplied ({stop['birthday_on']})."
+        if gift:
+            label = gift.get("name") or gift["id"]
+            reason += f" Your bag record from {gift['counted_at']} supports bringing one {label} ({gift['reaction']})."
+        else:
+            reason += " Check your bag before choosing a gift."
+        moves.append({"action": f"Look for {stop['name']} for a birthday visit.", "reason": reason,
+                      "source": "dated Planet Card and Miracle Parade", "observed_at": plan["roster_observed_at"],
+                      "note": "Confirm the birthday event and gift availability in game."})
+    return moves
 
 
 async def pack_stops(answer: dict, by_name: dict, refs: list, records: list[dict], language: str) -> dict:

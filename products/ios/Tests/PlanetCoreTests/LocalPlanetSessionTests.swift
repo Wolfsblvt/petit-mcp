@@ -10,7 +10,17 @@ final class LocalPlanetSessionTests: XCTestCase {
         let role = try XCTUnwrap(cards.first?.role)
         let session = try await LocalPlanetSession.open(for: role, readings: cards)
         let choices = try await session.questions()
-        XCTAssertEqual(Set(choices.map(\.id)), ["plan_play_session", "list_play_goals", "next_collection_visit", "get_collection_progress", "compare_planet_readings", "latest_planet_reading"])
+        XCTAssertEqual(Set(choices.map(\.id)), ["plan_play_session", "list_play_goals", "next_collection_visit", "get_collection_progress", "compare_planet_readings", "latest_planet_reading", "get_resident_roster", "plan_neighbor_round", "get_crop_bag"])
+        let residents = try await session.answer("get_resident_roster")
+        XCTAssertTrue(residents.contains("Synthetic Planet Card · 2026-01-03T10:00:00Z"))
+        XCTAssertTrue(residents.contains("Orchard Friend"))
+        XCTAssertTrue(residents.contains("1 entry had no name."))
+        let empty = PlanetReading(role: role, source: "Newer card", observedAt: .distantFuture, counters: [:], roster: .init(names: [], unnamedCount: 0))
+        let updated = try await LocalPlanetSession.open(for: role, readings: cards + [empty])
+        let currentRoster = try await updated.answer("get_resident_roster")
+        XCTAssertTrue(currentRoster.contains("no resident entries"))
+        XCTAssertFalse(currentRoster.contains("Orchard Friend"))
+        await updated.close()
         let latest = try await session.answer("latest_planet_reading")
         XCTAssertTrue(latest.contains("Synthetic Chronicle · 2026-01-03T10:30:00Z"))
         XCTAssertTrue(latest.contains("Profile · Level: 5"))
@@ -29,6 +39,8 @@ final class LocalPlanetSessionTests: XCTestCase {
         XCTAssertTrue(noEvidence.contains("no unfinished category"))
         let otherReading = try await other.answer("latest_planet_reading")
         XCTAssertEqual(otherReading, "There are no saved readings for this planet.")
+        let otherRoster = try await other.answer("get_resident_roster")
+        XCTAssertTrue(otherRoster.contains("No saved reading"))
         await other.close()
     }
 
@@ -85,6 +97,19 @@ final class LocalPlanetSessionTests: XCTestCase {
         let other = PlayGoalScope(journalID: UUID(), role: role)
         let separatePlan = try await journal.read(other)
         XCTAssertNil(separatePlan.collectionFocus)
+    }
+
+    func testTimeAloneStillProducesAnActionAndAnUnestimatedGoalCanBeUsed() async throws {
+        let goals = PlayGoalJournal()
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: goals)
+        let empty = try await session.answer("plan_play_session", availableMinutes: 15)
+        XCTAssertTrue(empty.hasPrefix("Add a goal"))
+        _ = try await session.changeGoal(action: "save", title: "Gather fruit")
+        let unknown = try await session.answer("plan_play_session", availableMinutes: 15)
+        XCTAssertTrue(unknown.hasPrefix("Estimate how long “Gather fruit”"))
+        let normal = try await session.answer("plan_play_session")
+        XCTAssertTrue(normal.hasPrefix("1. Gather fruit"))
+        await session.close()
     }
 
     func testAssistantGoalEditsAreScopedRepeatableAndVisibleToThePlanner() async throws {

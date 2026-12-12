@@ -71,4 +71,28 @@ final class PlanetHistoryTests: XCTestCase {
         XCTAssertEqual(results.map(\.source), ["Card", "Chronicle", "Card"])
         XCTAssertGreaterThan(results[0].observedAt, results[2].observedAt)
     }
+
+    func testReopenedRosterRetainsNamesAcrossPartialImportsAndAcceptsAnExplicitEmptyList() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let account = UUID()
+        let role = PlanetReading.Role(uid: "7", server: "fixture")
+        func reading(_ facts: String) throws -> PlanetReading {
+            let json = #"{"role":{"uid":"7","server":"fixture"},"source":"Card","observed_at":"2026-01-03T10:00:00Z","facts":\#(facts)}"#
+            return try JSONDecoder().decode(PlanetReading.self, from: Data(json.utf8))
+        }
+        do {
+            let history = try PlanetHistory(accountID: account, directory: directory)
+            try history.remember(reading(#"{"profile":{"level":2}}"#))
+            try history.remember(reading(#"{"neighbors":{"entries":[{"npc_name":" Cove "},{"name":"COVE"},null,{"npc_name":" " ,"name":"Hill"}],"returned_count":"6"}}"#))
+            try history.remember(reading(#"{"record_card":{"residents":0},"neighbors":{"returned_count":0}}"#))
+        }
+        let reopened = try PlanetHistory(accountID: account, directory: directory)
+        let card = try XCTUnwrap(reopened.readings(for: role).first)
+        XCTAssertEqual(card.roster?.names, ["Cove", "Hill"])
+        XCTAssertEqual(card.roster?.unnamedCount, 3)
+        XCTAssertEqual(card.counters, ["profile.level": 2, "record_card.residents": 0])
+        try reopened.remember(reading(#"{"neighbors":{"entries":[]}}"#))
+        XCTAssertEqual(try reopened.readings(for: role).first?.roster, .init(names: [], unnamedCount: 0))
+    }
 }

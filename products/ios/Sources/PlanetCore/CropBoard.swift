@@ -6,6 +6,7 @@ public struct CropBoard: Codable, Equatable, Sendable {
         let itemID: String
         let code: String
         let unitPrice: Int?
+        let name: String?
     }
 
     public let observedAt: Date
@@ -18,6 +19,17 @@ public struct CropBoard: Codable, Equatable, Sendable {
 }
 
 extension HomeShopReading {
+    /// Keep a listed crop available even when the home shop has no bid for its grade.
+    public var boardOnlyCrops: [Bid] {
+        guard let board else { return [] }
+        let homeIDs = Set(bids.compactMap(\.itemID))
+        let groups = Dictionary(grouping: board.offers.filter { !homeIDs.contains($0.itemID) }, by: \.itemID)
+        return groups.map { id, offers in
+            let names = Set(offers.compactMap(\.name).filter { !$0.isEmpty })
+            return Bid(itemID: id, name: names.count == 1 ? names.first : nil, unitPrice: nil)
+        }.sorted { ($0.label, $0.itemID ?? "") < ($1.label, $1.itemID ?? "") }
+    }
+
     /// Compare one crop stack to the reachable bids in the paired display.
     public func boardComparison(for bid: Bid, units: Int?, at now: Date) -> String? {
         guard let board else { return nil }

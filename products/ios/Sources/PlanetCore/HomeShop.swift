@@ -40,6 +40,10 @@ public struct HomeShopReading: Codable, Equatable, Sendable {
             lines.append("\(bid.label)\(id): \(price(for: bid, units: units))")
             if let comparison = boardComparison(for: bid, units: units, at: now) { lines.append(comparison) }
         }
+        for crop in boardOnlyCrops {
+            lines.append("Board only · \(crop.label) [\(crop.itemID ?? "")] · no home bid listed")
+            if let comparison = boardComparison(for: crop, units: units, at: now) { lines.append(comparison) }
+        }
         lines.append("This shop display has no planet identifier.")
         return lines.joined(separator: "\n")
     }
@@ -115,6 +119,7 @@ private struct BoardPacket: Decodable {
     struct Facts: Decodable { let entries: [Entry]? }
     struct Entry: Decodable {
         let id: Shop.Identifier?
+        let name: String?
         let unit_price: Int?
         let stale_period: Bool?
         let visit_code: String?
@@ -132,7 +137,8 @@ private struct BoardPacket: Decodable {
         for row in entries where row.stale_period == false {
             guard let id = row.id?.text, !id.isEmpty,
                   let code = row.visit_code?.trimmingCharacters(in: .whitespacesAndNewlines), !code.isEmpty else { continue }
-            offers.append(.init(itemID: id, code: code, unitPrice: row.unit_price.flatMap { $0 >= 0 ? $0 : nil }))
+            offers.append(.init(itemID: id, code: code, unitPrice: row.unit_price.flatMap { $0 >= 0 ? $0 : nil },
+                                name: row.name?.trimmingCharacters(in: .whitespacesAndNewlines)))
         }
         return CropBoard(observedAt: observed, rowsSeen: entries.count, offers: offers)
     }

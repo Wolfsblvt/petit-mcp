@@ -2,14 +2,19 @@
 
 import argparse
 import asyncio
-from datetime import datetime
+from datetime import date, datetime
 import logging
 import os
 from pathlib import Path
 
-from pydantic import ValidationError, validate_call
+from pydantic import TypeAdapter, ValidationError, validate_call
 
-from .server import journal, list_goals, save_goal, what_should_i_do_next
+from . import catalogue, recipes
+from .harvest import Harvest
+from .ingredients import BagCounts
+from .server import (forget_ingredient_count, forget_neighbor_visit, journal, list_goals, list_ingredient_counts,
+                     list_neighbor_visits, record_bag_counts, record_named_bag_counts, record_neighbor_visit,
+                     save_goal, what_should_i_do_next)
 
 
 def plain(value: str) -> str:
@@ -26,6 +31,32 @@ def observation_time(value: str) -> str:
     return stamp.astimezone().strftime("%Y-%m-%d %H:%M %z") if stamp.utcoffset() is not None else plain(value)
 
 
+def harvest_lines(sale: dict) -> list[str]:
+    """Show which stacks to carry on the single trip the planner selected."""
+    if sale["status"] == "choose_crop_id":
+        return ["", "Rerun --sell with the matching crop ID:"] + [
+            f"   {plain(str(row['id']))} | {plain(row.get('name') or 'Unknown name')}" for row in sale["choices"]]
+    if sale["status"] != "compared":
+        return []
+    trips = sale["complete_trips"] or sale["partial_trips"]
+    option = trips[0] if trips else sale["home"]
+    lines = ["", "Your harvest"]
+    for row in option["lines"]:
+        stack = f"{row['quantity']} x {plain(row['crop'])}"
+        if row["proceeds"] is None:
+            lines.append(f"   {stack}: no confirmed bid")
+        else:
+            destination = plain(option["visit_code"]) if row["sell_at"] == "visit" else "home"
+            lines.append(f"   {stack}: {destination} at {row['unit_bid']} = {row['proceeds']} Dough")
+    if option["total_proceeds"] is not None:
+        lines.append(f"   Total: {option['total_proceeds']} Dough")
+    else:
+        lines.append(f"   Priced stacks: {option['known_proceeds']} Dough")
+    if trips:
+        lines.append("   Confirm the visit code and bids before travelling.")
+    return lines
+
+
 def display(plan: dict, *, available_planets: list[dict] | None = None) -> str:
     """Render the recommended actions with their evidence and any player-estimated budget."""
     lines = ["Your Petit Planet play plan"]
@@ -36,8 +67,9 @@ def display(plan: dict, *, available_planets: list[dict] | None = None) -> str:
     for index, rec in enumerate(plan["recommendations"], 1):
         lines.extend(["", f"{index}. {plain(rec['action'])}", "   " + plain(rec["reason"])])
         evidence = plain(rec["source"] or "Source unavailable")
-        if rec.get("observed_at"):
-            evidence += " | observed " + observation_time(rec["observed_at"])
+        observed_at = rec.get("observed_at") or rec.get("roster_observed_at")
+        if observed_at:
+            evidence += " | observed " + observation_time(observed_at)
         lines.append("   " + evidence)
         for mark in rec.get("milestones", []):
             rewards = ", ".join(f"{plain(r['name'])} x {r['quantity']}" for r in mark["rewards"]
@@ -69,6 +101,44 @@ def display(plan: dict, *, available_planets: list[dict] | None = None) -> str:
                 lines.append(f"   Check {plain(grade['ingredient'] or 'ingredient')} grade: {plain(str(grade['grade']))}.")
         if rec.get("note"):
             lines.append("   " + plain(rec["note"]))
+    if sale := plan.get("harvest_comparison"):
+        lines.extend(harvest_lines(sale))
+    if bag := plan.get("recorded_harvest"):
+        if bag.get("role"):
+            lines.append("\nRecorded bag: " + plain(bag["role"]["uid"]) + " | " + plain(bag["role"]["server"]))
+        if gifts := bag.get("birthday_reserve"):
+            lines.append("Packed for birthday visits:")
+            for gift in gifts:
+                lines.append(f"   {gift['pack_quantity']} x {plain(gift.get('name') or gift['id'])} [{plain(gift['id'])}]")
+        if reserve := bag.get("recipe_reserve"):
+            lines.append("Set aside for cooking:")
+            names = {row["item_id"]: row.get("name") for row in reserve["records_used"]}
+            for item, amount in reserve["quantities"].items():
+                lines.append(f"   {amount} x {plain(names.get(item) or item)} [{plain(item)}]")
+        if cooking := bag.get("crafting_plan"):
+            if cooking.get("failed_recipe"):
+                lines.append(f"   Could not read {plain(cooking['failed_recipe'])}: {plain(cooking['status'])}")
+            for dish in cooking.get("recipes", []):
+                lines.append(f"   {dish['crafts']} x {plain(dish.get('name') or dish['slug'])}")
+                if not dish["requirements"]:
+                    lines.append("      Check the ingredients in game. The catalogue supplied no slots.")
+                for slot in dish["requirements"]:
+                    missing = slot["stock"]["unfilled"]
+                    label = plain(slot.get("label") or "Ingredient")
+                    if missing is None or not slot.get("alternatives"):
+                        lines.append(f"      {label}: check the required quantity and options in game.")
+                    elif missing:
+                        lines.append(f"      {label}: {missing} still unfilled from recorded counts.")
+        for row in bag.get("stacks", []):
+            lines.append(f"   {plain(row['item_id'])}: {row['quantity']} recorded, keep {row['keep_quantity']}, "
+                         f"{row['available_to_sell']} available | {plain(row['status'])} | {observation_time(row['observed_at'])}")
+        if bag.get("unmatched_crop_ids"):
+            lines.append("   Unmatched crop IDs: " + ", ".join(plain(item) for item in bag["unmatched_crop_ids"]))
+        if sale := bag.get("sale"):
+            lines.extend(harvest_lines(sale))
+    birthday_message = (plan.get("birthday_plan") or {}).get("message")
+    if birthday_message:
+        lines.extend(["", plain(birthday_message)])
     if available_planets is not None:
         lines.append("\nNo saved planet matches that selection.")
     choices = plan["matching_planets"] if available_planets is None else available_planets
@@ -108,6 +178,122 @@ def run_goal(args, parser):
         print(f"Saved goal {args.id}.")
 
 
+def selected_role(args, parser) -> dict:
+    """Use one unambiguous planet or display the choices before touching its records."""
+    if args.uid and args.server:
+        return {"uid": args.uid, "server": args.server}
+    matches = [role for role in journal().planning_roles() if (not args.uid or role["uid"] == args.uid)
+               and (not args.server or role["server"] == args.server)]
+    if len(matches) != 1:
+        choices = ", ".join(f"{plain(r['uid'])} ({plain(r['server'])})" for r in matches)
+        parser.error(f"Choose a planet with --uid and --server before {args.command}." + (f" Matches: {choices}." if choices else ""))
+    return matches[0]
+
+
+def run_bag(args, parser):
+    """Use the same dated counts and public-name matching as the MCP tools."""
+    role = selected_role(args, parser)
+    try:
+        if args.bag_action == "list":
+            rows = validate_call(list_ingredient_counts)(**role)["counts"]
+            for row in rows:
+                print(f"{plain(row['item_id'])} | {row['quantity']} | {plain(row['source'])} | {observation_time(row['observed_at'])}")
+            if not rows:
+                print("No bag counts recorded for this planet.")
+            return
+        if args.bag_action == "forget":
+            result = validate_call(forget_ingredient_count)(**role, item_id=args.item_id)
+            print("Forgot the count." if result["removed"] else "No count recorded for that item.")
+            return
+        if args.by_id:
+            receipt = validate_call(record_bag_counts)(**role, counts={args.item: args.quantity}, observed_at=args.at, source=args.source)
+        else:
+            result = asyncio.run(validate_call(record_named_bag_counts)(**role,
+                readings=[{"name": args.item, "quantity": args.quantity}], observed_at=args.at, source=args.source, language=args.language))
+            if result["status"] != "ok":
+                parser.error(f"Catalogue lookup: {plain(result['status'])}. Try again or use bag record --id ITEM_ID QUANTITY.")
+            if result["unresolved"]:
+                unresolved = result["unresolved"][0]
+                options = ", ".join(plain(row["id"]) for row in unresolved.get("candidates", []))
+                parser.error("No unique catalogue match. Use bag record --id with an exact item ID." + (f" Matches: {options}." if options else ""))
+            receipt = result["journal"]
+        if receipt["recorded"]:
+            print(f"Recorded {plain(receipt['recorded'][0])} | {args.quantity} | {observation_time(receipt['observed_at'])}")
+        elif receipt.get("same_time_counts_preserved"):
+            print("Kept the existing count from the same observation time.")
+        else:
+            print("Kept the newer count already in your bag.")
+    except ValueError as error:
+        if isinstance(error, ValidationError):
+            problem = error.errors(include_input=False)[0]
+            parser.error(f"Invalid {problem['loc'][0]}. {problem['msg']}")
+        parser.error(str(error))
+
+
+def run_visit(args, parser):
+    """Keep terminal and assistant visit reports in the same planet journal."""
+    role = selected_role(args, parser)
+    try:
+        if args.visit_action == "list":
+            page = validate_call(list_neighbor_visits)(**role, name=args.name, offset=args.offset)
+            for row in page["visits"]:
+                parts = [row["visited_at"], plain(row["name"])]
+                if row["gift"]:
+                    parts.append("Gift: " + plain(row["gift"]))
+                if row["note"]:
+                    parts.append(plain(row["note"]))
+                print(" | ".join(parts))
+            if not page["visits"]:
+                print("No matching visit reports on this page.")
+            if page["next_offset"] is not None:
+                print(f"More reports: add --offset {page['next_offset']}.")
+        elif args.visit_action == "undo":
+            result = validate_call(forget_neighbor_visit)(**role, name=args.name, visited_at=args.at)
+            print("Removed the visit report." if result["removed"] else "No visit matched that name and timestamp.")
+        else:
+            reported = validate_call(record_neighbor_visit)(**role, name=args.name, visited_at=args.at or datetime.now().astimezone(),
+                                                            gift=args.gift, note=args.note)
+            print(f"Recorded {plain(reported['name'])} | {reported['visited_at']}")
+    except ValidationError as error:
+        problem = error.errors(include_input=False)[0]
+        parser.error(f"Invalid {problem['loc'][0]}. {problem['msg']}")
+
+
+async def cooking_list(entries):
+    """Resolve displayed dish names locally. A lowercase catalogue slug can be used directly."""
+    portions = {}
+    for label, amount in entries:
+        try:
+            count = int(amount)
+        except ValueError:
+            count = 0
+        if count < 1:
+            raise ValueError("Give each dish a positive whole number of crafts.")
+        if label in portions:
+            raise ValueError("Give each dish once with the total number of crafts.")
+        portions[label] = count
+    names = [name for name in portions if not catalogue.SEGMENT.fullmatch(name)]
+    matched = {}
+    if names:
+        result = await catalogue.match_names(names, "eng", kind="recipe")
+        if result["status"] != "ok":
+            raise ValueError(f"Recipe names unavailable: {plain(result['status'])}. Try the catalogue slug.")
+        if result["unresolved"]:
+            row = result["unresolved"][0]
+            choices = ", ".join(plain(option["slug"]) for option in row["candidates"] if option.get("slug"))
+            raise ValueError(f"No unique recipe for {plain(row['name'])}. Use its catalogue slug." + (f" Matches: {choices}." if choices else ""))
+        matched = result["matched"]
+    crafts = {}
+    for name, count in portions.items():
+        slug = matched[name].get("slug") if name in matched else name
+        if not isinstance(slug, str) or not catalogue.SEGMENT.fullmatch(slug):
+            raise ValueError(f"No usable catalogue slug for {plain(name)}.")
+        if slug in crafts:
+            raise ValueError("Two entries select the same dish. Give its total craft count once.")
+        crafts[slug] = count
+    return TypeAdapter(recipes.CraftingList).validate_python(crafts)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state-dir", type=Path, help="The same private folder used by petit-connect")
@@ -115,7 +301,43 @@ def main(argv=None):
     parser.add_argument("--reward", action=argparse.BooleanOptionalAction, default=None, help="Override the saved reward priority for this session")
     parser.add_argument("--uid", help="Select a saved planet by UID")
     parser.add_argument("--server", help="Select a saved planet's server")
+    parser.add_argument("--birthdays-on", type=date.fromisoformat, metavar="YYYY-MM-DD",
+                        help="Check resident birthdays for the date shown in game")
+    parser.add_argument("--visits-since", type=datetime.fromisoformat, metavar="TIMESTAMP",
+                        help="Skip Neighbors with a visit recorded since this time, including its UTC offset")
+    parser.add_argument("--sell", nargs=2, metavar=("CROP", "QUANTITY"), action="append",
+                        help="Value a harvest stack using your saved shop and board. Repeat for more crops.")
+    parser.add_argument("--sell-from-bag", action="store_true", help="Compare the sale of recorded crops on one planet")
+    parser.add_argument("--cook-before-selling", nargs=2, metavar=("DISH", "CRAFTS"), action="append",
+                        help="Set aside ingredients before pricing the surplus. Use an English recipe name or catalogue slug. Repeat for several dishes.")
+    parser.add_argument("--keep", nargs=2, metavar=("ITEM_ID", "QUANTITY"), action="append",
+                        help="Reserve this many units of a recorded bag item before pricing a sale. Repeat for other items.")
     commands = parser.add_subparsers(dest="command")
+    bag = commands.add_parser("bag", help="Record, read or forget dated bag counts for one planet")
+    bag_actions = bag.add_subparsers(dest="bag_action", required=True)
+    bag_actions.add_parser("list", help="Show the catalogue ID, count, source and observation time")
+    forget = bag_actions.add_parser("forget", help="Return the count for a catalogue item to unknown")
+    forget.add_argument("item_id")
+    count = bag_actions.add_parser("record", help="Record one absolute count by display name or exact catalogue ID")
+    count.add_argument("item")
+    count.add_argument("quantity", type=int)
+    count.add_argument("--id", dest="by_id", action="store_true", help="Use an exact catalogue ID offline")
+    count.add_argument("--language", default="eng", help="Language of the displayed name, such as eng or deu")
+    count.add_argument("--source", choices=("player_report", "screenshot"), default="player_report")
+    count.add_argument("--at", type=datetime.fromisoformat, help="Count time including its UTC offset. Required for a screenshot.")
+    visits = commands.add_parser("visit", help="Record a Neighbor visit, read reports or undo one")
+    visit_actions = visits.add_subparsers(dest="visit_action", required=True)
+    record = visit_actions.add_parser("record", help="Record a visit now or at a supplied time")
+    record.add_argument("name")
+    record.add_argument("--at", type=datetime.fromisoformat, help="Visit time including its UTC offset")
+    record.add_argument("--gift", help="Gift you gave")
+    record.add_argument("--note", default="", help="Your private visit note")
+    history = visit_actions.add_parser("list", help="Read the newest 20 matching reports")
+    history.add_argument("name", nargs="?", help="Filter by Neighbor name")
+    history.add_argument("--offset", type=int, default=0, help="Continue from the offset shown on the previous page")
+    undo = visit_actions.add_parser("undo", help="Remove one visit report by its name and exact timestamp")
+    undo.add_argument("name")
+    undo.add_argument("at", type=datetime.fromisoformat)
     goals = commands.add_parser("goal", help="Keep goals in the same journal your assistant uses")
     actions = goals.add_subparsers(dest="goal_action", required=True)
     actions.add_parser("list", help="Show saved goals, including finished ones")
@@ -127,17 +349,51 @@ def main(argv=None):
     edit.add_argument("--estimate", type=int, help="Your estimate in minutes")
     edit.add_argument("--priority", type=int, choices=range(1, 6), default=3, help="Priority from 1 to 5 (highest)")
     args = parser.parse_args(argv)
+    if (args.keep or args.sell_from_bag or args.cook_before_selling) and (args.sell or args.command):
+        parser.error("Use recorded bag sale options when opening a plan without explicit --sell quantities.")
+    keep = {} if args.sell_from_bag else None
+    if args.keep:
+        try:
+            if len({key for key, _ in args.keep}) != len(args.keep):
+                parser.error("Supply one keep quantity for each item ID.")
+            keep = TypeAdapter(BagCounts).validate_python({key: int(count) for key, count in args.keep})
+        except ValueError:
+            parser.error("--keep expects a catalogue item ID and a nonnegative whole quantity.")
     if args.minutes is not None and not 1 <= args.minutes <= 1440:
         parser.error("--minutes must be between 1 and 1440")
+    if args.visits_since is not None and args.visits_since.utcoffset() is None:
+        parser.error("--visits-since requires a time zone, for example 2026-03-01T10:00:00+01:00")
     if args.state_dir:
         os.environ["PETIT_STATE_DIR"] = str(args.state_dir.resolve())
+    if args.command in {"bag", "visit"}:
+        if any(value is not None for value in (args.minutes, args.reward, args.sell, args.birthdays_on, args.visits_since)):
+            parser.error("Use session planning options when opening a plan.")
+        if args.command == "bag":
+            run_bag(args, bag)
+        else:
+            run_visit(args, visits)
+        return
     if args.command == "goal":
-        if any(value is not None for value in (args.minutes, args.reward, args.uid, args.server)):
+        if any(value is not None for value in (args.minutes, args.reward, args.uid, args.server, args.sell, args.birthdays_on, args.visits_since)):
             parser.error("Use session options when opening a plan. Use goal set --estimate for a goal's duration.")
         run_goal(args, goals)
         return
     logging.getLogger("httpx").setLevel(logging.WARNING)
-    result = asyncio.run(what_should_i_do_next(minutes=args.minutes, prioritize_reward=args.reward, uid=args.uid, server=args.server))
+    harvest = None
+    if args.sell:
+        try:
+            harvest = TypeAdapter(Harvest).validate_python([{"crop": crop, "quantity": qty} for crop, qty in args.sell])
+        except ValidationError:
+            parser.error("--sell expects a crop name or item ID (1–100 characters) and a positive whole quantity, for up to 100 stacks.")
+    try:
+        cooking = asyncio.run(cooking_list(args.cook_before_selling)) if args.cook_before_selling else None
+    except ValidationError:
+        parser.error("Choose up to 20 recipes with a positive craft count each.")
+    except ValueError as error:
+        parser.error(str(error))
+    result = asyncio.run(what_should_i_do_next(minutes=args.minutes, prioritize_reward=args.reward, uid=args.uid,
+                                               server=args.server, harvest=harvest, birthdays_on=args.birthdays_on,
+                                               visits_since=args.visits_since, keep_in_bag=keep, crafts_before_sale=cooking))
     available = None
     if (args.uid is not None or args.server is not None) and not result["matching_planets"]:
         available = journal().planning_roles()

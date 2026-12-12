@@ -23,7 +23,8 @@ enum PlayGoalTools {
         let estimate = goal.minutes.map { "\($0) min" } ?? "no estimate"
         let status = goal.completed ? "completed" : "open"
         let dish = goal.recipe.map { " · saved recipe: " + $0.title } ?? ""
-        return "\(goal.title) · \(status) · priority \(goal.priority)/5 · \(estimate) · ID \(goal.id.uuidString)" + dish
+        let gift = goal.giftVisit.map { "\n\($0.packingNote) Saved \($0.savedAt.ISO8601Format()) from \($0.source.absoluteString)" } ?? ""
+        return "\(goal.title) · \(status) · priority \(goal.priority)/5 · \(estimate) · ID \(goal.id.uuidString)" + dish + gift
     }
 
     static func apply(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope, recipes: RecipeGuide) async throws -> String {

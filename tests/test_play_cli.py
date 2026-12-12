@@ -1,14 +1,17 @@
 """Use the player's account-free terminal commands against an isolated journal."""
 
 from contextlib import redirect_stderr, redirect_stdout
+from datetime import datetime
 from io import StringIO
+import json
 import os
+from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
 from petit_mcp import play
-from petit_mcp.server import record_collection_entry
+from petit_mcp.server import record_collection_entry, record_neighbor_visit
 
 
 class TerminalPlan(unittest.TestCase):
@@ -20,6 +23,53 @@ class TerminalPlan(unittest.TestCase):
         with redirect_stdout(StringIO()) as output:
             play.main(args)
         return output.getvalue()
+
+    def test_keep_the_whole_recorded_bag_without_needing_a_market_or_catalogue(self):
+        self.run_plan("--uid", "1", "--server", "fixture", "bag", "record", "--id", "crop.1", "4")
+        output = self.run_plan("--sell-from-bag", "--keep", "crop.1", "4")
+        self.assertIn("Keep your recorded harvest", output)
+        self.assertIn("4 recorded, keep 4, 0 available", output)
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            self.run_plan("--sell", "Wheat", "2", "--keep", "crop.1", "4")
+
+    def test_cook_before_selling_prices_only_surplus_and_explains_a_shortage(self):
+        self.run_plan("--uid", "42", "--server", "fixture", "bag", "record", "--id", "crop.1", "4")
+        def recipe(slug, crafts, language):
+            return {"status": "ok", "name": "Pear Tart", "crafts": crafts, "requirements": [
+                {"label": "Pear", "quantity": crafts * 2, "alternatives": [{"id": "crop.1", "name": "Pear"}]}]}
+        lookup = {"status": "ok", "matched": {"Pear Tart": {"slug": "pear-tart"}}, "unresolved": []}
+        with patch("petit_mcp.recipes.plan", side_effect=recipe), patch("petit_mcp.catalogue.match_names", return_value=lookup) as names:
+            served = self.run_plan("--cook-before-selling", "Pear Tart", "2")
+            self.assertIn("4 x Pear [crop.1]", served)
+            self.assertIn("4 recorded, keep 4, 0 available", served)
+            short = self.run_plan("--cook-before-selling", "pear-tart", "3")
+            self.assertIn("Pear: 2 still unfilled", short)
+            names.assert_awaited_once_with(["Pear Tart"], "eng", kind="recipe")
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                self.run_plan("--cook-before-selling", "pear-tart", "0")
+
+    def test_bag_updates_keep_newer_counts_and_distinguish_zero_from_forgetting(self):
+        role = ["--uid", "42", "--server", "fixture"]
+        when = "2026-03-01T10:00:00Z"
+        result = self.run_plan(*role, "bag", "record", "--id", "crop.1", "0", "--source", "screenshot", "--at", when)
+        self.assertIn("crop.1 | 0", result)
+        self.assertIn("Kept the newer count", self.run_plan("bag", "record", "--id", "crop.1", "8", "--at", "2026-02-28T10:00:00Z"))
+        self.assertIn("crop.1 | 0 | screenshot", self.run_plan("bag", "list"))
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            self.run_plan("bag", "record", "--id", "crop.1", "7", "--source", "screenshot")
+        self.assertIn("Forgot the count", self.run_plan("bag", "forget", "crop.1"))
+        self.assertIn("No bag counts recorded", self.run_plan(*role, "bag", "list"))
+
+    def test_named_bag_entry_returns_candidates_without_overwriting_a_count(self):
+        role = ["--uid", "42", "--server", "fixture"]
+        rows = [{"id": "crop.14", "kind": "crop", "name": "Wheat"}]
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": rows}):
+            self.assertIn("Recorded crop.14 | 10", self.run_plan(*role, "bag", "record", "Wheat", "10"))
+        rows.append({"id": "crop.15", "kind": "crop", "name": "Wheat"})
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": rows}), redirect_stderr(StringIO()) as err, self.assertRaises(SystemExit):
+            self.run_plan("bag", "record", "Wheat", "5")
+        self.assertIn("crop.14, crop.15", err.getvalue())
+        self.assertIn("crop.14 | 10", self.run_plan("bag", "list"))
 
     def test_goal_lifecycle(self):
         self.assertIn("goal set", self.run_plan())
@@ -48,3 +98,76 @@ class TerminalPlan(unittest.TestCase):
         selected = self.run_plan("--uid", "100", "--server", "test")
         self.assertIn("Amber fish", selected)
         self.assertNotIn("Blue fish", selected)
+
+    def test_harvest_lists_home_and_visit_stacks_and_handles_missing_prices(self):
+        state = Path(os.environ["PETIT_STATE_DIR"])
+        common = {"source": "Starmigo", "visit": "fixture", "observed_at": "2026-03-01T10:00:00Z"}
+        shop = [{"id": 1, "name": "Wheat", "unit_price": 17}]
+        board = [{"id": 2, "name": "Turnip", "unit_price": 12, "visit_code": "Garden", "stale_period": False}]
+        for kind, facts in [("shop", {"crops": shop, "crop_refresh_end_unix": 4102444800}),
+                            ("crop_list", {"entries": board})]:
+            (state / (kind + ".json")).write_text(json.dumps({**common, "kind": kind, "facts": facts}))
+        stacks = ["--sell", "Wheat", "2", "--sell", "Turnip", "8"]
+        answer = self.run_plan(*stacks)
+        self.assertIn("2 x Wheat: home at 17 = 34 Dough", answer)
+        self.assertIn("8 x Turnip: Garden at 12 = 96 Dough", answer)
+        self.assertIn("Total: 130 Dough", answer)
+        partial = self.run_plan(*stacks, "--sell", "Pear", "3")
+        self.assertIn("3 x Pear: no confirmed bid", partial)
+        self.assertIn("Priced stacks: 130 Dough", partial)
+        self.assertNotIn("Total: 130", partial)
+        board.append({**board[0], "id": 3, "unit_price": 21})
+        (state / "crop_list.json").write_text(json.dumps({**common, "kind": "crop_list", "facts": {"entries": board}}))
+        ambiguous = self.run_plan("--sell", "Turnip", "8")
+        self.assertIn("2 | Turnip", ambiguous)
+        self.assertIn("3 | Turnip", ambiguous)
+        self.assertNotIn("Total:", ambiguous)
+        self.assertIn("Total: 168 Dough", self.run_plan("--sell", "3", "8"))
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            self.run_plan("--sell", "Turnip", "0")
+
+    def test_birthday_lookup_without_a_roster_keeps_the_players_plan(self):
+        self.run_plan("goal", "set", "fish", "Go fishing")
+        output = self.run_plan("--birthdays-on", "2026-12-31")
+        self.assertIn("Go fishing", output)
+        self.assertIn("matching planet with a saved roster", output)
+
+    def test_visit_commands_share_reports_with_the_planner_and_undo_only_the_selected_visit(self):
+        first = ["--uid", "42", "--server", "one"]
+        second = ["--uid", "42", "--server", "two"]
+        when = "2026-03-01T10:00:00+01:00"
+        self.run_plan(*first, "visit", "record", "Cove", "--at", when, "--gift", "Pear", "--note", "West garden")
+        self.run_plan("visit", "record", "Cove", "--at", when, "--gift", "Berry")
+        one = self.run_plan("visit", "list", "cove")
+        self.assertIn("Gift: Berry", one)
+        self.assertNotIn("Pear", one)
+        self.assertEqual(len(one.splitlines()), 1)
+        self.assertIn("Wrap up", self.run_plan("--visits-since", when))
+        self.run_plan(*second, "visit", "record", "Cove", "--at", when)
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            self.run_plan("visit", "undo", "Cove", when)
+        self.assertIn("Removed", self.run_plan(*first, "visit", "undo", "Cove", when))
+        self.assertIn("No matching", self.run_plan(*first, "visit", "list"))
+        self.assertIn("Cove", self.run_plan(*second, "visit", "list"))
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            self.run_plan(*second, "visit", "record", "Cove", "--at", "2026-03-01T14:00:00")
+
+    def test_visit_recommendation_dates_the_roster_even_after_a_newer_reading(self):
+        observed = "2026-03-01T10:00:00Z"
+        role = {"uid": "1", "server": "test"}
+        book = play.journal()
+        book.remember({"role": role, "source": "card", "observed_at": observed,
+                       "facts": {"neighbors": {"entries": [{"name": "Orchard Friend"}]}}})
+        book.remember({"role": role, "source": "chronicle", "observed_at": "2026-05-04T10:00:00Z",
+                       "facts": {"record_card": {"residents": 3}}})
+        output = self.run_plan()
+        self.assertIn("Look for Orchard Friend", output)
+        self.assertIn(f"dated Planet Card | observed {play.observation_time(observed)}", output)
+        recorded = datetime.fromisoformat("2026-03-01T10:30:00Z")
+        record_neighbor_visit(**role, name="Orchard Friend", visited_at=recorded)
+        finished = self.run_plan("--visits-since", "2026-03-01T11:30:00+01:00")
+        self.assertIn("Wrap up your Neighbor round", finished)
+        self.assertNotIn("Look for Orchard Friend", finished)
+        self.assertIn("Look for Orchard Friend", self.run_plan("--visits-since", "2026-03-01T10:31:00Z"))
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            self.run_plan("--visits-since", "2026-03-01")

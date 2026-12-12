@@ -1,6 +1,6 @@
 """Verify ingredient substitutions, incomplete bag knowledge, and the player's local journal."""
 
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -16,6 +16,57 @@ def slot(label, count, *items, partial=False):
 
 
 class IngredientPlans(unittest.IsolatedAsyncioTestCase):
+    async def test_one_stack_can_cover_a_birthday_and_dinner_only_when_enough_remains(self):
+        wheat = "crop.1"
+        day = date(2026, 12, 12)
+        gifts = [{"id": wheat, "name": "Wheat", "pack_quantity": 1}]
+        birthday = {"status": "planned", "packing_list": gifts, "suggestions": []}
+        def recipe(slug, crafts, language):
+            return {"status": "ok", "requirements": [slot("Wheat", crafts, wheat)]}
+
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.neighbors.birthdays", return_value=birthday), patch("petit_mcp.recipes.plan", side_effect=recipe):
+            server.record_bag_counts("42", "one", {wheat: 3})
+            packed = await server.what_should_i_do_next(birthdays_on=day, crafts_before_sale={"buns": 2}, keep_in_bag={wheat: 2})
+            bag = packed["recorded_harvest"]
+            self.assertEqual(bag["birthday_reserve"], gifts)
+            self.assertEqual(bag["recipe_reserve"]["quantities"], {wheat: 2})
+            self.assertEqual(bag["recipe_reserve"]["records_used"][0]["quantity"], 3)
+            self.assertEqual(bag["status"], "all_reserved")
+            self.assertEqual(bag["stacks"][0]["keep_quantity"], 3)
+
+            short = await server.what_should_i_do_next(birthdays_on=day, crafts_before_sale={"buns": 3})
+            self.assertEqual(short["recorded_harvest"]["status"], "check_recipe_before_sale")
+            dish = short["recorded_harvest"]["crafting_plan"]["recipes"][0]
+            self.assertEqual(dish["requirements"][0]["stock"]["unfilled"], 1)
+            move = next(r for r in short["recommendations"] if r.get("bag_sale_status") == "check_recipe_before_sale")
+            self.assertIn("1 × Wheat for buns", move["action"])
+            self.assertEqual(server.list_ingredient_counts("42", "one")["counts"][0]["quantity"], 3)
+
+    async def test_harvest_surplus_reserves_one_allocation_for_every_requested_recipe(self):
+        wheat = "crop.1"
+        def recipe(slug, crafts, language):
+            return {"status": "ok", "requirements": [slot(slug, crafts * 2, wheat)]}
+
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.recipes.plan", side_effect=recipe):
+            server.record_bag_counts("42", "one", {wheat: 6})
+            result = await server.plan_recorded_harvest_sale("42", "one", keep={wheat: 3},
+                                                            crafts_by_recipe={"buns": 2, "stew": 1})
+            self.assertEqual(result["status"], "all_reserved")
+            self.assertEqual(result["recipe_reserve"]["quantities"], {wheat: 6})
+            self.assertEqual(result["stacks"][0]["available_to_sell"], 0)
+            extra = await server.plan_recorded_harvest_sale("42", "one", keep={wheat: 6},
+                                                           crafts_by_recipe={"buns": 1})
+            self.assertEqual(extra["recipe_reserve"]["quantities"], {wheat: 2})
+            self.assertEqual(extra["stacks"][0]["keep_quantity"], 6)
+            with patch("petit_mcp.server.recorded_sale") as sale:
+                short = await server.plan_recorded_harvest_sale("42", "one", crafts_by_recipe={"buns": 4})
+                self.assertEqual(short["status"], "check_recipe_before_sale")
+                self.assertEqual(short["crafting_plan"]["stock_comparison"]["status"], "need_more_ingredients")
+                sale.assert_not_called()
+            self.assertEqual(server.list_ingredient_counts("42", "one")["counts"][0]["quantity"], 6)
+
     async def test_displayed_names_save_unique_stacks_and_keep_uncertain_counts_out_of_the_journal(self):
         names = [("Unkraut", 0), ("Wildgrass", 0), ("Bambus", 2), ("my nickname", 7),
                  ("Holz", 1), ("Wood", 2)]
@@ -115,16 +166,20 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([r["quantity"] for r in server.list_ingredient_counts("42", "one")["counts"]], [1, 2])
 
     async def test_crafting_session_retains_incomplete_and_failed_recipe_coverage(self):
+        from petit_mcp.harvest import recipe_check
         from petit_mcp.recipes import plan_session
 
         one = {"status": "ok", "requirements": [slot("Wood", 1, "wood.1")]}
         with patch("petit_mcp.recipes.plan", side_effect=[one, {"status": "ok", "requirements": []}]):
             answer = await plan_session({"table": 1, "unknown": 1}, "eng", "42", "one", [])
             self.assertEqual(answer["stock_comparison"]["status"], "incomplete_recipe")
+            self.assertIn("Wood for table", recipe_check(answer)[0])
+            self.assertIn("unknown recipe in game", recipe_check({**answer, "recipes": answer["recipes"][1:]})[0])
         with patch("petit_mcp.recipes.plan", side_effect=[one, {"status": "rate_limited", "retry_after": "60"}]):
             answer = await plan_session({"table": 1, "chair": 1}, "eng", "42", "one", [])
             self.assertEqual((answer["failed_recipe"], answer["retry_after"]), ("chair", "60"))
             self.assertNotIn("stock_comparison", answer)
+            self.assertIn("chair before selling", recipe_check(answer)[0])
 
     def test_substitute_in_an_earlier_slot_to_leave_a_specific_item_for_the_next(self):
         slots = [slot("Fruit", 2, "fruit.red", "fruit.blue"), slot("Red fruit", 2, "fruit.red")]

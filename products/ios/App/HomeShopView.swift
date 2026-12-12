@@ -2,6 +2,13 @@ import PlanetCore
 import SwiftUI
 import UniformTypeIdentifiers
 
+extension HomeShopReading {
+    static func bundledSample() throws -> Self {
+        guard let url = Bundle.main.url(forResource: "sample-shop", withExtension: "json") else { throw CocoaError(.fileNoSuchFile) }
+        return try HomeShopJournal.latestDisplay(in: Data(contentsOf: url))
+    }
+}
+
 struct HomeShopView: View {
     @State private var reading: HomeShopReading?
     @State private var picking = false
@@ -14,7 +21,11 @@ struct HomeShopView: View {
     var body: some View {
         List {
             if let reading = reading ?? sample {
+                let boardOnly = reading.boardOnlyCrops
                 Section(sample == nil ? "Starmigo home shop" : "Sample shop · synthetic bids") {
+                    NavigationLink("Compare my harvest") {
+                        HarvestView(reading: reading, sample: sample != nil)
+                    }
                     LabeledContent("Observed", value: reading.observedAt.formatted())
                     if sample != nil {
                         Text("Sample comparison at the time of this reading")
@@ -30,8 +41,8 @@ struct HomeShopView: View {
                     }
                 }
                 Section("Crop bids") {
-                    if reading.bids.isEmpty { Text("No crops were listed in this display.") }
-                    else {
+                    if reading.bids.isEmpty { Text("No crops were listed at home.") }
+                    if !reading.bids.isEmpty || !boardOnly.isEmpty {
                         TextField("Units of one crop (optional)", text: $quantity).keyboardType(.numberPad)
                         if !quantity.isEmpty && (Int(quantity) ?? 0) <= 0 { Text("Enter a positive whole number.").font(.footnote) }
                     }
@@ -39,12 +50,19 @@ struct HomeShopView: View {
                         VStack(alignment: .leading) {
                             LabeledContent(bid.label, value: reading.price(for: bid, units: Int(quantity)))
                             if let id = bid.itemID { Text("Item " + id).font(.caption).foregroundStyle(.secondary) }
-                            if let board = reading.board {
-                                TimelineView(.explicit(([Date.now, reading.observedAt, board.observedAt] + [reading.endsAt].compactMap { $0 }).sorted())) { context in
-                                    let asOf = sample == nil ? context.date : max(reading.observedAt, board.observedAt)
-                                    Text(reading.boardComparison(for: bid, units: Int(quantity), at: asOf) ?? "")
-                                        .font(.subheadline).textSelection(.enabled)
+                            comparison(for: bid, in: reading)
+                        }
+                    }
+                }
+                if !boardOnly.isEmpty {
+                    Section("On the board only") {
+                        ForEach(boardOnly, id: \.itemID) { crop in
+                            VStack(alignment: .leading) {
+                                Text(crop.label)
+                                if crop.name != nil, let id = crop.itemID {
+                                    Text("Item " + id).font(.caption).foregroundStyle(.secondary)
                                 }
+                                comparison(for: crop, in: reading)
                             }
                         }
                     }
@@ -58,8 +76,7 @@ struct HomeShopView: View {
                 if reading == nil && sample == nil {
                     Button("Explore a sample shop") {
                         do {
-                            guard let url = Bundle.main.url(forResource: "sample-shop", withExtension: "json") else { throw CocoaError(.fileNoSuchFile) }
-                            sample = try HomeShopJournal.latestDisplay(in: Data(contentsOf: url))
+                            sample = try HomeShopReading.bundledSample()
                         } catch { failure = "Couldn’t open the sample shop." }
                     }
                 }
@@ -101,6 +118,92 @@ struct HomeShopView: View {
             case .failure(let error):
                 if (error as NSError).code != NSUserCancelledError { failure = "Couldn’t open the selected file." }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func comparison(for bid: HomeShopReading.Bid, in reading: HomeShopReading) -> some View {
+        if let board = reading.board {
+            TimelineView(.explicit(([Date.now, reading.observedAt, board.observedAt] + [reading.endsAt].compactMap { $0 }).sorted())) { context in
+                let asOf = sample == nil ? context.date : max(reading.observedAt, board.observedAt)
+                Text(reading.boardComparison(for: bid, units: Int(quantity), at: asOf) ?? "")
+                    .font(.subheadline).textSelection(.enabled)
+            }
+        }
+    }
+}
+
+private struct HarvestView: View {
+    let reading: HomeShopReading
+    let sample: Bool
+    @State private var amounts: [String: String] = [:]
+    @State private var others: [ExtraCrop] = []
+    @FocusState private var editing: Bool
+
+    private struct ExtraCrop: Identifiable {
+        let id = UUID()
+        var crop = ""
+        var amount = ""
+    }
+
+    private var choices: [HomeShopReading.Bid] {
+        var seen = Set<String>()
+        return (reading.bids + reading.boardOnlyCrops).filter { bid in
+            guard let key = bid.itemID ?? bid.name, !key.isEmpty else { return false }
+            return seen.insert(key).inserted
+        }
+    }
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(Array(choices.enumerated()), id: \.offset) { _, bid in
+                    let key = bid.itemID ?? bid.label
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(bid.label)
+                            if let id = bid.itemID { Text(id).font(.caption).foregroundStyle(.secondary) }
+                        }
+                        Spacer()
+                        TextField("Units", text: Binding(get: { amounts[key] ?? "" }, set: { amounts[key] = $0 }))
+                            .keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                            .accessibilityLabel("Units of \(bid.label)").focused($editing)
+                    }
+                }
+                ForEach($others) { $other in
+                    VStack(alignment: .leading) {
+                        TextField("Crop name or item ID", text: $other.crop).focused($editing)
+                        TextField("Units to sell", text: $other.amount).keyboardType(.numberPad).focused($editing)
+                    }
+                }.onDelete { others.remove(atOffsets: $0) }
+                Button("Add another crop") { others.append(ExtraCrop()) }
+            } header: {
+                Text(sample ? "Sample harvest" : "My harvest")
+            } footer: {
+                Text("Enter how many units you want to sell. Leave other crops blank.")
+            }
+            Section("Where to sell") {
+                let entries = choices.compactMap { bid -> HarvestStack? in
+                    let key = bid.itemID ?? bid.label
+                    guard let text = amounts[key], !text.isEmpty else { return nil }
+                    return HarvestStack(crop: key, quantity: Int(text) ?? 0)
+                } + others.filter { !$0.crop.isEmpty || !$0.amount.isEmpty }.map {
+                    HarvestStack(crop: $0.crop, quantity: Int($0.amount) ?? 0)
+                }
+                if entries.isEmpty { Text("Enter a quantity to compare home with one buyer visit.") }
+                else {
+                    let dates = [Date.now, reading.observedAt] + [reading.board?.observedAt, reading.endsAt].compactMap { $0 }
+                    TimelineView(.explicit(dates.sorted())) { context in
+                        let at = sample ? max(reading.observedAt, reading.board?.observedAt ?? reading.observedAt) : context.date
+                        Text(reading.harvestReport(entries, at: at)).textSelection(.enabled)
+                    }
+                    if sample { Text("Synthetic prices at the time of the sample reading.").font(.footnote) }
+                }
+            }
+        }
+        .navigationTitle("Compare my harvest")
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { editing = false } }
         }
     }
 }

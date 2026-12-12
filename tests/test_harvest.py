@@ -71,6 +71,19 @@ class HarvestSales(unittest.TestCase):
         self.board["visit"] = "different"
         self.assertEqual(self.plan(("Corn", 1))["status"], "needs_joint_refresh")
 
+    def test_incomplete_duplicate_cannot_confirm_a_sale_or_trigger_a_watch(self):
+        self.board["facts"]["entries"] = []
+        self.offer("Garden", 1, 21)
+        self.offer("Garden ", 1, None)
+        self.offer("Hill", 1, 8)
+        self.shop["facts"]["crops"].append({"id": 1, "name": "Wheat", "unit_price": None})
+        plan = self.plan(("Wheat", 2))
+        self.assertIsNone(plan["home"]["total_proceeds"])
+        self.assertEqual([(t["visit_code"], t["total_proceeds"]) for t in plan["complete_trips"]], [("Hill", 16)])
+        watch = watch_result({"crop": "Wheat", "minimum_unit_bid": 20}, self.shop, self.board)
+        self.assertEqual(watch["status"], "needs_bid_confirmation")
+        self.assertEqual(watch["conflicting_visit_bids"], {"Garden": [21]})
+
 
 class RecordedHarvest(unittest.IsolatedAsyncioTestCase):
     async def test_reserve_and_grade_filter_survive_a_shared_display_name(self):

@@ -1,6 +1,82 @@
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    func testSaveIngredientCountAndPriceSurplusForCookingGoal() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Explore a sample planet"].tap()
+        let guide = app.buttons["Recipe guide for this planet"]
+        for _ in 0..<4 where !guide.isHittable { app.swipeUp() }
+        guide.tap()
+        app.buttons["Try a sample cooking goal"].tap()
+        let item = app.buttons["ingredient-crop.1"]
+        if !item.isHittable { app.swipeUp() }
+        item.tap()
+        let units = app.textFields["Units counted"]
+        units.tap()
+        units.typeText("10")
+        app.buttons["Save"].tap()
+        let price = app.buttons["Price the remaining harvest"]
+        if !price.isHittable { app.swipeDown() }
+        price.tap()
+        let total = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Total: 126 Dough", "Keep 4 × Wheat")).firstMatch
+        XCTAssertTrue(total.waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let ingredients = app.buttons["Check ingredients for Sample Garden Loaf"]
+        for _ in 0..<4 where !ingredients.isHittable { app.swipeDown() }
+        XCTAssertTrue(ingredients.waitForExistence(timeout: 5))
+        let advice = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Recorded counts cover 1 × Sample Garden Loaf")).firstMatch
+        XCTAssertTrue(advice.waitForExistence(timeout: 5))
+        ingredients.tap()
+        XCTAssertTrue(app.buttons["ingredient-crop.1"].waitForExistence(timeout: 5))
+    }
+
+    func testCountACropAndKeepPartForCooking() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Explore a sample planet"].tap()
+        let bag = app.buttons["Crop bag"]
+        if !bag.isHittable { app.swipeUp() }
+        bag.tap()
+        app.buttons["Record a crop count"].tap()
+        app.buttons["Choose from shop"].tap()
+        app.buttons["shop-grade-sample-wheat"].tap()
+        let units = app.textFields["Units counted"]
+        units.tap()
+        units.typeText("10")
+        app.buttons["Save"].tap()
+        app.buttons["Compare bag at home shop"].tap()
+        let keep = app.textFields["Keep Wheat"]
+        keep.tap()
+        keep.typeText("4")
+        app.buttons["Done"].tap()
+        let estimate = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Total: 126 Dough", "10 counted · keep 4 · 6 available")).firstMatch
+        XCTAssertTrue(estimate.waitForExistence(timeout: 5))
+    }
+
+    func testCompareTwoStacksAtOneBuyer() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Home crop bids"].tap()
+        app.buttons["Explore a sample shop"].tap()
+        app.buttons["Compare my harvest"].tap()
+        let wheat = app.textFields["Units of Wheat"]
+        XCTAssertTrue(wheat.waitForExistence(timeout: 5))
+        wheat.tap()
+        wheat.typeText("2")
+        app.buttons["Done"].tap()
+        let turnip = app.textFields["Units of Turnip"]
+        turnip.tap()
+        turnip.typeText("8")
+        app.buttons["Done"].tap()
+        let result = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Check buyer Sample Hill", "Total: 130 Dough")).firstMatch
+        if !result.exists { app.swipeUp() }
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+    }
+
     func testPlayerCanFindNeighborGuideBeforeSigningIn() {
         let app = XCUIApplication()
         app.launch()
@@ -32,6 +108,11 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(value.waitForExistence(timeout: 5))
         let visit = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "32 more than home")).firstMatch
         XCTAssertTrue(visit.waitForExistence(timeout: 5))
+        let turnips = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Sample Hill", "96 Dough for 8")).firstMatch
+        let list = app.collectionViews.firstMatch
+        for _ in 0..<3 where !turnips.exists { list.swipeUp() }
+        XCTAssertTrue(turnips.exists)
         app.terminate()
         app.launch()
         app.buttons["Home crop bids"].tap()
@@ -55,7 +136,18 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["10 min planned · 5 min free"].waitForExistence(timeout: 10))
         app.terminate()
         app.launch()
+        app.buttons["What should I do first?"].tap()
+        let next = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "1. Water my seedlings")).firstMatch
+        XCTAssertTrue(next.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["5 min left in your session."].exists)
+        let visit = app.textFields["Minutes for this visit"]
+        visit.tap()
+        visit.typeText("4")
+        XCTAssertTrue(app.staticTexts["Choose a shorter goal or allow more time for this visit."].waitForExistence(timeout: 5))
+        app.buttons["Done"].tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         app.buttons["My play plan"].tap()
+        XCTAssertTrue(app.staticTexts["10 min planned · 5 min free"].waitForExistence(timeout: 5))
         let goal = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Water my seedlings")).firstMatch
         XCTAssertTrue(goal.waitForExistence(timeout: 10))
         goal.tap()
@@ -117,6 +209,31 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Close"].tap()
         XCTAssertTrue(app.staticTexts["No readings saved on this device."].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Planet 1'")).firstMatch.exists)
+    }
+
+    func testReadNamedAndUnnamedResidentsFromTheDatedSampleCard() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Explore a sample planet"].tap()
+        let roster = app.buttons["Resident roster"]
+        if !roster.isHittable { app.swipeUp() }
+        roster.tap()
+        XCTAssertTrue(app.navigationBars["Resident roster"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Orchard Friend"].exists)
+        XCTAssertTrue(app.buttons["Cove Friend"].exists)
+        XCTAssertTrue(app.staticTexts["1 entry had no name."].exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic Planet Card")).firstMatch.exists)
+        app.buttons["Cove Friend"].tap()
+        XCTAssertTrue(app.navigationBars["Neighbor gift guide"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["Neighbor name"].value as? String, "Cove Friend")
+        XCTAssertTrue(app.buttons["Find Neighbor"].isEnabled)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["Plan Neighbor visits"].tap()
+        XCTAssertTrue(app.staticTexts["Next visit: Cove Friend"].waitForExistence(timeout: 5))
+        app.buttons["Mark Cove Friend visited today"].tap()
+        XCTAssertTrue(app.staticTexts["Next visit: Orchard Friend"].waitForExistence(timeout: 5))
+        app.buttons["Undo today’s visit to Cove Friend"].tap()
+        XCTAssertTrue(app.staticTexts["Next visit: Cove Friend"].waitForExistence(timeout: 5))
     }
 
     func testOpenASampleReadingWithoutCreatingPersonalHistory() {

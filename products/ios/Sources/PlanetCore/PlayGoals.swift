@@ -8,6 +8,7 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     public var minutes: Int?
     public var completed: Bool
     public var recipe: SavedRecipe?
+    public var giftVisit: SavedGiftVisit?
 
     public init(id: UUID = UUID(), title: String, priority: Int = 3, minutes: Int? = nil, completed: Bool = false) {
         self.id = id
@@ -32,6 +33,12 @@ public struct PlayGoals: Codable, Sendable {
     public fileprivate(set) var goals: [PlayGoal] = []
     public fileprivate(set) var minutes: Int?
     public fileprivate(set) var collectionFocus: CollectionFocus?
+    fileprivate var reportedVisits: [ReportedVisit]?
+    public var visits: [ReportedVisit] { reportedVisits ?? [] }
+    fileprivate var reportedCrops: [BagCrop]?
+    public var cropBag: [BagCrop] { reportedCrops ?? [] }
+    fileprivate var reportedIngredients: [BagCrop]?
+    public var ingredientBag: [BagCrop] { reportedIngredients ?? [] }
 
     public func agenda(availableMinutes: Int? = nil) -> PlayAgenda {
         let budget = availableMinutes ?? minutes
@@ -68,7 +75,7 @@ public struct PlayGoalScope: Codable, Equatable, Sendable {
 public actor PlayGoalJournal {
     public static let device = PlayGoalJournal(file: URL.applicationSupportDirectory
         .appendingPathComponent("PlanetJournal", isDirectory: true).appendingPathComponent("play-goals.json"))
-    public enum InputError: Error { case invalidGoal, invalidMinutes, missingGoal, ambiguousGoal }
+    public enum InputError: Error { case invalidGoal, invalidMinutes, missingGoal, ambiguousGoal, invalidVisit, invalidBagCount, missingGradeTable }
     private struct Entry: Codable { let scope: PlayGoalScope; var plan: PlayGoals }
     private let file: URL?
     private var entries: [Entry]?
@@ -89,6 +96,77 @@ public actor PlayGoalJournal {
         try load().first { $0.scope == scope }?.plan ?? PlayGoals()
     }
 
+    /// Store the absolute count for an option from this planet's saved recipe. Nil returns it to unknown.
+    @discardableResult
+    public func countIngredient(goalID: UUID, itemID: String, quantity: Int?, in scope: PlayGoalScope,
+                                now: Date = .now) throws -> PlayGoals {
+        guard scope.role != nil, quantity.map({ $0 >= 0 }) != false,
+              let recipe = try read(scope).goals.first(where: { $0.id == goalID })?.recipe,
+              let item = recipe.ingredientChoices.first(where: { $0.id == itemID }) else { throw InputError.invalidBagCount }
+        let market = recipe.marketIDs?[itemID]
+        // A missing public grade table cannot tell whether this stack already has a shop count.
+        if recipe.marketIDs == nil && (itemID.hasPrefix("forage.") || itemID.hasPrefix("crop.")) {
+            throw InputError.missingGradeTable
+        }
+        return try update(scope) { plan in
+            var pantry = plan.ingredientBag.filter { $0.itemID != itemID }
+            if let market {
+                var crops = plan.cropBag.filter { $0.itemID != market }
+                if let quantity { crops.append(.init(itemID: market, name: item.name, quantity: quantity, observedAt: now)) }
+                plan.reportedCrops = crops.sorted { ($0.label, $0.itemID) < ($1.label, $1.itemID) }
+            } else if let quantity {
+                pantry.append(.init(itemID: itemID, name: item.name, quantity: quantity, observedAt: now))
+            }
+            plan.reportedIngredients = pantry
+        }
+    }
+
+    /// Save a player's count for an exact market grade in this planet's journal.
+    @discardableResult
+    public func recordCrop(itemID: String, name: String?, quantity: Int, in scope: PlayGoalScope,
+                           now: Date = .now) throws -> PlayGoals {
+        let id = itemID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let label = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard scope.role != nil, !id.isEmpty, quantity >= 0 else { throw InputError.invalidBagCount }
+        return try update(scope) { plan in
+            var bag = plan.cropBag
+            let previous = bag.first { $0.itemID == id }
+            let display = (label ?? previous?.name).flatMap { $0.isEmpty ? nil : $0 }
+            let crop = BagCrop(itemID: id, name: display,
+                               quantity: quantity, observedAt: now)
+            bag.removeAll { $0.itemID == id }
+            bag.append(crop)
+            plan.reportedCrops = bag.sorted { ($0.label, $0.itemID) < ($1.label, $1.itemID) }
+        }
+    }
+
+    @discardableResult
+    public func forgetCrop(itemID: String, in scope: PlayGoalScope) throws -> PlayGoals {
+        guard scope.role != nil else { throw InputError.invalidBagCount }
+        let id = itemID.trimmingCharacters(in: .whitespacesAndNewlines)
+        return try update(scope) { plan in plan.reportedCrops = plan.cropBag.filter { $0.itemID != id } }
+    }
+
+    /// Mark or undo today's player report. A repeat keeps the original report time.
+    @discardableResult
+    public func setVisited(_ visited: Bool, name: String, in scope: PlayGoalScope,
+                           now: Date = .now, calendar: Calendar = .current) throws -> PlayGoals {
+        let display = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard scope.role != nil, !display.isEmpty else { throw InputError.invalidVisit }
+        let plan = try read(scope)
+        let key = ReportedVisit.nameKey(display)
+        let matchesToday: (ReportedVisit) -> Bool = {
+            ReportedVisit.nameKey($0.name) == key && calendar.isDate($0.reportedAt, inSameDayAs: now)
+        }
+        if plan.visits.contains(where: matchesToday) == visited { return plan }
+        return try update(scope) { plan in
+            var reports = plan.visits
+            if visited { reports.append(ReportedVisit(name: display, reportedAt: now)) }
+            else { reports.removeAll(where: matchesToday) }
+            plan.reportedVisits = reports
+        }
+    }
+
     /// Resolve a spoken title within this plan. Repeating an edit preserves the goal's identity.
     public func change(_ action: PlayGoalChange, title: String, id: UUID? = nil, priority: Int? = nil,
                        minutes: Int? = nil, recipe: SavedRecipe? = nil, in scope: PlayGoalScope) throws -> PlayGoal {
@@ -98,6 +176,7 @@ public actor PlayGoalJournal {
         let savedDish = recipe.map { dish in goals.filter { $0.recipe?.slug == dish.slug } } ?? []
         let matches = id == nil && !savedDish.isEmpty ? savedDish : goals.filter { goal in
             if let id { return goal.id == id }
+            if recipe != nil && goal.giftVisit != nil { return false }
             if let recipe, let existing = goal.recipe, existing.slug != recipe.slug { return false }
             return goal.title.caseInsensitiveCompare(name) == .orderedSame
         }
@@ -106,8 +185,9 @@ public actor PlayGoalJournal {
         var goal = matches.first ?? PlayGoal(title: name)
         switch action {
         case .save:
+            guard recipe == nil || goal.giftVisit == nil else { throw InputError.invalidGoal }
             // A repeat tap on a dish should keep the name the player gave its goal.
-            if savedDish.isEmpty || id != nil || name != recipe.map({ "Cook " + $0.title }) { goal.title = name }
+            if savedDish.isEmpty || id != nil || name != recipe?.defaultGoalTitle { goal.title = name }
             if let priority { goal.priority = priority }
             if let minutes { goal.minutes = minutes }
             if let recipe { goal.recipe = recipe.updating(goal.recipe) }

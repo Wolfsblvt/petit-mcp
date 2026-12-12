@@ -21,11 +21,16 @@ public struct LocalPlanetSession: Sendable {
     }
 
     /// Read the text answer for one of this journal's local operations.
-    public func answer(_ name: String, availableMinutes: Int? = nil, collectionFocus: String? = nil, cropUnits: Int? = nil) async throws -> String {
+    public func answer(_ name: String, availableMinutes: Int? = nil, collectionFocus: String? = nil,
+                       cropUnits: Int? = nil, harvest: [HarvestStack]? = nil, keep: [String: Int]? = nil) async throws -> String {
         var arguments: [String: Value] = [:]
         arguments["available_minutes"] = availableMinutes.map(Value.int)
         arguments["collection_focus"] = collectionFocus.map(Value.string)
         arguments["crop_units"] = cropUnits.map(Value.int)
+        arguments["keep"] = keep.map { .object($0.mapValues(Value.int)) }
+        arguments["harvest"] = harvest.map { stacks in
+            .array(stacks.map { .object(["crop": .string($0.crop), "quantity": .int($0.quantity)]) })
+        }
         return try await call(name, arguments: arguments)
     }
 
@@ -39,11 +44,31 @@ public struct LocalPlanetSession: Sendable {
         return try await call(PlayGoalTools.change.name, arguments: arguments)
     }
 
+    public func lookupCropGrade(_ query: String) async throws -> String {
+        try await call(CropGradeLookup.tool.name, arguments: ["query": .string(query)])
+    }
+
     public func lookupNeighbor(query: String? = nil, slug: String? = nil) async throws -> String {
         var arguments: [String: Value] = [:]
         arguments["query"] = query.map(Value.string)
         arguments["slug"] = slug.map(Value.string)
         return try await call(NeighborLookup.tool.name, arguments: arguments)
+    }
+
+    public func planGiftVisit(neighborSlug: String, giftID: String) async throws -> String {
+        try await call(NeighborLookup.plan.name, arguments: ["slug": .string(neighborSlug), "gift_id": .string(giftID)])
+    }
+
+    public func setNeighborVisited(_ name: String, visited: Bool) async throws -> String {
+        try await call("set_neighbor_visited", arguments: ["name": .string(name), "visited": .bool(visited)])
+    }
+
+    public func changeBag(action: String, itemID: String, name: String? = nil, quantity: Int? = nil, recipeGoalID: String? = nil) async throws -> String {
+        var args: [String: Value] = ["action": .string(action), "item_id": .string(itemID)]
+        args["quantity"] = quantity.map(Value.int)
+        args["name"] = name.map(Value.string)
+        args["recipe_goal_id"] = recipeGoalID.map(Value.string)
+        return try await call(CropBagTools.change.name, arguments: args)
     }
 
     private func call(_ name: String, arguments: [String: Value]?) async throws -> String {
@@ -62,7 +87,8 @@ public struct LocalPlanetSession: Sendable {
 
     /// A personal plan can be opened before a player has connected or imported a planet.
     public static func open(in scope: PlayGoalScope, readings: [PlanetReading], goals: PlayGoalJournal, recipes: RecipeGuide = .shared,
-                            homeShop: HomeShopReading? = nil, neighbors: NeighborGuide = .shared) async throws -> Self {
+                            homeShop: HomeShopReading? = nil, neighbors: NeighborGuide = .shared,
+                            gradeReader: CatalogueReader = .shared) async throws -> Self {
         let selected = readings.filter { $0.role == scope.role }.sorted {
             $0.observedAt == $1.observedAt ? $0.source < $1.source : $0.observedAt > $1.observedAt
         }
@@ -77,11 +103,23 @@ public struct LocalPlanetSession: Sendable {
         }
         let planSchema: Value = ["type": "object", "additionalProperties": false, "properties": .object(planProperties)]
         let progress = scope.role.flatMap { OmnidexProgress(for: $0, in: selected) }
+        let rosterCard = selected.first { $0.roster != nil }
         let planTool =
             Tool(name: "plan_play_session", title: "What should I do next?",
                  description: "Fit the current plan’s open player goals into the available minutes. A planet with a saved collection reading can also suggest a visit. Use available_minutes for a one-time budget.",
                  inputSchema: planSchema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         let planetTools = [
+            Tool(name: "plan_neighbor_round", title: "Who should I visit next?",
+                 description: "Order listed Neighbors by your recorded visits. Today's round uses the device calendar day.",
+                 inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
+            Tool(name: "set_neighbor_visited", title: "Record or undo today's Neighbor visit",
+                 description: "Set a listed Neighbor's visit for today on this planet when the player reports or corrects it. This records neither a gift nor an in-game action.",
+                 inputSchema: ["type": "object", "additionalProperties": false, "required": ["name", "visited"],
+                               "properties": ["name": ["type": "string"], "visited": ["type": "boolean"]]],
+                 annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false)),
+            Tool(name: "get_resident_roster", title: "Which Neighbors were listed?",
+                 description: "Read the displayed resident names from this planet's latest saved roster, with the source, date and unnamed entries. Current presence may have changed.",
+                 inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "next_collection_visit", title: "Which collection should I visit?",
                  description: "Suggest an unfinished Omnidex category using this planet’s usual collection focus and saved progress.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
@@ -95,26 +133,43 @@ public struct LocalPlanetSession: Sendable {
                  description: "Read this planet’s latest saved profile, resident and Omnidex counters with their source and date. Use for level, activity, and collection totals.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         ]
-        let sharedTools = [RecipeLookup.tool, NeighborLookup.tool, planTool, PlayGoalTools.list, PlayGoalTools.change]
+        let sharedTools = [CropGradeLookup.tool, RecipeLookup.tool, NeighborLookup.tool, NeighborLookup.plan, planTool, PlayGoalTools.list, PlayGoalTools.change]
         let shopTools = scope == .personal && homeShop != nil ? [
             Tool(name: "get_home_crop_bids", title: "What did my home shop offer?",
-                 description: "Read home bids and compare reachable buyers when the saved shop includes a matching crop board. Supply crop_units to estimate proceeds and gains for that quantity of each crop separately.",
+                 description: "Read home and board bids. Supply harvest with the player's crop names or exact grade IDs and quantities to choose what to sell at home and at one buyer. Alternatively use crop_units to estimate each crop separately.",
                  inputSchema: ["type": "object", "additionalProperties": false, "properties": [
-                    "crop_units": ["type": "integer", "minimum": 1]]], annotations: .init(readOnlyHint: true, openWorldHint: false))
+                    "crop_units": ["type": "integer", "minimum": 1],
+                    "harvest": ["type": "array", "minItems": 1, "maxItems": 100, "items": [
+                        "type": "object", "additionalProperties": false, "required": ["crop", "quantity"],
+                        "properties": ["crop": ["type": "string", "minLength": 1], "quantity": ["type": "integer", "minimum": 1]]]]
+                 ]], annotations: .init(readOnlyHint: true, openWorldHint: false))
         ] : []
-        let tools = sharedTools + shopTools + (scope.role == nil ? [] : planetTools)
+        let bagTools = [CropBagTools.list, CropBagTools.change] + (homeShop == nil ? [] : [CropBagTools.sale])
+        let tools = sharedTools + shopTools + (scope.role == nil ? [] : planetTools + bagTools)
         await server.withMethodHandler(ListTools.self) { _ in .init(tools: tools) }
         await server.withMethodHandler(CallTool.self) { request in
+            if request.name == CropGradeLookup.tool.name {
+                let report = try await CropGradeLookup.report(request.arguments ?? [:], reader: gradeReader)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == NeighborLookup.plan.name {
+                let goal = try await NeighborLookup.save(request.arguments ?? [:], guide: neighbors, journal: goals, scope: scope)
+                return .init(content: [.text(text: PlayGoalTools.describe(goal), annotations: nil, _meta: nil)])
+            }
             if request.name == NeighborLookup.tool.name {
                 let answer = try await NeighborLookup.run(request.arguments ?? [:], guide: neighbors)
                 return .init(content: [.text(text: answer, annotations: nil, _meta: nil)])
             }
             if request.name == RecipeLookup.tool.name {
-                let answer = try await RecipeLookup.run(request.arguments ?? [:], guide: recipes, goals: goals, scope: scope)
+                let answer = try await RecipeLookup.run(request.arguments ?? [:], guide: recipes, goals: goals, scope: scope, shop: homeShop)
                 return .init(content: [.text(text: answer, annotations: nil, _meta: nil)])
             }
             guard tools.contains(where: { $0.name == request.name }) else { throw MCPError.invalidParams("Unknown operation for this plan.") }
-            guard ["plan_play_session", "get_home_crop_bids", PlayGoalTools.change.name].contains(request.name) || request.arguments?.isEmpty != false else {
+            if bagTools.contains(where: { $0.name == request.name }) {
+                let report = try await CropBagTools.report(request.name, arguments: request.arguments ?? [:], journal: goals, scope: scope, shop: homeShop)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            guard ["plan_play_session", "get_home_crop_bids", "set_neighbor_visited", PlayGoalTools.change.name].contains(request.name) || request.arguments?.isEmpty != false else {
                 throw MCPError.invalidParams("This operation uses the selected planet and takes no arguments.")
             }
             let answer: String
@@ -123,6 +178,20 @@ public struct LocalPlanetSession: Sendable {
                 guard let homeShop else { throw MCPError.invalidParams("Open a home shop reading first.") }
                 let arguments = request.arguments ?? [:]
                 if arguments.isEmpty { answer = homeShop.report() }
+                else if case .array(let rows) = arguments["harvest"] {
+                    guard arguments.count == 1, (1...100).contains(rows.count) else {
+                        throw MCPError.invalidParams("Supply only harvest with 1 to 100 crop stacks.")
+                    }
+                    let stacks = try rows.map { row -> HarvestStack in
+                        guard case .object(let fields) = row, fields.count == 2, case .string(let crop) = fields["crop"],
+                              !crop.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                              case .int(let quantity) = fields["quantity"], quantity > 0 else {
+                            throw MCPError.invalidParams("Each stack needs a crop and a positive whole quantity.")
+                        }
+                        return HarvestStack(crop: crop, quantity: quantity)
+                    }
+                    answer = homeShop.harvestReport(stacks)
+                }
                 else {
                     guard arguments.count == 1, case .int(let units) = arguments["crop_units"], units > 0 else {
                         throw MCPError.invalidParams("Supply a positive whole number of units for one crop.")
@@ -154,13 +223,27 @@ public struct LocalPlanetSession: Sendable {
                     }
                     focus = chosen
                 }
-                var lines = Self.describe(plan.agenda(availableMinutes: minutes))
-                if let visit = progress?.unfinished(focus).first {
-                    lines.append("Optional collection visit (time unknown, \(focus.title.lowercased())): " + Self.describe(visit))
-                } else if lines.isEmpty {
-                    lines.append("Add a goal to your play plan to choose a first activity.")
-                }
-                answer = lines.joined(separator: "\n")
+                answer = Self.firstMoves(plan: plan, availableMinutes: minutes, progress: progress, focus: focus, rosterCard: rosterCard)
+                    .joined(separator: "\n")
+            case "set_neighbor_visited":
+                guard let args = request.arguments, args.count == 2, case .bool(let visited) = args["visited"],
+                      case .string(let supplied) = args["name"],
+                      let name = rosterCard?.roster?.names.first(where: { $0.caseInsensitiveCompare(supplied.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame })
+                else { throw MCPError.invalidParams("Supply a name from this planet's roster and whether you visited today.") }
+                _ = try await goals.setVisited(visited, name: name, in: scope)
+                answer = visited ? "Visit recorded for \(name) today." : "Cleared today’s visit report for \(name)."
+            case "plan_neighbor_round":
+                let plan = try await goals.read(scope)
+                if let round = NeighborRound(card: rosterCard, reports: plan.visits) {
+                    var lines = [round.advice]
+                    if round.next == nil { lines.append("\(round.card.source) · \(round.card.observedAt.ISO8601Format())") }
+                    lines += round.stops.map { stop in
+                        let last = stop.lastReport.map { $0.ISO8601Format() } ?? "no recorded visit"
+                        return "\(stop.name) · \(stop.visitedToday ? "visited today · " : "")\(last)"
+                    }
+                    if let coverage = rosterCard?.roster?.coverage, !coverage.isEmpty { lines.append(coverage) }
+                    answer = lines.joined(separator: "\n")
+                } else { answer = "Import a Planet Card with a Neighbor list to plan a visit round." }
             case "next_collection_visit":
                 let focus = try await goals.read(scope).collectionFocus ?? .nearestFinish
                 if let visit = progress?.unfinished(focus).first {
@@ -168,6 +251,11 @@ public struct LocalPlanetSession: Sendable {
                 } else {
                     answer = "The saved readings have no unfinished category with both a collected count and a total."
                 }
+            case "get_resident_roster":
+                if let card = rosterCard, let roster = card.roster {
+                    let lines = ["\(card.source) · \(card.observedAt.ISO8601Format())"] + roster.names + [roster.coverage]
+                    answer = lines.filter { !$0.isEmpty }.joined(separator: "\n")
+                } else { answer = "No saved reading of this planet includes a resident roster. Import a Planet Card with a Neighbor list." }
             case "get_collection_progress":
                 if let progress {
                     let focus = try await goals.read(scope).collectionFocus ?? .nearestFinish
@@ -203,10 +291,34 @@ public struct LocalPlanetSession: Sendable {
         "Open \(visit.category.capitalized) in your Omnidex. You have \(visit.collected) of \(visit.total) discoveries. Source: \(visit.source), \(visit.observedAt.ISO8601Format())."
     }
 
-    private static func describe(_ agenda: PlayAgenda) -> [String] {
+    /// Ordered advice used by both the journal home screen and the local MCP tool.
+    public static func firstMoves(plan: PlayGoals, availableMinutes: Int?, progress: OmnidexProgress?,
+                                  focus: CollectionFocus? = nil, rosterCard: PlanetReading? = nil) -> [String] {
+        let agenda = plan.agenda(availableMinutes: availableMinutes)
+        let focus = focus ?? plan.collectionFocus ?? .nearestFinish
         var lines = agenda.selected.enumerated().map { index, goal in
             let estimate = goal.minutes.map { ", \($0) min" } ?? ""
-            return "\(index + 1). \(goal.title) (your priority \(goal.priority)/5\(estimate))"
+            let gift = goal.giftVisit.map { "\n" + $0.packingNote + " Check your bag before setting out." } ?? ""
+            let title = "\(index + 1). \(goal.title) (your priority \(goal.priority)/5\(estimate))"
+            if index == 0, let recipe = goal.recipe {
+                return title + "\n" + recipe.packing(in: plan).nextAction
+            }
+            return title + gift
+        }
+        if let visit = progress?.unfinished(focus).first {
+            lines.append(Self.describe(visit) + " Time needed is unknown. Focus: " + focus.title + ".")
+        }
+        if let round = NeighborRound(card: rosterCard, reports: plan.visits), round.next != nil {
+            lines.append(round.advice + " Time needed is unknown.")
+        }
+        if lines.isEmpty {
+            if let goal = agenda.needsEstimate.first {
+                lines.append("Estimate how long “\(goal.title)” will take to see if it fits.")
+            } else if !agenda.outsideBudget.isEmpty {
+                lines.append("Choose a shorter goal or allow more time for this visit.")
+            } else {
+                lines.append("Add a goal to your play plan to choose a first activity.")
+            }
         }
         if let remaining = agenda.remainingMinutes { lines.append("\(remaining) min left in your session.") }
         if !agenda.needsEstimate.isEmpty { lines.append("Needs an estimate: " + agenda.needsEstimate.map(\.title).joined(separator: ", ")) }
