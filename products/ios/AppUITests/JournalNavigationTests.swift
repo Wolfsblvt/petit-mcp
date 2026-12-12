@@ -197,6 +197,8 @@ final class JournalNavigationTests: XCTestCase {
             let save = app.buttons["Save"]
             // The system Files sheet can take over 15 seconds to expose its Save button on a hosted simulator.
             XCTAssertTrue(save.waitForExistence(timeout: 35), app.debugDescription)
+            print("Saving synthetic export: " + app.navigationBars.allElementsBoundByIndex.map(\.identifier).description)
+            print(app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "Actions Menu")).allElementsBoundByIndex.map(\.label))
             save.tap()
             let feedback = app.staticTexts["plan-file-feedback"]
             XCTAssertTrue(feedback.waitForExistence(timeout: 10), app.debugDescription)
@@ -207,7 +209,9 @@ final class JournalNavigationTests: XCTestCase {
             let file = app.buttons[name]
             let browse = app.buttons["Browse other locations…"]
             if browse.waitForExistence(timeout: 5) {
-                if file.exists { file.tap(); return }
+                if file.waitForExistence(timeout: 3) { file.tap(); return }
+                print("Journal folder: " + app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", ".json"))
+                    .allElementsBoundByIndex.map(\.label).description)
                 // Files can reopen the second export outside the journal's own Documents folder.
                 browse.tap()
             }
@@ -215,10 +219,10 @@ final class JournalNavigationTests: XCTestCase {
             let exported = app.descendants(matching: .any).matching(NSPredicate(
                 format: "label == %@ OR label == %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@",
                 name, stem, name + ",", stem + ",")).firstMatch
-            // The picker can point to an empty Planet Journal folder even after both exports succeed.
+            // Files can return to Planet Journal after saving to the parent On My iPhone location.
             if !exported.waitForExistence(timeout: 5) {
-                let recents = app.buttons["Recents"].firstMatch
-                if recents.waitForExistence(timeout: 5) { recents.tap() }
+                let back = app.buttons["DOC.navBarButton.backInHistory"].firstMatch
+                if back.exists && back.isEnabled { back.tap() }
             }
             guard exported.waitForExistence(timeout: 15) else { return XCTFail(app.debugDescription) }
             exported.tap()

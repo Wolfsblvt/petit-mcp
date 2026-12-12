@@ -39,6 +39,13 @@ jobs:
             -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
             -maximum-test-execution-time-allowance 300 \
             -derivedDataPath "$RUNNER_TEMP/planet-ios" -resultBundlePath "$RUNNER_TEMP/journal-test.xcresult"
+      - name: Locate synthetic Files exports after a simulator failure
+        if: failure() && env.JOURNAL_SIMULATOR != ''
+        run: |
+          containers="$HOME/Library/Developer/CoreSimulator/Devices/$JOURNAL_SIMULATOR/data/Containers"
+          find "$containers/Data/Application" "$containers/Shared/AppGroup" -type f \
+            \( -name 'Petit Planet readings *.json' -o -name 'Petit Planet play plan *.json' \) \
+            -exec stat -f '%z bytes %N' {} +
       - name: Identify an app launch crash
         if: failure() && env.JOURNAL_SIMULATOR != ''
         shell: python3 {0}
