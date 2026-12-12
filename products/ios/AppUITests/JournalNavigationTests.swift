@@ -63,7 +63,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(plan.waitForExistence(timeout: 5), app.debugDescription)
         app.buttons["Compare Snowfall Keepsakes"].tap()
         XCTAssertTrue(app.staticTexts["Open Footprints list 2 Archiboos. Check each reward in game."].waitForExistence(timeout: 5))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        goBack(in: app)
         XCTAssertTrue(plan.waitForExistence(timeout: 5))
         plan.tap()
         XCTAssertEqual(app.textFields["Goal title"].value as? String, "Water the pear trees")
@@ -78,7 +78,7 @@ final class JournalNavigationTests: XCTestCase {
         comparison.tap()
         let potential = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Unchecked Footprints list 2 Archiboos.")).firstMatch
         XCTAssertTrue(potential.waitForExistence(timeout: 5))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        goBack(in: app)
         let done = app.buttons["Mark done Footprints · Garden day · Set 1"]
         XCTAssertTrue(done.waitForExistence(timeout: 5))
         done.tap()
@@ -215,7 +215,12 @@ final class JournalNavigationTests: XCTestCase {
             let exported = app.descendants(matching: .any).matching(NSPredicate(
                 format: "label == %@ OR label == %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@",
                 name, stem, name + ",", stem + ",")).firstMatch
-            guard exported.waitForExistence(timeout: 25) else { return XCTFail(app.debugDescription) }
+            // The picker can point to an empty Planet Journal folder even after both exports succeed.
+            if !exported.waitForExistence(timeout: 5) {
+                let recents = app.buttons["Recents"].firstMatch
+                if recents.waitForExistence(timeout: 5) { recents.tap() }
+            }
+            guard exported.waitForExistence(timeout: 15) else { return XCTFail(app.debugDescription) }
             exported.tap()
         }
         openJournalRow("Explore a sample planet", in: app)
