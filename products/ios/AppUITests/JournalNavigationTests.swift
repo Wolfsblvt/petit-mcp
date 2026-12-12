@@ -10,7 +10,7 @@ final class JournalNavigationTests: XCTestCase {
         bag.tap()
         app.buttons["Record a crop count"].tap()
         app.buttons["Choose from shop"].tap()
-        app.buttons["Wheat [sample-wheat]"].tap()
+        app.buttons["shop-grade-sample-wheat"].tap()
         let units = app.textFields["Units counted"]
         units.tap()
         units.typeText("10")

@@ -75,6 +75,12 @@ private struct CropEditor: View {
     @State private var saving = false
     @State private var failed = false
     @State private var forgetting = false
+    @State private var choosingShopGrade = false
+
+    private var shopGrades: [HomeShopReading.Bid] {
+        guard let shop else { return [] }
+        return (shop.bids + shop.boardOnlyCrops).filter { $0.itemID?.isEmpty == false }
+    }
 
     var body: some View {
         NavigationStack {
@@ -87,18 +93,8 @@ private struct CropEditor: View {
                         }
                     }
                 }
-                if draft.existing == nil, let shop {
-                    let crops = (shop.bids + shop.boardOnlyCrops).filter { $0.itemID?.isEmpty == false }
-                    if !crops.isEmpty {
-                        Menu("Choose from shop") {
-                            ForEach(Array(crops.enumerated()), id: \.offset) { _, bid in
-                                Button("\(bid.label) [\(bid.itemID ?? "")]") {
-                                    draft.itemID = bid.itemID ?? ""
-                                    draft.name = bid.name ?? ""
-                                }
-                            }
-                        }
-                    }
+                if draft.existing == nil, !shopGrades.isEmpty {
+                    Button("Choose from shop") { choosingShopGrade = true }
                 }
                 TextField("Market item ID", text: $draft.itemID).disabled(draft.existing != nil)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -111,6 +107,17 @@ private struct CropEditor: View {
                 if failed { Text("Couldn’t save the change. Your previous count is still available.") }
             }
             .disabled(saving)
+            .navigationDestination(isPresented: $choosingShopGrade) {
+                List(Array(shopGrades.enumerated()), id: \.offset) { _, bid in
+                    Button("\(bid.label) [\(bid.itemID ?? "")]") {
+                        draft.itemID = bid.itemID ?? ""
+                        draft.name = bid.name ?? ""
+                        choosingShopGrade = false
+                    }
+                    .accessibilityIdentifier("shop-grade-\(bid.itemID ?? "")")
+                }
+                .navigationTitle("Shop grades")
+            }
             .navigationTitle("Record crop")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(saving) }
