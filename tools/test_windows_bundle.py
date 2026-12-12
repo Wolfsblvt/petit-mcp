@@ -77,7 +77,7 @@ if __name__ == "__main__":
                              capture_output=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
         assert "1. Water the garden" in run.stdout and "Recorded goals use 10 minutes" in run.stdout
         shortcut = entry.parent / "My Play Plan.cmd"
-        # Exercise the double-click batch command with its pause satisfied on stdin.
+        # Exercise the double-click session through its ordinary input prompts.
         run = subprocess.run([os.environ["COMSPEC"], "/d", "/c", shortcut.name], cwd=shortcut.parent, env=env,
                              input="\n", text=True, capture_output=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
         assert "1. Water the garden" in run.stdout
@@ -97,8 +97,12 @@ if __name__ == "__main__":
         book.remember({"role": {**role, "server": "second"}, "source": "card", "observed_at": "2026-03-03T10:00:00Z",
                        "facts": {"profile": {"level": 9}}})
         picked = subprocess.run([os.environ["COMSPEC"], "/d", "/c", shortcut.name], cwd=shortcut.parent, env=env,
-                                input="2\n\n", text=True, capture_output=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                                input="2\n15\nfinish\nundo\nchanges\n\n", text=True, capture_output=True, check=True,
+                                creationflags=subprocess.CREATE_NO_WINDOW)
         assert "Planning for UID 42 | server second" in picked.stdout and "1. Water the garden" in picked.stdout
+        assert "Finished Water the garden." in picked.stdout and "Your session: 5 minutes" in picked.stdout
+        assert "Reopened Water the garden." in picked.stdout and "Changes in your saved readings" in picked.stdout
+        assert "Profile / Level: 5 to 7" not in picked.stdout
     with tempfile.TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state,
             "PETIT_NTFY_SERVER": "http://127.0.0.1:1", "PETIT_NTFY_TOPIC": "fixture"}), \
             patch.object(sys, "argv", [str(entry), "collector", "--notify-watches"]):

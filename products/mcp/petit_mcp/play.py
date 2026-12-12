@@ -458,6 +458,78 @@ async def recipe_from_bag(args, role):
     print("Confirm your recipe unlock and bag in game.")
 
 
+def session_choice(args, first, remaining, reopen) -> str:
+    """Keep the possible actions visible after comparing readings or correcting input."""
+    while True:
+        print("\nEnter minutes to replan, 'changes' to catch up, or press Enter to close.")
+        if first:
+            suffix = f" and allow {minutes_text(remaining)} for the rest" if remaining is not None else ""
+            print(f"Type 'finish' to complete {plain(first['action'])}{suffix}.")
+        if reopen:
+            print(f"Type 'undo' to reopen {plain(reopen['action'])}.")
+        try:
+            choice = input("> ").strip().lower()
+        except EOFError:
+            return ""
+        if not choice or (choice == "finish" and first) or (choice == "undo" and reopen):
+            return choice
+        if choice.isdecimal() and len(choice) <= 4 and 1 <= int(choice) <= 1440:
+            return choice
+        if choice == "changes":
+            print(display_changes(get_returning_player_brief(None, args.uid, args.server)))
+        else:
+            print("Choose a listed action or enter 1 to 1440 minutes.")
+
+
+def play_session(args, harvest, keep, cooking) -> None:
+    """Keep the original planet and packing choices while the player adjusts this visit."""
+    minutes = args.minutes
+    reopen = None
+    restore_minutes = None
+    while True:
+        first = None
+        remaining = None
+        if minutes == 0:
+            print("That uses the planned time. Enter more minutes to keep playing.")
+        else:
+            result = asyncio.run(what_should_i_do_next(minutes=minutes, prioritize_reward=args.reward, uid=args.uid,
+                                                       server=args.server, harvest=harvest, birthdays_on=args.birthdays_on,
+                                                       visits_since=args.visits_since, keep_in_bag=keep, crafts_before_sale=cooking))
+            available = None
+            if (args.uid is not None or args.server is not None) and not result["matching_planets"]:
+                available = journal().planning_roles()
+            print(display(result, available_planets=available))
+            if not args.interactive:
+                return
+            if result["recommendations"] and result["recommendations"][0].get("goal_id"):
+                first = result["recommendations"][0]
+
+                if budget := result["session_plan"]:
+                    remaining = budget["available_minutes"] - first["estimated_minutes"]
+
+        choice = session_choice(args, first, remaining, reopen)
+        if not choice:
+            return
+        if choice.isdecimal():
+            # A player's explicit correction survives undo, even if it matches the estimate.
+            minutes = restore_minutes = int(choice)
+            continue
+        completing = choice == "finish"
+        goal = first if completing else reopen
+        changed = edit_goal(goal["goal_id"], {"done": completing})
+        if changed["status"] != "updated":
+            print("That goal is no longer in the journal. Refreshing the plan.")
+            reopen = None
+        elif completing:
+            print(f"Finished {plain(goal['action'])}.")
+            reopen, restore_minutes = goal, minutes
+            minutes = remaining
+        else:
+            print(f"Reopened {plain(goal['action'])}.")
+            minutes = restore_minutes
+            reopen = None
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state-dir", type=Path, help="The same private folder used by petit-connect")
@@ -466,6 +538,7 @@ def main(argv=None):
     parser.add_argument("--uid", help="Select a saved planet by UID")
     parser.add_argument("--server", help="Select a saved planet's server")
     parser.add_argument("--choose-planet", action="store_true", help="Choose between matching saved planets before opening a plan")
+    parser.add_argument("--interactive", action="store_true", help="Keep a plan open to adjust time, compare visits or finish a goal")
     parser.add_argument("--birthdays-on", type=date.fromisoformat, metavar="YYYY-MM-DD",
                         help="Check resident birthdays for the date shown in game")
     parser.add_argument("--visits-since", type=datetime.fromisoformat, metavar="TIMESTAMP",
@@ -537,6 +610,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.choose_planet and args.command:
         parser.error("--choose-planet is for opening a session plan.")
+    if args.interactive and args.command:
+        parser.error("--interactive is for opening a session plan.")
     if (args.keep or args.sell_from_bag or args.cook_before_selling) and (args.sell or args.command):
         parser.error("Use recorded bag sale options when opening a plan without explicit --sell quantities.")
     keep = {} if args.sell_from_bag else None
@@ -592,13 +667,7 @@ def main(argv=None):
         parser.error("Choose up to 20 recipes with a positive craft count each.")
     except ValueError as error:
         parser.error(str(error))
-    result = asyncio.run(what_should_i_do_next(minutes=args.minutes, prioritize_reward=args.reward, uid=args.uid,
-                                               server=args.server, harvest=harvest, birthdays_on=args.birthdays_on,
-                                               visits_since=args.visits_since, keep_in_bag=keep, crafts_before_sale=cooking))
-    available = None
-    if (args.uid is not None or args.server is not None) and not result["matching_planets"]:
-        available = journal().planning_roles()
-    print(display(result, available_planets=available))
+    play_session(args, harvest, keep, cooking)
 
 
 if __name__ == "__main__":

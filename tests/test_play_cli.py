@@ -92,6 +92,29 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("crop.14, crop.15", err.getvalue())
         self.assertIn("crop.14 | 10", self.run_plan("bag", "list"))
 
+    def test_interactive_visit_accounts_for_only_the_finished_goal(self):
+        self.run_plan("goal", "set", "orchard", "Plant fruit", "--estimate", "10", "--priority", "5")
+        self.run_plan("goal", "set", "hill", "Visit Hill", "--estimate", "4", "--note", "Pack pears")
+        original = self.run_plan("goal", "list")
+        with patch("builtins.input", side_effect=["finish", "changes", "undo", "4", "finish", "undo", ""]):
+            output = self.run_plan("--minutes", "15", "--interactive")
+        self.assertIn("Finished Plant fruit.", output)
+        self.assertIn("Your session: 5 minutes. Recorded goals use 4 minutes.", output)
+        self.assertIn("1. Visit Hill", output)
+        self.assertIn("Changes in your saved readings", output)
+        self.assertIn("That uses the planned time", output)
+        self.assertIn("Reopened Visit Hill.", output)
+        self.assertEqual(self.run_plan("goal", "list"), original)
+
+    def test_interactive_one_time_budget_survives_undo_and_ignores_invalid_input(self):
+        self.run_plan("goal", "set", "garden", "Water seedlings", "--estimate", "10")
+        with patch("builtins.input", side_effect=["finish", "0", "7", "undo", EOFError]):
+            output = self.run_plan("--minutes", "17", "--interactive")
+        self.assertIn("Choose a listed action", output)
+        self.assertEqual(output.count("Your session: 7 minutes"), 3)
+        self.assertIn("Outside this budget: Water seedlings", output)
+        self.assertNotIn("Your session:", self.run_plan())
+
     def test_goal_lifecycle(self):
         self.assertIn("goal set", self.run_plan())
         self.run_plan("goal", "set", "garden", "Plan my garden", "--estimate", "10", "--priority", "5")

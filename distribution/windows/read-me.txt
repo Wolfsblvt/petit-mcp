@@ -11,8 +11,13 @@ your sign-in profile and your journal. Keep it private.
 
 Open "My Play Plan.cmd" for a first move from this folder's journal. The plan
 shows the reasons and dates behind its suggestions. If you have several planets,
-choose one by number for this visit or press Enter to use the shared plan. A saved reward priority
-applies here too. To try it once in a fifteen-minute session, run:
+choose one by number for this visit or press Enter to use the shared plan.
+Enter your available minutes to replan, or type changes to compare saved
+readings. When a goal is first, type finish to mark it done and use its
+estimate to adjust the remaining time. Type undo to reopen the last goal.
+Press Enter to close. Your usual budget stays the same.
+
+A saved reward priority applies here too. To try it once for fifteen minutes, run:
 
   Runtime\python.exe companion.py plan --minutes 15 --reward
 
