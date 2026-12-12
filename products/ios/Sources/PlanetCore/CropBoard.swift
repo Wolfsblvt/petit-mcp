@@ -16,6 +16,21 @@ public struct CropBoard: Codable, Equatable, Sendable {
     public var coverage: String {
         "Displayed crop board · \(rowsSeen) listings · " + observedAt.ISO8601Format()
     }
+
+    /// A target match and a travel suggestion must agree on conflicting prices and tied buyers.
+    func bestOffer(itemID: String) -> (best: (code: String, unitPrice: Int)?, conflicts: Int) {
+        let buyers = Dictionary(grouping: offers.filter { $0.itemID == itemID }, by: \.code)
+        var best: (code: String, unitPrice: Int)?
+        var conflicts = 0
+        for offers in buyers.values {
+            guard let first = offers.first else { continue }
+            guard let price = first.unitPrice, offers.allSatisfy({ $0.unitPrice == price }) else { conflicts += 1; continue }
+            if let current = best, current.unitPrice > price ||
+                (current.unitPrice == price && current.code <= first.code) { continue }
+            best = (first.code, price)
+        }
+        return (best, conflicts)
+    }
 }
 
 extension HomeShopReading {
@@ -41,16 +56,7 @@ extension HomeShopReading {
             return MarketAdvice("Refresh the shop and board before choosing where to sell.")
         }
         guard let itemID = bid.itemID, !itemID.isEmpty else { return MarketAdvice("Crop ID unknown. Cannot match a buyer.") }
-        let buyers = Dictionary(grouping: board.offers.filter { $0.itemID == itemID }, by: \.code)
-        var best: (code: String, unitPrice: Int)?
-        var conflicts = 0
-        for offers in buyers.values {
-            guard let first = offers.first else { continue }
-            guard let price = first.unitPrice, offers.allSatisfy({ $0.unitPrice == price }) else { conflicts += 1; continue }
-            if let current = best, current.unitPrice > price ||
-                (current.unitPrice == price && current.code <= first.code) { continue }
-            best = (first.code, price)
-        }
+        let (best, conflicts) = board.bestOffer(itemID: itemID)
         let caution = conflicts == 0 ? "" : " Buyers with conflicting or incomplete bids: \(conflicts)."
         guard let best else { return MarketAdvice("No confirmed visit bid for this crop on the displayed board." + caution) }
         let home = bids.filter { $0.itemID == itemID }.allSatisfy { $0.unitPrice == bid.unitPrice } ? bid.unitPrice : nil

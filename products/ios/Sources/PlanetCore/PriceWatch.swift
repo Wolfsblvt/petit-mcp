@@ -1,0 +1,62 @@
+import Foundation
+
+/// A device-local minimum for one exact market grade. Each result is evaluated from the open display.
+public struct PriceWatch: Codable, Equatable, Identifiable, Sendable {
+    public let itemID: String
+    public let name: String
+    public let minimum: Int
+    public var id: String { itemID }
+    public var label: String { "\(name) [\(itemID)] · target \(minimum) Dough per unit" }
+
+    public struct Result: Sendable {
+        public let reached: Bool
+        public let advice: MarketAdvice
+    }
+
+    public func evaluate(_ reading: HomeShopReading, at now: Date) -> Result {
+        guard reading.observedAt <= now, let end = reading.endsAt, now < end else {
+            return Result(reached: false, advice: MarketAdvice("Refresh the shop to check this target."))
+        }
+        let homeRows = reading.bids.filter { $0.itemID == itemID }
+        let home = homeRows.allSatisfy { $0.unitPrice == homeRows.first?.unitPrice } ? homeRows.first?.unitPrice : nil
+        let board = reading.board.flatMap { $0.observedAt <= now ? $0.bestOffer(itemID: itemID).best : nil }
+        let price: Int
+        let code: String?
+        if let board, board.unitPrice > (home ?? -1) {
+            price = board.unitPrice
+            code = board.code
+        } else if let home {
+            price = home
+            code = nil
+        } else {
+            return Result(reached: false, advice: MarketAdvice("No confirmed bid for this grade in the saved display."))
+        }
+        let reached = price >= minimum
+        let status = reached ? "Target met" : "Below target"
+        let buyer = code.map { "buyer " + $0 } ?? "home"
+        let text = "\(status) · \(price) Dough per unit · \(buyer)"
+        return Result(reached: reached, advice: MarketAdvice(text, visitCode: reached ? code : nil))
+    }
+}
+
+extension HomeShopReading {
+    public var watchableCrops: [Bid] {
+        var seen = Set<String>()
+        return (bids + boardOnlyCrops).filter { bid in
+            guard let id = bid.itemID, !id.isEmpty else { return false }
+            return seen.insert(id).inserted
+        }
+    }
+
+    public func watchReport(_ watches: [PriceWatch], at now: Date, matchesOnly: Bool = false) -> String {
+        let lines = watches.compactMap { watch -> String? in
+            let result = watch.evaluate(self, at: now)
+            if matchesOnly && !result.reached { return nil }
+            return watch.label + "\n" + result.advice.text
+        }
+        guard !lines.isEmpty else { return matchesOnly ? "" : "No price watches saved on this device." }
+        var report = ["Starmigo home shop · \(observedAt.ISO8601Format()) · \(period(at: now))"]
+        if let board { report.append(board.coverage) }
+        return (report + lines + ["Check the bid in game. This shop has no planet ID."]).joined(separator: "\n")
+    }
+}

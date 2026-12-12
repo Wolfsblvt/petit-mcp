@@ -188,6 +188,16 @@ public struct LocalPlanetSession: Sendable {
         let sharedTools = [DailyLookup.tool, MemoLookup.tool, ArborLookup.tool, CropGradeLookup.tool, RecipeLookup.tool, NeighborLookup.tool,
                            NeighborLookup.plan, planTool, PlayGoalTools.list, PlayGoalTools.change]
         let shopTools = scope == .personal && homeShop != nil ? [
+            Tool(name: "check_price_watches", title: "Which price targets have been met?",
+                 description: "Check device targets against the saved Starmigo display and its recorded period.",
+                 inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
+            Tool(name: "change_price_watch", title: "Change a device price target",
+                 description: "Only when requested, set or remove a target using the exact grade ID from get_home_crop_bids or check_price_watches. Set requires minimum Dough per unit. Does not enable notifications.",
+                 inputSchema: ["type": "object", "additionalProperties": false, "required": ["action", "item_id"],
+                    "properties": ["action": ["type": "string", "enum": ["set", "remove"]],
+                                   "item_id": ["type": "string", "minLength": 1],
+                                   "minimum": ["type": "integer", "minimum": 1]]],
+                 annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false)),
             Tool(name: "get_home_crop_bids", title: "What did my home shop offer?",
                  description: "Read home and board bids. Supply harvest with the player's crop names or exact grade IDs and quantities to choose what to sell at home and at one buyer. Alternatively use crop_units to estimate each crop separately.",
                  inputSchema: ["type": "object", "additionalProperties": false, "properties": [
@@ -242,11 +252,31 @@ public struct LocalPlanetSession: Sendable {
                 let report = try await CropBagTools.report(request.name, arguments: request.arguments ?? [:], journal: goals, scope: scope, shop: homeShop, sampleDate: sampleDate)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
-            guard ["plan_play_session", "get_home_crop_bids", "compare_planet_readings", "compare_neighbor_rosters", "set_neighbor_visited", PlayGoalTools.change.name].contains(request.name) || request.arguments?.isEmpty != false else {
+            guard ["plan_play_session", "get_home_crop_bids", "change_price_watch", "compare_planet_readings", "compare_neighbor_rosters", "set_neighbor_visited", PlayGoalTools.change.name].contains(request.name) || request.arguments?.isEmpty != false else {
                 throw MCPError.invalidParams("This operation uses the selected planet and takes no arguments.")
             }
             let answer: String
             switch request.name {
+            case "check_price_watches":
+                guard let homeShop else { throw MCPError.invalidParams("Open a home shop reading first.") }
+                let plan = try await goals.read(scope)
+                let prefix = sampleDate == nil ? "" : "Sample prices at the time of the reading.\n"
+                answer = prefix + homeShop.watchReport(plan.watches, at: sampleDate ?? .now)
+            case "change_price_watch":
+                guard let homeShop, let args = request.arguments, case .string(let id) = args["item_id"], !id.isEmpty,
+                      case .string(let action) = args["action"] else {
+                    throw MCPError.invalidParams("Choose an exact grade ID and set or remove.")
+                }
+                if action == "set", args.count == 3, case .int(let amount) = args["minimum"], amount > 0,
+                   homeShop.watchableCrops.contains(where: { $0.itemID == id }) {
+                    _ = try await goals.setWatch(itemID: id, minimum: amount, display: homeShop)
+                    answer = "Watching \(id) at \(amount) Dough per unit or more. Check again with a fresh display."
+                } else if action == "remove", args.count == 2 {
+                    _ = try await goals.setWatch(itemID: id, minimum: nil, display: homeShop)
+                    answer = "No price watch remains for \(id)."
+                } else {
+                    throw MCPError.invalidParams("Set a positive minimum for a listed grade, or remove by ID without a minimum.")
+                }
             case "get_home_crop_bids":
                 guard let homeShop else { throw MCPError.invalidParams("Open a home shop reading first.") }
                 let arguments = request.arguments ?? [:]
@@ -297,8 +327,12 @@ public struct LocalPlanetSession: Sendable {
                     }
                     focus = chosen
                 }
-                answer = Self.firstMoves(plan: plan, availableMinutes: minutes, progress: progress, focus: focus, rosterCard: rosterCard)
-                    .joined(separator: "\n")
+                var moves = Self.firstMoves(plan: plan, availableMinutes: minutes, progress: progress, focus: focus, rosterCard: rosterCard)
+                if scope == .personal, let homeShop, !plan.watches.isEmpty {
+                    let matches = homeShop.watchReport(plan.watches, at: sampleDate ?? .now, matchesOnly: true)
+                    if !matches.isEmpty { moves.append((sampleDate == nil ? "" : "Sample prices\n") + matches) }
+                }
+                answer = moves.joined(separator: "\n")
             case "set_neighbor_visited":
                 guard let args = request.arguments, args.count == 2, case .bool(let visited) = args["visited"],
                       case .string(let supplied) = args["name"],

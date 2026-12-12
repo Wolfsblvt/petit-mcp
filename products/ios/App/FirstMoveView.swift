@@ -52,6 +52,8 @@ private struct FirstMoveDetails: View {
     @State private var finished: (goal: PlayGoal, before: String, after: String)?
     @State private var updating = false
     @State private var changeFailed = false
+    @State private var shop: HomeShopReading?
+    @State private var shopFailed = false
     @State private var failed = false
     @State private var attempt = 0
 
@@ -90,6 +92,26 @@ private struct FirstMoveDetails: View {
                     .disabled(updating)
                 }
                 NavigationLink("Edit this plan") { PlayPlanView(journal: .device, scope: saved.scope) }
+                if saved.scope == .personal, !saved.plan.watches.isEmpty {
+                    if let shop {
+                        let times = [Date.now, shop.observedAt, shop.endsAt, shop.board?.observedAt].compactMap { $0 }
+                        TimelineView(.explicit(times.sorted())) { context in
+                            ForEach(saved.plan.watches) { watch in
+                                let result = watch.evaluate(shop, at: context.date)
+                                if result.reached {
+                                    VStack(alignment: .leading) {
+                                        Text(watch.label).font(.headline)
+                                        MarketAdviceView(advice: result.advice)
+                                        Text("Shop observed " + shop.observedAt.formatted()).font(.footnote)
+                                    }
+                                }
+                            }
+                        }
+                    } else if shopFailed {
+                        Text("Couldn’t open the shop to check price targets.")
+                    }
+                    NavigationLink("Check price watches") { HomeShopView() }
+                }
                 if let card = saved.rosterCard {
                     NavigationLink("Plan Neighbor visits") {
                         NeighborRoundView(card: card, journal: .device, scope: saved.scope) { updated in
@@ -120,6 +142,10 @@ private struct FirstMoveDetails: View {
                     rosterCard = readings.first { $0.roster != nil }
                 }
                 let plan = try await PlayGoalJournal.device.read(scope)
+                if scope == .personal, !plan.watches.isEmpty {
+                    do { shop = try await HomeShopJournal.device.read(); shopFailed = false }
+                    catch { shop = nil; shopFailed = true }
+                }
                 try Task.checkCancellation()
                 saved = (scope, plan, progress, rosterCard)
             } catch {
