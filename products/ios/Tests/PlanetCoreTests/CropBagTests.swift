@@ -6,7 +6,13 @@ import PlanetTools
 final class CropBagTests: XCTestCase {
     func testScreenshotCountIsReviewedAndCannotReplaceANewerCount() async throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-crop-bag", withExtension: "png", subdirectory: "Fixtures"))
-        let suggestions = try await ScreenshotCount.read(Data(contentsOf: url))
+        let text = try await ScreenshotText.read(Data(contentsOf: url))
+        let suggestions = text.counts
+        XCTAssertTrue(text.names.contains("Wheat"), "\(text.names)")
+        XCTAssertEqual(ScreenshotText.name("  Blue fin × 14 "), "Blue fin")
+        XCTAssertEqual(ScreenshotText.name("Box 12"), "Box 12")
+        XCTAssertNil(ScreenshotText.name("× 14"))
+        XCTAssertNil(ScreenshotText.name("12/20"))
         XCTAssertTrue(suggestions.contains { $0.quantity == 12 }, "\(suggestions)")
         XCTAssertEqual(ScreenshotCount.candidate("× 0")?.quantity, 0)
         for ambiguous in ["Wheat 12/24", "x1.5", "Box12", "-2", "Level 12"] {

@@ -610,7 +610,7 @@ struct JournalAnswerLinks: View {
         }
         if let role = scope.role {
             if !used.isDisjoint(with: ["list_collection_entries", "record_collection_entry", "next_collection_visit", "plan_play_session"]) {
-                NavigationLink("My collection notes") { CollectionNotesView(journal: goals, scope: scope) }
+                NavigationLink("My collection notes") { CollectionNotesView(journal: goals, scope: scope, sample: sample) }
             }
             if !used.isDisjoint(with: ["get_crop_bag", "change_crop_bag"]) {
                 NavigationLink("Check this crop bag") {

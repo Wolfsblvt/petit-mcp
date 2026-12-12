@@ -52,7 +52,7 @@ struct PlayPlanView: View {
                     PlayPlanFiles(journal: journal, scope: scope, readings: readings) { restored in self.plan = restored }
                 }
                 if scope.role != nil {
-                    NavigationLink("My collection notes") { CollectionNotesView(journal: journal, scope: scope) }
+                    NavigationLink("My collection notes") { CollectionNotesView(journal: journal, scope: scope, sample: sample) }
                 }
             } else if error == nil { ProgressView("Opening play plan…") }
         }
