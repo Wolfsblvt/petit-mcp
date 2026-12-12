@@ -1,6 +1,20 @@
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    func testAskForTheNextActivityFromLocalTools() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Explore a sample planet"].tap()
+        let questions = app.buttons["Ask about this planet"]
+        if !questions.isHittable { app.swipeUp() }
+        questions.tap()
+        let next = app.buttons["What should I do next?"]
+        XCTAssertTrue(next.waitForExistence(timeout: 10))
+        next.tap()
+        let answer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "7 of 8 discoveries")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 10))
+    }
+
     func testOpenASampleReadingWithoutCreatingPersonalHistory() {
         let app = XCUIApplication()
         app.launch()

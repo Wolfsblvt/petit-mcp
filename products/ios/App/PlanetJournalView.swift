@@ -1,6 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import PlanetCore
+import PlanetTools
 
 struct PlanetJournalView: View {
     @State private var journal = ImportedJournal()
@@ -146,11 +147,66 @@ private struct PlanetTimeline: View {
                     }
                 }
             }
+            if let role = cards.first?.role {
+                NavigationLink("Ask about this planet") { PlanetQuestions(role: role, cards: cards) }
+            }
         }
     }
 
     private func counterLabel(_ key: String) -> String {
         key.replacingOccurrences(of: "omnidex.categories.", with: "Omnidex · ")
             .replacingOccurrences(of: ".", with: " · ").replacingOccurrences(of: "_", with: " ").capitalized
+    }
+}
+
+private struct PlanetQuestions: View {
+    let role: PlanetReading.Role
+    let cards: [PlanetReading]
+    @State private var session: LocalPlanetSession?
+    @State private var choices: [LocalPlanetSession.Question] = []
+    @State private var selected: String?
+    @State private var answer: String?
+    @State private var failure: String?
+
+    var body: some View {
+        List {
+            if session == nil && failure == nil { ProgressView("Opening planet questions…") }
+            ForEach(choices) { question in
+                Button(question.title) { selected = question.id }
+            }
+            if let answer {
+                Section("From your saved readings") { Text(answer).textSelection(.enabled) }
+            } else if selected != nil && failure == nil { ProgressView() }
+            if let failure { Text(failure).foregroundStyle(.secondary) }
+        }
+        .navigationTitle("Planet questions")
+        .task {
+            do {
+                let opened = try await LocalPlanetSession.open(for: role, readings: cards)
+                do {
+                    let available = try await opened.questions()
+                    try Task.checkCancellation()
+                    choices = available
+                    session = opened
+                } catch { await opened.close(); throw error }
+            } catch {
+                if !Task.isCancelled { failure = "Couldn’t open this planet’s local tools." }
+            }
+        }
+        .task(id: selected) {
+            guard let selected, let session else { return }
+            answer = nil
+            failure = nil
+            do {
+                let result = try await session.answer(selected)
+                if !Task.isCancelled { answer = result }
+            } catch {
+                if !Task.isCancelled { failure = "Couldn’t read this answer. Try opening the questions again." }
+            }
+        }
+        .onDisappear {
+            if let opened = session { Task { await opened.close() } }
+            session = nil
+        }
     }
 }

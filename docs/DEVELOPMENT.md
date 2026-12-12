@@ -162,6 +162,8 @@ The running server reuses public catalogue responses for the freshness interval 
 
 Open `products/ios/PlanetJournal.xcodeproj` in Xcode, choose the **PlanetJournal** scheme and run on an iPhone simulator. **Explore a sample planet** opens two synthetic observations without writing them to your journal. **Import progress readings** opens Files and reads the Planet Card and Chronicle observations from a `petit-data export-readings` JSON file. The journal keeps progress on the device. Direct phone sign-in is still in development.
 
-From `products/ios`, run `swift test` with Swift 6 or later for the native core. The macOS workflow also runs the app's sample browsing journey on an iPhone simulator. The shared sample lives in `Tests/PlanetCoreTests/Fixtures/progress.json`.
+From `products/ios`, run `swift test` with Swift 6.1 or later. The macOS workflow also runs the app on an iPhone simulator. The shared sample lives in `Tests/PlanetCoreTests/Fixtures/progress.json`.
+
+Open a saved or sample planet and choose **Ask about this planet**. The app discovers questions from its in-process MCP server. Choose a question to get a collection recommendation or compare the two most recent readings. These questions work offline once the app is installed and use only the planet you opened. Free-text model chat is still in development.
 
 Open a saved planet to see a collection activity when a dated reading includes both counts for an unfinished Omnidex category. The journal suggests the one with the fewest discoveries left and shows the source date. In the sample, Dishes has seven of eight discoveries. Open the in-game Omnidex to inspect individual entries.

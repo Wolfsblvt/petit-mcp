@@ -13,10 +13,10 @@
 		000000000000000000000007 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppUITests/JournalNavigationTests.swift"; sourceTree = "<group>"; };
 		000000000000000000000008 = { isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PlanetJournal.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		000000000000000000000009 = { isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = JournalUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		00000000000000000000000A = { isa = PBXNativeTarget; buildConfigurationList = 000000000000000000000034; buildPhases = (000000000000000000000014, 000000000000000000000015, 000000000000000000000016,); buildRules = (); dependencies = (); name = PlanetJournal; packageProductDependencies = (000000000000000000000029,); productName = PlanetJournal; productReference = 000000000000000000000008; productType = "com.apple.product-type.application"; };
+		00000000000000000000000A = { isa = PBXNativeTarget; buildConfigurationList = 000000000000000000000034; buildPhases = (000000000000000000000014, 000000000000000000000015, 000000000000000000000016,); buildRules = (); dependencies = (); name = PlanetJournal; packageProductDependencies = (000000000000000000000046, 000000000000000000000029,); productName = PlanetJournal; productReference = 000000000000000000000008; productType = "com.apple.product-type.application"; };
 		00000000000000000000000B = { isa = PBXNativeTarget; buildConfigurationList = 000000000000000000000035; buildPhases = (000000000000000000000017, 000000000000000000000018, 000000000000000000000019,); buildRules = (); dependencies = (00000000000000000000002B,); name = JournalUITests; packageProductDependencies = (); productName = JournalUITests; productReference = 000000000000000000000009; productType = "com.apple.product-type.bundle.ui-testing"; };
 		000000000000000000000014 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (00000000000000000000001E, 00000000000000000000001F,); runOnlyForDeploymentPostprocessing = 0; };
-		000000000000000000000015 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000022,); runOnlyForDeploymentPostprocessing = 0; };
+		000000000000000000000015 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000047, 000000000000000000000022,); runOnlyForDeploymentPostprocessing = 0; };
 		000000000000000000000016 = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000020,); runOnlyForDeploymentPostprocessing = 0; };
 		000000000000000000000017 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000021,); runOnlyForDeploymentPostprocessing = 0; };
 		000000000000000000000018 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
@@ -28,6 +28,8 @@
 		000000000000000000000022 = { isa = PBXBuildFile; productRef = 000000000000000000000029; };
 		000000000000000000000028 = { isa = XCLocalSwiftPackageReference; relativePath = "."; };
 		000000000000000000000029 = { isa = XCSwiftPackageProductDependency; package = 000000000000000000000028; productName = PlanetCore; };
+		000000000000000000000046 = { isa = XCSwiftPackageProductDependency; package = 000000000000000000000028; productName = PlanetTools; };
+		000000000000000000000047 = { isa = PBXBuildFile; productRef = 000000000000000000000046; };
 		00000000000000000000002A = { isa = PBXContainerItemProxy; containerPortal = 000000000000000000000001; proxyType = 1; remoteGlobalIDString = 00000000000000000000000A; remoteInfo = PlanetJournal; };
 		00000000000000000000002B = { isa = PBXTargetDependency; target = 00000000000000000000000A; targetProxy = 00000000000000000000002A; };
 		000000000000000000000033 = { isa = XCConfigurationList; buildConfigurations = (00000000000000000000003C, 00000000000000000000003D,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
