@@ -105,7 +105,7 @@ private struct RewardVisit: View {
                 Section {
                     ForEach(OmnidexRewards.subgroups, id: \.self) { key in
                         LabeledContent(key.capitalized) {
-                            TextField("Unknown", text: $entered[key, default: ""])
+                            TextField("Unknown", text: Binding(get: { entered[key] ?? "" }, set: { entered[key] = $0 }))
                                 .keyboardType(.numberPad).multilineTextAlignment(.trailing)
                                 .accessibilityLabel(key.capitalized)
                         }
