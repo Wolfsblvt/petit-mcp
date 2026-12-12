@@ -11,6 +11,18 @@ final class JournalNavigationTests: XCTestCase {
         row.tap()
     }
 
+    private func goBack(in app: XCUIApplication) {
+        let back = app.navigationBars.buttons.firstMatch
+        if back.exists {
+            back.tap()
+        } else {
+            // iOS 27 can expose navigation controls outside the navigation bar.
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.45))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.45))
+            start.press(forDuration: 0.05, thenDragTo: end)
+        }
+    }
+
     private func openSampleGuide(_ name: String, in app: XCUIApplication) {
         app.launch()
         openJournalRow("Explore a sample planet", in: app)
@@ -32,7 +44,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertEqual(app.textFields["Goal title"].value as? String, "Unlock Orchard ferry")
         app.buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts["Added to your play plan"].waitForExistence(timeout: 5))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        goBack(in: app)
         app.collectionViews.firstMatch.swipeDown()
         let goal = app.staticTexts["Unlock Orchard ferry"]
         XCTAssertTrue(goal.waitForExistence(timeout: 5))
@@ -230,7 +242,7 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Restore this plan"].tap()
         XCTAssertTrue(app.staticTexts["plan-file-feedback"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["plan-file-feedback"].label, "Play plan restored.")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        goBack(in: app)
         XCTAssertTrue(orchard.waitForExistence(timeout: 5))
         app.terminate()
         app.launch()
@@ -357,8 +369,8 @@ final class JournalNavigationTests: XCTestCase {
         price.tap()
         let twoLoaves = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Total: 42 Dough", "Keep 8 × Wheat")).firstMatch
         XCTAssertTrue(twoLoaves.waitForExistence(timeout: 5))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        goBack(in: app)
+        goBack(in: app)
         let ingredients = app.buttons["Check ingredients for Sample Garden Loaf"]
         for _ in 0..<4 where !ingredients.isHittable { app.swipeDown() }
         XCTAssertTrue(ingredients.waitForExistence(timeout: 5))
@@ -662,8 +674,8 @@ final class JournalNavigationTests: XCTestCase {
         let turnips = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
             "Sample Hill", "96 Dough for 8")).firstMatch
         let list = app.collectionViews.firstMatch
-        for _ in 0..<3 where !turnips.exists { list.swipeUp() }
-        XCTAssertTrue(turnips.exists)
+        for _ in 0..<6 where !turnips.exists { list.swipeUp() }
+        XCTAssertTrue(turnips.exists, app.debugDescription)
         app.terminate()
         app.launch()
         openJournalRow("Home crop bids", in: app)
@@ -754,7 +766,7 @@ final class JournalNavigationTests: XCTestCase {
         visit.typeText("4")
         XCTAssertTrue(app.staticTexts["Choose a shorter goal or allow more time for this visit."].waitForExistence(timeout: 5))
         app.buttons["Done"].tap()
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        goBack(in: app)
         openJournalRow("My play plan", in: app)
         XCTAssertTrue(app.staticTexts["10 min planned · 5 min free"].waitForExistence(timeout: 5))
         let goal = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Water my seedlings")).firstMatch
@@ -808,7 +820,7 @@ final class JournalNavigationTests: XCTestCase {
             include.tap()
             XCTAssertTrue(guides.waitForExistence(timeout: 5))
             XCTAssertTrue(app.buttons["Check cloud access again"].exists || app.buttons["Start cloud chat"].exists)
-            app.navigationBars.buttons.element(boundBy: 0).tap()
+            goBack(in: app)
             XCTAssertTrue(app.navigationBars["Planet chat"].waitForExistence(timeout: 10))
         }
         #endif
@@ -868,7 +880,7 @@ final class JournalNavigationTests: XCTestCase {
         estimate.typeText("5")
         app.buttons["Save"].tap()
         XCTAssertTrue(app.navigationBars["Play plan"].waitForExistence(timeout: 10))
-        app.navigationBars["Play plan"].buttons.element(boundBy: 0).tap()
+        goBack(in: app)
         let updated = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
                                                            "Visit the pond", "7 min left")).firstMatch
         XCTAssertTrue(updated.waitForExistence(timeout: 10), app.debugDescription)
@@ -909,19 +921,13 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Neighbor gift guide"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.textFields["Neighbor name"].value as? String, "Cove Friend")
         XCTAssertTrue(app.buttons["Find Neighbor"].isEnabled)
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        goBack(in: app)
         app.buttons["Resident birthdays"].tap()
         XCTAssertTrue(app.staticTexts["2026-01-05 · Orchard Friend"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Cove Friend · birthday unknown"].exists)
         XCTAssertTrue(app.staticTexts["1 entry had no name."].exists)
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        let visits = app.buttons["Plan Neighbor visits"]
-        if !visits.waitForExistence(timeout: 5), app.navigationBars["Resident birthdays"].exists {
-            // On the simulator the first tap can leave the birthday date picker on screen.
-            app.navigationBars["Resident birthdays"].buttons.firstMatch.tap()
-        }
-        guard visits.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
-        visits.tap()
+        goBack(in: app)
+        app.buttons["Plan Neighbor visits"].tap()
         XCTAssertTrue(app.staticTexts["Next visit: Cove Friend"].waitForExistence(timeout: 5))
         app.buttons["Mark Cove Friend visited today"].tap()
         XCTAssertTrue(app.staticTexts["Next visit: Orchard Friend"].waitForExistence(timeout: 5))
@@ -1039,7 +1045,7 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["View Omnidex progress"].tap()
         XCTAssertTrue(app.navigationBars["Omnidex progress"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "4 of unknown")).firstMatch.exists)
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        goBack(in: app)
         let entry = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic Chronicle")).firstMatch
         XCTAssertTrue(entry.waitForExistence(timeout: 5))
         if !entry.isHittable { app.swipeUp() }
@@ -1049,7 +1055,7 @@ final class JournalNavigationTests: XCTestCase {
         add(screenshot)
         entry.tap()
         XCTAssertTrue(app.navigationBars["Synthetic Chronicle"].waitForExistence(timeout: 5))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        goBack(in: app)
         let earlier = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic Planet Card")).firstMatch
         if !earlier.isHittable { app.swipeUp() }
         earlier.tap()
@@ -1065,9 +1071,9 @@ final class JournalNavigationTests: XCTestCase {
         }
         let delta = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "0 → 1")).firstMatch
         XCTAssertTrue(delta.exists)
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        goBack(in: app)
+        goBack(in: app)
+        goBack(in: app)
         XCTAssertTrue(app.staticTexts["No readings saved on this device."].exists)
     }
 }
