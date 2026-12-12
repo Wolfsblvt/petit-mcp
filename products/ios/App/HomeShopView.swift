@@ -7,6 +7,7 @@ struct HomeShopView: View {
     @State private var picking = false
     @State private var opening = false
     @State private var failure: String?
+    @State private var quantity = ""
 
     var body: some View {
         List {
@@ -20,9 +21,13 @@ struct HomeShopView: View {
                 }
                 Section("Crop bids") {
                     if reading.bids.isEmpty { Text("No crops were listed in this display.") }
+                    else {
+                        TextField("Units of one crop (optional)", text: $quantity).keyboardType(.numberPad)
+                        if !quantity.isEmpty && (Int(quantity) ?? 0) <= 0 { Text("Enter a positive whole number.").font(.footnote) }
+                    }
                     ForEach(Array(reading.bids.enumerated()), id: \.offset) { _, bid in
                         VStack(alignment: .leading) {
-                            LabeledContent(bid.label, value: reading.price(for: bid))
+                            LabeledContent(bid.label, value: reading.price(for: bid, units: Int(quantity)))
                             if let id = bid.itemID { Text("Item " + id).font(.caption).foregroundStyle(.secondary) }
                         }
                     }

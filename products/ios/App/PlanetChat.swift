@@ -54,13 +54,16 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
         var availableMinutes: Int?
         @Guide(description: "For plan_play_session on a planet only. If requested, use nearest_finish for fewest discoveries left or least_complete for lowest fraction collected.")
         var collectionFocus: String?
+        @Guide(description: "For get_home_crop_bids only: the player's quantity of a single crop to value at the dated unit bids.")
+        var cropUnits: Int?
     }
 
     func call(arguments: Arguments) async throws -> String {
         guard operations.contains(arguments.operation) else {
             return "Choose an available operation: " + operations.sorted().joined(separator: ", ")
         }
-        let answer = try await session.answer(arguments.operation, availableMinutes: arguments.availableMinutes, collectionFocus: arguments.collectionFocus)
+        let answer = try await session.answer(arguments.operation, availableMinutes: arguments.availableMinutes,
+                                               collectionFocus: arguments.collectionFocus, cropUnits: arguments.cropUnits)
         try Task.checkCancellation()
         await evidence.record(answer)
         return answer

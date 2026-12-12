@@ -38,6 +38,9 @@ final class HomeShopTests: XCTestCase {
         for expected in ["2026-12-02", "Wheat [41]: 17 Dough per unit", "Pear [42]: Price unknown", "no planet identifier"] {
             XCTAssertTrue(answer.contains(expected), expected)
         }
+        let harvest = try await personal.answer("get_home_crop_bids", cropUnits: 8)
+        XCTAssertTrue(harvest.contains("136 Dough for 8"))
+        XCTAssertTrue(harvest.contains("Pear [42]: Price unknown"))
         await personal.close()
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "fixture"))
         let planet = try await LocalPlanetSession.open(in: scope, readings: [], goals: PlayGoalJournal(), homeShop: reopened)

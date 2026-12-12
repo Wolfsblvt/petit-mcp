@@ -13,12 +13,15 @@ public struct HomeShopReading: Codable, Equatable, Sendable {
     public let endsAt: Date?
     public let bids: [Bid]
 
-    public func price(for bid: Bid) -> String {
+    public func price(for bid: Bid, units: Int? = nil) -> String {
         guard let value = bid.unitPrice else { return "Price unknown" }
         if let id = bid.itemID, bids.contains(where: { $0.itemID == id && $0.unitPrice != bid.unitPrice }) {
             return "Conflicting or incomplete bids"
         }
-        return "\(value) Dough per unit"
+        let price = "\(value) Dough per unit"
+        guard let units, units > 0 else { return price }
+        let (total, overflow) = value.multipliedReportingOverflow(by: units)
+        return overflow ? price + " · total outside supported range" : price + " · \(total) Dough for \(units)"
     }
 
     public func period(at now: Date) -> String {
@@ -26,13 +29,13 @@ public struct HomeShopReading: Codable, Equatable, Sendable {
         return endsAt <= now ? "Price period ended" : "Within recorded price period"
     }
 
-    public func report(at now: Date = Date()) -> String {
+    public func report(at now: Date = Date(), units: Int? = nil) -> String {
         var lines = ["Starmigo home shop · " + observedAt.ISO8601Format(), period(at: now)]
         if let endsAt { lines.append("Period ends: " + endsAt.ISO8601Format()) }
         if bids.isEmpty { lines.append("No crops were listed in this display.") }
         for bid in bids {
             let id = bid.itemID.map { " [\($0)]" } ?? ""
-            lines.append("\(bid.label)\(id): \(price(for: bid))")
+            lines.append("\(bid.label)\(id): \(price(for: bid, units: units))")
         }
         lines.append("This imported shop display has no planet identifier.")
         return lines.joined(separator: "\n")

@@ -21,10 +21,11 @@ public struct LocalPlanetSession: Sendable {
     }
 
     /// Read the text answer for one of this journal's local operations.
-    public func answer(_ name: String, availableMinutes: Int? = nil, collectionFocus: String? = nil) async throws -> String {
+    public func answer(_ name: String, availableMinutes: Int? = nil, collectionFocus: String? = nil, cropUnits: Int? = nil) async throws -> String {
         var arguments: [String: Value] = [:]
         arguments["available_minutes"] = availableMinutes.map(Value.int)
         arguments["collection_focus"] = collectionFocus.map(Value.string)
+        arguments["crop_units"] = cropUnits.map(Value.int)
         return try await call(name, arguments: arguments)
     }
 
@@ -89,8 +90,9 @@ public struct LocalPlanetSession: Sendable {
         let sharedTools = [RecipeLookup.tool, planTool, PlayGoalTools.list, PlayGoalTools.change]
         let shopTools = scope == .personal && homeShop != nil ? [
             Tool(name: "get_home_crop_bids", title: "What did my home shop offer?",
-                 description: "Read the dated Starmigo display selected on this device, with unit prices in Dough and its recorded price period.",
-                 inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false))
+                 description: "Read the dated home shop display and its price period. Optionally estimate the proceeds for crop_units of each crop separately at the recorded bids.",
+                 inputSchema: ["type": "object", "additionalProperties": false, "properties": [
+                    "crop_units": ["type": "integer", "minimum": 1]]], annotations: .init(readOnlyHint: true, openWorldHint: false))
         ] : []
         let tools = sharedTools + shopTools + (scope.role == nil ? [] : planetTools)
         await server.withMethodHandler(ListTools.self) { _ in .init(tools: tools) }
@@ -100,14 +102,21 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: answer, annotations: nil, _meta: nil)])
             }
             guard tools.contains(where: { $0.name == request.name }) else { throw MCPError.invalidParams("Unknown operation for this plan.") }
-            guard ["plan_play_session", PlayGoalTools.change.name].contains(request.name) || request.arguments?.isEmpty != false else {
+            guard ["plan_play_session", "get_home_crop_bids", PlayGoalTools.change.name].contains(request.name) || request.arguments?.isEmpty != false else {
                 throw MCPError.invalidParams("This operation uses the selected planet and takes no arguments.")
             }
             let answer: String
             switch request.name {
             case "get_home_crop_bids":
                 guard let homeShop else { throw MCPError.invalidParams("Open a home shop reading first.") }
-                answer = homeShop.report()
+                let arguments = request.arguments ?? [:]
+                if arguments.isEmpty { answer = homeShop.report() }
+                else {
+                    guard arguments.count == 1, case .int(let units) = arguments["crop_units"], units > 0 else {
+                        throw MCPError.invalidParams("Supply a positive whole number of units for one crop.")
+                    }
+                    answer = homeShop.report(units: units)
+                }
             case PlayGoalTools.list.name:
                 let plan = try await goals.read(scope)
                 answer = plan.goals.isEmpty ? "This play plan has no saved goals." : plan.goals.map(PlayGoalTools.describe).joined(separator: "\n")
