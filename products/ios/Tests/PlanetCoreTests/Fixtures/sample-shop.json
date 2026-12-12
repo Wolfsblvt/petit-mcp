@@ -1,0 +1,18 @@
+{
+  "format": "petit-readings-v1",
+  "observations": [],
+  "markets": {
+    "shop": {
+      "source": "Starmigo",
+      "kind": "shop",
+      "observed_at": "2026-03-01T10:00:00Z",
+      "facts": {
+        "crop_refresh_end_unix": 1772366400,
+        "crops": [
+          {"id": "sample-wheat", "name": "Wheat", "unit_price": 17},
+          {"id": "sample-pear", "name": "Pear", "unit_price": null}
+        ]
+      }
+    }
+  }
+}

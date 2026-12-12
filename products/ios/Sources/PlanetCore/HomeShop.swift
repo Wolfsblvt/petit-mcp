@@ -62,6 +62,14 @@ public actor HomeShopJournal {
     }
 
     public func importReading(_ data: Data) throws -> HomeShopReading {
+        let latest = try Self.latestDisplay(in: data)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(latest).write(to: file, options: .atomic)
+        return latest
+    }
+
+    /// Decode the most recent readable shop in a collector export without saving it.
+    public static func latestDisplay(in data: Data) throws -> HomeShopReading {
         let packet = try JSONDecoder().decode(Packet.self, from: data)
         guard (1...4).contains(where: { packet.format == "petit-readings-v\($0)" }) else { throw ImportError.unsupportedPacket }
         var observations = packet.home_price_history ?? []
@@ -69,8 +77,6 @@ public actor HomeShopJournal {
         let displays = try observations.compactMap { try $0.display() }
         guard let latest = displays.max(by: { $0.observedAt < $1.observedAt }) else { throw ImportError.noCropDisplay }
         guard displays.allSatisfy({ $0.observedAt != latest.observedAt || $0 == latest }) else { throw ImportError.conflictingReadings }
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(latest).write(to: file, options: .atomic)
         return latest
     }
 }

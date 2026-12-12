@@ -8,11 +8,12 @@ struct HomeShopView: View {
     @State private var opening = false
     @State private var failure: String?
     @State private var quantity = ""
+    @State private var sample: HomeShopReading?
 
     var body: some View {
         List {
-            if let reading {
-                Section("Starmigo home shop") {
+            if let reading = reading ?? sample {
+                Section(sample == nil ? "Starmigo home shop" : "Sample shop · synthetic bids") {
                     LabeledContent("Observed", value: reading.observedAt.formatted())
                     TimelineView(.explicit(([Date.now, reading.observedAt] + [reading.endsAt].compactMap { $0 }).sorted())) { context in
                         Text(reading.period(at: context.date))
@@ -36,6 +37,14 @@ struct HomeShopView: View {
             Section {
                 Button(reading == nil ? "Open shop reading from Files" : "Choose another shop reading") { picking = true }
                     .disabled(opening)
+                if reading == nil && sample == nil {
+                    Button("Explore a sample shop") {
+                        do {
+                            guard let url = Bundle.main.url(forResource: "sample-shop", withExtension: "json") else { throw CocoaError(.fileNoSuchFile) }
+                            sample = try HomeShopJournal.latestDisplay(in: Data(contentsOf: url))
+                        } catch { failure = "Couldn’t open the sample shop." }
+                    }
+                }
                 if opening { ProgressView("Opening reading…") }
                 if let failure { Text(failure).foregroundStyle(.secondary) }
             } footer: {
@@ -54,7 +63,11 @@ struct HomeShopView: View {
                 failure = nil
                 Task {
                     defer { opening = false }
-                    do { reading = try await HomeShopJournal.device.importFile(url) }
+                    do {
+                        reading = try await HomeShopJournal.device.importFile(url)
+                        sample = nil
+                        quantity = ""
+                    }
                     catch HomeShopJournal.ImportError.conflictingReadings { failure = "Two displays in the file disagree at the same time. Choose another export." }
                     catch { failure = "Choose a Petit Planet readings export with a dated home crop display." }
                 }

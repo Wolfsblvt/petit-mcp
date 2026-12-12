@@ -7,6 +7,17 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Home crop bids"].tap()
         XCTAssertTrue(app.navigationBars["Home crop bids"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Open shop reading from Files"].exists)
+        app.buttons["Explore a sample shop"].tap()
+        let units = app.textFields["Units of one crop (optional)"]
+        XCTAssertTrue(units.waitForExistence(timeout: 5))
+        units.tap()
+        units.typeText("8")
+        let value = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "136 Dough for 8", "136 Dough for 8")).firstMatch
+        XCTAssertTrue(value.waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        app.buttons["Home crop bids"].tap()
+        XCTAssertTrue(app.buttons["Explore a sample shop"].waitForExistence(timeout: 5))
     }
 
     func testPlanFifteenMinutesAndRecoverTheSavedGoal() {
