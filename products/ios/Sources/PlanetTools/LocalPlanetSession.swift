@@ -154,13 +154,8 @@ public struct LocalPlanetSession: Sendable {
                     }
                     focus = chosen
                 }
-                var lines = Self.describe(plan.agenda(availableMinutes: minutes))
-                if let visit = progress?.unfinished(focus).first {
-                    lines.append("Optional collection visit (time unknown, \(focus.title.lowercased())): " + Self.describe(visit))
-                } else if lines.isEmpty {
-                    lines.append("Add a goal to your play plan to choose a first activity.")
-                }
-                answer = lines.joined(separator: "\n")
+                answer = Self.firstMoves(plan: plan, availableMinutes: minutes, progress: progress, focus: focus)
+                    .joined(separator: "\n")
             case "next_collection_visit":
                 let focus = try await goals.read(scope).collectionFocus ?? .nearestFinish
                 if let visit = progress?.unfinished(focus).first {
@@ -203,10 +198,25 @@ public struct LocalPlanetSession: Sendable {
         "Open \(visit.category.capitalized) in your Omnidex. You have \(visit.collected) of \(visit.total) discoveries. Source: \(visit.source), \(visit.observedAt.ISO8601Format())."
     }
 
-    private static func describe(_ agenda: PlayAgenda) -> [String] {
+    /// Ordered advice used by both the journal home screen and the local MCP tool.
+    public static func firstMoves(plan: PlayGoals, availableMinutes: Int?, progress: OmnidexProgress?,
+                                  focus: CollectionFocus? = nil) -> [String] {
+        let agenda = plan.agenda(availableMinutes: availableMinutes)
+        let focus = focus ?? plan.collectionFocus ?? .nearestFinish
         var lines = agenda.selected.enumerated().map { index, goal in
             let estimate = goal.minutes.map { ", \($0) min" } ?? ""
             return "\(index + 1). \(goal.title) (your priority \(goal.priority)/5\(estimate))"
+        }
+        if let visit = progress?.unfinished(focus).first {
+            lines.append(Self.describe(visit) + " Time needed is unknown. Focus: " + focus.title + ".")
+        } else if lines.isEmpty {
+            if let goal = agenda.needsEstimate.first {
+                lines.append("Estimate how long “\(goal.title)” will take to see if it fits.")
+            } else if !agenda.outsideBudget.isEmpty {
+                lines.append("Choose a shorter goal or allow more time for this visit.")
+            } else {
+                lines.append("Add a goal to your play plan to choose a first activity.")
+            }
         }
         if let remaining = agenda.remainingMinutes { lines.append("\(remaining) min left in your session.") }
         if !agenda.needsEstimate.isEmpty { lines.append("Needs an estimate: " + agenda.needsEstimate.map(\.title).joined(separator: ", ")) }

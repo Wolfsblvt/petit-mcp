@@ -14,6 +14,8 @@ struct PlanetJournalView: View {
     var body: some View {
         NavigationStack {
             List {
+                NavigationLink("What should I do first?") { FirstMoveView(journal: journal, roles: roles) }
+                    .disabled(loading)
                 Section("Your planets") {
                     if loading {
                         ProgressView()
