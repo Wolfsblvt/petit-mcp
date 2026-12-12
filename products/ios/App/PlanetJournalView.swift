@@ -67,6 +67,7 @@ struct PlanetJournalView: View {
                     if (failure as NSError).code != NSUserCancelledError { errorMessage = "Couldn’t open the selected file." }
                 }
             }
+            .journalTransferDirectory()
             .alert("Planet journal", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK") { errorMessage = nil }
             } message: { Text(errorMessage ?? "") }

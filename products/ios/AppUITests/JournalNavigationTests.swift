@@ -31,8 +31,8 @@ final class JournalNavigationTests: XCTestCase {
                 if browse.waitForExistence(timeout: 5) { browse.tap() }
                 let local = app.staticTexts["On My iPhone"].firstMatch
                 if !file.waitForExistence(timeout: 2), local.exists && local.isHittable { local.tap() }
-                let downloads = app.staticTexts["Downloads"].firstMatch
-                if !file.waitForExistence(timeout: 2), downloads.exists && downloads.isHittable { downloads.tap() }
+                let folder = app.cells.matching(NSPredicate(format: "label BEGINSWITH %@", "Planet Journal")).firstMatch
+                if !file.waitForExistence(timeout: 2), folder.exists && folder.isHittable { folder.tap() }
                 let search = app.searchFields["Search"].firstMatch
                 if !file.waitForExistence(timeout: 2), search.exists && search.isHittable {
                     search.tap()
@@ -40,8 +40,7 @@ final class JournalNavigationTests: XCTestCase {
                 }
             }
             guard file.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-            // Files exposes the thumbnail as a decorative image. Tap that part of its document cell.
-            file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.24)).tap()
+            file.tap()
             let picker = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"]
             let open = picker.buttons["Open"]
             if open.exists && open.isHittable { open.tap() }

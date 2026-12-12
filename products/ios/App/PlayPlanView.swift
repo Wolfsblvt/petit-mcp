@@ -101,6 +101,17 @@ private struct PlayPlanDocument: FileDocument {
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
 }
 
+extension View {
+    /// Open Files in the player's journal transfer folder when the OS supports a starting directory.
+    @ViewBuilder func journalTransferDirectory() -> some View {
+        if #available(iOS 17, *) {
+            fileDialogDefaultDirectory(.documentsDirectory)
+        } else {
+            self
+        }
+    }
+}
+
 private struct PlayPlanFiles: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
@@ -190,6 +201,7 @@ private struct PlayPlanFiles: View {
                 catch { if (error as NSError).code != NSUserCancelledError { message = error.localizedDescription } }
             }
         }
+        .journalTransferDirectory()
     }
 
     private func showExporter(_ data: Data, name: String, date: Date) {
