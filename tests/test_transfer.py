@@ -14,6 +14,42 @@ from petit_mcp.transfer import export_player, ingest_readings, main, restore_pla
 
 
 class PlayerTransfer(unittest.TestCase):
+    def test_one_planet_export_preserves_its_history_and_leaves_other_player_data_behind(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            book = Journal(root / "collector" / "companion.sqlite3")
+            for uid, server, at, level in [
+                ("42", "east", "2026-03-01T04:00:00-05:00", 6),
+                ("42", "east", "2026-03-01T15:00:00+09:00", 5),
+                ("42", "west", "2026-03-01T09:00:00Z", 22),
+                ("24", "east", "2026-03-01T09:00:00Z", 44),
+            ]:
+                book.remember({"role": {"uid": uid, "server": server}, "source": "card", "observed_at": at,
+                               "facts": {"profile": {"level": level}}})
+            book.save_goal("garden", "Garden notes", 3, 10, False)
+            with book.open() as db:
+                checkin.remember(db, {"observed_at": "2026-03-01T09:00:00Z", "days_claimed": 2, "checked_in": True})
+
+            args = ["petit-data", "export-readings", "--state-dir", str(book.path.parent)]
+            selected = ["--uid", "42", "--server", "east"]
+            archive = root / "east.json"
+            with patch("sys.argv", args + selected + ["--file", str(archive)]), patch("sys.stdout", io.StringIO()):
+                main()
+            packet = json.loads(archive.read_text())
+            self.assertEqual(set(packet), {"format", "exported_at", "observations", "markets"})
+            self.assertEqual((packet["format"], packet["markets"]), ("petit-readings-v1", {}))
+            self.assertEqual([o["facts"]["profile"]["level"] for o in packet["observations"]], [5, 6])
+            self.assertEqual(ingest_readings(archive, root / "receiver")["observations_added_or_extended"], 2)
+            output = io.StringIO()
+            with patch("sys.argv", args + selected + ["--stdout"]), patch("sys.stdout", output):
+                main()
+            self.assertEqual(json.loads(output.getvalue())["observations"], packet["observations"])
+            for wrong in [["--uid", "42"], ["--uid", "42", "--server", "unknown"]]:
+                missing = root / "missing.json"
+                with patch("sys.argv", args + wrong + ["--file", str(missing)]), patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit):
+                    main()
+                self.assertFalse(missing.exists())
+
     def test_goal_notes_travel_only_in_full_backups(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

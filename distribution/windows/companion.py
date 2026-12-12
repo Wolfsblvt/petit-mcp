@@ -15,6 +15,10 @@ def main():
     load_packages()
     root = Path(__file__).resolve().parent
     directory = Path(os.environ.get("PETIT_STATE_DIR", root / "Player")).resolve()
+    if sys.argv[1:2] == ["export-readings"]:
+        from petit_mcp.transfer import main as transfer
+        transfer(["export-readings", "--state-dir", str(directory), *sys.argv[2:]])
+        return
     if sys.argv[1:2] == ["plan"]:
         from petit_mcp.play import main as plan
         plan(["--state-dir", str(directory), *sys.argv[2:]])
@@ -25,7 +29,7 @@ def main():
         collect()
         return
     if len(sys.argv) != 2 or sys.argv[1] not in {"connect", "refresh", "serve"}:
-        raise SystemExit("Choose connect, refresh, serve, plan --help or collector --help.")
+        raise SystemExit("Choose connect, refresh, serve, plan --help, collector --help or export-readings --help.")
     operation = sys.argv[1]
     os.environ["PETIT_STATE_DIR"] = str(directory)
     if operation == "serve":

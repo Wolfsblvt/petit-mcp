@@ -150,6 +150,8 @@ An active bag count transcribed from a screenshot selects `petit-player-v11` for
 
 After collecting, run `petit-data export-readings --state-dir COLLECTOR_PATH --file readings.json` with a fresh private output filename. Transfer that file through your own private channel. On the server, run `petit-data ingest-readings --file readings.json --state-dir SERVER_PATH` as the service user. Choose the directory belonging to the same player. This local operator command has no public upload endpoint.
 
+To move a single planet to the iPhone journal, add `--uid UID --server SERVER` to `export-readings`. The file contains just that planet’s dated observations, including any recorded residents. A missing match leaves the output file uncreated. The selector leaves account-wide check-in, market readings and other planets behind. In the portable Windows folder, run `Runtime\python.exe companion.py export-readings --uid UID --server SERVER --file my-planet.json`, transfer the file privately, then choose **Import progress readings** on the phone.
+
 If you already operate both installations over SSH, you can pipe a readings update into the same player's server without creating a packet file. Both installations need the pipe options. Use your established service account and its installed executable. For example, in a shell with a byte-preserving pipe:
 
 ```sh

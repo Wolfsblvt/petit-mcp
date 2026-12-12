@@ -53,6 +53,14 @@ the extracted folder, use:
   Runtime\python.exe companion.py plan goal finish garden
   Runtime\python.exe companion.py plan goal list
 
+To move one planet's saved progress to the iPhone journal, substitute its UID
+and exact server below. Use a new filename in a private folder.
+
+  Runtime\python.exe companion.py export-readings --uid UID --server SERVER --file my-planet.json
+
+Transfer the file privately, then choose Import progress readings on the phone.
+It contains only that planet's dated readings, including any saved resident names.
+
 To use the data with a local MCP client that supports stdio, set its command
 to the full path of Runtime\python.exe in this folder. Set the first argument
 to the full path of companion.py and the second to serve. For example:

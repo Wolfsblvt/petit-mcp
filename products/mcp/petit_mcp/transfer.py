@@ -26,8 +26,23 @@ PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 13))
 READING_FORMATS = ("petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4")
 
 
-def player_packet(directory: Path, *, readings_only: bool) -> tuple[dict, dict]:
+def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str] | None = None) -> tuple[dict, dict]:
     """Build the portable packet and the non-personal counts for its transfer receipt."""
+    database = directory / "companion.sqlite3"
+    if role is not None:
+        if not readings_only:
+            raise ValueError("A full player backup cannot be narrowed to one planet.")
+        if not database.is_file():
+            raise ValueError("No saved planet journal at this location.")
+        with Journal(database).open() as db:
+            rows = db.execute("SELECT payload FROM observations WHERE uid=? AND server=? ORDER BY utc_instant(at)", role)
+            observations = [json.loads(row[0]) for row in rows]
+        if not observations:
+            raise ValueError("No readings for this UID and server.")
+        # The market and daily check-in carry no reliable role binding.
+        return ({"format": "petit-readings-v1", "exported_at": now(), "observations": observations, "markets": {}},
+                {"goals": 0, "crop_watches": 0, "observations": len(observations), "markets": 0})
+
     goals, observations, markets = [], [], {}
     watches = []
     ingredients = []
@@ -38,7 +53,6 @@ def player_packet(directory: Path, *, readings_only: bool) -> tuple[dict, dict]:
     imported = {}
     history = []
     stock = []
-    database = directory / "companion.sqlite3"
     if database.is_file():
         with Journal(database).open() as db:
             db.execute("BEGIN")
@@ -126,9 +140,10 @@ def player_packet(directory: Path, *, readings_only: bool) -> tuple[dict, dict]:
     return backup, result
 
 
-def export_player(directory: Path, destination: Path, *, readings_only: bool = False) -> dict:
+def export_player(directory: Path, destination: Path, *, readings_only: bool = False,
+                  role: tuple[str, str] | None = None) -> dict:
     """Create the private file exclusively so a failed retry preserves an earlier export."""
-    backup, result = player_packet(directory, readings_only=readings_only)
+    backup, result = player_packet(directory, readings_only=readings_only, role=role)
     content = json.dumps(backup, ensure_ascii=False, indent=2).encode("utf-8")
     fd = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     try:
@@ -319,22 +334,29 @@ def restore_player(source: Path, directory: Path) -> dict:
     return result
 
 
-def main():
+def main(argv: list[str] | None = None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("operation", choices=("export", "restore", "export-readings", "ingest-readings"))
     parser.add_argument("--state-dir", type=Path, required=True)
+    parser.add_argument("--uid", help="Export progress readings only for this planet UID and --server")
+    parser.add_argument("--server", help="The exact region/server recorded alongside --uid")
     transport = parser.add_mutually_exclusive_group(required=True)
     transport.add_argument("--file", type=Path, help="Private JSON file to create or read")
     transport.add_argument("--stdout", action="store_true", help="Pipe an export-readings packet to a trusted receiver")
     transport.add_argument("--stdin", action="store_true", help="Ingest a readings packet supplied through a pipe")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    role = None
+    if args.uid is not None or args.server is not None:
+        role = ((args.uid or "").strip(), (args.server or "").strip())
+        if args.operation != "export-readings" or not all(role):
+            parser.error("Use --uid UID and --server SERVER together with export-readings.")
     if args.stdout and (args.operation != "export-readings" or sys.stdout.isatty()):
         parser.error("--stdout requires export-readings and a redirected output for the private packet.")
     if args.stdin and (args.operation != "ingest-readings" or sys.stdin.isatty()):
         parser.error("--stdin requires ingest-readings and a redirected input containing the private packet.")
     try:
         if args.stdout:
-            packet, _ = player_packet(args.state_dir, readings_only=True)
+            packet, _ = player_packet(args.state_dir, readings_only=True, role=role)
             # ASCII JSON escapes preserve non-English names even in a text-mode shell pipeline.
             json.dump(packet, sys.stdout, ensure_ascii=True, separators=(",", ":"))
             sys.stdout.flush()
@@ -342,11 +364,12 @@ def main():
         if args.stdin:
             result = ingest_packet(json.load(sys.stdin.buffer), args.state_dir)
         elif args.operation in {"export", "export-readings"}:
-            result = export_player(args.state_dir, args.file, readings_only=args.operation == "export-readings")
+            result = export_player(args.state_dir, args.file, readings_only=args.operation == "export-readings", role=role)
         elif args.operation == "ingest-readings":
             result = ingest_readings(args.file, args.state_dir)
         else:
             result = restore_player(args.file, args.state_dir)
     except (OSError, ValueError, KeyError, TypeError, sqlite3.Error) as error:
-        parser.exit(1, f"Could not {args.operation} player data ({type(error).__name__}). Check the file format, permissions, and fresh destination.\n")
+        hint = " Check that this journal has readings for the selected UID and server." if role else ""
+        parser.exit(1, f"Could not {args.operation} player data ({type(error).__name__}). Check the file format, permissions, and fresh destination.{hint}\n")
     print(json.dumps(result))

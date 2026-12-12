@@ -1,6 +1,7 @@
 """Use the extracted runtime to exercise its normal player entry and an isolated Edge fixture."""
 
 import asyncio
+import json
 import os
 from pathlib import Path
 import runpy
@@ -43,6 +44,14 @@ if __name__ == "__main__":
         run = subprocess.run([os.environ["COMSPEC"], "/d", "/c", shortcut.name], cwd=shortcut.parent, env=env,
                              input="\n", text=True, capture_output=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
         assert "1. Water the garden" in run.stdout
+        role = {"uid": "42", "server": "fixture"}
+        book.remember({"role": role, "source": "card", "observed_at": "2026-03-01T10:00:00Z",
+                       "facts": {"profile": {"level": 5}}})
+        exported = subprocess.run([sys.executable, entry, "export-readings", "--uid", "42", "--server", "fixture", "--stdout"],
+                                  env=env, text=True, capture_output=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        packet = json.loads(exported.stdout)
+        assert [row["role"] for row in packet["observations"]] == [role]
+        assert "goals" not in packet
     with tempfile.TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state,
             "PETIT_NTFY_SERVER": "http://127.0.0.1:1", "PETIT_NTFY_TOPIC": "fixture"}), \
             patch.object(sys, "argv", [str(entry), "collector", "--notify-watches"]):
