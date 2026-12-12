@@ -33,6 +33,8 @@ public struct PlayGoals: Codable, Sendable {
     public fileprivate(set) var goals: [PlayGoal] = []
     public fileprivate(set) var minutes: Int?
     public fileprivate(set) var collectionFocus: CollectionFocus?
+    fileprivate var reportedVisits: [ReportedVisit]?
+    public var visits: [ReportedVisit] { reportedVisits ?? [] }
 
     public func agenda(availableMinutes: Int? = nil) -> PlayAgenda {
         let budget = availableMinutes ?? minutes
@@ -69,7 +71,7 @@ public struct PlayGoalScope: Codable, Equatable, Sendable {
 public actor PlayGoalJournal {
     public static let device = PlayGoalJournal(file: URL.applicationSupportDirectory
         .appendingPathComponent("PlanetJournal", isDirectory: true).appendingPathComponent("play-goals.json"))
-    public enum InputError: Error { case invalidGoal, invalidMinutes, missingGoal, ambiguousGoal }
+    public enum InputError: Error { case invalidGoal, invalidMinutes, missingGoal, ambiguousGoal, invalidVisit }
     private struct Entry: Codable { let scope: PlayGoalScope; var plan: PlayGoals }
     private let file: URL?
     private var entries: [Entry]?
@@ -88,6 +90,26 @@ public actor PlayGoalJournal {
 
     public func read(_ scope: PlayGoalScope) throws -> PlayGoals {
         try load().first { $0.scope == scope }?.plan ?? PlayGoals()
+    }
+
+    /// Mark or undo today's player report. A repeat keeps the original report time.
+    @discardableResult
+    public func setVisited(_ visited: Bool, name: String, in scope: PlayGoalScope,
+                           now: Date = .now, calendar: Calendar = .current) throws -> PlayGoals {
+        let display = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard scope.role != nil, !display.isEmpty else { throw InputError.invalidVisit }
+        let plan = try read(scope)
+        let key = ReportedVisit.nameKey(display)
+        let matchesToday: (ReportedVisit) -> Bool = {
+            ReportedVisit.nameKey($0.name) == key && calendar.isDate($0.reportedAt, inSameDayAs: now)
+        }
+        if plan.visits.contains(where: matchesToday) == visited { return plan }
+        return try update(scope) { plan in
+            var reports = plan.visits
+            if visited { reports.append(ReportedVisit(name: display, reportedAt: now)) }
+            else { reports.removeAll(where: matchesToday) }
+            plan.reportedVisits = reports
+        }
     }
 
     /// Resolve a spoken title within this plan. Repeating an edit preserves the goal's identity.

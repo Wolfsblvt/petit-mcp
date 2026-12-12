@@ -10,7 +10,7 @@ final class LocalPlanetSessionTests: XCTestCase {
         let role = try XCTUnwrap(cards.first?.role)
         let session = try await LocalPlanetSession.open(for: role, readings: cards)
         let choices = try await session.questions()
-        XCTAssertEqual(Set(choices.map(\.id)), ["plan_play_session", "list_play_goals", "next_collection_visit", "get_collection_progress", "compare_planet_readings", "latest_planet_reading", "get_resident_roster"])
+        XCTAssertEqual(Set(choices.map(\.id)), ["plan_play_session", "list_play_goals", "next_collection_visit", "get_collection_progress", "compare_planet_readings", "latest_planet_reading", "get_resident_roster", "plan_neighbor_round"])
         let residents = try await session.answer("get_resident_roster")
         XCTAssertTrue(residents.contains("Synthetic Planet Card · 2026-01-03T10:00:00Z"))
         XCTAssertTrue(residents.contains("Orchard Friend"))

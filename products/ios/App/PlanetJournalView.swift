@@ -189,6 +189,9 @@ private struct PlanetTimeline: View {
                             } header: { Text("Listed on this card") } footer: {
                                 Text("\(card.source) · \(card.observedAt.formatted())")
                             }
+                            NavigationLink("Plan Neighbor visits") {
+                                NeighborRoundView(card: card, journal: goals, scope: .init(journalID: journalID, role: role))
+                            }
                         }.navigationTitle("Resident roster")
                     }
                 }
@@ -213,6 +216,65 @@ private struct PlanetTimeline: View {
         }
     }
 
+}
+
+struct NeighborRoundView: View {
+    let card: PlanetReading
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    var changed: (PlayGoals) -> Void = { _ in }
+    @State private var plan: PlayGoals?
+    @State private var saving = false
+    @State private var failure: String?
+
+    var body: some View {
+        TimelineView(.everyMinute) { clock in
+            List {
+                if let failure {
+                    Text(failure)
+                    Button("Reload visit journal") { Task { await load() } }
+                }
+                if let plan, let round = NeighborRound(card: card, reports: plan.visits, now: clock.date) {
+                    Section {
+                        if let next = round.next { Text("Next visit: \(next.name)").font(.headline) }
+                        else { Text(round.advice) }
+                    } footer: { Text("\(card.source) · \(card.observedAt.formatted()). Today follows your device calendar.") }
+                    Section("Visit journal") {
+                        ForEach(round.stops) { stop in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(stop.name).font(.headline)
+                                Text(stop.lastReport.map { "Last reported visit: \($0.formatted())" } ?? "No visit recorded")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                                Button(stop.visitedToday ? "Undo today’s visit" : "Mark visited today") {
+                                    saving = true
+                                    Task { await mark(stop) }
+                                }.buttonStyle(.borderless).disabled(saving)
+                                    .accessibilityLabel(stop.visitedToday ? "Undo today’s visit to \(stop.name)" : "Mark \(stop.name) visited today")
+                            }
+                        }
+                        if let coverage = card.roster?.coverage, !coverage.isEmpty { Text(coverage).foregroundStyle(.secondary) }
+                    }
+                } else if failure == nil { ProgressView("Opening visit journal…") }
+            }
+        }
+        .navigationTitle("Neighbor visits")
+        .task { await load() }
+    }
+
+    @MainActor private func load() async {
+        do { plan = try await journal.read(scope); failure = nil }
+        catch { failure = "Couldn’t read this planet’s visits." }
+    }
+
+    @MainActor private func mark(_ stop: NeighborRound.Stop) async {
+        defer { saving = false }
+        do {
+            let updated = try await journal.setVisited(!stop.visitedToday, name: stop.name, in: scope)
+            plan = updated
+            changed(updated)
+            failure = nil
+        } catch { failure = "Couldn’t save the visit. Try again." }
+    }
 }
 
 private struct PlanetQuestions: View {
