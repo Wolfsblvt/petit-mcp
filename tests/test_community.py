@@ -864,6 +864,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await answer(other, "list_crop_watches"))["watches"][0]["status"], "below_target")
                 plan = await answer(reader, "what_should_i_do_next")
                 self.assertEqual(plan["recommendations"][0]["watch"]["minimum_unit_bid"], 8)
+                self.assertEqual(plan["recommendations"][0]["visit_code"], "alice-fixture")
+                self.assertEqual(plan["recommendations"][0]["expires_unix"], pair["crop_refresh_end_unix"])
                 scoped = await answer(reader, "what_should_i_do_next", {"uid": "42"})
                 self.assertFalse(any("watch" in r for r in scoped["recommendations"]))
                 await answer(writer, "watch_crop_price", {**target, "label": "orchard"})

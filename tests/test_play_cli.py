@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from petit_mcp import play, snowfall
-from petit_mcp.server import record_collection_entry, record_neighbor_visit
+from petit_mcp.server import record_collection_entry, record_neighbor_visit, watch_crop_price
 
 
 class TerminalPlan(unittest.TestCase):
@@ -406,6 +406,30 @@ class TerminalPlan(unittest.TestCase):
         saved = self.run_plan("goal", "list")
         self.assertEqual(saved.count("| Garden"), 2)
         self.assertIn("garden | open | priority 5 | time unknown | Garden", saved)
+
+    def test_shortening_a_visit_reorders_a_watch_without_taking_time_from_the_goal(self):
+        state = Path(os.environ["PETIT_STATE_DIR"])
+        now = datetime.now().astimezone()
+        common = {"source": "Starmigo", "visit": "fixture", "observed_at": now.isoformat()}
+        shop = {"crops": [{"id": 1, "name": "Wheat", "unit_price": 17}], "crop_refresh_end_unix": int(now.timestamp()) + 600}
+        board = {"entries": [{"id": 1, "unit_price": 22, "visit_code": "Garden", "stale_period": False}]}
+        for kind, facts in [("shop", shop), ("crop_list", board)]:
+            (state / (kind + ".json")).write_text(json.dumps({**common, "kind": kind, "facts": facts}))
+        watch_crop_price("Wheat", 20)
+        self.run_plan("goal", "set", "orchard", "Plant fruit", "--estimate", "3")
+        with patch("builtins.input", side_effect=["finish", "undo", "5", ""]):
+            output = self.run_plan("--minutes", "15", "--interactive")
+        long, finished, restored, short = output.split("Your Petit Planet play plan")[1:]
+        for plan in (long, restored):
+            self.assertIn("1. Check your price watch for Wheat", plan)
+            self.assertIn("This price period ends during your visit.", plan)
+            self.assertIn("Visit code: Garden", plan)
+            self.assertIn("price period ends ", plan)
+            self.assertIn("2. Plant fruit", plan)
+        self.assertIn("Your session: 12 minutes", finished)
+        self.assertIn("1. Plant fruit", short)
+        self.assertIn("2. Check your price watch for Wheat", short)
+        self.assertNotIn("ends during your visit", short)
 
     def test_interactive_visit_accounts_for_only_the_finished_goal(self):
         self.run_plan("goal", "set", "orchard", "Plant fruit", "--estimate", "10", "--priority", "5")

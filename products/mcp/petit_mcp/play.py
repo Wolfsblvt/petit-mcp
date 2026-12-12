@@ -227,7 +227,15 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
         observed_at = rec.get("observed_at") or rec.get("roster_observed_at")
         if observed_at:
             evidence += " | observed " + observation_time(observed_at)
+        if isinstance(rec.get("expires_unix"), int):
+            try:
+                end = datetime.fromtimestamp(rec["expires_unix"]).astimezone()
+                evidence += " | price period ends " + end.strftime("%Y-%m-%d %H:%M %z")
+            except (OSError, OverflowError, ValueError):
+                evidence += " | check the price deadline in game"
         lines.append("   " + evidence)
+        if rec.get("visit_code"):
+            lines.append("   Visit code: " + plain(rec["visit_code"]))
         if rec.get("creature_outing"):
             trip = plan["outing_plan"]
             report = trip["report"]
@@ -1259,11 +1267,9 @@ def play_session(args, harvest, keep, cooking) -> None:
             args.next_outing = (result.get("outing_plan") or {}).get("next_offset")
             if not args.interactive:
                 return
-            if result["recommendations"] and result["recommendations"][0].get("goal_id"):
-                first = result["recommendations"][0]
-
-                if budget := result["session_plan"]:
-                    remaining = budget["available_minutes"] - first["estimated_minutes"]
+            first = next((row for row in result["recommendations"] if row.get("goal_id")), None)
+            if first and (budget := result["session_plan"]):
+                remaining = budget["available_minutes"] - first["estimated_minutes"]
 
         choice = session_choice(args, first, remaining, reopen)
         if not choice:

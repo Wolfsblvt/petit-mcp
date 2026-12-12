@@ -93,6 +93,8 @@ Ask your assistant to watch a crop and a minimum bid per unit, for example “Te
 | `PETIT_NTFY_TOPIC` | The topic to which the player has subscribed. |
 | `PETIT_NTFY_TOKEN` | A publish token if the server requires one. Supply it from your secret manager. |
 
+If a target is met and its price period ends during your visit, the planner puts the match ahead of routine goals. The card and terminal show the deadline and any listed visit code. Check the bid in game before traveling. Travel time is unknown, so a watch takes no minutes from your budget. In the interactive terminal, `finish` still names and completes the first planned goal.
+
 Check saved prices once with `uv run petit-connect --state-dir PATH --notify-watches`. To refresh and check while you play, run the command below and keep the collector running. Stop it with Ctrl+C. To remove an individual watch, ask the assistant to forget it.
 
 ```sh

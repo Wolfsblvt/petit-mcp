@@ -1,5 +1,6 @@
 """Read the market facts shown in the official Starmigo page."""
 
+from collections.abc import Iterable
 from datetime import UTC, datetime
 import json
 from pathlib import Path
@@ -97,6 +98,38 @@ def watch_result(watch: dict, shop: dict, board: dict) -> dict:
             max(prices) >= watch["minimum_unit_bid"] for prices in conflicts.values()):
         return {**result, "status": "needs_bid_confirmation"}
     return {**result, "status": "below_target" if joint else "needs_board_read"}
+
+
+def include_price_watches(suggestions: list[dict], matches: Iterable[dict], minutes: int | None) -> None:
+    """Put expiring matches ahead of routine goals without assigning a travel time."""
+    now = datetime.now(UTC).timestamp()
+    urgent = []
+    for match in matches:
+        if match["status"] != "target_met":
+            continue
+        deadline = match["period_ends_unix"]
+        if deadline <= now:
+            continue
+        shop = f" in {match['label']}" if "label" in match else ""
+        reason = (f"The {match['location']} bid of {match['unit_bid']} Dough per unit meets "
+                  f"your target of {match['minimum_unit_bid']}.")
+        code = match.get("visit_code")
+        code = code.strip() if isinstance(code, str) else None
+        if match["location"] == "board" and not code:
+            reason += " Check the board for a visit code."
+        expires_during_visit = minutes is not None and deadline <= now + minutes * 60
+        if expires_during_visit:
+            reason += " This price period ends during your visit."
+        move = {"action": f"Check your price watch for {match['crop']}{shop}.", "reason": reason,
+                "source": match.get("source", "player watch and Starmigo"), "observed_at": match["observed_at"],
+                "expires_unix": deadline, "watch": match}
+        if code:
+            move["visit_code"] = code
+        if expires_during_visit:
+            urgent.append(move)
+        else:
+            suggestions.append(move)
+    suggestions[:0] = sorted(urgent, key=lambda move: move["expires_unix"])
 
 
 def latest_market(directory: Path, kind: str, imported: dict | None) -> dict | None:

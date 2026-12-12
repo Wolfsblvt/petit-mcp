@@ -31,6 +31,7 @@ from .community_setup import setup_page
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetUid, Region, bag_receipt, observation_time, plan_from_records
 from .harvest import Harvest, harvest_sale, include_harvest, include_recorded_harvest, planet_bag_sale
+from .market import include_price_watches
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedRoster, SubmittedSeedBoard, SubmittedShop, workspace_market_inputs, workspace_watch_results
 from .progress import CollectionFocus, ReadingSource, collection_progress, collection_suggestion, compare_readings, progress_timeline
 from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, plan_goals, session_settings
@@ -1395,13 +1396,9 @@ def application(settings: CommunitySettings, keys=None):
         minutes, collection_focus = settings["minutes"], settings["collection_focus"]
         active = [g for g in await journal.list(player) if not g["done"]]
         suggestions, session_plan = plan_goals(active, minutes)
-        daily = await daily_tasks.include(suggestions, checklist, language) if checklist is not None else None
         if shop_label is not None or (uid is None and server is None):
-            for match in await journal.watch_results(player, shop_label):
-                if match["status"] == "target_met":
-                    suggestions.append({"action": f"Check your {match['crop']} price watch in {match['label']}.",
-                        "reason": f"The {match['location']} bid of {match['unit_bid']} meets your target of {match['minimum_unit_bid']}.",
-                        "observed_at": match["observed_at"], "source": match["source"], "watch": match})
+            include_price_watches(suggestions, await journal.watch_results(player, shop_label), minutes)
+        daily = await daily_tasks.include(suggestions, checklist, language) if checklist is not None else None
         roles = [role for role in await journal.planning_roles(player) if (uid is None or uid == role["uid"])
                  and (server is None or server == role["server"])]
         outing_plan = None

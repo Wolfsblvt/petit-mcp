@@ -18,7 +18,7 @@ from .connection_status import connection_status, saved_check_in
 from .harvest import Harvest, harvest_sale, include_harvest, include_recorded_harvest, planet_bag_sale
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, compare_stock, observation_time, plan_from_records
-from .market import crop_quotes, latest_market, saved_market, stock_matches, unix_seconds, watch_result
+from .market import crop_quotes, include_price_watches, latest_market, saved_market, stock_matches, unix_seconds, watch_result
 from .planning import GoalEdits, Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, plan_goals, session_settings
 from .progress import CollectionFocus, ReadingSource, collection_progress, collection_suggestion
 
@@ -759,19 +759,13 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     minutes, collection_focus = settings["minutes"], settings["collection_focus"]
     active = [g for g in book.list_goals() if not g["done"]]
     suggestions, session_plan = plan_goals(active, minutes)
-    daily = await daily_tasks.include(suggestions, checklist, language) if checklist is not None else None
     shop = get_market_observation()
     watches = book.crop_watches()
     board = get_market_observation("crop_list") if watches or harvest is not None or pricing_bag else {}
     roles = [role for role in book.planning_roles() if (uid is None or uid == role["uid"]) and
              (server is None or server == role["server"])]
-    for watch in watches:
-        match = watch_result(watch, shop, board)
-        if match["status"] == "target_met":
-            suggestions.append({"action": f"Check your price watch for {watch['crop']}.",
-                                "source": "player watch and Starmigo", "observed_at": match["observed_at"],
-                                "reason": f"The {match['location']} bid of {match['unit_bid']} meets your target of {match['minimum_unit_bid']}.",
-                                "watch": match})
+    include_price_watches(suggestions, (watch_result(watch, shop, board) for watch in watches), minutes)
+    daily = await daily_tasks.include(suggestions, checklist, language) if checklist is not None else None
     comparison = find_crop_buyers(crop, quantity, 1) if crop else {}
     offers = comparison.get("alternatives") or []
     offer = comparison.get("best_with_visit_code")
@@ -804,6 +798,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
         suggestions.insert(0, {"action": action,
                                "source": "Starmigo Greenmarket", "reason": reason,
                                "unit_bid": offer["unit_bid"], "visit_code": offer["visit_code"],
+                               "expires_unix": comparison["home_period_ends_unix"],
                                "observed_at": comparison["observed_at"], "rows_examined": comparison["board_rows_seen"]})
     elif comparison.get("conflicting_visit_bids"):
         suggestions.append({"action": f"Confirm the listed price for {comparison['crop']} before travelling.",

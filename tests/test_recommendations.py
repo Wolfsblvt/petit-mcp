@@ -175,6 +175,7 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(comparison["alternatives"][0]["visit_code"])
         first = (await what_should_i_do_next(crop="Test crop", quantity=3))["recommendations"][0]
         self.assertEqual((first["visit_code"], first["unit_bid"]), ("Garden", 17))
+        self.assertEqual(first["expires_unix"], 4102444800)
         listings[-1]["unit_price"] = 9
         save(self.root / "crop_list.json", board)
         first = (await what_should_i_do_next(crop="Test crop", quantity=3))["recommendations"][0]
