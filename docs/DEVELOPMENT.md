@@ -372,6 +372,14 @@ Choose **My collection notes** from a planet’s play plan or Omnidex progress. 
 
 Try “I want to find Blue fin in Creatures. Remember to check by the pond.” Later, say “I discovered Blue fin in Creatures.” The assistant can use **What am I looking for?** to check personal records. First-move suggestions favor a wanted entry in the current focus category, then the most recently updated want. These reports never fill gaps in the official totals or count as completed goals.
 
+Choose **My collection notes → Plan a creature outing** to search English names and add a creature. Possible islets with more wanted creatures appear first. Choose the season, weather and hour you see in the game. A mainland catch window cannot qualify an islet stop. Missing conditions and exact transition hours stay uncertain. Confirm unlocks and sightings in game.
+
+Under **Your targets**, tap **Caught** beside a name to mark it discovered and recalculate the stops. **Undo catch** puts it back on the route. Both keep your clue and leave official counts alone.
+
+On the sample planet, search for **Blue fin** and **Gold beetle**. Sample Bend lists both on a rainy summer night. At noon only the beetle remains possible on that islet. **Later on the islets** suggests checking for the fish at 19:00 if those conditions hold. Choose dry weather and that suggestion disappears. The calculation uses your reported hour, independent of the phone’s time zone.
+
+For a real outing the app reads the public [creatures](https://api.miracleparade.com/v1/critter?langs=eng) and [islets](https://api.miracleparade.com/v1/islet?langs=eng) from Miracle Parade. Your names, notes and filters stay on the phone for matching. The local assistant can call `plan_creature_outing` on a planet.
+
 Before connecting a planet, open **Omnidex rewards** from the journal home screen or give the counts to chat in **My play plan**. This uses only the counts you enter and saves goals to the device plan. Open a particular planet to include its dated readings.
 
 On the sample planet, enter 0 for Fish to see two equally close sample rewards. In local chat, ask which reward is closest and give any known subgroup counts. The local tool is `plan_omnidex_rewards`. It requests the public table and keeps the selected planet and counts on the phone.

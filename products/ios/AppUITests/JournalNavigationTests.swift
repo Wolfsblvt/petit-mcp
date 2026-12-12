@@ -705,7 +705,13 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Cove Friend · birthday unknown"].exists)
         XCTAssertTrue(app.staticTexts["1 entry had no name."].exists)
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.buttons["Plan Neighbor visits"].tap()
+        let visits = app.buttons["Plan Neighbor visits"]
+        if !visits.waitForExistence(timeout: 5), app.navigationBars["Resident birthdays"].exists {
+            // On the simulator the first tap can leave the birthday date picker on screen.
+            app.navigationBars["Resident birthdays"].buttons.firstMatch.tap()
+        }
+        guard visits.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        visits.tap()
         XCTAssertTrue(app.staticTexts["Next visit: Cove Friend"].waitForExistence(timeout: 5))
         app.buttons["Mark Cove Friend visited today"].tap()
         XCTAssertTrue(app.staticTexts["Next visit: Orchard Friend"].waitForExistence(timeout: 5))
@@ -731,6 +737,33 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.segmentedControls.buttons["Wanted"].isSelected)
         app.buttons["Cancel"].tap()
         XCTAssertTrue(app.staticTexts["What do you want to find? Start with a name from your Omnidex."].waitForExistence(timeout: 5))
+    }
+
+    func testPlanASampleCreatureOutingFromAName() {
+        let app = XCUIApplication()
+        app.launch()
+        openJournalRow("Explore a sample planet", in: app)
+        app.buttons["View Omnidex progress"].tap()
+        app.buttons["My collection notes"].tap()
+        app.buttons["Plan a creature outing"].tap()
+        let search = app.textFields["Find a creature by name"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("Blue")
+        app.buttons["Look for Blue fin"].tap()
+        XCTAssertTrue(app.staticTexts["Sample Bend"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Open the sample river route"].exists)
+        XCTAssertFalse(app.staticTexts["Sample Grove"].exists)
+        let caught = app.buttons["Caught Blue fin"]
+        for _ in 0..<3 where !caught.isHittable { app.collectionViews.firstMatch.swipeUp() }
+        caught.tap()
+        let undo = app.buttons["Undo catch"]
+        guard undo.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        XCTAssertFalse(app.staticTexts["Sample Bend"].exists)
+        undo.tap()
+        XCTAssertTrue(app.staticTexts["Sample Bend"].waitForExistence(timeout: 10))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["collection-wanted-creatures/blue fin"].waitForExistence(timeout: 5))
     }
 
     func testRecordAPersonalDiscoveryFromOmnidexProgress() {

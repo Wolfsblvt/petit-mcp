@@ -1,0 +1,25 @@
+{
+  "creatures": [
+    {
+      "id": "critter.1", "name": {"eng": "Blue fin"}, "habitat": "River",
+      "spawn": [
+        {"biomes": [{"id": "planetoid.hexia"}], "hours": [[6, 18]]},
+        {"biomes": [{"id": "planetoid.starsea"}], "hours": [[18, 6]], "weather": ["rain"], "seasons": ["summer"]}
+      ],
+      "extra": [{"label": {"eng": "Shadow size"}, "value": {"eng": "Small"}}]
+    },
+    {
+      "id": "critter.2", "name": {"eng": "Gold beetle"}, "habitat": "Trees",
+      "spawn": [{"biomes": [{"id": "planetoid.starsea"}]}]
+    },
+    {
+      "id": "critter.3", "name": {"eng": "Pond snail"}, "habitat": "Reeds",
+      "spawn": [{"biomes": [{"id": "planetoid.hexia"}]}]
+    }
+  ],
+  "islets": [
+    {"id": "islet.grove", "name": {"eng": "Sample Grove"}, "creatures": [{"id": "critter.2"}]},
+    {"id": "islet.bend", "name": {"eng": "Sample Bend"}, "creatures": [{"id": "critter.1"}, {"id": "critter.2"}],
+     "unlock": {"game": {"eng": "Open the sample river route"}}}
+  ]
+}
