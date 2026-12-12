@@ -8,7 +8,7 @@
 
 **What should I do first when I land on my planet?** Petit Planet MCP is an unofficial companion that aims to help your assistant answer that with your own planet, your plans, and the opportunities available today. A harvest to sell and a collection you want to finish deserve different answers.
 
-Try a personal play plan on your computer, or [open the iPhone journal in Xcode](#try-the-iphone-journal-in-xcode) to explore a sample planet offline.
+Try a personal play plan on your computer, or [open the iPhone journal in Xcode](#try-the-iphone-journal-in-xcode) to plan a visit, look up a recipe or explore a sample planet offline.
 
 ## Try a short play session
 
@@ -64,7 +64,9 @@ Petit Planet and its game content belong to their respective owners. This indepe
 
 ## Try the iPhone journal in Xcode
 
-Open `products/ios/PlanetJournal.xcodeproj` and choose **Explore a sample planet → Ask about this planet → What should I do next?** The sample has seven of eight dishes, so the journal suggests opening Dishes in the Omnidex and names the dated reading behind its answer. You can also look up your last recorded level, compare two visits or import your own readings from Files. These questions work offline.
+Run `products/ios/PlanetJournal.xcodeproj` in Xcode. Before signing in, open **Recipe guide**, search for a dish and tap **Add cooking goal**. In **My play plan**, give it a ten-minute estimate and set **Time available** to fifteen minutes. The plan leaves five minutes free. Recipe searches use Miracle Parade. Saved goals stay on this device and work offline.
+
+Choose **Explore a sample planet → Ask about this planet → What should I do next?** The sample has seven of eight dishes, so the journal suggests opening Dishes in the Omnidex and names the dated reading behind its answer. You can also look up your last recorded level, compare two visits or import your own readings from Files. Each saved planet can have its own play plan.
 
 On a compatible iPhone with Apple Intelligence ready, **Chat on this device** lets the model ask the same local tools about the planet you opened. The simulator tests cover the chat screen and model availability. A first conversation on physical hardware and direct HoYoLAB sign-in are still being tested. [Run the iPhone app](docs/DEVELOPMENT.md#native-game-operations) · [Native companion design](docs/ios-companion.md)
 
