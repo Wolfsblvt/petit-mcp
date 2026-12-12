@@ -24,6 +24,27 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(goal.waitForExistence(timeout: 5))
     }
 
+    func testPlanAnObjectiveFromTheSampleBoard() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Explore a sample planet"].tap()
+        let list = app.collectionViews.firstMatch
+        let guide = list.buttons["Daily tasks"]
+        for _ in 0..<4 where !guide.isHittable { list.swipeUp() }
+        guide.tap()
+        let add = app.buttons["Add Footprints · Garden day · Set 1"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5), app.debugDescription)
+        add.tap()
+        app.buttons["Selected (1)"].tap()
+        let plan = app.buttons["Plan “Water the pear trees”"]
+        if !plan.isHittable { list.swipeDown() }
+        XCTAssertTrue(plan.waitForExistence(timeout: 5), app.debugDescription)
+        plan.tap()
+        XCTAssertEqual(app.textFields["Goal title"].value as? String, "Water the pear trees")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["Added to your play plan"].waitForExistence(timeout: 5))
+    }
+
     func testMoveAPlanetAndItsPlayPlanThroughFiles() {
         let app = XCUIApplication()
         // A separate imported journal keeps the restored fixture out of other simulator journeys.

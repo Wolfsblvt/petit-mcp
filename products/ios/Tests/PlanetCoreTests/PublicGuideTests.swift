@@ -1,0 +1,90 @@
+import Foundation
+import PlanetCore
+import PlanetTools
+import XCTest
+
+private final class FixtureGuides: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        let fixtures = [MemoGuide.source: "sample-memos", DailyGuide.source: "sample-daily"]
+        guard let url = request.url, let fixture = fixtures[url], !request.httpShouldHandleCookies,
+              let file = Bundle.module.url(forResource: fixture, withExtension: "json", subdirectory: "Fixtures"),
+              let data = try? Data(contentsOf: file) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                            cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: data)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+final class PublicGuideTests: XCTestCase {
+    private func fixtureReader() -> CatalogueReader {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [FixtureGuides.self]
+        return CatalogueReader(session: URLSession(configuration: config))
+    }
+
+    func testGroupOnlyOpenTasksWithMatchingObjectives() async throws {
+        let reader = fixtureReader()
+        let guide = try await DailyGuide.load(using: reader)
+        XCTAssertEqual(guide.entries.count, 4)
+        XCTAssertEqual(guide.entries[1].sets, [2, 3])
+        let activities = guide.activities(openIDs: [3, 0, 0, 2, 1])
+        XCTAssertEqual(activities.map(\.action), ["Water the pear trees", "Visit the orchard stall", "Gather pears"])
+        let goal = try XCTUnwrap(activities.first?.goal(sample: true))
+        XCTAssertNil(goal.minutes)
+        let note = try XCTUnwrap(goal.note)
+        XCTAssertTrue(note.contains("Garden day"))
+        XCTAssertTrue(note.contains("Mingle"))
+        XCTAssertFalse(note.contains("Gather pears"))
+
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), gradeReader: reader)
+        let catalogue = try await session.catalogue()
+        let ambiguous = try await catalogue.perform("plan_daily_tasks", argumentsJSON:
+            #"{"open":[{"board":"footprints","title":"Garden day"}],"bazaar_first_completed":1}"#)
+        XCTAssertTrue(ambiguous.contains("Which objective"))
+        XCTAssertTrue(ambiguous.contains("3 more to reach 4"))
+        XCTAssertTrue(ambiguous.contains("Ferry ticket"))
+        let answer = try await catalogue.perform("plan_daily_tasks", argumentsJSON:
+            #"{"open":[{"board":"footprints","title":"Garden day","set":1},{"board":"mingle","title":"Water the pear trees"},{"board":"mingle","title":"Hilltop"}]}"#)
+        XCTAssertTrue(answer.hasPrefix("Water the pear trees\n"))
+        XCTAssertTrue(answer.contains("Sample ribbon × 3"))
+        XCTAssertTrue(answer.contains("No match for Hilltop"))
+        XCTAssertFalse(answer.contains("Gather pears"))
+        await session.close()
+    }
+
+    func testLookupAndSaveAnUnlockWithSeveralCandidateMemos() async throws {
+        let reader = fixtureReader()
+        let guide = try await MemoGuide.load(using: reader)
+        XCTAssertEqual(guide.search().map(\.title), ["Orchard ferry", "Lantern stall"])
+        let ferry = try XCTUnwrap(guide.search("ferry").first)
+        XCTAssertTrue(ferry.details.contains("Several Memos"))
+        XCTAssertTrue(ferry.details.contains("Open the orchard gate"))
+        XCTAssertTrue(ferry.details.contains("Meet Pip"))
+        let matches = guide.search("Pip’s Crossing")
+        XCTAssertEqual(Set(matches.map(\.id)).count, 2)
+        XCTAssertEqual(guide.search(neighbor: "neighbor.7").count, 2)
+        XCTAssertEqual(guide.search("Pip’s Crossing", neighbor: "pip").count, 1)
+        XCTAssertFalse(try XCTUnwrap(guide.search("Lantern").first).details.contains("Pip"))
+        let journal = PlayGoalJournal()
+        let plan = try await journal.save(ferry.goal(sample: true), in: .personal)
+        XCTAssertTrue(try XCTUnwrap(plan.goals.first?.note).contains("Meet Pip"))
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal, gradeReader: reader)
+        let result = try await session.client.callTool(name: "plan_memo",
+            arguments: ["neighbor": .string("Pip"), "limit": .int(1)])
+        guard case .text(let report, _, _) = result.content.first else { return XCTFail("Missing Memo answer") }
+        XCTAssertTrue(report.contains("Unlocks: Orchard ferry"))
+        XCTAssertTrue(report.contains("offset 1"))
+        XCTAssertFalse(report.contains("A late boat"))
+        let saved = try await session.answer("list_play_goals")
+        XCTAssertTrue(saved.contains("Unlock Orchard ferry"))
+        await session.close()
+    }
+}

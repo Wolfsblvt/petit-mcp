@@ -1,0 +1,100 @@
+{
+  "sections": [
+    {
+      "id": "footprints",
+      "rows": [
+        {
+          "set": 1,
+          "task": {
+            "eng": "Garden day"
+          },
+          "goal": {
+            "eng": "Water the pear trees"
+          },
+          "reward": [
+            {
+              "name": {
+                "eng": "Sample ribbon"
+              },
+              "qty": 3
+            }
+          ]
+        },
+        {
+          "set": 2,
+          "task": {
+            "eng": "Garden day"
+          },
+          "goal": {
+            "eng": "Gather pears"
+          },
+          "note": {
+            "eng": "Choose one orchard task"
+          }
+        },
+        {
+          "set": 3,
+          "task": {
+            "eng": "Garden day"
+          },
+          "goal": {
+            "eng": "Gather pears"
+          },
+          "note": {
+            "eng": "Choose one orchard task"
+          }
+        }
+      ]
+    },
+    {
+      "id": "mingle",
+      "rows": [
+        {
+          "task": {
+            "eng": "Water the pear trees"
+          }
+        }
+      ]
+    },
+    {
+      "id": "bazaar-first-tasks",
+      "rows": [
+        {
+          "task": {
+            "eng": "Welcome"
+          },
+          "goal": {
+            "eng": "Visit the orchard stall"
+          }
+        }
+      ]
+    },
+    {
+      "id": "bazaar-first-rewards",
+      "rows": [
+        {
+          "count": 1,
+          "reward": [
+            {
+              "qty": 2,
+              "name": {
+                "eng": "Pear tokens"
+              }
+            }
+          ]
+        },
+        {
+          "count": 4,
+          "reward": [
+            {
+              "qty": 1,
+              "name": {
+                "eng": "Ferry ticket"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

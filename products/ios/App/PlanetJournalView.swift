@@ -46,6 +46,9 @@ struct PlanetJournalView: View {
                     NavigationLink("Memos and unlocks") {
                         MemoGuideView(journal: .device, scope: .personal, sample: false)
                     }
+                    NavigationLink("Daily tasks") {
+                        DailyGuideView(journal: .device, scope: .personal, sample: false)
+                    }
                 }
             }
             .navigationTitle("Planet journal")
@@ -273,6 +276,9 @@ private struct PlanetTimeline: View {
                 }
                 NavigationLink("Neighbor gift guide") {
                     NeighborGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
+                }
+                NavigationLink("Daily tasks") {
+                    DailyGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
                 }
             }
         }
