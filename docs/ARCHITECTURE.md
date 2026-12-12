@@ -2,7 +2,7 @@
 
 ## Meaning
 
-The Python application serves a single player's journal over stdio or authenticated HTTP. The native iPhone journal uses a separate Swift core and a local MCP connection to answer questions about the selected planet.
+The Python application serves a single player's journal over stdio or authenticated HTTP. The native iPhone journal uses a separate Swift core and a local MCP connection to answer questions about the selected planet. The player can also open a first-party Planet Card and review a reading before saving it.
 
 ## Current Python implementation
 
@@ -30,7 +30,9 @@ The private installation uses SQLite and a directory for one player's dedicated 
 
 The [Swift package](../products/ios/Package.swift) reads normalized, role-scoped Planet Cards and Chronicle observations. Its progress comparison reports gains, decreases and fields observed on only one date. It preserves both source names and times.
 
-The local history uses a Core Data SQLite file per account in Application Support. It saves the role, source, observation time and recognized progress counters. Later sections from the same observation extend that reading. The [SwiftUI journal](../products/ios/App/PlanetJournalView.swift) lists saved planets and shows recent changes and dated readings offline. Files imports have a dedicated local journal. The built-in sample opens separately. Direct account connection, further player views and the local assistant are still in development.
+The local history uses a Core Data SQLite file per local journal ID in Application Support. It saves the role, source, observation time and recognized progress counters. Later sections from the same observation extend that reading. The [SwiftUI journal](../products/ios/App/PlanetJournalView.swift) shows changes and dated readings offline. Files imports and player-selected Planet Cards have separate journals. The built-in sample opens independently.
+
+The [Planet Card sheet](../products/ios/App/PlanetCardSheet.swift) opens HoYoLAB in the app’s WebKit data store. At the player’s request, an isolated script on the official card reads the profile and Omnidex for the displayed UID and region through the first-party resources used by that page. WebKit handles sign-in. Only recognized progress counters, their observation time, source and role reach the review screen. Saving takes a distinct player action. Account-bound role discovery and physical-device login remain under development.
 
 The [local MCP session](../products/ios/Sources/PlanetTools/LocalPlanetSession.swift) connects a client and server through the Swift SDK’s in-memory transport. Opening a planet scopes the session to its saved readings. The questions screen discovers the available tools and invokes the chosen operation through MCP. The tools can show counters from the latest reading, recommend a collection visit and compare two dated readings. The app opens no network listener for these calls.
 

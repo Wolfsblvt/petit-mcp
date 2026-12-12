@@ -71,6 +71,17 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(level.waitForExistence(timeout: 10))
     }
 
+    func testClosePlanetCardWithoutSavingAReading() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Open HoYoLAB Planet Card"].tap()
+        XCTAssertTrue(app.navigationBars["HoYoLAB Planet Card"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Review this card"].exists)
+        app.buttons["Close"].tap()
+        XCTAssertTrue(app.staticTexts["No readings saved on this device."].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Planet 1'")).firstMatch.exists)
+    }
+
     func testOpenASampleReadingWithoutCreatingPersonalHistory() {
         let app = XCUIApplication()
         app.launch()

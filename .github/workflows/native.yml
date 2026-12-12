@@ -17,16 +17,40 @@ jobs:
         working-directory: products/ios
     steps:
       - uses: actions/checkout@v4
+      - name: Test the Planet Card reader with synthetic provider data
+        run: node --test Tests/Browser/planet-card.test.mjs
       - name: Test native game operations on macOS
         run: swift test
       - name: Exercise the journal, local tools and chat availability on iPhone
         run: |
           test -d "$(xcrun --sdk iphonesimulator --show-sdk-path)/System/Library/Frameworks/FoundationModels.framework"
           phone=$(xcrun simctl list devices available --json | jq -er '[.devices | to_entries[] | select(.key | contains(".iOS-")) | select((.key | split(".iOS-")[1] | split("-")[0] | tonumber) >= 26) | .value[] | select(.name | startswith("iPhone"))][0].udid')
+          echo "JOURNAL_SIMULATOR=$phone" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$phone" -b
           xcodebuild test -project PlanetJournal.xcodeproj -scheme PlanetJournal \
             -destination "id=$phone" -parallel-testing-enabled NO \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 180 \
             -derivedDataPath "$RUNNER_TEMP/planet-ios" -resultBundlePath "$RUNNER_TEMP/journal-test.xcresult"
+      - name: Identify an app launch crash
+        if: failure() && env.JOURNAL_SIMULATOR != ''
+        shell: python3 {0}
+        run: |
+          import json, os
+          from pathlib import Path
+          home = Path.home() / "Library"
+          folders = [home / "Logs/DiagnosticReports",
+                     home / "Developer/CoreSimulator/Devices" / os.environ["JOURNAL_SIMULATOR"] / "data/Library/Logs/CrashReporter"]
+          reports = sorted((p for folder in folders for p in folder.glob("PlanetJournal*.ips")), key=lambda p: p.stat().st_mtime)
+          for report in reports[-2:]:
+              header, rest = report.read_text().split("\n", 1)
+              crash = json.loads(rest)
+              print(crash.get("exception", {}).get("type"), crash.get("termination", {}).get("namespace"),
+                    crash.get("termination", {}).get("code"))
+              for thread in crash.get("threads", []):
+                  if thread.get("triggered"):
+                      print([frame.get("symbol", "unsymbolicated") for frame in thread.get("frames", [])[:14]])
+          if not reports:
+              print("No PlanetJournal crash report found in the simulator or runner crash directory.")
       - name: Export sample screen
         run: xcrun xcresulttool export attachments --path "$RUNNER_TEMP/journal-test.xcresult" --output-path "$RUNNER_TEMP/journal-screens"
       - uses: actions/upload-artifact@v4
