@@ -76,12 +76,14 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
                     await session.initialize()
                     tools = {tool.name: tool for tool in (await session.list_tools()).tools}
                     self.assertEqual(tools["what_should_i_do_next"].title, "Plan my next play session")
-                    view_uri = tools["what_should_i_do_next"].meta["ui"]["resourceUri"]
                     resources = {str(item.uri): item for item in (await session.list_resources()).resources}
-                    self.assertEqual(resources[view_uri].mimeType, "text/html;profile=mcp-app")
-                    view, = (await session.read_resource(resources[view_uri].uri)).contents
-                    self.assertEqual(view.meta["ui"]["csp"], {"connectDomains": [], "resourceDomains": []})
-                    self.assertIn("ui/notifications/tool-result", view.text)
+                    for name in ("what_should_i_do_next", "get_returning_player_brief"):
+                        view_uri = tools[name].meta["ui"]["resourceUri"]
+                        self.assertEqual(resources[view_uri].mimeType, "text/html;profile=mcp-app")
+                        view, = (await session.read_resource(resources[view_uri].uri)).contents
+                        self.assertEqual(view.meta["ui"]["csp"], {"connectDomains": [], "resourceDomains": []})
+                        self.assertIn("ui/notifications/tool-result", view.text)
+                        self.assertIn(name, view.text)
                     schema = tools["what_should_i_do_next"].outputSchema
                     self.assertIn("recommendations", schema["required"])
                     self.assertIn("session_plan", schema["required"])

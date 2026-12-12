@@ -1,4 +1,4 @@
-"""Exercise a plan selection in an isolated browser with real local MCP results."""
+"""Exercise both planet pickers in an isolated browser with real local MCP results."""
 
 import asyncio
 import os
@@ -8,6 +8,29 @@ from tempfile import TemporaryDirectory
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+
+from petit_mcp import price_history, shop_stock
+from petit_mcp.journal import Journal
+
+
+def save_visits(state):
+    book = Journal(Path(state) / "companion.sqlite3")
+    for day in (1, 2, 3):
+        stamp = f"2026-03-0{day}T08:00:00Z"
+        for server in ("garden", "hill"):
+            facts = {"profile": {"level": day if server == "hill" else 9}}
+            if day != 3:
+                entries = [{"name": "Aster"}, {}] if day == 1 else [{"name": "Rue"}]
+                facts["neighbors"] = {"entries": entries}
+            book.remember({"role": {"uid": "42", "server": server}, "observed_at": stamp,
+                           "source": "Sample card", "facts": facts})
+        if day != 2:
+            shop = {"kind": "shop", "source": "Starmigo", "observed_at": stamp, "facts": {
+                "crops": [{"id": 1, "name": "Wheat", "unit_price": 10 + day}], "crop_refresh_end_unix": 99,
+                "seeds": [{"id": None}] if day == 1 else [{"id": 2, "name": "Mint"}]}}
+            with book.open() as db:
+                price_history.remember(db, shop)
+                shop_stock.remember(db, shop_stock.from_shop(shop))
 
 
 async def browser_specimen():
@@ -56,7 +79,7 @@ async def browser_specimen():
                     await page.wait_for_function("requests.length === 1")
                     attempt = await page.evaluate("requests[0]")
                     await deliver(id=attempt["id"], error={"code": -32603, "message": "Fixture unavailable"})
-                    await frame.get_by_text("Couldn’t open that planet’s plan.", exact=False).wait_for()
+                    await frame.get_by_text("Choose again or ask your assistant.", exact=False).wait_for()
                     await pick.click()
                     await page.wait_for_function("requests.length === 2")
                     request = await page.evaluate("requests[1]")
@@ -79,6 +102,43 @@ async def browser_specimen():
                     await frame.get_by_text("Showing planet 42 · garden").wait_for()
                     await frame.get_by_text("What to keep before selling").click()
                     assert "keep 4 of 4 counted" in await frame.locator("#bag").inner_text()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+
+                    save_visits(state)
+                    source = (await client.read_resource("ui://petit-planet/changes-v1.html")).contents[0].text
+                    await page.evaluate("window.ready=false; window.requests=[]")
+                    await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
+                    await page.wait_for_function("window.ready")
+                    since = {"since": "2026-03-01T09:00:00+01:00"}
+                    result = await client.call_tool("get_returning_player_brief", since)
+                    assert not result.isError
+                    assert result.structuredContent["planet_progress"]["status"] == "choose_role"
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": since})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": result.structuredContent})
+                    await frame.get_by_text("Wheat · 11 → 13 Dough each").wait_for()
+                    await frame.get_by_text("Bid period ended").wait_for()
+                    await frame.get_by_text("Possibly new · Mint").wait_for()
+                    await frame.get_by_text("No saved shelf reading yet.").wait_for()
+                    await frame.get_by_role("button", name="42 · hill").click()
+                    await page.wait_for_function("requests.length === 1")
+                    request = await page.evaluate("requests[0]")
+                    assert request["params"] == {"name": "get_returning_player_brief",
+                        "arguments": {**since, "uid": "42", "server": "hill"}}
+                    answer = await client.call_tool(**request["params"])
+                    await deliver(id=request["id"], result={"structuredContent": answer.structuredContent})
+                    await frame.get_by_text("Profile / Level · 1 → 3").wait_for()
+                    await frame.get_by_text("Newly listed · Rue").wait_for()
+                    await frame.get_by_text("Unnamed entries · 1 earlier, 0 latest").wait_for()
+                    dates = await frame.locator("#planet .comparison .source:first-of-type").all_text_contents()
+                    assert len(dates) == 2 and dates[0] != dates[1], dates
+                    await frame.get_by_role("button", name="42 · garden").click()
+                    await page.wait_for_function("requests.length === 3")
+                    request = await page.evaluate("requests[2]")
+                    answer = await client.call_tool(**request["params"])
+                    await deliver(id=request["id"], result={"structuredContent": answer.structuredContent})
+                    await frame.get_by_text("Showing planet 42 · garden").wait_for()
+                    assert "1 → 3" not in await frame.locator("#planet").inner_text()
+                    assert "Wheat · 11 → 13" in await frame.locator("#shop").inner_text()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                 finally:
                     await context.close()

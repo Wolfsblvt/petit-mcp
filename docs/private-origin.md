@@ -18,6 +18,14 @@ For a harvest recommendation, expand **What to sell where**. Each stack shows th
 
 Open **What to keep before selling** to see cooking ingredients, birthday gifts and counted quantities. If the recorded bag cannot cover a recipe, **What to check before selling** lists the missing or unconfirmed ingredients.
 
+## Catch up after a break
+
+Ask “What changed since I last played?” for the last two readings of each kind. Give a date, time and timezone to compare with the last reading at or before that point. The **What changed?** card shows when each comparison starts and ends. A new profile can arrive without a fresh Neighbor list.
+
+<img src="images/assistant-changes.png" width="320" alt="The Hill planet gained two levels. Its Neighbor list ends a day earlier. Wheat rose from 11 to 13 Dough, but that price period has ended.">
+
+Browser preview with synthetic readings. When several planets match, the planet buttons keep your chosen date. The home shop has no planet ID and stays separate. If the assistant cannot display the card or switch planets, ask it to compare a particular UID and server.
+
 ## Start the origin
 
 Install from source with `uv sync --locked`. Configure the following values outside the repository.

@@ -53,7 +53,7 @@ def build(output: Path) -> None:
         package = site / "petit_mcp"
         package.mkdir()
         package_files = subprocess.check_output(
-            ["git", "ls-files", "products/mcp/petit_mcp/*.py", "products/mcp/petit_mcp/play-plan.html"],
+            ["git", "ls-files", "products/mcp/petit_mcp/*.py", "products/mcp/petit_mcp/*.html"],
             cwd=ROOT, text=True, creationflags=subprocess.CREATE_NO_WINDOW,
         ).splitlines()
         for source_file in package_files:

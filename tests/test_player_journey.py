@@ -36,10 +36,12 @@ class PlayerJourney(unittest.IsolatedAsyncioTestCase):
                     tools = {t.name: t for t in (await client.list_tools()).tools}
                     self.assertIn("get_planet_snapshot", tools)
                     if visit == 0:
-                        view_uri = tools["what_should_i_do_next"].meta["ui"]["resourceUri"]
-                        view = (await client.read_resource(view_uri)).contents[0]
-                        self.assertEqual(view.mimeType, "text/html;profile=mcp-app")
-                        self.assertIn("ui/notifications/tool-result", view.text)
+                        for name in ("what_should_i_do_next", "get_returning_player_brief"):
+                            view_uri = tools[name].meta["ui"]["resourceUri"]
+                            view = (await client.read_resource(view_uri)).contents[0]
+                            self.assertEqual(view.mimeType, "text/html;profile=mcp-app")
+                            self.assertIn("ui/notifications/tool-result", view.text)
+                            self.assertIn(name, view.text)
                         prefs = await client.call_tool("update_play_preferences", {"preferences": {"default_minutes": 15}})
                         self.assertFalse(prefs.isError)
                         wanted = await client.call_tool("record_collection_entry", {"uid": "1", "server": "test",

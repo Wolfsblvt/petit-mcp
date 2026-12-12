@@ -1,0 +1,117 @@
+    <section id="card" hidden>
+      <p class="label" id="interval"></p>
+      <h1>What changed?</h1>
+      <fieldset id="planet-picker" hidden><legend>Compare a planet</legend><div id="planet-options"></div></fieldset>
+      <p id="planet-status" class="source" role="status" hidden></p>
+      <div id="planet"></div>
+      <p class="label">Home shop</p>
+      <p class="source">These readings have no planet ID. Check today’s bids before selling.</p>
+      <div id="shop"></div>
+    </section>
+    <script>
+    const toolName = "get_returning_player_brief";
+    const viewName = "visit summary";
+    const matchesPlanet = (brief, chosen) => samePlanet(brief?.planet_progress?.role, chosen);
+    const gaps = {
+      needs_baseline: "No saved reading yet.",
+      needs_stock_reading: "No saved shelf reading yet.",
+      needs_shop_reading: "No saved bids yet.",
+      first_observation: "One reading saved. Check again after your next visit.",
+      no_baseline_at_requested_time: "No reading at or before your chosen time.",
+      needs_earlier_reading: "No earlier reading for this comparison.",
+      no_later_observation: "No reading after your chosen time.",
+      no_newer_reading: "No reading after your chosen time."
+    };
+    function when(date) {
+      return new Date(date).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"});
+    }
+    function counter(field) {
+      return field.replace(".categories.", ".").replaceAll("_", " ").split(".")
+        .map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(" / ");
+    }
+    function comparison(title, data) {
+      const section = element("section", "", "comparison");
+      section.append(element("h2", title));
+      const before = data.compared_with ?? data.since;
+      const after = data.observed_at ?? data.until ?? data.last_seen;
+      const sources = new Set([data.earlier_source, data.latest_source, data.source].filter(Boolean));
+      if (after) {
+        const dates = (before ? when(before) + " → " : "Last seen ") + when(after);
+        section.append(element("p", dates, "source"));
+      }
+      if (sources.size && !data.section && !data.listed_bids) {
+        section.append(element("p", [...sources].join(" · "), "source"));
+      }
+      if (data.period_expired || (data.period_ends_unix != null && data.period_ends_unix * 1000 <= Date.now())) {
+        section.append(element("strong", "Bid period ended"));
+      }
+      if (!["ok", "compared"].includes(data.status)) {
+        section.append(element("p", gaps[data.status] ?? "Comparison unavailable."));
+        return section;
+      }
+      const rows = [];
+      const notes = [];
+      for (const change of data.changes ?? []) {
+        rows.push(change.field ? counter(change.field) + " · " + change.from + " → " + change.to
+          : (change.name || change.id) + " · " + change.before + " → " + change.after + " Dough each");
+      }
+      function list(items, label, values, format = item => item.name || item.id || item) {
+        if (values?.length) items.push(label + " · " + values.map(format).join(", "));
+      }
+      list(rows, "Newly listed", data.newly_listed);
+      list(rows, "No longer listed", data.no_longer_listed);
+      list(notes, "Possibly new", data.unconfirmed_additions);
+      list(notes, "Possibly gone", data.unconfirmed_removals);
+      list(notes, "Earlier reading only", data.only_in_earlier, counter);
+      list(notes, "Latest reading only", data.only_in_latest, counter);
+      list(notes, "No comparable bid for item IDs", data.incomparable_ids);
+      if (data.unidentified_rows === true || data.unidentified_rows?.previous || data.unidentified_rows?.latest) {
+        notes.push("Some rows had no item ID.");
+      }
+      if (data.earlier_unnamed_rows || data.latest_unnamed_rows) {
+        notes.push("Unnamed entries · " + data.earlier_unnamed_rows + " earlier, " + data.latest_unnamed_rows + " latest");
+      }
+      if (!rows.length) {
+        section.append(element("p", data.compared_fields?.length === 0 ? "No counter appeared in both readings."
+          : notes.length ? "No confirmed changes." : "No changes in the compared readings."));
+      }
+      for (const row of rows.slice(0, 3)) section.append(element("p", row));
+      if (rows.length > 3) {
+        const more = document.createElement("details");
+        more.append(element("summary", "More changes (" + (rows.length - 3) + ")"));
+        for (const row of rows.slice(3)) more.append(element("p", row));
+        section.append(more);
+      }
+      for (const note of notes) section.append(element("p", note, "source"));
+      if (data.earlier_unnamed_rows != null) {
+        section.append(element("p", "A change in displayed names alone can’t confirm a move.", "source"));
+      }
+      return section;
+    }
+    function render(result, selected) {
+      const brief = result?.structuredContent;
+      const progress = brief?.planet_progress;
+      if (result?.isError || !progress || !brief.neighbor_roster || !brief.home_crop_bids || !brief.home_shelves) {
+        status("Couldn’t compare these readings. Ask your assistant to check again.");
+        return;
+      }
+      byId("interval").textContent = brief.requested_since
+        ? "Requested since " + when(brief.requested_since) : "Latest two readings per section";
+      const planet = byId("planet");
+      const role = progress.role;
+      showPlanets(selected?.roles ?? progress.roles ?? [], role, 1);
+      if (role) {
+        planet.replaceChildren(comparison("Planet progress", progress), comparison("Neighbor names", brief.neighbor_roster));
+        if (!selected) planetStatus("Showing planet " + role.uid + " · " + role.server);
+      } else {
+        const prompt = progress.status === "choose_role" ? "Choose a planet to compare progress and Neighbors."
+          : progress.status === "role_unavailable" ? "That planet isn’t in your saved readings."
+          : "Save a Planet Card on two visits to compare your progress.";
+        planet.replaceChildren(element("p", prompt));
+      }
+      byId("shop").replaceChildren(comparison("Crop bids", brief.home_crop_bids),
+        comparison("Seeds", brief.home_shelves.seeds), comparison("Goods", brief.home_shelves.goods));
+      byId("status").hidden = true;
+      byId("card").hidden = false;
+    }
+    </script>

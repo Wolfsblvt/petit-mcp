@@ -5,7 +5,7 @@ import os
 import sys
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal, TypedDict
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
@@ -34,6 +34,8 @@ Language = Annotated[str, Field(pattern=r"^[a-z]{2,5}$")]
 READ_LOCAL = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
 READ_SOURCE = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=True)
 PLAY_PLAN_VIEW = "ui://petit-planet/play-plan-v1.html"
+CHANGES_VIEW = "ui://petit-planet/changes-v1.html"
+CARD_META = {"ui": {"csp": {"connectDomains": [], "resourceDomains": []}}}
 _browser_lock = asyncio.Lock()
 
 
@@ -499,9 +501,20 @@ def get_shop_stock_changes(section: shop_stock.Shelf, since: AwareDatetime | Non
     return shop_stock.changes(records, section, since)
 
 
-@mcp.tool(title="What changed since I last played?", annotations=READ_LOCAL)
+class ReturningBrief(TypedDict):
+    """Independent comparisons, each with its own status and observation dates."""
+
+    requested_since: str | None
+    planet_progress: dict[str, Any]
+    neighbor_roster: dict[str, Any]
+    home_crop_bids: dict[str, Any]
+    home_shelves: dict[str, dict[str, Any]]
+    coverage: str
+
+
+@mcp.tool(title="What changed since I last played?", annotations=READ_LOCAL, meta={"ui": {"resourceUri": CHANGES_VIEW}})
 def get_returning_player_brief(since: AwareDatetime | None = None, uid: PlanetUid | None = None,
-                               server: Region | None = None) -> dict:
+                               server: Region | None = None) -> ReturningBrief:
     """Compare dated progress, displayed Neighbor names, home bids and shop shelves. Give a time with timezone or use each section's last two reads."""
     book = journal()
     card = get_saved_planet(uid, server)
@@ -865,11 +878,22 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                         "Unreported inventory, task progress and quest completion are unknown."}
 
 
-@mcp.resource(PLAY_PLAN_VIEW, title="Your play plan", mime_type="text/html;profile=mcp-app",
-              meta={"ui": {"csp": {"connectDomains": [], "resourceDomains": []}}})
+def _assistant_card(filename: str) -> str:
+    """Insert a bundled view into the shared MCP Apps host. Player data arrives only through tool results."""
+    shell = Path(__file__).with_name("assistant-card.html").read_text(encoding="utf-8")
+    return shell.replace("<!-- card -->", Path(__file__).with_name(filename).read_text(encoding="utf-8"))
+
+
+@mcp.resource(PLAY_PLAN_VIEW, title="Your play plan", mime_type="text/html;profile=mcp-app", meta=CARD_META)
 def play_plan_view() -> str:
     """Display the current tool result in a compatible assistant."""
-    return Path(__file__).with_name("play-plan.html").read_text(encoding="utf-8")
+    return _assistant_card("play-plan.html")
+
+
+@mcp.resource(CHANGES_VIEW, title="Changes since your last visit", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+def changes_view() -> str:
+    """Compare independently dated planet and shop readings in a compatible assistant."""
+    return _assistant_card("changes.html")
 
 
 @mcp.resource("petit://guide")
