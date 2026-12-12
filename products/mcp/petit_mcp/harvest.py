@@ -66,6 +66,10 @@ def include_harvest(suggestions: list[dict], comparison: dict) -> list[dict]:
 
 def include_recorded_harvest(suggestions: list[dict], result: dict) -> list[dict]:
     """Keep bag provenance and unpriced surplus visible when a sale becomes a first move."""
+    if result["status"] == "check_recipe_before_sale":
+        return [*suggestions, {"action": "Check the recipe ingredients before selling your harvest.",
+                               "reason": "The recipe and dated bag do not confirm enough ingredients for all requested crafts.",
+                               "source": result["source"], "bag_sale_status": result["status"]}]
     if sale := result.get("sale"):
         move = harvest_suggestion(sale)
         move["source"] = result["source"]

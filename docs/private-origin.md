@@ -41,6 +41,8 @@ When you want the assistant to remember a stack, give its full in-game name and 
 
 Check the returned grade, the six units available to sell, the buyer and the observation time. An unpriced stack should remain visible. A sale estimate leaves the saved count intact. After selling, tell the assistant how many are left. In your next connected chat, ask “What counts do you have for this planet, and when did I report them?”
 
+If you know the recipe, ask “I want to make four Gingerbread Cookies. Which ingredients should I set aside, and where could I sell the rest of my harvest?” The assistant can look up the recipe and compare it with your dated bag. When a required ingredient is missing from those counts, it can tell you what to check before selling.
+
 ## State and recovery
 
 The single-player journal contains personal observations and player goals. The shop and board files contain the last observations, which can include a published visit code. Keep them private and back up the journal through SQLite's backup API or with all writers stopped. Use a separate data directory for each installation. The dedicated browser profile lives with the player or collector and holds that device's upstream sign-in. A database restore alone cannot restore the first-party sign-in. Reconnect in the official page when the session expires.

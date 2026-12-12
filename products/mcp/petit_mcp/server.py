@@ -603,11 +603,35 @@ def plan_harvest_sale(harvest: Harvest,
 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, keep: BagCounts | None = None,
-                                     language: Language = "eng", limit: Annotated[int, Field(ge=1, le=20)] = 5) -> dict:
-    """Price the crops in this planet's dated bag, keep chosen quantities by catalogue ID, and compare a single buyer visit."""
-    result = await recorded_sale(journal().ingredient_counts(uid, server), get_market_observation("shop"),
-                                 get_market_observation("crop_list"), keep or {}, language, limit)
-    return {**result, "role": {"uid": uid, "server": server}}
+                                     language: Language = "eng", limit: Annotated[int, Field(ge=1, le=20)] = 5,
+                                     crafts_by_recipe: recipes.CraftingList | None = None) -> dict:
+    """Price this planet's surplus for a single buyer trip. Optionally reserve ingredients for recipe slugs and craft counts.
+
+    Explicit keep quantities are minimums including the recipe reserve. If the recorded bag cannot cover a recipe,
+    return the ingredient checks before suggesting any sale.
+    """
+    role = {"uid": uid, "server": server}
+    return await _planet_bag_sale(journal().ingredient_counts(**role), role, get_market_observation("shop"),
+                                  get_market_observation("crop_list"), keep, crafts_by_recipe, language, limit)
+
+
+async def _planet_bag_sale(records, role, shop, board, keep, crafts_by_recipe, language, limit):
+    """Reserve from the same bag snapshot used to price this planet’s remaining stacks."""
+    context = {"role": role}
+    reserves = dict(keep or {})
+    if crafts_by_recipe:
+        crafting = await recipes.plan_session(crafts_by_recipe, language, role["uid"], role["server"], records)
+        stock = crafting.get("stock_comparison", {})
+        if stock.get("status") != "covered_by_recorded_counts":
+            return {**context, "status": "check_recipe_before_sale", "crafting_plan": crafting,
+                    "source": "player-recorded bag and Miracle Parade recipes"}
+        ingredients = stock["allocated_counts"]
+        context["recipe_reserve"] = {"crafts_by_recipe": crafts_by_recipe, "quantities": ingredients,
+                                     "source": crafting["source"], "records_used": stock["records_used"]}
+        for item, amount in ingredients.items():
+            reserves[item] = max(reserves.get(item, 0), amount)
+    result = await recorded_sale(records, shop, board, reserves, language, limit)
+    return {**result, **context}
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -695,14 +719,16 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                language: Language = "eng", checklist: daily_tasks.Checklist | None = None,
                                snowfall_invitation: snowfall.Invitation | None = None,
                                birthdays_on: date | None = None, visits_since: AwareDatetime | None = None,
-                               keep_in_bag: Annotated[dict[ItemId, ItemCount], Field(max_length=500)] | None = None) -> PrivatePlayPlan:
+                               keep_in_bag: Annotated[dict[ItemId, ItemCount], Field(max_length=500)] | None = None,
+                               crafts_before_sale: recipes.CraftingList | None = None) -> PrivatePlayPlan:
     """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, reward priority or
     seasonal invitation target. Give birthdays_on for the in-game birthday date. Give visits_since with a time
     zone to skip Neighbors already visited in this round. To price this planet's recorded crops, pass keep_in_bag
-    with the quantities to reserve by catalogue ID, or {} to price all recorded surplus. Omit it for an ordinary plan."""
+    with reserve quantities by catalogue ID, {} for all surplus, or crafts_before_sale with the planned crafts per recipe slug."""
     if harvest is not None and crop is not None:
         raise ValueError("Include the crop and its quantity in the harvest, or provide the single crop separately.")
-    if keep_in_bag is not None and (crop is not None or harvest is not None):
+    pricing_bag = keep_in_bag is not None or crafts_before_sale is not None
+    if pricing_bag and (crop is not None or harvest is not None):
         raise ValueError("Choose either recorded bag surplus or explicitly supplied harvest quantities.")
     book = journal()
     settings = session_settings(book.play_preferences() if use_saved_preferences else {}, minutes, collection_focus, prioritize_reward)
@@ -713,7 +739,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     daily = await daily_tasks.include(suggestions, checklist, language) if checklist is not None else None
     shop = get_market_observation()
     watches = book.crop_watches()
-    board = get_market_observation("crop_list") if watches or harvest is not None or keep_in_bag is not None else {}
+    board = get_market_observation("crop_list") if watches or harvest is not None or pricing_bag else {}
     roles = [role for role in book.planning_roles() if (uid is None or uid == role["uid"]) and
              (server is None or server == role["server"])]
     for watch in watches:
@@ -733,11 +759,11 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     if harvest is not None:
         sale = harvest_sale(shop, board, harvest, 1)
         suggestions = include_harvest(suggestions, sale)
-    elif keep_in_bag is not None:
+    elif pricing_bag:
         if len(roles) == 1:
             role = roles[0]
-            bag_sale = {**await recorded_sale(book.ingredient_counts(**role), shop, board, keep_in_bag, language, 1),
-                        "role": role}
+            bag_sale = await _planet_bag_sale(book.ingredient_counts(**role), role, shop, board, keep_in_bag,
+                                              crafts_before_sale, language, 1)
             suggestions = include_recorded_harvest(suggestions, bag_sale)
         else:
             bag_sale = {"status": "choose_role" if roles else "no_matching_bag", "matching_planets": roles}

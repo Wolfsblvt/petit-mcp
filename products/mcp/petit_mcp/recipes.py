@@ -188,6 +188,11 @@ async def plan_session(crafts_by_recipe: CraftingList, language: str, uid: str, 
         requirements.extend(dish["requirements"])
 
     comparison = plan_from_records({"requirements": requirements}, uid, server, records)["stock_comparison"]
+    allocated = {}
+    for slot in comparison["slots"]:
+        for item, amount in slot["use"].items():
+            allocated[item] = allocated.get(item, 0) + amount
+    comparison["allocated_counts"] = allocated
     slots = iter(comparison.pop("slots"))
     for dish in dishes:
         dish["requirements"] = [{**slot, "stock": next(slots)} for slot in dish["requirements"]]

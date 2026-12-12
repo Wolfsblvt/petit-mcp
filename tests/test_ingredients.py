@@ -16,6 +16,30 @@ def slot(label, count, *items, partial=False):
 
 
 class IngredientPlans(unittest.IsolatedAsyncioTestCase):
+    async def test_harvest_surplus_reserves_one_allocation_for_every_requested_recipe(self):
+        wheat = "crop.1"
+        def recipe(slug, crafts, language):
+            return {"status": "ok", "requirements": [slot(slug, crafts * 2, wheat)]}
+
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.recipes.plan", side_effect=recipe):
+            server.record_bag_counts("42", "one", {wheat: 6})
+            result = await server.plan_recorded_harvest_sale("42", "one", keep={wheat: 3},
+                                                            crafts_by_recipe={"buns": 2, "stew": 1})
+            self.assertEqual(result["status"], "all_reserved")
+            self.assertEqual(result["recipe_reserve"]["quantities"], {wheat: 6})
+            self.assertEqual(result["stacks"][0]["available_to_sell"], 0)
+            extra = await server.plan_recorded_harvest_sale("42", "one", keep={wheat: 6},
+                                                           crafts_by_recipe={"buns": 1})
+            self.assertEqual(extra["recipe_reserve"]["quantities"], {wheat: 2})
+            self.assertEqual(extra["stacks"][0]["keep_quantity"], 6)
+            with patch("petit_mcp.server.recorded_sale") as sale:
+                short = await server.plan_recorded_harvest_sale("42", "one", crafts_by_recipe={"buns": 4})
+                self.assertEqual(short["status"], "check_recipe_before_sale")
+                self.assertEqual(short["crafting_plan"]["stock_comparison"]["status"], "need_more_ingredients")
+                sale.assert_not_called()
+            self.assertEqual(server.list_ingredient_counts("42", "one")["counts"][0]["quantity"], 6)
+
     async def test_displayed_names_save_unique_stacks_and_keep_uncertain_counts_out_of_the_journal(self):
         names = [("Unkraut", 0), ("Wildgrass", 0), ("Bambus", 2), ("my nickname", 7),
                  ("Holz", 1), ("Wood", 2)]
