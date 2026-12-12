@@ -52,6 +52,12 @@
       if (date && Number.isFinite(Date.parse(date))) {
         facts.push("Observed " + new Date(date).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}));
       }
+      if (Number.isFinite(row.expires_unix)) {
+        const end = new Date(row.expires_unix * 1000);
+        if (Number.isFinite(end.getTime())) {
+          facts.push("Price window ends " + end.toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}));
+        }
+      }
       if (facts.length) block.append(element("p", facts.join(" · "), "source"));
       return block;
     }
