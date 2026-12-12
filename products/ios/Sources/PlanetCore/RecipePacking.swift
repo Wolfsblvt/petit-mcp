@@ -16,6 +16,7 @@ public struct RecipeRequirement: Codable, Equatable, Sendable {
 public struct RecipePacking: Sendable {
     public let covered: Bool
     public let report: String
+    public let nextAction: String
     public let marketReserves: [String: Int]
     fileprivate var unresolvedMarketItems: [String] = []
 
@@ -44,9 +45,14 @@ extension SavedRecipe {
     }
 
     public func packing(in plan: PlayGoals, crafts: Int = 1) -> RecipePacking {
-        guard crafts > 0 else { return .init(covered: false, report: "Enter a positive number of crafts.", marketReserves: [:]) }
+        guard crafts > 0 else {
+            let message = "Enter a positive number of crafts."
+            return .init(covered: false, report: message, nextAction: message, marketReserves: [:])
+        }
         guard let requirements, !requirements.isEmpty else {
-            return .init(covered: false, report: "This saved recipe has no ingredient IDs. Open the Recipe guide and save the detailed dish again to check its ingredients.", marketReserves: [:])
+            let message = "Open the Recipe guide and save the detailed dish again to check its ingredients."
+            return .init(covered: false, report: "This saved recipe has no ingredient IDs. " + message,
+                         nextAction: message, marketReserves: [:])
         }
         let counts = Dictionary(uniqueKeysWithValues: ingredientChoices.compactMap { ingredient in
             count(for: ingredient, in: plan).map { (ingredient.id, $0) }
@@ -59,12 +65,13 @@ extension SavedRecipe {
         let allocation = allocate(requirements, needed: needed, counts: counts)
         let unchecked = requirements.contains { slot in slot.partial || slot.choices.contains { counts[$0.id] == nil } }
         var lines: [String] = []
-        var covered = true
+        var firstCheck: String?
+        var oldestCount: Date?
         var keep: [String: Int] = [:]
         var unresolved = Set<String>()
         for (index, slot) in requirements.enumerated() {
             guard let target = needed[index], !slot.choices.isEmpty else {
-                covered = false
+                if firstCheck == nil { firstCheck = "Check the \(slot.label) requirement in the in-game recipe." }
                 lines.append("\(slot.label): check the required quantity and eligible items in game.")
                 continue
             }
@@ -73,6 +80,7 @@ extension SavedRecipe {
             lines.append("\(slot.label): \(target - remaining) of \(target) allocated.")
             for item in slot.choices {
                 if let amount = used[item.id], let row = counts[item.id] {
+                    oldestCount = min(oldestCount ?? row.observedAt, row.observedAt)
                     lines.append("  Keep \(amount) × \(item.name) [\(item.id)] · \(row.quantity) counted \(row.observedAt.ISO8601Format())")
                     if let id = marketIDs?[item.id], plan.cropBag.contains(where: { $0.itemID == id }) {
                         keep[id, default: 0] += amount
@@ -84,13 +92,22 @@ extension SavedRecipe {
                 }
             }
             if remaining > 0 {
-                covered = false
+                if firstCheck == nil {
+                    let options = slot.choices.prefix(2).map(\.name).joined(separator: " or ")
+                    var step = "Check your bag for \(slot.label). The recorded counts leave \(remaining) unfilled for \(crafts) × \(title)."
+                    if options != slot.label { step += " Eligible items include \(options)." }
+                    firstCheck = step
+                }
                 lines.append(unchecked ? "  Check your bag for \(remaining) more. Some alternatives are uncounted or unlisted."
                                        : "  Still need \(remaining) after allocating the recorded stacks.")
             }
         }
+        let covered = firstCheck == nil
         let headline = covered ? "Recorded counts cover \(crafts) × \(title)." : "Check the ingredients for \(crafts) × \(title) before selling."
-        return .init(covered: covered, report: ([headline] + lines).joined(separator: "\n"), marketReserves: keep,
+        let nextAction = firstCheck ?? [headline, station.map { "Check the \($0) for this dish." },
+                                        oldestCount.map { "Oldest count used: \($0.ISO8601Format())." }]
+            .compactMap { $0 }.joined(separator: " ")
+        return .init(covered: covered, report: ([headline] + lines).joined(separator: "\n"), nextAction: nextAction, marketReserves: keep,
                      unresolvedMarketItems: unresolved.sorted())
     }
 }

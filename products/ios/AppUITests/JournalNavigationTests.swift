@@ -21,6 +21,15 @@ final class JournalNavigationTests: XCTestCase {
         price.tap()
         let total = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Total: 126 Dough", "Keep 4 × Wheat")).firstMatch
         XCTAssertTrue(total.waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let ingredients = app.buttons["Check ingredients for Sample Garden Loaf"]
+        for _ in 0..<4 where !ingredients.isHittable { app.swipeDown() }
+        XCTAssertTrue(ingredients.waitForExistence(timeout: 5))
+        let advice = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Recorded counts cover 1 × Sample Garden Loaf")).firstMatch
+        XCTAssertTrue(advice.waitForExistence(timeout: 5))
+        ingredients.tap()
+        XCTAssertTrue(app.buttons["ingredient-crop.1"].waitForExistence(timeout: 5))
     }
 
     func testCountACropAndKeepPartForCooking() {
