@@ -77,8 +77,11 @@ struct PlanetJournalView: View {
 struct JournalImportButton: View {
     let title: String
     let select: (Result<URL, Error>) -> Void
-    @State private var localFiles: [URL] = []
-    @State private var choosing = false
+    private struct FolderListing: Identifiable {
+        let id = UUID()
+        let files: [URL]
+    }
+    @State private var listing: FolderListing?
     @State private var browsing = false
     @State private var browseAfterDismiss = false
 
@@ -87,27 +90,27 @@ struct JournalImportButton: View {
             let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey]
             let contents = try? FileManager.default.contentsOfDirectory(at: .documentsDirectory,
                 includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles])
-            localFiles = (contents ?? []).filter { url in
+            let files = (contents ?? []).filter { url in
                 guard url.pathExtension.lowercased() == "json",
                       let values = try? url.resourceValues(forKeys: keys) else { return false }
                 return values.isRegularFile == true && values.isSymbolicLink != true
             }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-            if localFiles.isEmpty { browsing = true } else { choosing = true }
+            if files.isEmpty { browsing = true } else { listing = FolderListing(files: files) }
         }
-        .sheet(isPresented: $choosing, onDismiss: {
+        .sheet(item: $listing, onDismiss: {
             if browseAfterDismiss { browseAfterDismiss = false; browsing = true }
-        }) {
+        }) { folder in
             NavigationStack {
                 List {
-                    Button("Browse other locations…") { browseAfterDismiss = true; choosing = false }
+                    Button("Browse other locations…") { browseAfterDismiss = true; listing = nil }
                     Section("Planet Journal folder") {
-                        ForEach(localFiles, id: \.self) { url in
-                            Button(url.lastPathComponent) { choosing = false; select(.success(url)) }
+                        ForEach(folder.files, id: \.self) { url in
+                            Button(url.lastPathComponent) { listing = nil; select(.success(url)) }
                         }
                     }
                 }
                 .navigationTitle("Choose a file")
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { choosing = false } } }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { listing = nil } } }
             }
         }
         .fileImporter(isPresented: $browsing, allowedContentTypes: [.json], onCompletion: select)
