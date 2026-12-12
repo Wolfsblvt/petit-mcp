@@ -181,6 +181,7 @@ final class JournalNavigationTests: XCTestCase {
     func testMoveAPlanetAndItsPlayPlanThroughFiles() {
         // Two Files exports, two imports and relaunches can finish successfully after three minutes.
         executionTimeAllowance = 300
+        continueAfterFailure = false
         let app = XCUIApplication()
         // A separate imported journal keeps the restored fixture out of other simulator journeys.
         app.launchArguments = ["-importedPlanetJournal", UUID().uuidString]
@@ -197,8 +198,11 @@ final class JournalNavigationTests: XCTestCase {
             let save = app.buttons["Save"]
             // The system Files sheet can take over 15 seconds to expose its Save button on a hosted simulator.
             XCTAssertTrue(save.waitForExistence(timeout: 35), app.debugDescription)
-            print("Saving synthetic export: " + app.navigationBars.allElementsBoundByIndex.map(\.identifier).description)
-            print(app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "Actions Menu")).allElementsBoundByIndex.map(\.label))
+            // Files swaps navigation bars during presentation. Inspect a single snapshot, never live indexes.
+            let location = app.debugDescription.split(separator: "\n").filter {
+                $0.contains("Actions Menu") || $0.contains("NavigationBar,")
+            }
+            print("Saving synthetic export: " + location.joined(separator: "\n"))
             save.tap()
             let feedback = app.staticTexts["plan-file-feedback"]
             XCTAssertTrue(feedback.waitForExistence(timeout: 10), app.debugDescription)
@@ -210,8 +214,8 @@ final class JournalNavigationTests: XCTestCase {
             let browse = app.buttons["Browse other locations…"]
             if browse.waitForExistence(timeout: 5) {
                 if file.waitForExistence(timeout: 3) { file.tap(); return }
-                print("Journal folder: " + app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", ".json"))
-                    .allElementsBoundByIndex.map(\.label).description)
+                print("Journal folder: " + app.debugDescription.split(separator: "\n")
+                    .filter { $0.contains(".json") }.joined(separator: "\n"))
                 // Files can reopen the second export outside the journal's own Documents folder.
                 browse.tap()
             }

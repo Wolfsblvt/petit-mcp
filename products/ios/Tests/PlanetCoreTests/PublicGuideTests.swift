@@ -165,7 +165,7 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(catalogue.contains("search_daily_tasks"))
         for id in ["list_play_goals", "change_play_goal", "plan_neighbor_gift", "get_home_crop_bids",
                    "plan_play_session", "latest_planet_reading", "list_saved_tasks", "set_saved_task_done",
-                   "list_collection_entries", "record_collection_entry"] {
+                   "list_collection_entries", "record_collection_entry", "find_dishes_from_my_bag"] {
             XCTAssertFalse(catalogue.contains(id), id)
         }
         do {
