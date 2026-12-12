@@ -9,6 +9,28 @@ final class SnowfallGuideTests: XCTestCase {
         return try JSONDecoder().decode(SnowfallGuide.self, from: Data(contentsOf: file))
     }
 
+    func testOnlyOpenFootprintsCanNarrowTheSeasonalGap() throws {
+        let file = try XCTUnwrap(Bundle.module.url(forResource: "sample-daily", withExtension: "json", subdirectory: "Fixtures"))
+        let daily = try JSONDecoder().decode(DailyGuide.self, from: Data(contentsOf: file))
+        let guide = try sample()
+        let reward = try XCTUnwrap(guide.search("sail", neighbor: "Heyu").first)
+        let activities = daily.activities(openIDs: [0, 0, 2])
+        let tasks = try XCTUnwrap(Snowfall.Footprints(activities + activities))
+        XCTAssertEqual(tasks.potential, 2)
+        XCTAssertFalse(tasks.details.contains("Mingle"))
+        XCTAssertNil(Snowfall.Footprints(daily.activities(openIDs: [1, 2])))
+        func estimate(_ balance: Int?, remaining: Int? = 2, at now: Date = Snowfall.start) -> String {
+            guide.budget(for: reward, completed: 0, remaining: remaining, balance: balance, footprints: tasks, at: now)
+        }
+        XCTAssertTrue(estimate(3).hasPrefix("7 more Archiboos to earn."))
+        XCTAssertTrue(estimate(3).contains("still need 5 Archiboos"))
+        XCTAssertTrue(estimate(3, remaining: nil).contains("still need 3–9 Archiboos"))
+        XCTAssertTrue(estimate(8).contains("could cover the gap"))
+        XCTAssertTrue(estimate(8, remaining: nil).contains("may need up to 4 more"))
+        XCTAssertFalse(estimate(nil).contains("If you collect"))
+        XCTAssertFalse(estimate(3, at: Snowfall.end).contains("If you collect"))
+    }
+
     func testStageCostsAndPartialProgressAreScopedToOneNeighbor() throws {
         let guide = try sample()
         let reward = try XCTUnwrap(guide.search("sail", neighbor: "Heyu").first)

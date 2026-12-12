@@ -39,6 +39,10 @@ final class JournalNavigationTests: XCTestCase {
         let plan = app.buttons["Plan “Water the pear trees”"]
         if !plan.isHittable { list.swipeDown() }
         XCTAssertTrue(plan.waitForExistence(timeout: 5), app.debugDescription)
+        app.buttons["Compare Snowfall Keepsakes"].tap()
+        XCTAssertTrue(app.staticTexts["Open Footprints list 2 Archiboos. Check each reward in game."].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(plan.waitForExistence(timeout: 5))
         plan.tap()
         XCTAssertEqual(app.textFields["Goal title"].value as? String, "Water the pear trees")
         app.buttons["Save"].tap()

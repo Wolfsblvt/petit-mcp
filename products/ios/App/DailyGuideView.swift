@@ -83,6 +83,8 @@ struct DailyGuideView: View {
         .scrollDismissesKeyboard(.immediately)
         .searchable(text: $query, prompt: "Task or objective")
         .task(id: attempt) {
+            // Selection IDs belong to this particular copy of the task table.
+            guard guide == nil else { return }
             failure = nil
             do {
                 if sample {
@@ -105,8 +107,9 @@ struct DailyGuideView: View {
     }
 
     private func activities(_ guide: DailyGuide) -> some View {
-        Section {
-            ForEach(guide.activities(openIDs: openIDs)) { activity in
+        let activities = guide.activities(openIDs: openIDs)
+        return Section {
+            ForEach(activities) { activity in
                 VStack(alignment: .leading, spacing: 5) {
                     Text(activity.action).font(.headline)
                     ForEach(activity.tasks) { item in
@@ -118,6 +121,11 @@ struct DailyGuideView: View {
                         Button("Plan “\(activity.action)”") { draft = activity }
                             .buttonStyle(.borderless)
                     }
+                }
+            }
+            if let footprints = Snowfall.Footprints(activities) {
+                NavigationLink("Compare Snowfall Keepsakes") {
+                    SnowfallView(journal: journal, scope: scope, sample: sample, footprints: footprints)
                 }
             }
         } header: {
