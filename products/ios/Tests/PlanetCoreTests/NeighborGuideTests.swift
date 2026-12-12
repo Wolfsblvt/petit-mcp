@@ -1,5 +1,5 @@
 import Foundation
-import PlanetCore
+@testable import PlanetCore
 import PlanetTools
 import XCTest
 
@@ -16,6 +16,17 @@ private final class GiftCatalogue: URLProtocol, @unchecked Sendable {
         let body: String
         let code: Int
         switch (url.path, query) {
+        case ("/v1/neighbor", ["langs": "eng"]):
+            body = #"""
+            [
+              {"kind":"neighbor","id":"neighbor.1","slug":"orchard-friend","name":{"eng":"Orchard Friend"},"birthday":{"value":{"month":1,"day":2}}},
+              {"kind":"neighbor","id":"neighbor.2","slug":"leap","name":{"eng":"Leap"},"birthday":{"value":{"month":2,"day":29}}},
+              {"kind":"neighbor","id":"neighbor.3","slug":"first","name":{"eng":"Cove"},"birthday":{"value":{"month":1,"day":1}}},
+              {"kind":"neighbor","id":"neighbor.4","slug":"second","name":{"eng":"Cove"},"birthday":null},
+              {"kind":"neighbor","id":"neighbor.5","slug":"shore","name":{"eng":"Shore"},"birthday":{"value":{"month":2,"day":30}}}
+            ]
+            """#
+            code = 200
         case ("/v1/neighbor", ["q": "Orchard Friend", "locale": "eng", "limit": "12", "langs": "eng"]):
             body = "[" + identity + "]"; code = 200
         case ("/v1/neighbor/orchard-friend", ["langs": "eng"]):
@@ -38,6 +49,49 @@ private final class GiftCatalogue: URLProtocol, @unchecked Sendable {
 }
 
 final class NeighborGuideTests: XCTestCase {
+    func testCalendarUsesGameDatesAndDoesNotInventLeapBirthdays() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [GiftCatalogue.self]
+        let guide = NeighborGuide(session: URLSession(configuration: config))
+        let calendar = try await guide.birthdays()
+        let roster = ResidentRoster(names: ["Leap", "Orchard Friend"], unnamedCount: 0)
+        func dates(_ start: String) throws -> [String] {
+            let day = try XCTUnwrap(NeighborGuide.BirthdayCalendar.gameDate(start))
+            return calendar.week(starting: day, roster: roster, plan: PlayGoals()).occasions.map(\.date)
+        }
+        XCTAssertEqual(try dates("2026-12-26"), [])
+        XCTAssertEqual(try dates("2026-12-27"), ["2027-01-02"])
+        XCTAssertEqual(try dates("2027-02-26"), [])
+        XCTAssertEqual(try dates("2028-02-29"), ["2028-02-29"])
+        XCTAssertNil(NeighborGuide.BirthdayCalendar.gameDate("2027-02-29"))
+    }
+
+    func testBirthdayToolUsesTheLastRosterAndAnOpenGiftFromThisPlanet() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [GiftCatalogue.self]
+        let guide = NeighborGuide(session: URLSession(configuration: config))
+        let role = PlanetReading.Role(uid: "7", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let roster = ResidentRoster(names: ["Orchard Friend", "Cove", "Shore", "Lost"], unnamedCount: 1)
+        let card = PlanetReading(role: role, source: "Early roster", observedAt: .init(timeIntervalSince1970: 1),
+                                 counters: [:], roster: roster)
+        let later = PlanetReading(role: role, source: "New counts", observedAt: .init(timeIntervalSince1970: 2), counters: [:])
+        let session = try await LocalPlanetSession.open(in: scope, readings: [later, card], goals: journal, neighbors: guide)
+        let goal = try await journal.planGiftVisit(guide.visit("orchard-friend"), giftID: "sample.1", in: scope)
+        let tools = try await session.catalogue()
+        let args = #"{"starting":"2026-12-31"}"#
+        let result = try await tools.perform("plan_resident_birthdays", argumentsJSON: args)
+        for expected in ["2027-01-02 · Orchard Friend", "Bring Pear Lantern", "Early roster", "Cove · several matches",
+                         "Shore · birthday unknown", "Lost · no English match", "1 entry had no name."] {
+            XCTAssertTrue(result.contains(expected), result)
+        }
+        _ = try await journal.setCompleted(true, id: goal.id, in: scope)
+        let refreshed = try await tools.perform("plan_resident_birthdays", argumentsJSON: args)
+        XCTAssertFalse(refreshed.contains("Bring Pear Lantern"))
+        await session.close()
+    }
+
     func testPlanGiftOverMCPAndReadItOfflineFromTheSamePlanet() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [GiftCatalogue.self]

@@ -67,6 +67,73 @@ struct NeighborGuideView: View {
     }
 }
 
+struct ResidentBirthdayView: View {
+    let card: PlanetReading
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let sample: Bool
+    @State private var date: Date?
+    @State private var guide: NeighborGuide.BirthdayCalendar?
+    @State private var plan: PlayGoals?
+    @State private var failure: String?
+    @State private var attempt = 0
+
+    var body: some View {
+        List {
+            Section {
+                DatePicker("In-game date", selection: Binding(get: { date ?? (sample ? card.observedAt : .now) },
+                                                            set: { date = $0 }), displayedComponents: .date)
+                    .environment(\.calendar, Calendar(identifier: .gregorian))
+            } footer: {
+                Text(sample ? "Practice with fictional birthdays from the sample planet." :
+                        "Uses the public English calendar from Miracle Parade. Your roster stays on this device.")
+            }
+            if let failure {
+                Text(failure)
+                Button("Try again") { attempt += 1 }
+            } else if let guide, let plan, let roster = card.roster {
+                let week = guide.week(starting: date ?? (sample ? card.observedAt : .now), roster: roster, plan: plan)
+                Section {
+                    if week.occasions.isEmpty { Text("No confirmed birthdays in this week.") }
+                    ForEach(week.occasions) { day in
+                        let title = day.date + " · " + day.neighbor.title
+                        if sample { Text(title) }
+                        else {
+                            NavigationLink(title) {
+                                NeighborGiftView(neighbor: day.neighbor, journal: journal, scope: scope, sample: sample)
+                            }
+                        }
+                        if let gift = day.gift { Text(gift.packingNote).foregroundStyle(.secondary) }
+                    }
+                } header: { Text("Seven days from this date") } footer: {
+                    Text("\(card.source) · \(card.observedAt.formatted())\nCheck presence and gift availability in game.")
+                }
+                if !week.gaps.isEmpty {
+                    Section("Couldn’t confirm") {
+                        ForEach(week.gaps, id: \.self) { Text($0) }
+                    }
+                }
+            } else { ProgressView("Opening birthdays…") }
+        }
+        .navigationTitle("Resident birthdays")
+        .task(id: attempt) {
+            failure = nil
+            do {
+                plan = try await journal.read(scope)
+                guard guide == nil else { return }
+                if sample {
+                    guard let file = Bundle.main.url(forResource: "sample-birthdays", withExtension: "json") else {
+                        throw CocoaError(.fileNoSuchFile)
+                    }
+                    guide = try JSONDecoder().decode(NeighborGuide.BirthdayCalendar.self, from: Data(contentsOf: file))
+                } else { guide = try await NeighborGuide.shared.birthdays() }
+            } catch {
+                if !Task.isCancelled { failure = error.localizedDescription }
+            }
+        }
+    }
+}
+
 private struct NeighborGiftView: View {
     let neighbor: NeighborGuide.Neighbor
     let journal: PlayGoalJournal

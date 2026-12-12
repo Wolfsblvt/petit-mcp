@@ -153,6 +153,7 @@ public struct LocalPlanetSession: Sendable {
                  description: "Fit the current plan’s open player goals into the available minutes. A planet with a saved collection reading can also suggest a visit. Use available_minutes for a one-time budget.",
                  inputSchema: planSchema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         let planetTools = [
+            NeighborLookup.birthdays,
             Tool(name: "plan_neighbor_round", title: "Who should I visit next?",
                  description: "Order listed Neighbors by your recorded visits. Today's round uses the device calendar day.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
@@ -227,6 +228,12 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: answer, annotations: nil, _meta: nil)])
             }
             guard tools.contains(where: { $0.name == request.name }) else { throw MCPError.invalidParams("Unknown operation for this plan.") }
+            if request.name == NeighborLookup.birthdays.name {
+                let plan = try await goals.read(scope)
+                let report = try await NeighborLookup.birthdayReport(request.arguments ?? [:], guide: neighbors,
+                                                                     card: rosterCard, plan: plan)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
             if bagTools.contains(where: { $0.name == request.name }) {
                 let report = try await CropBagTools.report(request.name, arguments: request.arguments ?? [:], journal: goals, scope: scope, shop: homeShop, sampleDate: sampleDate)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])

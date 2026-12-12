@@ -1,0 +1,4 @@
+[
+  {"kind":"neighbor","id":"neighbor.1","slug":"orchard-friend","name":{"eng":"Orchard Friend"},"birthday":{"value":{"month":1,"day":5}}},
+  {"kind":"neighbor","id":"neighbor.2","slug":"cove-friend","name":{"eng":"Cove Friend"},"birthday":{"value":null}}
+]

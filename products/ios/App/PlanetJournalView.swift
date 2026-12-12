@@ -253,6 +253,10 @@ private struct PlanetTimeline: View {
                             NavigationLink("Plan Neighbor visits") {
                                 NeighborRoundView(card: card, journal: goals, scope: .init(journalID: journalID, role: role))
                             }
+                            NavigationLink("Resident birthdays") {
+                                ResidentBirthdayView(card: card, journal: goals, scope: .init(journalID: journalID, role: role),
+                                                     sample: sample)
+                            }
                         }.navigationTitle("Resident roster")
                     }
                 }
