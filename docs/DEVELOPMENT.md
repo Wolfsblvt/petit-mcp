@@ -164,6 +164,8 @@ Open `products/ios/PlanetJournal.xcodeproj` in Xcode, choose the **PlanetJournal
 
 From `products/ios`, run `swift test` with Swift 6.1 or later. The macOS workflow also runs the app on an iPhone simulator. The shared sample lives in `Tests/PlanetCoreTests/Fixtures/progress.json`.
 
+For a device build, manually run **Build unsigned iPhone app** on the desired revision. Its `planet-journal-unsigned` artifact contains `PlanetJournal-unsigned.ipa`, a Release build for `iphoneos` with bundle ID `com.wolfsblvt.petitplanet.journal`. The workflow summary gives the IPA’s SHA-256. A distribution operator can verify that digest and sign the build for authorized devices.
+
 Open a saved or sample planet and choose **Ask about this planet**. The app discovers questions from its in-process MCP server. Choose a question to get a collection recommendation or compare the two most recent readings. These questions work offline once the app is installed and use only the planet you opened. Free-text model chat is still in development.
 
 Open a saved planet to see a collection activity when a dated reading includes both counts for an unfinished Omnidex category. The journal suggests the one with the fewest discoveries left and shows the source date. In the sample, Dishes has seven of eight discoveries. Open the in-game Omnidex to inspect individual entries.

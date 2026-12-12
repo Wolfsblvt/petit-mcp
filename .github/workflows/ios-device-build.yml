@@ -1,0 +1,38 @@
+name: Build unsigned iPhone app
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and package the Release app for a physical device
+        working-directory: products/ios
+        run: |
+          set -euo pipefail
+          xcodebuild build -quiet -project PlanetJournal.xcodeproj -scheme PlanetJournal \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/planet-device" CODE_SIGNING_ALLOWED=NO \
+            "CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER"
+          app="$RUNNER_TEMP/planet-device/Build/Products/Release-iphoneos/PlanetJournal.app"
+          test -x "$app/PlanetJournal"
+          test -s "$app/progress.json"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = com.wolfsblvt.petitplanet.journal
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")" = "$GITHUB_RUN_NUMBER"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :DTPlatformName' "$app/Info.plist")" = iphoneos
+          mkdir -p "$RUNNER_TEMP/planet-ipa/Payload"
+          ditto "$app" "$RUNNER_TEMP/planet-ipa/Payload/PlanetJournal.app"
+          cd "$RUNNER_TEMP/planet-ipa"
+          zip -q -r -X -y PlanetJournal-unsigned.ipa Payload
+          shasum -a 256 PlanetJournal-unsigned.ipa | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: planet-journal-unsigned
+          path: ${{ runner.temp }}/planet-ipa/PlanetJournal-unsigned.ipa
+          if-no-files-found: error
