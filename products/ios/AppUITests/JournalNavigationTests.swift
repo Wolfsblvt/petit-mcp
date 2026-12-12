@@ -405,8 +405,12 @@ final class JournalNavigationTests: XCTestCase {
         open.tap()
         let board = app.switches["Include crop board and listed buyer codes"]
         XCTAssertTrue(board.waitForExistence(timeout: 10))
+        XCTAssertEqual(board.value as? String, "0")
         board.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        guard board.value as? String == "1" else { return XCTFail(app.debugDescription) }
         app.buttons["Review crop bids"].tap()
+        let preview = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Crop board")).firstMatch
+        guard preview.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
 
         func checkListings() {
             for (code, item, price) in [("Sample Garden", "sample-wheat", 21),

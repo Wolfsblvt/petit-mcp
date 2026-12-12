@@ -18,6 +18,13 @@ import WebKit
 
     func openShop() {
         notice = nil
+        #if targetEnvironment(simulator)
+        // The buyer-review fixture never needs a live shop or its asynchronous layout changes.
+        if ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard") {
+            host = "Sample shop"
+            return
+        }
+        #endif
         view.load(URLRequest(url: StarmigoShop.page))
     }
 
@@ -159,7 +166,8 @@ struct StarmigoShopSheet: View {
 
     private func review() {
         #if targetEnvironment(simulator)
-        if includingBoard, ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard") {
+        if ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard") {
+            guard includingBoard else { message = "Turn on the sample buyer list to review the board."; return }
             do { reviewed = try HomeShopReading.bundledSample() }
             catch { message = "Couldn’t open the sample shop." }
             return
