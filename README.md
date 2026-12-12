@@ -48,7 +48,7 @@ If you already use Docker, you can build the server from source and keep your pl
 | What fits the time I have? | Your saved goals, priorities and time estimates |
 | What is this crop used for? | Community catalogue entries and related recipes |
 | What should I gather to cook three of these? | A recipe shopping list with quantities, grades and ingredient alternatives from the community catalogue |
-| I already have some ingredients. What am I short of? | Your dated bag counts for this planet, allocated across alternatives once per stack |
+| How many can I make, and what would I need for one more? | Your dated bag counts for this planet, shared across eligible recipe slots |
 | Which of these gifts should I bring a Neighbor? | The named Neighbor's catalogue preferences matched to the items you offer |
 | Is a resident’s birthday coming up? | Named residents on your dated Planet Card matched locally to catalogue birthdays and gifts |
 | What would this harvest earn at these two prices? | Your supplied quantities and bids |
@@ -68,7 +68,7 @@ Run `products/ios/PlanetJournal.xcodeproj` in Xcode. Open **Home crop bids → E
 
 Open **Neighbor gift guide** before signing in to look up a Neighbor’s birthday and gift preferences. On-device chat can look them up, too.
 
-Open **Recipe guide**, search for a dish and tap **Add cooking goal**. In **My play plan**, give it a ten-minute estimate and set **Time available** to fifteen minutes. The plan leaves five minutes free. Recipe searches use Miracle Parade. The dish’s saved ingredients, options and cooking station stay available offline.
+To try cooking offline, open **Explore a sample planet → Recipe guide for this planet → Try a sample cooking goal**. Count ten Wheat and tap **Price the remaining harvest**. Four wheat go into the Sample Garden Loaf and the remaining six would earn 126 Dough at Sample Garden. With your own planet open, you can save a cooking or crafting goal from the recipe guide. When it ranks first for your visit, the journal offers its ingredient list so you can correct a count and see how that changes the plan.
 
 Choose **Explore a sample planet → Ask about this planet → What should I do next?** The sample has seven of eight dishes, so the journal suggests opening Dishes in the Omnidex and shows the dated reading behind its answer. Open **View Omnidex progress** to switch between the category closest to finishing and the least explored. Each saved planet remembers its own focus and play plan.
 
