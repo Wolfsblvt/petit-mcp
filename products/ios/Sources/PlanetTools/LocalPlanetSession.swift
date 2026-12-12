@@ -184,7 +184,8 @@ public struct LocalPlanetSession: Sendable {
                  description: "Read this planet’s latest saved profile, resident and Omnidex counters with their source and date. Use for level, activity, and collection totals.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         ]
-        let sharedTools = [ArborLookup.tool, CropGradeLookup.tool, RecipeLookup.tool, NeighborLookup.tool, NeighborLookup.plan, planTool, PlayGoalTools.list, PlayGoalTools.change]
+        let sharedTools = [MemoLookup.tool, ArborLookup.tool, CropGradeLookup.tool, RecipeLookup.tool, NeighborLookup.tool,
+                           NeighborLookup.plan, planTool, PlayGoalTools.list, PlayGoalTools.change]
         let shopTools = scope == .personal && homeShop != nil ? [
             Tool(name: "get_home_crop_bids", title: "What did my home shop offer?",
                  description: "Read home and board bids. Supply harvest with the player's crop names or exact grade IDs and quantities to choose what to sell at home and at one buyer. Alternatively use crop_units to estimate each crop separately.",
@@ -201,6 +202,10 @@ public struct LocalPlanetSession: Sendable {
         let sampleDate = samplePrices ? homeShop.map { max($0.observedAt, $0.board?.observedAt ?? $0.observedAt) } : nil
         await server.withMethodHandler(ListTools.self) { _ in .init(tools: tools) }
         await server.withMethodHandler(CallTool.self) { request in
+            if request.name == MemoLookup.tool.name {
+                let report = try await MemoLookup.run(request.arguments ?? [:], reader: gradeReader)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
             if request.name == ArborLookup.tool.name {
                 let report = try await ArborLookup.run(request.arguments ?? [:], readings: selected, role: scope.role, reader: gradeReader)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])

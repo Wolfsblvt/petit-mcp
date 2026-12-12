@@ -1,0 +1,16 @@
+{
+  "sections": [
+    {"id": "neighbor-memos", "rows": [
+      {"memo": {"eng": "Pip's Crossing"}, "neighbor": [{"ref": "neighbor.7", "name": {"eng": "Pip"}}],
+       "description": {"eng": "Meet Pip at the orchard pier."}},
+      {"memo": {"eng": "A late boat"}, "neighbor": [{"ref": "neighbor.7", "name": {"eng": "Pip"}}]}
+    ]},
+    {"id": "planet-memos", "rows": [
+      {"memo": {"eng": "Pip's Crossing"}, "unlock": {"eng": "Open the orchard gate."}}
+    ]},
+    {"id": "feature-unlocks", "rows": [
+      {"feature": {"eng": "Orchard ferry"}, "unlock": {"eng": "Finish the memo \"Pip's Crossing\"."}},
+      {"feature": {"eng": "Lantern stall"}, "unlock": {"eng": "Reach craft level 3"}}
+    ]}
+  ]
+}

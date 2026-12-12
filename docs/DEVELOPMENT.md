@@ -186,6 +186,10 @@ The running server reuses public catalogue responses for the freshness interval 
 
 ## Native game operations
 
+Open **Memos and unlocks** to browse feature requirements or search by title, Neighbor name or catalogue ID. The phone downloads the English Miracle Parade quest table and filters it locally. A story may span several stages. Check the current objective in the game and edit the suggested note before saving a goal. Opening the guide on a planet saves to that planet’s plan. The main guide uses the device plan.
+
+To try it offline, open **Explore a sample planet → Memos and unlocks** and plan the Orchard ferry. Two sample Memos share the required title. The guide keeps both clues visible so you can choose the relevant step.
+
 To catch up after a break, open an older entry under **Saved readings** and choose **Compare with latest reading**. Both sources and dates appear above the changed counters. Expand either list of counters seen in just one reading to check coverage. The local assistant can also compare from a timestamp, using this planet’s last saved reading at or before that time.
 
 Open **Recipe guide** to search Miracle Parade by a recipe name. Select a match to see the listed ingredients, quantities, ingredient options and cooking station when the catalogue supplies them. The lookup sends the search term or recipe slug to the community service. It works before connecting a planet.
