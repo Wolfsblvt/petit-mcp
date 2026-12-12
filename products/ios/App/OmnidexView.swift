@@ -102,9 +102,9 @@ struct RewardVisit: View {
                 Section {
                     ForEach(OmnidexRewards.subgroups, id: \.self) { key in
                         LabeledContent(key.capitalized) {
-                            TextField("Unknown", text: Binding(get: { entered[key] ?? "" }, set: { entered[key] = $0 }))
+                            TextField("", text: Binding(get: { entered[key] ?? "" }, set: { entered[key] = $0 }),
+                                      prompt: Text("Unknown"))
                                 .keyboardType(.numberPad).multilineTextAlignment(.trailing)
-                                .accessibilityLabel(key.capitalized)
                         }
                         if entered[key]?.isEmpty == false && counts[key] == nil {
                             Text("Use a whole number starting at zero. This count is excluded.")
