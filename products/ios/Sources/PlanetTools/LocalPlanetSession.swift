@@ -193,7 +193,7 @@ public struct LocalPlanetSession: Sendable {
         ]
         let sharedTools = [DailyLookup.search, DailyLookup.tool, SnowfallLookup.keepsake, SnowfallLookup.invitation,
                            MemoLookup.tool, ArborLookup.tool, CropGradeLookup.tool, RecipeLookup.tool, NeighborLookup.tool,
-                           OmnidexLookup.tool, NeighborLookup.plan, planTool, PlayGoalTools.list, PlayGoalTools.tasks, PlayGoalTools.change]
+                           OmnidexLookup.tool, NeighborLookup.plan, planTool, PlayGoalTools.list, PlayGoalTools.tasks, PlayGoalTools.setTask, PlayGoalTools.change]
         let shopTools = scope == .personal && homeShop != nil ? [
             Tool(name: "check_price_watches", title: "Which price targets have been met?",
                  description: "Check device targets against the saved Starmigo display and its recorded period.",
@@ -229,7 +229,8 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == SnowfallLookup.keepsake.name || request.name == SnowfallLookup.invitation.name {
-                let report = try await SnowfallLookup.run(request.name, request.arguments ?? [:], reader: gradeReader)
+                let report = try await SnowfallLookup.run(request.name, request.arguments ?? [:], reader: gradeReader,
+                                                           journal: goals, scope: scope)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == MemoLookup.tool.name {
@@ -271,7 +272,7 @@ public struct LocalPlanetSession: Sendable {
                 let report = try await CropBagTools.report(request.name, arguments: request.arguments ?? [:], journal: goals, scope: scope, shop: homeShop, sampleDate: sampleDate)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
-            guard ["plan_play_session", "get_home_crop_bids", "change_price_watch", "compare_planet_readings", "compare_neighbor_rosters", "set_neighbor_visited", PlayGoalTools.change.name].contains(request.name) || request.arguments?.isEmpty != false else {
+            guard ["plan_play_session", "get_home_crop_bids", "change_price_watch", "compare_planet_readings", "compare_neighbor_rosters", "set_neighbor_visited", PlayGoalTools.setTask.name, PlayGoalTools.change.name].contains(request.name) || request.arguments?.isEmpty != false else {
                 throw MCPError.invalidParams("This operation uses the selected planet and takes no arguments.")
             }
             let answer: String
@@ -324,6 +325,8 @@ public struct LocalPlanetSession: Sendable {
             case PlayGoalTools.tasks.name:
                 let plan = try await goals.read(scope)
                 answer = plan.checklist?.report ?? "No checklist saved in this plan. Select tasks in Daily tasks and choose Save checklist."
+            case PlayGoalTools.setTask.name:
+                answer = try await PlayGoalTools.setCheckmark(request.arguments ?? [:], journal: goals, scope: scope)
             case PlayGoalTools.list.name:
                 let plan = try await goals.read(scope)
                 answer = plan.goals.isEmpty ? "This play plan has no saved goals." : plan.goals.map(PlayGoalTools.describe).joined(separator: "\n")

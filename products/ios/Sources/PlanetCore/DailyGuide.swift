@@ -173,6 +173,11 @@ public struct DailyGuide: Decodable, Sendable {
 
         public var open: [Activity] { DailyGuide.group(entries.filter { !completed.contains($0.id) }) }
 
+        /// The row number alone can refer to an unrelated counter after the player replaces the list.
+        public func taskID(for entry: Entry) -> String {
+            String(savedAt.timeIntervalSinceReferenceDate.bitPattern, radix: 36) + "-\(entry.id)"
+        }
+
         /// Describe the saved snapshot even if today's catalogue or the player's boards have changed.
         public var report: String {
             var lines = ["Checklist saved \(savedAt.ISO8601Format()) · \(completed.count) of \(entries.count) checked off.",
@@ -180,11 +185,11 @@ public struct DailyGuide: Decodable, Sendable {
             let remaining = open
             for activity in remaining {
                 lines.append("Unchecked · \(activity.action)")
-                lines += activity.tasks.map(\.details)
+                lines += activity.tasks.map { "\($0.details)\nTask ID \(taskID(for: $0))" }
             }
             if remaining.isEmpty { lines.append("All selected tasks are checked off.") }
             for entry in entries where completed.contains(entry.id) {
-                lines.append("Checked off · \(entry.label) · \(entry.action)")
+                lines.append("Checked off · \(entry.label) · \(entry.action)\nTask ID \(taskID(for: entry))")
             }
             if let rewards = Snowfall.Footprints(remaining, savedAt: savedAt) {
                 lines.append(rewards.summary)
