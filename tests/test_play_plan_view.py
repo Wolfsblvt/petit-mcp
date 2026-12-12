@@ -103,6 +103,20 @@ async def browser_specimen():
                     await frame.get_by_text("What to keep before selling").click()
                     assert "keep 4 of 4 counted" in await frame.locator("#bag").inner_text()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await page.wait_for_function("requests.length === 5")
+
+                    # A workspace may have a useful next step even before the first goal.
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        "recommendations": [], "action": "Choose a dish to cook."}})
+                    await frame.get_by_role("heading", name="Choose a dish to cook.").wait_for()
+                    assert not await frame.locator("#planet-picker").is_visible()
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        "recommendations": [{"action": "Choose a shop for this bag."}],
+                        "recorded_harvest": {"labels": ["garden", "orchard"]}}})
+                    await frame.get_by_role("button", name="orchard").click()
+                    await page.wait_for_function("requests.length === 6")
+                    assert await page.evaluate("requests[5].params.arguments") == {
+                        **original, "uid": "42", "server": "garden", "shop_label": "orchard"}
 
                     save_visits(state)
                     source = (await client.read_resource("ui://petit-planet/changes-v1.html")).contents[0].text
@@ -140,6 +154,43 @@ async def browser_specimen():
                     assert "1 → 3" not in await frame.locator("#planet").inner_text()
                     assert "Wheat · 11 → 13" in await frame.locator("#shop").inner_text()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await page.wait_for_function("requests.length === 4")
+                    await page.evaluate("window.requests=[]")
+
+                    # Shared shops have labels but no role. Choosing one must preserve the other.
+                    shared = {"requested_since": since["since"], "shop_status": "choose_shop",
+                              "shops": [{"label": "orchard"}, {"label": "garden"}],
+                              "planet_progress": result.structuredContent["planet_progress"]}
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": since})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": shared})
+                    await frame.get_by_text("Choose a shared shop to compare its bids and shelves.").wait_for()
+                    assert "Wheat" not in await frame.locator("#shop").inner_text()
+                    await frame.get_by_role("button", name="42 · garden").click()
+                    await page.wait_for_function("requests.length === 1")
+                    shared["planet_progress"] = answer.structuredContent["planet_progress"]
+                    await deliver(id=await page.evaluate("requests[0].id"), result={"structuredContent": shared})
+                    await frame.get_by_text("Showing planet 42 · garden").wait_for()
+                    assert "Neighbor names" not in await frame.locator("#planet").inner_text()
+                    await frame.get_by_role("button", name="orchard").click()
+                    await page.wait_for_function("requests.length === 3")
+                    request = await page.evaluate("requests[2]")
+                    chosen = {"uid": "42", "server": "garden"}
+                    assert request["params"]["arguments"] == {**since, **chosen, "shop_label": "orchard"}
+                    selected = {k: v for k, v in answer.structuredContent.items() if k != "neighbor_roster"}
+                    selected.update(shop_label="orchard", shop_status="selected")
+                    await deliver(id=request["id"], result={"structuredContent": selected})
+                    await frame.get_by_text("Wheat · 11 → 13 Dough each").wait_for()
+                    await page.wait_for_function("requests.length === 4")
+                    assert await page.evaluate("requests[3].params.structuredContent") == {
+                        "selected_planet": chosen, "selected_shop": "orchard"}
+                    await frame.get_by_role("button", name="42 · hill").click()
+                    await page.wait_for_function("requests.length === 5")
+                    assert await page.evaluate("requests[4].params.arguments") == {
+                        **since, "uid": "42", "server": "hill", "shop_label": "orchard"}
+                    await deliver(id=await page.evaluate("requests[4].id"), result={"structuredContent": selected})
+                    await frame.get_by_text("Choose again or ask your assistant.", exact=False).wait_for()
+                    assert await frame.get_by_role("button", name="42 · garden").get_attribute("aria-pressed") == "true"
+                    assert await frame.get_by_role("button", name="orchard").get_attribute("aria-pressed") == "true"
                 finally:
                     await context.close()
 

@@ -307,18 +307,29 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(resource.json()["scopes_supported"], [READ, WRITE, "openid", "offline_access"])
             self.assertEqual(native.json()["scope"].split(), resource.json()["scopes_supported"])
 
-    async def test_assistant_can_discover_and_read_the_workspace_guide(self):
+    async def test_reader_can_discover_workspace_guide_and_both_cards(self):
         async with self.running():
             self.http.headers["Authorization"] = "Bearer " + self.token("guide-reader", READ)
             async with streamable_http_client(self.settings.resource, http_client=self.http) as (read, write, _):
                 async with ClientSession(read, write) as session:
                     hello = await session.initialize()
-                    resource, = (await session.list_resources()).resources
+                    resources = {str(r.uri): r for r in (await session.list_resources()).resources}
+                    resource = resources["petit://guide"]
                     self.assertIn(str(resource.uri), hello.instructions)
                     guide, = (await session.read_resource(resource.uri)).contents
                     self.assertEqual(str(guide.uri), "petit://guide")
                     self.assertEqual(guide.mimeType, "text/plain")
                     self.assertIn("what_should_i_do_next", guide.text)
+                    tools = {t.name: t for t in (await session.list_tools()).tools}
+                    for name in ("what_should_i_do_next", "get_returning_player_brief"):
+                        tool = tools[name]
+                        self.assertEqual(tool.meta["securitySchemes"], [{"type": "oauth2", "scopes": [READ]}])
+                        uri = tool.meta["ui"]["resourceUri"]
+                        view, = (await session.read_resource(resources[uri].uri)).contents
+                        self.assertEqual(view.mimeType, "text/html;profile=mcp-app")
+                        self.assertIn(f'const toolName = "{name}"', view.text)
+                        self.assertIn("ui/initialize", view.text)
+                        self.assertIsNotNone(tool.outputSchema)
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_roster_upload_planning_freshness_and_removal_across_two_players(self):
@@ -649,6 +660,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(timeline["timeline"][-1]["delta"], 3)
                 options = {"since": "2025-01-01T13:00:00+01:00"}
                 brief = await answer(reader, "get_returning_player_brief", options)
+                self.assertEqual(brief["shop_status"], "selected")
                 self.assertEqual(brief["shop_label"], "garden")
                 self.assertEqual(brief["home_crop_bids"]["changes"][0]["delta"], 3)
                 self.assertEqual(brief["home_shelves"]["seeds"]["no_longer_listed"][0]["name"], "Red seed")

@@ -18,12 +18,12 @@
     #time, details { border-top: 1px solid var(--rule); margin-top: 1rem; padding-top: .75rem; }
     details summary { cursor: pointer; color: var(--leaf); font-weight: 650; }
     summary:focus-visible, button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
-    #planet-options { display: flex; flex-wrap: wrap; gap: .5rem; }
-    #planet-picker { margin: 1rem 0 .4rem; padding: 0; border: 0; min-width: 0; }
-    #planet-picker legend { padding: 0; margin-bottom: .35rem; font-weight: 650; }
-    #planet-options button { min-height: 44px; padding: .4rem .8rem; font: inherit; color: var(--leaf);
+    .options { display: flex; flex-wrap: wrap; gap: .5rem; }
+    fieldset { margin: 1rem 0 .4rem; padding: 0; border: 0; min-width: 0; }
+    fieldset legend { padding: 0; margin-bottom: .35rem; font-weight: 650; }
+    .options button { min-height: 44px; padding: .4rem .8rem; font: inherit; color: var(--leaf);
       border: 1px solid var(--rule); border-radius: .5rem; background: var(--paper); cursor: pointer; }
-    #planet-options button[aria-pressed="true"] { border-color: var(--leaf); font-weight: 650; }
+    .options button[aria-pressed="true"] { border-color: var(--leaf); font-weight: 650; }
     ol { margin: .5rem 0 0; padding-left: 1.5rem; }
     ul { margin: .5rem 0; padding-left: 1.5rem; }
     li { padding-left: .2rem; }
@@ -56,37 +56,53 @@
     let hostCapabilities = {};
     let toolArguments = null;
     let nextId = 2;
-    let pendingPlanet = null;
+    let pending = null;
+    let planets = [];
+    let shops = [];
     function planetStatus(text) {
       byId("planet-status").textContent = text;
       byId("planet-status").hidden = !text;
     }
-    function showPlanets(roles, selected, minimum = 2) {
-      const options = byId("planet-options");
+    function showChoices(id, choices, current, minimum, onChoose) {
+      const field = byId(id + "-picker");
+      const options = byId(id + "-options");
       options.replaceChildren();
-      byId("planet-picker").hidden = roles.length < minimum;
-      planetStatus("");
-      if (roles.length < minimum) return;
+      field.hidden = choices.length < minimum;
+      if (field.hidden) return;
       const canChoose = hostCapabilities.serverTools && toolArguments !== null;
-      for (const role of roles) {
-        const label = role.uid + " · " + role.server;
+      for (const label of choices) {
         if (!canChoose) {
           options.append(element("span", label));
           continue;
         }
         const button = element("button", label);
         button.type = "button";
-        button.setAttribute("aria-pressed", String(role.uid === selected?.uid && role.server === selected?.server));
-        button.addEventListener("click", () => {
-          const id = nextId++;
-          pendingPlanet = {id, label, uid: role.uid, server: role.server, roles};
-          planetStatus("Opening the " + viewName + " for " + label + "…");
-          send({id, method: "tools/call", params: {name: toolName,
-            arguments: {...toolArguments, uid: role.uid, server: role.server}}});
-        });
+        button.setAttribute("aria-pressed", String(label === current));
+        button.addEventListener("click", () => onChoose(label));
         options.append(button);
       }
-      if (!canChoose) planetStatus("Tell your assistant which UID and server to use.");
+      if (!canChoose) options.append(element("p", id === "planet"
+        ? "Tell your assistant which UID and server to use." : "Tell your assistant which shop label to use.", "source"));
+    }
+    function choose(label, args) {
+      const id = nextId++;
+      pending = {id, args: {...toolArguments, ...args}};
+      planetStatus("Opening the " + viewName + " for " + label + "…");
+      send({id, method: "tools/call", params: {name: toolName, arguments: pending.args}});
+    }
+    function showPickers(roles, role, labels, shop, minimum = 2) {
+      if (!role || !planets.length) planets = roles;
+      if (labels.length || !shop) shops = labels;
+      const planetLabel = r => r.uid + " · " + r.server;
+      const message = [];
+      if (role) message.push("Showing planet " + planetLabel(role));
+      if (shop) message.push("Shop " + shop);
+      planetStatus(message.join(" · "));
+      showChoices("planet", planets.map(planetLabel), role && planetLabel(role), minimum, label => {
+        const {uid, server} = planets.find(r => planetLabel(r) === label);
+        choose(label, {uid, server});
+      });
+      showChoices("shop", shops, shop, 1, label => choose(label, {shop_label: label}));
     }
     let ready = false;
     function applyContext(context) {
@@ -109,29 +125,43 @@
         new ResizeObserver(() => send({method: "ui/notifications/size-changed",
           params: {height: Math.ceil(document.body.getBoundingClientRect().height)}})).observe(document.body);
       } else if (ready && message.method === "ui/notifications/tool-input") {
-        pendingPlanet = null;
+        pending = null;
         toolArguments = message.params?.arguments ?? {};
-        showPlanets([]);
+        showPickers([], null, [], null);
       } else if (ready && message.method === "ui/notifications/tool-result") {
-        pendingPlanet = null;
+        pending = null;
+        planets = [];
+        shops = [];
         render(message.params);
-      } else if (ready && pendingPlanet && message.id === pendingPlanet.id && !message.method) {
-        const chosen = pendingPlanet;
-        pendingPlanet = null;
-        if (message.error || message.result?.isError || !matchesPlanet(message.result?.structuredContent, chosen)) {
-          planetStatus("Couldn’t open that planet’s " + viewName + ". Choose again or ask your assistant.");
+      } else if (ready && pending && message.id === pending.id && !message.method) {
+        const {args} = pending;
+        pending = null;
+        const data = message.result?.structuredContent;
+        const planet = args.uid && args.server ? {uid: args.uid, server: args.server} : null;
+        if (message.error || message.result?.isError || !data ||
+            (planet && !matchesPlanet(data, planet)) || (args.shop_label && args.shop_label !== data.shop_label)) {
+          planetStatus("Couldn’t open that " + viewName + ". Choose again or ask your assistant.");
           return;
         }
-        render(message.result, chosen);
-        planetStatus("Showing planet " + chosen.label);
+        toolArguments = args;
+        render(message.result, planet);
         const heading = byId("card").querySelector("h1");
         if (heading) { heading.tabIndex = -1; heading.focus(); }
+        const selection = {};
+        const labels = [];
+        if (planet) {
+          selection.selected_planet = planet;
+          labels.push("planet " + planet.uid + " · " + planet.server);
+        }
+        if (args.shop_label) {
+          selection.selected_shop = args.shop_label;
+          labels.push("shop " + args.shop_label);
+        }
         if (hostCapabilities.updateModelContext?.structuredContent) {
-          send({id: nextId++, method: "ui/update-model-context", params: {
-            structuredContent: {selected_planet: {uid: chosen.uid, server: chosen.server}}}});
+          send({id: nextId++, method: "ui/update-model-context", params: {structuredContent: selection}});
         } else if (hostCapabilities.updateModelContext?.text) {
           send({id: nextId++, method: "ui/update-model-context", params: {
-            content: [{type: "text", text: "The player selected planet " + chosen.label + " in the " + viewName + "."}]}});
+            content: [{type: "text", text: "The player selected " + labels.join(" and ") + " in the " + viewName + "."}]}});
         }
       } else if (ready && message.method === "ui/notifications/host-context-changed") {
         applyContext(message.params);

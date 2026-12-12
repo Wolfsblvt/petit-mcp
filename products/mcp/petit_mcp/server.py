@@ -860,16 +860,20 @@ def _assistant_card(filename: str) -> str:
     return shell.replace("<!-- card -->", Path(__file__).with_name(filename).read_text(encoding="utf-8"))
 
 
-@mcp.resource(PLAY_PLAN_VIEW, title="Your play plan", mime_type="text/html;profile=mcp-app", meta=CARD_META)
-def play_plan_view() -> str:
-    """Display the current tool result in a compatible assistant."""
-    return _assistant_card("play-plan.html")
+def register_cards(app: FastMCP) -> None:
+    """Offer the same self-contained resources on both planning servers."""
+    @app.resource(PLAY_PLAN_VIEW, title="Your play plan", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+    def play_plan_view() -> str:
+        """Display the current tool result in a compatible assistant."""
+        return _assistant_card("play-plan.html")
+
+    @app.resource(CHANGES_VIEW, title="Changes since your last visit", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+    def changes_view() -> str:
+        """Compare independently dated planet and shop readings in a compatible assistant."""
+        return _assistant_card("changes.html")
 
 
-@mcp.resource(CHANGES_VIEW, title="Changes since your last visit", mime_type="text/html;profile=mcp-app", meta=CARD_META)
-def changes_view() -> str:
-    """Compare independently dated planet and shop readings in a compatible assistant."""
-    return _assistant_card("changes.html")
+register_cards(mcp)
 
 
 @mcp.resource("petit://guide")

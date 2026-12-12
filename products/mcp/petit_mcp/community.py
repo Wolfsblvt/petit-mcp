@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 import json
 import os
-from typing import Annotated, Literal, NotRequired
+from typing import Annotated, Literal, NotRequired, TypedDict
 from urllib.parse import urlsplit
 
 import jwt
@@ -34,7 +34,8 @@ from .harvest import Harvest, harvest_sale, include_harvest, include_recorded_ha
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedRoster, SubmittedSeedBoard, SubmittedShop, workspace_market_inputs, workspace_watch_results
 from .progress import CollectionFocus, collection_progress, collection_suggestion, compare_readings, progress_timeline
 from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, plan_goals, session_settings
-from .server import (GoalId, Language, READ_LOCAL, READ_SOURCE, find_item_uses, get_catalogue_entry, match_catalogue_names,
+from .server import (CHANGES_VIEW, PLAY_PLAN_VIEW, register_cards, GoalId, Language, READ_LOCAL, READ_SOURCE,
+                     find_item_uses, get_catalogue_entry, match_catalogue_names,
                      plan_crop_care, plan_memo, plan_neighbor_visit, plan_recipe, plan_snowfall_keepsake, search_catalogue)
 
 READ = "planet.read"
@@ -111,6 +112,20 @@ class WorkspacePlayPlan(PlayPlan):
 
     action: str | None
     recorded_harvest: NotRequired[dict | None]
+    shop_label: NotRequired[str]
+
+
+class WorkspaceBrief(TypedDict):
+    """A planet comparison is available even when the player still needs to choose a shop."""
+
+    requested_since: str | None
+    planet_progress: dict
+    shop_status: Literal["selected", "choose_shop", "no_matching_shared_shop"]
+    shops: NotRequired[list[dict]]
+    shop_label: NotRequired[str]
+    home_crop_bids: NotRequired[dict]
+    home_shelves: NotRequired[dict]
+    coverage: str
 
 
 class ConflictingHarvest(ValueError):
@@ -813,6 +828,8 @@ def application(settings: CommunitySettings, keys=None):
                  plan_crop_care, plan_memo, plan_snowfall_keepsake):
         app.add_tool(tool, annotations=READ_SOURCE)
 
+    register_cards(app)
+
     @app.resource("petit://guide", name="Player workspace guide", mime_type="text/plain")
     def workspace_guide() -> str:
         """How to help a player choose their next activity from information they have shared."""
@@ -1285,9 +1302,9 @@ def application(settings: CommunitySettings, keys=None):
         """Compare your latest shared Planet Card with the previous reading or the last on or before a given time."""
         return await journal.changes(player_subject(), uid, server, since)
 
-    @app.tool(title="What changed since I last played?", annotations=READ_LOCAL)
+    @app.tool(title="What changed since I last played?", annotations=READ_LOCAL, meta={"ui": {"resourceUri": CHANGES_VIEW}})
     async def get_returning_player_brief(since: AwareDatetime | None = None, uid: PlanetUid | None = None,
-                                         server: Region | None = None, shop_label: ShopLabel | None = None) -> dict:
+                                         server: Region | None = None, shop_label: ShopLabel | None = None) -> WorkspaceBrief:
         """Compare dated shared planet counters, home crop bids and shelves. Choose a shop independently of the planet."""
         player = player_subject()
         roles = await journal.planets(player)
@@ -1340,7 +1357,7 @@ def application(settings: CommunitySettings, keys=None):
         """Remember play defaults in this workspace. Omit a field to keep it or supply null to forget it."""
         return {"preferences": await journal.update_preferences(player_subject(write=True), preferences)}
 
-    @app.tool(title="Plan my next play session", annotations=READ_SOURCE)
+    @app.tool(title="Plan my next play session", annotations=READ_SOURCE, meta={"ui": {"resourceUri": PLAY_PLAN_VIEW}})
     async def what_should_i_do_next(minutes: Minutes | None = None, uid: PlanetUid | None = None,
                                     server: Region | None = None, shop_label: ShopLabel | None = None,
                                     collection_focus: CollectionFocus | None = None, use_saved_preferences: bool = True,
@@ -1448,6 +1465,7 @@ def application(settings: CommunitySettings, keys=None):
             action = ("Choose a goal to split into a shorter step or give it a time estimate." if active else
                       "Name a creature to find or a dish to cook. You can look these up before sharing a planet.")
         return {"recommendations": suggestions, "session_plan": session_plan, "session_settings": settings, "open_goals": len(active),
+                **({"shop_label": shop_label} if shop_label is not None else {}),
                 **({"daily_plan": daily} if daily is not None else {}),
                 **({"reward_status": reward_status} if prioritize_reward else {}),
                 "matching_planets": roles, **({"harvest_comparison": sale} if sale is not None else {}),

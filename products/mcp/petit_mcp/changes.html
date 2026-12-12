@@ -1,10 +1,11 @@
     <section id="card" hidden>
       <p class="label" id="interval"></p>
       <h1>What changed?</h1>
-      <fieldset id="planet-picker" hidden><legend>Compare a planet</legend><div id="planet-options"></div></fieldset>
+      <fieldset id="planet-picker" hidden><legend>Compare a planet</legend><div class="options" id="planet-options"></div></fieldset>
       <p id="planet-status" class="source" role="status" hidden></p>
       <div id="planet"></div>
       <p class="label">Home shop</p>
+      <fieldset id="shop-picker" hidden><legend>Choose a shop</legend><div class="options" id="shop-options"></div></fieldset>
       <p class="source">These readings have no planet ID. Check today’s bids before selling.</p>
       <div id="shop"></div>
     </section>
@@ -88,10 +89,13 @@
       }
       return section;
     }
-    function render(result, selected) {
+    function render(result) {
       const brief = result?.structuredContent;
       const progress = brief?.planet_progress;
-      if (result?.isError || !progress || !brief.neighbor_roster || !brief.home_crop_bids || !brief.home_shelves) {
+      const shared = !!brief?.shop_status;
+      const compareShop = !shared || brief.shop_status === "selected";
+      if (result?.isError || !progress || (!shared && !brief.neighbor_roster) ||
+          (compareShop && (!brief.home_crop_bids || !brief.home_shelves))) {
         status("Couldn’t compare these readings. Ask your assistant to check again.");
         return;
       }
@@ -99,18 +103,25 @@
         ? "Requested since " + when(brief.requested_since) : "Latest two readings per section";
       const planet = byId("planet");
       const role = progress.role;
-      showPlanets(selected?.roles ?? progress.roles ?? [], role, 1);
+      const labels = (brief.shops ?? []).map(shop => shop.label);
+      showPickers(progress.roles ?? [], role, labels, brief.shop_label, 1);
       if (role) {
-        planet.replaceChildren(comparison("Planet progress", progress), comparison("Neighbor names", brief.neighbor_roster));
-        if (!selected) planetStatus("Showing planet " + role.uid + " · " + role.server);
+        planet.replaceChildren(comparison("Planet progress", progress));
+        if (brief.neighbor_roster) planet.append(comparison("Neighbor names", brief.neighbor_roster));
       } else {
-        const prompt = progress.status === "choose_role" ? "Choose a planet to compare progress and Neighbors."
+        const prompt = progress.status === "choose_role" ? "Choose a planet to compare your progress."
+          : shared ? "No matching shared Planet Card. Share readings from two visits to compare progress."
           : progress.status === "role_unavailable" ? "That planet isn’t in your saved readings."
           : "Save a Planet Card on two visits to compare your progress.";
         planet.replaceChildren(element("p", prompt));
       }
-      byId("shop").replaceChildren(comparison("Crop bids", brief.home_crop_bids),
-        comparison("Seeds", brief.home_shelves.seeds), comparison("Goods", brief.home_shelves.goods));
+      if (compareShop) {
+        byId("shop").replaceChildren(comparison("Crop bids", brief.home_crop_bids),
+          comparison("Seeds", brief.home_shelves.seeds), comparison("Goods", brief.home_shelves.goods));
+      } else {
+        byId("shop").replaceChildren(element("p", labels.length
+          ? "Choose a shared shop to compare its bids and shelves." : "Share a home shop to compare its readings."));
+      }
       byId("status").hidden = true;
       byId("card").hidden = false;
     }

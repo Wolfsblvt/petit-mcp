@@ -6,6 +6,10 @@ This development server lets two authenticated players maintain separate plans a
 
 ## Plan from a shared planet
 
+Ask “What should I do first in 15 minutes?” or “What changed since Friday?” In assistants that support MCP Apps, the plan and visit summary open as cards. When a comparison needs a choice, pick a planet by UID and server and a shop by label. The card keeps your original time budget or comparison date. A market label alone cannot identify your planet. In a text-only client, tell the assistant which entries to use.
+
+The visit summary compares shared planet counters, home crop bids and shelves on their own dates. Only the latest shared Neighbor list is available, so the workspace cannot compare past rosters.
+
 Ask “What does my next Luca Arbor level award?” The planner uses the latest tree level you shared for that planet, even when a newer card only contains Omnidex data. You can also name a milestone and give your available Luca to check the remaining cost. [Arbor source coverage](source-coverage.md)
 
 ### Plan a round of Neighbor visits

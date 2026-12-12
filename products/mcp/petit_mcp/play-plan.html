@@ -1,7 +1,8 @@
     <section id="card" hidden>
       <p class="label">First move</p>
       <div id="first"></div>
-      <fieldset id="planet-picker" hidden><legend>Plan for a planet</legend><div id="planet-options"></div></fieldset>
+      <fieldset id="planet-picker" hidden><legend>Plan for a planet</legend><div class="options" id="planet-options"></div></fieldset>
+      <fieldset id="shop-picker" hidden><legend>Choose a shop</legend><div class="options" id="shop-options"></div></fieldset>
       <p id="planet-status" class="source" role="status" hidden></p>
       <div id="bag"></div>
       <p id="time" hidden></p>
@@ -11,7 +12,7 @@
     <script>
     const toolName = "what_should_i_do_next";
     const viewName = "play plan";
-    const matchesPlanet = (plan, chosen) => plan?.recommendations?.length &&
+    const matchesPlanet = (plan, chosen) => (plan?.recommendations?.length || plan?.action) &&
       plan.matching_planets?.some(role => samePlanet(role, chosen));
     function harvestDetails(row, sale) {
       if (row.market_status !== "compared" || sale?.status !== "compared") return null;
@@ -115,10 +116,13 @@
         return;
       }
       const rows = plan.recommendations.filter(row => typeof row?.action === "string" && row.action);
+      if (!rows.length && plan.action) rows.push({action: plan.action});
       if (!rows.length) { status("This plan has no suggested moves."); return; }
       const sale = plan.harvest_comparison ?? plan.recorded_harvest?.sale;
       byId("first").replaceChildren(recommendation(rows[0], "h1", sale));
-      showPlanets(selected?.roles ?? plan.matching_planets ?? [], selected);
+      const roles = plan.matching_planets ?? [];
+      const labels = plan.recorded_harvest?.labels ?? plan.harvest_comparison?.boards?.map(b => b.label) ?? [];
+      showPickers(roles, selected ?? (roles.length === 1 ? roles[0] : null), labels, plan.shop_label);
       byId("bag").replaceChildren(...bagPacking(plan.recorded_harvest));
       const budget = plan.session_plan;
       byId("time").hidden = !budget;
