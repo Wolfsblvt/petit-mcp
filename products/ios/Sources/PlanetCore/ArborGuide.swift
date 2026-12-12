@@ -1,0 +1,95 @@
+import Foundation
+
+/// Public level rewards and node costs. All player inputs stay on the device.
+public struct ArborGuide: Decodable, Sendable {
+    private struct Amount: Decodable, Sendable {
+        let name: [String: String]?
+        let qty: Int?
+
+        var display: String? {
+            guard let title = name?["eng"], !title.isEmpty, let qty, qty >= 0 else { return nil }
+            return "\(qty) × \(title)"
+        }
+    }
+
+    private struct Row: Decodable, Sendable {
+        let level: Int?
+        let reward: [Amount]?
+        let node, milestone: [String: String]?
+        let cost: [Amount]?
+    }
+
+    private struct Section: Decodable, Sendable {
+        let id: String
+        let rows: [Row]
+    }
+
+    private let sections: [Section]
+    public static let source = URL(string: "https://api.miracleparade.com/v1/datasets/luca-arbor?langs=eng")!
+
+    public static func load(using reader: CatalogueReader = .shared) async throws -> Self {
+        let guide = try await reader.read(Self.self, path: "datasets/luca-arbor", route: "datasets", params: [])
+        guard guide.sections.contains(where: { ["nodes", "level-rewards"].contains($0.id) && !$0.rows.isEmpty }) else {
+            throw CatalogueReader.Failure.unavailable
+        }
+        return guide
+    }
+
+    private func rows(_ id: String) -> [Row] {
+        sections.filter { $0.id == id }.flatMap(\.rows)
+    }
+
+    public var nodes: [String] {
+        var seen = Set<String>()
+        return rows("nodes").compactMap { $0.node?["eng"] }.filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+
+    /// Show the next reward from a player-entered or dated tree level and the matching node milestones.
+    public func report(readings: [PlanetReading], role: PlanetReading.Role?, level: Int? = nil,
+                       node: String? = nil, availableLuca: Int? = nil) -> String {
+        var lines: [String] = []
+        let observed = readings.filter { $0.role == role && ($0.counters["profile.tree_level"] ?? 0) > 0 }
+        let newest = observed.map(\.observedAt).max()
+        let latest = observed.filter { $0.observedAt == newest }
+        let levels = Set(latest.compactMap { $0.counters["profile.tree_level"] })
+        let current = level ?? (levels.count == 1 ? levels.first : nil)
+        if let current, current > 0, current < Int.max {
+            let evidence = level != nil ? "player report" : latest.map(\.source).sorted().joined(separator: " / ")
+            let date = level == nil ? newest.map { " · " + $0.ISO8601Format() } ?? "" : ""
+            lines.append("Tree level \(current) · \(evidence)\(date)")
+            let next = current + 1
+            let matches = rows("level-rewards").filter { $0.level == next }
+            if matches.count == 1, let amounts = Self.amounts(matches[0].reward) {
+                lines.append("Level \(next) reward: \(amounts).")
+            } else { lines.append("No confirmed reward listed for level \(next).") }
+        } else {
+            lines.append(levels.count > 1 ? "Your latest tree readings disagree. Enter the level shown in game." :
+                         "Enter your tree level to check the next reward.")
+        }
+
+        if let node, !node.isEmpty {
+            let matches = rows("nodes").filter { row in
+                [row.node?["eng"], row.milestone?["eng"]].compactMap { $0 }.contains { $0.caseInsensitiveCompare(node) == .orderedSame }
+            }
+            if matches.isEmpty { lines.append("No listed node or milestone matches \(node).") }
+            for row in matches {
+                let name = [row.node?["eng"], row.milestone?["eng"]].compactMap { $0 }.joined(separator: " · ")
+                var line = "\(name): " + (Self.amounts(row.cost) ?? "cost unknown")
+                if let availableLuca, availableLuca >= 0, let cost = row.cost, cost.count == 1,
+                   cost[0].name?["eng"] == "Luca", let price = cost[0].qty, price >= 0 {
+                    line += price > availableLuca ? " · \(price - availableLuca) more Luca needed" : " · within your reported Luca budget"
+                }
+                lines.append(line)
+            }
+        } else { lines.append("Choose a node: " + nodes.joined(separator: ", ")) }
+        lines.append("Check the open milestone and prerequisites in game. The readings do not identify purchased nodes.")
+        lines.append("Source: Miracle Parade · " + Self.source.absoluteString)
+        return lines.joined(separator: "\n")
+    }
+
+    private static func amounts(_ values: [Amount]?) -> String? {
+        guard let values, !values.isEmpty else { return nil }
+        let names = values.compactMap(\.display)
+        return values.count == names.count ? names.joined(separator: ", ") : nil
+    }
+}

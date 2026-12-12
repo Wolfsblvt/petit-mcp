@@ -42,6 +42,7 @@ struct PlanetJournalView: View {
                     NavigationLink("Recipe guide") { RecipeGuideView() }
                     NavigationLink("Neighbor gift guide") { NeighborGuideView() }
                     NavigationLink("Home crop bids") { HomeShopView() }
+                    NavigationLink("Luca Arbor guide") { ArborView(readings: [], role: nil) }
                 }
             }
             .navigationTitle("Planet journal")
@@ -225,6 +226,7 @@ private struct PlanetTimeline: View {
                 }
             }
             if let role = cards.first?.role {
+                NavigationLink("Luca Arbor rewards and costs") { ArborView(readings: cards, role: role) }
                 NavigationLink("Crop bag") {
                     CropBagView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
                 }
