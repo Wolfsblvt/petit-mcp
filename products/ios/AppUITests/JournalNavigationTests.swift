@@ -1,6 +1,21 @@
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    func testOpenOnDeviceChatAndSeeItsAvailability() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Explore a sample planet"].tap()
+        let chat = app.buttons["Chat on this device"]
+        if !chat.isHittable { app.swipeUp() }
+        chat.tap()
+        XCTAssertTrue(app.navigationBars["Planet chat"].waitForExistence(timeout: 10))
+        let available = app.staticTexts["Apple Intelligence · On this device"]
+        let unavailable = app.buttons["Check availability again"]
+        let settled = NSPredicate { _, _ in available.exists || unavailable.exists }
+        let availability = XCTNSPredicateExpectation(predicate: settled, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [availability], timeout: 15), .completed)
+    }
+
     func testAskForTheNextActivityFromLocalTools() {
         let app = XCUIApplication()
         app.launch()

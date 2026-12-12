@@ -1,0 +1,181 @@
+import PlanetCore
+import PlanetTools
+import SwiftUI
+#if canImport(FoundationModels)
+import FoundationModels
+#endif
+
+struct PlanetChat: View {
+    let role: PlanetReading.Role
+    let cards: [PlanetReading]
+
+    var body: some View {
+        Group {
+            #if canImport(FoundationModels)
+            if #available(iOS 26, *) {
+                DevicePlanetChat(role: role, cards: cards)
+            } else {
+                Text("On-device chat requires iOS 26 or later and Apple Intelligence. Planet questions work offline on this device.").padding()
+            }
+            #else
+            Text("Build with the Foundation Models SDK to use Apple Intelligence. Planet questions are available in this build.").padding()
+            #endif
+        }.navigationTitle("Planet chat").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+#if canImport(FoundationModels)
+@available(iOS 26, *)
+private actor JournalEvidence {
+    private var answers: [String] = []
+    func record(_ answer: String) {
+        if !answers.contains(answer) { answers.append(answer) }
+    }
+    func take() -> [String] {
+        defer { answers.removeAll() }
+        return answers
+    }
+}
+
+@available(iOS 26, *)
+private struct ReadPlanetJournal: FoundationModels.Tool {
+    let name = "read_planet_journal"
+    let description: String
+    let session: LocalPlanetSession
+    let operations: Set<String>
+    let evidence: JournalEvidence
+
+    @Generable
+    struct Arguments {
+        @Guide(description: "The exact operation ID from the tool description.")
+        var operation: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        guard operations.contains(arguments.operation) else {
+            return "Choose an available operation: " + operations.sorted().joined(separator: ", ")
+        }
+        let answer = try await session.answer(arguments.operation)
+        try Task.checkCancellation()
+        await evidence.record(answer)
+        return answer
+    }
+}
+
+@available(iOS 26, *)
+private struct DevicePlanetChat: View {
+    let role: PlanetReading.Role
+    let cards: [PlanetReading]
+    @State private var connection: LocalPlanetSession?
+    @State private var model: LanguageModelSession?
+    @State private var evidence = JournalEvidence()
+    @State private var messages: [Message] = []
+    @State private var draft = ""
+    @State private var response: Task<Void, Never>?
+    @State private var notice: String?
+    @State private var attempt = 0
+
+    private struct Message: Identifiable {
+        let id = UUID()
+        let speaker: String
+        let text: String
+        var readings: [String] = []
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollViewReader { scroll in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 16) {
+                        ForEach(messages) { message in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(message.speaker).font(.caption).foregroundStyle(.secondary)
+                                Text(message.text).textSelection(.enabled)
+                                if !message.readings.isEmpty {
+                                    DisclosureGroup("Journal evidence") {
+                                        ForEach(message.readings, id: \.self) { Text($0).font(.footnote).textSelection(.enabled) }
+                                    }
+                                }
+                            }.id(message.id)
+                        }
+                        if let notice { Text(notice).foregroundStyle(.secondary) }
+                        if model == nil && notice != nil { Button("Check availability again") { attempt += 1 } }
+                        if model == nil && notice == nil { ProgressView("Opening on-device chat…") }
+                        if response != nil { ProgressView("Reading your question…") }
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding()
+                }
+                .onChange(of: messages.last?.id) { latest in
+                    if let latest { scroll.scrollTo(latest, anchor: .bottom) }
+                }
+            }
+            if model != nil {
+                Divider()
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Apple Intelligence · On this device").font(.caption).foregroundStyle(.secondary)
+                    TextField("Ask about this planet", text: $draft, axis: .vertical)
+                        .textFieldStyle(.roundedBorder).lineLimit(1...4)
+                    if let response { Button("Stop response") { response.cancel() } }
+                    else { Button("Send", action: send).disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
+                }.padding()
+            }
+        }
+        .task(id: attempt) { await connect() }
+        .onDisappear {
+            response?.cancel()
+            if let connection { Task { await connection.close() } }
+            connection = nil
+            model = nil
+        }
+    }
+
+    @MainActor
+    private func connect() async {
+        notice = nil
+        switch SystemLanguageModel.default.availability {
+        case .unavailable(.deviceNotEligible): notice = "This device doesn’t support Apple Intelligence. You can still use Planet questions."
+        case .unavailable(.appleIntelligenceNotEnabled): notice = "Turn on Apple Intelligence in Settings to chat on this device."
+        case .unavailable(.modelNotReady): notice = "Apple’s on-device model is still getting ready. Planet questions are available now."
+        case .available: break
+        default: notice = "Apple Intelligence is currently unavailable. Planet questions are still available."
+        }
+        guard notice == nil else { return }
+        do {
+            let opened = try await LocalPlanetSession.open(for: role, readings: cards)
+            do {
+                let choices = try await opened.questions()
+                let catalogue = choices.map { "\($0.id): \($0.detail)" }.joined(separator: "\n")
+                try Task.checkCancellation()
+                let tool = ReadPlanetJournal(description: "Read a saved observation or recommendation. Available operations:\n" + catalogue,
+                                             session: opened, operations: Set(choices.map(\.id)), evidence: evidence)
+                model = LanguageModelSession(tools: [tool], instructions: """
+                    Help the player plan a session on the currently selected Petit Planet. Use the journal tool for personal facts.
+                    Cite the reading and its date when available. Describe unknowns honestly. Category totals cannot identify missing items.
+                    """)
+                connection = opened
+            } catch { await opened.close(); throw error }
+        } catch { if !Task.isCancelled { notice = "Couldn’t open this planet’s local tools." } }
+    }
+
+    @MainActor
+    private func send() {
+        let prompt = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let model, !prompt.isEmpty, response == nil else { return }
+        draft = ""
+        notice = nil
+        messages.append(Message(speaker: "You", text: prompt))
+        response = Task { @MainActor in
+            defer { response = nil }
+            do {
+                _ = await evidence.take()
+                let answer = try await model.respond(to: prompt)
+                try Task.checkCancellation()
+                let readings = await evidence.take()
+                messages.append(Message(speaker: "Planet companion", text: answer.content, readings: readings))
+            } catch {
+                notice = Task.isCancelled ? "Response stopped." : "Apple Intelligence couldn’t finish this response."
+                if draft.isEmpty { draft = prompt }
+            }
+        }
+    }
+}
+#endif
