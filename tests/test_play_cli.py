@@ -133,7 +133,7 @@ class TerminalPlan(unittest.TestCase):
     def test_harvest_lists_home_and_visit_stacks_and_handles_missing_prices(self):
         state = Path(os.environ["PETIT_STATE_DIR"])
         common = {"source": "Starmigo", "visit": "fixture", "observed_at": "2026-03-01T10:00:00Z"}
-        shop = [{"id": 1, "name": "Wheat", "unit_price": 17}]
+        shop = [{"id": 1, "name": "Wheat", "unit_price": 17}, {"id": 4, "name": "Corn", "unit_price": 0}]
         board = [{"id": 2, "name": "Turnip", "unit_price": 12, "visit_code": "Garden", "stale_period": False}]
         for kind, facts in [("shop", {"crops": shop, "crop_refresh_end_unix": 4102444800}),
                             ("crop_list", {"entries": board})]:
@@ -147,6 +147,10 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("3 x Pear: no confirmed bid", partial)
         self.assertIn("Priced stacks: 130 Dough", partial)
         self.assertNotIn("Total: 130", partial)
+        unknown = self.run_plan("--sell", "Pear", "3")
+        self.assertIn("No stack has a confirmed price.", unknown)
+        self.assertNotIn("0 Dough", unknown)
+        self.assertIn("Priced stacks: 0 Dough", self.run_plan("--sell", "Pear", "3", "--sell", "Corn", "2"))
         board.append({**board[0], "id": 3, "unit_price": 21})
         (state / "crop_list.json").write_text(json.dumps({**common, "kind": "crop_list", "facts": {"entries": board}}))
         ambiguous = self.run_plan("--sell", "Turnip", "8")

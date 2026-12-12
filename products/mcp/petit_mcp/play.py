@@ -50,8 +50,10 @@ def harvest_lines(sale: dict) -> list[str]:
             lines.append(f"   {stack}: {destination} at {row['unit_bid']} = {row['proceeds']} Dough")
     if option["total_proceeds"] is not None:
         lines.append(f"   Total: {option['total_proceeds']} Dough")
-    else:
+    elif option["unpriced_stacks"] < len(option["lines"]):
         lines.append(f"   Priced stacks: {option['known_proceeds']} Dough")
+    else:
+        lines.append("   No stack has a confirmed price.")
     if trips:
         lines.append("   Confirm the visit code and bids before travelling.")
     return lines
