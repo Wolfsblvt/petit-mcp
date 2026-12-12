@@ -380,7 +380,9 @@ To copy a name instead, open **My collection notes → Add entry → Read a name
 
 With Xcode 26 or later, **Chat on this device** can open an Apple Foundation Models session on a compatible iPhone with Apple Intelligence enabled and its model ready. Ask about the current planet and follow up within the same conversation. The model can call the local journal operations. The conversation lasts while that chat is open.
 
-On iOS 27 with an Xcode 27 build, open **Private Cloud Compute** in Planet chat to check Apple cloud availability and read what the model receives. **Start cloud chat** opens a separate conversation. The on-device conversation stays local. Apple receives the cloud conversation, instructions and results from the tools it calls, which can include your planet ID, buyer codes, inventory and notes. Both chats use the same local journal. Return to Planet chat to continue on device.
+On iOS 27 with an Xcode 27 build, open **Private Cloud Compute** in Planet chat to check Apple cloud availability and read what the model receives. **Start cloud chat** opens a separate conversation. The on-device conversation stays local. Apple receives the cloud conversation, instructions and results from the tools it calls.
+
+The initial choice offers public guides and information you type. Enable **Include this journal** before starting to use your saved records and make changes through chat. Those results can include your planet ID, buyer codes, inventory and notes. Return to Planet chat to continue on device. Starting a new cloud conversation lets you make a new choice.
 
 The simulator can exercise the choice and disclosure. A cloud answer needs a compatible device, available quota and an eligible build. Check [Apple’s access requirements](https://developer.apple.com/private-cloud-compute/) before distribution. The project does not configure a signing entitlement or purchase additional quota. A denied or interrupted request stays with the selected provider.
 

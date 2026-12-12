@@ -196,6 +196,19 @@ public struct LocalPlanetSession: Sendable {
     public static func open(in scope: PlayGoalScope, readings: [PlanetReading], goals: PlayGoalJournal, recipes: RecipeGuide = .shared,
                             homeShop: HomeShopReading? = nil, neighbors: NeighborGuide = .shared,
                             gradeReader: CatalogueReader = .shared, samplePrices: Bool = false) async throws -> Self {
+        try await connect(in: scope, readings: readings, goals: goals, recipes: recipes, homeShop: homeShop,
+                          neighbors: neighbors, gradeReader: gradeReader, samplePrices: samplePrices, guidesOnly: false)
+    }
+
+    /// Public lookups use an empty in-memory plan, without a handle to any saved journal or shop.
+    public static func openGuides(gradeReader: CatalogueReader = .shared) async throws -> Self {
+        try await connect(in: .personal, readings: [], goals: PlayGoalJournal(), recipes: .shared, homeShop: nil,
+                          neighbors: .shared, gradeReader: gradeReader, samplePrices: false, guidesOnly: true)
+    }
+
+    private static func connect(in scope: PlayGoalScope, readings: [PlanetReading], goals: PlayGoalJournal, recipes: RecipeGuide,
+                                homeShop: HomeShopReading?, neighbors: NeighborGuide, gradeReader: CatalogueReader,
+                                samplePrices: Bool, guidesOnly: Bool) async throws -> Self {
         let selected = readings.filter { $0.role == scope.role }.sorted {
             $0.observedAt == $1.observedAt ? $0.source < $1.source : $0.observedAt > $1.observedAt
         }
@@ -248,9 +261,10 @@ public struct LocalPlanetSession: Sendable {
                  description: "Read this planet’s latest saved profile, resident and Omnidex counters with their source and date. Use for level, activity, and collection totals.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         ]
-        let sharedTools = [DailyLookup.search, DailyLookup.tool, SnowfallLookup.keepsake, SnowfallLookup.invitation,
-                           MemoLookup.tool, ArborLookup.tool, CropGradeLookup.tool, FarmingLookup.tool, FarmingLookup.shopping, RecipeLookup.tool, NeighborLookup.tool,
-                           OmnidexLookup.tool, NeighborLookup.plan, planTool, PlayGoalTools.list, PlayGoalTools.tasks, PlayGoalTools.setTask, PlayGoalTools.change]
+        let guides = [DailyLookup.search, DailyLookup.tool, SnowfallLookup.keepsake, SnowfallLookup.invitation, MemoLookup.tool,
+                      ArborLookup.tool, CropGradeLookup.tool, FarmingLookup.tool, FarmingLookup.shopping,
+                      RecipeLookup.tool, NeighborLookup.tool, OmnidexLookup.tool]
+        let sharedTools = guides + [NeighborLookup.plan, planTool, PlayGoalTools.list, PlayGoalTools.tasks, PlayGoalTools.setTask, PlayGoalTools.change]
         let shopTools = scope == .personal && homeShop != nil ? [
             Tool(name: "check_price_watches", title: "Which price targets have been met?",
                  description: "Check device targets against the saved Starmigo display and its recorded period.",
@@ -279,11 +293,12 @@ public struct LocalPlanetSession: Sendable {
                  ]], annotations: .init(readOnlyHint: true, openWorldHint: false))
         ] : []
         let bagTools = [CropBagTools.list, CropBagTools.change, PantryLookup.tool] + (homeShop == nil ? [] : [CropBagTools.sale])
-        let tools = sharedTools + shopTools + (scope.role == nil ? [] : planetTools + bagTools)
+        let tools = guidesOnly ? guides : sharedTools + shopTools + (scope.role == nil ? [] : planetTools + bagTools)
         // The practice journal demonstrates the bundled price period. Personal readings age during a conversation.
         let sampleDate = samplePrices ? homeShop.map { max($0.observedAt, $0.board?.observedAt ?? $0.observedAt) } : nil
         await server.withMethodHandler(ListTools.self) { _ in .init(tools: tools) }
         await server.withMethodHandler(CallTool.self) { request in
+            guard tools.contains(where: { $0.name == request.name }) else { throw MCPError.invalidParams("Unknown operation for this plan.") }
             if request.name == DailyLookup.search.name {
                 let report = try await DailyLookup.find(request.arguments ?? [:], reader: gradeReader)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
@@ -333,7 +348,6 @@ public struct LocalPlanetSession: Sendable {
                 let answer = try await RecipeLookup.run(request.arguments ?? [:], guide: recipes, goals: goals, scope: scope, shop: homeShop, sampleDate: sampleDate)
                 return .init(content: [.text(text: answer, annotations: nil, _meta: nil)])
             }
-            guard tools.contains(where: { $0.name == request.name }) else { throw MCPError.invalidParams("Unknown operation for this plan.") }
             if request.name == NeighborLookup.birthdays.name {
                 let plan = try await goals.read(scope)
                 let report = try await NeighborLookup.birthdayReport(request.arguments ?? [:], guide: neighbors,

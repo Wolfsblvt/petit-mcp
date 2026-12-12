@@ -424,17 +424,24 @@ private struct CloudConversation: View {
     let sample: Bool
     @State private var model = PrivateCloudComputeLanguageModel()
     @State private var started = false
+    @State private var includeJournal = false
 
     var body: some View {
         let provider = AppleChatProvider.cloud(model)
         VStack(spacing: 0) {
             if started {
-                ApplePlanetChat(scope: scope, cards: cards, goals: goals, sample: sample, provider: provider)
+                ApplePlanetChat(scope: scope, cards: cards, goals: goals, sample: sample, provider: provider,
+                                guidesOnly: !includeJournal)
             } else {
                 List {
                     Section("Start a separate conversation") {
                         Text("Your on-device messages stay in that chat. Apple’s Private Cloud Compute receives this new conversation, tool instructions and the results used to answer you.")
-                        Text("Results can include planet IDs, notes, counts and buyer codes. Changes you request are saved in the same journal on this phone.")
+                        Toggle("Include this journal", isOn: $includeJournal)
+                        if includeJournal {
+                            Text("Results can include planet IDs, notes, counts and buyer codes. Changes you request are saved in the same journal on this phone.")
+                        } else {
+                            Text("Public guides only. This chat can use what you type. It can’t read or change your saved journal.")
+                        }
                         Text("Return to Planet chat to use the on-device model. Switching back leaves this conversation behind.")
                     }
                     Section("Apple cloud access") {
@@ -464,6 +471,7 @@ private struct ApplePlanetChat: View {
     let goals: PlayGoalJournal
     let sample: Bool
     let provider: AppleChatProvider
+    var guidesOnly = false
     @State private var connection: LocalPlanetSession?
     @State private var catalogue: LocalPlanetSession.Catalogue?
     @State private var transcript: Transcript?
@@ -497,9 +505,11 @@ private struct ApplePlanetChat: View {
                                             ForEach(message.readings, id: \.self) { Text($0.text).font(.footnote).textSelection(.enabled) }
                                         }
                                     }
-                                    JournalAnswerLinks(operations: message.readings.map(\.operation), scope: scope,
-                                                       cards: cards, goals: goals, sample: sample)
-                                        .disabled(response != nil)
+                                    if !guidesOnly {
+                                        JournalAnswerLinks(operations: message.readings.map(\.operation), scope: scope,
+                                                           cards: cards, goals: goals, sample: sample)
+                                            .disabled(response != nil)
+                                    }
                                 }
                             }.id(message.id)
                         }
@@ -520,9 +530,9 @@ private struct ApplePlanetChat: View {
             if catalogue != nil {
                 Divider()
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(provider.name).font(.caption).foregroundStyle(.secondary)
+                    Text(provider.name + (guidesOnly ? " · Public guides only" : "")).font(.caption).foregroundStyle(.secondary)
                     Text("Catalogue lookups send the recipe or Neighbor name or slug to Miracle Parade.").font(.caption).foregroundStyle(.secondary)
-                    TextField("Ask about this planet", text: $draft, axis: .vertical)
+                    TextField(guidesOnly ? "Ask about a public guide" : "Ask about this planet", text: $draft, axis: .vertical)
                         .textFieldStyle(.roundedBorder).lineLimit(1...4)
                     if let response { Button("Stop response") { response.cancel() } }
                     else { Button("Send", action: send).disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
@@ -555,10 +565,15 @@ private struct ApplePlanetChat: View {
         notice = provider.unavailable()
         guard notice == nil else { return }
         do {
-            var shop: HomeShopReading?
-            do { shop = try await HomeShopReading.forJournal(sample: sample) }
-            catch { messages.append(Message(speaker: "Journal", text: "The home shop couldn’t be read. You can still ask about your play plan.")) }
-            let opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals, homeShop: shop, samplePrices: sample)
+            let opened: LocalPlanetSession
+            if guidesOnly {
+                opened = try await LocalPlanetSession.openGuides()
+            } else {
+                var shop: HomeShopReading?
+                do { shop = try await HomeShopReading.forJournal(sample: sample) }
+                catch { messages.append(Message(speaker: "Journal", text: "The home shop couldn’t be read. You can still ask about your play plan.")) }
+                opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals, homeShop: shop, samplePrices: sample)
+            }
             do {
                 let discovered = try await opened.catalogue()
                 try Task.checkCancellation()
@@ -587,8 +602,11 @@ private struct ApplePlanetChat: View {
                                            session: connection, operations: Set(questions.map(\.id)), evidence: evidence))
         }
         let schemas = try catalogue.schemas(for: ids)
+        let purpose = guidesOnly
+            ? "Use public Petit Planet guides and information the player typed. Saved records are unavailable. Do not claim to save or read them."
+            : "Help the player plan a visit to their open Petit Planet or personal play plan. Use tools for personal facts and goals. Read current state again before relying on an earlier answer, as the player may have edited the journal."
         let instructions = """
-            Help the player plan a visit to their open Petit Planet or personal play plan. Use tools for personal facts and goals. Read current state again before relying on an earlier answer, as the player may have edited the journal.
+            \(purpose)
             Use a specialized tool when available. For other operations use perform_journal_tool with the input schema below.
             If the selection is incomplete, call discover_journal_tools to list operations and get more schemas in this turn.
             Only change a player record when asked. Never repeat a completed change. A visit's time budget is separate from a goal's duration.
@@ -624,7 +642,7 @@ private struct ApplePlanetChat: View {
                     For a saved recipe find its goal ID first. Only select a change when the player asks to make it.
                     \(catalogue.index)
                     """)
-                let screen = scope.role == nil ? "Personal play plan" : "Selected planet"
+                let screen = guidesOnly ? "Public guides only" : (scope.role == nil ? "Personal play plan" : "Selected planet")
                 let choice = try? await selector.respond(to: "\(screen)\n\(context)\nPlayer request: \(prompt)", generating: JournalSelection.self)
                 try Task.checkCancellation()
                 let model = try answeringSession(choice?.content.operations ?? [], catalogue: catalogue, connection: connection)

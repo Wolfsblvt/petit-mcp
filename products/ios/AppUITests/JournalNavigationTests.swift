@@ -799,6 +799,14 @@ final class JournalNavigationTests: XCTestCase {
             let disclosure = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Your on-device messages stay")).firstMatch
             XCTAssertTrue(disclosure.waitForExistence(timeout: 5), app.debugDescription)
             XCTAssertFalse(app.buttons["Send"].exists)
+            let guides = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Public guides only")).firstMatch
+            XCTAssertTrue(guides.exists)
+            let include = app.switches["Include this journal"]
+            include.tap()
+            let shared = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "buyer codes")).firstMatch
+            XCTAssertTrue(shared.waitForExistence(timeout: 5))
+            include.tap()
+            XCTAssertTrue(guides.waitForExistence(timeout: 5))
             XCTAssertTrue(app.buttons["Check cloud access again"].exists || app.buttons["Start cloud chat"].exists)
             app.navigationBars.buttons.element(boundBy: 0).tap()
             XCTAssertTrue(app.navigationBars["Planet chat"].waitForExistence(timeout: 10))

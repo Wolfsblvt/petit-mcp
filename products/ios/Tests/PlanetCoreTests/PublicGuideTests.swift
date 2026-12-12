@@ -153,6 +153,28 @@ final class PublicGuideTests: XCTestCase {
         await session.close()
     }
 
+    func testGuideChatCanUseReportedTasksWithoutOpeningAPlayPlan() async throws {
+        let session = try await LocalPlanetSession.openGuides(gradeReader: fixtureReader())
+        let catalogue = try await session.catalogue()
+        let report = try await catalogue.perform("plan_daily_tasks", argumentsJSON:
+            #"{"open":[{"board":"footprints","title":"Garden day","set":1}]}"#)
+        XCTAssertTrue(report.contains("Water the pear trees"))
+        XCTAssertTrue(catalogue.contains("lookup_cooking_recipe"))
+        for id in ["list_play_goals", "change_play_goal", "plan_neighbor_gift", "get_home_crop_bids",
+                   "plan_play_session", "latest_planet_reading", "list_saved_tasks", "set_saved_task_done"] {
+            XCTAssertFalse(catalogue.contains(id), id)
+        }
+        do {
+            _ = try await session.changeGoal(action: "save", title: "Test orchard")
+            XCTFail("A guide-only session should not offer saved goals.")
+        } catch {
+            let after = try await session.catalogue()
+            XCTAssertTrue(after.contains("plan_daily_tasks"))
+            XCTAssertFalse(after.contains("list_play_goals"))
+        }
+        await session.close()
+    }
+
     func testSnowfallBudgetThroughLocalTool() async throws {
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), gradeReader: fixtureReader())
         let catalogue = try await session.catalogue()
