@@ -27,6 +27,20 @@ An anonymous request should receive an OAuth challenge at the public edge. On Ch
 
 OpenAI documents custom MCP connection setup as web-only. The mobile app has a plugin directory, and capabilities vary by plugin, account and device. After connecting on web, open Plugins on the phone using the same account and workspace. If the companion is offered there, invoke it in a fresh chat and ask it to read the saved goal or planet. Seeing a plugin tile or an earlier chat answer does not establish a fresh tool call. Direct use of this private companion from ChatGPT mobile remains unverified. [Custom MCP connections](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) · [Plugins on mobile](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt)
 
+### Ask what to do with a harvest
+
+Start with a read-only question in the connected chat:
+
+> I have fifteen minutes. Which planet are you using, when were its shop and board last read, and what should I do first?
+
+If you see several planets, choose the one you are playing. If the prices have expired, refresh the shop and board before travelling. A connected journal can contain goals even when it has no recent market reading.
+
+When you want the assistant to remember a stack, give its full in-game name and the number you actually counted. For example, a player holding ten Stunted Wheat could ask:
+
+> Record ten Stunted Wheat in this planet’s bag. I want to keep four for cooking. Where could I sell the rest in one trip, and how much would that earn?
+
+Check the returned grade, the six units available to sell, the buyer and the observation time. An unpriced stack should remain visible. A sale estimate leaves the saved count intact. After selling, tell the assistant how many are left. In your next connected chat, ask “What counts do you have for this planet, and when did I report them?”
+
 ## State and recovery
 
 The single-player journal contains personal observations and player goals. The shop and board files contain the last observations, which can include a published visit code. Keep them private and back up the journal through SQLite's backup API or with all writers stopped. Use a separate data directory for each installation. The dedicated browser profile lives with the player or collector and holds that device's upstream sign-in. A database restore alone cannot restore the first-party sign-in. Reconnect in the official page when the session expires.
