@@ -14,18 +14,20 @@ enum PlayGoalTools {
                                 "action": ["type": "string", "enum": ["save", "finish", "reopen"]],
                                 "title": ["type": "string", "minLength": 1],
                                 "goal_id": ["type": "string", "format": "uuid"],
+                                "recipe_slug": ["type": "string", "description": "On save only: keep the listed Miracle Parade recipe under this slug with the goal for offline use."],
                                 "priority": ["type": "integer", "minimum": 1, "maximum": 5],
                                 "estimated_minutes": ["type": "integer", "minimum": 1, "maximum": 1440]]],
-                             annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false))
+                             annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: true))
 
     static func describe(_ goal: PlayGoal) -> String {
         let estimate = goal.minutes.map { "\($0) min" } ?? "no estimate"
         let status = goal.completed ? "completed" : "open"
-        return "\(goal.title) · \(status) · priority \(goal.priority)/5 · \(estimate) · ID \(goal.id.uuidString)"
+        let dish = goal.recipe.map { " · saved recipe: " + $0.title } ?? ""
+        return "\(goal.title) · \(status) · priority \(goal.priority)/5 · \(estimate) · ID \(goal.id.uuidString)" + dish
     }
 
-    static func apply(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
-        let fields = ["action", "title", "goal_id", "priority", "estimated_minutes"]
+    static func apply(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope, recipes: RecipeGuide) async throws -> String {
+        let fields = ["action", "title", "goal_id", "priority", "estimated_minutes", "recipe_slug"]
         guard arguments.keys.allSatisfy(fields.contains),
               case .string(let verb) = arguments["action"], let action = PlayGoalChange(rawValue: verb),
               case .string(let title) = arguments["title"] else {
@@ -42,8 +44,14 @@ enum PlayGoalTools {
             return count
         }
         do {
+            var recipe: SavedRecipe?
+            if let value = arguments["recipe_slug"] {
+                guard action == .save, case .string(let slug) = value else { throw MCPError.invalidParams("Use a recipe slug only when saving a goal.") }
+                let detail = try await recipes.recipe(slug)
+                recipe = SavedRecipe(detail)
+            }
             let goal = try await journal.change(action, title: title, id: id, priority: integer("priority"),
-                                                minutes: integer("estimated_minutes"), in: scope)
+                                                minutes: integer("estimated_minutes"), recipe: recipe, in: scope)
             return describe(goal)
         } catch PlayGoalJournal.InputError.ambiguousGoal {
             throw MCPError.invalidParams("Several goals have that title. List this plan’s goals and use the matching goal ID.")

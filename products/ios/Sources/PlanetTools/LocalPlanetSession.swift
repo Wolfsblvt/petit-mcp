@@ -29,11 +29,12 @@ public struct LocalPlanetSession: Sendable {
     }
 
     /// Apply a deliberate player request through MCP and return the persisted goal.
-    public func changeGoal(action: String, title: String, id: String? = nil, priority: Int? = nil, minutes: Int? = nil) async throws -> String {
+    public func changeGoal(action: String, title: String, id: String? = nil, priority: Int? = nil, minutes: Int? = nil, recipeSlug: String? = nil) async throws -> String {
         var arguments: [String: Value] = ["action": .string(action), "title": .string(title)]
         arguments["goal_id"] = id.map(Value.string)
         arguments["priority"] = priority.map(Value.int)
         arguments["estimated_minutes"] = minutes.map(Value.int)
+        arguments["recipe_slug"] = recipeSlug.map(Value.string)
         return try await call(PlayGoalTools.change.name, arguments: arguments)
     }
 
@@ -90,7 +91,7 @@ public struct LocalPlanetSession: Sendable {
         await server.withMethodHandler(ListTools.self) { _ in .init(tools: tools) }
         await server.withMethodHandler(CallTool.self) { request in
             if request.name == RecipeLookup.tool.name {
-                let answer = try await RecipeLookup.run(request.arguments ?? [:], guide: recipes)
+                let answer = try await RecipeLookup.run(request.arguments ?? [:], guide: recipes, goals: goals, scope: scope)
                 return .init(content: [.text(text: answer, annotations: nil, _meta: nil)])
             }
             guard tools.contains(where: { $0.name == request.name }) else { throw MCPError.invalidParams("Unknown operation for this plan.") }
@@ -103,7 +104,7 @@ public struct LocalPlanetSession: Sendable {
                 let plan = try await goals.read(scope)
                 answer = plan.goals.isEmpty ? "This play plan has no saved goals." : plan.goals.map(PlayGoalTools.describe).joined(separator: "\n")
             case PlayGoalTools.change.name:
-                answer = try await PlayGoalTools.apply(request.arguments ?? [:], journal: goals, scope: scope)
+                answer = try await PlayGoalTools.apply(request.arguments ?? [:], journal: goals, scope: scope, recipes: recipes)
             case "plan_play_session":
                 let arguments = request.arguments ?? [:]
                 guard arguments.keys.allSatisfy({ $0 == "available_minutes" || ($0 == "collection_focus" && scope.role != nil) }) else {

@@ -7,6 +7,7 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     public var priority: Int
     public var minutes: Int?
     public var completed: Bool
+    public var recipe: SavedRecipe?
 
     public init(id: UUID = UUID(), title: String, priority: Int = 3, minutes: Int? = nil, completed: Bool = false) {
         self.id = id
@@ -90,12 +91,14 @@ public actor PlayGoalJournal {
 
     /// Resolve a spoken title within this plan. Repeating an edit preserves the goal's identity.
     public func change(_ action: PlayGoalChange, title: String, id: UUID? = nil, priority: Int? = nil,
-                       minutes: Int? = nil, in scope: PlayGoalScope) throws -> PlayGoal {
+                       minutes: Int? = nil, recipe: SavedRecipe? = nil, in scope: PlayGoalScope) throws -> PlayGoal {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw InputError.invalidGoal }
         let goals = try read(scope).goals
-        let matches = goals.filter { goal in
+        let savedDish = recipe.map { dish in goals.filter { $0.recipe?.slug == dish.slug } } ?? []
+        let matches = id == nil && !savedDish.isEmpty ? savedDish : goals.filter { goal in
             if let id { return goal.id == id }
+            if let recipe, let existing = goal.recipe, existing.slug != recipe.slug { return false }
             return goal.title.caseInsensitiveCompare(name) == .orderedSame
         }
         guard matches.count <= 1 else { throw InputError.ambiguousGoal }
@@ -103,11 +106,13 @@ public actor PlayGoalJournal {
         var goal = matches.first ?? PlayGoal(title: name)
         switch action {
         case .save:
-            goal.title = name
+            // A repeat tap on a dish should keep the name the player gave its goal.
+            if savedDish.isEmpty || id != nil || name != recipe.map({ "Cook " + $0.title }) { goal.title = name }
             if let priority { goal.priority = priority }
             if let minutes { goal.minutes = minutes }
+            if let recipe { goal.recipe = recipe.updating(goal.recipe) }
         case .finish, .reopen:
-            guard priority == nil, minutes == nil else { throw InputError.invalidGoal }
+            guard priority == nil, minutes == nil, recipe == nil else { throw InputError.invalidGoal }
             goal.completed = action == .finish
         }
         if goal != matches.first { try save(goal, in: scope) }

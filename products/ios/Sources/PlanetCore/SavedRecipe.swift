@@ -1,0 +1,49 @@
+import Foundation
+
+/// The public cooking instructions a player deliberately kept with a goal.
+public struct SavedRecipe: Codable, Equatable, Sendable {
+    public let slug: String
+    public let title: String
+    public let station: String?
+    public let quality: String?
+    public let ingredients: [String]
+    public let hasIngredientSlots: Bool
+    public private(set) var savedAt: Date
+    public var source: URL { URL(string: "https://miracleparade.com/recipes/")!.appendingPathComponent(slug) }
+
+    public init(_ recipe: RecipeGuide.Recipe, at date: Date = Date()) {
+        slug = recipe.slug
+        title = recipe.title
+        station = recipe.station
+        quality = recipe.quality
+        savedAt = date
+        let slots = recipe.dish?.slots ?? []
+        hasIngredientSlots = !slots.isEmpty
+        if slots.isEmpty { ingredients = recipe.ingredients.map { [$0] } ?? [] }
+        else {
+            ingredients = slots.map { slot in
+                var line = (slot.qty.map { "\($0) × " } ?? "") + slot.title
+                if !slot.examples.isEmpty { line += " — options: " + slot.examples.joined(separator: ", ") }
+                return line
+            }
+        }
+    }
+
+    public var instructions: [String] {
+        var lines = [title]
+        if let station { lines.append("Cooked in: " + station) }
+        if let quality { lines.append("Quality: " + quality) }
+        lines += ingredients.isEmpty ? ["No ingredient list was supplied."] : ingredients
+        lines.append("Community recipe reference: " + source.absoluteString)
+        return lines
+    }
+
+    /// Adding the same dish again preserves richer detail and the date of an unchanged snapshot.
+    func updating(_ previous: SavedRecipe?) -> Self {
+        guard let previous, previous.slug == slug else { return self }
+        if previous.hasIngredientSlots && !hasIngredientSlots { return previous }
+        var comparable = self
+        comparable.savedAt = previous.savedAt
+        return comparable == previous ? previous : self
+    }
+}

@@ -55,6 +55,52 @@ final class RecipeGuideTests: XCTestCase {
         await session.close()
     }
 
+    func testSavedDishReopensOfflineInItsOriginalPlan() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("goals.json")
+        let journal = PlayGoalJournal(file: file)
+        let role = PlanetReading.Role(uid: "fixture-role", server: "fixture-region")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: guide())
+        _ = try await session.lookupRecipe(slug: "orchard-soup")
+        let initialPlan = try await journal.read(scope)
+        XCTAssertTrue(initialPlan.goals.isEmpty)
+        _ = try await session.changeGoal(action: "save", title: "Cook Orchard Soup", priority: 5, minutes: 10, recipeSlug: "orchard-soup")
+        let savedPlan = try await journal.read(scope)
+        let goal = try XCTUnwrap(savedPlan.goals.first)
+        let original = try XCTUnwrap(goal.recipe)
+        _ = try await session.changeGoal(action: "save", title: "Soup for Saturday", id: goal.id.uuidString)
+        _ = try await session.changeGoal(action: "finish", title: "Soup for Saturday")
+        _ = try await session.changeGoal(action: "save", title: "Cook Orchard Soup", recipeSlug: "orchard-soup")
+        await session.close()
+
+        let unavailable = guide()
+        do { _ = try await unavailable.recipe("busy"); XCTFail("Expected provider backoff") }
+        catch RecipeGuide.Failure.rateLimited { }
+        let reopened = PlayGoalJournal(file: file)
+        let offline = try await LocalPlanetSession.open(in: scope, readings: [], goals: reopened, recipes: unavailable)
+        let result = try await offline.lookupRecipe(savedGoalID: goal.id.uuidString)
+        for expected in ["Saved on this device:", "Cooking Pot", "2 × Fruit (Rare)", "Golden Pear", "recipes/orchard-soup"] {
+            XCTAssertTrue(result.contains(expected), expected)
+        }
+        let plan = try await reopened.read(scope)
+        XCTAssertEqual(plan.goals.count, 1)
+        let kept = try XCTUnwrap(plan.goals.first)
+        XCTAssertEqual(kept.title, "Soup for Saturday")
+        XCTAssertEqual(kept.priority, 5)
+        XCTAssertEqual(kept.minutes, 10)
+        XCTAssertTrue(kept.completed)
+        XCTAssertEqual(kept.recipe, original)
+        await offline.close()
+
+        let other = PlayGoalScope(journalID: UUID(), role: role)
+        let otherSession = try await LocalPlanetSession.open(in: other, readings: [], goals: reopened, recipes: unavailable)
+        let absent = try await otherSession.lookupRecipe(savedGoalID: goal.id.uuidString)
+        XCTAssertEqual(absent, "This plan has no saved recipe for that goal.")
+        await otherSession.close()
+    }
+
     func testThrottleAppliesToDetailLookupsWhileSearchRemainsAvailable() async throws {
         let catalogue = guide()
         for slug in ["busy", "orchard-soup"] {

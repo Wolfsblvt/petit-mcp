@@ -70,7 +70,7 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
 @available(iOS 26, *)
 private struct LookUpRecipe: FoundationModels.Tool {
     let name = "lookup_cooking_recipe"
-    let description = "Search for a cooking recipe by name or get its ingredients and station by a returned slug. Only send a recipe name or slug to Miracle Parade. Use the journal for personal facts."
+    let description = "Read a cooking goal’s saved recipe by its goal ID, even offline. For a live lookup, send only a recipe name or catalogue slug to Miracle Parade."
     let session: LocalPlanetSession
     let evidence: JournalEvidence
 
@@ -79,10 +79,12 @@ private struct LookUpRecipe: FoundationModels.Tool {
         var query: String?
         @Guide(description: "A slug returned by a previous recipe search. Omit for a name search.")
         var slug: String?
+        @Guide(description: "For an offline recipe, supply only its goal ID from the current plan’s goal list.")
+        var savedGoalID: String?
     }
 
     func call(arguments: Arguments) async throws -> String {
-        let answer = try await session.lookupRecipe(query: arguments.query, slug: arguments.slug)
+        let answer = try await session.lookupRecipe(query: arguments.query, slug: arguments.slug, savedGoalID: arguments.savedGoalID)
         try Task.checkCancellation()
         await evidence.record(answer)
         return answer
@@ -106,13 +108,16 @@ private struct ChangePlayGoal: FoundationModels.Tool {
         var priority: Int?
         @Guide(description: "Estimated duration for this goal in minutes, only for a save when specified.")
         var estimatedMinutes: Int?
+        @Guide(description: "Only when asked to keep a recipe with a goal: its slug from Miracle Parade. Omit for ordinary goal edits.")
+        var recipeSlug: String?
     }
 
     func call(arguments: Arguments) async throws -> String {
         try Task.checkCancellation()
         do {
             let goal = try await session.changeGoal(action: arguments.action.rawValue, title: arguments.title,
-                                                    id: arguments.goalID, priority: arguments.priority, minutes: arguments.estimatedMinutes)
+                                                    id: arguments.goalID, priority: arguments.priority, minutes: arguments.estimatedMinutes,
+                                                    recipeSlug: arguments.recipeSlug)
             let receipt = "Saved goal: " + goal
             await evidence.record(receipt)
             return receipt
