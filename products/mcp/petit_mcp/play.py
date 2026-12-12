@@ -11,7 +11,8 @@ from pydantic import TypeAdapter, ValidationError, validate_call
 
 from .harvest import Harvest
 from .ingredients import BagCounts
-from .server import (forget_neighbor_visit, journal, list_goals, list_neighbor_visits, record_neighbor_visit,
+from .server import (forget_ingredient_count, forget_neighbor_visit, journal, list_goals, list_ingredient_counts,
+                     list_neighbor_visits, record_bag_counts, record_named_bag_counts, record_neighbor_visit,
                      save_goal, what_should_i_do_next)
 
 
@@ -153,17 +154,61 @@ def run_goal(args, parser):
         print(f"Saved goal {args.id}.")
 
 
+def selected_role(args, parser) -> dict:
+    """Use one unambiguous planet or display the choices before touching its records."""
+    if args.uid and args.server:
+        return {"uid": args.uid, "server": args.server}
+    matches = [role for role in journal().planning_roles() if (not args.uid or role["uid"] == args.uid)
+               and (not args.server or role["server"] == args.server)]
+    if len(matches) != 1:
+        choices = ", ".join(f"{plain(r['uid'])} ({plain(r['server'])})" for r in matches)
+        parser.error(f"Choose a planet with --uid and --server before {args.command}." + (f" Matches: {choices}." if choices else ""))
+    return matches[0]
+
+
+def run_bag(args, parser):
+    """Use the same dated counts and public-name matching as the MCP tools."""
+    role = selected_role(args, parser)
+    try:
+        if args.bag_action == "list":
+            rows = validate_call(list_ingredient_counts)(**role)["counts"]
+            for row in rows:
+                print(f"{plain(row['item_id'])} | {row['quantity']} | {plain(row['source'])} | {observation_time(row['observed_at'])}")
+            if not rows:
+                print("No bag counts recorded for this planet.")
+            return
+        if args.bag_action == "forget":
+            result = validate_call(forget_ingredient_count)(**role, item_id=args.item_id)
+            print("Forgot the count." if result["removed"] else "No count recorded for that item.")
+            return
+        if args.by_id:
+            receipt = validate_call(record_bag_counts)(**role, counts={args.item: args.quantity}, observed_at=args.at, source=args.source)
+        else:
+            result = asyncio.run(validate_call(record_named_bag_counts)(**role,
+                readings=[{"name": args.item, "quantity": args.quantity}], observed_at=args.at, source=args.source, language=args.language))
+            if result["status"] != "ok":
+                parser.error(f"Catalogue lookup: {plain(result['status'])}. Try again or use bag record --id ITEM_ID QUANTITY.")
+            if result["unresolved"]:
+                unresolved = result["unresolved"][0]
+                options = ", ".join(plain(row["id"]) for row in unresolved.get("candidates", []))
+                parser.error("No unique catalogue match. Use bag record --id with an exact item ID." + (f" Matches: {options}." if options else ""))
+            receipt = result["journal"]
+        if receipt["recorded"]:
+            print(f"Recorded {plain(receipt['recorded'][0])} | {args.quantity} | {observation_time(receipt['observed_at'])}")
+        elif receipt.get("same_time_counts_preserved"):
+            print("Kept the existing count from the same observation time.")
+        else:
+            print("Kept the newer count already in your bag.")
+    except ValueError as error:
+        if isinstance(error, ValidationError):
+            problem = error.errors(include_input=False)[0]
+            parser.error(f"Invalid {problem['loc'][0]}. {problem['msg']}")
+        parser.error(str(error))
+
+
 def run_visit(args, parser):
     """Keep terminal and assistant visit reports in the same planet journal."""
-    if args.uid and args.server:
-        role = {"uid": args.uid, "server": args.server}
-    else:
-        matches = [role for role in journal().planning_roles() if (not args.uid or role["uid"] == args.uid)
-                   and (not args.server or role["server"] == args.server)]
-        if len(matches) != 1:
-            choices = ", ".join(f"{plain(r['uid'])} ({plain(r['server'])})" for r in matches)
-            parser.error("Choose a planet with --uid and --server before visit." + (f" Matches: {choices}." if choices else ""))
-        role = matches[0]
+    role = selected_role(args, parser)
     try:
         if args.visit_action == "list":
             page = validate_call(list_neighbor_visits)(**role, name=args.name, offset=args.offset)
@@ -207,6 +252,18 @@ def main(argv=None):
     parser.add_argument("--keep", nargs=2, metavar=("ITEM_ID", "QUANTITY"), action="append",
                         help="Reserve this many units of a recorded bag item before pricing a sale. Repeat for other items.")
     commands = parser.add_subparsers(dest="command")
+    bag = commands.add_parser("bag", help="Record, read or forget dated bag counts for one planet")
+    bag_actions = bag.add_subparsers(dest="bag_action", required=True)
+    bag_actions.add_parser("list", help="Show the catalogue ID, count, source and observation time")
+    forget = bag_actions.add_parser("forget", help="Return the count for a catalogue item to unknown")
+    forget.add_argument("item_id")
+    count = bag_actions.add_parser("record", help="Record one absolute count by display name or exact catalogue ID")
+    count.add_argument("item")
+    count.add_argument("quantity", type=int)
+    count.add_argument("--id", dest="by_id", action="store_true", help="Use an exact catalogue ID offline")
+    count.add_argument("--language", default="eng", help="Language of the displayed name, such as eng or deu")
+    count.add_argument("--source", choices=("player_report", "screenshot"), default="player_report")
+    count.add_argument("--at", type=datetime.fromisoformat, help="Count time including its UTC offset. Required for a screenshot.")
     visits = commands.add_parser("visit", help="Record a Neighbor visit, read reports or undo one")
     visit_actions = visits.add_subparsers(dest="visit_action", required=True)
     record = visit_actions.add_parser("record", help="Record a visit now or at a supplied time")
@@ -247,10 +304,13 @@ def main(argv=None):
         parser.error("--visits-since requires a time zone, for example 2026-03-01T10:00:00+01:00")
     if args.state_dir:
         os.environ["PETIT_STATE_DIR"] = str(args.state_dir.resolve())
-    if args.command == "visit":
+    if args.command in {"bag", "visit"}:
         if any(value is not None for value in (args.minutes, args.reward, args.sell, args.birthdays_on, args.visits_since)):
             parser.error("Use session planning options when opening a plan.")
-        run_visit(args, visits)
+        if args.command == "bag":
+            run_bag(args, bag)
+        else:
+            run_visit(args, visits)
         return
     if args.command == "goal":
         if any(value is not None for value in (args.minutes, args.reward, args.uid, args.server, args.sell, args.birthdays_on, args.visits_since)):

@@ -21,6 +21,17 @@ After connecting your shop and crop board, compare several stacks for one trip:
 
 Use the listed item ID when several grades have the same name.
 
+Record a bag count by displayed name and read it back. Replace UID and SERVER
+with your planet's values. With one saved planet you can omit those options.
+
+  Runtime\python.exe companion.py plan --uid UID --server SERVER bag record Wheat 10
+  Runtime\python.exe companion.py plan bag list
+
+If several items have that name, use bag record --id ITEM_ID 10 with the
+catalogue ID you chose. To keep four of that item while pricing the rest:
+
+  Runtime\python.exe companion.py plan --sell-from-bag --keep ITEM_ID 4
+
 You can plan from your own goals before signing in. In a terminal opened in
 the extracted folder, use:
 

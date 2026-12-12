@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from petit_mcp import play
-from petit_mcp.server import record_bag_counts, record_collection_entry, record_neighbor_visit
+from petit_mcp.server import record_collection_entry, record_neighbor_visit
 
 
 class TerminalPlan(unittest.TestCase):
@@ -25,12 +25,35 @@ class TerminalPlan(unittest.TestCase):
         return output.getvalue()
 
     def test_keep_the_whole_recorded_bag_without_needing_a_market_or_catalogue(self):
-        record_bag_counts("1", "fixture", {"crop.1": 4})
+        self.run_plan("--uid", "1", "--server", "fixture", "bag", "record", "--id", "crop.1", "4")
         output = self.run_plan("--sell-from-bag", "--keep", "crop.1", "4")
         self.assertIn("Keep your recorded harvest", output)
         self.assertIn("4 recorded, keep 4, 0 available", output)
         with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
             self.run_plan("--sell", "Wheat", "2", "--keep", "crop.1", "4")
+
+    def test_bag_updates_keep_newer_counts_and_distinguish_zero_from_forgetting(self):
+        role = ["--uid", "42", "--server", "fixture"]
+        when = "2026-03-01T10:00:00Z"
+        result = self.run_plan(*role, "bag", "record", "--id", "crop.1", "0", "--source", "screenshot", "--at", when)
+        self.assertIn("crop.1 | 0", result)
+        self.assertIn("Kept the newer count", self.run_plan("bag", "record", "--id", "crop.1", "8", "--at", "2026-02-28T10:00:00Z"))
+        self.assertIn("crop.1 | 0 | screenshot", self.run_plan("bag", "list"))
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            self.run_plan("bag", "record", "--id", "crop.1", "7", "--source", "screenshot")
+        self.assertIn("Forgot the count", self.run_plan("bag", "forget", "crop.1"))
+        self.assertIn("No bag counts recorded", self.run_plan(*role, "bag", "list"))
+
+    def test_named_bag_entry_returns_candidates_without_overwriting_a_count(self):
+        role = ["--uid", "42", "--server", "fixture"]
+        rows = [{"id": "crop.14", "kind": "crop", "name": "Wheat"}]
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": rows}):
+            self.assertIn("Recorded crop.14 | 10", self.run_plan(*role, "bag", "record", "Wheat", "10"))
+        rows.append({"id": "crop.15", "kind": "crop", "name": "Wheat"})
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": rows}), redirect_stderr(StringIO()) as err, self.assertRaises(SystemExit):
+            self.run_plan("bag", "record", "Wheat", "5")
+        self.assertIn("crop.14, crop.15", err.getvalue())
+        self.assertIn("crop.14 | 10", self.run_plan("bag", "list"))
 
     def test_goal_lifecycle(self):
         self.assertIn("goal set", self.run_plan())
