@@ -239,6 +239,8 @@ private struct ChangePlayGoal: FoundationModels.Tool {
         var priority: Int?
         @Guide(description: "Estimated duration for this goal in minutes, only for a save when specified.")
         var estimatedMinutes: Int?
+        @Guide(description: "The player's own note for this goal. Only on save: omit to preserve it, or use an empty string when asked to clear it.")
+        var note: String?
         @Guide(description: "Only when asked to keep a recipe with a goal: its slug from Miracle Parade. Omit for ordinary goal edits.")
         var recipeSlug: String?
     }
@@ -248,7 +250,7 @@ private struct ChangePlayGoal: FoundationModels.Tool {
         do {
             let goal = try await session.changeGoal(action: arguments.action.rawValue, title: arguments.title,
                                                     id: arguments.goalID, priority: arguments.priority, minutes: arguments.estimatedMinutes,
-                                                    recipeSlug: arguments.recipeSlug)
+                                                    recipeSlug: arguments.recipeSlug, note: arguments.note)
             let receipt = "Saved goal: " + goal
             await evidence.record(receipt)
             return receipt

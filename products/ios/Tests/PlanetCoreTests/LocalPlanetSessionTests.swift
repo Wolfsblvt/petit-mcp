@@ -134,11 +134,13 @@ final class LocalPlanetSessionTests: XCTestCase {
     func testAssistantGoalEditsAreScopedRepeatableAndVisibleToThePlanner() async throws {
         let journal = PlayGoalJournal()
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
-        let created = try await session.changeGoal(action: "save", title: "Check the market", priority: 5, minutes: 8)
+        let created = try await session.changeGoal(action: "save", title: "Check the market", priority: 5, minutes: 8,
+                                                   note: "Keep four wheat for soup.")
         let repeated = try await session.changeGoal(action: "save", title: "Check the market")
         XCTAssertEqual(created, repeated)
         let plan = try await session.answer("plan_play_session", availableMinutes: 10)
         XCTAssertTrue(plan.contains("2 min left"))
+        XCTAssertTrue(plan.contains("Your note: Keep four wheat for soup."))
         let finished = try await session.changeGoal(action: "finish", title: "Check the market")
         let repeatFinish = try await session.changeGoal(action: "finish", title: "Check the market")
         XCTAssertEqual(finished, repeatFinish)
@@ -149,6 +151,10 @@ final class LocalPlanetSessionTests: XCTestCase {
         XCTAssertTrue(stored.goals[0].completed)
         let resumed = try await session.changeGoal(action: "reopen", title: "Check the market")
         XCTAssertEqual(created, resumed)
+        let cleared = try await session.changeGoal(action: "save", title: "Check the market", note: "")
+        XCTAssertFalse(cleared.contains("Your note:"))
+        let afterClear = try await journal.read(.personal)
+        XCTAssertNil(afterClear.goals[0].note)
         await session.close()
     }
 

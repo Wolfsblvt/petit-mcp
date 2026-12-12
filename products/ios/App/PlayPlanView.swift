@@ -67,6 +67,7 @@ struct PlayPlanView: View {
                     Button { editing = goal } label: {
                         VStack(alignment: .leading) {
                             Text(goal.title)
+                            if let note = goal.note { Text(note).lineLimit(2).foregroundStyle(.secondary) }
                             Text("Priority \(goal.priority)/5 · " + (goal.minutes.map { "\($0) min" } ?? "No estimate"))
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
@@ -92,6 +93,7 @@ func validMinutes(_ text: String) -> Bool {
 private struct PlayGoalEditor: View {
     @State var goal: PlayGoal
     @State private var estimate: String
+    @State private var note: String
     @State private var saving = false
     @State private var failure = false
     @State private var confirmDelete = false
@@ -106,6 +108,7 @@ private struct PlayGoalEditor: View {
     init(goal: PlayGoal, existing: Bool, journal: PlayGoalJournal, scope: PlayGoalScope, sample: Bool,
          save: @escaping (PlayGoal) async throws -> Void, delete: @escaping () async throws -> Void) {
         _goal = State(initialValue: goal)
+        _note = State(initialValue: goal.note ?? "")
         _estimate = State(initialValue: goal.minutes.map(String.init) ?? "")
         self.save = save
         self.existing = existing
@@ -121,6 +124,8 @@ private struct PlayGoalEditor: View {
                 TextField("Goal title", text: $goal.title)
                 Stepper("Priority: \(goal.priority) of 5", value: $goal.priority, in: 1...5)
                 TextField("Estimated minutes (optional)", text: $estimate).keyboardType(.numberPad)
+                TextField("Note for this goal", text: $note, axis: .vertical)
+                    .accessibilityIdentifier("play-goal-note")
                 Toggle("Completed", isOn: $goal.completed)
                 if let visit = goal.giftVisit {
                     Section("Gift for " + visit.neighborName) {
@@ -168,6 +173,7 @@ private struct PlayGoalEditor: View {
                         Task { @MainActor in
                             defer { saving = false }
                             goal.minutes = Int(estimate)
+                            goal.setNote(note)
                             do { try await save(goal); dismiss() } catch { failure = true }
                         }
                     }.disabled(saving || goal.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !validMinutes(estimate))

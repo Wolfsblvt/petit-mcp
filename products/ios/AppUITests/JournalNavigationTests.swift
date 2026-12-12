@@ -166,6 +166,9 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Add goal"].tap()
         app.textFields["Goal title"].tap()
         app.textFields["Goal title"].typeText("Water my seedlings")
+        let note = app.descendants(matching: .any)["play-goal-note"]
+        note.tap()
+        note.typeText("Start by the pond")
         app.textFields["Estimated minutes (optional)"].tap()
         app.textFields["Estimated minutes (optional)"].typeText("10")
         app.buttons["Save"].tap()
@@ -179,6 +182,7 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["What should I do first?"].tap()
         let next = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "1. Water my seedlings")).firstMatch
         XCTAssertTrue(next.waitForExistence(timeout: 10))
+        XCTAssertTrue(next.label.contains("Your note: Start by the pond"))
         XCTAssertTrue(app.staticTexts["5 min left in your session."].exists)
         let visit = app.textFields["Minutes for this visit"]
         visit.tap()
