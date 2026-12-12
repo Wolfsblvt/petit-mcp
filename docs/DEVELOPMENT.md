@@ -200,6 +200,10 @@ Type `kitchen` on a saved planet. Use `count Apple 4` if you have four apples. T
 
 Try `dishes 2 Cooking Pot` to check six alternatives at a time for Chef Level 2. Either filter can be omitted. Use `next` to keep the filters and turn the page. A dish number opens the batch estimate, dated counts and what you still need for one more craft. You can also use `recipe Aromatic Fruit Tea` directly. Each comparison uses your whole bag independently. The planner leaves your stock unchanged. Press Enter to return to the same visit.
 
+To plan several dishes together, use `pack 1 2` for two crafts of dish 1 on the current page or `pack Aromatic Fruit Tea 2` by name. Add other dishes the same way. Press Enter to check the whole menu against one shared bag and price only the surplus. If the ingredients fall short, the plan shows what to check before selling. Reopen `kitchen` to see the list and change a total. Use zero to remove a dish.
+
+Use `keep crop.14 4` with an ID from `bag` to keep at least four in total, including any set aside for dishes or gifts. Use `sell` alone to check surplus without adding a reservation, or `sell off` to clear the list and stop pricing. These choices last for this visit. They never sell items or change the saved counts.
+
 Type `rewards` to compare Omnidex discoveries. Enter the counts you know, for example `flowers 9 fish 0`. Changing the visit length keeps those counts. Type `rewards fish 18` to replace the entire list, `rewards card` to return to the saved card alone or `rewards off` to put your usual activities first. Your counts and changes to reward priority expire when you close the plan.
 
 Type `tasks wheel` to search the English task table by board, name or objective. Enter the numbers for the tasks you see, separated by spaces. The plan groups activities that could advance several counters. Check each counter in game, then use the numbers under **Your task boards** to mark a task complete (`tasks done 1`), reopen it (`tasks reopen 1`) or remove it (`tasks remove 1`).

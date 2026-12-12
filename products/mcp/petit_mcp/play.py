@@ -1030,8 +1030,68 @@ def show_dishes(page: dict) -> None:
         print("Type 'next' for more dishes.")
 
 
+def menu_dish(page: dict, number: str) -> str:
+    """Only resolve a number against the most recent comparison for this bag."""
+    dishes = page.get("dishes", [])
+    if len(number) > 2 or not 1 <= int(number) <= len(dishes):
+        raise ValueError("Choose a number from the current 'dishes' list.")
+    slug = dishes[int(number) - 1].get("slug")
+    if not slug:
+        raise ValueError("This dish has no catalogue details. Check the recipe in game.")
+    return slug
+
+
+def show_packing(args: argparse.Namespace) -> None:
+    """Display editable quantities, even if the last recipe lookup failed."""
+    if args.keep_in_bag is None and not args.crafts_before_sale:
+        print("Surplus pricing is off.")
+        return
+    print("This visit | Press Enter to check the whole menu and price any surplus. Your counts stay unchanged.")
+    for slug, crafts in (args.crafts_before_sale or {}).items():
+        print(f"   pack {plain(slug)} {crafts}")
+    for item, quantity in (args.keep_in_bag or {}).items():
+        print(f"   keep {plain(item)} {quantity}")
+
+
+def edit_packing(args: argparse.Namespace, page: dict, command: str, value: str) -> None:
+    """Set visit totals. Validate edits before replacing a working reservation."""
+    if args.sell:
+        raise ValueError("This visit prices explicit --sell quantities. Open a plan without --sell to price a saved bag.")
+    if command == "sell":
+        if value.lower() == "off":
+            args.keep_in_bag = args.crafts_before_sale = None
+        elif not value:
+            args.keep_in_bag = args.keep_in_bag or {}
+        else:
+            raise ValueError("Use 'sell' to price the surplus or 'sell off' to clear the visit's packing list.")
+        return
+    label, _, amount = value.rpartition(" ")
+    label = label.strip()
+    if not label or not amount.isdecimal():
+        raise ValueError("Use 'pack DISH CRAFTS' or 'keep ITEM_ID QUANTITY'. Zero removes an entry.")
+    quantity = int(amount)
+    if command == "pack":
+        if label.isdecimal():
+            label = menu_dish(page, label)
+        elif not catalogue.SEGMENT.fullmatch(label):
+            label = asyncio.run(recipe_slugs([label], "eng"))[label]
+        crafts = dict(args.crafts_before_sale or {})
+        if quantity:
+            crafts[label] = quantity
+        elif crafts.pop(label, None) is None:
+            raise ValueError("That dish is not on your packing list.")
+        args.crafts_before_sale = TypeAdapter(recipes.CraftingList).validate_python(crafts) if crafts else None
+    else:
+        keep = dict(args.keep_in_bag or {})
+        if quantity:
+            keep[label] = quantity
+        elif keep.pop(label, None) is None:
+            raise ValueError("That item has no manual minimum.")
+        args.keep_in_bag = TypeAdapter(BagCounts).validate_python(keep) if keep else {}
+
+
 def session_kitchen(args: argparse.Namespace) -> bool:
-    """Work with one planet's bag. Return to the same visit and replan after a count changes."""
+    """Replan the same visit after a count or packing choice changes."""
     roles = matching_roles(args)
     if len(roles) != 1:
         print("Choose one saved planet to open its kitchen.")
@@ -1040,6 +1100,11 @@ def session_kitchen(args: argparse.Namespace) -> bool:
     print(f"Kitchen | UID {plain(role['uid'])} | server {plain(role['server'])}")
     print("Use 'count Apple 4' or 'id ITEM_ID 4' to save an absolute count. 'bag' lists counts. 'forget ITEM_ID' removes one.")
     print("Try 'dishes', 'dishes 2 Cooking Pot' or 'recipe NAME'. Press Enter to return to your visit.")
+    if not args.sell:
+        print("Try 'pack 1 2' for two crafts of dish 1 or use a recipe name. 'keep ITEM_ID MINIMUM' sets a floor.")
+        print("Each entry replaces its previous total. Zero removes it.")
+        print("Type 'sell' to price surplus, 'sell off' to clear the list. These are estimates for this visit only.")
+        show_packing(args)
     page = {}
     filters = {}
     changed = False
@@ -1052,6 +1117,10 @@ def session_kitchen(args: argparse.Namespace) -> bool:
         try:
             if command == "bag":
                 show_bag(role)
+            elif command in {"pack", "keep", "sell"}:
+                edit_packing(args, page, command, value)
+                show_packing(args)
+                changed = True
             elif command in {"count", "id", "forget"}:
                 if command == "forget":
                     forget_stack(role, value)
@@ -1080,19 +1149,11 @@ def session_kitchen(args: argparse.Namespace) -> bool:
                 page = asyncio.run(validate_call(find_dishes_from_my_bag)(**role, **filters, offset=offset))
                 show_dishes(page)
             elif line.isdecimal():
-                dishes = page.get("dishes", [])
-                if len(line) > 2 or not 1 <= int(line) <= len(dishes):
-                    print("Choose a number from the current 'dishes' list.")
-                    continue
-                dish = dishes[int(line) - 1]
-                if dish.get("slug"):
-                    asyncio.run(recipe_from_bag(dish["slug"], role))
-                else:
-                    print("This dish has no catalogue details. Check the recipe in game.")
+                asyncio.run(recipe_from_bag(menu_dish(page, line), role))
             elif command == "recipe" and value:
                 asyncio.run(recipe_from_bag(value, role))
             else:
-                print("Choose bag, count, id, forget, dishes, next or recipe. Enter returns to the visit.")
+                print("Choose bag, count, id, forget, dishes, next, recipe, pack, keep or sell. Enter returns to the visit.")
         except ValidationError as error:
             print("Check your kitchen entry. " + plain(error.errors(include_input=False)[0]["msg"]))
         except ValueError as error:
@@ -1107,7 +1168,7 @@ def session_choice(args, first, remaining, reopen) -> str:
         print("Type 'tasks wheel' to find a task or 'tasks total 2' to set your First Bazaar count.")
         print("Type 'keepsake' for Neighbors, 'keepsake Heyu' for stages or 'keepsake / NAME' to find a reward.")
         print("Type 'plot wheat' to check a crop for this visit.")
-        print("Type 'kitchen' to count ingredients and find dishes you can make.")
+        print("Type 'kitchen' to count ingredients, plan dishes and price your surplus.")
         print("Use 'want koi', 'wanted' or 'caught' for creatures. Try 'outing rain 22' or 'outing off'.")
         if args.plot:
             print("Use 'plot watered' after watering, 'plot cleared' after removing pests, or 'plot off' to remove the report.")
@@ -1171,6 +1232,8 @@ def session_choice(args, first, remaining, reopen) -> str:
 def play_session(args, harvest, keep, cooking) -> None:
     """Keep the original planet and packing choices while the player adjusts this visit."""
     minutes = args.minutes
+    args.keep_in_bag = keep
+    args.crafts_before_sale = cooking
     args.checklist = None
     args.plot = None
     args.creature_outing = None
@@ -1187,7 +1250,8 @@ def play_session(args, harvest, keep, cooking) -> None:
                                                        subgroup_counts=args.subgroup, checklist=args.checklist, plot=args.plot,
                                                        creature_outing=args.creature_outing,
                                                        server=args.server, harvest=harvest, birthdays_on=args.birthdays_on,
-                                                       visits_since=args.visits_since, keep_in_bag=keep, crafts_before_sale=cooking))
+                                                       visits_since=args.visits_since, keep_in_bag=args.keep_in_bag,
+                                                       crafts_before_sale=args.crafts_before_sale))
             available = None
             if (args.uid is not None or args.server is not None) and not result["matching_planets"]:
                 available = journal().planning_roles()
