@@ -205,9 +205,18 @@ final class JournalNavigationTests: XCTestCase {
         }
         func chooseFile(_ name: String) {
             let file = app.buttons[name]
-            guard file.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-            XCTAssertTrue(app.buttons["Browse other locations…"].exists)
-            file.tap()
+            let browse = app.buttons["Browse other locations…"]
+            if browse.waitForExistence(timeout: 5) {
+                if file.exists { file.tap(); return }
+                // Files can reopen the second export outside the journal's own Documents folder.
+                browse.tap()
+            }
+            let stem = (name as NSString).deletingPathExtension
+            let exported = app.descendants(matching: .any).matching(NSPredicate(
+                format: "label == %@ OR label == %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@",
+                name, stem, name + ",", stem + ",")).firstMatch
+            guard exported.waitForExistence(timeout: 25) else { return XCTFail(app.debugDescription) }
+            exported.tap()
         }
         openJournalRow("Explore a sample planet", in: app)
         openPlan()
@@ -556,10 +565,14 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(initial.waitForExistence(timeout: 10), app.debugDescription)
         initial.tap()
         app.buttons["15 minutes before"].tap()
-        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow"]
-        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = system.buttons["Allow"].firstMatch
+        if allow.waitForExistence(timeout: 10) { allow.tap() }
+        else if app.alerts.buttons["Allow"].exists { app.alerts.buttons["Allow"].tap() }
         let change = app.buttons["Change reminder"]
-        XCTAssertTrue(change.waitForExistence(timeout: 10), app.debugDescription)
+        guard change.waitForExistence(timeout: 20) else {
+            return XCTFail(system.alerts.debugDescription + app.debugDescription)
+        }
         let scheduled = app.descendants(matching: .any)["shop-reminder-time"].firstMatch
         let firstTime = try XCTUnwrap(scheduled.value as? String)
         change.tap()

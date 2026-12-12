@@ -160,6 +160,7 @@ final class PublicGuideTests: XCTestCase {
             #"{"open":[{"board":"footprints","title":"Garden day","set":1}]}"#)
         XCTAssertTrue(report.contains("Water the pear trees"))
         XCTAssertTrue(catalogue.contains("lookup_cooking_recipe"))
+        XCTAssertTrue(catalogue.contains("search_daily_tasks"))
         for id in ["list_play_goals", "change_play_goal", "plan_neighbor_gift", "get_home_crop_bids",
                    "plan_play_session", "latest_planet_reading", "list_saved_tasks", "set_saved_task_done"] {
             XCTAssertFalse(catalogue.contains(id), id)
