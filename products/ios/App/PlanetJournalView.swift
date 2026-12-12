@@ -2,9 +2,15 @@ import SwiftUI
 import UniformTypeIdentifiers
 import PlanetCore
 import PlanetTools
+import WebKit
 
 struct PlanetJournalView: View {
-    @State private var journal = ImportedJournal()
+    @State private var journal = DeviceJournal(.files)
+    @State private var cardJournal = DeviceJournal(.planetCard)
+    @State private var savedCards: [PlanetReading.Role] = []
+    @State private var showingCard = false
+    @State private var confirmingSignOut = false
+    @State private var clearingSignIn = false
     @State private var roles: [PlanetReading.Role] = []
     @State private var loading = true
     @State private var pickingFile = false
@@ -14,20 +20,27 @@ struct PlanetJournalView: View {
     var body: some View {
         NavigationStack {
             List {
-                NavigationLink("What should I do first?") { FirstMoveView(journal: journal, roles: roles) }
+                NavigationLink("What should I do first?") { FirstMoveView(files: journal, imported: roles, cards: cardJournal, saved: savedCards) }
                     .disabled(loading)
-                Section("Your planets") {
+                Section {
+                    Button("Open HoYoLAB Planet Card") { showingCard = true }.disabled(clearingSignIn)
+                    ForEach(savedCards, id: \.self) { role in
+                        NavigationLink {
+                            SavedPlanetView(role: role, journal: cardJournal)
+                        } label: { roleLabel(role) }
+                    }
+                } header: { Text("Planet Cards") } footer: {
+                    Text("Sign in on HoYoLAB, open a planet and review its progress before saving it here.")
+                }
+                Section("Imported planets") {
                     if loading {
                         ProgressView()
                     } else if roles.isEmpty {
-                        Text("No readings saved on this device.").foregroundStyle(.secondary)
+                        Text(savedCards.isEmpty ? "No readings saved on this device." : "No readings imported from Files.").foregroundStyle(.secondary)
                     }
                     ForEach(roles, id: \.self) { role in
                         NavigationLink(value: role) {
-                            VStack(alignment: .leading) {
-                                Text("Planet \(role.uid)").font(.headline)
-                                Text(role.server).font(.subheadline).foregroundStyle(.secondary)
-                            }
+                            roleLabel(role)
                         }
                     }
                 }
@@ -42,15 +55,36 @@ struct PlanetJournalView: View {
                     NavigationLink("My play plan") { PlayPlanView(journal: .device, scope: .personal) }
                     NavigationLink("Recipe guide") { RecipeGuideView() }
                     NavigationLink("Neighbor gift guide") { NeighborGuideView() }
-                    NavigationLink("Home crop bids") { HomeShopView() }
+                    NavigationLink("Home crop bids") { HomeShopView() }.disabled(clearingSignIn)
                 }
             }
             .navigationTitle("Planet journal")
+            .toolbar {
+                Menu("Connection") {
+                    Button("Clear game website sign-ins", role: .destructive) { confirmingSignOut = true }
+                        .disabled(clearingSignIn)
+                }
+            }
+            .confirmationDialog("Clear Planet Card and Starmigo sign-ins on this device?", isPresented: $confirmingSignOut) {
+                Button("Clear sign-in", role: .destructive) {
+                    clearingSignIn = true
+                    Task { @MainActor in
+                        await WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+                        clearingSignIn = false
+                    }
+                }
+            } message: { Text("This clears website data used by both connections. Your saved planet readings, shop display and play plans stay on this device.") }
+            .sheet(isPresented: $showingCard) {
+                PlanetCardSheet { card in savedCards = try await cardJournal.save(card) }
+            }
             .navigationDestination(for: PlanetReading.Role.self) { role in
                 SavedPlanetView(role: role, journal: journal)
             }
             .task {
-                do { roles = try await journal.roles() }
+                do {
+                    savedCards = try await cardJournal.roles()
+                    roles = try await journal.roles()
+                }
                 catch { errorMessage = "Couldn’t open the saved journal." }
                 loading = false
             }
@@ -72,11 +106,18 @@ struct PlanetJournalView: View {
             } message: { Text(errorMessage ?? "") }
         }
     }
+
+    private func roleLabel(_ role: PlanetReading.Role) -> some View {
+        VStack(alignment: .leading) {
+            Text("Planet \(role.uid)").font(.headline)
+            Text(role.server).font(.subheadline).foregroundStyle(.secondary)
+        }
+    }
 }
 
 private struct SavedPlanetView: View {
     let role: PlanetReading.Role
-    let journal: ImportedJournal
+    let journal: DeviceJournal
     @State private var saved: (id: UUID, cards: [PlanetReading])?
     @State private var failed = false
 

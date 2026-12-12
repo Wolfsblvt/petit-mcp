@@ -91,6 +91,14 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Home crop bids"].tap()
         XCTAssertTrue(app.navigationBars["Home crop bids"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Open shop reading from Files"].exists)
+        app.buttons["Open Starmigo shop"].tap()
+        XCTAssertTrue(app.navigationBars["Starmigo"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Review crop bids"].exists)
+        let board = app.switches["Include crop board and listed buyer codes"]
+        XCTAssertEqual(board.value as? String, "0")
+        board.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertEqual(board.value as? String, "1")
+        app.buttons["Close"].tap()
         app.buttons["Explore a sample shop"].tap()
         let units = app.textFields["Units of one crop (optional)"]
         XCTAssertTrue(units.waitForExistence(timeout: 5))
@@ -190,6 +198,17 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["What’s in my latest planet reading?"].tap()
         let level = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Profile · Level: 5")).firstMatch
         XCTAssertTrue(level.waitForExistence(timeout: 10))
+    }
+
+    func testClosePlanetCardWithoutSavingAReading() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Open HoYoLAB Planet Card"].tap()
+        XCTAssertTrue(app.navigationBars["HoYoLAB Planet Card"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Review this card"].exists)
+        app.buttons["Close"].tap()
+        XCTAssertTrue(app.staticTexts["No readings saved on this device."].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Planet 1'")).firstMatch.exists)
     }
 
     func testReadNamedAndUnnamedResidentsFromTheDatedSampleCard() {

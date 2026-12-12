@@ -2,7 +2,7 @@
 
 ## Meaning
 
-The Python application serves a single player's journal over stdio or authenticated HTTP. The native iPhone journal uses a separate Swift core and a local MCP connection to answer questions about the selected planet.
+The Python application serves a single player's journal over stdio or authenticated HTTP. The native iPhone journal uses a separate Swift core and a local MCP connection to answer questions about the selected planet. The player can also open a first-party Planet Card and review a reading before saving it.
 
 ## Current Python implementation
 
@@ -30,7 +30,9 @@ The private installation uses SQLite and a directory for one player's dedicated 
 
 The [Swift package](../products/ios/Package.swift) reads normalized, role-scoped Planet Cards and Chronicle observations. Its progress comparison reports gains, decreases and fields observed on only one date. It preserves both source names and times.
 
-The local history uses a Core Data SQLite file per account in Application Support. It saves the role, source, observation time, recognized progress counters and any observed Neighbor roster. Later sections from the same observation extend that reading. The [SwiftUI journal](../products/ios/App/PlanetJournalView.swift) lists saved planets and shows recent changes, dated readings and displayed resident names offline. Files imports have a dedicated local journal. The built-in sample opens separately. Direct account connection, further player views and the local assistant are still in development.
+The local history uses a Core Data SQLite file per local journal ID in Application Support. It saves the role, source, observation time and recognized progress counters and any observed Neighbor roster. Later sections from the same observation extend that reading. The [SwiftUI journal](../products/ios/App/PlanetJournalView.swift) shows changes and dated readings offline. Files imports and player-selected Planet Cards have separate journals. The built-in sample opens independently.
+
+The [Planet Card sheet](../products/ios/App/PlanetCardSheet.swift) opens HoYoLAB in the app’s WebKit data store. At the player’s request, an isolated script on the official card reads the profile and Omnidex for the displayed UID and region through the first-party resources used by that page. WebKit handles sign-in. Only recognized progress counters, their observation time, source and role reach the review screen. Saving takes a distinct player action. Account-bound role discovery and physical-device login remain under development.
 
 The [local MCP session](../products/ios/Sources/PlanetTools/LocalPlanetSession.swift) connects a client and server through the Swift SDK’s in-memory transport. Opening a planet scopes the session to its saved readings. The questions screen discovers the available tools and invokes the chosen operation through MCP. The tools can show counters from the latest reading, recommend a collection visit and compare two dated readings. The app opens no network listener for these calls.
 
@@ -40,7 +42,7 @@ The [native goal journal](../products/ios/Sources/PlanetCore/PlayGoals.swift) st
 
 Cooking goals can retain the public recipe details the player selected. Opening a goal or asking the local MCP for its saved recipe reads the same plan-scoped copy. A fresh catalogue lookup sends the recipe name or slug to Miracle Parade.
 
-The [home shop reader](../products/ios/Sources/PlanetCore/HomeShop.swift) extracts one dated crop display from a player-selected readings file. Its saved copy contains item IDs, labels, bids, observation time and price-period end. The home market screen and personal chat calculate proceeds from that same display. The source supplies no planet ID, so opening a particular planet exposes only that planet’s own tools.
+The [home shop journal](../products/ios/Sources/PlanetCore/HomeShop.swift) stores a dated crop display from Files or the official global Starmigo event. The [live reader](../products/ios/Sources/PlanetCore/StarmigoShop.swift) reads the home shop in WebKit’s isolated client world. When the player includes the board, it also reads the global event’s default crop listings during the same visit. WebKit supplies its own session. The projection keeps home crop IDs, labels, bids and price deadline. For the board it keeps the row count and current listings identified by crop, bid and buyer code. The player reviews the result before saving it. The source supplies no planet ID.
 
 The import also keeps an optional crop board when the latest home display belongs to the same collector visit. The [crop comparison](../products/ios/Sources/PlanetCore/CropBoard.swift) matches item IDs, groups current listings by buyer code, and excludes buyers whose bids disagree or are incomplete. It reports the best confirmed reachable bid on the displayed board and the gain for one stack over its home bid. The shop’s deadline bounds a current recommendation.
 

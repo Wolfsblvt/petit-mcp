@@ -44,12 +44,12 @@ public struct HomeShopReading: Codable, Equatable, Sendable {
             lines.append("Board only · \(crop.label) [\(crop.itemID ?? "")] · no home bid listed")
             if let comparison = boardComparison(for: crop, units: units, at: now) { lines.append(comparison) }
         }
-        lines.append("This imported shop display has no planet identifier.")
+        lines.append("This shop display has no planet identifier.")
         return lines.joined(separator: "\n")
     }
 }
 
-/// Keeps only the home shop display the player chose to open from Files.
+/// Keeps the home shop display selected from Files or reviewed on the official page.
 public actor HomeShopJournal {
     public static let device = HomeShopJournal(file: URL.applicationSupportDirectory
         .appendingPathComponent("PlanetJournal", isDirectory: true).appendingPathComponent("home-shop.json"))
@@ -70,9 +70,14 @@ public actor HomeShopJournal {
 
     public func importReading(_ data: Data) throws -> HomeShopReading {
         let latest = try Self.latestDisplay(in: data)
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(latest).write(to: file, options: .atomic)
+        try save(latest)
         return latest
+    }
+
+    /// Replace the saved display only after a player selects a file or confirms a live reading.
+    public func save(_ reading: HomeShopReading) throws {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(reading).write(to: file, options: .atomic)
     }
 
     /// Decode the most recent readable shop in a collector export without saving it.

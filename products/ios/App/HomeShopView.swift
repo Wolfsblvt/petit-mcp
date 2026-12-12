@@ -12,6 +12,7 @@ extension HomeShopReading {
 struct HomeShopView: View {
     @State private var reading: HomeShopReading?
     @State private var picking = false
+    @State private var connecting = false
     @State private var opening = false
     @State private var failure: String?
     @State private var quantity = ""
@@ -68,6 +69,8 @@ struct HomeShopView: View {
                 }
             }
             Section {
+                Button("Open Starmigo shop") { connecting = true }
+                    .disabled(opening)
                 Button(reading == nil ? "Open shop reading from Files" : "Choose another shop reading") { picking = true }
                     .disabled(opening)
                 if reading == nil && sample == nil {
@@ -80,10 +83,19 @@ struct HomeShopView: View {
                 if opening { ProgressView("Opening reading…") }
                 if let failure { Text(failure).foregroundStyle(.secondary) }
             } footer: {
-                Text("Choose a readings export with a Starmigo home shop. The newest display replaces the saved one. A matching crop board from the same visit includes its listed buyer codes. Confirm availability in game before traveling. This display has no planet ID.")
+                Text("Review the official home shop or open a readings file. Include the crop board to compare buyers from the same visit. Saving replaces the previous display and buyer list. Check availability before traveling. This shop has no planet ID.")
             }
         }
         .navigationTitle("Home crop bids")
+        .sheet(isPresented: $connecting) {
+            StarmigoShopSheet { display in
+                try await HomeShopJournal.device.save(display)
+                reading = display
+                sample = nil
+                quantity = ""
+                failure = nil
+            }
+        }
         .task {
             do { reading = try await HomeShopJournal.device.read() }
             catch { failure = "Couldn’t open the saved display. Choose its source file to recover it." }
