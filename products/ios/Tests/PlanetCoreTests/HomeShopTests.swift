@@ -1,0 +1,69 @@
+import Foundation
+import PlanetCore
+import PlanetTools
+import XCTest
+
+final class HomeShopTests: XCTestCase {
+    private func shop(_ day: Int, crops: [[String: Any]]?) -> [String: Any] {
+        var facts: [String: Any] = ["crop_refresh_end_unix": "1797076800"]
+        if let crops { facts["crops"] = crops }
+        return ["kind": "shop", "source": "Starmigo", "observed_at": "2026-12-0\(day)T12:00:00Z", "facts": facts]
+    }
+
+    private func packet(_ current: [String: Any], history: [[String: Any]] = []) throws -> Data {
+        try JSONSerialization.data(withJSONObject: [
+            "format": "petit-readings-v4", "observations": [], "markets": ["shop": current], "home_price_history": history
+        ])
+    }
+
+    func testReadingsFileReopensOfflineAndPersonalChatReportsPrices() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let saved = directory.appendingPathComponent("saved.json")
+        let input = directory.appendingPathComponent("export.json")
+        let display = shop(2, crops: [["id": 41, "name": "Wheat", "unit_price": 17],
+                                     ["id": "42", "name": "Pear", "unit_price": NSNull()]])
+        try packet(shop(3, crops: nil), history: [display, shop(1, crops: [])]).write(to: input)
+        let original = try await HomeShopJournal(file: saved).importFile(input)
+        let reopened = try await HomeShopJournal(file: saved).read()
+        XCTAssertEqual(reopened, original)
+        XCTAssertEqual(original.bids.map(\.itemID), ["41", "42"])
+        XCTAssertEqual(original.period(at: original.observedAt), "Within recorded price period")
+        let cutoff = try XCTUnwrap(original.endsAt)
+        XCTAssertEqual(original.period(at: cutoff), "Price period ended")
+        XCTAssertEqual(original.period(at: .distantPast), "Price period unknown")
+        let personal = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), homeShop: reopened)
+        let answer = try await personal.answer("get_home_crop_bids")
+        for expected in ["2026-12-02", "Wheat [41]: 17 Dough per unit", "Pear [42]: Price unknown", "no planet identifier"] {
+            XCTAssertTrue(answer.contains(expected), expected)
+        }
+        let harvest = try await personal.answer("get_home_crop_bids", cropUnits: 8)
+        XCTAssertTrue(harvest.contains("136 Dough for 8"))
+        XCTAssertTrue(harvest.contains("Pear [42]: Price unknown"))
+        await personal.close()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "fixture"))
+        let planet = try await LocalPlanetSession.open(in: scope, readings: [], goals: PlayGoalJournal(), homeShop: reopened)
+        let questions = try await planet.questions()
+        XCTAssertFalse(questions.contains { $0.id == "get_home_crop_bids" })
+        await planet.close()
+    }
+
+    func testAnEmptyDisplayReplacesOldBidsAndFailedImportPreservesIt() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let journal = HomeShopJournal(file: directory.appendingPathComponent("saved.json"))
+        let conflicting = shop(1, crops: [["id": 9, "unit_price": 22], ["id": 9, "unit_price": 5]])
+        let withConflict = try await journal.importReading(packet(conflicting))
+        XCTAssertTrue(withConflict.report().contains("Conflicting or incomplete bids"))
+        let empty = try await journal.importReading(packet(shop(2, crops: []), history: [conflicting]))
+        XCTAssertTrue(empty.bids.isEmpty)
+        XCTAssertTrue(empty.report().contains("No crops were listed"))
+        do {
+            _ = try await journal.importReading(packet(shop(1, crops: []), history: [conflicting]))
+            XCTFail("Expected contradictory displays at one instant to be refused")
+        } catch HomeShopJournal.ImportError.conflictingReadings { }
+        let after = try await journal.read()
+        XCTAssertEqual(after, empty)
+    }
+}

@@ -168,6 +168,8 @@ Open `products/ios/PlanetJournal.xcodeproj` in Xcode, choose the **PlanetJournal
 
 From `products/ios`, run `swift test` with Swift 6.1 or later. The macOS workflow also runs the app on an iPhone simulator. The shared sample lives in `Tests/PlanetCoreTests/Fixtures/progress.json`.
 
+Open **Home crop bids → Explore a sample shop** and enter eight units. The sample wheat bid gives 136 Dough, and the sample pear has an unknown price. The preview leaves your personal shop empty. To keep your own reading, choose a readings export from Files. The app keeps the latest Starmigo crop display in that file, including its observation time, price period and individual item IDs. Open **My play plan → Chat about this plan** and ask “What would eight of my wheat have sold for?” to use the same local reading. Choosing another file replaces the saved display. Each source file remains in Files. A shop display carries no planet ID.
+
 For a device build, manually run **Build unsigned iPhone app** on the desired revision. Its `planet-journal-unsigned` artifact contains `PlanetJournal-unsigned.ipa`, a Release build for `iphoneos` with bundle ID `com.wolfsblvt.petitplanet.journal`. The workflow summary gives the IPA’s SHA-256. A distribution operator can verify that digest and sign the build for authorized devices.
 
 Open a saved or sample planet and choose **Ask about this planet**. Choose **What’s in my latest planet reading?** to see its date, source and recorded counts, including planet level when available. You can also ask for a collection recommendation or compare two visits. These questions work offline and use only the planet you opened.
