@@ -12,6 +12,8 @@ When a connected assistant supports MCP Apps, asking “What should I do first i
 
 Browser preview of the MCP card using a synthetic journal. The two lists are expanded.
 
+For a harvest recommendation, expand **What to sell where**. Each stack shows the quantity to take, the home bid or listed buyer, and the expected Dough. A partial estimate identifies crops with no confirmed price. If a buyer is recommended, the visit code appears alongside the action so you can check the bid in game.
+
 ## Start the origin
 
 Install from source with `uv sync --locked`. Configure the following values outside the repository.

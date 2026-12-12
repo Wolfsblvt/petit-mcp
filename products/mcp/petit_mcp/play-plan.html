@@ -43,11 +43,40 @@
       if (style) node.className = style;
       return node;
     }
-    function recommendation(row, heading) {
+    function harvestDetails(row, sale) {
+      if (row.market_status !== "compared" || sale?.status !== "compared") return null;
+      const option = row.visit_code
+        ? [...sale.complete_trips, ...sale.partial_trips].find(trip => trip.visit_code === row.visit_code)
+        : sale.home;
+      if (!option?.lines.length) return null;
+      const details = document.createElement("details");
+      details.append(element("summary", "What to sell where"));
+      const list = document.createElement("ul");
+      for (const line of option.lines) {
+        const destination = line.sell_at === "visit" ? option.visit_code : "home";
+        const bid = line.proceeds == null ? "no confirmed bid"
+          : destination + " · " + line.unit_bid + " Dough each = " + line.proceeds + " Dough";
+        list.append(element("li", line.quantity + " × " + line.crop + " — " + bid));
+      }
+      details.append(list);
+      if (option.total_proceeds != null) {
+        details.append(element("p", "Total for these stacks: " + option.total_proceeds + " Dough"));
+      } else if (option.lines.some(line => line.proceeds != null)) {
+        details.append(element("p", "Priced stacks only: " + option.known_proceeds + " Dough"));
+      } else {
+        details.append(element("p", "No stack has a confirmed price."));
+      }
+      if (row.unpriced_item_ids?.length) {
+        details.append(element("p", "Other bag items without a confirmed bid: " + row.unpriced_item_ids.join(", ")));
+      }
+      return details;
+    }
+    function recommendation(row, heading, sale) {
       const block = document.createDocumentFragment();
       block.append(element(heading, row.action));
       if (row.reason) block.append(element("p", row.reason));
       if (row.note) block.append(element("p", row.note));
+      if (row.visit_code) block.append(element("p", "Visit code: " + row.visit_code));
       const facts = [];
       if (row.source) facts.push(row.source);
       if (Number.isInteger(row.estimated_minutes)) facts.push(row.estimated_minutes + " min estimate");
@@ -62,6 +91,8 @@
         }
       }
       if (facts.length) block.append(element("p", facts.join(" · "), "source"));
+      const harvest = harvestDetails(row, sale);
+      if (harvest) block.append(harvest);
       return block;
     }
     function status(text) {
@@ -77,7 +108,8 @@
       }
       const rows = plan.recommendations.filter(row => typeof row?.action === "string" && row.action);
       if (!rows.length) { status("This plan has no suggested moves."); return; }
-      byId("first").replaceChildren(recommendation(rows[0], "h1"));
+      const sale = plan.harvest_comparison ?? plan.recorded_harvest?.sale;
+      byId("first").replaceChildren(recommendation(rows[0], "h1", sale));
       const budget = plan.session_plan;
       byId("time").hidden = !budget;
       if (budget) {
@@ -97,7 +129,7 @@
       later.replaceChildren();
       for (const row of rows.slice(1)) {
         const li = document.createElement("li");
-        li.append(recommendation(row, "h2"));
+        li.append(recommendation(row, "h2", sale));
         later.append(li);
       }
       byId("rest").hidden = later.childElementCount === 0;

@@ -32,16 +32,16 @@ def harvest_suggestion(comparison: dict) -> dict:
                 "expires_unix": comparison["period_ends_unix"], "market_status": status}
     if comparison["complete_trips"]:
         trip = comparison["complete_trips"][0]
-        reason = f"Selling the indicated stacks at home or on one visit would bring {trip['total_proceeds']}."
+        reason = f"Selling the indicated stacks at home or on one visit would bring {trip['total_proceeds']} Dough."
         if trip["gain_over_home"] is not None:
-            reason += f" That is {trip['gain_over_home']} more than selling everything at home."
+            reason += f" That is {trip['gain_over_home']} Dough more than selling everything at home."
         return {**evidence, "action": "Check the listed buyer before selling your harvest.", "reason": reason,
                 "visit_code": trip["visit_code"]}
     home = comparison["home"]
     total = home["total_proceeds"]
     if total is not None:
         return {**evidence, "action": "Check the home bid for your harvest.",
-                "reason": f"Home would pay {total}. No confirmed buyer on this board improves that total."}
+                "reason": f"Home would pay {total} Dough. No confirmed buyer on this board improves that total."}
     partial = comparison["partial_trips"][0] if comparison["partial_trips"] else home
     missing = [line["crop"] for line in partial["lines"] if line["proceeds"] is None]
     if len(missing) == len(partial["lines"]):
