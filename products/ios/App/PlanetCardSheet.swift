@@ -1,0 +1,142 @@
+import PlanetCore
+import SwiftUI
+import WebKit
+
+/// Keep sign-in inside the provider's page. The native app receives only a reviewed progress reading.
+@MainActor
+private final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
+    let view = WKWebView()
+    static let page = URL(string: "https://act.hoyolab.com/app/hyg-game-record/index.html")!
+    @Published var host = "act.hoyolab.com"
+    @Published var notice: String?
+
+    override init() {
+        super.init()
+        view.navigationDelegate = self
+        view.uiDelegate = self
+        view.allowsBackForwardNavigationGestures = true
+        openCard()
+    }
+
+    func openCard() {
+        notice = nil
+        view.load(URLRequest(url: Self.page))
+    }
+
+    private func providerPage(_ url: URL?) -> Bool {
+        guard let url, url.scheme == "https", let host = url.host?.lowercased(),
+              url.user == nil, url.password == nil, url.port == nil || url.port == 443 else { return false }
+        return ["hoyolab.com", "hoyoverse.com", "mihoyo.com"].contains { host == $0 || host.hasSuffix("." + $0) }
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if action.targetFrame?.isMainFrame == false || providerPage(action.request.url) {
+            decisionHandler(.allow)
+        } else {
+            notice = "This sign-in page opens outside HoYoLAB or HoYoverse. Choose another sign-in method on the provider page."
+            decisionHandler(.cancel)
+        }
+    }
+
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if action.targetFrame == nil, providerPage(action.request.url) { webView.load(action.request) }
+        return nil
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        host = webView.url?.host ?? ""
+        notice = nil
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if (error as NSError).code != NSURLErrorCancelled {
+            notice = "The provider page couldn’t load. Check your connection and reopen the card."
+        }
+    }
+
+    func read() async throws -> PlanetReading {
+        struct Reply: Decodable { let status: String; let reading: PlanetReading? }
+        guard let url = view.url, url.scheme == "https", url.host == Self.page.host, url.path == Self.page.path,
+              let file = Bundle.main.url(forResource: "read-planet-card", withExtension: "js") else { throw CardError.noCard }
+        let script = try String(contentsOf: file, encoding: .utf8)
+        let result = try await view.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .defaultClient)
+        guard let json = result as? String else { throw CardError.unavailable }
+        let reply = try JSONDecoder().decode(Reply.self, from: Data(json.utf8))
+        if ["no_card", "no_region", "card_changed"].contains(reply.status) { throw CardError.noCard }
+        guard reply.status == "ok", let reading = reply.reading, !reading.counters.isEmpty else { throw CardError.unavailable }
+        return reading
+    }
+}
+
+private enum CardError: Error { case noCard, unavailable }
+
+private struct ProviderPage: UIViewRepresentable {
+    let browser: PlanetCardBrowser
+    func makeUIView(context: Context) -> WKWebView { browser.view }
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+}
+
+struct PlanetCardSheet: View {
+    let save: (PlanetReading) async throws -> Void
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var browser = PlanetCardBrowser()
+    @State private var reviewed: PlanetReading?
+    @State private var busy = false
+    @State private var message: String?
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading) {
+                if let reviewed {
+                    List {
+                        Section("Card to save") {
+                            LabeledContent("Planet UID", value: reviewed.role.uid)
+                            LabeledContent("Region", value: reviewed.role.server)
+                            LabeledContent("Observed", value: reviewed.observedAt.formatted())
+                        }
+                        Section("Progress on this card") {
+                            ForEach(reviewed.counters.keys.sorted(), id: \.self) { key in
+                                LabeledContent(PlanetReading.counterLabel(key), value: String(reviewed.counters[key, default: 0]))
+                            }
+                        }
+                        Button("Save to this device") {
+                            busy = true
+                            Task { @MainActor in
+                                defer { busy = false }
+                                do { try await save(reviewed); dismiss() }
+                                catch { message = "Couldn’t save the reading. Your card is still open." }
+                            }
+                        }.disabled(busy)
+                        Button("Back to card") { self.reviewed = nil }.disabled(busy)
+                    }
+                } else {
+                    Text(browser.host).font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
+                    ProviderPage(browser: browser)
+                    if let notice = browser.notice {
+                        Text(notice).font(.footnote).padding(.horizontal)
+                    }
+                    HStack {
+                        Button("Reopen card") { browser.openCard() }
+                        Spacer()
+                        Button(busy ? "Reading…" : "Review this card") {
+                            busy = true
+                            Task { @MainActor in
+                                defer { busy = false }
+                                do { reviewed = try await browser.read() }
+                                catch CardError.noCard { message = "Open the planet you want to save and wait for its card to finish loading." }
+                                catch { message = "The provider didn’t return progress for this card. Check your sign-in and try again." }
+                            }
+                        }.buttonStyle(.borderedProminent)
+                    }.padding(.horizontal).disabled(busy)
+                }
+            }
+            .navigationTitle("HoYoLAB Planet Card").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+            .alert("Planet Card", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+                Button("OK") { message = nil }
+            } message: { Text(message ?? "") }
+        }
+    }
+}

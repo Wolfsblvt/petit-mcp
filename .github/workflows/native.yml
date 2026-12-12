@@ -17,6 +17,8 @@ jobs:
         working-directory: products/ios
     steps:
       - uses: actions/checkout@v4
+      - name: Test the Planet Card reader with synthetic provider data
+        run: node --test Tests/Browser/planet-card.test.mjs
       - name: Test native game operations on macOS
         run: swift test
       - name: Exercise the journal, local tools and chat availability on iPhone

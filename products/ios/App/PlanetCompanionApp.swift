@@ -8,14 +8,18 @@ struct PlanetCompanionApp: App {
     }
 }
 
-/// Imported observations have a separate, persistent local journal from future signed-in connections.
-actor ImportedJournal {
+/// Files and player-selected web cards have distinct local histories. A viewed card does not prove account ownership.
+actor DeviceJournal {
+    enum Origin: String { case files = "importedPlanetJournal", planetCard = "viewedPlanetCardJournal" }
+    let origin: Origin
     private var history: PlanetHistory?
+
+    init(_ origin: Origin) { self.origin = origin }
 
     private func open() throws -> PlanetHistory {
         if let history { return history }
         let defaults = UserDefaults.standard
-        let key = "importedPlanetJournal"
+        let key = origin.rawValue
         let id = defaults.string(forKey: key).flatMap(UUID.init(uuidString:)) ?? UUID()
         defaults.set(id.uuidString, forKey: key)
         let opened = try PlanetHistory(accountID: id)
@@ -25,6 +29,11 @@ actor ImportedJournal {
 
     func roles() throws -> [PlanetReading.Role] { try open().roles() }
     func readings(for role: PlanetReading.Role) throws -> [PlanetReading] { try open().readings(for: role) }
+    func save(_ card: PlanetReading) throws -> [PlanetReading.Role] {
+        let store = try open()
+        try store.remember(card)
+        return try store.roles()
+    }
 
     func importProgress(from url: URL) throws -> [PlanetReading.Role] {
         let scoped = url.startAccessingSecurityScopedResource()
