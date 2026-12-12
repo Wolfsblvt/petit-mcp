@@ -518,8 +518,16 @@ final class JournalNavigationTests: XCTestCase {
         let earlier = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic Planet Card")).firstMatch
         if !earlier.isHittable { app.swipeUp() }
         earlier.tap()
-        app.buttons["Compare with latest reading"].tap()
-        XCTAssertTrue(app.navigationBars["Reading changes"].waitForExistence(timeout: 5))
+        let compare = app.buttons["Compare with latest reading"]
+        let available = NSPredicate { _, _ in compare.exists && compare.isHittable }
+        let ready = XCTNSPredicateExpectation(predicate: available, object: nil)
+        guard XCTWaiter.wait(for: [ready], timeout: 10) == .completed else {
+            return XCTFail("The earlier reading never offered a usable comparison. " + app.debugDescription)
+        }
+        compare.tap()
+        guard app.navigationBars["Reading changes"].waitForExistence(timeout: 10) else {
+            return XCTFail("Comparison didn’t open. " + app.debugDescription)
+        }
         let delta = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "0 → 1")).firstMatch
         XCTAssertTrue(delta.exists)
         app.navigationBars.buttons.element(boundBy: 0).tap()
