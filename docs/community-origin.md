@@ -10,7 +10,7 @@ Ask “What should I do first in 15 minutes?” or “What changed since Friday?
 
 The visit summary compares shared planet counters, home crop bids and shelves on their own dates. Only the latest shared Neighbor list is available, so the workspace cannot compare past rosters.
 
-Ask for a **Snowfall Keepsake** by reward or Neighbor. The card shows the track, stage cost or personal shortfall, pass requirement and any listed extra-copy price. Include open Footprints to see what their rewards could cover. Browsing the returned matches stays inside the card.
+Ask for a **Snowfall Keepsake** by reward or Neighbor. The card shows the track, stage cost or personal shortfall, pass requirement and any listed extra-copy price. During the season, **Find open Footprints** lets you select tasks and compare their possible earnings against a reward. Remove tasks from the estimate without changing your reported balance. Browsing the returned matches stays inside the card.
 
 Give your assistant the open task titles and board names or use **Find tasks for this visit** on an interactive play-plan card. Pick the tasks you see in game and choose **Add to plan**. **Your task boards** groups common objectives and shows alternatives for ambiguous titles. Mark, reopen or remove one board’s task at a time. Ask for the closest Omnidex reward to compare the next thresholds against the counts you shared.
 

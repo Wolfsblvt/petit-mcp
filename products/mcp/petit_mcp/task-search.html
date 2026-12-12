@@ -1,0 +1,103 @@
+      <details id="task-search" hidden>
+        <summary>Find tasks for this visit</summary>
+        <fieldset>
+          <label for="task-query">Task, objective or board</label>
+          <div class="options">
+            <input id="task-query" type="search" maxlength="300" placeholder="Try wheel or fishing">
+            <button type="button" id="find-tasks">Search</button>
+          </div>
+          <p id="task-feedback" role="status" class="source"></p>
+          <div id="task-matches"></div>
+          <div class="options"><button type="button" id="add-tasks" hidden>Add to plan</button></div>
+        </fieldset>
+      </details>
+    <script>
+    const names = {footprints: "Footprints", "footprints-starter": "Starter Footprints",
+      mingle: "Mingle", "bazaar-first-tasks": "First Bazaar tasks"};
+    const taskQuery = document.getElementById("task-query");
+    const addTasks = document.getElementById("add-tasks");
+    let listedTasks = [];
+    let applyTasks;
+    let footprintsOnly;
+    function presentTaskSearch(listed, enabled, apply, onlyFootprints = false) {
+      const search = byId("task-search");
+      search.hidden = !enabled;
+      search.open = false;
+      clearMatches();
+      taskQuery.value = "";
+      listedTasks = listed;
+      applyTasks = apply;
+      footprintsOnly = onlyFootprints;
+      if (footprintsOnly) {
+        search.querySelector("summary").textContent = "Find open Footprints";
+        addTasks.textContent = "Compare with this reward";
+      }
+    }
+    function clearMatches() {
+      byId("task-matches").replaceChildren();
+      byId("task-matches").onchange = null;
+      addTasks.onclick = null;
+      byId("task-feedback").textContent = "";
+      addTasks.hidden = true;
+    }
+    function showMatches(data) {
+      const feedback = byId("task-feedback");
+      if (data?.status !== "ok" || !Array.isArray(data.matches)) {
+        feedback.textContent = "Couldn’t load the task guide. Try again or tell your assistant what you see.";
+        return;
+      }
+      const matches = footprintsOnly ? data.matches.filter(t => t.snowfall_archiboos) : data.matches;
+      if (!matches.length) {
+        feedback.textContent = footprintsOnly ? "No matching Footprints with Archiboos. Try a shorter word."
+          : "No matching tasks. Try a shorter word.";
+        return;
+      }
+      feedback.textContent = "Choose only open tasks you see in the game. Your assistant receives the tasks you add.";
+      const choices = [];
+      for (const match of matches) {
+        const selected = listedTasks.some(t => t.board === match.board && t.title === match.title && t.action === match.action);
+        const label = element("label");
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.disabled = selected || !match.checklist_task;
+        const text = element("span", (names[match.board] ?? match.board) + " · " + match.title);
+        const hint = selected ? "Already in this plan" : "Check the objective in game";
+        const facts = [match.title !== match.action && match.action, setLabel(match),
+          footprintsOnly && match.snowfall_archiboos + " Archiboos", box.disabled && hint];
+        text.append(element("small", facts.filter(Boolean).join(" · ")));
+        label.append(box, text);
+        byId("task-matches").append(label);
+        choices.push({box, task: match.checklist_task});
+      }
+      const chosen = () => choices.filter(c => c.box.checked).map(c => c.task);
+      addTasks.hidden = false;
+      addTasks.disabled = true;
+      byId("task-matches").onchange = () => { addTasks.disabled = !chosen().length; };
+      addTasks.onclick = () => {
+        const report = toolArguments.checklist ?? {};
+        const tasks = [...(report.tasks ?? []), ...chosen()];
+        if (tasks.length > 100) {
+          feedback.textContent = "A plan holds up to 100 tasks. Remove some or select fewer.";
+          return;
+        }
+        applyTasks({...report, tasks});
+      };
+    }
+    function findTasks() {
+      const query = taskQuery.value.trim();
+      if (!query) { taskQuery.focus(); return; }
+      clearMatches();
+      byId("task-feedback").textContent = "Searching the task guide…";
+      const id = nextId++;
+      setPending({id, onSearch: showMatches});
+      const args = {query, language: toolArguments.language ?? "eng"};
+      send({id, method: "tools/call", params: {name: "search_daily_tasks", arguments: args}});
+    }
+    taskQuery.addEventListener("input", clearMatches);
+    taskQuery.addEventListener("keydown", event => { if (event.key === "Enter") findTasks(); });
+    document.getElementById("find-tasks").addEventListener("click", findTasks);
+    function setLabel(task) {
+      const sets = task.listed_sets ?? [];
+      return sets.length ? (sets.length === 1 ? "Set " : "Sets ") + sets.join(", ") : "";
+    }
+    </script>

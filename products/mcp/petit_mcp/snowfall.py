@@ -157,6 +157,7 @@ async def plan(neighbor, reward, completed_stage, remaining_next, available, has
             tasks = [task for activity in daily["activities"] for task in activity["tasks"] if task.get("snowfall_archiboos")]
             potential = sum(task["snowfall_archiboos"] for task in tasks)
             outlook.update(open_tasks_with_listed_rewards=tasks, potential_archiboos=potential,
+                           completed_footprints=[t for t in daily["reported_done"] if t.get("snowfall_archiboos")],
                            unresolved_tasks=daily["unresolved"])
             for entry in results:
                 budget = entry["budget"]

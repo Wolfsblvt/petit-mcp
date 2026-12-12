@@ -36,6 +36,8 @@
     #task-matches small { display: block; color: var(--muted); }
     #task-search fieldset { margin-top: .5rem; }
     #task-search .options { margin-top: .5rem; }
+    #footprints li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; justify-content: space-between; }
+    #footprints ul { padding-left: 0; }
     #add-tasks { color: var(--paper); background: var(--leaf); }
     select { width: 100%; min-height: 44px; margin-block: .35rem .7rem; }
     #plot input { width: 100%; min-height: 44px; margin-block: .35rem .7rem; }
@@ -103,7 +105,7 @@
     }
     function setPending(request) {
       pending = request;
-      const controls = "#checklist button, #checklist input, #task-search fieldset, #plot fieldset, #plot-result button, #progress fieldset, #reward, #neighbor-picker";
+      const controls = "#checklist button, #checklist input, #task-search fieldset, #plot fieldset, #plot-result button, #progress fieldset, #footprints button, #reward, #neighbor-picker";
       for (const control of document.querySelectorAll(controls)) control.disabled = Boolean(request);
     }
     function choose(label, args) {

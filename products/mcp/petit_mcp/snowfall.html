@@ -12,6 +12,7 @@
       </div>
       <div id="estimate" aria-live="polite"></div>
       <div id="footprints"></div>
+      <!-- task search -->
       <details id="progress" hidden>
         <summary>Update your estimate</summary>
         <form>
@@ -65,6 +66,7 @@
     function rewardKey(match) {
       return JSON.stringify([match.neighbor.ref, match.stage, match.track, rewardTitle(match)]);
     }
+    let updateEstimate;
     function editProgress(match, report) {
       const progress = byId("progress");
       progress.hidden = !hostCapabilities.serverTools || !toolArguments;
@@ -77,19 +79,26 @@
       }
       byId("pass").value = report.has_travel_pass == null ? "" : report.has_travel_pass ? "yes" : "no";
       stage.setCustomValidity("");
-      form.onsubmit = event => {
-        event.preventDefault();
+      updateEstimate = checklist => {
+        if (!form.checkValidity()) {
+          progress.open = true;
+          form.reportValidity();
+          return;
+        }
         if (!stage.value && form.elements.remaining_for_next_stage.value) {
+          progress.open = true;
           stage.setCustomValidity("Include the last completed stage. Use 0 before stage one.");
           stage.reportValidity();
           return;
         }
         const args = {neighbor: match.neighbor.ref};
+        if (checklist) args.checklist = checklist;
         for (const input of form.querySelectorAll("input")) args[input.name] = input.value ? input.valueAsNumber : null;
         const pass = byId("pass").value;
         args.has_travel_pass = pass ? pass === "yes" : null;
         choose(match.neighbor.name, args);
       };
+      form.onsubmit = event => { event.preventDefault(); updateEstimate(); };
     }
     function showReward(match, report) {
       activeReward = rewardKey(match);
@@ -123,6 +132,7 @@
       if (result?.isError || !plan) return status("Couldn’t open the Keepsake budget. Ask again with a Neighbor or reward.");
       planetStatus("");
       byId("neighbor-picker").hidden = true;
+      byId("task-search").hidden = true;
       if (!updated) byId("progress").open = false;
       if (plan.status === "choose_neighbor") {
         if (hostCapabilities.serverTools && toolArguments && plan.neighbors.length) {
@@ -162,11 +172,27 @@
       const tasks = byId("footprints");
       tasks.replaceChildren();
       const outlook = plan.footprints_outlook;
+      const editable = plan.pass_period === "active" && hostCapabilities.serverTools && toolArguments !== null;
+      const listed = [...(outlook?.open_tasks_with_listed_rewards ?? []), ...(outlook?.completed_footprints ?? [])];
+      presentTaskSearch(listed, editable, checklist => updateEstimate(checklist), true);
       if (outlook?.reference_status === "ok") {
         const details = document.createElement("details");
         details.append(element("summary", "Open Footprints · " + outlook.potential_archiboos + " possible Archiboos"));
         const list = document.createElement("ul");
-        for (const task of outlook.open_tasks_with_listed_rewards) list.append(element("li", task.title + " · " + task.snowfall_archiboos));
+        for (const task of outlook.open_tasks_with_listed_rewards) {
+          const item = element("li", "", "options");
+          item.append(element("span", task.title + " · " + task.snowfall_archiboos));
+          const report = toolArguments?.checklist;
+          if (editable && report?.tasks && task.report_indices?.length) {
+            const remove = element("button", "Remove");
+            remove.type = "button";
+            remove.setAttribute("aria-label", "Remove " + task.title + " from estimate");
+            remove.onclick = () => updateEstimate({...report,
+              tasks: report.tasks.filter((_, i) => !task.report_indices.includes(i))});
+            item.append(remove);
+          }
+          list.append(item);
+        }
         if (list.childElementCount) details.append(list);
         if (outlook.unresolved_tasks.length) details.append(element("p", "Unmatched tasks are excluded. Check your board in game."));
         tasks.append(details);

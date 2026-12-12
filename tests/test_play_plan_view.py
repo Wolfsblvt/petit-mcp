@@ -544,6 +544,39 @@ async def browser_specimen():
                     assert not await frame.locator("#footprints").inner_text()
                     assert await page.evaluate("requests.length") == 4
 
+                    await frame.get_by_text("Find open Footprints").click()
+                    await frame.get_by_label("Task, objective or board").fill("trees")
+                    await frame.get_by_role("button", name="Search", exact=True).click()
+                    await page.wait_for_function("requests.length === 5")
+                    search = await page.evaluate("requests[4]")
+                    assert search["params"] == {"name": "search_daily_tasks", "arguments": {"query": "trees", "language": "eng"}}
+                    with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **k: {"status": "ok", "data": tables[path]}):
+                        found = await daily_tasks.search("trees", "eng")
+                    await deliver(id=search["id"], result={"structuredContent": found})
+                    await frame.get_by_role("checkbox", name="Footprints · Garden", exact=False).check()
+                    await frame.get_by_text("Water trees · 2 Archiboos").wait_for()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await frame.get_by_role("button", name="Compare with this reward").click()
+                    await page.wait_for_function("requests.length === 6")
+                    compare = await page.evaluate("requests[5]")
+                    args = compare["params"]["arguments"]
+                    assert compare["params"]["name"] == "plan_snowfall_keepsake"
+                    assert args["neighbor"] == "neighbor.7" and args["reward"] == "Snow pear"
+                    assert args["available_archiboos"] == 2 and args["completed_stage"] == 0
+                    assert daily_tasks.Checklist.model_validate(args["checklist"]) == report
+                    await deliver(id=compare["id"], result={"structuredContent": uncertain})
+                    await page.wait_for_function("requests.length === 7")
+                    await frame.get_by_text("Open Footprints · 2 possible Archiboos").click()
+                    await frame.get_by_role("button", name="Remove Garden from estimate").click()
+                    await page.wait_for_function("requests.length === 8")
+                    remove = await page.evaluate("requests[7]")
+                    assert remove["params"]["arguments"] == {**args, "checklist": {"tasks": []}}
+                    await deliver(id=remove["id"], result={"structuredContent": partial})
+                    await frame.get_by_text("0–4 more Archiboos to earn.", exact=False).wait_for()
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {**partial, "pass_period": "ended"}})
+                    await frame.get_by_text("Redemption closed", exact=False).wait_for()
+                    assert not await frame.locator("#task-search").is_visible()
+
                     save_visits(state)
                     source = (await client.read_resource("ui://petit-planet/changes-v1.html")).contents[0].text
                     await page.evaluate("window.ready=false; window.requests=[]")
