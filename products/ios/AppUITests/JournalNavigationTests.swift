@@ -5,18 +5,22 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         app.buttons["Explore a sample planet"].tap()
-        let guide = app.buttons["Memos and unlocks"]
-        for _ in 0..<5 where !guide.isHittable { app.swipeUp() }
+        let list = app.collectionViews.firstMatch
+        XCTAssertTrue(list.waitForExistence(timeout: 5))
+        // SwiftUI can expose a row below the viewport with no activation point until the list scrolls.
+        list.swipeUp()
+        let guide = list.buttons["Memos and unlocks"]
+        XCTAssertTrue(guide.waitForExistence(timeout: 5), app.debugDescription)
         guide.tap()
         let plan = app.buttons["Plan “Orchard ferry”"]
-        for _ in 0..<3 where !plan.isHittable { app.swipeUp() }
+        XCTAssertTrue(plan.waitForExistence(timeout: 5), app.debugDescription)
         plan.tap()
         XCTAssertEqual(app.textFields["Goal title"].value as? String, "Unlock Orchard ferry")
         app.buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts["Added to your play plan"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.element(boundBy: 0).tap()
+        list.swipeDown()
         let goal = app.staticTexts["Unlock Orchard ferry"]
-        for _ in 0..<5 where !goal.isHittable { app.swipeDown() }
         XCTAssertTrue(goal.waitForExistence(timeout: 5))
     }
 
