@@ -185,7 +185,7 @@ Retain the private Python MCP and the hosted community MCP as independent produc
 
 The native app does not wait for hosted sign-in, a public endpoint or a ChatGPT connector. Shared source semantics, schemas and examples matter; sharing a remotely running process is not required.
 
-Rich ChatGPT embeds are a separate client presentation track. A published ChatGPT app can later render structured companion results through its supported UI integration. ChatGPT cannot directly reach an in-process server inside a suspended iPhone app. Serving that separate experience must not quietly turn into a prerequisite for native browsing or local chat.
+Rich ChatGPT embeds are a separate client presentation track. The Python server provides an MCP Apps view of the first move, session budget and remaining suggestions for compatible assistants. The native journal presents its own local plan. ChatGPT cannot directly reach an in-process server inside a suspended iPhone app. [Private connection and play-plan card](private-origin.md)
 
 ## Delivery approach and product acceptance
 
