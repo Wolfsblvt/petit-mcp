@@ -1,7 +1,7 @@
 # Petit Planet MCP
 
 > [!WARNING]
-> **EARLY DEVELOPMENT — THERE IS NO HOSTED SERVICE OR PLAYER SIGN-UP YET.**
+> **EARLY DEVELOPMENT — NO PUBLIC PLAYER SIGN-UP OR APP STORE RELEASE YET.**
 > The project is taking shape in public. Account coverage and client compatibility are still being tested. Please keep player IDs, screenshots with identifying details, and login material out of public issues.
 
 ![Development stage: pre-alpha](https://img.shields.io/badge/stage-pre--alpha-da692b) [![Test player companion](https://github.com/Wolfsblvt/petit-mcp/actions/workflows/test.yml/badge.svg)](https://github.com/Wolfsblvt/petit-mcp/actions/workflows/test.yml)
@@ -48,6 +48,7 @@ If you already use Docker, you can build the server from source and keep your pl
 | What should I gather to cook three of these? | A recipe shopping list with quantities, grades and ingredient alternatives from the community catalogue |
 | I already have some ingredients. What am I short of? | Your dated bag counts for this planet, allocated across alternatives once per stack |
 | Which of these gifts should I bring a Neighbor? | The named Neighbor's catalogue preferences matched to the items you offer |
+| Is a resident’s birthday coming up? | Named residents on your dated Planet Card matched locally to catalogue birthdays and gifts |
 | What would this harvest earn at these two prices? | Your supplied quantities and bids |
 | What did my shop show? | A dated observation from the optional Starmigo connector |
 | Where could I sell this harvest? | Your home bid compared with matching non-stale listings returned by the Greenmarket Board |
@@ -58,6 +59,12 @@ If you already use Docker, you can build the server from source and keep your pl
 [Connect a local source and run the checks](docs/DEVELOPMENT.md). See [source coverage](docs/source-coverage.md) for what each answer can tell you. The longer-term destination includes a hosted service for players who want to connect without running a server. [Read the product direction](docs/VISION.md).
 
 Petit Planet and its game content belong to their respective owners. This independent project has no affiliation with HoYoverse.
+
+## Try the iPhone journal in Xcode
+
+Open the native project and choose **Explore a sample planet**. The sample has seven of eight dishes, so the journal suggests opening Dishes in the Omnidex. You can inspect the dated observations behind that suggestion. The app also imports progress from a readings export and keeps it on the device. Direct phone sign-in and the on-device assistant are in development. [Run the iPhone app](docs/DEVELOPMENT.md#native-game-operations) · [Native companion design](docs/ios-companion.md)
+
+<a href="docs/images/iphone-sample-planet.png"><img src="docs/images/iphone-sample-planet.png" width="270" alt="iPhone simulator showing the sample planet’s Dishes recommendation, changes since its previous reading and its dated sources"></a>
 
 ## License
 
