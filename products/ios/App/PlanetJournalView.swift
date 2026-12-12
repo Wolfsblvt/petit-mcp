@@ -149,12 +149,7 @@ private struct PlanetTimeline: View {
             }
             if cards.count >= 2, let progress = try? PlanetProgress(earlier: cards[1], latest: cards[0]) {
                 Section {
-                    if progress.changes.isEmpty {
-                        Text(progress.comparable.isEmpty ? "No counters appeared in both readings." : "The comparable counters stayed the same.")
-                    }
-                    ForEach(progress.changes, id: \.field) { change in
-                        LabeledContent(PlanetReading.counterLabel(change.field), value: "\(change.before) → \(change.after)")
-                    }
+                    CounterChanges(progress: progress)
                 } header: {
                     Text("Since the previous reading")
                 } footer: {
@@ -167,6 +162,11 @@ private struct PlanetTimeline: View {
                     NavigationLink {
                         List {
                             Text(card.observedAt.formatted())
+                            if index > 0, let progress = try? PlanetProgress(earlier: card, latest: cards[0]) {
+                                NavigationLink("Compare with latest reading") {
+                                    ReadingComparisonView(progress: progress)
+                                }
+                            }
                             ForEach(card.counters.keys.sorted(), id: \.self) { key in
                                 LabeledContent(PlanetReading.counterLabel(key), value: String(card.counters[key, default: 0]))
                             }
@@ -223,6 +223,50 @@ private struct PlanetTimeline: View {
         }
     }
 
+}
+
+private struct CounterChanges: View {
+    let progress: PlanetProgress
+
+    var body: some View {
+        if progress.changes.isEmpty {
+            Text(progress.comparable.isEmpty ? "No counters appeared in both readings." : "The comparable counters stayed the same.")
+        }
+        ForEach(progress.changes, id: \.field) { change in
+            LabeledContent(PlanetReading.counterLabel(change.field), value: "\(change.before) → \(change.after)")
+        }
+    }
+}
+
+private struct ReadingComparisonView: View {
+    let progress: PlanetProgress
+
+    var body: some View {
+        List {
+            Section("Compared readings") {
+                LabeledContent("From", value: "\(progress.earlier.source) · \(progress.earlier.observedAt.formatted())")
+                LabeledContent("To", value: "\(progress.latest.source) · \(progress.latest.observedAt.formatted())")
+            }
+            Section("Changed counters") {
+                CounterChanges(progress: progress)
+            }
+            if !progress.onlyInEarlier.isEmpty || !progress.onlyInLatest.isEmpty {
+                Section {
+                    counterList("Only in the earlier reading", fields: progress.onlyInEarlier)
+                    counterList("Only in the latest reading", fields: progress.onlyInLatest)
+                } footer: { Text("Each source can report different counters. A missing count is unknown.") }
+            }
+        }
+        .navigationTitle("Reading changes")
+    }
+
+    @ViewBuilder private func counterList(_ title: String, fields: [String]) -> some View {
+        if !fields.isEmpty {
+            DisclosureGroup(title) {
+                ForEach(fields, id: \.self) { Text(PlanetReading.counterLabel($0)) }
+            }
+        }
+    }
 }
 
 struct NeighborRoundView: View {

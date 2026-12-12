@@ -4,6 +4,25 @@ import PlanetTools
 import XCTest
 
 final class LocalPlanetSessionTests: XCTestCase {
+    func testCompareFromADatedVisitOnTheSelectedPlanet() async throws {
+        let role = PlanetReading.Role(uid: "1", server: "fixture")
+        let other = PlanetReading.Role(uid: role.uid, server: "other")
+        func reading(_ seconds: TimeInterval, _ level: Int, for planet: PlanetReading.Role) -> PlanetReading {
+            PlanetReading(role: planet, source: "Test card", observedAt: Date(timeIntervalSince1970: seconds),
+                          counters: ["profile.level": level])
+        }
+        let session = try await LocalPlanetSession.open(for: role, readings: [
+            reading(1.375, 4, for: role), reading(2, 5, for: role), reading(3, 7, for: role), reading(1.5, 88, for: other)
+        ])
+        let result = try await session.answer("compare_planet_readings", since: "1970-01-01T01:00:01.5+01:00")
+        XCTAssertTrue(result.contains("profile.level: 4 → 7"), result)
+        let before = try await session.answer("compare_planet_readings", since: "1970-01-01T00:00:01Z")
+        XCTAssertTrue(before.contains("no saved reading at or before"), before)
+        let after = try await session.answer("compare_planet_readings", since: "1970-01-01T00:00:03Z")
+        XCTAssertTrue(after.contains("no newer reading"), after)
+        await session.close()
+    }
+
     func testDiscoverAndCallQuestionsForTheSelectedPlanet() async throws {
         let fixture = try XCTUnwrap(Bundle.module.url(forResource: "progress", withExtension: "json", subdirectory: "Fixtures"))
         let cards = try JSONDecoder().decode([PlanetReading].self, from: Data(contentsOf: fixture))

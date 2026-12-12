@@ -51,7 +51,8 @@ public struct PlanetReading: Decodable, Sendable {
         roster = facts.roster
     }
 
-    static func instant(_ timestamp: String) -> Date? {
+    /// Parse a journal timestamp with its UTC offset, retaining fractional seconds.
+    public static func instant(_ timestamp: String) -> Date? {
         let clock = ISO8601DateFormatter()
         guard let dot = timestamp.firstIndex(of: ".") else { return clock.date(from: timestamp) }
         // The formatter on older Apple OS versions truncates to milliseconds. A source may supply microseconds.
