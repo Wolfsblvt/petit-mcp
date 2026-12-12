@@ -6,6 +6,9 @@ public struct BagCrop: Codable, Equatable, Sendable, Identifiable {
     public let name: String?
     public let quantity: Int
     public let observedAt: Date
+    public enum Origin: String, Codable, Sendable { case screenshot }
+    public internal(set) var origin: Origin? = nil
+    public var sourceLabel: String { origin == .screenshot ? "confirmed screenshot" : "player count" }
     public var id: String { itemID }
     public var label: String { name ?? itemID }
 }
@@ -14,7 +17,7 @@ extension PlayGoals {
     public var bagReport: String {
         guard !cropBag.isEmpty else { return "No crop counts recorded for this planet." }
         return (["Player-reported crop bag"] + cropBag.map {
-            "\($0.label) [\($0.itemID)] · \($0.quantity) counted · \($0.observedAt.ISO8601Format())"
+            "\($0.label) [\($0.itemID)] · \($0.quantity) counted · \($0.observedAt.ISO8601Format()) · \($0.sourceLabel)"
         }).joined(separator: "\n")
     }
 

@@ -4,6 +4,40 @@ import XCTest
 import PlanetTools
 
 final class CropBagTests: XCTestCase {
+    func testScreenshotCountIsReviewedAndCannotReplaceANewerCount() async throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-crop-bag", withExtension: "png", subdirectory: "Fixtures"))
+        let suggestions = try await ScreenshotCount.read(Data(contentsOf: url))
+        XCTAssertTrue(suggestions.contains { $0.quantity == 12 }, "\(suggestions)")
+        XCTAssertEqual(ScreenshotCount.candidate("× 0")?.quantity, 0)
+        for ambiguous in ["Wheat 12/24", "x1.5", "Box12", "-2", "Level 12"] {
+            XCTAssertNil(ScreenshotCount.candidate(ambiguous))
+        }
+
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "fixture"))
+        let captured = Date(timeIntervalSince1970: 3600)
+        let later = captured.addingTimeInterval(60)
+        let empty = try await journal.read(scope)
+        XCTAssertTrue(empty.cropBag.isEmpty)
+        let saved = try await journal.recordCrop(itemID: "41", name: "Wheat", quantity: 11,
+                                                 in: scope, now: later, screenshotTakenAt: captured)
+        XCTAssertEqual(saved.cropBag.first?.quantity, 11)
+        XCTAssertEqual(saved.cropBag.first?.observedAt, captured)
+        XCTAssertEqual(saved.cropBag.first?.origin, .screenshot)
+        XCTAssertTrue(saved.bagReport.contains("confirmed screenshot"))
+        _ = try await journal.recordCrop(itemID: "41", name: "Wheat", quantity: 0, in: scope, now: later)
+        for stale in [captured, later] {
+            do {
+                _ = try await journal.recordCrop(itemID: "41", name: "Wheat", quantity: 12,
+                                                 in: scope, now: later, screenshotTakenAt: stale)
+                XCTFail("An older or same-time screenshot replaced a manual correction")
+            } catch PlayGoalJournal.InputError.supersededCount {}
+        }
+        let retained = try await journal.read(scope)
+        XCTAssertEqual(retained.cropBag.first?.quantity, 0)
+        XCTAssertNil(retained.cropBag.first?.origin)
+    }
+
     func testReopenedPlanetBagAndLocalAssistantUseTheSameDatedSurplus() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
