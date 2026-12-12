@@ -615,12 +615,17 @@ async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, keep: BagCo
                                   get_market_observation("crop_list"), keep, crafts_by_recipe, language, limit)
 
 
-async def _planet_bag_sale(records, role, shop, board, keep, crafts_by_recipe, language, limit):
+async def _planet_bag_sale(records, role, shop, board, keep, crafts_by_recipe, language, limit, *, birthday_gifts=()):
     """Reserve from the same bag snapshot used to price this planet’s remaining stacks."""
     context = {"role": role}
     reserves = dict(keep or {})
+    gifts = {gift["id"]: gift["pack_quantity"] for gift in birthday_gifts}
+    if gifts:
+        context["birthday_reserve"] = birthday_gifts
+        for item, amount in gifts.items():
+            reserves[item] = max(reserves.get(item, 0), amount)
     if crafts_by_recipe:
-        crafting = await recipes.plan_session(crafts_by_recipe, language, role["uid"], role["server"], records)
+        crafting = await recipes.plan_session(crafts_by_recipe, language, role["uid"], role["server"], records, set_aside=gifts)
         stock = crafting.get("stock_comparison", {})
         if stock.get("status") != "covered_by_recorded_counts":
             return {**context, "status": "check_recipe_before_sale", "crafting_plan": crafting,
@@ -629,7 +634,7 @@ async def _planet_bag_sale(records, role, shop, board, keep, crafts_by_recipe, l
         context["recipe_reserve"] = {"crafts_by_recipe": crafts_by_recipe, "quantities": ingredients,
                                      "source": crafting["source"], "records_used": stock["records_used"]}
         for item, amount in ingredients.items():
-            reserves[item] = max(reserves.get(item, 0), amount)
+            reserves[item] = max(reserves.get(item, 0), gifts.get(item, 0) + amount)
     result = await recorded_sale(records, shop, board, reserves, language, limit)
     return {**result, **context}
 
@@ -685,7 +690,8 @@ def update_play_preferences(preferences: PlayPreferences) -> dict:
     return {"preferences": journal().update_preferences(preferences)}
 
 
-async def session_birthdays(roles: list[dict], day: date, language: Language, visits_since: datetime | None) -> dict:
+async def session_birthdays(roles: list[dict], day: date, language: Language, visits_since: datetime | None,
+                            records: list[dict]) -> dict:
     if not roles:
         return {"status": "no_matching_role", "message": "A birthday lookup needs a matching planet with a saved roster."}
     if len(roles) > 1:
@@ -696,7 +702,7 @@ async def session_birthdays(roles: list[dict], day: date, language: Language, vi
     if visits_since is not None:
         visited = {row["name"].casefold(): row["visited_at"] for row in book.latest_visits(**role)
                    if datetime.fromisoformat(row["visited_at"]) >= visits_since}
-    result = await neighbors.birthdays(book.observed_neighbors(**role), book.ingredient_counts(**role),
+    result = await neighbors.birthdays(book.observed_neighbors(**role), records,
                                        day, 1, language, visited=visited)
     if result.get("already_visited"):
         names = ", ".join(row["name"] for row in result["already_visited"])
@@ -724,7 +730,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, reward priority or
     seasonal invitation target. Give birthdays_on for the in-game birthday date. Give visits_since with a time
     zone to skip Neighbors already visited in this round. To price this planet's recorded crops, pass keep_in_bag
-    with reserve quantities by catalogue ID, {} for all surplus, or crafts_before_sale with the planned crafts per recipe slug."""
+    with reserve quantities by catalogue ID, {} for all surplus, or crafts_before_sale with the planned crafts per recipe slug.
+    Packed birthday gifts are set aside before allocating ingredients and pricing the remainder."""
     if harvest is not None and crop is not None:
         raise ValueError("Include the crop and its quantity in the harvest, or provide the single crop separately.")
     pricing_bag = keep_in_bag is not None or crafts_before_sale is not None
@@ -756,14 +763,16 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
         offer = offers[0] if offers else None
     sale = None
     bag_sale = None
+    records = book.ingredient_counts(**roles[0]) if len(roles) == 1 and (pricing_bag or birthdays_on is not None) else []
+    birthday_plan = await session_birthdays(roles, birthdays_on, language, visits_since, records) if birthdays_on is not None else None
     if harvest is not None:
         sale = harvest_sale(shop, board, harvest, 1)
         suggestions = include_harvest(suggestions, sale)
     elif pricing_bag:
         if len(roles) == 1:
             role = roles[0]
-            bag_sale = await _planet_bag_sale(book.ingredient_counts(**role), role, shop, board, keep_in_bag,
-                                              crafts_before_sale, language, 1)
+            bag_sale = await _planet_bag_sale(records, role, shop, board, keep_in_bag, crafts_before_sale, language, 1,
+                                              birthday_gifts=(birthday_plan or {}).get("packing_list", []))
             suggestions = include_recorded_harvest(suggestions, bag_sale)
         else:
             bag_sale = {"status": "choose_role" if roles else "no_matching_bag", "matching_planets": roles}
@@ -800,7 +809,6 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                             "source": "Starmigo shop", "reason": "The observed crop period is still open.",
                             "price_range_lookup": "assess_home_crop_bids",
                             "observed_at": shop["observed_at"], "expires_unix": shop["facts"]["crop_refresh_end_unix"]})
-    birthday_plan = await session_birthdays(roles, birthdays_on, language, visits_since) if birthdays_on is not None else None
     birthday_visits = neighbors.birthday_moves(birthday_plan) if birthday_plan else []
     if len(roles) == 1:
         role = roles[0]

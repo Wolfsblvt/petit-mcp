@@ -1,6 +1,6 @@
 """Verify ingredient substitutions, incomplete bag knowledge, and the player's local journal."""
 
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -16,6 +16,31 @@ def slot(label, count, *items, partial=False):
 
 
 class IngredientPlans(unittest.IsolatedAsyncioTestCase):
+    async def test_one_stack_can_cover_a_birthday_and_dinner_only_when_enough_remains(self):
+        wheat = "crop.1"
+        day = date(2026, 12, 12)
+        gifts = [{"id": wheat, "name": "Wheat", "pack_quantity": 1}]
+        birthday = {"status": "planned", "packing_list": gifts, "suggestions": []}
+        def recipe(slug, crafts, language):
+            return {"status": "ok", "requirements": [slot("Wheat", crafts, wheat)]}
+
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.neighbors.birthdays", return_value=birthday), patch("petit_mcp.recipes.plan", side_effect=recipe):
+            server.record_bag_counts("42", "one", {wheat: 3})
+            packed = await server.what_should_i_do_next(birthdays_on=day, crafts_before_sale={"buns": 2}, keep_in_bag={wheat: 2})
+            bag = packed["recorded_harvest"]
+            self.assertEqual(bag["birthday_reserve"], gifts)
+            self.assertEqual(bag["recipe_reserve"]["quantities"], {wheat: 2})
+            self.assertEqual(bag["recipe_reserve"]["records_used"][0]["quantity"], 3)
+            self.assertEqual(bag["status"], "all_reserved")
+            self.assertEqual(bag["stacks"][0]["keep_quantity"], 3)
+
+            short = await server.what_should_i_do_next(birthdays_on=day, crafts_before_sale={"buns": 3})
+            self.assertEqual(short["recorded_harvest"]["status"], "check_recipe_before_sale")
+            dish = short["recorded_harvest"]["crafting_plan"]["recipes"][0]
+            self.assertEqual(dish["requirements"][0]["stock"]["unfilled"], 1)
+            self.assertEqual(server.list_ingredient_counts("42", "one")["counts"][0]["quantity"], 3)
+
     async def test_harvest_surplus_reserves_one_allocation_for_every_requested_recipe(self):
         wheat = "crop.1"
         def recipe(slug, crafts, language):

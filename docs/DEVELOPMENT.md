@@ -33,6 +33,8 @@ Enter an absolute count with `uv run --locked petit-plan --uid UID --server SERV
 
 To include resident birthdays, give the date on your in-game calendar, for example `uv run --locked petit-plan --birthdays-on 2026-12-31`. The planner checks your selected planet’s saved roster and suggests gifts from its dated bag counts. With multiple planets, pick one with `--uid` and `--server`. In an MCP client, ask “What should I do first for resident birthdays on December 31, 2026?”
 
+Combine the birthday date with `--sell-from-bag` or `--cook-before-selling` when you plan both errands. The planner packs the selected birthday gifts first, allocates the remaining ingredients across your crafts, then prices surplus crops. A manual `--keep` quantity is the minimum you want to retain in total. The plan leaves your recorded bag unchanged.
+
 If you’ve already visited some Neighbors, tell the assistant when your round began, including your time zone. The terminal equivalent is `--visits-since 2026-12-31T09:00:00+01:00`. The planner skips visits you recorded from that instant onward. Birthday gifts are allocated to the remaining stops. When every named candidate has a visit report, the planner tells you the round is finished.
 
 Record a visit with `uv run --locked petit-plan visit record "Neighbor name" --gift "Gift name"`. Omit the gift when you only want to record the visit. Use `visit list` to see reports, then `visit undo "Neighbor name" TIMESTAMP` to remove one by the exact time shown. With several planets, put `--uid UID --server SERVER` before `visit`. The assistant reads the same reports.

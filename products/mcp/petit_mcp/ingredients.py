@@ -49,7 +49,8 @@ def bag_receipt(counts: dict[str, int], recorded: set[str], stamp: str, *, same_
     return result
 
 
-def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict]) -> dict:
+def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict], *,
+                      set_aside: dict[str, int] | None = None) -> dict:
     """Include just the dated records used by this recipe in the player's answer."""
     slots = recipe["requirements"]
     relevant = {}
@@ -63,6 +64,9 @@ def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict]) 
         if item_id in relevant:
             selected.append({**row, "name": relevant[item_id]} if relevant[item_id] else row)
     counts = {row["item_id"]: row["quantity"] for row in selected}
+    for item, amount in (set_aside or {}).items():
+        if item in counts:
+            counts[item] = max(0, counts[item] - amount)
     return {**recipe, "stock_comparison": {"source": "player-recorded counts", "role": {"uid": uid, "server": server},
             "records_used": selected, **compare_stock(slots, counts)}}
 

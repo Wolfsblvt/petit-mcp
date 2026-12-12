@@ -106,6 +106,10 @@ def display(plan: dict, *, available_planets: list[dict] | None = None) -> str:
     if bag := plan.get("recorded_harvest"):
         if bag.get("role"):
             lines.append("\nRecorded bag: " + plain(bag["role"]["uid"]) + " | " + plain(bag["role"]["server"]))
+        if gifts := bag.get("birthday_reserve"):
+            lines.append("Packed for birthday visits:")
+            for gift in gifts:
+                lines.append(f"   {gift['pack_quantity']} x {plain(gift.get('name') or gift['id'])} [{plain(gift['id'])}]")
         if reserve := bag.get("recipe_reserve"):
             lines.append("Set aside for cooking:")
             names = {row["item_id"]: row.get("name") for row in reserve["records_used"]}
