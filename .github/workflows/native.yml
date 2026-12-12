@@ -20,6 +20,7 @@ jobs:
       - name: Test native game operations on macOS
         run: swift test
       - name: Exercise the journal, local tools and chat availability on iPhone
+        id: simulator
         run: |
           test -d "$(xcrun --sdk iphonesimulator --show-sdk-path)/System/Library/Frameworks/FoundationModels.framework"
           phone=$(xcrun simctl list devices available --json | jq -er '[.devices | to_entries[] | select(.key | contains(".iOS-")) | select((.key | split(".iOS-")[1] | split("-")[0] | tonumber) >= 26) | .value[] | select(.name | startswith("iPhone"))][0].udid')
@@ -27,9 +28,11 @@ jobs:
           xcodebuild test -project PlanetJournal.xcodeproj -scheme PlanetJournal \
             -destination "id=$phone" -parallel-testing-enabled NO \
             -derivedDataPath "$RUNNER_TEMP/planet-ios" -resultBundlePath "$RUNNER_TEMP/journal-test.xcresult"
-      - name: Export sample screen
+      - name: Export simulator screenshots
+        if: ${{ !cancelled() && steps.simulator.outcome != 'skipped' }}
         run: xcrun xcresulttool export attachments --path "$RUNNER_TEMP/journal-test.xcresult" --output-path "$RUNNER_TEMP/journal-screens"
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.simulator.outcome != 'skipped' }}
         with:
           name: sample-planet-screen
           path: ${{ runner.temp }}/journal-screens/*.png

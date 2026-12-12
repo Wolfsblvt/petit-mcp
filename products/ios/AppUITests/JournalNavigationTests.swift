@@ -40,13 +40,18 @@ final class JournalNavigationTests: XCTestCase {
                 }
             }
             guard file.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-            // In the Files grid the cell's midpoint falls on the filename. Open the document thumbnail.
-            let icon = file.images.firstMatch
-            if icon.exists { icon.tap() } else { file.tap() }
+            // Files exposes the thumbnail as a decorative image. Tap that part of its document cell.
+            file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.24)).tap()
             let picker = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"]
             let open = picker.buttons["Open"]
             if open.exists && open.isHittable { open.tap() }
-            XCTAssertTrue(picker.waitForNonExistence(timeout: 10), app.debugDescription)
+            if !picker.waitForNonExistence(timeout: 10) {
+                let attachment = XCTAttachment(screenshot: app.screenshot())
+                attachment.name = "Files picker after tapping the exported document"
+                attachment.lifetime = .keepAlways
+                add(attachment)
+                XCTFail("Document enabled: \(file.isEnabled), hittable: \(file.isHittable). " + app.debugDescription)
+            }
         }
         app.buttons["Explore a sample planet"].tap()
         openPlan()
