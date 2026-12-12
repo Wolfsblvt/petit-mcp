@@ -1,5 +1,5 @@
 import Foundation
-import PlanetCore
+@testable import PlanetCore
 import PlanetTools
 import XCTest
 
@@ -10,7 +10,7 @@ final class LocalPlanetSessionTests: XCTestCase {
         let role = try XCTUnwrap(cards.first?.role)
         let session = try await LocalPlanetSession.open(for: role, readings: cards)
         let choices = try await session.questions()
-        XCTAssertEqual(Set(choices.map(\.id)), ["plan_play_session", "list_play_goals", "next_collection_visit", "compare_planet_readings", "latest_planet_reading"])
+        XCTAssertEqual(Set(choices.map(\.id)), ["plan_play_session", "list_play_goals", "next_collection_visit", "get_collection_progress", "compare_planet_readings", "latest_planet_reading"])
         let latest = try await session.answer("latest_planet_reading")
         XCTAssertTrue(latest.contains("Synthetic Chronicle · 2026-01-03T10:30:00Z"))
         XCTAssertTrue(latest.contains("Profile · Level: 5"))
@@ -57,6 +57,34 @@ final class LocalPlanetSessionTests: XCTestCase {
         XCTAssertTrue(personalAnswer.contains("Check my shopping list"))
         XCTAssertFalse(personalAnswer.contains("Visit neighbors"))
         await personal.close()
+    }
+
+    func testCollectionFocusPersistsPerPlanetAndCanBeOverriddenForOneVisit() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let role = PlanetReading.Role(uid: "1", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let card = PlanetReading(role: role, source: "Synthetic Chronicle", observedAt: Date(timeIntervalSince1970: 0), counters: [
+            "omnidex.categories.dishes.collected": 7, "omnidex.categories.dishes.total": 8,
+            "omnidex.categories.fish.collected": 1, "omnidex.categories.fish.total": 20,
+            "omnidex.categories.plants.collected": 4,
+            "omnidex.categories.shells.collected": 3, "omnidex.categories.shells.total": 3
+        ])
+        try await PlayGoalJournal(file: file).setCollectionFocus(.leastComplete, in: scope)
+        let journal = PlayGoalJournal(file: file)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [card], goals: journal)
+        let alternate = try await session.answer("plan_play_session", collectionFocus: "nearest_finish")
+        let usual = try await session.answer("next_collection_visit")
+        let all = try await session.answer("get_collection_progress")
+        await session.close()
+        XCTAssertTrue(alternate.contains("Open Dishes"))
+        XCTAssertTrue(usual.contains("Open Fish"))
+        XCTAssertTrue(all.contains("Plants: 4 of unknown · cannot rank"))
+        XCTAssertTrue(all.contains("Shells: 3 of 3 · complete"))
+        XCTAssertTrue(all.contains("1970-01-01"))
+        let other = PlayGoalScope(journalID: UUID(), role: role)
+        let separatePlan = try await journal.read(other)
+        XCTAssertNil(separatePlan.collectionFocus)
     }
 
     func testAssistantGoalEditsAreScopedRepeatableAndVisibleToThePlanner() async throws {

@@ -113,6 +113,7 @@ private struct PlanetTimeline: View {
     let journalID: UUID
     var sample = false
     @State private var nextGoal: PlayGoal?
+    @State private var focus: CollectionFocus = .nearestFinish
 
     var body: some View {
         List {
@@ -122,13 +123,18 @@ private struct PlanetTimeline: View {
                     Text("Your priority \(nextGoal.priority)/5" + (nextGoal.minutes.map { " · \($0) min" } ?? ""))
                 }
             }
-            if let role = cards.first?.role, let visit = CollectionVisit.next(for: role, in: cards) {
+            if let role = cards.first?.role, let progress = OmnidexProgress(for: role, in: cards) {
                 Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Open \(visit.category.capitalized) in your Omnidex").font(.headline)
-                        Text("\(visit.collected) of \(visit.total) recorded. This category has the fewest discoveries left among those with comparable counts.")
-                        Text("\(visit.source) · \(visit.observedAt.formatted())")
-                            .font(.caption).foregroundStyle(.secondary)
+                    if let visit = progress.unfinished(focus).first {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Open \(visit.category.capitalized) in your Omnidex").font(.headline)
+                            Text("\(visit.collected) of \(visit.total) recorded · \(focus.title)")
+                            Text("\(visit.source) · \(visit.observedAt.formatted())")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    NavigationLink("View Omnidex progress") {
+                        OmnidexView(progress: progress, focus: $focus, journal: goals, scope: .init(journalID: journalID, role: role))
                     }
                 } header: { Text("Collection visit") }
             }
@@ -174,7 +180,9 @@ private struct PlanetTimeline: View {
         }
         .task {
             guard let role = cards.first?.role else { return }
-            nextGoal = try? await goals.read(.init(journalID: journalID, role: role)).agenda().selected.first
+            let plan = try? await goals.read(.init(journalID: journalID, role: role))
+            nextGoal = plan?.agenda().selected.first
+            focus = plan?.collectionFocus ?? .nearestFinish
         }
     }
 

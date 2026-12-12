@@ -21,8 +21,10 @@ public struct LocalPlanetSession: Sendable {
     }
 
     /// Read the text answer for one of this journal's local operations.
-    public func answer(_ name: String, availableMinutes: Int? = nil) async throws -> String {
-        let arguments: [String: Value]? = availableMinutes.map { ["available_minutes": .int($0)] }
+    public func answer(_ name: String, availableMinutes: Int? = nil, collectionFocus: String? = nil) async throws -> String {
+        var arguments: [String: Value] = [:]
+        arguments["available_minutes"] = availableMinutes.map(Value.int)
+        arguments["collection_focus"] = collectionFocus.map(Value.string)
         return try await call(name, arguments: arguments)
     }
 
@@ -56,17 +58,25 @@ public struct LocalPlanetSession: Sendable {
         }
         let server = Server(name: "Petit Planet", version: "0.1", capabilities: .init(tools: .init()))
         let schema: Value = ["type": "object", "properties": .object([:]), "additionalProperties": false]
-        let planSchema: Value = ["type": "object", "additionalProperties": false, "properties": [
+        var planProperties: [String: Value] = [
             "available_minutes": ["type": "integer", "minimum": 1, "maximum": 1440,
-                                  "description": "Time available for this visit. Omit to use the saved budget."]]]
-        let visit = scope.role.flatMap { CollectionVisit.next(for: $0, in: selected) }
+                                  "description": "Time available for this visit. Omit to use the saved budget."]]
+        if scope.role != nil {
+            planProperties["collection_focus"] = ["type": "string", "enum": ["nearest_finish", "least_complete"],
+                "description": "Override the usual collection focus for this visit."]
+        }
+        let planSchema: Value = ["type": "object", "additionalProperties": false, "properties": .object(planProperties)]
+        let progress = scope.role.flatMap { OmnidexProgress(for: $0, in: selected) }
         let planTool =
             Tool(name: "plan_play_session", title: "What should I do next?",
                  description: "Fit the current plan’s open player goals into the available minutes. A planet with a saved collection reading can also suggest a visit. Use available_minutes for a one-time budget.",
                  inputSchema: planSchema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         let planetTools = [
             Tool(name: "next_collection_visit", title: "Which collection should I visit?",
-                 description: "Suggest the closest unfinished Omnidex category from this planet’s saved progress.",
+                 description: "Suggest an unfinished Omnidex category using this planet’s usual collection focus and saved progress.",
+                 inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
+            Tool(name: "get_collection_progress", title: "How is my Omnidex coming along?",
+                 description: "Read unfinished, complete and partially observed categories from the same dated reading of this planet.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "compare_planet_readings", title: "What changed on my planet?",
                  description: "Compare this planet’s two most recent saved readings and show changes to observed counters.",
@@ -96,7 +106,9 @@ public struct LocalPlanetSession: Sendable {
                 answer = try await PlayGoalTools.apply(request.arguments ?? [:], journal: goals, scope: scope)
             case "plan_play_session":
                 let arguments = request.arguments ?? [:]
-                guard arguments.keys.allSatisfy({ $0 == "available_minutes" }) else { throw MCPError.invalidParams("Use available_minutes for this operation.") }
+                guard arguments.keys.allSatisfy({ $0 == "available_minutes" || ($0 == "collection_focus" && scope.role != nil) }) else {
+                    throw MCPError.invalidParams("Choose arguments available for this plan.")
+                }
                 var minutes: Int?
                 if let value = arguments["available_minutes"] {
                     guard case .int(let count) = value, (1...1440).contains(count) else {
@@ -105,19 +117,36 @@ public struct LocalPlanetSession: Sendable {
                     minutes = count
                 }
                 let plan = try await goals.read(scope)
+                var focus = plan.collectionFocus ?? .nearestFinish
+                if let value = arguments["collection_focus"] {
+                    guard case .string(let name) = value, let chosen = CollectionFocus(rawValue: name) else {
+                        throw MCPError.invalidParams("Use nearest_finish or least_complete for collection_focus.")
+                    }
+                    focus = chosen
+                }
                 var lines = Self.describe(plan.agenda(availableMinutes: minutes))
-                if let visit {
-                    lines.append("Optional collection visit (time unknown): " + Self.describe(visit))
+                if let visit = progress?.unfinished(focus).first {
+                    lines.append("Optional collection visit (time unknown, \(focus.title.lowercased())): " + Self.describe(visit))
                 } else if lines.isEmpty {
                     lines.append("Add a goal to your play plan to choose a first activity.")
                 }
                 answer = lines.joined(separator: "\n")
             case "next_collection_visit":
-                if let visit {
-                    answer = Self.describe(visit)
+                let focus = try await goals.read(scope).collectionFocus ?? .nearestFinish
+                if let visit = progress?.unfinished(focus).first {
+                    answer = Self.describe(visit) + " Focus: " + focus.title + "."
                 } else {
                     answer = "The saved readings have no unfinished category with both a collected count and a total."
                 }
+            case "get_collection_progress":
+                if let progress {
+                    let focus = try await goals.read(scope).collectionFocus ?? .nearestFinish
+                    var lines = ["\(progress.source) · \(progress.observedAt.ISO8601Format())", "Focus: " + focus.title]
+                    lines += progress.unfinished(focus).map { "\($0.category.capitalized): \($0.collected) of \($0.total) · \($0.remaining) remaining" }
+                    lines += progress.categories.filter { $0.remaining == 0 }.map { "\($0.id.capitalized): \($0.counts) · complete" }
+                    lines += progress.categories.filter { $0.remaining == nil }.map { "\($0.id.capitalized): \($0.counts) · cannot rank" }
+                    answer = lines.joined(separator: "\n")
+                } else { answer = "No saved reading of this planet reports Omnidex categories." }
             case "compare_planet_readings":
                 answer = try Self.compare(selected)
             case "latest_planet_reading":
