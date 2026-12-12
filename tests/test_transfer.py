@@ -1,17 +1,52 @@
 from datetime import UTC, datetime
 from pathlib import Path
+import io
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from petit_mcp.journal import Journal
 from petit_mcp import checkin
 from petit_mcp.market import latest_market
 from petit_mcp.planning import PlayPreferences
-from petit_mcp.transfer import export_player, ingest_readings, restore_player
+from petit_mcp.transfer import export_player, ingest_readings, main, restore_player
 
 
 class PlayerTransfer(unittest.TestCase):
+    def test_piped_readings_preserve_display_names_and_leave_goals_on_their_own_device(self):
+        with tempfile.TemporaryDirectory() as temp:
+            collector, server = Path(temp) / "collector", Path(temp) / "server"
+            source = Journal(collector / "companion.sqlite3")
+            receiver = Journal(server / "companion.sqlite3")
+            source.save_goal("garden", "Collector goal", 3, 5, False)
+            receiver.save_goal("garden", "Server goal", 5, 15, False)
+            role = {"uid": "42", "server": "test"}
+            source.remember({"role": role, "source": "card", "observed_at": "2026-03-01T10:00:00Z",
+                             "facts": {"neighbors": {"entries": [{"name": "Étoile 星"}]}}})
+            output = io.StringIO()
+            export_args = ["petit-data", "export-readings", "--state-dir", str(collector), "--stdout"]
+            with patch("sys.stdout", output), patch("sys.argv", export_args):
+                main()
+            packet = output.getvalue().encode("ascii")
+            self.assertNotIn("goals", json.loads(packet))
+
+            def receive(data):
+                stdout = io.StringIO()
+                args = ["petit-data", "ingest-readings", "--state-dir", str(server), "--stdin"]
+                with io.TextIOWrapper(io.BytesIO(data)) as stdin:
+                    with patch("sys.stdin", stdin), patch("sys.stdout", stdout), patch("sys.argv", args):
+                        main()
+                return json.loads(stdout.getvalue())
+
+            with patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit):
+                receive(packet[:-1])
+            self.assertIsNone(receiver.latest(**role))
+            self.assertEqual(receive(packet)["observations_added_or_extended"], 1)
+            self.assertEqual(receive(packet)["observations_added_or_extended"], 0)
+            self.assertEqual(receiver.observed_neighbors(**role)["entries"], [{"name": "Étoile 星"}])
+            self.assertEqual(receiver.list_goals()[0]["title"], "Server goal")
+
     def test_restored_planet_uses_capture_instants_for_card_categories_and_roster(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

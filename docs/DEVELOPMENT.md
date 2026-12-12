@@ -130,6 +130,14 @@ An active bag count transcribed from a screenshot selects `petit-player-v11` for
 
 After collecting, run `petit-data export-readings --state-dir COLLECTOR_PATH --file readings.json` with a fresh private output filename. Transfer that file through your own private channel. On the server, run `petit-data ingest-readings --file readings.json --state-dir SERVER_PATH` as the service user. Choose the directory belonging to the same player. This local operator command has no public upload endpoint.
 
+If you already operate both installations over SSH, you can pipe a readings update into the same player's server without creating a packet file. Both installations need the pipe options. Use your established service account and its installed executable. For example, in a shell with a byte-preserving pipe:
+
+```sh
+petit-data export-readings --state-dir /private/collector --stdout | ssh -T player-host '/opt/petit/bin/petit-data ingest-readings --state-dir /private/player --stdin'
+```
+
+The export stream contains private player readings, including any displayed visit codes. The receiver prints only import counts. A truncated packet fails before the journal changes. Repeating a completed transfer keeps existing goals and preferences and skips readings the receiver already has. Check the command's exit status and the receiver's counts before relying on an update.
+
 The collector sends Chronicle observations, the latest market views and dated home crop bids. History preserves crop IDs, names, unit bids, read times and reported crop-period deadlines. Single-view exports retain the older format when the latest shop carries all the available prices. Update both ends before transferring a multi-reading packet (`petit-readings-v2`) or restoring a full history export (`petit-player-v4`).
 
 Historical seed and goods displays travel in `petit-readings-v4` or `petit-player-v8` when the latest shop alone cannot recover them. Update the receiver before importing these files. Each historical shelf contains only its section, observation time, item IDs and display names. An older installation can contribute its last saved shop as the first baseline.

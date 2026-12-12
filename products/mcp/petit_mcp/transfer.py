@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import sys
 import tempfile
 
 from .account import now
@@ -23,7 +24,8 @@ PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 12))
 READING_FORMATS = ("petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4")
 
 
-def export_player(directory: Path, destination: Path, *, readings_only: bool = False) -> dict:
+def player_packet(directory: Path, *, readings_only: bool) -> tuple[dict, dict]:
+    """Build the portable packet and the non-personal counts for its transfer receipt."""
     goals, observations, markets = [], [], {}
     watches = []
     ingredients = []
@@ -101,17 +103,6 @@ def export_player(directory: Path, destination: Path, *, readings_only: bool = F
                       home_stock_history=stock, neighbor_visits=visits)
         if has_screenshots:
             backup["format"] = "petit-player-v11"
-    # Create the private file exclusively. A previous export remains usable on a failed retry.
-    content = json.dumps(backup, ensure_ascii=False, indent=2).encode("utf-8")
-    fd = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    try:
-        with os.fdopen(fd, "wb") as stream:
-            stream.write(content)
-            stream.flush()
-            os.fsync(stream.fileno())
-    except BaseException:
-        destination.unlink(missing_ok=True)
-        raise
     result = {"goals": len(goals), "crop_watches": len(watches), "observations": len(observations), "markets": len(markets)}
     if ingredients:
         result["ingredient_counts"] = len(ingredients)
@@ -127,6 +118,22 @@ def export_player(directory: Path, destination: Path, *, readings_only: bool = F
         result["home_stock_readings"] = len(stock)
     if visits:
         result["neighbor_visits"] = len(visits)
+    return backup, result
+
+
+def export_player(directory: Path, destination: Path, *, readings_only: bool = False) -> dict:
+    """Create the private file exclusively so a failed retry preserves an earlier export."""
+    backup, result = player_packet(directory, readings_only=readings_only)
+    content = json.dumps(backup, ensure_ascii=False, indent=2).encode("utf-8")
+    fd = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+    except BaseException:
+        destination.unlink(missing_ok=True)
+        raise
     return result
 
 
@@ -148,7 +155,11 @@ def restore_price_history(db, packet: dict) -> int:
 
 def ingest_readings(source: Path, directory: Path) -> dict:
     """Add trusted same-player readings in one transaction. Local plans are outside this operation."""
-    packet = json.loads(source.read_text(encoding="utf-8"))
+    return ingest_packet(json.loads(source.read_text(encoding="utf-8")), directory)
+
+
+def ingest_packet(packet: dict, directory: Path) -> dict:
+    """Merge a trusted same-player packet, preserving local plans and newer observations."""
     if not isinstance(packet, dict) or packet.get("format") not in (*PLAYER_FORMATS, *READING_FORMATS):
         raise ValueError("Unknown observation format.")
     snapshots, markets = packet["observations"], packet["markets"]
@@ -303,10 +314,25 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("operation", choices=("export", "restore", "export-readings", "ingest-readings"))
     parser.add_argument("--state-dir", type=Path, required=True)
-    parser.add_argument("--file", type=Path, required=True)
+    transport = parser.add_mutually_exclusive_group(required=True)
+    transport.add_argument("--file", type=Path, help="Private JSON file to create or read")
+    transport.add_argument("--stdout", action="store_true", help="Pipe an export-readings packet to a trusted receiver")
+    transport.add_argument("--stdin", action="store_true", help="Ingest a readings packet supplied through a pipe")
     args = parser.parse_args()
+    if args.stdout and (args.operation != "export-readings" or sys.stdout.isatty()):
+        parser.error("--stdout requires export-readings and a redirected output for the private packet.")
+    if args.stdin and (args.operation != "ingest-readings" or sys.stdin.isatty()):
+        parser.error("--stdin requires ingest-readings and a redirected input containing the private packet.")
     try:
-        if args.operation in {"export", "export-readings"}:
+        if args.stdout:
+            packet, _ = player_packet(args.state_dir, readings_only=True)
+            # ASCII JSON escapes preserve non-English names even in a text-mode shell pipeline.
+            json.dump(packet, sys.stdout, ensure_ascii=True, separators=(",", ":"))
+            sys.stdout.flush()
+            return
+        if args.stdin:
+            result = ingest_packet(json.load(sys.stdin.buffer), args.state_dir)
+        elif args.operation in {"export", "export-readings"}:
             result = export_player(args.state_dir, args.file, readings_only=args.operation == "export-readings")
         elif args.operation == "ingest-readings":
             result = ingest_readings(args.file, args.state_dir)
