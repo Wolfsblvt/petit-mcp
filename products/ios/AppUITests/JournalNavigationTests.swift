@@ -21,6 +21,12 @@ final class JournalNavigationTests: XCTestCase {
         price.tap()
         let total = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Total: 126 Dough", "Keep 4 × Wheat")).firstMatch
         XCTAssertTrue(total.waitForExistence(timeout: 5))
+        let batch = app.buttons["Use largest counted batch (2)"]
+        if !batch.isHittable { app.swipeDown() }
+        batch.tap()
+        price.tap()
+        let twoLoaves = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Total: 42 Dough", "Keep 8 × Wheat")).firstMatch
+        XCTAssertTrue(twoLoaves.waitForExistence(timeout: 5))
         app.navigationBars.buttons.element(boundBy: 0).tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
         let ingredients = app.buttons["Check ingredients for Sample Garden Loaf"]

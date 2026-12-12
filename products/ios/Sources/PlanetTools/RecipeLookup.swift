@@ -4,7 +4,7 @@ import PlanetCore
 
 enum RecipeLookup {
     static let tool = Tool(name: "lookup_cooking_recipe", title: "Look up a recipe",
-        description: "Search cooking and crafting recipes by query or slug. Read a saved recipe offline with saved_goal_id. On a planet use crafts to scale the ingredients or materials and price_surplus to compare the remaining harvest at the selected device shop.",
+        description: "Search cooking and crafting recipes by query or slug. Read a saved recipe offline with saved_goal_id. On a planet see how many crafts the counted bag covers, use crafts to scale requirements, and use price_surplus to compare the remaining harvest at the selected shop.",
         inputSchema: ["type": "object", "additionalProperties": false,
                       "oneOf": [["required": ["query"]], ["required": ["slug"]], ["required": ["saved_goal_id"]]],
                       "properties": ["query": ["type": "string", "minLength": 1], "slug": ["type": "string", "minLength": 1],
@@ -29,6 +29,9 @@ enum RecipeLookup {
                 }
                 let packing = recipe.packing(in: plan, crafts: crafts)
                 lines.append(price ? packing.sale(in: plan, using: shop) : packing.report)
+                if let batch = recipe.largestCountedBatch(in: plan) {
+                    lines.append("Largest batch from the recorded counts: \(batch). Uncounted stacks may cover more.")
+                }
                 if !recipe.ingredientChoices.isEmpty {
                     lines.append("Ingredient options: " + recipe.ingredientChoices.map { "\($0.name) [\($0.id)]" }.joined(separator: ", "))
                 }
