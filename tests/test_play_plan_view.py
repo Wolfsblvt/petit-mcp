@@ -74,6 +74,7 @@ async def browser_specimen():
                     await frame.get_by_text("Tell your assistant which UID and server to use.").wait_for()
                     assert await frame.get_by_role("button").count() == 0
                     assert not await frame.locator("#duration").is_visible()
+                    assert not await frame.locator("#counts").is_visible()
                     await deliver(method="ui/notifications/tool-input", params={"arguments": original})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": result.structuredContent})
                     pick = frame.get_by_role("button", name="42 · hill")
@@ -95,7 +96,8 @@ async def browser_specimen():
                     await frame.get_by_text("What to keep before selling").click()
                     assert "keep 9 of 9 counted" in await frame.locator("#bag").inner_text()
                     await page.wait_for_function("requests.length === 3")
-                    assert (await page.evaluate("requests[2].params.structuredContent")) == {"selected_planet": {"uid": "42", "server": "hill"}}
+                    assert await page.evaluate("requests[2].params.structuredContent") == {
+                        "selected_planet": {"uid": "42", "server": "hill"}, "visit_minutes": 15}
                     await frame.get_by_role("button", name="42 · garden").click()
                     await page.wait_for_function("requests.length === 4")
                     second = await page.evaluate("requests[3]")
@@ -200,6 +202,8 @@ async def browser_specimen():
                     await deliver(method="ui/notifications/tool-input", params={"arguments": counted})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
                         "recommendations": [{"action": "Choose a planet."}], "matching_planets": planets}})
+                    await frame.get_by_role("heading", name="Choose a planet.").wait_for()
+                    assert not await frame.locator("#counts").is_visible()
                     await frame.get_by_role("button", name="42 · garden").click()
                     await page.wait_for_function("requests.length === 10")
                     selected = await page.evaluate("requests[9]")
@@ -220,6 +224,45 @@ async def browser_specimen():
                     await page.wait_for_function("requests.length === 14")
                     assert await page.evaluate("requests[13].params.arguments") == {
                         **planets[1], "minutes": 10, "subgroup_counts": None, "prioritize_reward": True}
+                    switched = await page.evaluate("requests[13]")
+                    await deliver(id=switched["id"], result={"structuredContent": {
+                        "recommendations": [{"action": "Check the garden."}], "matching_planets": planets[1:],
+                        "session_settings": {"prioritize_reward": True}}})
+                    await page.wait_for_function("requests.length === 15")
+                    await frame.get_by_text("Compare Omnidex rewards").click()
+                    flowers = frame.get_by_role("spinbutton", name="Flowers")
+                    fish = frame.get_by_role("spinbutton", name="Fish")
+                    assert await flowers.input_value() == ""
+                    await flowers.fill("-1")
+                    compare = frame.get_by_role("button", name="Compare counts")
+                    await compare.click()
+                    assert not await flowers.evaluate("e => e.validity.valid")
+                    await flowers.fill("8")
+                    await fish.fill("0")
+                    await fish.press("Enter")
+                    await page.wait_for_function("requests.length === 16")
+                    edit = await page.evaluate("requests[15]")
+                    values = {"flowers": 8, "fish": 0}
+                    assert edit["params"]["arguments"] == {**switched["params"]["arguments"], "subgroup_counts": values}
+                    await deliver(id=edit["id"], result={"structuredContent": {
+                        "recommendations": rows, "matching_planets": planets[1:], "session_settings": {"prioritize_reward": True},
+                        "session_plan": {"available_minutes": 10, "remaining_minutes": 10, "planned_minutes": 0}}})
+                    await page.wait_for_function("requests.length === 17")
+                    selection = await page.evaluate("requests[16].params.structuredContent")
+                    assert selection == {"selected_planet": planets[1], "prioritize_reward": True,
+                                         "visit_minutes": 10, "subgroup_counts": values}
+                    assert await fish.input_value() == "0"
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await frame.get_by_role("button", name="Skip rewards").click()
+                    await page.wait_for_function("requests.length === 18")
+                    skip = await page.evaluate("requests[17]")
+                    assert skip["params"]["arguments"] == {**switched["params"]["arguments"], "prioritize_reward": False}
+                    ordinary = await client.call_tool(**skip["params"])
+                    assert not ordinary.isError
+                    await deliver(id=skip["id"], result={"structuredContent": ordinary.structuredContent})
+                    await page.wait_for_function("requests.length === 19")
+                    assert await fish.input_value() == "" and await flowers.input_value() == ""
+                    assert not await frame.get_by_role("button", name="Skip rewards").is_visible()
 
                     invitation = await client.call_tool("what_should_i_do_next", {
                         "snowfall_invitation": {"neighbor": "Heyu", "starsea_encounters": 0}})

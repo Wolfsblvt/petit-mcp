@@ -15,6 +15,16 @@
         </div>
         <p class="source">Your usual budget stays the same.</p>
       </fieldset>
+      <details id="counts" hidden>
+        <summary>Compare Omnidex rewards</summary>
+        <p class="source">Enter discoveries for this visit. Leave unknown counts blank. A zero means none discovered.</p>
+        <div id="tracks"></div>
+        <div class="options">
+          <button type="button" id="compare-rewards">Compare counts</button>
+          <button type="button" id="skip-rewards">Skip rewards</button>
+        </div>
+        <p class="source">Your assistant receives the counts you compare. Your journal stays unchanged.</p>
+      </details>
       <details id="deferred" hidden><summary>Goals outside this plan</summary><ul id="deferred-goals"></ul></details>
       <details id="rest" hidden><summary id="rest-title"></summary><ol id="later" start="2"></ol></details>
     </section>
@@ -30,6 +40,36 @@
     document.getElementById("replan").addEventListener("click", replan);
     minutesInput.addEventListener("keydown", event => {
       if (event.key === "Enter") replan();
+    });
+    const tracks = ["fish", "insects", "shore-dwellers", "crops", "flowers"];
+    const countFields = tracks.map(track => {
+      const label = document.createElement("label");
+      label.textContent = track[0].toUpperCase() + track.slice(1);
+      const input = document.createElement("input");
+      input.name = track;
+      input.type = "number";
+      input.inputMode = "numeric";
+      input.min = "0";
+      input.step = "1";
+      input.placeholder = "—";
+      input.addEventListener("keydown", event => {
+        if (event.key === "Enter") compareCounts();
+      });
+      label.append(input);
+      document.getElementById("tracks").append(label);
+      return input;
+    });
+    function compareCounts() {
+      const counts = {};
+      for (const input of countFields) {
+        if (!input.reportValidity()) return;
+        if (input.value) counts[input.name] = input.valueAsNumber;
+      }
+      choose("Omnidex rewards", {prioritize_reward: true, subgroup_counts: Object.keys(counts).length ? counts : null});
+    }
+    document.getElementById("compare-rewards").addEventListener("click", compareCounts);
+    document.getElementById("skip-rewards").addEventListener("click", () => {
+      choose("this visit", {prioritize_reward: false, subgroup_counts: null});
     });
     const matchesPlanet = (plan, chosen) => (plan?.recommendations?.length || plan?.action) &&
       plan.matching_planets?.some(role => samePlanet(role, chosen));
@@ -225,6 +265,9 @@
       byId("bag").replaceChildren(...bagPacking(plan.recorded_harvest));
       const budget = plan.session_plan;
       byId("duration").hidden = !hostCapabilities.serverTools || toolArguments === null;
+      byId("counts").hidden = byId("duration").hidden || roles.length > 1;
+      byId("skip-rewards").hidden = !plan.session_settings?.prioritize_reward && !toolArguments?.subgroup_counts;
+      for (const input of countFields) input.value = toolArguments?.subgroup_counts?.[input.name] ?? "";
       minutesInput.value = budget?.available_minutes ?? "";
       byId("time").hidden = !budget;
       if (budget) {

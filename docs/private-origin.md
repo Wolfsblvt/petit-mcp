@@ -14,13 +14,19 @@ Browser preview of the MCP card using a synthetic journal. The two lists are exp
 
 For a [Snowfall Keepsake](source-coverage.md#season-of-snowfall-keepsakes), tell the assistant the Neighbor, last completed stage, amount left on the next stage and Archiboos on hand. **Browse rewards** switches among matches in the answer. Open Footprints count as possible earnings until you collect them. A move-in question uses separate evidence. Give your Starsea encounter count and Bond level to see the next step beside the reported progress and season cutoff.
 
+<img src="images/assistant-snowfall.png" width="320" alt="The sample Frost lantern requires a pass and three more Archiboos. The open Garden task offers two.">
+
+Browser preview with synthetic rewards and progress. One Archiboo would still be missing after collecting the listed rewards.
+
 Tell the assistant which tasks are open and on which boards. Expand **Your task boards** to see which counters share an objective, distinguish similar titles by set and check the next one-time Bazaar milestone if you supplied a completed count. For a reward-focused plan, **Next Omnidex rewards** shows the recorded counts, their sources and the rewards listed for each nearest threshold. Confirm progress and claims in game.
 
 Try “I’ve discovered nine flowers. What should I do first in fifteen minutes?” You can give counts before connecting a planet. Changing the time keeps those counts for the current plan. Switching to another planet clears them and looks for rewards on that planet instead.
 
-<img src="images/assistant-snowfall.png" width="320" alt="The sample Frost lantern requires a pass and three more Archiboos. The open Garden task offers two.">
+On an interactive card, open **Compare Omnidex rewards**. If several planets match, choose one first. Fill in the discovery counts you know and choose **Compare counts**. Clear every field to compare just the card readings. **Skip rewards** returns to the other activities. These buttons send the revised choices through your assistant to the planner. They leave your saved preferences alone.
 
-Browser preview with synthetic rewards and progress. One Archiboo would still be missing after collecting the listed rewards.
+<img src="images/assistant-rewards.png" width="320" alt="With eight flowers discovered and zero fish, two more flower discoveries would earn three sample ribbons.">
+
+Browser preview with synthetic counts and rewards. Blank fields leave the other categories unknown.
 
 If you have less time than expected, change **Minutes for this visit** and choose **Replan**. The card asks the planner for a fresh answer with the new time and your other selections. It leaves the saved budget alone. This control needs a host that can supply the original question arguments and call the planner again.
 

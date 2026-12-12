@@ -46,15 +46,15 @@ def prioritize(suggestions: list[dict], plan: dict, *, dish: dict | None = None)
             message = "The Omnidex reward table couldn’t be read. Try again later."
         return {"reward_status": status, "reward_message": message}
     gap = tracks[0]["next_threshold"]["remaining"]
-    names = " or ".join(row["track"] for row in tracks)
-    action = f"Check your Omnidex for one undiscovered entry in {names}."
+    names = " or ".join(row["track"].title() for row in tracks)
+    action = f"Open {names} in your Omnidex and look for an undiscovered entry."
     if dish and dish.get("status") == "candidate" and dish.get("name"):
         action = f"Check whether {dish['name']} is undiscovered in your Omnidex."
         if dish.get("cookware"):
             action += f" If it is, check the recipe at your {dish['cookware']}."
     entry = "new discovery" if gap == 1 else "new discoveries"
     suggestions.insert(0, {"action": action,
-            "reason": f"The closest published milestone takes {gap} {entry} in {names} from the recorded count.",
+            "reason": f"Your closest known reward takes {gap} {entry} in {names}.",
             **({"dish_to_check": dish} if dish is not None else {}),
             "source": plan.get("source"), "milestones": [
                 {"track": row["track"], "count": row["current"], "count_source": row["count_source"],

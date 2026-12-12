@@ -68,7 +68,7 @@ class OmnidexRewards(unittest.IsolatedAsyncioTestCase):
             unavailable = (await what_should_i_do_next())["recommendations"][0]
             self.assertEqual(unavailable["milestones"][0]["remaining"], 10)
             self.assertEqual(unavailable["dish_to_check"]["status"], "rate_limited")
-            self.assertIn("one undiscovered entry in dishes", unavailable["action"])
+            self.assertIn("Open Dishes in your Omnidex", unavailable["action"])
 
     async def test_thresholds_use_their_own_measure_and_day(self):
         role = {"uid": "1", "server": "test"}

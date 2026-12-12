@@ -24,10 +24,13 @@
     .options button { min-height: 44px; padding: .4rem .8rem; font: inherit; color: var(--leaf);
       border: 1px solid var(--rule); border-radius: .5rem; background: var(--paper); cursor: pointer; }
     .options button[aria-pressed="true"] { border-color: var(--leaf); font-weight: 650; }
-    #duration input, select { width: 6rem; padding: .4rem; border: 1px solid var(--rule); border-radius: .5rem;
+    #duration input, #counts input, select { width: 6rem; padding: .4rem; border: 1px solid var(--rule); border-radius: .5rem;
       color: var(--ink); background: var(--paper); font: inherit; }
+    #counts label { display: flex; justify-content: space-between; gap: .5rem; align-items: center; margin: .4rem 0; }
+    #counts input { min-height: 44px; text-align: right; }
+    #counts .options { margin-top: .8rem; }
     select { width: 100%; min-height: 44px; margin-block: .35rem .7rem; }
-    #duration button { background: var(--leaf); color: var(--paper); }
+    #duration button, #compare-rewards { background: var(--leaf); color: var(--paper); }
     ol { margin: .5rem 0 0; padding-left: 1.5rem; }
     ul { margin: .5rem 0; padding-left: 1.5rem; }
     li { padding-left: .2rem; }
@@ -168,9 +171,16 @@
           selection.selected_shop = args.shop_label;
           labels.push("shop " + args.shop_label);
         }
-        if (minutes) {
-          selection.visit_minutes = minutes;
-          labels.push(minutes + " minutes for this visit");
+        if (args.minutes && data.session_plan?.available_minutes === args.minutes) {
+          selection.visit_minutes = args.minutes;
+          labels.push(args.minutes + " minutes for this visit");
+        }
+        if (typeof args.prioritize_reward === "boolean" && Object.hasOwn(args, "subgroup_counts")) {
+          selection.prioritize_reward = args.prioritize_reward;
+          selection.subgroup_counts = args.subgroup_counts;
+          const counts = Object.entries(args.subgroup_counts ?? {}).map(([track, count]) => track + " " + count);
+          labels.push(args.prioritize_reward ? "Omnidex rewards using " + (counts.join(", ") || "card counts only")
+            : "a plan without reward advice");
         }
         if (hostCapabilities.updateModelContext?.structuredContent) {
           send({id: nextId++, method: "ui/update-model-context", params: {structuredContent: selection}});
