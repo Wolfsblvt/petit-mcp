@@ -46,7 +46,7 @@ def harvest_lines(sale: dict) -> list[str]:
     option = trips[0] if trips else sale["home"]
     lines = ["", "Your harvest"]
     for row in option["lines"]:
-        stack = f"{row['quantity']} x {plain(row['crop'])}"
+        stack = f"{row['quantity']} x {plain(row.get('display_name') or row['crop'])}"
         if row["proceeds"] is None:
             lines.append(f"   {stack}: no confirmed bid")
         else:

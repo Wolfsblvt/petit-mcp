@@ -30,6 +30,7 @@
     <section id="plan" hidden>
       <p class="label">First move</p>
       <div id="first"></div>
+      <div id="bag"></div>
       <p id="time" hidden></p>
       <details id="deferred" hidden><summary>Goals outside this plan</summary><ul id="deferred-goals"></ul></details>
       <details id="rest" hidden><summary id="rest-title"></summary><ol id="later" start="2"></ol></details>
@@ -56,7 +57,7 @@
         const destination = line.sell_at === "visit" ? option.visit_code : "home";
         const bid = line.proceeds == null ? "no confirmed bid"
           : destination + " · " + line.unit_bid + " Dough each = " + line.proceeds + " Dough";
-        list.append(element("li", line.quantity + " × " + line.crop + " — " + bid));
+        list.append(element("li", line.quantity + " × " + (line.display_name || line.crop) + " — " + bid));
       }
       details.append(list);
       if (option.total_proceeds != null) {
@@ -70,6 +71,49 @@
         details.append(element("p", "Other bag items without a confirmed bid: " + row.unpriced_item_ids.join(", ")));
       }
       return details;
+    }
+    function bagPacking(bag) {
+      if (!bag) return [];
+      const details = document.createElement("details");
+      const list = document.createElement("ul");
+      const cooking = bag.recipe_reserve;
+      const gifts = new Map((bag.birthday_reserve ?? []).map(gift => [gift.id, gift]));
+      const stacks = new Map((bag.stacks ?? []).map(stack => [stack.item_id, stack]));
+      const counted = new Map((cooking?.records_used ?? []).map(stack => [stack.item_id, stack]));
+      const ids = new Set([...Object.keys(cooking?.quantities ?? {}), ...gifts.keys(),
+        ...[...stacks.values()].filter(stack => stack.keep_quantity > 0).map(stack => stack.item_id)]);
+      for (const id of ids) {
+        const stack = stacks.get(id);
+        const record = counted.get(id);
+        const gift = gifts.get(id);
+        const parts = [];
+        if (cooking?.quantities[id]) parts.push(cooking.quantities[id] + " for cooking");
+        if (gift) parts.push(gift.pack_quantity + " for birthday visits");
+        if (stack) parts.push("keep " + stack.keep_quantity + " of " + stack.quantity + " counted");
+        const li = element("li", (stack?.name || record?.name || gift?.name || id) + " · " + parts.join(" · "));
+        const date = stack?.observed_at ?? record?.observed_at;
+        if (date && Number.isFinite(Date.parse(date))) {
+          li.append(element("p", "Counted " + new Date(date).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}), "source"));
+        }
+        list.append(li);
+      }
+      const plan = bag.crafting_plan;
+      if (plan?.failed_recipe) list.append(element("li", "Check the recipe for " + plan.failed_recipe + " in game."));
+      for (const dish of plan?.recipes ?? []) {
+        const title = dish.name || dish.slug;
+        if (!dish.requirements.length) list.append(element("li", title + " · check the ingredient list in game."));
+        for (const slot of dish.requirements) {
+          const label = slot.label || "Ingredient";
+          if (slot.stock.unfilled == null || !slot.alternatives.length) {
+            list.append(element("li", title + " · check the required quantity and options for " + label + "."));
+          } else if (slot.stock.unfilled > 0) {
+            list.append(element("li", title + " · " + slot.stock.unfilled + " × " + label + " still unfilled from recorded counts."));
+          }
+        }
+      }
+      if (!list.childElementCount) return [];
+      details.append(element("summary", plan ? "What to check before selling" : "What to keep before selling"), list);
+      return [details];
     }
     function recommendation(row, heading, sale) {
       const block = document.createDocumentFragment();
@@ -110,6 +154,7 @@
       if (!rows.length) { status("This plan has no suggested moves."); return; }
       const sale = plan.harvest_comparison ?? plan.recorded_harvest?.sale;
       byId("first").replaceChildren(recommendation(rows[0], "h1", sale));
+      byId("bag").replaceChildren(...bagPacking(plan.recorded_harvest));
       const budget = plan.session_plan;
       byId("time").hidden = !budget;
       if (budget) {

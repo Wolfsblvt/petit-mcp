@@ -161,7 +161,8 @@ def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: in
         if key in seen:
             return {"status": "duplicate_crop", "crop": stack.crop, "action": "Combine both quantities into one stack."}
         seen.add(key)
-        stacks.append({"crop": stack.crop, "item_id": item_id, "quantity": stack.quantity,
+        stacks.append({"crop": stack.crop, "display_name": quote.get("crop") or stack.crop,
+                       "item_id": item_id, "quantity": stack.quantity,
                        "home_unit_bid": quote.get("home_unit_bid"),
                        "conflicting_home_bids": quote.get("conflicting_home_bids", [])})
         for code, prices in quote.get("visit_prices", {}).items():
