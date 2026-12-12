@@ -40,6 +40,8 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     public fileprivate(set) var goals: [PlayGoal] = []
     public fileprivate(set) var minutes: Int?
     public fileprivate(set) var collectionFocus: CollectionFocus?
+    fileprivate var namedEntries: [CollectionNote]?
+    public var collectionNotes: [CollectionNote] { namedEntries ?? [] }
     public fileprivate(set) var checklist: DailyGuide.Checklist?
     fileprivate var reportedVisits: [ReportedVisit]?
     public var visits: [ReportedVisit] { reportedVisits ?? [] }
@@ -85,7 +87,7 @@ public struct PlayGoalScope: Codable, Equatable, Sendable {
 public actor PlayGoalJournal {
     public static let device = PlayGoalJournal(file: URL.applicationSupportDirectory
         .appendingPathComponent("PlanetJournal", isDirectory: true).appendingPathComponent("play-goals.json"))
-    public enum InputError: Error { case invalidGoal, invalidMinutes, missingGoal, ambiguousGoal, invalidVisit, invalidBagCount, missingGradeTable, supersededCount, invalidWatch, changedChecklist, invalidChecklist }
+    public enum InputError: Error { case invalidGoal, invalidMinutes, missingGoal, ambiguousGoal, invalidVisit, invalidBagCount, missingGradeTable, supersededCount, invalidWatch, changedChecklist, invalidChecklist, invalidCollectionNote }
     private struct Entry: Codable { let scope: PlayGoalScope; var plan: PlayGoals }
     private let file: URL?
     private var entries: [Entry]?
@@ -296,6 +298,31 @@ public actor PlayGoalJournal {
     @discardableResult
     public func delete(_ id: UUID, in scope: PlayGoalScope) throws -> PlayGoals {
         try update(scope) { $0.goals.removeAll { $0.id == id } }
+    }
+
+    /// Omit the note when marking a discovery to keep the player's existing clue.
+    @discardableResult
+    public func recordCollection(_ name: String, category: CollectionNote.Category, state: CollectionNote.State,
+                                 note: String? = nil, replacing previous: CollectionNote?, in scope: PlayGoalScope) throws -> CollectionNote {
+        let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard scope.role != nil, !title.isEmpty else { throw InputError.invalidCollectionNote }
+        guard try read(scope).collectionEntry(named: title, category: category) == previous else {
+            throw InputError.invalidCollectionNote
+        }
+        let text = note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? previous?.note ?? ""
+        if let previous, state == previous.state && text == previous.note { return previous }
+        let entry = CollectionNote(category: category, name: previous?.name ?? title, state: state, note: text, reportedAt: .now)
+        _ = try update(scope) { plan in
+            plan.namedEntries = [entry] + plan.collectionNotes.filter { $0.id != entry.id }
+        }
+        return entry
+    }
+
+    public func removeCollectionNote(_ entry: CollectionNote, in scope: PlayGoalScope) throws {
+        _ = try update(scope) { plan in
+            guard plan.collectionNotes.contains(entry) else { throw InputError.invalidCollectionNote }
+            plan.namedEntries = plan.collectionNotes.filter { $0.id != entry.id }
+        }
     }
 
     private func update(_ scope: PlayGoalScope, change: (inout PlayGoals) throws -> Void) throws -> PlayGoals {

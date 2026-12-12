@@ -159,6 +159,7 @@ public struct LocalPlanetSession: Sendable {
                  description: "Fit the current plan’s open player goals into the available minutes. A planet with a saved collection reading can also suggest a visit. Use available_minutes for a one-time budget.",
                  inputSchema: planSchema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         let planetTools = [
+            CollectionTools.list, CollectionTools.record,
             NeighborLookup.birthdays,
             Tool(name: "plan_neighbor_round", title: "Who should I visit next?",
                  description: "Order listed Neighbors by your recorded visits. Today's round uses the device calendar day.",
@@ -266,6 +267,10 @@ public struct LocalPlanetSession: Sendable {
                 let plan = try await goals.read(scope)
                 let report = try await NeighborLookup.birthdayReport(request.arguments ?? [:], guide: neighbors,
                                                                      card: rosterCard, plan: plan)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == CollectionTools.list.name || request.name == CollectionTools.record.name {
+                let report = try await CollectionTools.report(request.name, arguments: request.arguments ?? [:], journal: goals, scope: scope)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if bagTools.contains(where: { $0.name == request.name }) {
@@ -450,7 +455,9 @@ public struct LocalPlanetSession: Sendable {
             return title + gift
         }
         if let next = plan.checklist?.advice() { lines.append(next) }
-        if let visit = progress?.unfinished(focus).first {
+        let visit = progress?.unfinished(focus).first
+        if let suggestion = plan.collectionSuggestion(for: visit) { lines.append(suggestion) }
+        if let visit {
             lines.append(Self.describe(visit) + " Time needed is unknown. Focus: " + focus.title + ".")
         }
         if let round = NeighborRound(card: rosterCard, reports: plan.visits), round.next != nil {

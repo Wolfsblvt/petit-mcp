@@ -1,0 +1,145 @@
+import PlanetCore
+import SwiftUI
+
+/// The player identifies each entry. A category's remaining count is never a list of names.
+struct CollectionNotesView: View {
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    @State private var entries: [CollectionNote] = []
+    @State private var search = ""
+    @State private var editor: Draft?
+    @State private var failed = false
+
+    private struct Draft: Identifiable {
+        let id = UUID()
+        let existing: CollectionNote?
+    }
+
+    var body: some View {
+        List {
+            Section {
+                Button("Add entry") { editor = Draft(existing: nil) }
+            } footer: {
+                Text("Keep clues for this planet and mark discoveries as you play. Your notes leave the Planet Card totals alone.")
+            }
+            if failed {
+                Text("Couldn’t read this planet’s notes.")
+                Button("Try again") { Task { await reload() } }
+            } else if entries.isEmpty {
+                Text("What do you want to find? Start with a name from your Omnidex.")
+            } else {
+                let shown = entries.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) ||
+                    $0.note.localizedCaseInsensitiveContains(search) || $0.category.rawValue.localizedCaseInsensitiveContains(search) }
+                if shown.isEmpty { Text("No matching notes.") }
+                ForEach(CollectionNote.State.allCases, id: \.self) { state in
+                    let group = shown.filter { $0.state == state }
+                    if !group.isEmpty {
+                        Section("\(state.rawValue.capitalized) · \(group.count)") {
+                            ForEach(group) { entry in
+                                Button { editor = Draft(existing: entry) } label: {
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        Text(entry.name).font(.headline)
+                                        if !entry.note.isEmpty { Text(entry.note).foregroundStyle(.primary) }
+                                        Text("\(entry.category.rawValue.capitalized) · \(entry.reportedAt.formatted())")
+                                            .font(.footnote).foregroundStyle(.secondary)
+                                    }
+                                }
+                                .accessibilityIdentifier("collection-\(state.rawValue)-\(entry.id)")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Collection notes")
+        .searchable(text: $search, prompt: "Name, category or clue")
+        .task { await reload() }
+        .sheet(item: $editor, onDismiss: { Task { await reload() } }) { draft in
+            CollectionNoteEditor(journal: journal, scope: scope, existing: draft.existing)
+        }
+    }
+
+    @MainActor private func reload() async {
+        do {
+            entries = try await journal.read(scope).collectionNotes
+            failed = false
+        } catch { failed = true }
+    }
+}
+
+private struct CollectionNoteEditor: View {
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let existing: CollectionNote?
+    @State private var name = ""
+    @State private var category = CollectionNote.Category.creatures
+    @State private var state = CollectionNote.State.wanted
+    @State private var note = ""
+    @State private var busy = false
+    @State private var confirmRemoval = false
+    @State private var error: String?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Entry name", text: $name).disabled(existing != nil)
+                    Picker("Category", selection: $category) {
+                        ForEach(CollectionNote.Category.allCases, id: \.self) { choice in
+                            Text(choice.rawValue.capitalized).tag(choice)
+                        }
+                    }.disabled(existing != nil)
+                    Picker("Status", selection: $state) {
+                        Text("Wanted").tag(CollectionNote.State.wanted)
+                        Text("Discovered").tag(CollectionNote.State.discovered)
+                    }.pickerStyle(.segmented)
+                    TextField("Clue or location", text: $note, axis: .vertical)
+                }
+                if let error { Text(error) }
+                if let existing {
+                    Button("Remove entry", role: .destructive) { confirmRemoval = true }
+                        .confirmationDialog("Remove \(existing.name) from this planet’s notes?", isPresented: $confirmRemoval,
+                                            titleVisibility: .visible) {
+                            Button("Remove entry", role: .destructive) { save(removing: existing) }
+                        }
+                }
+            }
+            .navigationTitle(existing == nil ? "New entry" : "Collection entry")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save() }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .disabled(busy)
+            .onAppear {
+                if let existing {
+                    name = existing.name
+                    category = existing.category
+                    state = existing.state
+                    note = existing.note
+                }
+            }
+        }
+    }
+
+    private func save(removing: CollectionNote? = nil) {
+        busy = true
+        Task { @MainActor in
+            defer { busy = false }
+            do {
+                if let removing {
+                    try await journal.removeCollectionNote(removing, in: scope)
+                } else {
+                    try await journal.recordCollection(name, category: category, state: state, note: note,
+                                                       replacing: existing, in: scope)
+                }
+                dismiss()
+            } catch PlayGoalJournal.InputError.invalidCollectionNote {
+                error = "An entry with this name already exists or changed. Reopen it from the list to edit it."
+            } catch { self.error = "Couldn’t save this change. Try again." }
+        }
+    }
+}

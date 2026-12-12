@@ -658,6 +658,26 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Next visit: Cove Friend"].waitForExistence(timeout: 5))
     }
 
+    func testRecordAPersonalDiscoveryFromOmnidexProgress() {
+        let app = XCUIApplication()
+        app.launch()
+        openJournalRow("Explore a sample planet", in: app)
+        app.buttons["View Omnidex progress"].tap()
+        app.buttons["My collection notes"].tap()
+        app.buttons["Add entry"].tap()
+        let name = app.textFields["Entry name"]
+        name.tap()
+        name.typeText("Blue fin")
+        app.buttons["Save"].tap()
+        let entry = app.buttons["collection-wanted-creatures/blue fin"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 5), app.debugDescription)
+        entry.tap()
+        app.segmentedControls.buttons["Discovered"].tap()
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.buttons["collection-discovered-creatures/blue fin"].waitForExistence(timeout: 5))
+        XCTAssertFalse(entry.exists)
+    }
+
     func testChooseBetweenTiedOmnidexRewards() {
         let app = XCUIApplication()
         app.launch()
