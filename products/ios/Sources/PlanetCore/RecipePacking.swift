@@ -50,7 +50,7 @@ extension SavedRecipe {
             return .init(covered: false, report: message, nextAction: message, marketReserves: [:])
         }
         guard let requirements, !requirements.isEmpty else {
-            let message = "Open the Recipe guide and save the detailed dish again to check its ingredients."
+            let message = "Open the Recipe guide and save the detailed recipe again to check its requirements."
             return .init(covered: false, report: "This saved recipe has no ingredient IDs. " + message,
                          nextAction: message, marketReserves: [:])
         }

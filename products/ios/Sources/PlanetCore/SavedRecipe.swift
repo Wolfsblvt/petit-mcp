@@ -1,6 +1,6 @@
 import Foundation
 
-/// The public cooking instructions a player deliberately kept with a goal.
+/// The public recipe instructions a player deliberately kept with a goal.
 public struct SavedRecipe: Codable, Equatable, Sendable {
     public let slug: String
     public let title: String
@@ -8,6 +8,9 @@ public struct SavedRecipe: Codable, Equatable, Sendable {
     public let quality: String?
     public let ingredients: [String]
     public let hasIngredientSlots: Bool
+    private var materialCraft: Bool?
+    public var isMaterialCraft: Bool { materialCraft == true }
+    public var defaultGoalTitle: String { (isMaterialCraft ? "Craft " : "Cook ") + title }
     public private(set) var requirements: [RecipeRequirement]?
     public private(set) var marketIDs: [String: String]?
     public private(set) var savedAt: Date
@@ -23,16 +26,19 @@ public struct SavedRecipe: Codable, Equatable, Sendable {
         quality = recipe.quality
         savedAt = date
         let slots = recipe.dish?.slots ?? []
-        hasIngredientSlots = !slots.isEmpty
-        requirements = slots.isEmpty ? nil : slots.map(\.requirement)
+        let materials = recipe.materialRequirements
+        let all = slots.map(\.requirement) + materials
+        hasIngredientSlots = !all.isEmpty
+        requirements = all.isEmpty ? nil : all
+        materialCraft = recipe.isMaterialCraft ? true : nil
         marketIDs = recipe.marketIDs
-        if slots.isEmpty { ingredients = recipe.ingredients.map { [$0] } ?? [] }
+        if all.isEmpty { ingredients = recipe.ingredients.map { [$0] } ?? [] }
         else {
             ingredients = slots.map { slot in
                 var line = (slot.qty.map { "\($0) × " } ?? "") + slot.title
                 if !slot.examples.isEmpty { line += " — options: " + slot.examples.joined(separator: ", ") }
                 return line
-            }
+            } + materials.map { row in (row.quantity.map { "\($0) × " } ?? "") + row.label }
         }
     }
 

@@ -4,7 +4,7 @@ import PlanetCore
 
 enum RecipeLookup {
     static let tool = Tool(name: "lookup_cooking_recipe", title: "Look up a recipe",
-        description: "Read a saved recipe offline with saved_goal_id. On a planet use crafts for the number to cook and price_surplus to compare the remaining harvest at the selected device shop. Search Miracle Parade with a query or slug.",
+        description: "Search cooking and crafting recipes by query or slug. Read a saved recipe offline with saved_goal_id. On a planet use crafts to scale the ingredients or materials and price_surplus to compare the remaining harvest at the selected device shop.",
         inputSchema: ["type": "object", "additionalProperties": false,
                       "oneOf": [["required": ["query"]], ["required": ["slug"]], ["required": ["saved_goal_id"]]],
                       "properties": ["query": ["type": "string", "minLength": 1], "slug": ["type": "string", "minLength": 1],
@@ -32,7 +32,7 @@ enum RecipeLookup {
                 if !recipe.ingredientChoices.isEmpty {
                     lines.append("Ingredient options: " + recipe.ingredientChoices.map { "\($0.name) [\($0.id)]" }.joined(separator: ", "))
                 }
-            } else if arguments.count != 1 { throw MCPError.invalidParams("Open the cooking goal on the planet whose bag you want to check.") }
+            } else if arguments.count != 1 { throw MCPError.invalidParams("Open the recipe goal on the planet whose bag you want to check.") }
             return lines.joined(separator: "\n")
         }
         guard arguments.count == 1 else { throw MCPError.invalidParams("Choose a recipe name, catalogue slug or saved goal ID.") }

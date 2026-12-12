@@ -84,41 +84,51 @@ private struct RecipeDetailView: View {
                 if let station = recipe.station { LabeledContent("Cooked in", value: station) }
                 if let quality = recipe.quality { LabeledContent("Quality", value: quality) }
             }
-            Section("Ingredients") {
-                if let slots = recipe.dish?.slots, !slots.isEmpty {
-                    ForEach(Array(slots.enumerated()), id: \.offset) { _, slot in
-                        VStack(alignment: .leading) {
-                            Text((slot.qty.map { "\($0) × " } ?? "") + slot.title)
-                            if !slot.examples.isEmpty { Text("Options: " + slot.examples.joined(separator: ", ")).font(.footnote).foregroundStyle(.secondary) }
+            if !recipe.isMaterialCraft {
+                Section("Ingredients") {
+                    if let slots = recipe.dish?.slots, !slots.isEmpty {
+                        ForEach(Array(slots.enumerated()), id: \.offset) { _, slot in
+                            VStack(alignment: .leading) {
+                                Text((slot.qty.map { "\($0) × " } ?? "") + slot.title)
+                                if !slot.examples.isEmpty { Text("Options: " + slot.examples.joined(separator: ", ")).font(.footnote).foregroundStyle(.secondary) }
+                            }
                         }
+                    } else if let ingredients = recipe.ingredients { Text(ingredients) }
+                    else if full != nil { Text("The catalogue gives no ingredients for this entry.") }
+                }
+            }
+            if !recipe.materialRequirements.isEmpty {
+                Section("Crafting materials") {
+                    ForEach(Array(recipe.materialRequirements.enumerated()), id: \.offset) { _, row in
+                        LabeledContent(row.label, value: row.quantity.map { "\($0) required" } ?? "Check quantity in game")
                     }
-                } else if let ingredients = recipe.ingredients { Text(ingredients) }
-                else if full != nil { Text("The catalogue gives no ingredients for this entry.") }
+                }
             }
             if let message {
                 Text(message)
                 Button("Try again") { attempt += 1 }
             } else if full == nil { ProgressView("Loading ingredient options…") }
             Section(planName) {
-                Button("Add cooking goal") {
+                Button(recipe.isMaterialCraft ? "Add crafting goal" : "Add cooking goal") {
                     addingGoal = true
                     Task { @MainActor in
                         defer { addingGoal = false }
                         do {
-                            let goal = try await journal.change(.save, title: "Cook " + recipe.title, recipe: SavedRecipe(recipe), in: scope)
+                            let saved = SavedRecipe(recipe)
+                            let goal = try await journal.change(.save, title: saved.defaultGoalTitle, recipe: saved, in: scope)
                             if goal.completed { goalNotice = "Already completed in this plan." }
                             else if full == nil { goalNotice = "Saved the available recipe details in this plan." }
                             else { goalNotice = "Recipe saved in this plan for offline use." }
                         } catch PlayGoalJournal.InputError.ambiguousGoal {
                             goalNotice = "Several goals have this name. Open the plan to choose one."
-                        } catch { goalNotice = "Couldn’t save the cooking goal. Try again." }
+                        } catch { goalNotice = "Couldn’t save the recipe goal. Try again." }
                     }
                 }.disabled(addingGoal || (full == nil && message == nil))
                 if let goalNotice { Text(goalNotice).font(.footnote).foregroundStyle(.secondary) }
                 NavigationLink(scope.role == nil ? "Open My play plan" : "Open this planet’s plan") {
                     PlayPlanView(journal: journal, scope: scope, sample: sample)
                 }
-                if sample { Text("Cooking goals in the sample last while the sample planet is open.").font(.footnote) }
+                if sample { Text("Goals in the sample last while the sample planet is open.").font(.footnote) }
             }
             Link("View on Miracle Parade", destination: recipe.source)
         }
