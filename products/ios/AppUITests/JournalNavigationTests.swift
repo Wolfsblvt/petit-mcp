@@ -15,6 +15,10 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Home crop bids"].tap()
         XCTAssertTrue(app.navigationBars["Home crop bids"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Open shop reading from Files"].exists)
+        app.buttons["Open Starmigo shop"].tap()
+        XCTAssertTrue(app.navigationBars["Starmigo"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Review crop bids"].exists)
+        app.buttons["Close"].tap()
         app.buttons["Explore a sample shop"].tap()
         let units = app.textFields["Units of one crop (optional)"]
         XCTAssertTrue(units.waitForExistence(timeout: 5))
