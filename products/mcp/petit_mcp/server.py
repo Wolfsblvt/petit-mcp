@@ -732,6 +732,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                harvest: Harvest | None = None, prioritize_reward: bool | None = None,
                                language: Language = "eng", checklist: daily_tasks.Checklist | None = None,
                                snowfall_invitation: snowfall.Invitation | None = None,
+                               plot: farming.Plot | None = None,
                                birthdays_on: date | None = None, visits_since: AwareDatetime | None = None,
                                keep_in_bag: Annotated[dict[ItemId, ItemCount], Field(max_length=500)] | None = None,
                                crafts_before_sale: recipes.CraftingList | None = None,
@@ -741,7 +742,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     zone to skip Neighbors already visited in this round. To price this planet's recorded crops, pass keep_in_bag
     with reserve quantities by catalogue ID, {} for all surplus, or crafts_before_sale with the planned crafts per recipe slug.
     Packed birthday gifts are set aside before allocating ingredients and pricing the remainder.
-    Pass reported subgroup_counts to prioritize nearby Omnidex rewards for this visit, even without a card."""
+    Pass reported subgroup_counts to prioritize nearby Omnidex rewards for this visit, even without a card.
+    Give plot for one growing crop. Only report watering and pests actually checked this stage."""
     if harvest is not None and crop is not None:
         raise ValueError("Include the crop and its quantity in the harvest, or provide the single crop separately.")
     pricing_bag = keep_in_bag is not None or crafts_before_sale is not None
@@ -850,6 +852,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
             dish = await recipes.reward_dish(states, language, records, role["uid"], role["server"])
         reward_info = omnidex_rewards.prioritize(suggestions, reward, dish=dish)
     suggestions[:0] = birthday_visits
+    plot_plan = await farming.include(suggestions, plot, language) if plot is not None else None
     if snowfall_invitation is not None:
         suggestions.insert(0, snowfall.invitation_move(snowfall_invitation, datetime.now(UTC)))
     if not suggestions:
@@ -862,6 +865,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
             **({"birthday_plan": birthday_plan} if birthday_plan is not None else {}),
             **({"recorded_harvest": bag_sale} if bag_sale is not None else {}),
             **({"daily_plan": daily} if daily is not None else {}),
+            **({"plot_plan": plot_plan} if plot_plan is not None else {}),
             **reward_info,
             "matching_planets": roles, **({"harvest_comparison": sale} if sale is not None else {}),
             "coverage": "Recorded goals and observed shop period. Daily tasks come from the supplied checklist. "

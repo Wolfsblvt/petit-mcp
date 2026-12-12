@@ -1369,12 +1369,14 @@ def application(settings: CommunitySettings, keys=None):
                                     harvest: Harvest | None = None, prioritize_reward: bool | None = None,
                                     language: Language = "eng", checklist: daily_tasks.Checklist | None = None,
                                     snowfall_invitation: snowfall.Invitation | None = None,
+                                    plot: farming.Plot | None = None,
                                     keep_in_bag: Annotated[dict[ItemId, ItemCount], Field(max_length=500)] | None = None,
                                     crafts_before_sale: recipes.CraftingList | None = None,
                                     subgroup_counts: omnidex_rewards.SubgroupCounts | None = None) -> WorkspacePlayPlan:
         """Choose a first move from goals, time and shared readings. Include a checklist, harvest, reward or invitation.
         To sell recorded surplus, select a shop label and give keep_in_bag ({} for everything) or crafts_before_sale.
-        Pass reported subgroup_counts to prioritize nearby Omnidex rewards for this visit, even without a card."""
+        Pass reported subgroup_counts to prioritize nearby Omnidex rewards for this visit, even without a card.
+        Give plot for one growing crop. Only report watering and pests actually checked this stage."""
         player = player_subject()
         pricing_bag = keep_in_bag is not None or crafts_before_sale is not None
         if pricing_bag and harvest is not None:
@@ -1469,6 +1471,7 @@ def application(settings: CommunitySettings, keys=None):
                 counts = await journal.ingredient_counts(player, uid, server)
                 dish = await recipes.reward_dish(states, language, counts, uid, server)
             reward_info = omnidex_rewards.prioritize(suggestions, reward, dish=dish)
+        plot_plan = await farming.include(suggestions, plot, language) if plot is not None else None
         if snowfall_invitation is not None:
             suggestions.insert(0, snowfall.invitation_move(snowfall_invitation, datetime.now(UTC)))
         action = None
@@ -1478,6 +1481,7 @@ def application(settings: CommunitySettings, keys=None):
         return {"recommendations": suggestions, "session_plan": session_plan, "session_settings": settings, "open_goals": len(active),
                 **({"shop_label": shop_label} if shop_label is not None else {}),
                 **({"daily_plan": daily} if daily is not None else {}),
+                **({"plot_plan": plot_plan} if plot_plan is not None else {}),
                 **reward_info,
                 "matching_planets": roles, **({"harvest_comparison": sale} if sale is not None else {}),
                 **({"recorded_harvest": bag_sale} if bag_sale is not None else {}),

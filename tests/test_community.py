@@ -270,6 +270,15 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(bool(daily.json()["daily_plan"]["activities"]), day == 1)
                     self.assertEqual(bool(daily.json()["daily_plan"]["reported_done"]), day == 2)
                 self.assertNotIn("daily_plan", (await self.http.post("/mcp/v1/play-plan", headers=reader, json={})).json())
+                plot = {"plot": {"watered_this_stage": False, "pests_present": day == 2}}
+                care = {"sections": [{"id": "grades", "rows": [{"grade": {"eng": "Regular"}}]},
+                                     {"id": "care", "rows": [{"check": {"eng": "The plot is watered"}}]}]}
+                with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": care}):
+                    checked = await self.http.post("/mcp/v1/play-plan", headers=reader, json=plot)
+                    self.assertEqual(checked.json(), await mcp("what_should_i_do_next", plot))
+                    self.assertEqual(checked.json()["recommendations"][0]["action"], "Water this plot.")
+                    self.assertEqual(checked.json()["plot_plan"]["plot"]["pests_present"], day == 2)
+                self.assertNotIn("plot_plan", (await self.http.post("/mcp/v1/play-plan", headers=reader, json={})).json())
                 invitation = {"snowfall_invitation": {"neighbor": "Heyu", "starsea_encounters": day, "bond_level": 2}}
                 with patch("petit_mcp.community.datetime", wraps=datetime) as clock:
                     clock.now.return_value = datetime(2026, 12, 12, tzinfo=UTC)

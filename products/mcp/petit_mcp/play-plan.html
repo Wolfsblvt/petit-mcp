@@ -1,6 +1,7 @@
     <section id="card" hidden>
       <p class="label">First move</p>
       <div id="first"></div>
+      <div id="plot-result"></div>
       <div id="checklist"></div>
       <details id="task-search" hidden>
         <summary>Find tasks for this visit</summary>
@@ -28,6 +29,31 @@
         </div>
         <p class="source">Your usual budget stays the same.</p>
       </fieldset>
+      <details id="plot" hidden>
+        <summary>Check a growing crop</summary>
+        <fieldset>
+          <div class="fields">
+            <label>Crop (optional)<input id="plot-crop" maxlength="100" placeholder="Wheat"></label>
+            <label>Farming Skill (optional)<input id="plot-level" type="number" inputmode="numeric" min="1" step="1"></label>
+            <label>Watered this stage?<select id="plot-water">
+              <option value="">Unsure</option><option value="yes">Yes</option><option value="no">No</option>
+            </select></label>
+            <label>Pests present?<select id="plot-pests">
+              <option value="">Unsure</option><option value="yes">Yes</option><option value="no">No</option>
+            </select></label>
+          </div>
+          <label>Target grade<select id="plot-grade">
+            <option value="regular">Regular</option><option value="plump">Plump</option>
+            <option value="strange">Strange</option><option value="dreamcrown">Dreamcrown</option>
+            <option value="radiant_crown">Radiant Crown</option><option value="stunted">Stunted</option>
+          </select></label>
+          <div class="options">
+            <button type="button" id="apply-plot">Check plot</button>
+            <button type="button" id="clear-plot">Remove plot</button>
+          </div>
+          <p class="source">Your assistant receives this report for this visit. Your journal stays unchanged.</p>
+        </fieldset>
+      </details>
       <details id="counts" hidden>
         <summary>Compare Omnidex rewards</summary>
         <p class="source">Enter discoveries for this visit. Leave unknown counts blank. A zero means none discovered.</p>
@@ -45,6 +71,65 @@
     const toolName = "what_should_i_do_next";
     const viewName = "play plan";
     const minutesInput = document.getElementById("minutes");
+    const conditions = {watered_this_stage: "plot-water", pests_present: "plot-pests"};
+    document.getElementById("apply-plot").addEventListener("click", () => {
+      const level = byId("plot-level");
+      if (!level.reportValidity()) return;
+      const plot = {target_grade: byId("plot-grade").value};
+      const crop = byId("plot-crop").value.trim();
+      if (crop) plot.crop = crop;
+      if (level.value) plot.farming_skill = level.valueAsNumber;
+      for (const [field, id] of Object.entries(conditions)) {
+        if (byId(id).value) plot[field] = byId(id).value === "yes";
+      }
+      choose("this plot", {plot});
+    });
+    document.getElementById("clear-plot").addEventListener("click", () => choose("the rest of this visit", {plot: null}));
+
+    function showPlot(plan, editable, first) {
+      const report = plan?.plot ?? {};
+      byId("plot").hidden = !editable;
+      byId("plot").open = false;
+      byId("plot-crop").value = report.crop ?? "";
+      byId("plot-level").value = report.farming_skill ?? "";
+      byId("plot-grade").value = report.target_grade ?? "regular";
+      byId("clear-plot").hidden = !plan;
+      for (const [field, id] of Object.entries(conditions)) {
+        byId(id).value = typeof report[field] === "boolean" ? (report[field] ? "yes" : "no") : "";
+      }
+      const result = byId("plot-result");
+      result.replaceChildren();
+      if (!plan) return;
+      const target = plan.target;
+      const crop = plan.crop;
+      const grade = target.grade.split("_").map(word => word[0].toUpperCase() + word.slice(1)).join(" ");
+      const heading = [crop?.name || report.crop || "This plot", grade + " target"].join(" · ");
+      result.append(element("h2", heading));
+      if (plan.status !== "planned") {
+        result.append(element("p", "Farming guide unavailable. Check this stage in game or try again."));
+      }
+      for (const step of plan.care_now) {
+        if (first.action.endsWith(step.action) && first.reason === step.reference) continue;
+        result.append(element("p", [step.action, step.reference].filter(Boolean).join(" ")));
+      }
+      if (target.skill_status === "higher_level_needed") {
+        result.append(element("p", "Requires Farming Skill " + target.required_skill + ". You reported level " + report.farming_skill + "."));
+      } else if (target.required_skill && !report.farming_skill) {
+        result.append(element("p", "Requires Farming Skill " + target.required_skill + "."));
+      }
+      if (target.growing_conditions) result.append(element("p", target.growing_conditions));
+      if (crop?.status === "listed") {
+        const facts = [Number.isInteger(crop.seed_price_dough) && "Seed · " + crop.seed_price_dough + " Dough",
+          Number.isInteger(crop.growth_stages) && "Growth stages · " + crop.growth_stages,
+          ...crop.listed_target_variants.map(item => item.name)];
+        if (facts.some(Boolean)) result.append(element("p", facts.filter(Boolean).join(" · ")));
+      } else if (crop) {
+        result.append(element("p", crop.choices?.length ? "Choose a base crop: " + crop.choices.join(", ") : "Seed details unavailable."));
+      }
+      const next = plan.next_listed_skill_level;
+      if (next) result.append(element("p", ["Next level " + next.level, next.goal, next.perk].filter(Boolean).join(" · ")));
+      result.append(element("p", "Miracle Parade · Your plot report applies to this stage. Harvest time and grade are uncertain.", "source"));
+    }
     function replan() {
       if (!minutesInput.reportValidity()) return;
       const minutes = minutesInput.valueAsNumber;
@@ -409,6 +494,7 @@
       byId("checklist").replaceChildren(...dailyChecklist(plan.daily_plan, roles.length > 1));
       const search = byId("task-search");
       search.hidden = !hostCapabilities.serverTools || toolArguments === null || roles.length > 1;
+      showPlot(plan.plot_plan, !search.hidden, rows[0]);
       search.open = false;
       clearMatches();
       taskQuery.value = "";

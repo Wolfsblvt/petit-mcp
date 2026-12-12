@@ -11,7 +11,7 @@ from unittest.mock import patch
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from petit_mcp import daily_tasks, omnidex_rewards, price_history, shop_stock, snowfall
+from petit_mcp import daily_tasks, farming, omnidex_rewards, price_history, shop_stock, snowfall
 from petit_mcp.journal import Journal
 from petit_mcp.server import plan_snowfall_keepsake
 
@@ -363,6 +363,67 @@ async def browser_specimen():
                     await page.wait_for_function("requests.length === 19")
                     assert await fish.input_value() == "" and await flowers.input_value() == ""
                     assert not await frame.get_by_role("button", name="Skip rewards").is_visible()
+
+                    await page.evaluate("window.requests=[]")
+                    await frame.get_by_text("Check a growing crop").click()
+                    plot = frame.locator("#plot")
+                    await plot.get_by_label("Crop (optional)").fill("Wheat")
+                    await plot.get_by_label("Farming Skill (optional)").fill("2")
+                    await plot.get_by_label("Watered this stage?").select_option("no")
+                    await plot.get_by_label("Target grade").select_option("plump")
+                    await plot.get_by_role("button", name="Check plot").click()
+                    await page.wait_for_function("requests.length === 1")
+                    check = await page.evaluate("requests[0]")
+                    report = {"crop": "Wheat", "target_grade": "plump", "farming_skill": 2, "watered_this_stage": False}
+                    assert check["params"]["arguments"] == {**skip["params"]["arguments"], "plot": report}
+                    assert await plot.get_by_role("button", name="Check plot").is_disabled()
+                    guide = {"sections": [
+                        {"id": "grades", "rows": [{"grade": {"eng": "Plump"}, "level": 3, "how": {"eng": "Plant in groups."}}]},
+                        {"id": "care", "rows": [{"check": {"eng": "The plot is watered"}, "effect": {"eng": "Water helps."}},
+                                                 {"check": {"eng": "Pests are on the plant"}, "effect": {"eng": "Lower quality."}}]}]}
+                    seeds = {"sections": [{"id": "crops", "rows": [{"crop": {"eng": "Wheat"}, "stages": 2, "seed_price": 7}]}]}
+                    checked = dict(ordinary.structuredContent)
+                    checked["recommendations"] = list(checked["recommendations"])
+                    with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **k: {
+                            "status": "ok", "data": guide if path == "/datasets/farming" else seeds}):
+                        checked["plot_plan"] = await farming.include(checked["recommendations"], farming.Plot(**report), "eng")
+                    await deliver(id=check["id"], result={"structuredContent": checked})
+                    await page.wait_for_function("requests.length === 2")
+                    assert await page.evaluate("requests[1].params.structuredContent.plot") == report
+                    await frame.get_by_role("heading", name="Wheat · Water this plot.").wait_for()
+                    notes = await frame.locator("#plot-result").inner_text()
+                    assert "Check the plant for pests." in notes and "Water this plot." not in notes
+                    assert "Requires Farming Skill 3." in notes and "Growth stages · 2" in notes
+                    await frame.get_by_text("Check a growing crop").click()
+                    assert await plot.get_by_label("Watered this stage?").input_value() == "no"
+                    assert await plot.get_by_label("Pests present?").input_value() == ""
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await plot.get_by_role("button", name="Remove plot").click()
+                    await page.wait_for_function("requests.length === 3")
+                    clear = await page.evaluate("requests[2]")
+                    assert clear["params"]["arguments"] == {**skip["params"]["arguments"], "plot": None}
+                    previous = await client.call_tool(**clear["params"])
+                    await deliver(id=clear["id"], result={"structuredContent": previous.structuredContent})
+                    await page.wait_for_function("requests.length === 4")
+                    assert await page.evaluate("requests[3].params.structuredContent.plot") is None
+                    assert await frame.locator("#plot-result").inner_text() == ""
+                    assert await plot.get_by_label("Crop (optional)").input_value() == ""
+
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": {"plot": report}})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        "recommendations": [{"action": "Choose a planet."}], "matching_planets": planets,
+                        "plot_plan": checked["plot_plan"]}})
+                    await frame.get_by_role("heading", name="Choose a planet.").wait_for()
+                    assert not await plot.is_visible()
+                    await frame.get_by_role("button", name="42 · garden").click()
+                    await page.wait_for_function("requests.length === 5")
+                    garden = await page.evaluate("requests[4]")
+                    assert garden["params"]["arguments"] == {**planets[0], "plot": report}
+                    await deliver(id=garden["id"], result={"structuredContent": {**checked, "matching_planets": planets[:1]}})
+                    await page.wait_for_function("requests.length === 6")
+                    await frame.get_by_role("button", name="42 · hill").click()
+                    await page.wait_for_function("requests.length === 7")
+                    assert await page.evaluate("requests[6].params.arguments") == {**planets[1], "plot": None}
 
                     invitation = await client.call_tool("what_should_i_do_next", {
                         "snowfall_invitation": {"neighbor": "Heyu", "starsea_encounters": 0}})

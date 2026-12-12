@@ -2,12 +2,43 @@
 
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from . import catalogue
 
 Grade = Literal["stunted", "regular", "strange", "plump", "dreamcrown", "radiant_crown"]
 SkillLevel = Annotated[int, Field(ge=1)]
+
+
+class Plot(BaseModel):
+    """A single growth stage the player wants to check during this visit."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    crop: Annotated[str, Field(min_length=1, max_length=100)] | None = None
+    target_grade: Grade = "regular"
+    farming_skill: Annotated[SkillLevel, Field(strict=True)] | None = None
+    watered_this_stage: StrictBool | None = None
+    pests_present: StrictBool | None = None
+
+
+async def include(suggestions: list[dict], plot: Plot, language: str) -> dict:
+    """Prioritize a reported problem. Keep unconfirmed checks behind the player's planned work."""
+    result = await plan(plot.crop, plot.target_grade, plot.farming_skill, plot.watered_this_stage, plot.pests_present, language)
+    result["plot"] = plot.model_dump(exclude_none=True)
+    steps = result["care_now"]
+    confirmed = [step for step in steps if step["basis"] == "player_report"]
+    if not steps:
+        return result
+    first = (confirmed or steps)[0]
+    crop = result.get("crop", {}).get("name")
+    move = {"action": f"{crop} · {first['action']}" if crop else first["action"],
+            "reason": first["reference"] or "Check this growth stage in game.",
+            "source": "player report and Miracle Parade" if confirmed else "Miracle Parade · condition unknown"}
+    if confirmed:
+        suggestions.insert(0, move)
+    else:
+        suggestions.append(move)
+    return result
 
 
 def rows(table: dict, section_id: str) -> list[dict]:

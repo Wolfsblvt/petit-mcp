@@ -34,6 +34,23 @@ class FarmingPlan(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(fresh["care_now"], [])
             self.assertEqual([row["required_skill"] for row in fresh["fertilizers_at_reported_skill"]], [3])
 
+    async def test_only_a_confirmed_problem_moves_a_plot_before_a_scheduled_goal(self):
+        guide = {"sections": [
+            {"id": "grades", "rows": [{"grade": {"eng": "Regular"}, "level": 1}]},
+            {"id": "care", "rows": [{"check": {"eng": "The plot is watered"}, "effect": {"eng": "Water helps."}},
+                                     {"check": {"eng": "Pests are on the plant"}, "effect": {"eng": "Lower quality."}}]}]}
+        with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": guide}):
+            moves = [{"action": "Visit the orchard"}]
+            report = await farming.include(moves, farming.Plot(pests_present=True), "eng")
+            self.assertEqual([m["action"] for m in moves], ["Remove the pests.", "Visit the orchard"])
+            self.assertEqual(report["plot"], {"target_grade": "regular", "pests_present": True})
+            moves = moves[1:]
+            await farming.include(moves, farming.Plot(pests_present=False), "eng")
+            self.assertEqual([m["action"] for m in moves], ["Visit the orchard", "Check whether the plot is watered for this stage."])
+            moves = moves[:1]
+            await farming.include(moves, farming.Plot(watered_this_stage=True, pests_present=False), "eng")
+            self.assertEqual(moves, [{"action": "Visit the orchard"}])
+
     async def test_reference_failure_keeps_unknown_skill_and_retry_information(self):
         with patch("petit_mcp.catalogue.fetch", return_value={"status": "rate_limited", "retry_after": "23"}) as lookup:
             answer = await farming.plan(None, "regular", None, None, None, "eng")

@@ -25,7 +25,7 @@
       border: 1px solid var(--rule); border-radius: .5rem; background: var(--paper); cursor: pointer; }
     .options button[aria-pressed="true"] { border-color: var(--leaf); font-weight: 650; }
     #checklist .options { margin-block: .35rem .65rem; }
-    #duration input, #counts input, #checklist input, #progress input, #task-query, select { width: 6rem; padding: .4rem; border: 1px solid var(--rule); border-radius: .5rem;
+    #duration input, #counts input, #checklist input, #progress input, #task-query, #plot input, select { width: 6rem; padding: .4rem; border: 1px solid var(--rule); border-radius: .5rem;
       color: var(--ink); background: var(--paper); font: inherit; }
     #counts label, #progress label { display: flex; justify-content: space-between; gap: .5rem; align-items: center; margin: .4rem 0; }
     #counts input, #checklist input, #progress input { min-height: 44px; text-align: right; }
@@ -38,7 +38,9 @@
     #task-search .options { margin-top: .5rem; }
     #add-tasks { color: var(--paper); background: var(--leaf); }
     select { width: 100%; min-height: 44px; margin-block: .35rem .7rem; }
-    #duration button, #compare-rewards, #progress button { background: var(--leaf); color: var(--paper); }
+    #plot input { width: 100%; min-height: 44px; margin-block: .35rem .7rem; }
+    #plot .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 0 .75rem; }
+    #duration button, #compare-rewards, #progress button, #apply-plot { background: var(--leaf); color: var(--paper); }
     ol { margin: .5rem 0 0; padding-left: 1.5rem; }
     ul { margin: .5rem 0; padding-left: 1.5rem; }
     li { padding-left: .2rem; }
@@ -101,7 +103,7 @@
     }
     function setPending(request) {
       pending = request;
-      const controls = "#checklist button, #checklist input, #task-search fieldset, #progress fieldset, #reward, #neighbor-picker";
+      const controls = "#checklist button, #checklist input, #task-search fieldset, #plot fieldset, #progress fieldset, #reward, #neighbor-picker";
       for (const control of document.querySelectorAll(controls)) control.disabled = Boolean(request);
     }
     function choose(label, args) {
@@ -122,6 +124,7 @@
         const {uid, server} = planets.find(r => planetLabel(r) === label);
         const args = {uid, server};
         if (role && !samePlanet(role, args) && toolArguments?.checklist) args.checklist = null;
+        if (role && !samePlanet(role, args) && toolArguments?.plot) args.plot = null;
         if (role && !samePlanet(role, args) && toolArguments?.subgroup_counts) {
           args.subgroup_counts = null;
           args.prioritize_reward = true;
@@ -172,6 +175,7 @@
         if (message.error || message.result?.isError || !data ||
             (planet && !matchesPlanet(data, planet)) || (args.shop_label && args.shop_label !== data.shop_label) ||
             (minutes && data.session_plan?.available_minutes !== minutes) ||
+            (args.plot && !data.plot_plan?.plot) ||
             (toolName === "plan_snowfall_keepsake" && !data.matches?.some(m => m.neighbor.ref === args.neighbor))) {
           planetStatus("Couldn’t open that " + viewName + ". Choose again or ask your assistant.");
           return;
@@ -208,6 +212,10 @@
         if (Object.hasOwn(args, "checklist")) {
           selection.checklist = args.checklist;
           labels.push(args.checklist ? "this task report " + JSON.stringify(args.checklist) : "a plan without the previous task report");
+        }
+        if (Object.hasOwn(args, "plot")) {
+          selection.plot = data.plot_plan?.plot ?? null;
+          labels.push(selection.plot ? "this plot report " + JSON.stringify(selection.plot) : "a plan without the previous plot report");
         }
         if (hostCapabilities.updateModelContext?.structuredContent) {
           send({id: nextId++, method: "ui/update-model-context", params: {structuredContent: selection}});

@@ -16,6 +16,8 @@ Run `uv run python -m unittest discover -s tests` for the offline suite, includi
 
 From the source checkout, run `uv run --locked petit-plan --interactive --minutes 15` and type `add` to save a goal. A ten-minute goal leaves five minutes for the rest of the visit. The [interactive controls](#portable-windows-build) also work in the terminal.
 
+In an assistant, try “I have 15 minutes. My wheat has pests, and I haven’t checked the water yet. What first?” Both MCP servers accept a single `plot` report in `what_should_i_do_next`. A confirmed care problem goes before ordinary goals. An unconfirmed check follows them. The plan leaves your goal estimates intact. In a compatible interactive card, **Check a growing crop** lets you update or remove the report. Switching to another planet clears it. For the full fertilizer and skill reference, ask for `plan_crop_care`.
+
 For a scriptable sequence, use a stable goal ID such as `garden`. Reusing an ID with `goal set` replaces that goal.
 
 ```sh
