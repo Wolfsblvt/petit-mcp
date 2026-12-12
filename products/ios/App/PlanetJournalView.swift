@@ -556,6 +556,11 @@ struct JournalAnswerLinks: View {
 
     var body: some View {
         let used = Set(operations)
+        if !sample, !used.isDisjoint(with: ["search_daily_tasks", "plan_daily_tasks"]) {
+            NavigationLink("Open Daily tasks") {
+                DailyGuideView(journal: goals, scope: scope, sample: sample)
+            }
+        }
         if !used.isDisjoint(with: ["plan_play_session", "list_play_goals", "change_play_goal", "plan_neighbor_gift"]) {
             NavigationLink("Open this play plan") {
                 PlayPlanView(journal: goals, scope: scope, sample: sample, readings: cards, openedFromAnswer: true)

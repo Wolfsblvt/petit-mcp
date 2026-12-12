@@ -49,10 +49,7 @@ struct DailyGuideView: View {
                 } footer: {
                     Text("Pick only tasks you still have open. Your selection lasts until you leave this screen. Saved goals stay in the plan.")
                 }
-                let matches = guide.entries.filter { item in
-                    (board == nil || board == item.board) &&
-                    (query.isEmpty || item.label.localizedCaseInsensitiveContains(query) || item.action.localizedCaseInsensitiveContains(query))
-                }
+                let matches = guide.search(query, on: board)
                 Section {
                     if matches.isEmpty { Text("No matching tasks. Try a shorter title or choose All boards.") }
                     ForEach(matches) { item in
@@ -81,7 +78,7 @@ struct DailyGuideView: View {
         }
         .navigationTitle("Daily tasks")
         .scrollDismissesKeyboard(.immediately)
-        .searchable(text: $query, prompt: "Task or objective")
+        .searchable(text: $query, prompt: "Task, objective or set")
         .task(id: attempt) {
             // Selection IDs belong to this particular copy of the task table.
             guard guide == nil else { return }

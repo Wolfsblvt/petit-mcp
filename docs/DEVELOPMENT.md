@@ -206,6 +206,8 @@ To try it offline, open **Explore a sample planet → Memos and unlocks** and pl
 
 Open **Daily tasks** in the device journal or on one planet. Select only open tasks, using the objective and set to distinguish repeated titles. Activities shared by several boards rise to the top. Save one as a goal with your own estimate to include it in a timed visit. The board selection clears when you leave. Choose **First Bazaar tasks** and enter your completed count for the next one-time reward. The sample planet includes an offline orchard board.
 
+Ask the local assistant for a partial name like “wheel” or a set like “Set 3”. The phone’s `search_daily_tasks` accepts a `query` and an optional `board`. A task answer in your own journal links to **Open Daily tasks** so you can select the counters you see. The sample planet uses a separate orchard board.
+
 The local `plan_daily_tasks` tool takes an array named `open` of board and title pairs, an optional set number per entry, and an optional `bazaar_first_completed` count. The English Miracle Parade table is fetched in full. Matching stays on the device. Verify active tasks, seasonal rewards and progress counters in game.
 
 Open **Season of Snowfall** to look up a Neighbor Keepsake or check a move-in invitation. The phone loads the English reward table from Miracle Parade. Enter your last completed stage, the amount still needed for the next stage and your Archiboo balance. Blank means unknown. The calculator counts a shared stage once and keeps extra copies separate. Travel Pass items require a pass. Check your redemption status in game.

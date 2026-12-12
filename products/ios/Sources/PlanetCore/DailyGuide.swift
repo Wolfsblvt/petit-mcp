@@ -118,6 +118,19 @@ public struct DailyGuide: Decodable, Sendable {
         milestones = rewards
     }
 
+    /// Search displayed names and objectives locally. A match says nothing about the player's active boards.
+    public func search(_ query: String, on board: Board? = nil) -> [Entry] {
+        let phrase = query.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "’", with: "'")
+        let setNumber = phrase.lowercased().hasPrefix("set ") ? Int(phrase.dropFirst(4)) : nil
+        return entries.filter { item in
+            guard board == nil || board == item.board else { return false }
+            if let setNumber { return item.sets.contains(setNumber) }
+            return phrase.isEmpty || [item.label, item.action, item.board.rawValue].contains {
+                $0.replacingOccurrences(of: "’", with: "'").localizedCaseInsensitiveContains(phrase)
+            }
+        }
+    }
+
     public func bazaarProgress(completed: Int) -> String {
         guard !milestones.isEmpty else { return "No first Bazaar milestones listed." }
         guard let next = milestones.keys.filter({ $0 > completed }).min(), let prize = milestones[next] else {

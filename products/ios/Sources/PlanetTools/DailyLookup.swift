@@ -3,9 +3,39 @@ import MCP
 import PlanetCore
 
 enum DailyLookup {
+    private static let boardSchema: Value = ["type": "string", "enum": .array(DailyGuide.Board.allCases.map { .string($0.rawValue) })]
+    static let search = Tool(name: "search_daily_tasks", title: "Find a task on the boards",
+        description: "Search the English guide by partial task name, objective, board or set. Confirm open tasks with the player before plan_daily_tasks.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["query"], "properties": [
+            "query": ["type": "string", "minLength": 1], "board": boardSchema]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static func find(_ args: [String: Value], reader: CatalogueReader) async throws -> String {
+        guard args.keys.allSatisfy({ ["query", "board"].contains($0) }),
+              case .string(let query) = args["query"], !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw MCPError.invalidParams("Give a word from the task or objective, a board or a set.")
+        }
+        var board: DailyGuide.Board?
+        if let value = args["board"] {
+            guard case .string(let name) = value, let match = DailyGuide.Board(rawValue: name) else {
+                throw MCPError.invalidParams("Choose a listed board.")
+            }
+            board = match
+        }
+        let guide = try await DailyGuide.load(using: reader)
+        let matches = guide.search(query, on: board)
+        var lines = matches.map { item in
+            let sets = item.sets.isEmpty ? "" : " · Set " + item.sets.map(String.init).joined(separator: ", ")
+            return "\(item.board.rawValue) · \(item.title)\(sets)" + (item.title == item.action ? "" : " · \(item.action)")
+        }
+        if lines.isEmpty { lines.append("No matching task. Try a shorter word or another board.") }
+        lines.append("Miracle Parade · \(DailyGuide.source.absoluteString)\nCheck which of these tasks are open in game.")
+        return lines.joined(separator: "\n")
+    }
+
     static let openTasks: Value = ["type": "array", "items": ["type": "object", "additionalProperties": false,
         "required": ["board", "title"], "properties": [
-            "board": ["type": "string", "enum": ["footprints", "footprints-starter", "mingle", "bazaar-first-tasks"]],
+            "board": boardSchema,
             "title": ["type": "string", "minLength": 1], "set": ["type": "integer", "minimum": 1]]]]
 
     static let tool = Tool(name: "plan_daily_tasks", title: "Which open tasks share an objective?",
