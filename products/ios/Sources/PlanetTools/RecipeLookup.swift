@@ -4,14 +4,22 @@ import PlanetCore
 
 enum RecipeLookup {
     static let tool = Tool(name: "lookup_cooking_recipe", title: "Look up a recipe",
-        description: "Search Miracle Parade by recipe name or get ingredients, valid substitutions and cooking station by a returned slug. Only the recipe name or slug goes to the public provider.",
+        description: "Use a saved_goal_id from list_play_goals to read its saved recipe offline. To search Miracle Parade, send a recipe name or a returned slug for its ingredients and station.",
         inputSchema: ["type": "object", "additionalProperties": false,
-                      "oneOf": [["required": ["query"]], ["required": ["slug"]]],
-                      "properties": ["query": ["type": "string", "minLength": 1], "slug": ["type": "string", "minLength": 1]]],
+                      "oneOf": [["required": ["query"]], ["required": ["slug"]], ["required": ["saved_goal_id"]]],
+                      "properties": ["query": ["type": "string", "minLength": 1], "slug": ["type": "string", "minLength": 1],
+                                     "saved_goal_id": ["type": "string", "format": "uuid"]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func run(_ arguments: [String: Value], guide: RecipeGuide) async throws -> String {
-        guard arguments.count == 1 else { throw MCPError.invalidParams("Supply either a recipe name or its catalogue slug.") }
+    static func run(_ arguments: [String: Value], guide: RecipeGuide, goals: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
+        guard arguments.count == 1 else { throw MCPError.invalidParams("Choose a recipe name, catalogue slug or saved goal ID.") }
+        if let value = arguments["saved_goal_id"] {
+            guard case .string(let text) = value, let id = UUID(uuidString: text) else { throw MCPError.invalidParams("Use a goal ID from this plan.") }
+            guard let recipe = try await goals.read(scope).goals.first(where: { $0.id == id })?.recipe else {
+                return "This plan has no saved recipe for that goal."
+            }
+            return (["Saved on this device: " + recipe.savedAt.ISO8601Format()] + recipe.instructions).joined(separator: "\n")
+        }
         if case .string(let query) = arguments["query"] {
             let recipes = try await guide.search(query)
             if recipes.isEmpty { return "Miracle Parade returned no recipes for that name." }
@@ -19,27 +27,17 @@ enum RecipeLookup {
         }
         guard case .string(let slug) = arguments["slug"] else { throw MCPError.invalidParams("Choose a recipe name or a returned slug.") }
         let recipe = try await guide.recipe(slug)
-        var lines = [recipe.title]
-        if let station = recipe.station { lines.append("Cooked in: " + station) }
-        if let quality = recipe.quality { lines.append("Quality: " + quality) }
-        if let slots = recipe.dish?.slots, !slots.isEmpty {
-            for slot in slots {
-                var line = (slot.qty.map { "\($0) × " } ?? "") + slot.title
-                if !slot.examples.isEmpty { line += " — options: " + slot.examples.joined(separator: ", ") }
-                lines.append(line)
-            }
-        } else { lines.append(recipe.ingredients ?? "No ingredient list was supplied.") }
-        lines.append("Community recipe reference: " + recipe.source.absoluteString)
-        return lines.joined(separator: "\n")
+        return SavedRecipe(recipe).instructions.joined(separator: "\n")
     }
 }
 
 extension LocalPlanetSession {
     /// Ask the public catalogue through the same MCP operation the native assistant uses.
-    public func lookupRecipe(query: String? = nil, slug: String? = nil) async throws -> String {
+    public func lookupRecipe(query: String? = nil, slug: String? = nil, savedGoalID: String? = nil) async throws -> String {
         var arguments: [String: Value] = [:]
         arguments["query"] = query.map(Value.string)
         arguments["slug"] = slug.map(Value.string)
+        arguments["saved_goal_id"] = savedGoalID.map(Value.string)
         let result = try await client.callTool(name: RecipeLookup.tool.name, arguments: arguments)
         let answer = result.content.compactMap { part -> String? in
             guard case .text(let text, _, _) = part else { return nil }

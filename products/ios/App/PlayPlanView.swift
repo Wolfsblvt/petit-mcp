@@ -115,6 +115,17 @@ private struct PlayGoalEditor: View {
                 Stepper("Priority: \(goal.priority) of 5", value: $goal.priority, in: 1...5)
                 TextField("Estimated minutes (optional)", text: $estimate).keyboardType(.numberPad)
                 Toggle("Completed", isOn: $goal.completed)
+                if let recipe = goal.recipe {
+                    Section("Saved recipe") {
+                        Text(recipe.title).font(.headline)
+                        if let station = recipe.station { LabeledContent("Cooked in", value: station) }
+                        if let quality = recipe.quality { LabeledContent("Quality", value: quality) }
+                        if recipe.ingredients.isEmpty { Text("No ingredient list was supplied.") }
+                        ForEach(Array(recipe.ingredients.enumerated()), id: \.offset) { _, line in Text(line) }
+                        Text("Saved " + recipe.savedAt.formatted()).font(.footnote).foregroundStyle(.secondary)
+                        Link("View on Miracle Parade", destination: recipe.source)
+                    }
+                }
                 if existing { Button("Delete goal", role: .destructive) { confirmDelete = true } }
                 if !validMinutes(estimate) { Text("Enter 1 to 1440 minutes, or leave the estimate empty.") }
                 if failure { Text("Couldn’t update this goal. Your changes are still here.") }

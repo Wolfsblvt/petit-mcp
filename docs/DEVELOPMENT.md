@@ -160,7 +160,9 @@ The running server reuses public catalogue responses for the freshness interval 
 
 ## Native game operations
 
-Open **Recipe guide** to search Miracle Parade by a recipe name. Select a match to see the listed ingredients, quantities, ingredient options and cooking station when the catalogue supplies them. The lookup sends the search term or recipe slug to the community service. It works before connecting a planet. Choose **Add cooking goal** to remember the dish in **My play plan**, where you can give it a priority and a time estimate. In on-device chat, ask for a dish’s ingredients or where to cook it. Keep catalogue requirements separate from inventory and recipe unlocks on your planet.
+Open **Recipe guide** to search Miracle Parade by a recipe name. Select a match to see the listed ingredients, quantities, ingredient options and cooking station when the catalogue supplies them. The lookup sends the search term or recipe slug to the community service. It works before connecting a planet.
+
+Choose **Add cooking goal** to keep those instructions on the phone. Open the goal in **My play plan** to read it offline, set a priority or estimate the time. In on-device chat, ask “What ingredients did I save for this goal?” Older cooking goals can pick up the instructions by adding the same dish again under its original goal title. Your existing priority, estimate and completion status carry over. The ingredients describe what the dish calls for. Your planet’s inventory and recipe unlocks are separate records.
 
 Open `products/ios/PlanetJournal.xcodeproj` in Xcode, choose the **PlanetJournal** scheme and run on an iPhone simulator. **Explore a sample planet** opens two synthetic observations without writing them to your journal. **Import progress readings** opens Files and reads the Planet Card and Chronicle observations from a `petit-data export-readings` JSON file. The journal keeps progress on the device. Direct phone sign-in is still in development.
 

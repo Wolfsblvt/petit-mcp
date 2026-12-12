@@ -93,13 +93,15 @@ private struct RecipeDetailView: View {
                     Task { @MainActor in
                         defer { addingGoal = false }
                         do {
-                            let goal = try await PlayGoalJournal.device.change(.save, title: "Cook " + recipe.title, in: .personal)
-                            goalNotice = goal.completed ? "Already completed in My play plan." : "Saved in My play plan."
+                            let goal = try await PlayGoalJournal.device.change(.save, title: "Cook " + recipe.title, recipe: SavedRecipe(recipe), in: .personal)
+                            if goal.completed { goalNotice = "Already completed in My play plan." }
+                            else if full == nil { goalNotice = "Saved the available recipe details in My play plan." }
+                            else { goalNotice = "Recipe saved in My play plan for offline use." }
                         } catch PlayGoalJournal.InputError.ambiguousGoal {
                             goalNotice = "Several goals have this name. Open My play plan to choose one."
                         } catch { goalNotice = "Couldn’t save the cooking goal. Try again." }
                     }
-                }.disabled(addingGoal)
+                }.disabled(addingGoal || (full == nil && message == nil))
                 if let goalNotice { Text(goalNotice).font(.footnote).foregroundStyle(.secondary) }
                 NavigationLink("Open My play plan") { PlayPlanView(journal: .device, scope: .personal) }
             }
