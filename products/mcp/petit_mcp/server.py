@@ -712,6 +712,16 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                             "reason": "The same buyer advertised different prices for this crop in one reading.",
                             "source": "Starmigo Greenmarket", "observed_at": comparison["observed_at"],
                             "conflicting_visit_bids": comparison["conflicting_visit_bids"]})
+    elif comparison.get("home_proceeds") is not None:
+        reason = ("No confirmed bid on the displayed board pays more than home." if offers else
+                  "The displayed board has no confirmed matching bid.")
+        suggestions.insert(0, {
+            "action": f"Sell {quantity} {comparison['crop']} at home for {comparison['home_proceeds']} Dough.",
+            "reason": reason, "source": "Starmigo Greenmarket", "sell_at": "home",
+            "unit_bid": comparison["home_unit_bid"], "proceeds": comparison["home_proceeds"],
+            "observed_at": comparison["home_observed_at"], "board_observed_at": comparison["observed_at"],
+            "expires_unix": comparison["home_period_ends_unix"], "rows_examined": comparison["board_rows_seen"],
+        })
     elif shop.get("crop_period_expired") is False and shop["facts"].get("crops"):
         suggestions.append({"action": "Compare today's crop bids with the harvest you have.",
                             "source": "Starmigo shop", "reason": "The observed crop period is still open.",

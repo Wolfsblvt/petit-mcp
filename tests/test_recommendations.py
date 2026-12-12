@@ -148,6 +148,20 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         first = (await what_should_i_do_next(crop="Test crop", quantity=3))["recommendations"][0]
         self.assertEqual((first["visit_code"], first["unit_bid"]), (None, 20))
 
+    async def test_first_move_prices_the_stack_at_home_when_no_displayed_buyer_pays_more(self):
+        self.market()
+        board = server.get_market_observation("crop_list")
+        for entries in ([{"id": 14, "unit_price": 10, "stale_period": False, "visit_code": "Garden"}], []):
+            with self.subTest(entries=entries):
+                board["facts"]["entries"] = entries
+                save(self.root / "crop_list.json", board)
+                first = (await what_should_i_do_next(crop="Test crop", quantity=8))["recommendations"][0]
+                self.assertEqual((first["sell_at"], first["unit_bid"], first["proceeds"]), ("home", 10, 80))
+                self.assertEqual(first["observed_at"], "2026-01-02T00:00:00+00:00")
+                self.assertEqual(first["rows_examined"], len(entries))
+                self.assertIn("80 Dough", first["action"])
+                self.assertIn("displayed board", first["reason"])
+
     def test_comparison_requires_same_visit_and_known_active_period(self):
         self.market(visit="earlier")
         self.assertEqual(find_crop_buyers("Test crop")["status"], "needs_joint_refresh")
