@@ -263,7 +263,9 @@ private struct PlanetTimeline: View {
                         }.navigationTitle("Resident roster")
                     }
                 }
-                NavigationLink("Ask about this planet") { PlanetQuestions(role: role, cards: cards, goals: goals, journalID: journalID, sample: sample) }
+                NavigationLink("Ask about this planet") {
+                    PlanetQuestions(scope: .init(journalID: journalID, role: role), cards: cards, goals: goals, sample: sample)
+                }
                 NavigationLink("Chat on this device") { PlanetChat(scope: .init(journalID: journalID, role: role), cards: cards, goals: goals, sample: sample) }
                 NavigationLink("Plan this planet visit") {
                     PlayPlanView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample, readings: cards)
@@ -394,36 +396,42 @@ struct NeighborRoundView: View {
     }
 }
 
-private struct PlanetQuestions: View {
-    let role: PlanetReading.Role
+struct PlanetQuestions: View {
+    let scope: PlayGoalScope
     let cards: [PlanetReading]
     let goals: PlayGoalJournal
-    let journalID: UUID
     let sample: Bool
     @State private var session: LocalPlanetSession?
     @State private var choices: [LocalPlanetSession.Question] = []
-    @State private var selected: String?
-    @State private var answer: String?
+    @State private var selected: LocalPlanetSession.Question?
     @State private var failure: String?
+    @State private var attempt = 0
 
     var body: some View {
         List {
             if session == nil && failure == nil { ProgressView("Opening planet questions…") }
-            ForEach(choices) { question in
-                Button(question.title) { selected = question.id }
+            Section {
+                ForEach(choices) { question in
+                    Button(question.title) { selected = question }
+                }
+            } footer: {
+                Text("These questions use saved readings and plans. They work without Apple Intelligence or a network connection.")
             }
-            if let answer {
-                Section("From your saved readings") { Text(answer).textSelection(.enabled) }
-            } else if selected != nil && failure == nil { ProgressView() }
-            if let failure { Text(failure).foregroundStyle(.secondary) }
+            if let failure {
+                Text(failure).foregroundStyle(.secondary)
+                if session == nil { Button("Try again") { attempt += 1 } }
+            }
         }
         .navigationTitle("Planet questions")
-        .task {
+        .sheet(item: $selected) { question in
+            if let session { JournalAnswer(question: question, session: session, planetary: scope.role != nil) }
+        }
+        .task(id: attempt) {
+            failure = nil
             do {
                 var shop: HomeShopReading?
                 do { shop = try await HomeShopReading.forJournal(sample: sample) }
                 catch { failure = "Couldn’t read the home shop. Other planet questions are available." }
-                let scope = PlayGoalScope(journalID: journalID, role: role)
                 let opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals, homeShop: shop, samplePrices: sample)
                 do {
                     let available = try await opened.questions()
@@ -435,20 +443,88 @@ private struct PlanetQuestions: View {
                 if !Task.isCancelled { failure = "Couldn’t open this planet’s local tools." }
             }
         }
-        .task(id: selected) {
-            guard let selected, let session else { return }
-            answer = nil
-            failure = nil
-            do {
-                let result = try await session.answer(selected)
-                if !Task.isCancelled { answer = result }
-            } catch {
-                if !Task.isCancelled { failure = "Couldn’t read this answer. Try opening the questions again." }
-            }
-        }
         .onDisappear {
             if let opened = session { Task { await opened.close() } }
             session = nil
+            choices = []
+        }
+    }
+}
+
+private struct JournalAnswer: View {
+    let question: LocalPlanetSession.Question
+    let session: LocalPlanetSession
+    let planetary: Bool
+    @Environment(\.dismiss) private var dismiss
+    @State private var options = Options()
+    @State private var answer: String?
+
+    private struct Options: Equatable {
+        var minutes = ""
+        var focus: CollectionFocus?
+        var units = ""
+        var useDate = false
+        var date = Date()
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text(question.title).font(.headline)
+                    switch question.id {
+                    case "plan_play_session":
+                        TextField("Minutes for this visit", text: $options.minutes).keyboardType(.numberPad)
+                        if planetary {
+                            Picker("Collection focus", selection: $options.focus) {
+                                Text("Usual focus").tag(nil as CollectionFocus?)
+                                ForEach(CollectionFocus.allCases, id: \.self) { focus in
+                                    Text(focus.title).tag(Optional(focus))
+                                }
+                            }
+                        }
+                        Text("Leave minutes blank for your usual budget. Changes apply only to this answer.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    case "compare_planet_readings", "compare_neighbor_rosters":
+                        Toggle("Compare from a date", isOn: $options.useDate)
+                        if options.useDate {
+                            DatePicker("Since", selection: $options.date)
+                            Text("Uses the last reading at or before this time.").font(.footnote).foregroundStyle(.secondary)
+                        }
+                    case "get_home_crop_bids":
+                        TextField("Units to price per crop", text: $options.units).keyboardType(.numberPad)
+                    default: EmptyView()
+                    }
+                }
+                Section("From your journal") {
+                    if let answer { Text(answer).textSelection(.enabled) }
+                    else { ProgressView("Reading…") }
+                }
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle("Journal answer")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Close answer") { dismiss() } }
+        }
+        .task(id: options) {
+            guard validMinutes(options.minutes) else {
+                answer = "Enter a whole number from 1 to 1440 minutes."
+                return
+            }
+            guard options.units.isEmpty || (Int(options.units) ?? 0) > 0 else {
+                answer = "Enter a positive whole number of units."
+                return
+            }
+            answer = nil
+            do {
+                let result = try await session.answer(question.id, availableMinutes: Int(options.minutes),
+                                                      collectionFocus: options.focus?.rawValue, cropUnits: Int(options.units),
+                                                      since: options.useDate ? options.date.ISO8601Format() : nil)
+                try Task.checkCancellation()
+                answer = result
+            } catch {
+                if !Task.isCancelled { answer = "Couldn’t read this answer. Close it and try again." }
+            }
         }
     }
 }
