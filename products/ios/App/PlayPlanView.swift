@@ -126,35 +126,7 @@ private struct PlayPlanFiles: View {
 
     var body: some View {
         List {
-            Section {
-                Text(scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? "My device plan")
-                Button("Export this plan to Files") {
-                    busy = true
-                    Task {
-                        defer { busy = false }
-                        do {
-                            let date = Date()
-                            let data = try await journal.exportPlan(in: scope, at: date)
-                            showExporter(data, name: "Petit Planet play plan", date: date)
-                        } catch { message = "Couldn’t open this plan for export." }
-                    }
-                }
-                JournalImportButton(title: "Import a plan from Files", select: readPlan)
-            } footer: {
-                Text("The file contains this plan’s goals, recipes, gifts, bag counts, visits and preferences. Planet plans include the planet ID and server. Choose a private location in Files.")
-            }
-            if let role = scope.role, !readings.isEmpty {
-                Section {
-                    Button("Export this planet’s readings to Files") {
-                        do {
-                            let data = try PlanetReading.exportProgress(for: role, in: readings)
-                            showExporter(data, name: "Petit Planet readings", date: .now)
-                        } catch { message = "Couldn’t export the saved planet readings." }
-                    }
-                } header: { Text("Moving to a new device?") } footer: {
-                    Text("Save the readings and plan to a private location. On the new device, choose Import progress readings on the journal home screen. Then open this planet and restore its plan.")
-                }
-            }
+            if let message { Text(message).accessibilityIdentifier("plan-file-feedback") }
             if let preview {
                 Section("Review import") {
                     LabeledContent("Exported", value: preview.exportedAt.formatted())
@@ -180,8 +152,37 @@ private struct PlayPlanFiles: View {
                     }
                     Button("Cancel import") { self.preview = nil }
                 }
+            } else {
+                Section {
+                    Text(scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? "My device plan")
+                    Button("Export this plan to Files") {
+                        busy = true
+                        Task {
+                            defer { busy = false }
+                            do {
+                                let date = Date()
+                                let data = try await journal.exportPlan(in: scope, at: date)
+                                showExporter(data, name: "Petit Planet play plan", date: date)
+                            } catch { message = "Couldn’t open this plan for export." }
+                        }
+                    }
+                    JournalImportButton(title: "Import a plan from Files", select: readPlan)
+                } footer: {
+                    Text("The file contains this plan’s goals, recipes, gifts, bag counts, visits and preferences. Planet plans include the planet ID and server. Choose a private location in Files.")
+                }
+                if let role = scope.role, !readings.isEmpty {
+                    Section {
+                        Button("Export this planet’s readings to Files") {
+                            do {
+                                let data = try PlanetReading.exportProgress(for: role, in: readings)
+                                showExporter(data, name: "Petit Planet readings", date: .now)
+                            } catch { message = "Couldn’t export the saved planet readings." }
+                        }
+                    } header: { Text("Moving to a new device?") } footer: {
+                        Text("Save the readings and plan to a private location. On the new device, choose Import progress readings on the journal home screen. Then open this planet and restore its plan.")
+                    }
+                }
             }
-            if let message { Text(message).accessibilityIdentifier("plan-file-feedback") }
         }
         .disabled(busy)
         .navigationTitle("Transfer play plan")
