@@ -179,7 +179,12 @@ private struct PlanetTimeline: View {
                     NavigationLink("Resident roster") {
                         List {
                             Section {
-                                ForEach(roster.names, id: \.self) { Text($0) }
+                                ForEach(roster.names, id: \.self) { name in
+                                    NavigationLink(name) {
+                                        NeighborGuideView(journal: goals, scope: .init(journalID: journalID, role: role),
+                                                          sample: sample, initialName: name)
+                                    }
+                                }
                                 if !roster.coverage.isEmpty { Text(roster.coverage).foregroundStyle(.secondary) }
                             } header: { Text("Listed on this card") } footer: {
                                 Text("\(card.source) · \(card.observedAt.formatted())")
