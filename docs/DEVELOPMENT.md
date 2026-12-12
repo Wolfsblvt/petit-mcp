@@ -160,6 +160,8 @@ The running server reuses public catalogue responses for the freshness interval 
 
 ## Native game operations
 
+Open **Recipe guide** to search Miracle Parade by a recipe name. Select a match to see the listed ingredients, quantities, ingredient options and cooking station when the catalogue supplies them. The lookup sends the search term or recipe slug to the community service. It works before connecting a planet. In on-device chat, ask for a dish’s ingredients or where to cook it. Keep catalogue requirements separate from inventory and recipe unlocks on your planet.
+
 Open `products/ios/PlanetJournal.xcodeproj` in Xcode, choose the **PlanetJournal** scheme and run on an iPhone simulator. **Explore a sample planet** opens two synthetic observations without writing them to your journal. **Import progress readings** opens Files and reads the Planet Card and Chronicle observations from a `petit-data export-readings` JSON file. The journal keeps progress on the device. Direct phone sign-in is still in development.
 
 From `products/ios`, run `swift test` with Swift 6.1 or later. The macOS workflow also runs the app on an iPhone simulator. The shared sample lives in `Tests/PlanetCoreTests/Fixtures/progress.json`.
