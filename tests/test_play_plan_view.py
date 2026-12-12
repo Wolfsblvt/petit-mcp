@@ -113,13 +113,16 @@ async def browser_specimen():
 
                     # A workspace may have a useful next step even before the first goal.
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
-                        "recommendations": [], "action": "Choose a dish to cook."}})
+                        "recommendations": [], "action": "Choose a dish to cook.",
+                        "birthday_plan": {"message": "Share a roster for this planet to check birthdays."}}})
                     await frame.get_by_role("heading", name="Choose a dish to cook.").wait_for()
+                    assert "Share a roster" in await frame.locator("#first").inner_text()
                     assert not await frame.locator("#planet-picker").is_visible()
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
                         "recommendations": [{"action": "Choose a shop for this bag."}],
                         "recorded_harvest": {"labels": ["garden", "orchard"]}}})
                     await frame.get_by_role("button", name="orchard").click()
+                    assert "Share a roster" not in await frame.locator("#first").inner_text()
                     await page.wait_for_function("requests.length === 6")
                     assert await page.evaluate("requests[5].params.arguments") == {
                         **original, "uid": "42", "server": "garden", "shop_label": "orchard"}

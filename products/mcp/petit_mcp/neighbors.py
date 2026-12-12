@@ -1,6 +1,6 @@
 """Use catalogue gift preferences to help a player choose what to bring on a visit."""
 
-from datetime import date
+from datetime import date, datetime
 
 from . import catalogue, visits
 from .ingredients import compare_stock
@@ -171,6 +171,32 @@ async def birthdays(roster: dict, records: list[dict], starting: date, days: int
     if not answer["suggestions"]:
         return answer
     return await pack_stops(answer, by_name, refs, records, language)
+
+
+async def session_birthdays(roles: list[dict], day: date, language: str, visits_since: datetime | None,
+                            records: list[dict], roster: dict, latest_visits: list[dict]) -> dict:
+    """Reserve today's gifts from the same bag snapshot used by the rest of the plan."""
+    if not roles:
+        return {"status": "no_matching_role", "message": "A birthday lookup needs a matching planet with a saved roster."}
+    if len(roles) > 1:
+        return {"status": "choose_role", "message": "Choose one saved planet to check its birthdays."}
+    visited = {}
+    if visits_since is not None:
+        visited = {row["name"].casefold(): row["visited_at"] for row in latest_visits
+                   if datetime.fromisoformat(row["visited_at"]) >= visits_since}
+    result = await birthdays(roster, records, day, 1, language, visited=visited)
+    if result.get("already_visited"):
+        names = ", ".join(row["name"] for row in result["already_visited"])
+        result["message"] = f"Birthday visits already recorded this round: {names}."
+        return result
+    if not result.get("suggestions"):
+        messages = {
+            "no_neighbor_observation": "Share a roster for this planet to check birthdays.",
+            "planned": "No birthday was confirmed among the residents matched to catalogue dates.",
+            "no_named_residents": "Save a Planet Card with named residents to look up their birthdays.",
+        }
+        result["message"] = result.get("action") or messages.get(result["status"], "The community birthday catalogue could not be read. Try again later.")
+    return result
 
 
 def birthday_moves(plan: dict) -> list[dict]:

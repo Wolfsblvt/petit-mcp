@@ -38,7 +38,8 @@ def roster_names(roster: dict) -> tuple[dict[str, str], int]:
             names.setdefault(name.strip().casefold(), name.strip())
         else:
             unnamed += 1
-    return names, unnamed
+    # Shared rosters carry the unnamed rows separately from the list of named entries.
+    return names, max(unnamed, count(roster.get("unnamed_rows")) or 0)
 
 
 def compare_rosters(earlier: dict, latest: dict) -> dict:
@@ -87,6 +88,9 @@ def plan(latest: list[dict], roster: dict, candidates: list[str] | None, since: 
 
 def first_visit(itinerary: dict) -> dict | None:
     """Offer one stop in a general play plan using only the facts needed for that suggestion."""
+    if not itinerary["suggestions"] and itinerary["already_visited_count"]:
+        return {"action": "Wrap up your Neighbor round.", "source": "player visit journal",
+                "reason": f"Every named candidate has a visit recorded since {itinerary['since']}."}
     if not itinerary["suggestions"]:
         return None
     stop = itinerary["suggestions"][0]

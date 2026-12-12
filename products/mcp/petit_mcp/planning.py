@@ -74,11 +74,11 @@ class PlayPlan(TypedDict):
     daily_plan: NotRequired[dict[str, Any] | None]
     plot_plan: NotRequired[dict[str, Any] | None]
     outing_plan: NotRequired[dict[str, Any] | None]
+    birthday_plan: NotRequired[dict[str, Any] | None]
 
 
 class PrivatePlayPlan(PlayPlan):
     market_status: str
-    birthday_plan: NotRequired[dict[str, Any] | None]
     recorded_harvest: NotRequired[dict[str, Any] | None]
 
 

@@ -20,6 +20,10 @@ Ask “What does my next Luca Arbor level award?” The planner uses the latest 
 
 ### Plan a round of Neighbor visits
 
+Give the assistant the date shown in game and ask “Whose birthday is coming up this week?” `plan_resident_birthdays` matches names from the shared roster to catalogue dates, beginning with that day. Unnamed residents, uncertain matches and missing dates stay separate. Check the event in game.
+
+For today’s visit, give `what_should_i_do_next` the in-game date as `birthdays_on` and the start of your round as `visits_since` with its time zone. The plan skips visits you have already recorded this round. If you also ask to price your recorded bag at a named shop, it sets aside gifts for the remaining birthday visits before allocating ingredients for recipes and pricing the surplus. The counts in your bag stay unchanged.
+
 Preview the names in your last saved Planet Card Neighbor section before sharing them. Use the same command without `--preview` to choose the workspace and confirm. Substitute your own service URL, collector directory and role.
 
 ```sh

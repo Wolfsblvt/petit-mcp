@@ -3,7 +3,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
 import json
 import os
@@ -846,6 +846,7 @@ def application(settings: CommunitySettings, keys=None):
             "The player chooses each label. Ask which market belongs to a planet if you need that relationship.\n\n"
             "Use list_shared_neighbor_rosters and plan_neighbor_round to plan from names on a separately shared Planet Card. "
             "Use plan_neighbor_gift_round to pack gifts for that itinerary from the planet's recorded bag. "
+            "For birthdays, use plan_resident_birthdays with the date shown in game. "
             "Explain when each reading was observed. Planet Cards give aggregate progress. Individual discoveries, "
             "bag counts and Neighbor visits come from player reports. Catalogue entries describe possible items, "
             "recipes and gifts. An expired market price is historical. A missing count or visit is unknown.\n\n"
@@ -894,6 +895,17 @@ def application(settings: CommunitySettings, keys=None):
         itinerary = await plan_neighbor_round(uid, server, candidates, since, limit)
         records = await journal.ingredient_counts(player_subject(), uid, server)
         return await neighbors.pack_round(itinerary, records, language)
+
+    @app.tool(annotations=READ_SOURCE)
+    async def plan_resident_birthdays(uid: PlanetUid, server: Region, starting: date,
+                                      days: Annotated[int, Field(ge=1, le=366)] = 7, language: Language = "eng") -> dict:
+        """Find birthdays on a shared roster and pack gifts from this planet's bag. Count the supplied in-game
+        date as the first day. Confirm the event and gift eligibility in game."""
+        player = player_subject()
+        roster = await journal.roster(player, uid, server)
+        if roster["status"] != "observed":
+            return {**roster, "action": "Share a roster for this planet to check birthdays."}
+        return await neighbors.birthdays(roster, await journal.ingredient_counts(player, uid, server), starting, days, language)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
     async def record_collection_entry(uid: PlanetUid, server: Region, entry_id: ItemId, name: Name, state: EntryState,
@@ -1151,6 +1163,10 @@ def application(settings: CommunitySettings, keys=None):
         Optional keep quantities are total minimums by catalogue ID."""
         player = player_subject()
         records = await journal.ingredient_counts(player, uid, server)
+        return await price_bag(player, {"uid": uid, "server": server}, records, label, keep, crafts_by_recipe, language, limit)
+
+    async def price_bag(player, role, records, label, keep, crafts_by_recipe, language, limit, *, birthday_gifts=()):
+        """Value the same stack counts that supplied any birthday and crafting reservations."""
         pair = await journal.board(player, label)
         homes = await journal.shop_readings(player, label, 1, crops_only=True)
         at = datetime.fromisoformat(homes[0]["observed_at"]) if homes else None
@@ -1165,8 +1181,8 @@ def application(settings: CommunitySettings, keys=None):
             paired_ids = {str(r["id"]) for r in paired_rows if r.get("id") is not None}
             shop["facts"]["crops"] = [*paired_rows, *(r for r in (facts.get("crops") or [])
                                                       if r.get("id") is not None and str(r["id"]) in paired_ids)]
-        role = {"uid": uid, "server": server}
-        result = await planet_bag_sale(records, role, shop, board, keep, crafts_by_recipe, language, limit)
+        result = await planet_bag_sale(records, role, shop, board, keep, crafts_by_recipe, language, limit,
+                                       birthday_gifts=birthday_gifts)
         if result["status"] != "check_recipe_before_sale":
             result["source"] = "player-recorded bag and player-shared Starmigo market"
         return {**result, "label": label}
@@ -1376,12 +1392,15 @@ def application(settings: CommunitySettings, keys=None):
                                     language: Language = "eng", checklist: daily_tasks.Checklist | None = None,
                                     snowfall_invitation: snowfall.Invitation | None = None,
                                     plot: farming.Plot | None = None,
+                                    birthdays_on: date | None = None, visits_since: AwareDatetime | None = None,
                                     keep_in_bag: Annotated[dict[ItemId, ItemCount], Field(max_length=500)] | None = None,
                                     crafts_before_sale: recipes.CraftingList | None = None,
                                     subgroup_counts: omnidex_rewards.SubgroupCounts | None = None,
                                     creature_outing: hunting.Outing | None = None) -> WorkspacePlayPlan:
         """Choose a first move from goals, time and shared readings. Include a checklist, harvest, reward or invitation.
         To sell recorded surplus, select a shop label and give keep_in_bag ({} for everything) or crafts_before_sale.
+        Supply birthdays_on for the in-game date. Gifts for remaining birthdays are reserved before crafting and sale.
+        Give visits_since with a time zone to skip Neighbors visited since the start of this round.
         Pass reported subgroup_counts to prioritize nearby Omnidex rewards for this visit, even without a card.
         Give plot for one growing crop. Only report watering and pests actually checked this stage.
         Provide creature_outing to compare wanted creatures with this visit's weather, season, biome and planet_hour."""
@@ -1402,6 +1421,18 @@ def application(settings: CommunitySettings, keys=None):
         roles = [role for role in await journal.planning_roles(player) if (uid is None or uid == role["uid"])
                  and (server is None or server == role["server"])]
         outing_plan = None
+        birthday_plan = None
+        records = []
+        if len(roles) == 1 and (birthdays_on is not None or pricing_bag):
+            records = await journal.ingredient_counts(player, roles[0]["uid"], roles[0]["server"])
+        if birthdays_on is not None:
+            roster, latest = {}, []
+            if len(roles) == 1:
+                roster = await journal.roster(player, roles[0]["uid"], roles[0]["server"])
+                if visits_since is not None:
+                    latest = await journal.latest_visits(player, roles[0]["uid"], roles[0]["server"])
+            birthday_plan = await neighbors.session_birthdays(roles, birthdays_on, language, visits_since, records, roster, latest)
+        birthday_visits = neighbors.birthday_moves(birthday_plan) if birthday_plan else []
         if len(roles) == 1:
             if creature_outing is not None:
                 page = await journal.collection_entries(player, roles[0]["uid"], roles[0]["server"], "wanted", None,
@@ -1414,9 +1445,10 @@ def application(settings: CommunitySettings, keys=None):
             card = await journal.latest_card(player, roles[0]["uid"], roles[0]["server"], prefer_categories=True)
             if suggestion := collection_suggestion(card or {}, collection_focus):
                 suggestions.append(suggestion)
-            itinerary = await plan_neighbor_round(roles[0]["uid"], roles[0]["server"], limit=1)
-            if visit := visits.first_visit(itinerary):
-                suggestions.append(visit)
+            if not birthday_visits:
+                itinerary = await plan_neighbor_round(roles[0]["uid"], roles[0]["server"], since=visits_since, limit=1)
+                if visit := visits.first_visit(itinerary):
+                    suggestions.append(visit)
         elif len(roles) > 1:
             suggestions.append(choose_planet_move(roles))
         sale = None
@@ -1445,8 +1477,9 @@ def application(settings: CommunitySettings, keys=None):
                             "action": "Choose the shared shop to price this planet’s bag." if labels else
                                       "Share a home shop or a paired crop board to price this planet’s bag."}
             else:
-                bag_sale = await plan_recorded_harvest_sale(roles[0]["uid"], roles[0]["server"], shop_label,
-                                                            keep_in_bag, language, 1, crafts_before_sale)
+                role = {"uid": roles[0]["uid"], "server": roles[0]["server"]}
+                bag_sale = await price_bag(player, role, records, shop_label, keep_in_bag, crafts_before_sale, language, 1,
+                                            birthday_gifts=(birthday_plan or {}).get("packing_list", []))
             if action := bag_sale.get("action"):
                 suggestions.append({"action": action, "source": "player workspace", "reason": "Needed for this bag sale."})
             else:
@@ -1481,6 +1514,7 @@ def application(settings: CommunitySettings, keys=None):
                 counts = await journal.ingredient_counts(player, uid, server)
                 dish = await recipes.reward_dish(states, language, counts, uid, server)
             reward_info = omnidex_rewards.prioritize(suggestions, reward, dish=dish)
+        suggestions[:0] = birthday_visits
         plot_plan = await farming.include(suggestions, plot, language) if plot is not None else None
         if snowfall_invitation is not None:
             suggestions.insert(0, snowfall.invitation_move(snowfall_invitation, datetime.now(UTC)))
@@ -1490,6 +1524,7 @@ def application(settings: CommunitySettings, keys=None):
                       "Name a creature to find or a dish to cook. You can look these up before sharing a planet.")
         return {"recommendations": suggestions, "session_plan": session_plan, "session_settings": settings, "open_goals": len(active),
                 **({"shop_label": shop_label} if shop_label is not None else {}),
+                **({"birthday_plan": birthday_plan} if birthday_plan is not None else {}),
                 **({"daily_plan": daily} if daily is not None else {}),
                 **({"plot_plan": plot_plan} if plot_plan is not None else {}),
                 **({"outing_plan": outing_plan} if outing_plan is not None else {}),

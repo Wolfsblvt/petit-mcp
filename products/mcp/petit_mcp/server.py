@@ -699,33 +699,6 @@ def update_play_preferences(preferences: PlayPreferences) -> dict:
     return {"preferences": journal().update_preferences(preferences)}
 
 
-async def session_birthdays(roles: list[dict], day: date, language: Language, visits_since: datetime | None,
-                            records: list[dict]) -> dict:
-    if not roles:
-        return {"status": "no_matching_role", "message": "A birthday lookup needs a matching planet with a saved roster."}
-    if len(roles) > 1:
-        return {"status": "choose_role", "message": "Choose one saved planet to check its birthdays."}
-    book = journal()
-    role = roles[0]
-    visited = {}
-    if visits_since is not None:
-        visited = {row["name"].casefold(): row["visited_at"] for row in book.latest_visits(**role)
-                   if datetime.fromisoformat(row["visited_at"]) >= visits_since}
-    result = await neighbors.birthdays(book.observed_neighbors(**role), records,
-                                       day, 1, language, visited=visited)
-    if result.get("already_visited"):
-        names = ", ".join(row["name"] for row in result["already_visited"])
-        result["message"] = f"Birthday visits already recorded this round: {names}."
-        return result
-    if not result.get("suggestions"):
-        messages = {
-            "planned": "No birthday was confirmed among the residents matched to catalogue dates.",
-            "no_named_residents": "Save a Planet Card with named residents to look up their birthdays.",
-        }
-        result["message"] = result.get("action") or messages.get(result["status"], "The community birthday catalogue could not be read. Try again later.")
-    return result
-
-
 @mcp.tool(title="Plan my next play session", annotations=READ_SOURCE, meta={"ui": {"resourceUri": PLAY_PLAN_VIEW}})
 async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None = None,
                                quantity: Annotated[int, Field(ge=1)] = 1, uid: str | None = None, server: Region | None = None,
@@ -774,7 +747,11 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     sale = None
     bag_sale = None
     records = book.ingredient_counts(**roles[0]) if len(roles) == 1 and (pricing_bag or birthdays_on is not None) else []
-    birthday_plan = await session_birthdays(roles, birthdays_on, language, visits_since, records) if birthdays_on is not None else None
+    birthday_plan = None
+    if birthdays_on is not None:
+        roster = book.observed_neighbors(**roles[0]) if len(roles) == 1 else {}
+        latest = book.latest_visits(**roles[0]) if len(roles) == 1 and visits_since is not None else []
+        birthday_plan = await neighbors.session_birthdays(roles, birthdays_on, language, visits_since, records, roster, latest)
     if harvest is not None:
         sale = harvest_sale(shop, board, harvest, 1)
         suggestions = include_harvest(suggestions, sale)
@@ -839,9 +816,6 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
             itinerary = plan_neighbor_round(**role, since=visits_since, limit=1)
             if visit := visits.first_visit(itinerary):
                 suggestions.append(visit)
-            elif itinerary["already_visited_count"]:
-                suggestions.append({"action": "Wrap up your Neighbor round.", "source": "player visit journal",
-                                    "reason": f"Every named candidate has a visit recorded since {itinerary['since']}."})
     elif len(roles) > 1:
         suggestions.append(choose_planet_move(roles))
     reward_info = {}
