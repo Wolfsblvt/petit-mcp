@@ -17,7 +17,10 @@ struct RecipeGuideView: View {
             if sample {
                 Section {
                     NavigationLink("Try a sample cooking goal") { SampleCookingView(journal: journal, scope: scope) }
-                } footer: { Text("An offline example in the sample planet’s bag.") }
+                    NavigationLink("Try two recipes together") {
+                        SampleCookingView(journal: journal, scope: scope, includeCrackers: true)
+                    }
+                } footer: { Text("Use the sample planet’s bag offline. The second example adds goals for a loaf and crackers that share the same Wheat.") }
             }
             Section {
                 TextField("Recipe name", text: $draft).submitLabel(.search).onSubmit(search)

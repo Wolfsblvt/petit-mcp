@@ -257,9 +257,14 @@ private struct PlanNeighborGift: FoundationModels.Tool {
 @available(iOS 26, *)
 private struct LookUpRecipe: FoundationModels.Tool {
     let name = "lookup_cooking_recipe"
-    let description = "Look up a recipe by public name or catalogue slug. Use a saved planet goal ID to check its ingredients against the bag offline or price a surplus sale after reserving them."
+    let description = "Look up a recipe by public name or catalogue slug. Use saved planet goal IDs together to check one bag offline and price a surplus sale after reserving all ingredients."
     let session: LocalPlanetSession
     let evidence: JournalEvidence
+
+    @Generable struct AdditionalRecipe {
+        var savedGoalID: String
+        var crafts: Int
+    }
 
     @Generable struct Arguments {
         @Guide(description: "Just the recipe name to search. Omit for a slug lookup.")
@@ -269,12 +274,15 @@ private struct LookUpRecipe: FoundationModels.Tool {
         @Guide(description: "For an offline recipe, supply only its goal ID from the current plan’s goal list.")
         var savedGoalID: String?
         @Guide(description: "For a saved planet recipe only: number of crafts to plan.") var crafts: Int?
+        @Guide(description: "Only for a combined plan. List each other saved recipe goal once and give its craft count.")
+        var alsoMake: [AdditionalRecipe]?
         @Guide(description: "For a saved planet recipe only: true if the player asks to price the remaining harvest.") var priceSurplus: Bool?
     }
 
     func call(arguments: Arguments) async throws -> String {
         let answer = try await session.lookupRecipe(query: arguments.query, slug: arguments.slug, savedGoalID: arguments.savedGoalID,
-                                                   crafts: arguments.crafts, priceSurplus: arguments.priceSurplus)
+                                                   crafts: arguments.crafts, priceSurplus: arguments.priceSurplus,
+                                                   alsoMake: arguments.alsoMake?.map { ($0.savedGoalID, $0.crafts) } ?? [])
         try Task.checkCancellation()
         await evidence.record(answer, operation: name)
         return answer

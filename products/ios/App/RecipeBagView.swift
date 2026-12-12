@@ -2,17 +2,18 @@ import PlanetCore
 import SwiftUI
 
 struct RecipeIngredientLink: View {
-    let goal: PlayGoal
+    let agenda: PlayAgenda
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let sample: Bool
     let countsChanged: (PlayGoals) -> Void
 
     var body: some View {
-        if scope.role != nil, let recipe = goal.recipe, !recipe.ingredientChoices.isEmpty {
-            NavigationLink("Check ingredients for " + recipe.title) {
+        if scope.role != nil, let goal = agenda.selected.first, let recipe = goal.recipe, !recipe.ingredientChoices.isEmpty {
+            let others = agenda.recipeOrders.dropFirst().map { $0.goalID }
+            NavigationLink(others.isEmpty ? "Check ingredients for " + recipe.title : "Check ingredients for this visit") {
                 RecipeBagView(recipe: recipe, goalID: goal.id, journal: journal, scope: scope,
-                              sample: sample, countsChanged: countsChanged)
+                              sample: sample, countsChanged: countsChanged, include: others)
             }
         }
     }
@@ -25,23 +26,49 @@ struct RecipeBagView: View {
     let scope: PlayGoalScope
     let sample: Bool
     var countsChanged: ((PlayGoals) -> Void)? = nil
+    var include: [UUID] = []
     @State private var plan: PlayGoals?
     @State private var crafts = "1"
     @State private var error: String?
-    @State private var edit: RecipeIngredient?
+    @State private var extras: [UUID: String] = [:]
+    @State private var edit: IngredientRow?
     @State private var quantity = ""
     @State private var screenshotTakenAt: Date?
     @State private var saving = false
     @State private var showSale = false
     @State private var shop: HomeShopReading?
 
+    private func craftCount(_ label: String, text: Binding<String>, prompt: String) -> some View {
+        VStack(alignment: .leading) {
+            Text(label).accessibilityHidden(true)
+            TextField("", text: text, prompt: Text(prompt))
+                .textFieldStyle(.roundedBorder)
+                .keyboardType(.numberPad)
+                .frame(minHeight: 44)
+                .accessibilityLabel(label)
+        }
+    }
+
     var body: some View {
         List {
             if let plan {
-                let packing = recipe.packing(in: plan, crafts: Int(crafts) ?? 0)
+                let others = plan.goals.filter { $0.id != goalID && $0.recipe != nil && !$0.completed }
+                let selected = others.filter { extras[$0.id]?.isEmpty == false }
+                let orders = [(goalID, Int(crafts) ?? 0)] + selected.map { ($0.id, Int(extras[$0.id] ?? "") ?? 0) }
+                let packing = plan.packRecipes(orders)
                 Section(recipe.isMaterialCraft ? "Crafting plan" : "Cooking plan") {
-                    LabeledContent("Crafts") { TextField("Crafts", text: $crafts).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
-                    if let batch = recipe.largestCountedBatch(in: plan) {
+                    craftCount("Crafts", text: $crafts, prompt: "Quantity")
+                    if !others.isEmpty {
+                        DisclosureGroup(selected.isEmpty ? "Make other recipes too" : "Also making · \(selected.count)") {
+                            ForEach(others) { goal in
+                                craftCount(goal.title, text: Binding(get: { extras[goal.id] ?? "" },
+                                                                     set: { extras[goal.id] = $0 }), prompt: "Skip")
+                            }
+                            Text("Enter how many crafts to make for each open goal. Clear a field to leave it out. These choices last for this visit.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                    if selected.isEmpty, let batch = recipe.largestCountedBatch(in: plan) {
                         if batch > 0 {
                             Button("Use largest counted batch (\(batch))") { crafts = String(batch) }
                         } else {
@@ -66,9 +93,9 @@ struct RecipeBagView: View {
                         }
                     }
                 }
-                Section(recipe.isMaterialCraft ? "Count crafting materials" : "Count ingredients for this planet") {
-                    ForEach(recipe.ingredientChoices) { item in
-                        let record = recipe.count(for: item, in: plan)
+                Section("Count ingredients for this planet") {
+                    ForEach(ingredients(in: plan, including: selected)) { item in
+                        let record = item.record
                         Button {
                             quantity = record.map { String($0.quantity) } ?? ""
                             screenshotTakenAt = nil
@@ -92,7 +119,10 @@ struct RecipeBagView: View {
         }
         .navigationTitle(recipe.title)
         .onChange(of: crafts) { _ in showSale = false }
+        .onChange(of: extras) { _ in showSale = false }
+        .scrollDismissesKeyboard(.immediately)
         .task {
+            if plan == nil { extras = Dictionary(uniqueKeysWithValues: include.map { ($0, "1") }) }
             do { plan = try await journal.read(scope) }
             catch { self.error = "Couldn’t open the bag for this planet." }
         }
@@ -100,7 +130,7 @@ struct RecipeBagView: View {
             NavigationStack {
                 Form {
                     BagCountFields(sample: sample, units: $quantity, screenshotTakenAt: $screenshotTakenAt, error: $error)
-                    if let plan, recipe.count(for: item, in: plan) != nil {
+                    if item.record != nil {
                         Button("Forget this count", role: .destructive) { change(item, quantity: nil) }
                     }
                     if let error { Text(error) }
@@ -118,12 +148,34 @@ struct RecipeBagView: View {
         }
     }
 
-    private func change(_ item: RecipeIngredient, quantity: Int?) {
+    private struct IngredientRow: Identifiable {
+        let id: String
+        let name: String
+        let goalID: UUID
+        let record: BagCrop?
+    }
+
+    /// Edit a shared ingredient once, preferring a saved recipe that knows its market grade.
+    private func ingredients(in plan: PlayGoals, including selected: [PlayGoal]) -> [IngredientRow] {
+        let recipes = [(goalID, recipe)] + selected.compactMap { goal in goal.recipe.map { (goal.id, $0) } }
+        var rows: [IngredientRow] = []
+        for (id, dish) in recipes {
+            for item in dish.ingredientChoices {
+                let row = IngredientRow(id: item.id, name: item.name, goalID: id, record: dish.count(for: item, in: plan))
+                if let index = rows.firstIndex(where: { $0.id == item.id }) {
+                    if dish.marketIDs?[item.id] != nil { rows[index] = row }
+                } else { rows.append(row) }
+            }
+        }
+        return rows
+    }
+
+    private func change(_ item: IngredientRow, quantity: Int?) {
         saving = true
         Task {
             defer { saving = false }
             do {
-                let updated = try await journal.countIngredient(goalID: goalID, itemID: item.id, quantity: quantity, in: scope,
+                let updated = try await journal.countIngredient(goalID: item.goalID, itemID: item.id, quantity: quantity, in: scope,
                                                                 screenshotTakenAt: quantity == nil ? nil : screenshotTakenAt)
                 plan = updated
                 countsChanged?(updated)
@@ -143,6 +195,7 @@ struct RecipeBagView: View {
 struct SampleCookingView: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
+    var includeCrackers = false
     @State private var goal: PlayGoal?
     @State private var failed = false
 
@@ -161,8 +214,14 @@ struct SampleCookingView: View {
                 }
                 let decoder = JSONDecoder()
                 decoder.dateDecodingStrategy = .iso8601
-                let recipe = try decoder.decode(SavedRecipe.self, from: Data(contentsOf: url))
-                goal = try await journal.change(.save, title: "Cook " + recipe.title, recipe: recipe, in: scope)
+                let recipes = try decoder.decode([SavedRecipe].self, from: Data(contentsOf: url))
+                guard let loaf = recipes.first else { throw CocoaError(.fileReadCorruptFile) }
+                if includeCrackers {
+                    for side in recipes.dropFirst() {
+                        _ = try await journal.change(.save, title: side.defaultGoalTitle, recipe: side, in: scope)
+                    }
+                }
+                goal = try await journal.change(.save, title: loaf.defaultGoalTitle, recipe: loaf, in: scope)
             } catch { failed = true }
         }
     }

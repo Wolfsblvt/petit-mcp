@@ -14,7 +14,7 @@ final class PlayGoalTests: XCTestCase {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-recipe", withExtension: "json", subdirectory: "Fixtures"))
-        let recipe = try decoder.decode(SavedRecipe.self, from: Data(contentsOf: url))
+        let recipe = try XCTUnwrap(decoder.decode([SavedRecipe].self, from: Data(contentsOf: url)).first)
         let goal = try await source.change(.save, title: "Bake for tomorrow", priority: 5, minutes: 10, recipe: recipe, in: first)
         try await source.countIngredient(goalID: goal.id, itemID: "crop.1", quantity: 10, in: first)
         try await source.setMinutes(15, in: first)

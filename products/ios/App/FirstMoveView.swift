@@ -78,7 +78,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                     ForEach(Array(advice.enumerated()), id: \.offset) { index, line in
                         Text(line).font(index == 0 ? .headline : .body).textSelection(.enabled)
                         if index == 0, let goal = agenda.selected.first {
-                            RecipeIngredientLink(goal: goal, journal: .device, scope: saved.scope, sample: false) { updated in
+                            RecipeIngredientLink(agenda: agenda, journal: .device, scope: saved.scope, sample: false) { updated in
                                 self.saved?.plan = updated
                             }
                             let remaining = (Int(visitMinutes) ?? saved.plan.minutes).map { $0 - (goal.minutes ?? 0) }

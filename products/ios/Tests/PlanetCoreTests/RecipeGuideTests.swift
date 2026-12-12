@@ -93,6 +93,55 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertFalse(recipe.packing(in: corrected).covered)
     }
 
+    func testSharedBagReassignsFlexibleFruitBeforePricingTheSurplus() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
+        let book = PlayGoalJournal()
+        let tart = SavedRecipe(try await guide().recipe("fruit-tart"))
+        let bench = SavedRecipe(try await guide().recipe("garden-bench"))
+        let food = try await book.change(.save, title: tart.defaultGoalTitle, recipe: tart, in: scope)
+        let seat = try await book.change(.save, title: bench.defaultGoalTitle, recipe: bench, in: scope)
+        // The two fixture recipes use different labels for the same forage ID.
+        _ = try await book.countIngredient(goalID: seat.id, itemID: "forage.77", quantity: 4, in: scope)
+        _ = try await book.countIngredient(goalID: seat.id, itemID: "material.2", quantity: 2, in: scope)
+        let short = try await book.recordCrop(itemID: "001", name: "Pear", quantity: 2, in: scope)
+        XCTAssertTrue(tart.packing(in: short).covered)
+        XCTAssertTrue(bench.packing(in: short, crafts: 2).covered)
+        let orders = [(food.id, 1), (seat.id, 2)]
+        let shared = short.packRecipes(orders)
+        XCTAssertFalse(shared.covered)
+        XCTAssertTrue(shared.report.contains("2 × Garden Bench"))
+        XCTAssertFalse(shared.sale(in: short, using: nil).contains("available"))
+
+        let ready = try await book.recordCrop(itemID: "001", name: "Pear", quantity: 5, in: scope)
+        let packed = ready.packRecipes(orders)
+        XCTAssertTrue(packed.covered, packed.report)
+        XCTAssertEqual(packed.marketReserves, ["001": 4])
+        let advice = LocalPlanetSession.firstMoves(plan: ready, agenda: ready.agenda(), progress: nil, rosterCard: nil)
+        XCTAssertTrue(advice[0].contains("1 × Fruit Tart") && advice[0].contains("1 × Garden Bench"))
+        XCTAssertEqual(ready.packRecipes(Array(orders.reversed())).marketReserves, packed.marketReserves)
+        XCTAssertFalse(ready.packRecipes([(seat.id, 1), (seat.id, 1)]).covered)
+        XCTAssertFalse(ready.packRecipes([(food.id, 1), (UUID(), 1)]).covered)
+        XCTAssertFalse(ready.packRecipes([(food.id, 1), (seat.id, Int.max)]).covered)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: book)
+        let tools = try await session.catalogue()
+        let result = try await tools.perform("lookup_cooking_recipe", argumentsJSON: """
+            {"saved_goal_id":"\(food.id)", "price_surplus":true,
+             "also_make":[{"saved_goal_id":"\(seat.id)", "crafts":2}]}
+            """)
+        XCTAssertTrue(result.contains("Recorded counts cover these 2 recipes together."), result)
+        XCTAssertTrue(result.contains("keep 4 · 1 available"), result)
+        XCTAssertFalse(result.contains("Largest batch"))
+        let chat = try await session.lookupRecipe(savedGoalID: food.id.uuidString, priceSurplus: true,
+                                                  alsoMake: [(seat.id.uuidString, 2)])
+        XCTAssertEqual(chat, result)
+        let unchanged = try await book.read(scope)
+        XCTAssertEqual(unchanged, ready)
+        _ = try await book.change(.finish, title: seat.title, id: seat.id, in: scope)
+        let finished = try await book.read(scope)
+        XCTAssertEqual(finished.agenda().recipeOrders.map { $0.goalID }, [food.id])
+        await session.close()
+    }
+
     func testSavedDishAllocatesSharedIngredientsAgainstOnePlanetBagOffline() async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: file) }
