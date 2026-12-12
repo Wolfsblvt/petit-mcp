@@ -169,6 +169,23 @@ async def birthdays(roster: dict, records: list[dict], starting: date, days: int
     return await pack_stops(answer, by_name, refs, records, language)
 
 
+def birthday_moves(plan: dict) -> list[dict]:
+    """Make the matched birthdays actionable without treating a dated bag count as a fresh inventory."""
+    moves = []
+    for stop in plan.get("suggestions", []):
+        gift = stop.get("gift")
+        reason = f"Their catalogue birthday matches the in-game date you supplied ({stop['birthday_on']})."
+        if gift:
+            label = gift.get("name") or gift["id"]
+            reason += f" Your bag record from {gift['counted_at']} supports bringing one {label} ({gift['reaction']})."
+        else:
+            reason += " Check your bag before choosing a gift."
+        moves.append({"action": f"Look for {stop['name']} for a birthday visit.", "reason": reason,
+                      "source": "dated Planet Card and Miracle Parade", "observed_at": plan["roster_observed_at"],
+                      "note": "Confirm the birthday event and gift availability in game."})
+    return moves
+
+
 async def pack_stops(answer: dict, by_name: dict, refs: list, records: list[dict], language: str) -> dict:
     # Resolve the source's public gift list independently of who is on a player's roster or what is in their bag.
     descriptions = await catalogue.describe_items(refs, language)

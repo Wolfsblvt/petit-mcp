@@ -2,7 +2,7 @@
 
 import argparse
 import asyncio
-from datetime import datetime
+from datetime import date, datetime
 import logging
 import os
 from pathlib import Path
@@ -98,6 +98,9 @@ def display(plan: dict, *, available_planets: list[dict] | None = None) -> str:
             lines.append("   " + plain(rec["note"]))
     if sale := plan.get("harvest_comparison"):
         lines.extend(harvest_lines(sale))
+    birthday_message = (plan.get("birthday_plan") or {}).get("message")
+    if birthday_message:
+        lines.extend(["", plain(birthday_message)])
     if available_planets is not None:
         lines.append("\nNo saved planet matches that selection.")
     choices = plan["matching_planets"] if available_planets is None else available_planets
@@ -144,6 +147,8 @@ def main(argv=None):
     parser.add_argument("--reward", action=argparse.BooleanOptionalAction, default=None, help="Override the saved reward priority for this session")
     parser.add_argument("--uid", help="Select a saved planet by UID")
     parser.add_argument("--server", help="Select a saved planet's server")
+    parser.add_argument("--birthdays-on", type=date.fromisoformat, metavar="YYYY-MM-DD",
+                        help="Check resident birthdays for the date shown in game")
     parser.add_argument("--sell", nargs=2, metavar=("CROP", "QUANTITY"), action="append",
                         help="Value a harvest stack using your saved shop and board. Repeat for more crops.")
     commands = parser.add_subparsers(dest="command")
@@ -163,7 +168,7 @@ def main(argv=None):
     if args.state_dir:
         os.environ["PETIT_STATE_DIR"] = str(args.state_dir.resolve())
     if args.command == "goal":
-        if any(value is not None for value in (args.minutes, args.reward, args.uid, args.server, args.sell)):
+        if any(value is not None for value in (args.minutes, args.reward, args.uid, args.server, args.sell, args.birthdays_on)):
             parser.error("Use session options when opening a plan. Use goal set --estimate for a goal's duration.")
         run_goal(args, goals)
         return
@@ -175,7 +180,7 @@ def main(argv=None):
         except ValidationError:
             parser.error("--sell expects a crop name or item ID (1–100 characters) and a positive whole quantity, for up to 100 stacks.")
     result = asyncio.run(what_should_i_do_next(minutes=args.minutes, prioritize_reward=args.reward, uid=args.uid,
-                                               server=args.server, harvest=harvest))
+                                               server=args.server, harvest=harvest, birthdays_on=args.birthdays_on))
     available = None
     if (args.uid is not None or args.server is not None) and not result["matching_planets"]:
         available = journal().planning_roles()

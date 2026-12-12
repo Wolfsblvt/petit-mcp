@@ -661,14 +661,31 @@ def update_play_preferences(preferences: PlayPreferences) -> dict:
     return {"preferences": journal().update_preferences(preferences)}
 
 
+async def session_birthdays(roles: list[dict], day: date, language: Language) -> dict:
+    if not roles:
+        return {"status": "no_matching_role", "message": "A birthday lookup needs a matching planet with a saved roster."}
+    if len(roles) > 1:
+        return {"status": "choose_role", "message": "Choose one saved planet to check its birthdays."}
+    result = await plan_resident_birthdays(**roles[0], starting=day, days=1, language=language)
+    if not result.get("suggestions"):
+        messages = {
+            "planned": "No birthday was confirmed among the residents matched to catalogue dates.",
+            "no_named_residents": "Save a Planet Card with named residents to look up their birthdays.",
+        }
+        result["message"] = result.get("action") or messages.get(result["status"], "The community birthday catalogue could not be read. Try again later.")
+    return result
+
+
 @mcp.tool(title="Plan my next play session", annotations=READ_SOURCE)
 async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None = None,
                                quantity: Annotated[int, Field(ge=1)] = 1, uid: str | None = None, server: Region | None = None,
                                collection_focus: CollectionFocus | None = None, use_saved_preferences: bool = True,
                                harvest: Harvest | None = None, prioritize_reward: bool | None = None,
                                language: Language = "eng", checklist: daily_tasks.Checklist | None = None,
-                               snowfall_invitation: snowfall.Invitation | None = None) -> PrivatePlayPlan:
-    """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, Omnidex reward priority or a seasonal Neighbor invitation target."""
+                               snowfall_invitation: snowfall.Invitation | None = None,
+                               birthdays_on: date | None = None) -> PrivatePlayPlan:
+    """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, reward priority or
+    seasonal invitation target. To include resident birthday visits, give the date shown in game as birthdays_on."""
     if harvest is not None and crop is not None:
         raise ValueError("Include the crop and its quantity in the harvest, or provide the single crop separately.")
     book = journal()
@@ -729,6 +746,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                             "observed_at": shop["observed_at"], "expires_unix": shop["facts"]["crop_refresh_end_unix"]})
     roles = [role for role in book.planning_roles() if (uid is None or uid == role["uid"]) and
              (server is None or server == role["server"])]
+    birthday_plan = await session_birthdays(roles, birthdays_on, language) if birthdays_on is not None else None
+    birthday_visits = neighbors.birthday_moves(birthday_plan) if birthday_plan else []
     if len(roles) == 1:
         role = roles[0]
         wanted = book.collection_entries(**role, state="wanted", category=None, limit=1, offset=0)["entries"]
@@ -737,7 +756,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
         card = book.collection_card(book.latest(**role) or {})
         if suggestion := collection_suggestion(card, collection_focus):
             suggestions.append(suggestion)
-        if visit := visits.first_visit(plan_neighbor_round(**role, limit=1)):
+        if not birthday_visits and (visit := visits.first_visit(plan_neighbor_round(**role, limit=1))):
             suggestions.append(visit)
     elif len(roles) > 1:
         suggestions.append(choose_planet_move(roles))
@@ -751,6 +770,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
             states = book.recipe_collection_states(role["uid"], role["server"])
             records = book.ingredient_counts(role["uid"], role["server"])
             suggestions[0]["dish_to_check"] = await recipes.reward_dish(states, language, records, role["uid"], role["server"])
+    suggestions[:0] = birthday_visits
     if snowfall_invitation is not None:
         suggestions.insert(0, snowfall.invitation_move(snowfall_invitation, datetime.now(UTC)))
     if not suggestions:
@@ -760,6 +780,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                             "reason": "No recorded goal fits the supplied time." if active else "Your journal has no open goals yet."})
     return {"recommendations": suggestions, "session_plan": session_plan, "session_settings": settings,
             "open_goals": len(active), "market_status": shop["status"],
+            **({"birthday_plan": birthday_plan} if birthday_plan is not None else {}),
             **({"daily_plan": daily} if daily is not None else {}),
             **({"reward_status": reward_status} if prioritize_reward else {}),
             "matching_planets": roles, **({"harvest_comparison": sale} if sale is not None else {}),

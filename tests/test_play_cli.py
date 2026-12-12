@@ -77,3 +77,9 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("Total: 168 Dough", self.run_plan("--sell", "3", "8"))
         with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
             self.run_plan("--sell", "Turnip", "0")
+
+    def test_birthday_lookup_without_a_roster_keeps_the_players_plan(self):
+        self.run_plan("goal", "set", "fish", "Go fishing")
+        output = self.run_plan("--birthdays-on", "2026-12-31")
+        self.assertIn("Go fishing", output)
+        self.assertIn("matching planet with a saved roster", output)
