@@ -45,6 +45,30 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Added to your play plan"].waitForExistence(timeout: 5))
     }
 
+    func testSnowfallBudgetBecomesAnEditableGoal() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Explore a sample planet"].tap()
+        let list = app.collectionViews.firstMatch
+        let guide = list.buttons["Season of Snowfall"]
+        for _ in 0..<4 where !guide.isHittable { list.swipeUp() }
+        guide.tap()
+        let sail = list.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Frost sail")).firstMatch
+        for _ in 0..<3 where !sail.isHittable { list.swipeUp() }
+        sail.tap()
+        XCTAssertTrue(app.staticTexts["This reward requires a pass."].waitForExistence(timeout: 5))
+        for (field, amount) in [("Last completed stage", "0"), ("Still needed for next stage", "2"), ("Archiboos on hand", "3")] {
+            app.textFields[field].tap()
+            app.textFields[field].typeText(amount)
+        }
+        list.swipeUp()
+        XCTAssertTrue(app.staticTexts["7 more Archiboos to earn."].waitForExistence(timeout: 5))
+        app.buttons["Add to play plan"].tap()
+        XCTAssertEqual(app.textFields["Goal title"].value as? String, "Check Frost sail with Heyu")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["Added to your play plan"].waitForExistence(timeout: 5))
+    }
+
     func testMoveAPlanetAndItsPlayPlanThroughFiles() {
         let app = XCUIApplication()
         // A separate imported journal keeps the restored fixture out of other simulator journeys.

@@ -43,6 +43,9 @@ struct PlanetJournalView: View {
                     NavigationLink("Neighbor gift guide") { NeighborGuideView() }
                     NavigationLink("Home crop bids") { HomeShopView() }
                     NavigationLink("Luca Arbor guide") { ArborView(readings: [], role: nil) }
+                    NavigationLink("Season of Snowfall") {
+                        SnowfallView(journal: .device, scope: .personal, sample: false)
+                    }
                     NavigationLink("Memos and unlocks") {
                         MemoGuideView(journal: .device, scope: .personal, sample: false)
                     }
@@ -281,6 +284,9 @@ private struct PlanetTimeline: View {
                 }
                 NavigationLink("Daily tasks") {
                     DailyGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
+                }
+                NavigationLink("Season of Snowfall") {
+                    SnowfallView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
                 }
             }
         }

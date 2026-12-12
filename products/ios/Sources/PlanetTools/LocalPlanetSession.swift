@@ -185,7 +185,8 @@ public struct LocalPlanetSession: Sendable {
                  description: "Read this planet’s latest saved profile, resident and Omnidex counters with their source and date. Use for level, activity, and collection totals.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         ]
-        let sharedTools = [DailyLookup.tool, MemoLookup.tool, ArborLookup.tool, CropGradeLookup.tool, RecipeLookup.tool, NeighborLookup.tool,
+        let sharedTools = [DailyLookup.tool, SnowfallLookup.keepsake, SnowfallLookup.invitation,
+                           MemoLookup.tool, ArborLookup.tool, CropGradeLookup.tool, RecipeLookup.tool, NeighborLookup.tool,
                            NeighborLookup.plan, planTool, PlayGoalTools.list, PlayGoalTools.change]
         let shopTools = scope == .personal && homeShop != nil ? [
             Tool(name: "check_price_watches", title: "Which price targets have been met?",
@@ -215,6 +216,10 @@ public struct LocalPlanetSession: Sendable {
         await server.withMethodHandler(CallTool.self) { request in
             if request.name == DailyLookup.tool.name {
                 let report = try await DailyLookup.run(request.arguments ?? [:], reader: gradeReader)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == SnowfallLookup.keepsake.name || request.name == SnowfallLookup.invitation.name {
+                let report = try await SnowfallLookup.run(request.name, request.arguments ?? [:], reader: gradeReader)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == MemoLookup.tool.name {

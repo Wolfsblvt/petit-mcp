@@ -9,7 +9,8 @@ private final class FixtureGuides: URLProtocol, @unchecked Sendable {
     override func stopLoading() {}
 
     override func startLoading() {
-        let fixtures = [MemoGuide.source: "sample-memos", DailyGuide.source: "sample-daily"]
+        let fixtures = [MemoGuide.source: "sample-memos", DailyGuide.source: "sample-daily",
+                        SnowfallGuide.source: "sample-snowfall"]
         guard let url = request.url, let fixture = fixtures[url], !request.httpShouldHandleCookies,
               let file = Bundle.module.url(forResource: fixture, withExtension: "json", subdirectory: "Fixtures"),
               let data = try? Data(contentsOf: file) else {
@@ -28,6 +29,18 @@ final class PublicGuideTests: XCTestCase {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [FixtureGuides.self]
         return CatalogueReader(session: URLSession(configuration: config))
+    }
+
+    func testSnowfallBudgetThroughLocalTool() async throws {
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), gradeReader: fixtureReader())
+        let catalogue = try await session.catalogue()
+        let answer = try await catalogue.perform("plan_snowfall_keepsake", argumentsJSON:
+            #"{"neighbor":"Heyu","reward":"sail","completed_stage":0,"remaining_for_next_stage":2,"available_archiboos":3}"#)
+        XCTAssertTrue(answer.contains("Frost sail"))
+        XCTAssertTrue(answer.contains("Stage 2 · Travel Pass"))
+        XCTAssertTrue(answer.contains("7 more Archiboos to earn."))
+        XCTAssertTrue(answer.contains(SnowfallGuide.source.absoluteString))
+        await session.close()
     }
 
     func testGroupOnlyOpenTasksWithMatchingObjectives() async throws {
