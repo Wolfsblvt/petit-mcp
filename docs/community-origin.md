@@ -10,6 +10,8 @@ Ask “What should I do first in 15 minutes?” or “What changed since Friday?
 
 The visit summary compares shared planet counters, home crop bids and shelves on their own dates. Only the latest shared Neighbor list is available, so the workspace cannot compare past rosters.
 
+Give your assistant the open task titles and board names to see **Your task boards** on the play-plan card. It groups common objectives and shows alternatives for ambiguous titles. Ask for the closest Omnidex reward to compare the next thresholds against the counts you shared.
+
 To try a shorter visit, change **Minutes for this visit** on the play-plan card and choose **Replan**. Your selected planet and shop carry over. The workspace keeps your usual budget for next time.
 
 Ask “What does my next Luca Arbor level award?” The planner uses the latest tree level you shared for that planet, even when a newer card only contains Omnidex data. You can also name a milestone and give your available Luca to check the remaining cost. [Arbor source coverage](source-coverage.md)

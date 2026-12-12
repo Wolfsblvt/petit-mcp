@@ -1,6 +1,7 @@
     <section id="card" hidden>
       <p class="label">First move</p>
       <div id="first"></div>
+      <div id="checklist"></div>
       <fieldset id="planet-picker" hidden><legend>Plan for a planet</legend><div class="options" id="planet-options"></div></fieldset>
       <fieldset id="shop-picker" hidden><legend>Choose a shop</legend><div class="options" id="shop-options"></div></fieldset>
       <p id="planet-status" class="source" role="status" hidden></p>
@@ -103,6 +104,57 @@
       details.append(element("summary", plan ? "What to check before selling" : "What to keep before selling"), list);
       return [details];
     }
+    function rewards(items) {
+      return (items ?? []).filter(item => item.name).map(item => {
+        const quantity = item.quantity ?? item.qty;
+        return Number.isInteger(quantity) ? quantity + " × " + item.name : item.name;
+      }).join(", ");
+    }
+    function dailyChecklist(plan) {
+      if (!plan) return [];
+      const details = document.createElement("details");
+      details.append(element("summary", "Your task boards"));
+      if (plan.status !== "ok") {
+        details.append(element("p", "Couldn’t match these tasks with the catalogue. Check the boards in game."));
+        return [details];
+      }
+      const names = {footprints: "Footprints", "footprints-starter": "Starter Footprints",
+        mingle: "Mingle", "bazaar-first-tasks": "First Bazaar tasks"};
+      function entry(task, title) {
+        const sets = task.listed_sets ?? [];
+        const label = sets.length ? (sets.length === 1 ? "Set " : "Sets ") + sets.join(", ") : "";
+        return element("li", [names[task.board] || task.board, title, label, task.note,
+          rewards(task.listed_rewards)].filter(Boolean).join(" · "));
+      }
+      for (const activity of plan.activities) {
+        const list = document.createElement("ul");
+        for (const task of activity.tasks) list.append(entry(task, task.title));
+        details.append(element("h2", activity.action), list);
+      }
+      for (const task of plan.unresolved) {
+        if (task.done) continue;
+        details.append(element("h2", "Check " + task.title));
+        if (!task.choices.length) {
+          details.append(element("p", "No matching objective on " + (names[task.board] || task.board) + "."));
+          continue;
+        }
+        const list = document.createElement("ul");
+        for (const choice of task.choices) list.append(entry(choice, choice.action));
+        details.append(list, element("p", "Tell your assistant which objective you see."));
+      }
+      if (plan.reported_done.length) {
+        details.append(element("p", "Reported complete: " + plan.reported_done.map(task => task.title).join(", ")));
+      }
+      const bazaar = plan.one_time_bazaar_milestones;
+      if (bazaar) {
+        const next = bazaar.next_threshold;
+        details.append(element("h2", "First Bazaar tasks · " + bazaar.current + " completed"));
+        details.append(element("p", next ? [next.remaining + " more to reach " + next.threshold,
+          rewards(next.rewards)].filter(Boolean).join(" · ") : "No further milestone listed."));
+      }
+      details.append(element("p", "Check progress and seasonal rewards in game. Tasks have no time estimate.", "source"));
+      return [details];
+    }
     function recommendation(row, heading, sale) {
       const block = document.createDocumentFragment();
       block.append(element(heading, row.action));
@@ -123,6 +175,21 @@
         }
       }
       if (facts.length) block.append(element("p", facts.join(" · "), "source"));
+      if (row.milestones?.length) {
+        const details = document.createElement("details");
+        const list = document.createElement("ul");
+        for (const mark of row.milestones) {
+          const item = element("li", [mark.track + " · " + mark.count + " of " + mark.threshold,
+            rewards(mark.rewards)].filter(Boolean).join(" · "));
+          const observed = Number.isFinite(Date.parse(mark.observed_at))
+            ? new Date(mark.observed_at).toLocaleDateString() : "";
+          item.append(element("p", [mark.count_source, observed].filter(Boolean).join(" · "), "source"));
+          list.append(item);
+        }
+        details.append(element("summary", "Next Omnidex rewards"), list);
+        if (row.coverage) details.append(element("p", row.coverage, "source"));
+        block.append(details);
+      }
       const harvest = harvestDetails(row, sale);
       if (harvest) block.append(harvest);
       return block;
@@ -138,6 +205,7 @@
       if (!rows.length) { status("This plan has no suggested moves."); return; }
       const sale = plan.harvest_comparison ?? plan.recorded_harvest?.sale;
       byId("first").replaceChildren(recommendation(rows[0], "h1", sale));
+      byId("checklist").replaceChildren(...dailyChecklist(plan.daily_plan));
       const roles = plan.matching_planets ?? [];
       const labels = plan.recorded_harvest?.labels ?? plan.harvest_comparison?.boards?.map(b => b.label) ?? [];
       showPickers(roles, selected ?? (roles.length === 1 ? roles[0] : null), labels, plan.shop_label);

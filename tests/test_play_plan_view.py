@@ -5,11 +5,12 @@ import os
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from petit_mcp import price_history, shop_stock
+from petit_mcp import daily_tasks, omnidex_rewards, price_history, shop_stock
 from petit_mcp.journal import Journal
 
 
@@ -151,6 +152,42 @@ async def browser_specimen():
                     assert await page.evaluate("requests[8].params.structuredContent") == {
                         "selected_planet": {"uid": "42", "server": "garden"}, "visit_minutes": 5}
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+
+                    # Exercise the actual checklist matcher and reward projection with an offline public table.
+                    table = {"sections": [
+                        {"id": "footprints", "rows": [
+                            {"task": {"eng": "Wheel"}, "goal": {"eng": "Play the wheel"}, "set": 1},
+                            {"task": {"eng": "Garden"}, "goal": {"eng": "Pick pears"}, "set": 2},
+                            {"task": {"eng": "Garden"}, "goal": {"eng": "Water trees"}, "set": 3}]},
+                        {"id": "mingle", "rows": [{"task": {"eng": "Play the wheel"},
+                                                  "reward": [{"name": {"eng": "Jelly"}, "qty": 2}]}]},
+                        {"id": "bazaar-first-rewards", "rows": [{"count": 3, "reward": [
+                            {"name": {"eng": "Ticket"}, "qty": 1}]}]}]}
+                    checklist = daily_tasks.Checklist(tasks=[{"board": "footprints", "title": "Wheel"},
+                        {"board": "mingle", "title": "Play the wheel"}, {"board": "footprints", "title": "Garden"}],
+                        bazaar_first_completed=2)
+                    rows = []
+                    with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": table}):
+                        boards = await daily_tasks.include(rows, checklist, "eng")
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        "recommendations": rows, "daily_plan": boards}})
+                    await frame.get_by_text("Your task boards").click()
+                    tasks = await frame.locator("#checklist").inner_text()
+                    assert "Footprints · Wheel · Set 1" in tasks and "Mingle · Play the wheel · 2 × Jelly" in tasks
+                    assert "Pick pears · Set 2" in tasks and "Water trees · Set 3" in tasks
+                    assert "1 more to reach 3 · 1 × Ticket" in tasks
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    omnidex_rewards.prioritize(rows, {"status": "ok", "source": "Sample catalogue",
+                        "nearest_known_collection_rewards": ["flowers"], "collection_tracks": [
+                            {"track": "flowers", "current": 8, "count_source": "player supplied for this request",
+                             "count_observed_at": None, "next_threshold": {"remaining": 2, "threshold": 10,
+                             "rewards": [{"name": "Ribbon", "quantity": 3}]}}]})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        "recommendations": rows}})
+                    await frame.get_by_text("Next Omnidex rewards").click()
+                    first = await frame.locator("#first").inner_text()
+                    assert "flowers · 8 of 10 · 3 × Ribbon" in first and "player supplied for this request" in first
+                    assert not await frame.locator("#checklist").inner_text()
 
                     save_visits(state)
                     source = (await client.read_resource("ui://petit-planet/changes-v1.html")).contents[0].text

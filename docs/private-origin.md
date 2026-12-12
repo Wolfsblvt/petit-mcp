@@ -12,6 +12,8 @@ When a connected assistant supports MCP Apps, asking “What should I do first i
 
 Browser preview of the MCP card using a synthetic journal. The two lists are expanded.
 
+Tell the assistant which tasks are open and on which boards. Expand **Your task boards** to see which counters share an objective, distinguish similar titles by set and check the next one-time Bazaar milestone if you supplied a completed count. For a reward-focused plan, **Next Omnidex rewards** shows the recorded counts, their sources and the rewards listed for each nearest threshold. Confirm progress and claims in game.
+
 If you have less time than expected, change **Minutes for this visit** and choose **Replan**. The card asks the planner for a fresh answer with the new time and your other selections. It leaves the saved budget alone. This control needs a host that can supply the original question arguments and call the planner again.
 
 With several matching planets, choose a UID and server under **Plan for a planet** to rerun the same question. The budget, recipe quantities and other choices carry forward. You can switch planets again to compare the answers. Hosts that provide tool calls and the original question arguments can display the buttons. Other hosts list the UIDs and servers for you to give your assistant.
