@@ -8,6 +8,31 @@ public enum Snowfall {
     public static let neighbors = ["Heyu", "Medowlyn", "Rebella"]
     public static let requirements = "Before the season ends, meet this Neighbor twice in the Starsea and reach Bond Level 2."
 
+    /// Only confirmed open Footprints contribute. A listed reward is never added to the player's balance.
+    public struct Footprints: Sendable {
+        public let potential: Int
+        public let details: String
+
+        public init?(_ activities: [DailyGuide.Activity]) {
+            var total = 0
+            var lines: [String] = []
+            var counted = Set<Int>()
+            for entry in activities.flatMap(\.tasks) {
+                guard let amount = entry.archiboos, counted.insert(entry.id).inserted else { continue }
+                guard total <= Int.max - amount else { return nil }
+                total += amount
+                lines.append("\(entry.label) · \(entry.action) · \(amount)")
+            }
+            guard total > 0 else { return nil }
+            potential = total
+            details = lines.joined(separator: "\n")
+        }
+
+        public var summary: String {
+            "Open Footprints list \(potential) Archiboos. Check each reward in game."
+        }
+    }
+
     public static func period(at now: Date) -> String {
         if now < start { return "Starts \(start.formatted())." }
         if now >= end { return "Ended \(end.formatted()). Keepsake redemption has closed." }
@@ -102,7 +127,8 @@ public struct SnowfallGuide: Decodable, Sendable {
     }
 
     /// Report a range when the next stage is partially filled by an unknown amount.
-    public func budget(for reward: Reward, completed: Int?, remaining: Int?, balance: Int?) -> String {
+    public func budget(for reward: Reward, completed: Int?, remaining: Int?, balance: Int?,
+                       footprints: Snowfall.Footprints? = nil, at now: Date = Date()) -> String {
         if remaining != nil && completed == nil { return "Include the last completed stage, using zero before stage one." }
         if let completed, completed >= reward.stage { return "Stage reached. Check the reward and claim status in game." }
         let next = (completed ?? 0) + 1
@@ -124,6 +150,15 @@ public struct SnowfallGuide: Decodable, Sendable {
         if maximum == 0 && balance != nil { return "Your reported balance covers this stage. Check access and claim status in game." }
         let count = minimum == maximum ? "\(maximum)" : "\(minimum)–\(maximum)"
         let result = balance == nil ? "\(count) Archiboos to reach this stage." : "\(count) more Archiboos to earn."
-        return minimum == maximum ? result : result + " Enter the amount left on stage \(next) to narrow this down."
+        let estimate = minimum == maximum ? result : result + " Enter the amount left on stage \(next) to narrow this down."
+        guard let footprints, balance != nil, (Snowfall.start..<Snowfall.end).contains(now) else { return estimate }
+        let least = max(0, minimum - footprints.potential)
+        let most = max(0, maximum - footprints.potential)
+        let after = least == most ? "\(most)" : "\(least)–\(most)"
+        let outlook: String
+        if most == 0 { outlook = "they could cover the gap." }
+        else if least == 0 { outlook = "you may need up to \(most) more Archiboos." }
+        else { outlook = "you’d still need \(after) Archiboos." }
+        return estimate + "\nIf you collect all \(footprints.potential) listed Archiboos, " + outlook
     }
 }

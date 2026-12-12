@@ -12,6 +12,12 @@ public struct DailyGuide: Decodable, Sendable {
         let set, count: Int?
         let reward: [Reward]?
 
+        var archiboos: Int? {
+            let listed = (reward ?? []).filter { $0.name?["eng"] == "Snowspring Archiboo" }
+            guard listed.count == 1, let amount = listed.first?.qty, amount > 0 else { return nil }
+            return amount
+        }
+
         var prizes: String {
             (reward ?? []).compactMap { item -> String? in
                 guard let name = item.name?["eng"] else { return nil }
@@ -42,6 +48,7 @@ public struct DailyGuide: Decodable, Sendable {
         public let id: Int
         public let board: Board
         public let title, action, note, prizes: String
+        public let archiboos: Int?
         public fileprivate(set) var sets: [Int]
 
         public var label: String {
@@ -100,7 +107,9 @@ public struct DailyGuide: Decodable, Sendable {
                     if let set = row.set, !tasks[index].sets.contains(set) { tasks[index].sets.append(set) }
                 } else {
                     tasks.append(Entry(id: tasks.count, board: board, title: title, action: action,
-                                       note: note, prizes: row.prizes, sets: row.set.map { [$0] } ?? []))
+                                       note: note, prizes: row.prizes,
+                                       archiboos: board == .footprints || board == .starter ? row.archiboos : nil,
+                                       sets: row.set.map { [$0] } ?? []))
                 }
             }
         }

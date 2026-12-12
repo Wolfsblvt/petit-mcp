@@ -5,6 +5,7 @@ struct SnowfallView: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let sample: Bool
+    var footprints: Snowfall.Footprints?
     @State private var guide: SnowfallGuide?
     @State private var query = ""
     @State private var neighbor: String?
@@ -15,6 +16,10 @@ struct SnowfallView: View {
         List {
             Section {
                 Text(Snowfall.period(at: Date()))
+                if let footprints {
+                    Text(footprints.summary)
+                    Text(footprints.details).font(.footnote)
+                }
                 Link("Official event rules", destination: Snowfall.notice)
             }
             Section("Move-in invitations") {
@@ -36,7 +41,7 @@ struct SnowfallView: View {
                     ForEach(matches) { reward in
                         NavigationLink {
                             SnowfallPlan(journal: journal, scope: scope, sample: sample,
-                                         neighbor: reward.neighbor, target: (guide, reward))
+                                         neighbor: reward.neighbor, target: (guide, reward), footprints: footprints)
                         } label: {
                             VStack(alignment: .leading) {
                                 Text(reward.title).font(.headline)
@@ -77,6 +82,7 @@ private struct SnowfallPlan: View {
     let sample: Bool
     let neighbor: String
     var target: (SnowfallGuide, SnowfallGuide.Reward)?
+    var footprints: Snowfall.Footprints?
     @State private var completed = ""
     @State private var remaining = ""
     @State private var balance = ""
@@ -108,9 +114,17 @@ private struct SnowfallPlan: View {
                 } else if !remaining.isEmpty && completed.isEmpty {
                     Text("Include the last completed stage.")
                 } else {
-                    let result = guide.budget(for: reward, completed: Int(completed), remaining: Int(remaining), balance: Int(balance))
+                    let result = guide.budget(for: reward, completed: Int(completed), remaining: Int(remaining),
+                                              balance: Int(balance), footprints: footprints)
                     let source = sample ? "Sample Keepsakes" : "Miracle Parade"
-                    resultSection(result, title: "Check \(reward.title) with \(neighbor)", context: reward.details + "\n" + source)
+                    let context = [reward.details, source, footprints?.summary, footprints?.details].compactMap { $0 }
+                    resultSection(result, title: "Check \(reward.title) with \(neighbor)", context: context.joined(separator: "\n"))
+                    if let footprints {
+                        Section("Selected Footprints") {
+                            Text(footprints.summary)
+                            Text(footprints.details)
+                        }
+                    }
                 }
             } else {
                 Section {

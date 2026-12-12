@@ -3,13 +3,15 @@ import MCP
 import PlanetCore
 
 enum DailyLookup {
+    static let openTasks: Value = ["type": "array", "items": ["type": "object", "additionalProperties": false,
+        "required": ["board", "title"], "properties": [
+            "board": ["type": "string", "enum": ["footprints", "footprints-starter", "mingle", "bazaar-first-tasks"]],
+            "title": ["type": "string", "minLength": 1], "set": ["type": "integer", "minimum": 1]]]]
+
     static let tool = Tool(name: "plan_daily_tasks", title: "Which open tasks share an objective?",
         description: "Supply only the player's open tasks. Match exact English titles or objectives on the indicated board. Give the set if known. Optionally supply the number of first Bazaar tasks already completed.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
-            "open": ["type": "array", "items": ["type": "object", "additionalProperties": false,
-                "required": ["board", "title"], "properties": [
-                    "board": ["type": "string", "enum": ["footprints", "footprints-starter", "mingle", "bazaar-first-tasks"]],
-                    "title": ["type": "string", "minLength": 1], "set": ["type": "integer", "minimum": 1]]]],
+            "open": openTasks,
             "bazaar_first_completed": ["type": "integer", "minimum": 0]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
@@ -30,6 +32,17 @@ enum DailyLookup {
         }
 
         let guide = try await DailyGuide.load(using: reader)
+        let selection = try select(tasks, in: guide)
+        let activities = selection.activities.map { activity in
+            activity.action + "\n" + activity.tasks.map(\.details).joined(separator: "\n")
+        }
+        var lines = selection.questions
+        if let completed { lines.append(guide.bazaarProgress(completed: completed)) }
+        lines.append("Miracle Parade · \(DailyGuide.source.absoluteString)\nCheck each counter and seasonal reward in game. Durations are unknown.")
+        return (activities + lines).joined(separator: "\n\n")
+    }
+
+    static func select(_ tasks: [Value], in guide: DailyGuide) throws -> (activities: [DailyGuide.Activity], questions: [String]) {
         var openIDs: [Int] = []
         var lines: [String] = []
         for task in tasks {
@@ -53,11 +66,6 @@ enum DailyLookup {
                 lines.append("Which objective for \(title)?\n" + matches.map { "\($0.label) · \($0.action)" }.joined(separator: "\n"))
             }
         }
-        let activities = guide.activities(openIDs: openIDs).map { activity in
-            activity.action + "\n" + activity.tasks.map(\.details).joined(separator: "\n")
-        }
-        if let completed { lines.append(guide.bazaarProgress(completed: completed)) }
-        lines.append("Miracle Parade · \(DailyGuide.source.absoluteString)\nCheck each counter and seasonal reward in game. Durations are unknown.")
-        return (activities + lines).joined(separator: "\n\n")
+        return (guide.activities(openIDs: openIDs), lines)
     }
 }

@@ -41,6 +41,11 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(answer.contains("Stage 2 · Travel Pass"))
         XCTAssertTrue(answer.contains("7 more Archiboos to earn."))
         XCTAssertTrue(answer.contains(SnowfallGuide.source.absoluteString))
+        let projected = try await catalogue.perform("plan_snowfall_keepsake", argumentsJSON:
+            #"{"neighbor":"Heyu","reward":"sail","completed_stage":0,"remaining_for_next_stage":2,"available_archiboos":3,"open":[{"board":"footprints","title":"Garden day"},{"board":"footprints","title":"Garden day","set":1},{"board":"footprints","title":"Water the pear trees"},{"board":"mingle","title":"Water the pear trees"}]}"#)
+        XCTAssertTrue(projected.contains("Which objective for Garden day?"))
+        XCTAssertTrue(projected.contains("Open Footprints list 2 Archiboos."))
+        XCTAssertTrue(projected.contains(DailyGuide.source.absoluteString))
         await session.close()
     }
 
