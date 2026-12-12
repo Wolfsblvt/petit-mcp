@@ -101,7 +101,8 @@
         options.append(button);
       }
       if (!canChoose) options.append(element("p", id === "planet"
-        ? "Tell your assistant which UID and server to use." : "Tell your assistant which shop label to use.", "source"));
+        ? "Tell your assistant which UID and server to use."
+        : id === "source" ? "Tell your assistant which reading source to use." : "Tell your assistant which shop label to use.", "source"));
     }
     function setPending(request) {
       pending = request;
@@ -177,6 +178,8 @@
         const planet = args.uid && args.server ? {uid: args.uid, server: args.server} : null;
         if (message.error || message.result?.isError || !data ||
             (planet && !matchesPlanet(data, planet)) || (args.shop_label && args.shop_label !== data.shop_label) ||
+            (toolName === "get_returning_player_brief" && data.planet_progress?.role &&
+              (args.source ?? null) !== (data.planet_progress.source_filter ?? null)) ||
             (minutes && data.session_plan?.available_minutes !== minutes) ||
             (args.plot && !data.plot_plan?.plot) ||
             (args.creature_outing && data.matching_planets?.length === 1 && !data.outing_plan?.report) ||
@@ -201,6 +204,10 @@
         if (args.shop_label) {
           selection.selected_shop = args.shop_label;
           labels.push("shop " + args.shop_label);
+        }
+        if (toolName === "get_returning_player_brief" && Object.hasOwn(args, "source")) {
+          selection.progress_source = args.source;
+          labels.push(args.source ?? "all planet reading sources");
         }
         if (args.minutes && data.session_plan?.available_minutes === args.minutes) {
           selection.visit_minutes = args.minutes;

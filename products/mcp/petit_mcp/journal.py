@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import sqlite3
 
-from .progress import compare_readings, count, progress_timeline
+from .progress import ReadingSource, compare_readings, count, progress_timeline
 from .collection import CollectionEntry, CollectionPage
 from .ingredients import BagSource, bag_receipt
 from .planning import GoalEdits, PlayPreferences
@@ -345,17 +345,21 @@ class Journal:
             db.execute("INSERT OR REPLACE INTO observations VALUES (?, ?, ?, ?)",
                        (role["uid"], role["server"], snap["observed_at"], json.dumps(snap)))
 
-    def changes(self, uid: str, server: str, since: datetime | None = None, *, neighbor_roster: bool = False):
+    def changes(self, uid: str, server: str, since: datetime | None = None, *, neighbor_roster: bool = False,
+                source: ReadingSource | None = None):
         """Compare dated snapshots, using the last baseline at or before a requested instant."""
         if since is not None and since.utcoffset() is None:
             raise ValueError("Include a timezone offset in the comparison date.")
         readings = "SELECT at, payload FROM observations WHERE uid=? AND server=?"
+        params = (uid, server)
+        if source is not None:
+            readings += " AND json_extract(payload, '$.source')=?"
+            params += (source,)
         if neighbor_roster:
             readings += " AND json_type(payload, '$.facts.neighbors.entries')='array'"
         with self.open() as db:
             db.execute("BEGIN")
-            rows = db.execute(readings + " ORDER BY utc_instant(at) DESC LIMIT 2",
-                              (uid, server)).fetchall()
+            rows = db.execute(readings + " ORDER BY utc_instant(at) DESC LIMIT 2", params).fetchall()
             if not rows:
                 return {"status": "needs_baseline", "available_observations": 0}
             if since is None:
@@ -364,7 +368,7 @@ class Journal:
                 baseline = rows[1]
             else:
                 baseline = db.execute(readings + " AND utc_instant(at)<=? ORDER BY utc_instant(at) DESC LIMIT 1",
-                    (uid, server, utc_instant(since.isoformat()))).fetchone()
+                    (*params, utc_instant(since.isoformat()))).fetchone()
                 if baseline is None:
                     return {"status": "no_baseline_at_requested_time", "requested_since": since.isoformat()}
                 if baseline["at"] == rows[0]["at"]:
@@ -372,16 +376,18 @@ class Journal:
         latest, earlier = json.loads(rows[0]["payload"]), json.loads(baseline["payload"])
         return compare_rosters(earlier, latest) if neighbor_roster else compare_readings(earlier, latest)
 
-    def timeline(self, uid: str, server: str, since: datetime, limit: int) -> dict:
+    def timeline(self, uid: str, server: str, since: datetime, limit: int, source: ReadingSource | None = None) -> dict:
         with self.open() as db:
             result = db.execute("""WITH history AS MATERIALIZED (
-                SELECT at,utc_instant(at) AS stamp FROM observations WHERE uid=:uid AND server=:server),
+                SELECT at,utc_instant(at) AS stamp FROM observations WHERE uid=:uid AND server=:server
+                AND (:source IS NULL OR json_extract(payload, '$.source')=:source)),
                 baseline AS (SELECT at,stamp,0 AS later FROM history WHERE stamp<=:since ORDER BY stamp DESC LIMIT 1),
                 subsequent AS (SELECT at,stamp,1 AS later FROM history WHERE stamp>:since ORDER BY stamp LIMIT :count),
                 page AS (SELECT * FROM baseline UNION ALL SELECT * FROM subsequent)
                 SELECT page.later,o.payload FROM page JOIN observations o ON o.uid=:uid AND o.server=:server AND o.at=page.at
                 ORDER BY page.later,page.stamp""",
-                {"uid": uid, "server": server, "since": utc_instant(since.isoformat()), "count": limit + 1}).fetchall()
+                {"uid": uid, "server": server, "since": utc_instant(since.isoformat()), "count": limit + 1,
+                 "source": source}).fetchall()
         baseline = next((json.loads(row["payload"]) for row in result if not row["later"]), None)
         later = [json.loads(row["payload"]) for row in result if row["later"]]
         return progress_timeline(baseline, later, since, limit)

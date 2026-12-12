@@ -48,6 +48,8 @@ Open **What to keep before selling** to see cooking ingredients, birthday gifts 
 
 Ask “What changed since I last played?” for the last two readings of each kind. Give a date, time and timezone to compare with the last reading at or before that point. The **What changed?** card shows when each comparison starts and ends. A new profile can arrive without a fresh Neighbor list.
 
+If the Planet Card and Battle Chronicle disagree, pick one under **Planet counters only**. The card finds both readings from that source and keeps your chosen time, Neighbor list and shop comparison. **All sources** returns to the combined history. A lower total across different sources alone cannot establish that you lost a discovery.
+
 <img src="images/assistant-changes.png" width="320" alt="The Hill planet gained two levels. Its Neighbor list ends a day earlier. Wheat rose from 11 to 13 Dough, but that price period has ended.">
 
 Browser preview with synthetic readings. When several planets match, the planet buttons keep your chosen date. The home shop has no planet ID and stays separate. If the assistant cannot display the card or switch planets, ask it to compare a particular UID and server.

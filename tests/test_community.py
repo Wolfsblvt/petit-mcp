@@ -1010,8 +1010,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 for field, value in text.items():
                     self.assertEqual(result["structuredContent"][field], value, field)
             return text
-        async def share(token, planet, day, facts):
-            return await answer(token, "share_planet_observation", {"card": {"source": "HoYoLAB Planet Card",
+        async def share(token, planet, day, facts, source="HoYoLAB Planet Card"):
+            return await answer(token, "share_planet_observation", {"card": {"source": source,
                 "role": planet, "observed_at": f"2026-03-{day:02d}T12:00:00Z", "facts": facts}})
         async def compare(since=None):
             return await answer(reader, "get_observed_changes", {**role, **({"since": since} if since else {})})
@@ -1023,8 +1023,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 await share(writer, role, 1, {"omnidex": {"collected": 5, "categories": [{"type_id": 2, "collected": 3}]}})
                 self.assertEqual((await compare())["status"], "first_observation")
                 await share(writer, role, 3, {"omnidex": {"collected": 9}, "profile": {"level": 4}})
-                await share(writer, role, 2, {"omnidex": {"collected": 8}})
+                await share(writer, role, 2, {"omnidex": {"collected": 8}}, "HoYoLAB Battle Chronicle")
                 self.assertEqual((await compare())["changes"][0]["delta"], 1)
+                self.assertIn("may count differently", (await compare())["comparison_note"])
+                cards = {**role, "source": "HoYoLAB Planet Card"}
+                self.assertEqual((await answer(reader, "get_observed_changes", cards))["changes"][0]["delta"], 4)
+                brief = await answer(reader, "get_returning_player_brief", {**role, "source": "HoYoLAB Battle Chronicle"})
+                self.assertEqual(brief["planet_progress"]["status"], "first_observation")
                 result = await compare("2026-03-01T14:00:00+02:00")
                 self.assertEqual(result["changes"], [{"field": "omnidex.collected", "from": 5, "to": 9, "delta": 4}])
                 self.assertEqual(result["only_in_earlier"], ["omnidex.categories.plants.collected"])
@@ -1037,6 +1042,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 first = await answer(reader, "get_progress_timeline", start)
                 second = await answer(reader, "get_progress_timeline", {**start, "since": first["next_since"]})
                 self.assertEqual([p["readings"][0]["changes"][0]["delta"] for p in (first, second)], [3, 1])
+                filtered = await answer(reader, "get_progress_timeline", {**start, **cards})
+                self.assertEqual(filtered["readings"][0]["changes"][0]["delta"], 4)
+                self.assertIsNone(filtered["next_since"])
                 self.assertIsNone(second["next_since"])
                 other_page = await answer(other, "get_progress_timeline", start)
                 self.assertIsNone(other_page["baseline_at"])

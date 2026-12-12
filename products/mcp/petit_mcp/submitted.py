@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, Field, PastDatetime, StrictBool, model_validator
 
-from .progress import CATEGORY_NAMES
+from .progress import CATEGORY_NAMES, ReadingSource
 from .collection import Name
 from .ingredients import PlanetRole as Role
 from .market import crop_quotes, watch_result
@@ -167,7 +167,7 @@ class SubmittedCard(BaseModel):
     """Only these game display fields cross from the player's collector to their workspace."""
 
     role: Role
-    source: Literal["HoYoLAB Planet Card", "HoYoLAB Battle Chronicle"]
+    source: ReadingSource
     observed_at: AwareDatetime
     facts: Facts
 

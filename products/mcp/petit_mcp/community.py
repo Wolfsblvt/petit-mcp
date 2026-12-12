@@ -32,7 +32,7 @@ from .collection import Category, CollectionEntry, CollectionPage, EntryNames, E
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetUid, Region, bag_receipt, observation_time, plan_from_records
 from .harvest import Harvest, harvest_sale, include_harvest, include_recorded_harvest, planet_bag_sale
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedRoster, SubmittedSeedBoard, SubmittedShop, workspace_market_inputs, workspace_watch_results
-from .progress import CollectionFocus, collection_progress, collection_suggestion, compare_readings, progress_timeline
+from .progress import CollectionFocus, ReadingSource, collection_progress, collection_suggestion, compare_readings, progress_timeline
 from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, plan_goals, session_settings
 from .server import (CHANGES_VIEW, PLAY_PLAN_VIEW, SNOWFALL_VIEW, register_cards, GoalId, Language, READ_LOCAL, READ_SOURCE,
                      find_item_uses, get_catalogue_entry, match_catalogue_names,
@@ -674,17 +674,17 @@ class CommunityJournal:
         newest = reading(latest)
         return newest, newest if latest is row else reading(row)
 
-    async def changes(self, player: str, uid: str, region: str, since: datetime | None) -> dict:
+    async def changes(self, player: str, uid: str, region: str, since: datetime | None, source: ReadingSource | None = None) -> dict:
         # Both endpoints of the comparison come from the same database snapshot.
         async with self.connect() as conn:
             result = await conn.execute("""WITH history AS NOT MATERIALIZED (
                 SELECT observed_at,reported_source AS source,facts FROM petit_submitted_cards
-                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s)
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND (%s::text IS NULL OR reported_source=%s))
                 (SELECT 0 AS position,* FROM history ORDER BY observed_at DESC LIMIT 1)
                 UNION ALL
                 (SELECT 1 AS position,* FROM history WHERE (%s::timestamptz IS NULL OR observed_at<=%s)
                  ORDER BY observed_at DESC LIMIT 1 OFFSET %s)
-                ORDER BY position""", (self.settings.issuer, player, uid, region, since, since, int(since is None)))
+                ORDER BY position""", (self.settings.issuer, player, uid, region, source, source, since, since, int(since is None)))
             rows = await result.fetchall()
         if not rows:
             return {"status": "needs_baseline", "available_observations": 0}
@@ -701,15 +701,16 @@ class CommunityJournal:
         return {**compare_readings(baseline, latest), "source": "player-shared collector readings",
                 "role": {"uid": uid, "server": region}}
 
-    async def timeline(self, player: str, uid: str, region: str, since: datetime, limit: int) -> dict:
+    async def timeline(self, player: str, uid: str, region: str, since: datetime, limit: int,
+                       source: ReadingSource | None = None) -> dict:
         async with self.connect() as conn:
             result = await conn.execute("""WITH history AS NOT MATERIALIZED (
                 SELECT observed_at,reported_source AS source,facts FROM petit_submitted_cards
-                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s)
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND (%s::text IS NULL OR reported_source=%s))
                 (SELECT false AS later,* FROM history WHERE observed_at<=%s ORDER BY observed_at DESC LIMIT 1)
                 UNION ALL
                 (SELECT true AS later,* FROM history WHERE observed_at>%s ORDER BY observed_at LIMIT %s)
-                ORDER BY later,observed_at""", (self.settings.issuer, player, uid, region, since, since, limit + 1))
+                ORDER BY later,observed_at""", (self.settings.issuer, player, uid, region, source, source, since, since, limit + 1))
             rows = await result.fetchall()
         for row in rows:
             row["observed_at"] = row["observed_at"].astimezone(UTC).isoformat()
@@ -1304,20 +1305,23 @@ def application(settings: CommunitySettings, keys=None):
         return await omnidex_rewards.plan(latest, categories, subgroup_counts, language)
 
     @app.tool(annotations=READ_LOCAL)
-    async def get_observed_changes(uid: PlanetUid, server: Region, since: AwareDatetime | None = None) -> dict:
-        """Compare your latest shared Planet Card with the previous reading or the last on or before a given time."""
-        return await journal.changes(player_subject(), uid, server, since)
+    async def get_observed_changes(uid: PlanetUid, server: Region, since: AwareDatetime | None = None,
+                                   source: ReadingSource | None = None) -> dict:
+        """Compare the last two shared readings or use the last at or before since. Source filters both ends."""
+        return await journal.changes(player_subject(), uid, server, since, source)
 
     @app.tool(title="What changed since I last played?", annotations=READ_LOCAL, meta={"ui": {"resourceUri": CHANGES_VIEW}})
     async def get_returning_player_brief(since: AwareDatetime | None = None, uid: PlanetUid | None = None,
-                                         server: Region | None = None, shop_label: ShopLabel | None = None) -> WorkspaceBrief:
-        """Compare dated shared planet counters, home crop bids and shelves. Choose a shop independently of the planet."""
+                                         server: Region | None = None, shop_label: ShopLabel | None = None,
+                                         source: ReadingSource | None = None) -> WorkspaceBrief:
+        """Compare dated progress, home crop bids and shelves. Source filters planet counters independently of the shop."""
         player = player_subject()
         roles = await journal.planets(player)
         matches = [r for r in roles if (uid is None or uid == r["uid"]) and (server is None or server == r["server"])]
         if len(matches) == 1:
             role = {k: matches[0][k] for k in ("uid", "server")}
-            progress = {**await journal.changes(player, role["uid"], role["server"], since), "role": role}
+            progress = {**await journal.changes(player, role["uid"], role["server"], since, source),
+                        "role": role, "source_filter": source}
         else:
             progress = {"status": "choose_role" if matches else "no_matching_shared_planet", "roles": matches or roles}
         result = {"requested_since": since.isoformat() if since else None, "planet_progress": progress,
@@ -1339,9 +1343,9 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_LOCAL)
     async def get_progress_timeline(uid: PlanetUid, server: Region, since: AwareDatetime,
-                                    limit: Annotated[int, Field(ge=1, le=50)] = 10) -> dict:
-        """Walk through consecutive shared readings of your planet since a time. Pass next_since to continue."""
-        return await journal.timeline(player_subject(), uid, server, since, limit)
+                                    limit: Annotated[int, Field(ge=1, le=50)] = 10, source: ReadingSource | None = None) -> dict:
+        """Walk through shared readings. Pass next_since as since and keep the same optional source to continue."""
+        return await journal.timeline(player_subject(), uid, server, since, limit, source)
 
     @app.tool(annotations=READ_LOCAL)
     async def get_saved_planet(uid: PlanetUid, server: Region) -> dict:

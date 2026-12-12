@@ -20,7 +20,7 @@ from .collection import Category, CollectionEntry, CollectionPage, EntryNames, E
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, compare_stock, observation_time, plan_from_records
 from .market import crop_quotes, latest_market, saved_market, stock_matches, unix_seconds, watch_result
 from .planning import GoalEdits, Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, plan_goals, session_settings
-from .progress import CollectionFocus, collection_progress, collection_suggestion
+from .progress import CollectionFocus, ReadingSource, collection_progress, collection_suggestion
 
 mcp = FastMCP("Petit Planet", instructions=(
     "Use what_should_i_do_next for a first move with the player's time and priorities. "
@@ -138,9 +138,9 @@ async def plan_omnidex_rewards(uid: str | None = None, server: Region | None = N
 
 
 @mcp.tool(annotations=READ_LOCAL)
-def get_observed_changes(uid: str, server: str, since: datetime | None = None) -> dict:
-    """Compare the latest two observations, or compare the latest with the last saved at or before a time with timezone."""
-    return journal().changes(uid, server, since)
+def get_observed_changes(uid: str, server: str, since: datetime | None = None, source: ReadingSource | None = None) -> dict:
+    """Compare the latest two observations or use the last at or before since. Choose a source to filter both readings."""
+    return journal().changes(uid, server, since, source=source)
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -158,9 +158,9 @@ async def plan_luca_arbor(planet: PlanetRole | None = None, current_level: farmi
 
 @mcp.tool(annotations=READ_LOCAL)
 def get_progress_timeline(uid: PlanetUid, server: Region, since: AwareDatetime,
-                          limit: Annotated[int, Field(ge=1, le=50)] = 10) -> dict:
-    """Catch up from a dated session, showing each recorded change for this planet. Pass next_since to continue."""
-    return journal().timeline(uid, server, since, limit)
+                          limit: Annotated[int, Field(ge=1, le=50)] = 10, source: ReadingSource | None = None) -> dict:
+    """Show consecutive changes on this planet. Pass next_since as since and keep the same optional source to continue."""
+    return journal().timeline(uid, server, since, limit, source)
 
 
 @mcp.tool(title="Plan a Snowfall Keepsake", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SNOWFALL_VIEW}})
@@ -526,13 +526,13 @@ class ReturningBrief(TypedDict):
 
 @mcp.tool(title="What changed since I last played?", annotations=READ_LOCAL, meta={"ui": {"resourceUri": CHANGES_VIEW}})
 def get_returning_player_brief(since: AwareDatetime | None = None, uid: PlanetUid | None = None,
-                               server: Region | None = None) -> ReturningBrief:
-    """Compare dated progress, displayed Neighbor names, home bids and shop shelves. Give a time with timezone or use each section's last two reads."""
+                               server: Region | None = None, source: ReadingSource | None = None) -> ReturningBrief:
+    """Compare progress, Neighbor names, home bids and shelves since a time or across the last two reads. Source filters only planet counters."""
     book = journal()
     card = get_saved_planet(uid, server)
     if card.get("retrieval") == "saved_observation":
         role = card["role"]
-        progress = {**book.changes(role["uid"], role["server"], since), "role": role}
+        progress = {**book.changes(role["uid"], role["server"], since, source=source), "role": role, "source_filter": source}
         roster = {**book.changes(role["uid"], role["server"], since, neighbor_roster=True), "role": role}
     else:
         progress = card

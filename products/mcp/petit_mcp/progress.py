@@ -4,6 +4,7 @@ from typing import Literal
 
 CATEGORY_NAMES = {1: "creatures", 2: "plants", 3: "dishes", 4: "furniture", 5: "clothing", 6: "miscellaneous"}
 CollectionFocus = Literal["nearest_finish", "least_complete"]
+ReadingSource = Literal["HoYoLAB Planet Card", "HoYoLAB Battle Chronicle"]
 
 
 def count(value):
@@ -38,7 +39,11 @@ def compare_readings(earlier: dict, latest: dict) -> dict:
     """Compare counters actually present at both ends of a planet's observation interval."""
     before, after = counters(earlier["facts"]), counters(latest["facts"])
     comparable = sorted(before.keys() & after.keys())
+    note = {}
+    if earlier.get("source") and latest.get("source") and earlier["source"] != latest["source"]:
+        note["comparison_note"] = "These sources may count differently. A lower number alone doesn’t mean you lost progress."
     return {"status": "ok", "since": earlier["observed_at"], "until": latest["observed_at"],
+            **note,
             "earlier_source": earlier.get("source"), "latest_source": latest.get("source"),
             "changes": [{"field": key, "from": before[key], "to": after[key], "delta": after[key] - before[key]}
                         for key in comparable if before[key] != after[key]],
@@ -57,6 +62,8 @@ def progress_timeline(baseline: dict | None, later: list[dict], since, limit: in
             entry.update(status="first_observation", observed_counts=counters(reading["facts"]))
         else:
             diff = compare_readings(previous, reading)
+            if "comparison_note" in diff:
+                entry["comparison_note"] = diff["comparison_note"]
             entry.update(compared_with=diff["since"], previous_source=diff["earlier_source"], changes=diff["changes"],
                          comparable_count=len(diff["compared_fields"]), only_in_previous=diff["only_in_earlier"],
                          only_in_this_reading=diff["only_in_latest"])

@@ -58,6 +58,17 @@ class ReturningBrief(unittest.TestCase):
         with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
             play.main(["changes", "--since", "2026-03-02T09:00:00"])
 
+    def test_source_choice_changes_both_planet_readings_in_the_terminal(self):
+        for day in (1, 2, 3, 4):
+            self.book.remember({"role": {"uid": "123", "server": "test"},
+                                "source": "HoYoLAB Planet Card" if day % 2 else "HoYoLAB Battle Chronicle",
+                                "observed_at": f"2026-03-0{day}T08:00:00Z", "facts": {"profile": {"level": day}}})
+        with redirect_stdout(StringIO()) as output:
+            play.main(["changes", "--source", "HoYoLAB Planet Card"])
+        self.assertIn("Profile / Level: 1 to 3", output.getvalue())
+        self.assertNotIn("may count differently", output.getvalue())
+        self.assertIn("may count differently", play.display_changes(get_returning_player_brief()))
+
     def test_names_compare_only_dated_rosters_on_the_selected_planet(self):
         role = {"uid": "42", "server": "test"}
         def remember(day, entries, uid="42"):

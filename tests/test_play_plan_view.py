@@ -26,7 +26,7 @@ def save_visits(state):
                 entries = [{"name": "Aster"}, {}] if day == 1 else [{"name": "Rue"}]
                 facts["neighbors"] = {"entries": entries}
             book.remember({"role": {"uid": "42", "server": server}, "observed_at": stamp,
-                           "source": "Sample card", "facts": facts})
+                           "source": "HoYoLAB Battle Chronicle" if day == 3 else "HoYoLAB Planet Card", "facts": facts})
         if day != 2:
             shop = {"kind": "shop", "source": "Starmigo", "observed_at": stamp, "facts": {
                 "crops": [{"id": 1, "name": "Wheat", "unit_price": 10 + day}], "crop_refresh_end_unix": 99,
@@ -632,6 +632,7 @@ async def browser_specimen():
                     answer = await client.call_tool(**request["params"])
                     await deliver(id=request["id"], result={"structuredContent": answer.structuredContent})
                     await frame.get_by_text("Profile / Level · 1 → 3").wait_for()
+                    await frame.get_by_text("These sources may count differently.", exact=False).wait_for()
                     await frame.get_by_text("Newly listed · Rue").wait_for()
                     await frame.get_by_text("Unnamed entries · 1 earlier, 0 latest").wait_for()
                     dates = await frame.locator("#planet .comparison .source:first-of-type").all_text_contents()
@@ -645,6 +646,25 @@ async def browser_specimen():
                     assert "1 → 3" not in await frame.locator("#planet").inner_text()
                     assert "Wheat · 11 → 13" in await frame.locator("#shop").inner_text()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await page.wait_for_function("requests.length === 4")
+                    await page.evaluate("window.requests=[]")
+
+                    await frame.get_by_role("button", name="HoYoLAB Planet Card").click()
+                    await page.wait_for_function("requests.length === 1")
+                    source_request = await page.evaluate("requests[0]")
+                    assert source_request["params"]["arguments"] == {
+                        **since, "uid": "42", "server": "garden", "source": "HoYoLAB Planet Card"}
+                    cards = await client.call_tool(**source_request["params"])
+                    await deliver(id=source_request["id"], result={"structuredContent": cards.structuredContent})
+                    await page.wait_for_function("requests.length === 2")
+                    assert await page.evaluate("requests[1].params.structuredContent.progress_source") == "HoYoLAB Planet Card"
+                    assert "may count differently" not in await frame.locator("#planet").inner_text()
+                    assert "Wheat · 11 → 13" in await frame.locator("#shop").inner_text()
+                    await frame.get_by_role("button", name="All sources").click()
+                    await page.wait_for_function("requests.length === 3")
+                    reset = await page.evaluate("requests[2]")
+                    assert reset["params"]["arguments"]["source"] is None
+                    await deliver(id=reset["id"], result={"structuredContent": answer.structuredContent})
                     await page.wait_for_function("requests.length === 4")
                     await page.evaluate("window.requests=[]")
 

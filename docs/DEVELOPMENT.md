@@ -208,6 +208,8 @@ Try `uv run petit-plan --minutes 15 --subgroup flowers 9 --subgroup fish 0` befo
 
 To catch up after a break, run `uv run petit-plan --state-dir PATH changes`, or `Runtime\python.exe companion.py plan changes` from the Windows companion. Each section compares its latest two saved readings. For a particular visit, use `changes --since 2026-03-02T09:00:00+01:00`. If you have several planets, put `--uid UID --server SERVER` before `changes`. Crop bids and shop shelves use the collector's own readings even when you haven't picked a planet.
 
+Use `changes --source "HoYoLAB Planet Card"` or `changes --source "HoYoLAB Battle Chronicle"` to compare counters within one source. These names also work as `source` on `get_observed_changes`, `get_progress_timeline` and `get_returning_player_brief`. The filter applies before choosing a baseline. Keep it when passing the timeline’s `next_since` as the next page’s `since`.
+
 The extracted folder contains `read-me.txt` with the local MCP client configuration. The collector and server use the same adjacent `Player` folder, or an explicit `PETIT_STATE_DIR`. Keep that folder when replacing the software. The distribution build takes application sources from the checkout and never needs a player's directory. This is a local Windows route. ChatGPT web and mobile still require remote service access.
 
 ## Catalogue provider

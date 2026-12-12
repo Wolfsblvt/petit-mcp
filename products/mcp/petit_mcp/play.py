@@ -6,6 +6,7 @@ from datetime import date, datetime
 import logging
 import os
 from pathlib import Path
+from typing import get_args
 from uuid import uuid4
 
 from pydantic import TypeAdapter, ValidationError, validate_call
@@ -13,6 +14,7 @@ from pydantic import TypeAdapter, ValidationError, validate_call
 from . import catalogue, daily_tasks, farming, hunting, omnidex_rewards, recipes
 from .harvest import Harvest
 from .ingredients import BagCounts
+from .progress import ReadingSource
 from .server import (edit_goal, forget_ingredient_count, forget_neighbor_visit, get_returning_player_brief, journal, list_goals, list_ingredient_counts,
                      list_neighbor_visits, plan_recipe_from_journal, record_bag_counts, record_named_bag_counts, record_neighbor_visit,
                      plan_snowfall_keepsake, record_collection_page, save_goal, what_should_i_do_next)
@@ -68,8 +70,12 @@ def display_changes(brief: dict) -> str:
             interval = (observation_time(before) + " to ") if before else "Last observed "
             lines.append(interval + observation_time(after))
         sources = [section.get(key) for key in ("earlier_source", "latest_source", "source")]
+        if section.get("source_filter") and not any(sources):
+            sources.append(section["source_filter"])
         if any(sources):
             lines.append(" · ".join(plain(source) for source in dict.fromkeys(sources) if source))
+        if section.get("comparison_note"):
+            lines.append(plain(section["comparison_note"]))
         if section.get("period_expired"):
             lines.append("The displayed bid period has ended.")
         if section["status"] in gaps:
@@ -1117,6 +1123,7 @@ def main(argv=None):
                         help="Reserve this many units of a recorded bag item before pricing a sale. Repeat for other items.")
     commands = parser.add_subparsers(dest="command")
     changes = commands.add_parser("changes", help="Compare saved planet progress, Neighbors, crop bids and shop shelves")
+    changes.add_argument("--source", choices=get_args(ReadingSource), help="Filter planet counters only")
     changes.add_argument("--since", type=datetime.fromisoformat, metavar="TIMESTAMP",
                          help="Compare against the last reading at or before this time, including its UTC offset")
     recipe = commands.add_parser("recipe", help="See how many crafts your recorded bag covers and what to gather next")
@@ -1208,7 +1215,7 @@ def main(argv=None):
         if args.command == "changes":
             if args.since is not None and args.since.utcoffset() is None:
                 changes.error("--since requires a time zone, for example 2026-03-01T10:00:00+01:00")
-            print(display_changes(get_returning_player_brief(args.since, args.uid, args.server)))
+            print(display_changes(get_returning_player_brief(args.since, args.uid, args.server, source=args.source)))
         elif args.command == "recipe":
             role = selected_role(args, recipe)
             try:

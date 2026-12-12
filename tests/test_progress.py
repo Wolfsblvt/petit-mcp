@@ -30,6 +30,21 @@ class ProgressHistory(unittest.TestCase):
         self.assertEqual(result["incomparable_fields"], ["omnidex.total"])
         self.assertEqual(self.book.changes("1", "home")["changes"][0]["delta"], 5)
 
+    def test_source_filter_precedes_baseline_and_pagination(self):
+        card, chronicle = "HoYoLAB Planet Card", "HoYoLAB Battle Chronicle"
+        for day, source in enumerate([card, chronicle, card, chronicle, card, chronicle], start=1):
+            self.book.remember({"role": {"uid": "1", "server": "home"}, "source": source,
+                                "observed_at": f"2026-03-0{day}T08:00:00Z", "facts": {"profile": {"level": day}}})
+        since = datetime.fromisoformat("2026-03-02T08:00:00Z")
+        self.assertIn("may count differently", self.book.changes("1", "home")["comparison_note"])
+        net = self.book.changes("1", "home", since, source=card)
+        self.assertEqual(net["changes"][0]["delta"], 4)
+        self.assertNotIn("comparison_note", net)
+        first = self.book.timeline("1", "home", since, 1, source=card)
+        last = self.book.timeline("1", "home", datetime.fromisoformat(first["next_since"]), 1, source=card)
+        self.assertEqual([page["readings"][0]["changes"][0]["to"] for page in [first, last]], [3, 5])
+        self.assertIsNone(last["next_since"])
+
     def test_counter_type_changes_and_missing_baselines(self):
         self.observe(2, "0")
         self.observe(3, 0)

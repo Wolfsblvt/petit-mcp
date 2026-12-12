@@ -3,6 +3,7 @@
       <h1>What changed?</h1>
       <fieldset id="planet-picker" hidden><legend>Compare a planet</legend><div class="options" id="planet-options"></div></fieldset>
       <p id="planet-status" class="source" role="status" hidden></p>
+      <fieldset id="source-picker" hidden><legend>Planet counters only</legend><div class="options" id="source-options"></div></fieldset>
       <div id="planet"></div>
       <p class="label">Home shop</p>
       <fieldset id="shop-picker" hidden><legend>Choose a shop</legend><div class="options" id="shop-options"></div></fieldset>
@@ -52,6 +53,7 @@
       }
       const rows = [];
       const notes = [];
+      if (data.comparison_note) notes.push(data.comparison_note);
       for (const change of data.changes ?? []) {
         rows.push(change.field ? counter(change.field) + " · " + change.from + " → " + change.to
           : (change.name || change.id) + " · " + change.before + " → " + change.after + " Dough each");
@@ -105,6 +107,11 @@
       const role = progress.role;
       const labels = (brief.shops ?? []).map(shop => shop.label);
       showPickers(progress.roles ?? [], role, labels, brief.shop_label, 1);
+      const all = "All sources";
+      const sources = role ? [all, "HoYoLAB Planet Card", "HoYoLAB Battle Chronicle"] : [];
+      showChoices("source", sources, progress.source_filter ?? all, 1, label => {
+        choose(label, {uid: role.uid, server: role.server, source: label === all ? null : label});
+      });
       if (role) {
         planet.replaceChildren(comparison("Planet progress", progress));
         if (brief.neighbor_roster) planet.append(comparison("Neighbor names", brief.neighbor_roster));
