@@ -35,7 +35,7 @@ struct DailyGuideView: View {
         List {
             if openIDs.isEmpty, let checklist {
                 NavigationLink("Saved checklist") {
-                    SavedChecklistView(journal: journal, scope: scope, checklist: checklist)
+                    SavedChecklistView(journal: journal, scope: scope, checklist: checklist, sample: sample)
                 }
             }
             if let guide {
@@ -152,7 +152,7 @@ struct DailyGuideView: View {
             }
             if let checklist {
                 NavigationLink("Saved checklist") {
-                    SavedChecklistView(journal: journal, scope: scope, checklist: checklist)
+                    SavedChecklistView(journal: journal, scope: scope, checklist: checklist, sample: sample)
                 }
             }
         } header: {
@@ -182,6 +182,7 @@ struct SavedChecklistView: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     @State var checklist: DailyGuide.Checklist
+    var sample = false
     @Environment(\.dismiss) private var dismiss
     @State private var saving = false
     @State private var clearing = false
@@ -192,6 +193,11 @@ struct SavedChecklistView: View {
             Section {
                 Text(checklist.advice() ?? "All selected tasks are checked off.").font(.headline)
                 Text("Saved \(checklist.savedAt.formatted())").foregroundStyle(.secondary)
+                if let footprints = Snowfall.Footprints(checklist.open, savedAt: checklist.savedAt) {
+                    NavigationLink("Compare unchecked Footprints") {
+                        SnowfallView(journal: journal, scope: scope, sample: sample, footprints: footprints)
+                    }
+                }
             } footer: {
                 Text("Check your boards after a reset. These checkmarks only change this plan.")
             }
@@ -222,6 +228,7 @@ struct SavedChecklistView: View {
     private func row(_ entry: DailyGuide.Entry, done: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(entry.label)
+            if !entry.prizes.isEmpty { Text(entry.prizes).font(.footnote).foregroundStyle(.secondary) }
             if done { Text(entry.action).foregroundStyle(.secondary) }
             Button(done ? "Reopen" : "Mark done") { apply(checklist.changing(entry.id, done: !done)) }
                 .buttonStyle(.borderless)

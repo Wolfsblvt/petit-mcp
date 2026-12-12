@@ -4,6 +4,10 @@ import PlanetCore
 
 /// MCP input parsing and result text for the player-authored goal journal.
 enum PlayGoalTools {
+    static let tasks = Tool(name: "list_saved_tasks", title: "What’s left on my checklist?",
+                            description: "Read this plan’s saved daily tasks, board names, shared objectives, checkmarks and possible Footprints rewards offline. These are player reports, not live game progress.",
+                            inputSchema: ["type": "object", "properties": .object([:]), "additionalProperties": false],
+                            annotations: .init(readOnlyHint: true, openWorldHint: false))
     static let list = Tool(name: "list_play_goals", title: "Which goals have I saved?",
                            description: "List open and completed goals in the current plan with IDs, priorities and estimates.",
                            inputSchema: ["type": "object", "properties": .object([:]), "additionalProperties": false],

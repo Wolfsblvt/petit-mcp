@@ -89,6 +89,33 @@ final class PublicGuideTests: XCTestCase {
         await personal.close()
     }
 
+    func testQuestionFollowsCheckmarksOnlyInTheSelectedPlan() async throws {
+        let guide = try await DailyGuide.load(using: fixtureReader())
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "fixture"))
+        let board = DailyGuide.Checklist(guide: guide, openIDs: [0, 2], at: Date(timeIntervalSince1970: 0))
+        try await journal.saveChecklist(board, replacing: nil, in: scope)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal)
+        let other = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
+        let empty = try await other.answer("list_saved_tasks")
+        XCTAssertTrue(empty.contains("No checklist saved"))
+        await other.close()
+        let answer = try await session.answer("list_saved_tasks")
+        XCTAssertTrue(answer.contains("1970-01-01"))
+        XCTAssertTrue(answer.contains("Unchecked Footprints list 2 Archiboos."))
+        XCTAssertTrue(answer.contains("still open"))
+        let marked = board.changing(0, done: true)
+        try await journal.saveChecklist(marked, replacing: board, in: scope)
+        let changed = try await session.answer("list_saved_tasks")
+        XCTAssertTrue(changed.contains("Checked off · Footprints · Garden day · Set 1"))
+        XCTAssertTrue(changed.contains("Mingle · Water the pear trees"))
+        XCTAssertFalse(changed.contains("Archiboos"))
+        try await journal.saveChecklist(nil, replacing: marked, in: scope)
+        let cleared = try await session.answer("list_saved_tasks")
+        XCTAssertEqual(cleared, empty)
+        await session.close()
+    }
+
     func testSavedBoardsSurviveRelaunchAndTransferWithSeparateCounters() async throws {
         let guide = try await DailyGuide.load(using: fixtureReader())
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

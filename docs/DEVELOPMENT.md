@@ -216,6 +216,8 @@ Choose **Save checklist** to keep the selected tasks in this plan. Open **Saved 
 
 Ask the local assistant for a partial name like “wheel” or a set like “Set 3”. The phone’s `search_daily_tasks` accepts a `query` and an optional `board`. A task answer in your own journal links to **Open Daily tasks** so you can select the counters you see. The sample planet uses a separate orchard board.
 
+Ask **What’s left on my checklist?** for the saved date, unchecked objectives and completed counters in this plan. This offline answer uses the same saved copy as the checklist. If an unchecked Footprint lists Archiboos, **Compare unchecked Footprints** opens the Keepsake budget with those potential earnings. Verify the tasks are still available in game. Checked tasks do not contribute, and your balance changes only when you enter it.
+
 The local `plan_daily_tasks` tool takes an array named `open` of board and title pairs, an optional set number per entry, and an optional `bazaar_first_completed` count. The English Miracle Parade table is fetched in full. Matching stays on the device. Verify active tasks, seasonal rewards and progress counters in game.
 
 Open **Season of Snowfall** to look up a Neighbor Keepsake or check a move-in invitation. The phone loads the English reward table from Miracle Parade. Enter your last completed stage, the amount still needed for the next stage and your Archiboo balance. Blank means unknown. The calculator counts a shared stage once and keeps extra copies separate. Travel Pass items require a pass. Check your redemption status in game.

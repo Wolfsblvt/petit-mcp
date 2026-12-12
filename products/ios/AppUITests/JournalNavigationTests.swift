@@ -51,12 +51,20 @@ final class JournalNavigationTests: XCTestCase {
         let saved = app.buttons["Saved checklist"]
         XCTAssertTrue(saved.waitForExistence(timeout: 5))
         saved.tap()
+        let comparison = app.buttons["Compare unchecked Footprints"]
+        XCTAssertTrue(comparison.waitForExistence(timeout: 5))
+        comparison.tap()
+        let potential = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Unchecked Footprints list 2 Archiboos.")).firstMatch
+        XCTAssertTrue(potential.waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         let done = app.buttons["Mark done Footprints · Garden day · Set 1"]
         XCTAssertTrue(done.waitForExistence(timeout: 5))
         done.tap()
         XCTAssertTrue(app.staticTexts["All selected tasks are checked off."].waitForExistence(timeout: 5))
+        XCTAssertFalse(comparison.exists)
         app.buttons["Reopen Footprints · Garden day · Set 1"].tap()
         XCTAssertTrue(done.waitForExistence(timeout: 5))
+        XCTAssertTrue(comparison.waitForExistence(timeout: 5))
     }
 
     func testSnowfallBudgetBecomesAnEditableGoal() {
