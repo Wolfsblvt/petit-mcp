@@ -1,0 +1,61 @@
+import Foundation
+import MCP
+import PlanetCore
+
+enum FarmingLookup {
+    static let tool = Tool(name: "plan_crop_care", title: "Plan the next step for a plot",
+        description: "Check watering, pests, target grade, Farming Skill and fertilizer options. Only supply conditions the player reports. Crop is an optional English base crop name. Miracle Parade receives fixed table requests only.",
+        inputSchema: ["type": "object", "additionalProperties": false, "properties": [
+            "crop": ["type": "string", "minLength": 1],
+            "target_grade": ["type": "string", "enum": .array(FarmingGuide.Grade.allCases.map { .string($0.rawValue) })],
+            "farming_skill": ["type": "integer", "minimum": 1],
+            "watered_this_stage": ["type": "boolean"], "pests_present": ["type": "boolean"]]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static func run(_ args: [String: Value], reader: CatalogueReader) async throws -> String {
+        let keys = ["crop", "target_grade", "farming_skill", "watered_this_stage", "pests_present"]
+        guard args.keys.allSatisfy(keys.contains),
+              case .string(let target) = args["target_grade"] ?? .string("regular"),
+              let grade = FarmingGuide.Grade(rawValue: target) else {
+            throw MCPError.invalidParams("Use a listed target grade and the reported conditions for one plot.")
+        }
+        var skill: Int?
+        if let value = args["farming_skill"] {
+            guard case .int(let level) = value, level > 0 else {
+                throw MCPError.invalidParams("Farming Skill starts at level 1.")
+            }
+            skill = level
+        }
+        var crop: String?
+        if let value = args["crop"] {
+            guard case .string(let name) = value, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw MCPError.invalidParams("Choose a crop by name or omit it.")
+            }
+            crop = name
+        }
+        func flag(_ key: String) throws -> Bool? {
+            guard let value = args[key] else { return nil }
+            guard case .bool(let flag) = value else { throw MCPError.invalidParams("Use true or false for \(key), or omit it if unknown.") }
+            return flag
+        }
+        let watered = try flag("watered_this_stage")
+        let pests = try flag("pests_present")
+        let guide = try await FarmingGuide.load(using: reader)
+        let plan = guide.plan(grade: grade, skill: skill, watered: watered, pests: pests)
+        var lines = plan.care + plan.target
+        if let crop {
+            do {
+                let table = try await CropTable.load(using: reader)
+                lines += table.details(for: crop, grade: grade)
+                lines.append(CropTable.source.absoluteString)
+            } catch {
+                try Task.checkCancellation()
+                lines.append("Seed and variant details unavailable. " + error.localizedDescription)
+            }
+        }
+        if !plan.nextLevel.isEmpty { lines.append("Next unlock · " + plan.nextLevel.joined(separator: " · ")) }
+        lines += plan.fertilizers
+        lines += [FarmingGuide.coverage, FarmingGuide.source.absoluteString]
+        return lines.joined(separator: "\n")
+    }
+}

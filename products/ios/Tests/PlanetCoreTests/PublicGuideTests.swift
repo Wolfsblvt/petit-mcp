@@ -10,6 +10,7 @@ private final class FixtureGuides: URLProtocol, @unchecked Sendable {
 
     override func startLoading() {
         let fixtures = [OmnidexRewards.source: "sample-omnidex",
+                        FarmingGuide.source: "sample-farming", CropTable.source: "sample-seeds",
                         MemoGuide.source: "sample-memos", DailyGuide.source: "sample-daily",
                         SnowfallGuide.source: "sample-snowfall"]
         guard let url = request.url, let fixture = fixtures[url], !request.httpShouldHandleCookies,
@@ -30,6 +31,39 @@ final class PublicGuideTests: XCTestCase {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [FixtureGuides.self]
         return CatalogueReader(session: URLSession(configuration: config))
+    }
+
+    func testCropCareKeepsUnknownConditionsSeparateFromReportedProblems() async throws {
+        let guide = try await FarmingGuide.load(using: fixtureReader())
+        let dry = guide.plan(grade: .plump, skill: 2, watered: false, pests: nil)
+        XCTAssertEqual(dry.care, ["Water this plot. A dry stage reduces quality.", "Check the plant for pests. Protect the seedlings."])
+        XCTAssertTrue(dry.target.contains("Your level meets the requirement."))
+        XCTAssertEqual(dry.nextLevel, ["Farming Skill 3", "Grow twelve sprouts.", "Make garden mix.", "Sun seeds × 3"])
+        XCTAssertEqual(dry.fertilizers.count, 1)
+        XCTAssertTrue(dry.fertilizers[0].contains("Only before flowering."))
+        let clear = guide.plan(grade: .regular, skill: nil, watered: true, pests: false)
+        XCTAssertEqual(clear.care, ["Watered and free of pests at this stage."])
+        XCTAssertTrue(clear.nextLevel.isEmpty)
+        XCTAssertTrue(clear.fertilizers.isEmpty)
+        XCTAssertTrue(guide.plan(grade: .stunted, skill: nil, watered: false, pests: true).care.isEmpty)
+    }
+
+    func testPlotToolLooksUpEveryMatchingGradeAndKeepsThePlayersReportLocal() async throws {
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), gradeReader: fixtureReader())
+        let catalogue = try await session.catalogue()
+        let answer = try await catalogue.perform("plan_crop_care", argumentsJSON:
+            #"{"crop":" sunBEAN ","target_grade":"radiant_crown","farming_skill":2,"pests_present":true}"#)
+        XCTAssertTrue(answer.contains("Check whether you watered this stage."))
+        XCTAssertTrue(answer.contains("Remove the pests."))
+        XCTAssertTrue(answer.contains("Requires Farming Skill 13."))
+        XCTAssertTrue(answer.contains("Level up first."))
+        XCTAssertTrue(answer.contains("Seed price · 7 Dough"))
+        XCTAssertTrue(answer.contains("Growth stages · 2"))
+        XCTAssertTrue(answer.contains("Copper Sunbean, Silver Sunbean"))
+        let unknown = try await catalogue.perform("plan_crop_care", argumentsJSON: #"{"crop":"other"}"#)
+        XCTAssertTrue(unknown.contains("Choose one crop: Sunbean"))
+        XCTAssertFalse(unknown.contains("Seed price"))
+        await session.close()
     }
 
     func testSnowfallBudgetThroughLocalTool() async throws {

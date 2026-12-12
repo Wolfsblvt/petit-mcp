@@ -1,0 +1,24 @@
+{
+  "sections": [
+    {"id":"grades","rows":[
+      {"grade":{"eng":"Regular"},"level":1,"how":{"eng":"Water each stage."}},
+      {"grade":{"eng":"Plump"},"level":2,"how":{"eng":"Group matching seedlings."}},
+      {"grade":{"eng":"Strange"},"level":2,"how":{"eng":"Mix seedling types."}},
+      {"grade":{"eng":"Dreamcrown"},"level":7,"how":{"eng":"Check nearby plants."}},
+      {"grade":{"eng":"Radiant Crown"},"level":13,"how":{"eng":"Check the group."}},
+      {"grade":{"eng":"Stunted"},"level":1,"how":{"eng":"An earlier stage may have dried out."}}
+    ]},
+    {"id":"care","rows":[
+      {"check":{"eng":"The plot is watered"},"effect":{"eng":"A dry stage reduces quality."}},
+      {"check":{"eng":"Pests are on the plant"},"effect":{"eng":"Protect the seedlings."}}
+    ]},
+    {"id":"levels","rows":[
+      {"level":6,"goal":{"eng":"Visit the nursery."}},
+      {"level":3,"goal":{"eng":"Grow twelve sprouts."},"perk":{"eng":"Make garden mix."},"reward":[{"name":{"eng":"Sun seeds"},"qty":3}]}
+    ]},
+    {"id":"fertilizers","rows":[
+      {"level":2,"fertilizer":[{"name":{"eng":"Pear compost"}}],"mix":{"eng":"Use fallen leaves."},"limits":{"eng":"Only before flowering."},"effect":{"eng":"Helps seedlings."}},
+      {"level":4,"fertilizer":[{"name":{"eng":"Citrus compost"}}]}
+    ]}
+  ]
+}

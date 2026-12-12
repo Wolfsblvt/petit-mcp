@@ -1,0 +1,135 @@
+import PlanetCore
+import SwiftUI
+
+struct CropCareView: View {
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let sample: Bool
+    @State private var guide: FarmingGuide?
+    @State private var table: CropTable?
+    @State private var grade = FarmingGuide.Grade.regular
+    @State private var crop = ""
+    @State private var skill = ""
+    @State private var watered: Bool?
+    @State private var pests: Bool?
+    @State private var draft: PlayGoal?
+    @State private var saved: String?
+    @State private var attempt = 0
+    @State private var failure: String?
+
+    private var level: Int? {
+        guard let n = Int(skill), n > 0 else { return nil }
+        return n
+    }
+
+    var body: some View {
+        List {
+            if let guide {
+                let plan = guide.plan(grade: grade, skill: level, watered: watered, pests: pests)
+                Section {
+                    if let table {
+                        Picker("Crop", selection: $crop) {
+                            Text("Any crop").tag("")
+                            ForEach(table.names, id: \.self) { Text($0).tag($0) }
+                        }
+                    }
+                    Picker("Target grade", selection: $grade) {
+                        ForEach(FarmingGuide.Grade.allCases, id: \.self) { item in
+                            Text(item.label).tag(item)
+                        }
+                    }
+                    TextField("Farming Skill (optional)", text: $skill).keyboardType(.numberPad)
+                    if !skill.isEmpty && level == nil { Text("Use a whole level starting at 1.") }
+                    if grade != .stunted {
+                        condition("Watered this stage?", value: $watered)
+                        condition("Pests present?", value: $pests)
+                    }
+                } header: {
+                    Text(sample ? "Sample plot" : "Your plot")
+                }
+                lines("Care now", plan.care)
+                Section {
+                    Text(plan.target.joined(separator: "\n"))
+                    if let table, !crop.isEmpty {
+                        Text(table.details(for: crop, grade: grade).joined(separator: "\n"))
+                    }
+                    Button("Plan a plot check") {
+                        let name = crop.isEmpty ? "the plot" : "the \(crop) plot"
+                        var goal = PlayGoal(title: "Check \(name) for \(grade.label) growth")
+                        // Water and pest reports can be obsolete by the time the player starts the visit.
+                        let source = sample ? "Sample plot" : "Miracle Parade · Check the current growth stage in game."
+                        goal.setNote((plan.target + [source]).joined(separator: "\n"))
+                        draft = goal
+                    }
+                    if let saved { Text("In your plan · \(saved)").foregroundStyle(.secondary) }
+                } header: { Text("Growing conditions") }
+                lines("Next skill level", plan.nextLevel)
+                lines("Fertilizers at your level", plan.fertilizers)
+                Section {
+                    Text(FarmingGuide.coverage)
+                    if !sample {
+                        Link("Miracle Parade · Farming", destination: FarmingGuide.source)
+                        if table != nil { Link("Crops and seeds", destination: CropTable.source) }
+                    }
+                }
+            }
+            if let failure {
+                Text(failure)
+                Button("Try again") { attempt += 1 }
+            } else if guide == nil || table == nil {
+                ProgressView(guide == nil ? "Reading farming conditions…" : "Reading seed details…")
+            }
+        }
+        .navigationTitle("Crop care")
+        .scrollDismissesKeyboard(.immediately)
+        .task(id: attempt) {
+            failure = nil
+            do {
+                if guide == nil {
+                    if sample { guide = try example("sample-farming") }
+                    else { guide = try await FarmingGuide.load() }
+                }
+                if sample { table = try example("sample-seeds") }
+                else { table = try await CropTable.load() }
+            } catch {
+                if !Task.isCancelled {
+                    failure = (guide == nil ? "" : "Seed and grade details unavailable. ") + error.localizedDescription
+                }
+            }
+        }
+        .sheet(item: $draft) { item in
+            PlayGoalEditor(goal: item, existing: false, journal: journal, scope: scope, sample: sample,
+                           save: { edited in
+                               _ = try await journal.save(edited, in: scope)
+                               saved = edited.title
+                           }, delete: {})
+        }
+    }
+
+    private func example<T: Decodable>(_ name: String) throws -> T {
+        guard let file = Bundle.main.url(forResource: name, withExtension: "json") else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        return try JSONDecoder().decode(T.self, from: Data(contentsOf: file))
+    }
+
+    private func condition(_ title: String, value: Binding<Bool?>) -> some View {
+        VStack(alignment: .leading) {
+            Text(title)
+            Picker(title, selection: value) {
+                Text("Unsure").tag(Bool?.none)
+                Text("Yes").tag(Optional(true))
+                Text("No").tag(Optional(false))
+            }
+            .pickerStyle(.segmented)
+        }
+    }
+
+    @ViewBuilder private func lines(_ heading: String, _ details: [String]) -> some View {
+        if !details.isEmpty {
+            Section(heading) {
+                ForEach(details.indices, id: \.self) { index in Text(details[index]) }
+            }
+        }
+    }
+}
