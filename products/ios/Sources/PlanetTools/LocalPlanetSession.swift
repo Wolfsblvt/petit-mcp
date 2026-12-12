@@ -13,11 +13,51 @@ public struct LocalPlanetSession: Sendable {
         public let detail: String
     }
 
+    /// A snapshot of the operations advertised by this particular MCP connection.
+    public struct Catalogue: Sendable {
+        fileprivate let tools: [Tool]
+        fileprivate let session: LocalPlanetSession
+
+        public var index: String {
+            tools.map { "\($0.name) — \($0.description ?? $0.title ?? $0.name)" }.joined(separator: "\n")
+        }
+
+        public var questions: [Question] {
+            tools.filter { $0.annotations.readOnlyHint == true && $0.annotations.openWorldHint == false }
+                .map { Question(id: $0.name, title: $0.title ?? $0.name, detail: $0.description ?? "") }
+        }
+
+        public func contains(_ id: String) -> Bool { tools.contains { $0.name == id } }
+
+        public func schemas(for ids: [String]) throws -> String {
+            let selected = Set(ids)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+            return try tools.filter { selected.contains($0.name) }.map { tool in
+                let schema = String(decoding: try encoder.encode(tool.inputSchema), as: UTF8.self)
+                return "\(tool.name): \(tool.description ?? "")\n\(schema)"
+            }.joined(separator: "\n")
+        }
+
+        /// Execute a newly discovered operation on the same planet that advertised it.
+        public func perform(_ id: String, argumentsJSON: String) async throws -> String {
+            guard contains(id) else {
+                throw MCPError.invalidParams("This operation is unavailable in the open plan.")
+            }
+            let arguments = try JSONDecoder().decode([String: Value].self, from: Data(argumentsJSON.utf8))
+            try Task.checkCancellation()
+            return try await session.call(id, arguments: arguments)
+        }
+    }
+
+    public func catalogue() async throws -> Catalogue {
+        let result = try await client.listTools()
+        return Catalogue(tools: result.tools, session: self)
+    }
+
     /// Discover the operations offered by this session through MCP.
     public func questions() async throws -> [Question] {
-        let result = try await client.listTools()
-        return result.tools.filter { $0.annotations.readOnlyHint == true && $0.annotations.openWorldHint == false }
-            .map { Question(id: $0.name, title: $0.title ?? $0.name, detail: $0.description ?? "") }
+        try await catalogue().questions
     }
 
     /// Read the text answer for one of this journal's local operations.
