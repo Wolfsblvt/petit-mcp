@@ -272,7 +272,7 @@ private struct BagSaleView: View {
                 let dates = [Date.now] + [shop?.observedAt, shop?.board?.observedAt, shop?.endsAt].compactMap { $0 }
                 TimelineView(.explicit(dates.sorted())) { context in
                     let at = sample ? (shop?.board?.observedAt ?? shop?.observedAt ?? context.date) : context.date
-                    Text(plan.bagSale(using: shop, keep: keep, at: at)).textSelection(.enabled)
+                    MarketAdviceView(advice: plan.bagSaleAdvice(using: shop, keep: keep, at: at))
                 }
             }
         }

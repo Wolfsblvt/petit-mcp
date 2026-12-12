@@ -165,6 +165,11 @@ final class JournalNavigationTests: XCTestCase {
             "Check buyer Sample Hill", "Total: 130 Dough")).firstMatch
         if !result.exists { app.swipeUp() }
         XCTAssertTrue(result.waitForExistence(timeout: 5))
+        let copy = app.buttons["Copy Star Code"]
+        for _ in 0..<3 where !copy.isHittable { app.swipeUp() }
+        XCTAssertEqual(copy.value as? String, "Sample Hill")
+        copy.tap()
+        XCTAssertTrue(app.buttons["Star Code copied"].waitForExistence(timeout: 5))
     }
 
     func testPlayerCanFindNeighborGuideBeforeSigningIn() {

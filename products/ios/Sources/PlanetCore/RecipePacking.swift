@@ -21,11 +21,16 @@ public struct RecipePacking: Sendable {
     fileprivate var unresolvedMarketItems: [String] = []
 
     public func sale(in plan: PlayGoals, using shop: HomeShopReading?, at now: Date = .now) -> String {
-        guard covered else { return report }
+        saleAdvice(in: plan, using: shop, at: now).text
+    }
+
+    public func saleAdvice(in plan: PlayGoals, using shop: HomeShopReading?, at now: Date = .now) -> MarketAdvice {
+        guard covered else { return MarketAdvice(report) }
         if !unresolvedMarketItems.isEmpty {
-            return report + "\nConfirm the market grade before pricing the surplus: " + unresolvedMarketItems.joined(separator: ", ")
+            return MarketAdvice(report + "\nConfirm the market grade before pricing the surplus: " + unresolvedMarketItems.joined(separator: ", "))
         }
-        return report + "\n\n" + plan.bagSale(using: shop, keep: marketReserves, at: now)
+        let surplus = plan.bagSaleAdvice(using: shop, keep: marketReserves, at: now)
+        return MarketAdvice(report + "\n\n" + surplus.text, visitCode: surplus.visitCode)
     }
 }
 
