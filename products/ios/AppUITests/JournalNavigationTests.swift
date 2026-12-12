@@ -574,6 +574,12 @@ final class JournalNavigationTests: XCTestCase {
         progress.tap()
         let compare = app.switches["Compare from a date"]
         XCTAssertTrue(compare.waitForExistence(timeout: 5))
+        let source = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Reading source")).firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 5))
+        source.tap()
+        app.buttons["Synthetic Chronicle"].tap()
+        let single = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Only one reading from Synthetic Chronicle")).firstMatch
+        XCTAssertTrue(single.waitForExistence(timeout: 5))
         compare.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
         XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 5))
     }
@@ -696,7 +702,8 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "4 of unknown")).firstMatch.exists)
         app.navigationBars.buttons.element(boundBy: 0).tap()
         let entry = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic Chronicle")).firstMatch
-        XCTAssertTrue(entry.exists)
+        XCTAssertTrue(entry.waitForExistence(timeout: 5))
+        if !entry.isHittable { app.swipeUp() }
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Sample planet progress"
         screenshot.lifetime = .keepAlways

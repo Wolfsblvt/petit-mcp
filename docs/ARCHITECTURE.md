@@ -28,7 +28,7 @@ The private installation uses SQLite and a directory for one player's dedicated 
 
 ## Selected native architecture
 
-The [Swift package](../products/ios/Package.swift) reads normalized, role-scoped Planet Cards and Chronicle observations. Its progress comparison reports gains, decreases and fields observed on only one date. It preserves both source names and times.
+The [Swift package](../products/ios/Package.swift) reads normalized, role-scoped Planet Cards and Chronicle observations. Its progress comparison reports gains, decreases and fields observed on only one date. It preserves both source names and times and flags mixed sources or simultaneous observations. In “What changed on my planet?”, choose a reading source to compare two readings from that source. The local MCP operation `compare_planet_readings` applies the same optional `source` filter before choosing either end of the interval, including a `since` baseline.
 
 The local history uses a Core Data SQLite file per local journal ID in Application Support. It saves the role, source, observation time, recognized progress counters and any observed Neighbor roster. Later sections from the same observation extend that reading. The [SwiftUI journal](../products/ios/App/PlanetJournalView.swift) shows changes and dated readings including resident names offline. Files imports and player-selected Planet Cards have separate journals. The built-in sample opens independently.
 

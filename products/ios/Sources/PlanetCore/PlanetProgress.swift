@@ -17,6 +17,15 @@ public struct PlanetProgress: Sendable {
     public let onlyInEarlier: [String]
     public let onlyInLatest: [String]
 
+    /// Two observations can disagree without establishing a change over time.
+    public var comparisonNote: String? {
+        if earlier.observedAt == latest.observedAt {
+            return "These readings share a timestamp. Differences don’t show which came first."
+        }
+        guard earlier.source != latest.source else { return nil }
+        return "These sources may count differently. A lower number alone doesn’t mean you lost progress."
+    }
+
     public init(earlier: PlanetReading, latest: PlanetReading) throws {
         guard earlier.role == latest.role else { throw ComparisonError.differentRole }
         guard earlier.observedAt <= latest.observedAt else { throw ComparisonError.reversedInterval }

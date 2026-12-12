@@ -121,6 +121,8 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
         var collectionFocus: String?
         @Guide(description: "For compare_planet_readings or compare_neighbor_rosters, the start of the player's requested interval as an ISO timestamp with time zone. Omit to compare the latest two readings.")
         var since: String?
+        @Guide(description: "For compare_planet_readings only, the exact saved source name to restrict both readings to, if requested.")
+        var source: String?
         @Guide(description: "For get_home_crop_bids only: the player's quantity of a single crop to value at the dated unit bids.")
         var cropUnits: Int?
         @Guide(description: "For get_home_crop_bids only: the player's harvest stacks for a single buyer trip. Omit cropUnits when using harvest.")
@@ -144,7 +146,7 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
         let answer = try await session.answer(arguments.operation, availableMinutes: arguments.availableMinutes,
                                                collectionFocus: arguments.collectionFocus, cropUnits: arguments.cropUnits,
                                                harvest: arguments.harvest?.map { HarvestStack(crop: $0.crop, quantity: $0.quantity) }, keep: keep,
-                                               since: arguments.since)
+                                               since: arguments.since, source: arguments.source)
         try Task.checkCancellation()
         await evidence.record(answer, operation: arguments.operation)
         return answer

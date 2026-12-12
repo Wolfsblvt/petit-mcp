@@ -252,9 +252,9 @@ private struct PlanetTimeline: View {
                 Section {
                     CounterChanges(progress: progress)
                 } header: {
-                    Text("Since the previous reading")
+                    Text(progress.comparisonNote == nil ? "Since the previous reading" : "Reading differences")
                 } footer: {
-                    Text("\(cards[1].observedAt.formatted()) to \(cards[0].observedAt.formatted())")
+                    Text("\(progress.earlier.source) · \(progress.earlier.observedAt.formatted())\n\(progress.latest.source) · \(progress.latest.observedAt.formatted())")
                 }
             }
             Section("Saved readings") {
@@ -352,6 +352,7 @@ private struct CounterChanges: View {
         if progress.changes.isEmpty {
             Text(progress.comparable.isEmpty ? "No counters appeared in both readings." : "The comparable counters stayed the same.")
         }
+        if let note = progress.comparisonNote { Text(note).font(.footnote).foregroundStyle(.secondary) }
         ForEach(progress.changes, id: \.field) { change in
             LabeledContent(PlanetReading.counterLabel(change.field), value: "\(change.before) → \(change.after)")
         }
@@ -521,6 +522,7 @@ private struct JournalAnswer: View {
         var focus: CollectionFocus?
         var units = ""
         var useDate = false
+        var source: String?
         var date = Date()
     }
 
@@ -543,6 +545,17 @@ private struct JournalAnswer: View {
                         Text("Leave minutes blank for your usual budget. Changes apply only to this answer.")
                             .font(.footnote).foregroundStyle(.secondary)
                     case "compare_planet_readings", "compare_neighbor_rosters":
+                        if question.id == "compare_planet_readings" {
+                            let sources = Set(cards.filter { $0.role == scope.role }.map(\.source)).sorted()
+                            if sources.count > 1 {
+                                Picker("Reading source", selection: $options.source) {
+                                    Text("All sources").tag(nil as String?)
+                                    ForEach(sources, id: \.self) { source in
+                                        Text(source).tag(Optional(source))
+                                    }
+                                }
+                            }
+                        }
                         Toggle("Compare from a date", isOn: $options.useDate)
                         if options.useDate {
                             DatePicker("Since", selection: $options.date)
@@ -573,7 +586,8 @@ private struct JournalAnswer: View {
                 do {
                     let result = try await session.answer(question.id, availableMinutes: Int(options.minutes),
                                                           collectionFocus: options.focus?.rawValue, cropUnits: Int(options.units),
-                                                          since: options.useDate ? options.date.ISO8601Format() : nil)
+                                                          since: options.useDate ? options.date.ISO8601Format() : nil,
+                                                          source: options.source)
                     try Task.checkCancellation()
                     answer = result
                 } catch {

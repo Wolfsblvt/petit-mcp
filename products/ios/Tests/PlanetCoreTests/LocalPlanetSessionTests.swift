@@ -55,6 +55,34 @@ final class LocalPlanetSessionTests: XCTestCase {
         await personal.close()
     }
 
+    func testReadingSourceFiltersBothEndsBeforeChoosingTheDate() async throws {
+        let role = PlanetReading.Role(uid: "1", server: "fixture")
+        func reading(_ seconds: TimeInterval, _ source: String, _ count: Int) -> PlanetReading {
+            PlanetReading(role: role, source: source, observedAt: Date(timeIntervalSince1970: seconds),
+                          counters: ["omnidex.collected": count])
+        }
+        let session = try await LocalPlanetSession.open(for: role, readings: [
+            reading(1, "Card", 13), reading(2, "Chronicle", 17), reading(3, "Card", 14),
+            reading(4, "Card", 16), reading(5, "Other", 15)
+        ])
+        let mixed = try await session.answer("compare_planet_readings")
+        XCTAssertTrue(mixed.contains("16 → 15") && mixed.contains("may count differently"), mixed)
+        let same = try await session.answer("compare_planet_readings", source: "Card")
+        XCTAssertTrue(same.contains("14 → 16") && !same.contains("may count differently"), same)
+        let catalogue = try await session.catalogue()
+        let dated = try await catalogue.perform("compare_planet_readings",
+            argumentsJSON: #"{"source":"Card","since":"1970-01-01T00:00:02Z"}"#)
+        XCTAssertTrue(dated.contains("13 → 16"), dated)
+        let single = try await session.answer("compare_planet_readings", source: "Chronicle")
+        XCTAssertTrue(single.contains("Only one reading from Chronicle"), single)
+        let unknown = try await session.answer("compare_planet_readings", source: "missing")
+        XCTAssertTrue(unknown.contains("Card, Chronicle, Other"), unknown)
+        await session.close()
+
+        let simultaneous = try PlanetProgress(earlier: reading(1, "Card", 16), latest: reading(1, "Chronicle", 15))
+        XCTAssertTrue(simultaneous.comparisonNote?.contains("share a timestamp") == true)
+    }
+
     func testCompareFromADatedVisitOnTheSelectedPlanet() async throws {
         let role = PlanetReading.Role(uid: "1", server: "fixture")
         let other = PlanetReading.Role(uid: role.uid, server: "other")
