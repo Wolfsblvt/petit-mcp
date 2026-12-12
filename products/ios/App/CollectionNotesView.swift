@@ -20,6 +20,9 @@ struct CollectionNotesView: View {
         List {
             Section {
                 Button("Add entry") { editor = Draft(existing: nil) }
+                NavigationLink("Plan a creature outing") {
+                    CreatureOutingView(journal: journal, scope: scope, sample: sample)
+                }
             } footer: {
                 Text("Keep clues for this planet and mark discoveries as you play. Your notes leave the Planet Card totals alone.")
             }

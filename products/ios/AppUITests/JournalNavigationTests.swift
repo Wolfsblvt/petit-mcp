@@ -706,6 +706,23 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["What do you want to find? Start with a name from your Omnidex."].waitForExistence(timeout: 5))
     }
 
+    func testPlanASampleCreatureOutingFromAName() {
+        let app = XCUIApplication()
+        app.launch()
+        openJournalRow("Explore a sample planet", in: app)
+        app.buttons["View Omnidex progress"].tap()
+        app.buttons["My collection notes"].tap()
+        app.buttons["Plan a creature outing"].tap()
+        let search = app.textFields["Find a creature by name"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("Blue")
+        app.buttons["Look for Blue fin"].tap()
+        XCTAssertTrue(app.staticTexts["Sample Bend"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Open the sample river route"].exists)
+        XCTAssertFalse(app.staticTexts["Sample Grove"].exists)
+    }
+
     func testRecordAPersonalDiscoveryFromOmnidexProgress() {
         let app = XCUIApplication()
         app.launch()

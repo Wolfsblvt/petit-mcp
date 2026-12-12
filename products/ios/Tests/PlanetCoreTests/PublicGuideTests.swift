@@ -11,6 +11,8 @@ private final class FixtureGuides: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         let fixtures = [OmnidexRewards.source: "sample-omnidex",
                         FarmingGuide.source: "sample-farming", CropTable.source: "sample-seeds",
+                        URL(string: "https://api.miracleparade.com/v1/critter?langs=eng")!: "sample-outing",
+                        URL(string: "https://api.miracleparade.com/v1/islet?langs=eng")!: "sample-outing",
                         MemoGuide.source: "sample-memos", DailyGuide.source: "sample-daily",
                         SnowfallGuide.source: "sample-snowfall"]
         guard let url = request.url, let fixture = fixtures[url], !request.httpShouldHandleCookies,
@@ -21,7 +23,17 @@ private final class FixtureGuides: URLProtocol, @unchecked Sendable {
         }
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!,
                             cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: data)
+        if fixture == "sample-outing" {
+            let key = url.lastPathComponent == "critter" ? "creatures" : "islets"
+            guard let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let rows = body[key], let response = try? JSONSerialization.data(withJSONObject: rows) else {
+                client?.urlProtocol(self, didFailWithError: URLError(.cannotDecodeContentData))
+                return
+            }
+            client?.urlProtocol(self, didLoad: response)
+        } else {
+            client?.urlProtocol(self, didLoad: data)
+        }
         client?.urlProtocolDidFinishLoading(self)
     }
 }
@@ -63,6 +75,39 @@ final class PublicGuideTests: XCTestCase {
         let unknown = try await catalogue.perform("plan_crop_care", argumentsJSON: #"{"crop":"other"}"#)
         XCTAssertTrue(unknown.contains("Choose one crop: Sunbean"))
         XCTAssertFalse(unknown.contains("Seed price"))
+        await session.close()
+    }
+
+    func testCreatureOutingComparesTheIsletsOwnWindowAndLeavesTransitionsUncertain() async throws {
+        let guide = try await CreatureGuide.load(using: fixtureReader())
+        let fin = try XCTUnwrap(guide.creatures.first { $0.title == "Blue fin" })
+        XCTAssertEqual(fin.fit(.init(hour: 12)), .possible)
+        XCTAssertEqual(fin.fit(.init(hour: 12), onIslet: true), .outside)
+        XCTAssertEqual(fin.fit(.init(hour: 18), onIslet: true), .unknown)
+        XCTAssertEqual(fin.fit(.init(hour: 6), onIslet: true), .unknown)
+        XCTAssertEqual(fin.fit(.init(season: .summer, weather: .rain, hour: 0), onIslet: true), .possible)
+        XCTAssertEqual(fin.fit(.init(weather: .dry, hour: 22), onIslet: true), .outside)
+        XCTAssertEqual(fin.fit(.init(season: .winter, hour: 22), onIslet: true), .outside)
+        XCTAssertTrue(fin.clues.contains("Shadow size · Small"))
+    }
+
+    func testCreatureToolRanksSharedStopsWithoutSendingPlayerNames() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
+        let journal = PlayGoalJournal()
+        for name in ["Gold beetle", "Blue fin", "Unlisted sample"] {
+            try await journal.recordCollection(name, category: .creatures, state: .wanted, replacing: nil, in: scope)
+        }
+        try await journal.recordCollection("Pond snail", category: .creatures, state: .discovered, replacing: nil, in: scope)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: fixtureReader())
+        let tools = try await session.catalogue()
+        let night = try await tools.perform("plan_creature_outing", argumentsJSON:
+            #"{"planet_hour":22,"season":"summer","weather":"rain"}"#)
+        XCTAssertTrue(night.contains("Sample Bend · Blue fin, Gold beetle · Open the sample river route"))
+        XCTAssertTrue(night.contains("No unique English match · Unlisted sample"))
+        XCTAssertFalse(night.contains("Pond snail"))
+        let day = try await tools.perform("plan_creature_outing", argumentsJSON: #"{"planet_hour":12}"#)
+        XCTAssertTrue(day.contains("Sample Bend · Gold beetle"))
+        XCTAssertFalse(day.contains("Sample Bend · Blue fin"))
         await session.close()
     }
 
