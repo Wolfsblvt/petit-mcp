@@ -1,0 +1,148 @@
+"""Exercise both planet pickers in an isolated browser with real local MCP results."""
+
+import asyncio
+import os
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+from petit_mcp import price_history, shop_stock
+from petit_mcp.journal import Journal
+
+
+def save_visits(state):
+    book = Journal(Path(state) / "companion.sqlite3")
+    for day in (1, 2, 3):
+        stamp = f"2026-03-0{day}T08:00:00Z"
+        for server in ("garden", "hill"):
+            facts = {"profile": {"level": day if server == "hill" else 9}}
+            if day != 3:
+                entries = [{"name": "Aster"}, {}] if day == 1 else [{"name": "Rue"}]
+                facts["neighbors"] = {"entries": entries}
+            book.remember({"role": {"uid": "42", "server": server}, "observed_at": stamp,
+                           "source": "Sample card", "facts": facts})
+        if day != 2:
+            shop = {"kind": "shop", "source": "Starmigo", "observed_at": stamp, "facts": {
+                "crops": [{"id": 1, "name": "Wheat", "unit_price": 10 + day}], "crop_refresh_end_unix": 99,
+                "seeds": [{"id": None}] if day == 1 else [{"id": 2, "name": "Mint"}]}}
+            with book.open() as db:
+                price_history.remember(db, shop)
+                shop_stock.remember(db, shop_stock.from_shop(shop))
+
+
+async def browser_specimen():
+    from playwright.async_api import async_playwright
+
+    with TemporaryDirectory() as state:
+        entry = os.environ.get("PETIT_TEST_WINDOWS_ENTRY")
+        args = [entry, "serve"] if entry else ["-m", "petit_mcp.server"]
+        params = StdioServerParameters(command=sys.executable, args=args, env={"PETIT_STATE_DIR": state})
+        async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
+            await client.initialize()
+            source = (await client.read_resource("ui://petit-planet/play-plan-v1.html")).contents[0].text
+            for server, count in [("garden", 4), ("hill", 9)]:
+                saved = await client.call_tool("record_bag_counts", {"uid": "42", "server": server, "counts": {"crop.1": count}})
+                assert not saved.isError
+            original = {"minutes": 15, "keep_in_bag": {"crop.1": 10}}
+            result = await client.call_tool("what_should_i_do_next", original)
+            assert not result.isError
+            async with async_playwright() as pw:
+                context = await pw.chromium.launch_persistent_context(str(Path(state) / "browser"),
+                    channel="msedge" if sys.platform == "win32" else "chrome", headless=True,
+                    viewport={"width": 390, "height": 844})
+                try:
+                    page = await context.new_page()
+                    await page.set_content("""<style>body{margin:0}iframe{width:100%;height:100vh;border:0}</style>
+                        <script>window.requests=[]; window.capabilities={serverTools:{},updateModelContext:{structuredContent:{}}};
+                        onmessage=e=>{const m=e.data;if(m.method==='ui/initialize')e.source.postMessage({
+                          jsonrpc:'2.0',id:m.id,result:{hostCapabilities:capabilities}},'*');
+                          else if(m.method==='ui/notifications/initialized')window.ready=true;
+                          else if(m.method==='tools/call'||m.method==='ui/update-model-context')requests.push(m)}
+                        </script><iframe></iframe>""")
+                    iframe = page.locator("iframe")
+                    async def deliver(**message):
+                        await iframe.evaluate("(f,m)=>f.contentWindow.postMessage(m,'*')", {"jsonrpc": "2.0", **message})
+                    await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
+                    await page.wait_for_function("window.ready")
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": result.structuredContent})
+                    frame = page.frame_locator("iframe")
+                    await frame.get_by_text("Tell your assistant which UID and server to use.").wait_for()
+                    assert await frame.get_by_role("button").count() == 0
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": original})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": result.structuredContent})
+                    pick = frame.get_by_role("button", name="42 · hill")
+                    await pick.focus()
+                    await page.keyboard.press("Enter")
+                    await page.wait_for_function("requests.length === 1")
+                    attempt = await page.evaluate("requests[0]")
+                    await deliver(id=attempt["id"], error={"code": -32603, "message": "Fixture unavailable"})
+                    await frame.get_by_text("Choose again or ask your assistant.", exact=False).wait_for()
+                    await pick.click()
+                    await page.wait_for_function("requests.length === 2")
+                    request = await page.evaluate("requests[1]")
+                    assert request["params"] == {"name": "what_should_i_do_next", "arguments": {**original, "uid": "42", "server": "hill"}}
+                    answer = await client.call_tool(**request["params"])
+                    assert answer.structuredContent["recorded_harvest"]["status"] == "all_reserved"
+                    await deliver(id=request["id"], result={"structuredContent": answer.structuredContent})
+                    await frame.get_by_text("Showing planet 42 · hill").wait_for()
+                    assert await pick.get_attribute("aria-pressed") == "true"
+                    await frame.get_by_text("What to keep before selling").click()
+                    assert "keep 9 of 9 counted" in await frame.locator("#bag").inner_text()
+                    await page.wait_for_function("requests.length === 3")
+                    assert (await page.evaluate("requests[2].params.structuredContent")) == {"selected_planet": {"uid": "42", "server": "hill"}}
+                    await frame.get_by_role("button", name="42 · garden").click()
+                    await page.wait_for_function("requests.length === 4")
+                    second = await page.evaluate("requests[3]")
+                    assert second["params"]["arguments"] == {**original, "uid": "42", "server": "garden"}
+                    answer = await client.call_tool(**second["params"])
+                    await deliver(id=second["id"], result={"structuredContent": answer.structuredContent})
+                    await frame.get_by_text("Showing planet 42 · garden").wait_for()
+                    await frame.get_by_text("What to keep before selling").click()
+                    assert "keep 4 of 4 counted" in await frame.locator("#bag").inner_text()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+
+                    save_visits(state)
+                    source = (await client.read_resource("ui://petit-planet/changes-v1.html")).contents[0].text
+                    await page.evaluate("window.ready=false; window.requests=[]")
+                    await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
+                    await page.wait_for_function("window.ready")
+                    since = {"since": "2026-03-01T09:00:00+01:00"}
+                    result = await client.call_tool("get_returning_player_brief", since)
+                    assert not result.isError
+                    assert result.structuredContent["planet_progress"]["status"] == "choose_role"
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": since})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": result.structuredContent})
+                    await frame.get_by_text("Wheat · 11 → 13 Dough each").wait_for()
+                    await frame.get_by_text("Bid period ended").wait_for()
+                    await frame.get_by_text("Possibly new · Mint").wait_for()
+                    await frame.get_by_text("No saved shelf reading yet.").wait_for()
+                    await frame.get_by_role("button", name="42 · hill").click()
+                    await page.wait_for_function("requests.length === 1")
+                    request = await page.evaluate("requests[0]")
+                    assert request["params"] == {"name": "get_returning_player_brief",
+                        "arguments": {**since, "uid": "42", "server": "hill"}}
+                    answer = await client.call_tool(**request["params"])
+                    await deliver(id=request["id"], result={"structuredContent": answer.structuredContent})
+                    await frame.get_by_text("Profile / Level · 1 → 3").wait_for()
+                    await frame.get_by_text("Newly listed · Rue").wait_for()
+                    await frame.get_by_text("Unnamed entries · 1 earlier, 0 latest").wait_for()
+                    dates = await frame.locator("#planet .comparison .source:first-of-type").all_text_contents()
+                    assert len(dates) == 2 and dates[0] != dates[1], dates
+                    await frame.get_by_role("button", name="42 · garden").click()
+                    await page.wait_for_function("requests.length === 3")
+                    request = await page.evaluate("requests[2]")
+                    answer = await client.call_tool(**request["params"])
+                    await deliver(id=request["id"], result={"structuredContent": answer.structuredContent})
+                    await frame.get_by_text("Showing planet 42 · garden").wait_for()
+                    assert "1 → 3" not in await frame.locator("#planet").inner_text()
+                    assert "Wheat · 11 → 13" in await frame.locator("#shop").inner_text()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                finally:
+                    await context.close()
+
+
+if __name__ == "__main__":
+    asyncio.run(browser_specimen())

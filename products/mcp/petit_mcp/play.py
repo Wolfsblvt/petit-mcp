@@ -12,14 +12,18 @@ from pydantic import TypeAdapter, ValidationError, validate_call
 from . import catalogue, recipes
 from .harvest import Harvest
 from .ingredients import BagCounts
-from .server import (forget_ingredient_count, forget_neighbor_visit, journal, list_goals, list_ingredient_counts,
-                     list_neighbor_visits, record_bag_counts, record_named_bag_counts, record_neighbor_visit,
+from .server import (edit_goal, forget_ingredient_count, forget_neighbor_visit, get_returning_player_brief, journal, list_goals, list_ingredient_counts,
+                     list_neighbor_visits, plan_recipe_from_journal, record_bag_counts, record_named_bag_counts, record_neighbor_visit,
                      save_goal, what_should_i_do_next)
 
 
 def plain(value: str) -> str:
     """Keep player and catalogue text on its own printable terminal line."""
     return " ".join("".join(c if c.isprintable() else " " for c in value).split())
+
+
+def minutes_text(count: int) -> str:
+    return f"{count} minute" if count == 1 else f"{count} minutes"
 
 
 def observation_time(value: str) -> str:
@@ -29,6 +33,72 @@ def observation_time(value: str) -> str:
     except ValueError:
         return plain(value)
     return stamp.astimezone().strftime("%Y-%m-%d %H:%M %z") if stamp.utcoffset() is not None else plain(value)
+
+
+def display_changes(brief: dict) -> str:
+    """Display each comparison against its own dated source, including gaps in what can be compared."""
+    plan = brief["planet_progress"]
+    lines = ["Changes in your saved readings"]
+    if brief["requested_since"]:
+        lines.append("Requested since " + observation_time(brief["requested_since"]))
+    if role := plan.get("role"):
+        lines.append(f"Planet {plain(role['uid'])} | {plain(role['server'])}")
+    else:
+        roles = plan.get("roles", [])
+        if roles:
+            lines.append("Choose a saved planet with --uid and --server before changes:")
+            lines.extend(f"   {plain(r['uid'])} | {plain(r['server'])}" for r in roles)
+        else:
+            lines.append("Save a Planet Card to compare this planet on a later visit.")
+    sections = ([("Planet progress", plan), ("Resident Neighbors", brief["neighbor_roster"])] if role else [])
+    sections.append(("Home crop bids", brief["home_crop_bids"]))
+    sections.extend((f"Shop {shelf}", result) for shelf, result in brief["home_shelves"].items())
+    gaps = {"needs_baseline": "No saved reading for this section.", "needs_stock_reading": "No saved shelf reading.",
+            "needs_shop_reading": "No saved crop bid reading.", "first_observation": "Only one reading saved.",
+            "no_baseline_at_requested_time": "No reading at or before the requested time.",
+            "needs_earlier_reading": "No earlier reading for this comparison.",
+            "no_later_observation": "No newer reading since the requested time.",
+            "no_newer_reading": "No newer reading since the requested time."}
+    for title, section in sections:
+        lines.extend(["", title])
+        before = section.get("compared_with") or section.get("since")
+        after = section.get("observed_at") or section.get("until") or section.get("last_seen")
+        if after:
+            interval = (observation_time(before) + " to ") if before else "Last observed "
+            lines.append(interval + observation_time(after))
+        sources = [section.get(key) for key in ("earlier_source", "latest_source", "source")]
+        if any(sources):
+            lines.append(" · ".join(plain(source) for source in dict.fromkeys(sources) if source))
+        if section.get("period_expired"):
+            lines.append("The displayed bid period has ended.")
+        if section["status"] in gaps:
+            lines.append(gaps[section["status"]])
+            continue
+        details = []
+        if "compared_fields" in section and not section["compared_fields"]:
+            details.append("No counter appeared in both readings.")
+        for change in section.get("changes", []):
+            if "field" in change:
+                field = " / ".join(part.replace("_", " ").capitalize() for part in plain(change["field"]).split("."))
+                details.append(f"{field}: {change['from']} to {change['to']}")
+            else:
+                details.append(f"{plain(change.get('name') or change['id'])}: {change['before']} to {change['after']} Dough each")
+        for key, label in [("newly_listed", "Newly listed"), ("no_longer_listed", "No longer listed"),
+                           ("unconfirmed_additions", "Possibly newly listed"), ("unconfirmed_removals", "Possibly no longer listed"),
+                           ("only_in_earlier", "Count only in earlier reading"), ("only_in_latest", "Count only in latest reading"),
+                           ("incomparable_ids", "Bids without two comparable prices")]:
+            items = section.get(key, [])
+            if items:
+                names = [plain(str(item.get("name") or item["id"])) if isinstance(item, dict) else plain(item) for item in items]
+                details.append(label + ": " + ", ".join(names))
+        if section.get("earlier_unnamed_rows") or section.get("latest_unnamed_rows"):
+            details.append(f"Unnamed roster entries: {section['earlier_unnamed_rows']} earlier, {section['latest_unnamed_rows']} latest.")
+        unidentified = section.get("unidentified_rows")
+        if (any(unidentified.values()) if isinstance(unidentified, dict) else unidentified):
+            details.append("Some rows had no item ID.")
+        lines.extend(details or ["No changes identified between the two readings."])
+    lines.extend(["", brief["coverage"]])
+    return "\n".join(lines)
 
 
 def harvest_lines(sale: dict) -> list[str]:
@@ -42,7 +112,7 @@ def harvest_lines(sale: dict) -> list[str]:
     option = trips[0] if trips else sale["home"]
     lines = ["", "Your harvest"]
     for row in option["lines"]:
-        stack = f"{row['quantity']} x {plain(row['crop'])}"
+        stack = f"{row['quantity']} x {plain(row.get('display_name') or row['crop'])}"
         if row["proceeds"] is None:
             lines.append(f"   {stack}: no confirmed bid")
         else:
@@ -50,8 +120,10 @@ def harvest_lines(sale: dict) -> list[str]:
             lines.append(f"   {stack}: {destination} at {row['unit_bid']} = {row['proceeds']} Dough")
     if option["total_proceeds"] is not None:
         lines.append(f"   Total: {option['total_proceeds']} Dough")
-    else:
+    elif option["unpriced_stacks"] < len(option["lines"]):
         lines.append(f"   Priced stacks: {option['known_proceeds']} Dough")
+    else:
+        lines.append("   No stack has a confirmed price.")
     if trips:
         lines.append("   Confirm the visit code and bids before travelling.")
     return lines
@@ -62,8 +134,13 @@ def display(plan: dict, *, available_planets: list[dict] | None = None) -> str:
     lines = ["Your Petit Planet play plan"]
     budget = plan["session_plan"]
     if budget:
-        lines.append(f"Your session: {budget['available_minutes']} minutes. Recorded goals use {budget['planned_minutes']} minutes. "
-                     f"Unallocated: {budget['remaining_minutes']} minutes.")
+        lines.append(f"Your session: {minutes_text(budget['available_minutes'])}. "
+                     f"Recorded goals use {minutes_text(budget['planned_minutes'])}. "
+                     f"Unallocated: {minutes_text(budget['remaining_minutes'])}.")
+        for goal in budget.get("goals_that_did_not_fit", []):
+            lines.append(f"   Outside this budget: {plain(goal['title'])} ({goal['estimated_minutes']} min)")
+        for goal in budget.get("goals_without_estimates", []):
+            lines.append(f"   No estimate yet: {plain(goal['title'])}")
     for index, rec in enumerate(plan["recommendations"], 1):
         lines.extend(["", f"{index}. {plain(rec['action'])}", "   " + plain(rec["reason"])])
         evidence = plain(rec["source"] or "Source unavailable")
@@ -159,8 +236,10 @@ def run_goal(args, parser):
         records = list_goals()["goals"]
         for record in records:
             status = "done" if record["done"] else "open"
-            estimate = f"{record['minutes']} minutes" if record["minutes"] is not None else "time unknown"
+            estimate = minutes_text(record["minutes"]) if record["minutes"] is not None else "time unknown"
             print(f"{plain(record['id'])} | {status} | priority {record['priority']} | {estimate} | {plain(record['title'])}")
+            if record.get("note"):
+                print("   " + plain(record["note"]))
         if not records:
             print("Your journal has no goals yet.")
     elif args.goal_action == "finish":
@@ -169,7 +248,16 @@ def run_goal(args, parser):
         print(f"Finished goal {plain(args.id)}.")
     else:
         try:
-            validate_call(save_goal)(id=args.id, title=args.title, priority=args.priority, minutes=args.estimate)
+            if args.goal_action == "edit":
+                changes = {field: getattr(args, field) for field in ("title", "priority", "done", "note") if hasattr(args, field)}
+                if hasattr(args, "estimate"):
+                    changes["minutes"] = args.estimate
+                result = validate_call(edit_goal)(id=args.id, changes=changes)
+                if result["status"] == "not_found":
+                    parser.error("That goal ID is absent. Use goal list to see your saved goals.")
+                print(f"Updated goal {args.id}.")
+                return
+            validate_call(save_goal)(id=args.id, title=args.title, priority=args.priority, minutes=args.estimate, note=args.note)
         except ValidationError as error:
             problem = error.errors(include_input=False)[0]
             parser.error(f"Invalid {problem['loc'][0]}. {problem['msg']}")
@@ -178,12 +266,39 @@ def run_goal(args, parser):
         print(f"Saved goal {args.id}.")
 
 
+def matching_roles(args) -> list[dict]:
+    return [role for role in journal().planning_roles() if (not args.uid or role["uid"] == args.uid)
+            and (not args.server or role["server"] == args.server)]
+
+
+def choose_planet_for_session(args) -> None:
+    """Offer the matching saved planets for this visit without changing any saved preference."""
+    matches = matching_roles(args)
+    if len(matches) < 2:
+        return
+    print("Which planet are you playing on?")
+    choices = {str(number): role for number, role in enumerate(matches, 1)}
+    for number, role in choices.items():
+        print(f"  {number}. UID {plain(role['uid'])} | server {plain(role['server'])}")
+    while True:
+        try:
+            answer = input("Enter a number, or press Enter for the shared plan: ").strip()
+        except EOFError:
+            return
+        if not answer:
+            return
+        if chosen := choices.get(answer):
+            args.uid, args.server = chosen["uid"], chosen["server"]
+            print(f"Planning for UID {plain(args.uid)} | server {plain(args.server)}")
+            return
+        print("Choose one of the numbers shown.")
+
+
 def selected_role(args, parser) -> dict:
     """Use one unambiguous planet or display the choices before touching its records."""
     if args.uid and args.server:
         return {"uid": args.uid, "server": args.server}
-    matches = [role for role in journal().planning_roles() if (not args.uid or role["uid"] == args.uid)
-               and (not args.server or role["server"] == args.server)]
+    matches = matching_roles(args)
     if len(matches) != 1:
         choices = ", ".join(f"{plain(r['uid'])} ({plain(r['server'])})" for r in matches)
         parser.error(f"Choose a planet with --uid and --server before {args.command}." + (f" Matches: {choices}." if choices else ""))
@@ -259,7 +374,25 @@ def run_visit(args, parser):
         parser.error(f"Invalid {problem['loc'][0]}. {problem['msg']}")
 
 
-async def cooking_list(entries):
+async def recipe_slugs(names, language):
+    """Resolve displayed recipe names against the selected language index."""
+    result = await catalogue.match_names(names, language, kind="recipe")
+    if result["status"] != "ok":
+        raise ValueError(f"Recipe names unavailable: {plain(result['status'])}. Try the catalogue slug.")
+    if result["unresolved"]:
+        row = result["unresolved"][0]
+        choices = ", ".join(plain(option["slug"]) for option in row["candidates"] if option.get("slug"))
+        raise ValueError(f"No unique recipe for {plain(row['name'])}. Use its catalogue slug." + (f" Matches: {choices}." if choices else ""))
+    slugs = {}
+    for name in names:
+        slug = result["matched"].get(name, {}).get("slug")
+        if not isinstance(slug, str) or not catalogue.SEGMENT.fullmatch(slug):
+            raise ValueError(f"No usable catalogue slug for {plain(name)}.")
+        slugs[name] = slug
+    return slugs
+
+
+async def cooking_list(entries, language="eng"):
     """Resolve displayed dish names locally. A lowercase catalogue slug can be used directly."""
     portions = {}
     for label, amount in entries:
@@ -273,25 +406,56 @@ async def cooking_list(entries):
             raise ValueError("Give each dish once with the total number of crafts.")
         portions[label] = count
     names = [name for name in portions if not catalogue.SEGMENT.fullmatch(name)]
-    matched = {}
-    if names:
-        result = await catalogue.match_names(names, "eng", kind="recipe")
-        if result["status"] != "ok":
-            raise ValueError(f"Recipe names unavailable: {plain(result['status'])}. Try the catalogue slug.")
-        if result["unresolved"]:
-            row = result["unresolved"][0]
-            choices = ", ".join(plain(option["slug"]) for option in row["candidates"] if option.get("slug"))
-            raise ValueError(f"No unique recipe for {plain(row['name'])}. Use its catalogue slug." + (f" Matches: {choices}." if choices else ""))
-        matched = result["matched"]
+    matched = await recipe_slugs(names, language) if names else {}
     crafts = {}
     for name, count in portions.items():
-        slug = matched[name].get("slug") if name in matched else name
-        if not isinstance(slug, str) or not catalogue.SEGMENT.fullmatch(slug):
-            raise ValueError(f"No usable catalogue slug for {plain(name)}.")
+        slug = matched.get(name, name)
         if slug in crafts:
             raise ValueError("Two entries select the same dish. Give its total craft count once.")
         crafts[slug] = count
     return TypeAdapter(recipes.CraftingList).validate_python(crafts)
+
+
+async def recipe_from_bag(args, role):
+    """Show the largest counted batch and the missing ingredients for one more craft."""
+    direct = catalogue.SEGMENT.fullmatch(args.dish)
+    slug = args.dish if direct else (await recipe_slugs([args.dish], args.language))[args.dish]
+    plan = validate_call(plan_recipe_from_journal)
+    result = await plan(**role, slug=slug, language=args.language)
+    if direct and result["status"] == "not_found":
+        matched = (await recipe_slugs([args.dish], args.language))[args.dish]
+        if matched != slug:
+            result = await plan(**role, slug=matched, language=args.language)
+    if result["status"] != "ok":
+        raise ValueError(f"Recipe lookup: {plain(result['status'])}. Check the name or catalogue slug and try again.")
+    print(plain(result.get("name") or args.dish))
+    comparison = result["stock_comparison"]
+    capacity = comparison["batch_capacity"]
+    if capacity is None:
+        print("The catalogue has incomplete ingredient requirements. Check the recipe in game.")
+        return
+    crafts = capacity["crafts_from_counted_stacks"]
+    print(f"Your counted stacks cover {crafts} complete " + ("craft." if crafts == 1 else "crafts."))
+    names = {item["id"]: item.get("name") or item["id"] for slot in result["requirements"] for item in slot["alternatives"]}
+    print(f"For craft {crafts + 1}:")
+    shortages = capacity["next_batch_shortages"]
+    for slot in shortages:
+        print(f"   {plain(slot['label'] or 'Ingredient slot')}: {slot['unfilled']} still unfilled")
+    unchecked = dict.fromkeys(item for slot in shortages for item in slot["unrecorded_options"])
+    if not unchecked and capacity["next_batch_status"] == "check_unrecorded_counts":
+        # A substitute in a filled slot can free its counted ingredient for another slot.
+        unchecked = dict.fromkeys(item for slot in comparison["slots"] for item in slot["unrecorded_options"])
+    if unchecked:
+        print("Check uncounted stacks: " + ", ".join(plain(names[item]) for item in unchecked))
+    if any(slot["options_partial"] for slot in shortages):
+        print("The catalogue lists only some substitutions. Check the other options in game.")
+    for row in capacity["check_grades_for"]:
+        print(f"Check {plain(row['ingredient'] or 'ingredient')} grade: {plain(str(row['grade']))}")
+    if result.get("station"):
+        print("Cookware: " + plain(result["station"]))
+    for row in comparison["records_used"]:
+        print(f"   {row['quantity']} x {plain(row.get('name') or row['item_id'])} | counted {observation_time(row['observed_at'])}")
+    print("Confirm your recipe unlock and bag in game.")
 
 
 def main(argv=None):
@@ -301,6 +465,7 @@ def main(argv=None):
     parser.add_argument("--reward", action=argparse.BooleanOptionalAction, default=None, help="Override the saved reward priority for this session")
     parser.add_argument("--uid", help="Select a saved planet by UID")
     parser.add_argument("--server", help="Select a saved planet's server")
+    parser.add_argument("--choose-planet", action="store_true", help="Choose between matching saved planets before opening a plan")
     parser.add_argument("--birthdays-on", type=date.fromisoformat, metavar="YYYY-MM-DD",
                         help="Check resident birthdays for the date shown in game")
     parser.add_argument("--visits-since", type=datetime.fromisoformat, metavar="TIMESTAMP",
@@ -313,6 +478,12 @@ def main(argv=None):
     parser.add_argument("--keep", nargs=2, metavar=("ITEM_ID", "QUANTITY"), action="append",
                         help="Reserve this many units of a recorded bag item before pricing a sale. Repeat for other items.")
     commands = parser.add_subparsers(dest="command")
+    changes = commands.add_parser("changes", help="Compare saved planet progress, Neighbors, crop bids and shop shelves")
+    changes.add_argument("--since", type=datetime.fromisoformat, metavar="TIMESTAMP",
+                         help="Compare against the last reading at or before this time, including its UTC offset")
+    recipe = commands.add_parser("recipe", help="See how many crafts your recorded bag covers and what to gather next")
+    recipe.add_argument("dish", help="A recipe name or catalogue slug")
+    recipe.add_argument("--language", default="eng", help="Recipe language, such as eng or deu")
     bag = commands.add_parser("bag", help="Record, read or forget dated bag counts for one planet")
     bag_actions = bag.add_subparsers(dest="bag_action", required=True)
     bag_actions.add_parser("list", help="Show the catalogue ID, count, source and observation time")
@@ -346,9 +517,26 @@ def main(argv=None):
     edit = actions.add_parser("set", help="Save or replace a goal with this ID")
     edit.add_argument("id", help="A short identifier such as garden")
     edit.add_argument("title")
+    edit.add_argument("--note", help="Instruction to show with this goal. Supply empty text to clear it.")
     edit.add_argument("--estimate", type=int, help="Your estimate in minutes")
     edit.add_argument("--priority", type=int, choices=range(1, 6), default=3, help="Priority from 1 to 5 (highest)")
+    change = actions.add_parser("edit", help="Change only the specified fields of an existing goal",
+                                argument_default=argparse.SUPPRESS)
+    change.add_argument("id")
+    change.add_argument("--title")
+    change.add_argument("--priority", type=int, choices=range(1, 6))
+    duration = change.add_mutually_exclusive_group()
+    duration.add_argument("--estimate", type=int, help="New estimate in minutes")
+    duration.add_argument("--clear-estimate", dest="estimate", action="store_const", const=None)
+    note = change.add_mutually_exclusive_group()
+    note.add_argument("--note")
+    note.add_argument("--clear-note", dest="note", action="store_const", const=None)
+    completion = change.add_mutually_exclusive_group()
+    completion.add_argument("--done", action="store_true")
+    completion.add_argument("--reopen", dest="done", action="store_false")
     args = parser.parse_args(argv)
+    if args.choose_planet and args.command:
+        parser.error("--choose-planet is for opening a session plan.")
     if (args.keep or args.sell_from_bag or args.cook_before_selling) and (args.sell or args.command):
         parser.error("Use recorded bag sale options when opening a plan without explicit --sell quantities.")
     keep = {} if args.sell_from_bag else None
@@ -365,10 +553,23 @@ def main(argv=None):
         parser.error("--visits-since requires a time zone, for example 2026-03-01T10:00:00+01:00")
     if args.state_dir:
         os.environ["PETIT_STATE_DIR"] = str(args.state_dir.resolve())
-    if args.command in {"bag", "visit"}:
+    if args.choose_planet:
+        choose_planet_for_session(args)
+    if args.command in {"bag", "visit", "recipe", "changes"}:
         if any(value is not None for value in (args.minutes, args.reward, args.sell, args.birthdays_on, args.visits_since)):
             parser.error("Use session planning options when opening a plan.")
-        if args.command == "bag":
+        if args.command == "changes":
+            if args.since is not None and args.since.utcoffset() is None:
+                changes.error("--since requires a time zone, for example 2026-03-01T10:00:00+01:00")
+            print(display_changes(get_returning_player_brief(args.since, args.uid, args.server)))
+        elif args.command == "recipe":
+            role = selected_role(args, recipe)
+            try:
+                logging.getLogger("httpx").setLevel(logging.WARNING)
+                asyncio.run(recipe_from_bag(args, role))
+            except ValueError as error:
+                recipe.error(str(error))
+        elif args.command == "bag":
             run_bag(args, bag)
         else:
             run_visit(args, visits)

@@ -48,6 +48,27 @@ class TerminalPlan(unittest.TestCase):
             with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
                 self.run_plan("--cook-before-selling", "pear-tart", "0")
 
+    def test_recipe_command_uses_one_planets_dated_bag_and_explains_the_next_craft(self):
+        self.run_plan("--uid", "42", "--server", "fixture", "bag", "record", "--id", "crop.1", "5")
+        self.run_plan("--uid", "42", "--server", "other", "bag", "record", "--id", "crop.1", "25")
+        dish = {"status": "ok", "name": "Birnentorte", "requirements": [
+            {"label": "Obst", "quantity": 2, "alternatives": [{"id": "crop.1", "name": "Birne"},
+                                                             {"id": "crop.2", "name": "Apfel"}]}]}
+        lookup = {"status": "ok", "matched": {"Birnentorte": {"slug": "pear-tart"}}, "unresolved": []}
+        with patch("petit_mcp.recipes.plan", return_value=dish), patch("petit_mcp.catalogue.match_names", return_value=lookup) as names:
+            output = self.run_plan("--server", "fixture", "recipe", "Birnentorte", "--language", "deu")
+            names.assert_awaited_once_with(["Birnentorte"], "deu", kind="recipe")
+        lookup["matched"] = {"birnentorte": {"slug": "pear-tart"}}
+        with patch("petit_mcp.recipes.plan", side_effect=[{"status": "not_found"}, dish]) as recipes, \
+                patch("petit_mcp.catalogue.match_names", return_value=lookup):
+            self.assertEqual(self.run_plan("--server", "fixture", "recipe", "birnentorte", "--language", "deu"), output)
+            self.assertEqual([call.args[0] for call in recipes.await_args_list], ["birnentorte", "pear-tart"])
+        self.assertIn("2 complete crafts", output)
+        self.assertIn("For craft 3:", output)
+        self.assertIn("Obst: 1 still unfilled", output)
+        self.assertIn("Check uncounted stacks: Apfel", output)
+        self.assertIn("5 x Birne | counted", output)
+
     def test_bag_updates_keep_newer_counts_and_distinguish_zero_from_forgetting(self):
         role = ["--uid", "42", "--server", "fixture"]
         when = "2026-03-01T10:00:00Z"
@@ -88,6 +109,41 @@ class TerminalPlan(unittest.TestCase):
         self.run_plan("goal", "set", "garden", "Water seedlings")
         self.assertIn("1. Water seedlings", self.run_plan())
 
+    def test_explain_why_two_open_goals_were_left_out(self):
+        self.run_plan("goal", "set", "garden", "Water plants", "--estimate", "10", "--priority", "5")
+        self.run_plan("goal", "set", "bake", "Make a cake", "--estimate", "8")
+        self.run_plan("goal", "set", "fish", "Try the pond")
+        plan = self.run_plan("--minutes", "15")
+        self.assertIn("1. Water plants", plan)
+        self.assertIn("Unallocated: 5 minutes", plan)
+        self.assertIn("Outside this budget: Make a cake (8 min)", plan)
+        self.assertIn("No estimate yet: Try the pond", plan)
+
+    def test_finished_goal_keeps_its_note_until_the_player_clears_it(self):
+        self.run_plan("goal", "set", "garden", "Plant flowers", "--note", " Start by the pond ")
+        self.run_plan("goal", "finish", "garden")
+        self.assertIn("Start by the pond", self.run_plan("goal", "list"))
+        self.run_plan("goal", "set", "garden", "Plant three flowers")
+        self.assertIn("Start by the pond", self.run_plan())
+        self.run_plan("goal", "set", "garden", "Plant three flowers", "--note", "")
+        self.assertNotIn("Start by the pond", self.run_plan("goal", "list"))
+
+    def test_partial_goal_edit_preserves_unmentioned_fields(self):
+        self.run_plan("goal", "set", "garden", "Plant flowers", "--estimate", "10", "--priority", "5")
+        self.run_plan("goal", "finish", "garden")
+        self.run_plan("goal", "edit", "garden", "--note", "Start by the pond")
+        saved = self.run_plan("goal", "list")
+        self.assertIn("garden | done | priority 5 | 10 minutes | Plant flowers", saved)
+        self.assertIn("Start by the pond", saved)
+        self.run_plan("goal", "edit", "garden", "--reopen", "--clear-estimate", "--clear-note")
+        saved = self.run_plan("goal", "list")
+        self.assertIn("garden | open | priority 5 | time unknown | Plant flowers", saved)
+        self.assertNotIn("pond", saved)
+        for args in [("garden",), ("missing", "--note", "No such goal"), ("garden", "--priority", "2", "--estimate", "0")]:
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                self.run_plan("goal", "edit", *args)
+        self.assertEqual(self.run_plan("goal", "list"), saved)
+
     def test_choose_one_of_two_saved_planets(self):
         for uid, name in (("100", "Amber fish"), ("200", "Blue fish")):
             record_collection_entry(uid, "test", "local.fish", name, "wanted")
@@ -98,11 +154,20 @@ class TerminalPlan(unittest.TestCase):
         selected = self.run_plan("--uid", "100", "--server", "test")
         self.assertIn("Amber fish", selected)
         self.assertNotIn("Blue fish", selected)
+        with patch("builtins.input", side_effect=["3", "2"]):
+            picked = self.run_plan("--choose-planet", "--minutes", "15")
+        self.assertIn("Choose one of the numbers shown", picked)
+        self.assertIn("Your session: 15 minutes", picked)
+        self.assertIn("Blue fish", picked)
+        self.assertNotIn("Amber fish", picked)
+        with patch("builtins.input", return_value=""):
+            shared = self.run_plan("--choose-planet")
+        self.assertNotIn("Planning for UID", shared)
 
     def test_harvest_lists_home_and_visit_stacks_and_handles_missing_prices(self):
         state = Path(os.environ["PETIT_STATE_DIR"])
         common = {"source": "Starmigo", "visit": "fixture", "observed_at": "2026-03-01T10:00:00Z"}
-        shop = [{"id": 1, "name": "Wheat", "unit_price": 17}]
+        shop = [{"id": 1, "name": "Wheat", "unit_price": 17}, {"id": 4, "name": "Corn", "unit_price": 0}]
         board = [{"id": 2, "name": "Turnip", "unit_price": 12, "visit_code": "Garden", "stale_period": False}]
         for kind, facts in [("shop", {"crops": shop, "crop_refresh_end_unix": 4102444800}),
                             ("crop_list", {"entries": board})]:
@@ -116,6 +181,10 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("3 x Pear: no confirmed bid", partial)
         self.assertIn("Priced stacks: 130 Dough", partial)
         self.assertNotIn("Total: 130", partial)
+        unknown = self.run_plan("--sell", "Pear", "3")
+        self.assertIn("No stack has a confirmed price.", unknown)
+        self.assertNotIn("0 Dough", unknown)
+        self.assertIn("Priced stacks: 0 Dough", self.run_plan("--sell", "Pear", "3", "--sell", "Corn", "2"))
         board.append({**board[0], "id": 3, "unit_price": 21})
         (state / "crop_list.json").write_text(json.dumps({**common, "kind": "crop_list", "facts": {"entries": board}}))
         ambiguous = self.run_plan("--sell", "Turnip", "8")

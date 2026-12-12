@@ -4,9 +4,22 @@ from typing import Annotated, Any, NotRequired, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, with_config
 
+from .collection import Name, Note
+
 from .progress import CollectionFocus
 
 Minutes = Annotated[int, Field(ge=1, le=1440)]
+
+
+@with_config(ConfigDict(extra="forbid"))
+class GoalEdits(TypedDict, total=False):
+    """Only supplied fields change. Null clears the estimate or the note."""
+
+    title: Name
+    priority: Annotated[int, Field(ge=1, le=5)]
+    minutes: Minutes | None
+    done: StrictBool
+    note: Note | None
 
 
 @with_config(ConfigDict(extra="allow"))
@@ -18,6 +31,12 @@ class Recommendation(TypedDict):
     source: str | None
 
 
+class DeferredGoal(TypedDict):
+    goal_id: str
+    title: str
+    estimated_minutes: int
+
+
 class SessionBudget(TypedDict):
     """Time assigned to goals, including work that still needs a player estimate."""
 
@@ -27,6 +46,7 @@ class SessionBudget(TypedDict):
     ordered_goal_ids: list[str]
     goals_without_estimates: list[dict[str, str]]
     goals_outside_budget: int
+    goals_that_did_not_fit: list[DeferredGoal]
     coverage: str
 
 
@@ -96,6 +116,7 @@ def plan_goals(active: list[dict], minutes: int | None) -> tuple[list[dict], dic
     """Return recommended goals in play order and account for the shared time budget."""
     remaining = minutes
     unknown = []
+    outside_budget = []
     selected = []
     if minutes is None:
         ranked = sorted(active, key=lambda g: (-g["priority"], g["id"]))[:3]
@@ -109,13 +130,18 @@ def plan_goals(active: list[dict], minutes: int | None) -> tuple[list[dict], dic
                 unknown.append({"goal_id": goal["id"], "title": goal["title"]})
                 continue
             if duration > remaining:
+                outside_budget.append({"goal_id": goal["id"], "title": goal["title"], "estimated_minutes": duration})
                 continue
             remaining -= duration
-        selected.append({"action": goal["title"], "source": "player goal", "goal_id": goal["id"],
-                         "reason": f"Player priority {goal['priority']}/5.", "estimated_minutes": duration})
+        move = {"action": goal["title"], "source": "player goal", "goal_id": goal["id"],
+                "reason": f"Player priority {goal['priority']}/5.", "estimated_minutes": duration}
+        if goal.get("note"):
+            move["note"] = goal["note"]
+        selected.append(move)
     if minutes is None:
         return selected, None
     return selected, {"available_minutes": minutes, "planned_minutes": minutes - remaining,
                       "remaining_minutes": remaining, "ordered_goal_ids": [s["goal_id"] for s in selected],
-                      "goals_without_estimates": unknown, "goals_outside_budget": len(active) - len(selected) - len(unknown),
+                      "goals_without_estimates": unknown, "goals_outside_budget": len(outside_budget),
+                      "goals_that_did_not_fit": outside_budget,
                       "coverage": "Player-estimated goal time. Market visits, collection suggestions and travel have no time allocated."}

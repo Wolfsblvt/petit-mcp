@@ -3,6 +3,39 @@ import XCTest
 @testable import PlanetCore
 
 final class PlanetHistoryTests: XCTestCase {
+    func testMovingOnePlanetsReadingsThroughFilesRestoresItsTimelineOnAnotherDevice() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let original = try PlanetHistory(accountID: UUID(), directory: directory)
+        let fixture = try XCTUnwrap(Bundle.module.url(forResource: "progress", withExtension: "json", subdirectory: "Fixtures"))
+        let fixtureCards = try JSONDecoder().decode([PlanetReading].self, from: Data(contentsOf: fixture))
+        let first = try XCTUnwrap(fixtureCards.first)
+        let role = first.role
+        let elsewhere = PlanetReading.Role(uid: role.uid, server: "other")
+        try original.remember(fixtureCards)
+        let second = PlanetReading(role: role, source: first.source, observedAt: first.observedAt.addingTimeInterval(0.000001),
+                                   counters: ["omnidex.categories.fruit.tree.collected": 0], roster: .init(names: [], unnamedCount: 0))
+        try original.remember(second)
+        let otherReading = PlanetReading(role: elsewhere, source: "Different planet", observedAt: first.observedAt, counters: [:])
+        let cards = try original.readings(for: role)
+        let url = directory.appendingPathComponent("readings.json")
+        try PlanetReading.exportProgress(for: role, in: cards + [otherReading]).write(to: url)
+        XCTAssertThrowsError(try PlanetReading.exportProgress(for: elsewhere, in: cards))
+
+        let newAccount = UUID()
+        let destination = try PlanetHistory(accountID: newAccount, directory: directory)
+        let data = try Data(contentsOf: url)
+        try destination.importProgress(data)
+        try destination.importProgress(data)
+        let reopened = try PlanetHistory(accountID: newAccount, directory: directory)
+        XCTAssertEqual(try reopened.roles(), [role])
+        let moved = try reopened.readings(for: role)
+        XCTAssertEqual(moved.map(\.observedAt), cards.map(\.observedAt))
+        XCTAssertEqual(moved.map(\.source), cards.map(\.source))
+        XCTAssertEqual(moved.map(\.counters), cards.map(\.counters))
+        XCTAssertEqual(moved.map(\.roster), cards.map(\.roster))
+    }
+
     func testImportSupportsCollectorReadingsAndRejectsAnInvalidPacketAsAWhole() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

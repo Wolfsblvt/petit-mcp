@@ -33,9 +33,15 @@ class PlayerJourney(unittest.IsolatedAsyncioTestCase):
             for visit in range(2):
                 async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
                     await client.initialize()
-                    names = {t.name for t in (await client.list_tools()).tools}
-                    self.assertIn("get_planet_snapshot", names)
+                    tools = {t.name: t for t in (await client.list_tools()).tools}
+                    self.assertIn("get_planet_snapshot", tools)
                     if visit == 0:
+                        for name in ("what_should_i_do_next", "get_returning_player_brief"):
+                            view_uri = tools[name].meta["ui"]["resourceUri"]
+                            view = (await client.read_resource(view_uri)).contents[0]
+                            self.assertEqual(view.mimeType, "text/html;profile=mcp-app")
+                            self.assertIn("ui/notifications/tool-result", view.text)
+                            self.assertIn(name, view.text)
                         prefs = await client.call_tool("update_play_preferences", {"preferences": {"default_minutes": 15}})
                         self.assertFalse(prefs.isError)
                         wanted = await client.call_tool("record_collection_entry", {"uid": "1", "server": "test",
@@ -47,9 +53,16 @@ class PlayerJourney(unittest.IsolatedAsyncioTestCase):
                         invalid = await client.call_tool("record_bag_counts", {"uid": "1", "server": "test",
                             "counts": {"crop.1": 99, "forage.2": -1}})
                         self.assertTrue(invalid.isError)
-                        for _ in range(2):
-                            result = await client.call_tool("save_goal", {"id": "garden", "title": "Plan my garden", "minutes": 10, "priority": 5})
+                        for fields in ({"note": "Start behind the windmill"}, {}):
+                            result = await client.call_tool("save_goal", {"id": "garden", "title": "Plan my garden",
+                                                                        "minutes": 10, "priority": 5, **fields})
                             self.assertFalse(result.isError)
+                        deferred = await client.call_tool("save_goal", {"id": "orchard", "title": "Plant the orchard", "minutes": 8})
+                        self.assertFalse(deferred.isError)
+                        edited = await client.call_tool("edit_goal", {"id": "garden", "changes": {"minutes": 9}})
+                        self.assertFalse(edited.isError)
+                        invalid_edit = await client.call_tool("edit_goal", {"id": "garden", "changes": {"priority": 0, "title": "Wrong"}})
+                        self.assertTrue(invalid_edit.isError)
                     result = await client.call_tool("what_should_i_do_next", {})
                     counts = await client.call_tool("list_ingredient_counts", {"uid": "1", "server": "test"})
                     stacks = json.loads(counts.content[0].text)["counts"]
@@ -58,11 +71,16 @@ class PlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertFalse(result.isError)
                     answer = json.loads(result.content[0].text)
                     self.assertEqual(answer["session_settings"]["minutes_source"], "saved")
-                    self.assertEqual(answer["open_goals"], 1)
+                    self.assertEqual(answer["open_goals"], 2)
                     self.assertEqual(answer["recommendations"][0]["goal_id"], "garden")
+                    self.assertEqual(result.structuredContent["recommendations"][0]["note"], "Start behind the windmill")
                     self.assertEqual(answer["recommendations"][1]["note"], "Try the pond")
                     self.assertEqual(answer["session_plan"]["ordered_goal_ids"], ["garden"])
-                    self.assertEqual(answer["session_plan"]["remaining_minutes"], 5)
+                    self.assertEqual(answer["recommendations"][0]["action"], "Plan my garden")
+                    self.assertEqual(answer["recommendations"][0]["estimated_minutes"], 9)
+                    self.assertEqual(answer["session_plan"]["remaining_minutes"], 6)
+                    self.assertEqual(result.structuredContent["session_plan"]["goals_that_did_not_fit"],
+                                     [{"goal_id": "orchard", "title": "Plant the orchard", "estimated_minutes": 8}])
                     reserved = await client.call_tool("what_should_i_do_next", {"keep_in_bag": {"forage.2": 3}})
                     self.assertFalse(reserved.isError)
                     self.assertEqual(reserved.structuredContent["recorded_harvest"]["status"], "all_reserved")

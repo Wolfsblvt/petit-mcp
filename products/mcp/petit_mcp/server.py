@@ -5,7 +5,7 @@ import os
 import sys
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal, TypedDict
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
@@ -19,7 +19,7 @@ from .harvest import Harvest, harvest_sale, include_harvest, include_recorded_ha
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, compare_stock, observation_time, plan_from_records
 from .market import crop_quotes, latest_market, saved_market, stock_matches, unix_seconds, watch_result
-from .planning import Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, plan_goals, session_settings
+from .planning import GoalEdits, Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, plan_goals, session_settings
 from .progress import CollectionFocus, collection_progress, collection_suggestion
 
 mcp = FastMCP("Petit Planet", instructions=(
@@ -33,6 +33,9 @@ GoalId = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")]
 Language = Annotated[str, Field(pattern=r"^[a-z]{2,5}$")]
 READ_LOCAL = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
 READ_SOURCE = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=True)
+PLAY_PLAN_VIEW = "ui://petit-planet/play-plan-v1.html"
+CHANGES_VIEW = "ui://petit-planet/changes-v1.html"
+CARD_META = {"ui": {"csp": {"connectDomains": [], "resourceDomains": []}}}
 _browser_lock = asyncio.Lock()
 
 
@@ -203,7 +206,7 @@ async def get_catalogue_entry(kind: str, slug: str, language: Language = "eng") 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_memo(query: Name | None = None, neighbor: Name | None = None, language: Language = "eng",
                     limit: Annotated[int, Field(ge=1, le=50)] = 10, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
-    """Find a feature's requirement or a Memo's next listed instruction by title. Filter Memos by Neighbor name or ID. Omit both to list features."""
+    """Find a feature's requirement or a Memo's unlock condition and story clues. Filter by Neighbor name or ID. Omit both to list features."""
     return await memos.plan(query, neighbor, language, limit, offset)
 
 
@@ -283,10 +286,11 @@ async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_recipe(slug: str, crafts: Annotated[int, Field(ge=1)] = 1,
                       language: Language = "eng", counts: dict[ItemId, ItemCount] | None = None) -> dict:
-    """Plan a recipe. Optionally compare caller-supplied counts keyed by catalogue item ID."""
+    """Plan a recipe. With counts by catalogue item ID, also show how many crafts these stacks cover."""
     plan = await recipes.plan(slug, crafts, language)
     if counts is not None and plan["status"] == "ok":
-        plan["stock_comparison"] = {"source": "caller-supplied counts", **compare_stock(plan["requirements"], counts)}
+        plan["stock_comparison"] = {"source": "caller-supplied counts",
+                                    **compare_stock(plan["requirements"], counts, batch_size=crafts)}
     return plan
 
 
@@ -405,11 +409,11 @@ def forget_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId) -> 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
                                    crafts: Annotated[int, Field(ge=1)] = 1, language: Language = "eng") -> dict:
-    """Show what to use, check or gather for a recipe from this planet's player-recorded bag counts."""
+    """Show how many crafts this planet's counted bag covers and what to check or gather for the next one."""
     recipe = await recipes.plan(slug, crafts, language)
     if recipe["status"] != "ok":
         return recipe
-    return plan_from_records(recipe, uid, server, journal().ingredient_counts(uid, server))
+    return plan_from_records(recipe, uid, server, journal().ingredient_counts(uid, server), batch_size=crafts)
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -422,17 +426,23 @@ async def plan_crafting_session(uid: PlanetUid, server: Region, crafts_by_recipe
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
 def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=300)],
               priority: Annotated[int, Field(ge=1, le=5)] = 3,
-              minutes: Minutes | None = None, done: bool = False) -> dict:
-    """Create or replace a local player goal. Reuse its ID on retries. Priority 5 is highest."""
+              minutes: Minutes | None = None, done: bool = False, note: Note | None = None) -> dict:
+    """Create or replace a player goal. Priority 5 is highest. Omit note to keep it. Use edit_goal for partial changes."""
     if not title.strip():
         raise ValueError("Give the goal a title.")
-    return journal().save_goal(id, title.strip(), priority, minutes, done)
+    return journal().save_goal(id, title.strip(), priority, minutes, done, note)
 
 
 @mcp.tool(annotations=READ_LOCAL)
 def list_goals() -> dict:
     """List this player's recorded plans, including completed goals."""
     return {"source": "player journal", "goals": journal().list_goals()}
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+def edit_goal(id: GoalId, changes: GoalEdits) -> dict:
+    """Change only the named fields of an existing goal. Null clears minutes or note. Set done to false to reopen it."""
+    return journal().edit_goal(id, changes)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
@@ -491,9 +501,20 @@ def get_shop_stock_changes(section: shop_stock.Shelf, since: AwareDatetime | Non
     return shop_stock.changes(records, section, since)
 
 
-@mcp.tool(title="What changed since I last played?", annotations=READ_LOCAL)
+class ReturningBrief(TypedDict):
+    """Independent comparisons, each with its own status and observation dates."""
+
+    requested_since: str | None
+    planet_progress: dict[str, Any]
+    neighbor_roster: dict[str, Any]
+    home_crop_bids: dict[str, Any]
+    home_shelves: dict[str, dict[str, Any]]
+    coverage: str
+
+
+@mcp.tool(title="What changed since I last played?", annotations=READ_LOCAL, meta={"ui": {"resourceUri": CHANGES_VIEW}})
 def get_returning_player_brief(since: AwareDatetime | None = None, uid: PlanetUid | None = None,
-                               server: Region | None = None) -> dict:
+                               server: Region | None = None) -> ReturningBrief:
     """Compare dated progress, displayed Neighbor names, home bids and shop shelves. Give a time with timezone or use each section's last two reads."""
     book = journal()
     card = get_saved_planet(uid, server)
@@ -693,7 +714,7 @@ async def session_birthdays(roles: list[dict], day: date, language: Language, vi
     return result
 
 
-@mcp.tool(title="Plan my next play session", annotations=READ_SOURCE)
+@mcp.tool(title="Plan my next play session", annotations=READ_SOURCE, meta={"ui": {"resourceUri": PLAY_PLAN_VIEW}})
 async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None = None,
                                quantity: Annotated[int, Field(ge=1)] = 1, uid: str | None = None, server: Region | None = None,
                                collection_focus: CollectionFocus | None = None, use_saved_preferences: bool = True,
@@ -807,12 +828,13 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     if prioritize_reward:
         reward = (await plan_omnidex_rewards(uid, server, language=language)
                   if len(roles) <= 1 else {"status": "choose_role"})
-        reward_status = omnidex_rewards.prioritize(suggestions, reward)
+        dish = None
         if reward.get("nearest_known_collection_rewards") == ["dishes"]:
             role = reward["role"]
             states = book.recipe_collection_states(role["uid"], role["server"])
             records = book.ingredient_counts(role["uid"], role["server"])
-            suggestions[0]["dish_to_check"] = await recipes.reward_dish(states, language, records, role["uid"], role["server"])
+            dish = await recipes.reward_dish(states, language, records, role["uid"], role["server"])
+        reward_status = omnidex_rewards.prioritize(suggestions, reward, dish=dish)
     suggestions[:0] = birthday_visits
     if snowfall_invitation is not None:
         suggestions.insert(0, snowfall.invitation_move(snowfall_invitation, datetime.now(UTC)))
@@ -830,6 +852,24 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
             "matching_planets": roles, **({"harvest_comparison": sale} if sale is not None else {}),
             "coverage": "Recorded goals and observed shop period. Daily tasks come from the supplied checklist. "
                         "Unreported inventory, task progress and quest completion are unknown."}
+
+
+def _assistant_card(filename: str) -> str:
+    """Insert a bundled view into the shared MCP Apps host. Player data arrives only through tool results."""
+    shell = Path(__file__).with_name("assistant-card.html").read_text(encoding="utf-8")
+    return shell.replace("<!-- card -->", Path(__file__).with_name(filename).read_text(encoding="utf-8"))
+
+
+@mcp.resource(PLAY_PLAN_VIEW, title="Your play plan", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+def play_plan_view() -> str:
+    """Display the current tool result in a compatible assistant."""
+    return _assistant_card("play-plan.html")
+
+
+@mcp.resource(CHANGES_VIEW, title="Changes since your last visit", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+def changes_view() -> str:
+    """Compare independently dated planet and shop readings in a compatible assistant."""
+    return _assistant_card("changes.html")
 
 
 @mcp.resource("petit://guide")

@@ -32,16 +32,16 @@ def harvest_suggestion(comparison: dict) -> dict:
                 "expires_unix": comparison["period_ends_unix"], "market_status": status}
     if comparison["complete_trips"]:
         trip = comparison["complete_trips"][0]
-        reason = f"Selling the indicated stacks at home or on one visit would bring {trip['total_proceeds']}."
+        reason = f"Selling the indicated stacks at home or on one visit would bring {trip['total_proceeds']} Dough."
         if trip["gain_over_home"] is not None:
-            reason += f" That is {trip['gain_over_home']} more than selling everything at home."
+            reason += f" That is {trip['gain_over_home']} Dough more than selling everything at home."
         return {**evidence, "action": "Check the listed buyer before selling your harvest.", "reason": reason,
                 "visit_code": trip["visit_code"]}
     home = comparison["home"]
     total = home["total_proceeds"]
     if total is not None:
         return {**evidence, "action": "Check the home bid for your harvest.",
-                "reason": f"Home would pay {total}. No confirmed buyer on this board improves that total."}
+                "reason": f"Home would pay {total} Dough. No confirmed buyer on this board improves that total."}
     partial = comparison["partial_trips"][0] if comparison["partial_trips"] else home
     missing = [line["crop"] for line in partial["lines"] if line["proceeds"] is None]
     if len(missing) == len(partial["lines"]):
@@ -64,11 +64,40 @@ def include_harvest(suggestions: list[dict], comparison: dict) -> list[dict]:
     return [*suggestions, move]
 
 
+def recipe_check(crafting: dict) -> tuple[str, str]:
+    """Choose one concrete bag or catalogue check from the shared crafting allocation."""
+    if slug := crafting.get("failed_recipe"):
+        return (f"Check the recipe for {slug} before selling.",
+                "The catalogue could not supply this recipe. Its ingredients have not been set aside.")
+    for recipe in crafting["recipes"]:
+        title = recipe.get("name") or recipe["slug"]
+        if not recipe["requirements"]:
+            return f"Open the {title} recipe in game.", "The catalogue supplied no ingredients for this recipe."
+        for requirement in recipe["requirements"]:
+            stock = requirement["stock"]
+            label = requirement.get("label") or "ingredient"
+            choices = requirement["alternatives"]
+            missing = stock["unfilled"]
+            if missing is None or not choices:
+                return (f"Check the {label} requirement for {title} in game.",
+                        "The catalogue is missing the required quantity or the list of eligible items.")
+            if not missing:
+                continue
+            unchecked = set(stock["unrecorded_options"])
+            examples = [item["name"] for item in choices if item.get("name") and
+                        (not unchecked or item["id"] in unchecked)]
+            reason = f"The recorded bag leaves {missing} unfilled for this slot after reservations."
+            if examples and examples != [label]:
+                reason += " Check " + " or ".join(examples[:3]) + "."
+            return f"Check your bag for {missing} × {label} for {title} before selling.", reason
+    return "Check the recipes before selling.", "The recorded bag does not cover the full crafting list."
+
+
 def include_recorded_harvest(suggestions: list[dict], result: dict) -> list[dict]:
     """Keep bag provenance and unpriced surplus visible when a sale becomes a first move."""
     if result["status"] == "check_recipe_before_sale":
-        return [*suggestions, {"action": "Check the recipe ingredients before selling your harvest.",
-                               "reason": "The recipe and dated bag do not confirm enough ingredients for all requested crafts.",
+        action, reason = recipe_check(result["crafting_plan"])
+        return [*suggestions, {"action": action, "reason": reason,
                                "source": result["source"], "bag_sale_status": result["status"]}]
     if sale := result.get("sale"):
         move = harvest_suggestion(sale)
@@ -132,7 +161,8 @@ def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: in
         if key in seen:
             return {"status": "duplicate_crop", "crop": stack.crop, "action": "Combine both quantities into one stack."}
         seen.add(key)
-        stacks.append({"crop": stack.crop, "item_id": item_id, "quantity": stack.quantity,
+        stacks.append({"crop": stack.crop, "display_name": quote.get("crop") or stack.crop,
+                       "item_id": item_id, "quantity": stack.quantity,
                        "home_unit_bid": quote.get("home_unit_bid"),
                        "conflicting_home_bids": quote.get("conflicting_home_bids", [])})
         for code, prices in quote.get("visit_prices", {}).items():

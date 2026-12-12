@@ -85,6 +85,8 @@ Widgets and App Intents can expose selected cached facts, saved plans and useful
 
 ## Complete tools with model-directed selection
 
+On iOS 26, Planet chat reads the operations that the open journal advertises through MCP. For each question, an on-device selection call sees their names and descriptions, the type of plan open and recent conversation. The answering call receives the selected input schemas and can ask for more operations during its response. For example, it can read the goal list, use a returned goal ID to open a saved recipe, and price the bag after reserving that recipe's ingredients. Both the ingredient allocation and the sale estimate come from the same journal operations used by the app. Choosing operations alone leaves the journal untouched.
+
 Keep every implemented tool reachable. There is no product-wide limit of five tools, twenty tools or one fixed domain per conversation. Apple’s small-toolset recommendation is context/performance guidance, not a documented five-tool API ceiling. The catalogue grows when useful capabilities exist.
 
 Wolf’s proposed selection step is the default strategy where a complete set of schemas would waste the chosen model’s context:
@@ -185,7 +187,7 @@ Retain the private Python MCP and the hosted community MCP as independent produc
 
 The native app does not wait for hosted sign-in, a public endpoint or a ChatGPT connector. Shared source semantics, schemas and examples matter; sharing a remotely running process is not required.
 
-Rich ChatGPT embeds are a separate client presentation track. A published ChatGPT app can later render structured companion results through its supported UI integration. ChatGPT cannot directly reach an in-process server inside a suspended iPhone app. Serving that separate experience must not quietly turn into a prerequisite for native browsing or local chat.
+Rich ChatGPT embeds are a separate client presentation track. The Python server provides an MCP Apps view of the first move, session budget and remaining suggestions for compatible assistants. The native journal presents its own local plan. ChatGPT cannot directly reach an in-process server inside a suspended iPhone app. [Private connection and play-plan card](private-origin.md)
 
 ## Delivery approach and product acceptance
 

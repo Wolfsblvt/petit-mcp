@@ -1,0 +1,150 @@
+    <section id="card" hidden>
+      <p class="label">First move</p>
+      <div id="first"></div>
+      <fieldset id="planet-picker" hidden><legend>Plan for a planet</legend><div id="planet-options"></div></fieldset>
+      <p id="planet-status" class="source" role="status" hidden></p>
+      <div id="bag"></div>
+      <p id="time" hidden></p>
+      <details id="deferred" hidden><summary>Goals outside this plan</summary><ul id="deferred-goals"></ul></details>
+      <details id="rest" hidden><summary id="rest-title"></summary><ol id="later" start="2"></ol></details>
+    </section>
+    <script>
+    const toolName = "what_should_i_do_next";
+    const viewName = "play plan";
+    const matchesPlanet = (plan, chosen) => plan?.recommendations?.length &&
+      plan.matching_planets?.some(role => samePlanet(role, chosen));
+    function harvestDetails(row, sale) {
+      if (row.market_status !== "compared" || sale?.status !== "compared") return null;
+      const option = row.visit_code
+        ? [...sale.complete_trips, ...sale.partial_trips].find(trip => trip.visit_code === row.visit_code)
+        : sale.home;
+      if (!option?.lines.length) return null;
+      const details = document.createElement("details");
+      details.append(element("summary", "What to sell where"));
+      const list = document.createElement("ul");
+      for (const line of option.lines) {
+        const destination = line.sell_at === "visit" ? option.visit_code : "home";
+        const bid = line.proceeds == null ? "no confirmed bid"
+          : destination + " · " + line.unit_bid + " Dough each = " + line.proceeds + " Dough";
+        list.append(element("li", line.quantity + " × " + (line.display_name || line.crop) + " — " + bid));
+      }
+      details.append(list);
+      if (option.total_proceeds != null) {
+        details.append(element("p", "Total for these stacks: " + option.total_proceeds + " Dough"));
+      } else if (option.lines.some(line => line.proceeds != null)) {
+        details.append(element("p", "Priced stacks only: " + option.known_proceeds + " Dough"));
+      } else {
+        details.append(element("p", "No stack has a confirmed price."));
+      }
+      if (row.unpriced_item_ids?.length) {
+        details.append(element("p", "Other bag items without a confirmed bid: " + row.unpriced_item_ids.join(", ")));
+      }
+      return details;
+    }
+    function bagPacking(bag) {
+      if (!bag) return [];
+      const details = document.createElement("details");
+      const list = document.createElement("ul");
+      const cooking = bag.recipe_reserve;
+      const gifts = new Map((bag.birthday_reserve ?? []).map(gift => [gift.id, gift]));
+      const stacks = new Map((bag.stacks ?? []).map(stack => [stack.item_id, stack]));
+      const counted = new Map((cooking?.records_used ?? []).map(stack => [stack.item_id, stack]));
+      const ids = new Set([...Object.keys(cooking?.quantities ?? {}), ...gifts.keys(),
+        ...[...stacks.values()].filter(stack => stack.keep_quantity > 0).map(stack => stack.item_id)]);
+      for (const id of ids) {
+        const stack = stacks.get(id);
+        const record = counted.get(id);
+        const gift = gifts.get(id);
+        const parts = [];
+        if (cooking?.quantities[id]) parts.push(cooking.quantities[id] + " for cooking");
+        if (gift) parts.push(gift.pack_quantity + " for birthday visits");
+        if (stack) parts.push("keep " + stack.keep_quantity + " of " + stack.quantity + " counted");
+        const li = element("li", (stack?.name || record?.name || gift?.name || id) + " · " + parts.join(" · "));
+        const date = stack?.observed_at ?? record?.observed_at;
+        if (date && Number.isFinite(Date.parse(date))) {
+          li.append(element("p", "Counted " + new Date(date).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}), "source"));
+        }
+        list.append(li);
+      }
+      const plan = bag.crafting_plan;
+      if (plan?.failed_recipe) list.append(element("li", "Check the recipe for " + plan.failed_recipe + " in game."));
+      for (const dish of plan?.recipes ?? []) {
+        const title = dish.name || dish.slug;
+        if (!dish.requirements.length) list.append(element("li", title + " · check the ingredient list in game."));
+        for (const slot of dish.requirements) {
+          const label = slot.label || "Ingredient";
+          if (slot.stock.unfilled == null || !slot.alternatives.length) {
+            list.append(element("li", title + " · check the required quantity and options for " + label + "."));
+          } else if (slot.stock.unfilled > 0) {
+            list.append(element("li", title + " · " + slot.stock.unfilled + " × " + label + " still unfilled from recorded counts."));
+          }
+        }
+      }
+      if (!list.childElementCount) return [];
+      details.append(element("summary", plan ? "What to check before selling" : "What to keep before selling"), list);
+      return [details];
+    }
+    function recommendation(row, heading, sale) {
+      const block = document.createDocumentFragment();
+      block.append(element(heading, row.action));
+      if (row.reason) block.append(element("p", row.reason));
+      if (row.note) block.append(element("p", row.note));
+      if (row.visit_code) block.append(element("p", "Visit code: " + row.visit_code));
+      const facts = [];
+      if (row.source) facts.push(row.source);
+      if (Number.isInteger(row.estimated_minutes)) facts.push(row.estimated_minutes + " min estimate");
+      const date = row.observed_at || row.roster_observed_at;
+      if (date && Number.isFinite(Date.parse(date))) {
+        facts.push("Observed " + new Date(date).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}));
+      }
+      if (Number.isFinite(row.expires_unix)) {
+        const end = new Date(row.expires_unix * 1000);
+        if (Number.isFinite(end.getTime())) {
+          facts.push("Price window ends " + end.toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}));
+        }
+      }
+      if (facts.length) block.append(element("p", facts.join(" · "), "source"));
+      const harvest = harvestDetails(row, sale);
+      if (harvest) block.append(harvest);
+      return block;
+    }
+    function render(result, selected) {
+      const plan = result?.structuredContent;
+      if (result?.isError || !Array.isArray(plan?.recommendations)) {
+        status("The play plan couldn’t be displayed. Ask for your next move again.");
+        return;
+      }
+      const rows = plan.recommendations.filter(row => typeof row?.action === "string" && row.action);
+      if (!rows.length) { status("This plan has no suggested moves."); return; }
+      const sale = plan.harvest_comparison ?? plan.recorded_harvest?.sale;
+      byId("first").replaceChildren(recommendation(rows[0], "h1", sale));
+      showPlanets(selected?.roles ?? plan.matching_planets ?? [], selected);
+      byId("bag").replaceChildren(...bagPacking(plan.recorded_harvest));
+      const budget = plan.session_plan;
+      byId("time").hidden = !budget;
+      if (budget) {
+        byId("time").textContent = budget.planned_minutes + " of " + budget.available_minutes +
+          " min allocated to goals · " + budget.remaining_minutes + " min unallocated";
+      }
+      const deferred = byId("deferred-goals");
+      deferred.replaceChildren();
+      for (const goal of budget?.goals_that_did_not_fit ?? []) {
+        deferred.append(element("li", goal.title + " · " + goal.estimated_minutes + " min, exceeds remaining time"));
+      }
+      for (const goal of budget?.goals_without_estimates ?? []) {
+        deferred.append(element("li", goal.title + " · no estimate yet"));
+      }
+      byId("deferred").hidden = !deferred.childElementCount;
+      const later = byId("later");
+      later.replaceChildren();
+      for (const row of rows.slice(1)) {
+        const li = document.createElement("li");
+        li.append(recommendation(row, "h2", sale));
+        later.append(li);
+      }
+      byId("rest").hidden = later.childElementCount === 0;
+      byId("rest-title").textContent = "More in this plan (" + later.childElementCount + ")";
+      byId("status").hidden = true;
+      byId("card").hidden = false;
+    }
+    </script>

@@ -1,11 +1,38 @@
 import PlanetCore
 import SwiftUI
 import UniformTypeIdentifiers
+import UIKit
 
 extension HomeShopReading {
+    static func forJournal(sample: Bool) async throws -> Self? {
+        if sample { return try bundledSample() }
+        return try await HomeShopJournal.device.read()
+    }
+
     static func bundledSample() throws -> Self {
         guard let url = Bundle.main.url(forResource: "sample-shop", withExtension: "json") else { throw CocoaError(.fileNoSuchFile) }
         return try HomeShopJournal.latestDisplay(in: Data(contentsOf: url))
+    }
+}
+
+/// Keep the copy action beside the recommendation that selected its destination.
+struct MarketAdviceView: View {
+    let advice: MarketAdvice
+    @State private var copiedCode: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(advice.text).textSelection(.enabled)
+            if let code = advice.visitCode {
+                Button(copiedCode == code ? "Star Code copied" : "Copy Star Code") {
+                    UIPasteboard.general.string = code
+                    copiedCode = code
+                }
+                .buttonStyle(.borderless)
+                .accessibilityValue(code)
+            }
+        }
+        .onChange(of: advice.visitCode) { _ in copiedCode = nil }
     }
 }
 
@@ -38,6 +65,10 @@ struct HomeShopView: View {
                         LabeledContent("Crop board", value: "\(board.rowsSeen) listings")
                         LabeledContent("Board observed", value: board.observedAt.formatted())
                     }
+                }
+                if sample == nil {
+                    ShopPeriodReminderView(reading: reading)
+                        .id(reading.observedAt)
                 }
                 Section("Crop bids") {
                     if reading.bids.isEmpty { Text("No crops were listed at home.") }
@@ -85,7 +116,16 @@ struct HomeShopView: View {
         }
         .navigationTitle("Home crop bids")
         .task {
-            do { reading = try await HomeShopJournal.device.read() }
+            do {
+#if targetEnvironment(simulator)
+                // Exercise current deadlines without importing a live player's shop into the simulator.
+                if let fixture = ProcessInfo.processInfo.environment["JOURNAL_TEST_HOME_SHOP"] {
+                    reading = try JSONDecoder().decode(HomeShopReading.self, from: Data(fixture.utf8))
+                    return
+                }
+#endif
+                reading = try await HomeShopJournal.device.read()
+            }
             catch { failure = "Couldn’t open the saved display. Choose its source file to recover it." }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.json]) { result in
@@ -114,8 +154,9 @@ struct HomeShopView: View {
         if let board = reading.board {
             TimelineView(.explicit(([Date.now, reading.observedAt, board.observedAt] + [reading.endsAt].compactMap { $0 }).sorted())) { context in
                 let asOf = sample == nil ? context.date : max(reading.observedAt, board.observedAt)
-                Text(reading.boardComparison(for: bid, units: Int(quantity), at: asOf) ?? "")
-                    .font(.subheadline).textSelection(.enabled)
+                if let advice = reading.boardAdvice(for: bid, units: Int(quantity), at: asOf) {
+                    MarketAdviceView(advice: advice).font(.subheadline)
+                }
             }
         }
     }
@@ -183,7 +224,7 @@ private struct HarvestView: View {
                     let dates = [Date.now, reading.observedAt] + [reading.board?.observedAt, reading.endsAt].compactMap { $0 }
                     TimelineView(.explicit(dates.sorted())) { context in
                         let at = sample ? max(reading.observedAt, reading.board?.observedAt ?? reading.observedAt) : context.date
-                        Text(reading.harvestReport(entries, at: at)).textSelection(.enabled)
+                        MarketAdviceView(advice: reading.harvestAdvice(entries, at: at))
                     }
                     if sample { Text("Synthetic prices at the time of the sample reading.").font(.footnote) }
                 }

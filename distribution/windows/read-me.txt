@@ -10,10 +10,17 @@ reports what was saved. You can close it afterward. The Player folder holds
 your sign-in profile and your journal. Keep it private.
 
 Open "My Play Plan.cmd" for a first move from this folder's journal. The plan
-shows the reasons and dates behind its suggestions. A saved reward priority
+shows the reasons and dates behind its suggestions. If you have several planets,
+choose one by number for this visit or press Enter to use the shared plan. A saved reward priority
 applies here too. To try it once in a fifteen-minute session, run:
 
   Runtime\python.exe companion.py plan --minutes 15 --reward
+
+After a break, compare the last two saved readings for each part of your planet
+and shop. Add a timestamp with a UTC offset to compare against a particular visit.
+
+  Runtime\python.exe companion.py plan changes
+  Runtime\python.exe companion.py plan changes --since 2026-03-02T09:00:00+01:00
 
 After connecting your shop and crop board, compare several stacks for one trip:
 
@@ -41,6 +48,10 @@ than the bag covers, the plan shows which ingredients to check before selling.
 Add --birthdays-on with your in-game date to set aside the gifts packed
 for today's visits before allocating the rest to your dishes and sale.
 
+To see how many you can cook and what you need for one more, run:
+
+  Runtime\python.exe companion.py plan recipe "Gingerbread Cookie"
+
 You can plan from your own goals before signing in. In a terminal opened in
 the extracted folder, use:
 
@@ -48,6 +59,14 @@ the extracted folder, use:
   Runtime\python.exe companion.py plan --minutes 15
   Runtime\python.exe companion.py plan goal finish garden
   Runtime\python.exe companion.py plan goal list
+
+To move one planet's saved progress to the iPhone journal, substitute its UID
+and exact server below. Use a new filename in a private folder.
+
+  Runtime\python.exe companion.py export-readings --uid UID --server SERVER --file my-planet.json
+
+Transfer the file privately, then choose Import progress readings on the phone.
+It contains only that planet's dated readings, including any saved resident names.
 
 To use the data with a local MCP client that supports stdio, set its command
 to the full path of Runtime\python.exe in this folder. Set the first argument

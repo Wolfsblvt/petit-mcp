@@ -4,6 +4,7 @@ import Foundation
 public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     public let id: UUID
     public var title: String
+    public private(set) var note: String?
     public var priority: Int
     public var minutes: Int?
     public var completed: Bool
@@ -17,6 +18,12 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
         self.minutes = minutes
         self.completed = completed
     }
+
+    /// An empty editor clears the note; keep the player's internal spacing and line breaks.
+    public mutating func setNote(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        note = trimmed.isEmpty ? nil : trimmed
+    }
 }
 
 public enum PlayGoalChange: String, Sendable { case save, finish, reopen }
@@ -29,7 +36,7 @@ public struct PlayAgenda: Sendable {
 }
 
 /// The same priority and shared-minute rules used by the desktop play planner.
-public struct PlayGoals: Codable, Sendable {
+public struct PlayGoals: Codable, Equatable, Sendable {
     public fileprivate(set) var goals: [PlayGoal] = []
     public fileprivate(set) var minutes: Int?
     public fileprivate(set) var collectionFocus: CollectionFocus?
@@ -75,7 +82,7 @@ public struct PlayGoalScope: Codable, Equatable, Sendable {
 public actor PlayGoalJournal {
     public static let device = PlayGoalJournal(file: URL.applicationSupportDirectory
         .appendingPathComponent("PlanetJournal", isDirectory: true).appendingPathComponent("play-goals.json"))
-    public enum InputError: Error { case invalidGoal, invalidMinutes, missingGoal, ambiguousGoal, invalidVisit, invalidBagCount, missingGradeTable }
+    public enum InputError: Error { case invalidGoal, invalidMinutes, missingGoal, ambiguousGoal, invalidVisit, invalidBagCount, missingGradeTable, supersededCount }
     private struct Entry: Codable { let scope: PlayGoalScope; var plan: PlayGoals }
     private let file: URL?
     private var entries: [Entry]?
@@ -94,6 +101,14 @@ public actor PlayGoalJournal {
 
     public func read(_ scope: PlayGoalScope) throws -> PlayGoals {
         try load().first { $0.scope == scope }?.plan ?? PlayGoals()
+    }
+
+    /// Apply only the replacement the player previewed. Other journals can change independently.
+    public func restore(_ preview: PlayPlanRestore) throws -> PlayGoals {
+        let current = try read(preview.scope)
+        if current == preview.incoming { return current }
+        guard current == preview.current else { throw PlayPlanFileError.planChanged }
+        return try update(preview.scope) { $0 = preview.incoming }
     }
 
     /// Store the absolute count for an option from this planet's saved recipe. Nil returns it to unknown.
@@ -124,16 +139,22 @@ public actor PlayGoalJournal {
     /// Save a player's count for an exact market grade in this planet's journal.
     @discardableResult
     public func recordCrop(itemID: String, name: String?, quantity: Int, in scope: PlayGoalScope,
-                           now: Date = .now) throws -> PlayGoals {
+                           now: Date = .now, screenshotTakenAt: Date? = nil) throws -> PlayGoals {
         let id = itemID.trimmingCharacters(in: .whitespacesAndNewlines)
         let label = name?.trimmingCharacters(in: .whitespacesAndNewlines)
         guard scope.role != nil, !id.isEmpty, quantity >= 0 else { throw InputError.invalidBagCount }
+        if let screenshotTakenAt, screenshotTakenAt > now { throw InputError.invalidBagCount }
         return try update(scope) { plan in
             var bag = plan.cropBag
             let previous = bag.first { $0.itemID == id }
+            if let screenshotTakenAt, let previous,
+               previous.observedAt > screenshotTakenAt || (previous.observedAt == screenshotTakenAt && previous.origin == nil) {
+                throw InputError.supersededCount
+            }
             let display = (label ?? previous?.name).flatMap { $0.isEmpty ? nil : $0 }
             let crop = BagCrop(itemID: id, name: display,
-                               quantity: quantity, observedAt: now)
+                               quantity: quantity, observedAt: screenshotTakenAt ?? now,
+                               origin: screenshotTakenAt == nil ? nil : .screenshot)
             bag.removeAll { $0.itemID == id }
             bag.append(crop)
             plan.reportedCrops = bag.sorted { ($0.label, $0.itemID) < ($1.label, $1.itemID) }
@@ -169,7 +190,8 @@ public actor PlayGoalJournal {
 
     /// Resolve a spoken title within this plan. Repeating an edit preserves the goal's identity.
     public func change(_ action: PlayGoalChange, title: String, id: UUID? = nil, priority: Int? = nil,
-                       minutes: Int? = nil, recipe: SavedRecipe? = nil, in scope: PlayGoalScope) throws -> PlayGoal {
+                       minutes: Int? = nil, recipe: SavedRecipe? = nil, note: String? = nil,
+                       in scope: PlayGoalScope) throws -> PlayGoal {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw InputError.invalidGoal }
         let goals = try read(scope).goals
@@ -187,12 +209,13 @@ public actor PlayGoalJournal {
         case .save:
             guard recipe == nil || goal.giftVisit == nil else { throw InputError.invalidGoal }
             // A repeat tap on a dish should keep the name the player gave its goal.
-            if savedDish.isEmpty || id != nil || name != recipe.map({ "Cook " + $0.title }) { goal.title = name }
+            if savedDish.isEmpty || id != nil || name != recipe?.defaultGoalTitle { goal.title = name }
             if let priority { goal.priority = priority }
             if let minutes { goal.minutes = minutes }
+            if let note { goal.setNote(note) }
             if let recipe { goal.recipe = recipe.updating(goal.recipe) }
         case .finish, .reopen:
-            guard priority == nil, minutes == nil, recipe == nil else { throw InputError.invalidGoal }
+            guard priority == nil, minutes == nil, recipe == nil, note == nil else { throw InputError.invalidGoal }
             goal.completed = action == .finish
         }
         if goal != matches.first { try save(goal, in: scope) }

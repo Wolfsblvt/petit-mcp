@@ -1,40 +1,71 @@
 import PlanetCore
 import SwiftUI
 
+struct RecipeIngredientLink: View {
+    let goal: PlayGoal
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let sample: Bool
+    let countsChanged: (PlayGoals) -> Void
+
+    var body: some View {
+        if scope.role != nil, let recipe = goal.recipe, !recipe.ingredientChoices.isEmpty {
+            NavigationLink("Check ingredients for " + recipe.title) {
+                RecipeBagView(recipe: recipe, goalID: goal.id, journal: journal, scope: scope,
+                              sample: sample, countsChanged: countsChanged)
+            }
+        }
+    }
+}
+
 struct RecipeBagView: View {
     let recipe: SavedRecipe
     let goalID: UUID
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let sample: Bool
+    var countsChanged: ((PlayGoals) -> Void)? = nil
     @State private var plan: PlayGoals?
     @State private var crafts = "1"
     @State private var error: String?
     @State private var edit: RecipeIngredient?
     @State private var quantity = ""
     @State private var saving = false
-    @State private var sale: String?
+    @State private var showSale = false
+    @State private var shop: HomeShopReading?
 
     var body: some View {
         List {
             if let plan {
                 let packing = recipe.packing(in: plan, crafts: Int(crafts) ?? 0)
-                Section("Cooking plan") {
+                Section(recipe.isMaterialCraft ? "Crafting plan" : "Cooking plan") {
                     LabeledContent("Crafts") { TextField("Crafts", text: $crafts).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
-                    Text(sale ?? packing.report).textSelection(.enabled)
+                    if let batch = recipe.largestCountedBatch(in: plan) {
+                        if batch > 0 {
+                            Button("Use largest counted batch (\(batch))") { crafts = String(batch) }
+                        } else {
+                            Text("Your recorded counts don’t cover one craft yet.").foregroundStyle(.secondary)
+                        }
+                    }
+                    if showSale {
+                        let dates = [Date.now] + [shop?.observedAt, shop?.board?.observedAt, shop?.endsAt].compactMap { $0 }
+                        TimelineView(.explicit(dates.sorted())) { context in
+                            let at = sample ? (shop?.board?.observedAt ?? shop?.observedAt ?? context.date) : context.date
+                            MarketAdviceView(advice: packing.saleAdvice(in: plan, using: shop, at: at))
+                        }
+                    } else { Text(packing.report).textSelection(.enabled) }
                     if packing.covered {
                         Button("Price the remaining harvest") {
                             Task {
                                 do {
-                                    let shop = sample ? try HomeShopReading.bundledSample() : try await HomeShopJournal.device.read()
-                                    let at = sample ? (shop?.board?.observedAt ?? shop?.observedAt ?? .now) : Date.now
-                                    sale = packing.sale(in: plan, using: shop, at: at)
+                                    shop = try await HomeShopReading.forJournal(sample: sample)
+                                    showSale = true
                                 } catch { self.error = "Couldn’t open the shop reading." }
                             }
                         }
                     }
                 }
-                Section("Count ingredients for this planet") {
+                Section(recipe.isMaterialCraft ? "Count crafting materials" : "Count ingredients for this planet") {
                     ForEach(recipe.ingredientChoices) { item in
                         let record = recipe.count(for: item, in: plan)
                         Button {
@@ -53,7 +84,7 @@ struct RecipeBagView: View {
             if let error { Text(error) }
         }
         .navigationTitle(recipe.title)
-        .onChange(of: crafts) { _ in sale = nil }
+        .onChange(of: crafts) { _ in showSale = false }
         .task {
             do { plan = try await journal.read(scope) }
             catch { self.error = "Couldn’t open the bag for this planet." }
@@ -85,12 +116,14 @@ struct RecipeBagView: View {
         Task {
             defer { saving = false }
             do {
-                plan = try await journal.countIngredient(goalID: goalID, itemID: item.id, quantity: quantity, in: scope)
-                sale = nil
+                let updated = try await journal.countIngredient(goalID: goalID, itemID: item.id, quantity: quantity, in: scope)
+                plan = updated
+                countsChanged?(updated)
+                showSale = false
                 error = nil
                 edit = nil
             } catch PlayGoalJournal.InputError.missingGradeTable {
-                error = "Reopen the recipe online and add the cooking goal again to refresh its market grades."
+                error = "Reopen the recipe online and add the goal again to refresh its market grades."
             } catch { self.error = "Couldn’t update the count." }
         }
     }

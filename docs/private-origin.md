@@ -4,6 +4,28 @@
 
 The private HTTP origin is a single-player MCP server for an operator who controls both the host and a Cloudflare Access application. This is a development deployment contract. The community service will need its own account linking, user isolation and support.
 
+## Read a play plan
+
+When a connected assistant supports MCP Apps, asking “What should I do first in fifteen minutes?” can open a play-plan card. It shows the first suggested action, its reason and source, and any note about that move. Expand **More in this plan** for the remaining suggestions. The budget counts estimated goals. **Goals outside this plan** lists the goals that need more time or an estimate. Travel, market visits and collection suggestions can use the unallocated minutes. The card reads the tool result from the assistant and uses no external fonts, scripts or data services. Clients can also use the structured plan directly. [ChatGPT UI integration](https://developers.openai.com/plugins/build/chatgpt-ui)
+
+<img src="images/assistant-play-plan.png" width="320" alt="Watering the orchard takes ten of fifteen minutes. Baking needs eight minutes and five remain. A pond-fish suggestion includes the player’s note about where to look.">
+
+Browser preview of the MCP card using a synthetic journal. The two lists are expanded.
+
+With several matching planets, choose a UID and server under **Plan for a planet** to rerun the same question. The budget, recipe quantities and other choices carry forward. You can switch planets again to compare the answers. Hosts that provide tool calls and the original question arguments can display the buttons. Other hosts list the UIDs and servers for you to give your assistant.
+
+For a harvest recommendation, expand **What to sell where**. Each stack shows the quantity to take, the home bid or listed buyer, and the expected Dough. A partial estimate identifies crops with no confirmed price. If a buyer is recommended, the visit code appears alongside the action so you can check the bid in game.
+
+Open **What to keep before selling** to see cooking ingredients, birthday gifts and counted quantities. If the recorded bag cannot cover a recipe, **What to check before selling** lists the missing or unconfirmed ingredients.
+
+## Catch up after a break
+
+Ask “What changed since I last played?” for the last two readings of each kind. Give a date, time and timezone to compare with the last reading at or before that point. The **What changed?** card shows when each comparison starts and ends. A new profile can arrive without a fresh Neighbor list.
+
+<img src="images/assistant-changes.png" width="320" alt="The Hill planet gained two levels. Its Neighbor list ends a day earlier. Wheat rose from 11 to 13 Dough, but that price period has ended.">
+
+Browser preview with synthetic readings. When several planets match, the planet buttons keep your chosen date. The home shop has no planet ID and stays separate. If the assistant cannot display the card or switch planets, ask it to compare a particular UID and server.
+
 ## Start the origin
 
 Install from source with `uv sync --locked`. Configure the following values outside the repository.

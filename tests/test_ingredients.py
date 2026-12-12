@@ -16,6 +16,27 @@ def slot(label, count, *items, partial=False):
 
 
 class IngredientPlans(unittest.IsolatedAsyncioTestCase):
+    async def test_craft_capacity_shares_stacks_across_slots_and_keeps_unchecked_options_unknown(self):
+        red, blue, green = "fruit.red", "fruit.blue", "fruit.green"
+        def recipe(slug, crafts, language):
+            return {"status": "ok", "requirements": [slot("Fruit", crafts, red, blue, green),
+                    {**slot("Red fruit", crafts, red), "grade": "rare"}]}
+
+        with patch("petit_mcp.recipes.plan", side_effect=recipe):
+            counts = {red: 5, blue: 2}
+            result = await server.plan_recipe("fruit-pie", crafts=2, counts=counts)
+            batch = result["stock_comparison"]["batch_capacity"]
+            self.assertEqual(batch["crafts_from_counted_stacks"], 3)
+            self.assertEqual(batch["next_batch_status"], "check_unrecorded_counts")
+            self.assertEqual(sum(slot["unfilled"] for slot in batch["next_batch_shortages"]), 1)
+            self.assertEqual(batch["check_grades_for"], [{"ingredient": "Red fruit", "grade": "rare"}])
+            counted_zero = await server.plan_recipe("fruit-pie", counts={**counts, green: 0})
+            self.assertEqual(counted_zero["stock_comparison"]["batch_capacity"]["next_batch_status"], "need_more_ingredients")
+
+        with patch("petit_mcp.recipes.plan", return_value={"status": "ok", "requirements": []}):
+            unknown = await server.plan_recipe("unknown", counts={})
+            self.assertIsNone(unknown["stock_comparison"]["batch_capacity"])
+
     async def test_one_stack_can_cover_a_birthday_and_dinner_only_when_enough_remains(self):
         wheat = "crop.1"
         day = date(2026, 12, 12)
@@ -39,6 +60,8 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(short["recorded_harvest"]["status"], "check_recipe_before_sale")
             dish = short["recorded_harvest"]["crafting_plan"]["recipes"][0]
             self.assertEqual(dish["requirements"][0]["stock"]["unfilled"], 1)
+            move = next(r for r in short["recommendations"] if r.get("bag_sale_status") == "check_recipe_before_sale")
+            self.assertIn("1 × Wheat for buns", move["action"])
             self.assertEqual(server.list_ingredient_counts("42", "one")["counts"][0]["quantity"], 3)
 
     async def test_harvest_surplus_reserves_one_allocation_for_every_requested_recipe(self):
@@ -164,16 +187,20 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([r["quantity"] for r in server.list_ingredient_counts("42", "one")["counts"]], [1, 2])
 
     async def test_crafting_session_retains_incomplete_and_failed_recipe_coverage(self):
+        from petit_mcp.harvest import recipe_check
         from petit_mcp.recipes import plan_session
 
         one = {"status": "ok", "requirements": [slot("Wood", 1, "wood.1")]}
         with patch("petit_mcp.recipes.plan", side_effect=[one, {"status": "ok", "requirements": []}]):
             answer = await plan_session({"table": 1, "unknown": 1}, "eng", "42", "one", [])
             self.assertEqual(answer["stock_comparison"]["status"], "incomplete_recipe")
+            self.assertIn("Wood for table", recipe_check(answer)[0])
+            self.assertIn("unknown recipe in game", recipe_check({**answer, "recipes": answer["recipes"][1:]})[0])
         with patch("petit_mcp.recipes.plan", side_effect=[one, {"status": "rate_limited", "retry_after": "60"}]):
             answer = await plan_session({"table": 1, "chair": 1}, "eng", "42", "one", [])
             self.assertEqual((answer["failed_recipe"], answer["retry_after"]), ("chair", "60"))
             self.assertNotIn("stock_comparison", answer)
+            self.assertIn("chair before selling", recipe_check(answer)[0])
 
     def test_substitute_in_an_earlier_slot_to_leave_a_specific_item_for_the_next(self):
         slots = [slot("Fruit", 2, "fruit.red", "fruit.blue"), slot("Red fruit", 2, "fruit.red")]
@@ -218,6 +245,7 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
                 result = await server.plan_recipe_from_journal("42", "one", "test-table")
             comparison = result["stock_comparison"]
             self.assertEqual(comparison["slots"][0]["unfilled"], 3)
+            self.assertEqual(comparison["batch_capacity"]["crafts_from_counted_stacks"], 0)
             self.assertEqual([r["item_id"] for r in comparison["records_used"]], ["wood.1"])
             self.assertIn("observed_at", comparison["records_used"][0])
             self.assertTrue(server.forget_ingredient_count("42", "one", "wood.1")["removed"])

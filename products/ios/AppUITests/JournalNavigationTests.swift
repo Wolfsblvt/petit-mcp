@@ -1,6 +1,64 @@
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    func testMoveAPlanetAndItsPlayPlanThroughFiles() {
+        let app = XCUIApplication()
+        // A separate imported journal keeps the restored fixture out of other simulator journeys.
+        app.launchArguments = ["-importedPlanetJournal", UUID().uuidString]
+        app.launch()
+        func openPlan() {
+            let plan = app.buttons["Plan this planet visit"]
+            for _ in 0..<4 where !plan.isHittable { app.swipeUp() }
+            plan.tap()
+        }
+        func export(_ button: String) -> String {
+            let action = app.buttons[button]
+            if !action.isHittable { app.swipeUp() }
+            action.tap()
+            let save = app.buttons["Save"]
+            XCTAssertTrue(save.waitForExistence(timeout: 15), app.debugDescription)
+            save.tap()
+            let feedback = app.staticTexts["plan-file-feedback"]
+            XCTAssertTrue(feedback.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(feedback.label.hasPrefix("Exported "), feedback.label)
+            return String(feedback.label.dropFirst("Exported ".count))
+        }
+        func chooseFile(_ name: String) {
+            let file = app.buttons[name]
+            guard file.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+            XCTAssertTrue(app.buttons["Browse other locations…"].exists)
+            file.tap()
+        }
+        app.buttons["Explore a sample planet"].tap()
+        openPlan()
+        app.buttons["Add goal"].tap()
+        app.textFields["Goal title"].tap()
+        app.textFields["Goal title"].typeText("Visit the test orchard")
+        app.buttons["Save"].tap()
+        app.buttons["Transfer play plan"].tap()
+        let planFile = export("Export this plan to Files")
+        let readingsFile = export("Export this planet’s readings to Files")
+        app.terminate()
+        app.launch()
+        app.buttons["Import progress readings"].tap()
+        chooseFile(readingsFile)
+        let planet = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Planet 1", "fixture")).firstMatch
+        guard planet.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        planet.tap()
+        XCTAssertTrue(app.staticTexts["Open Dishes in your Omnidex"].waitForExistence(timeout: 5))
+        openPlan()
+        XCTAssertTrue(app.staticTexts["Add something you want to do next time you play."].waitForExistence(timeout: 5))
+        app.buttons["Transfer play plan"].tap()
+        app.buttons["Import a plan from Files"].tap()
+        chooseFile(planFile)
+        XCTAssertTrue(app.buttons["Restore this plan"].waitForExistence(timeout: 10))
+        app.buttons["Restore this plan"].tap()
+        XCTAssertTrue(app.staticTexts["plan-file-feedback"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["plan-file-feedback"].label, "Play plan restored.")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Visit the test orchard")).firstMatch.waitForExistence(timeout: 5))
+    }
+
     func testSaveIngredientCountAndPriceSurplusForCookingGoal() {
         let app = XCUIApplication()
         app.launch()
@@ -21,6 +79,21 @@ final class JournalNavigationTests: XCTestCase {
         price.tap()
         let total = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Total: 126 Dough", "Keep 4 × Wheat")).firstMatch
         XCTAssertTrue(total.waitForExistence(timeout: 5))
+        let batch = app.buttons["Use largest counted batch (2)"]
+        if !batch.isHittable { app.swipeDown() }
+        batch.tap()
+        price.tap()
+        let twoLoaves = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Total: 42 Dough", "Keep 8 × Wheat")).firstMatch
+        XCTAssertTrue(twoLoaves.waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let ingredients = app.buttons["Check ingredients for Sample Garden Loaf"]
+        for _ in 0..<4 where !ingredients.isHittable { app.swipeDown() }
+        XCTAssertTrue(ingredients.waitForExistence(timeout: 5))
+        let advice = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Recorded counts cover 1 × Sample Garden Loaf")).firstMatch
+        XCTAssertTrue(advice.waitForExistence(timeout: 5))
+        ingredients.tap()
+        XCTAssertTrue(app.buttons["ingredient-crop.1"].waitForExistence(timeout: 5))
     }
 
     func testCountACropAndKeepPartForCooking() {
@@ -47,6 +120,32 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(estimate.waitForExistence(timeout: 5))
     }
 
+    func testConfirmScreenshotCountForChosenGrade() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Explore a sample planet"].tap()
+        let bag = app.buttons["Crop bag"]
+        if !bag.isHittable { app.swipeUp() }
+        bag.tap()
+        app.buttons["Record a crop count"].tap()
+        app.buttons["Choose from shop"].tap()
+        app.buttons["shop-grade-sample-wheat"].tap()
+        app.buttons["Read a bag screenshot"].tap()
+        XCTAssertTrue(app.buttons["Choose a bag screenshot"].exists)
+        app.buttons["Try the sample bag screenshot"].tap()
+        let twelve = app.buttons["screenshot-quantity-12"].firstMatch
+        XCTAssertTrue(twelve.waitForExistence(timeout: 30))
+        twelve.tap()
+        let use = app.buttons["Use this count"]
+        if !use.isHittable { app.swipeUp() }
+        use.tap()
+        XCTAssertEqual(app.textFields["Units counted"].value as? String, "12")
+        app.buttons["Save"].tap()
+        let record = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                       "12 units", "confirmed screenshot")).firstMatch
+        XCTAssertTrue(record.waitForExistence(timeout: 5))
+    }
+
     func testCompareTwoStacksAtOneBuyer() {
         let app = XCUIApplication()
         app.launch()
@@ -66,6 +165,11 @@ final class JournalNavigationTests: XCTestCase {
             "Check buyer Sample Hill", "Total: 130 Dough")).firstMatch
         if !result.exists { app.swipeUp() }
         XCTAssertTrue(result.waitForExistence(timeout: 5))
+        let copy = app.buttons["Copy Star Code"]
+        for _ in 0..<3 where !copy.isHittable { app.swipeUp() }
+        XCTAssertEqual(copy.value as? String, "Sample Hill")
+        copy.tap()
+        XCTAssertTrue(app.buttons["Star Code copied"].waitForExistence(timeout: 5))
     }
 
     func testPlayerCanFindNeighborGuideBeforeSigningIn() {
@@ -74,6 +178,48 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Neighbor gift guide"].firstMatch.tap()
         XCTAssertTrue(app.textFields["Neighbor name"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Find Neighbor"].isEnabled)
+    }
+
+    func testScheduleChangeAndCancelHomeBidReminder() throws {
+        let app = XCUIApplication()
+        let now = Date()
+        let reading: [String: Any] = [
+            "observedAt": now.addingTimeInterval(-60).timeIntervalSinceReferenceDate,
+            "endsAt": now.addingTimeInterval(7200).timeIntervalSinceReferenceDate.rounded(.down),
+            "bids": [["itemID": "41", "name": "Wheat", "unitPrice": 17]]
+        ]
+        app.launchEnvironment["JOURNAL_TEST_HOME_SHOP"] = String(decoding: try JSONSerialization.data(withJSONObject: reading), as: UTF8.self)
+        func openShop() {
+            app.launch()
+            app.buttons["Home crop bids"].tap()
+        }
+        openShop()
+        let initial = app.buttons["Remind me before bids expire"]
+        XCTAssertTrue(initial.waitForExistence(timeout: 10), app.debugDescription)
+        initial.tap()
+        app.buttons["15 minutes before"].tap()
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow"]
+        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        let change = app.buttons["Change reminder"]
+        XCTAssertTrue(change.waitForExistence(timeout: 10), app.debugDescription)
+        let scheduled = app.descendants(matching: .any)["shop-reminder-time"].firstMatch
+        let firstTime = try XCTUnwrap(scheduled.value as? String)
+        change.tap()
+        app.buttons["5 minutes before"].tap()
+        let changed = expectation(for: NSPredicate(format: "value != nil AND value != %@", firstTime), evaluatedWith: scheduled)
+        wait(for: [changed], timeout: 10)
+        let newTime = try XCTUnwrap(scheduled.value as? String)
+        app.terminate()
+        openShop()
+        let cancel = app.buttons["Cancel reminder"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(scheduled.value as? String, newTime)
+        cancel.tap()
+        XCTAssertTrue(initial.waitForExistence(timeout: 5))
+        app.terminate()
+        openShop()
+        XCTAssertTrue(initial.waitForExistence(timeout: 10))
+        XCTAssertFalse(cancel.exists)
     }
 
     func testOpenHomeShopBeforeConnectingAPlanet() {
@@ -109,6 +255,9 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Add goal"].tap()
         app.textFields["Goal title"].tap()
         app.textFields["Goal title"].typeText("Water my seedlings")
+        let note = app.descendants(matching: .any)["play-goal-note"]
+        note.tap()
+        note.typeText("Start by the pond")
         app.textFields["Estimated minutes (optional)"].tap()
         app.textFields["Estimated minutes (optional)"].typeText("10")
         app.buttons["Save"].tap()
@@ -122,6 +271,7 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["What should I do first?"].tap()
         let next = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "1. Water my seedlings")).firstMatch
         XCTAssertTrue(next.waitForExistence(timeout: 10))
+        XCTAssertTrue(next.label.contains("Your note: Start by the pond"))
         XCTAssertTrue(app.staticTexts["5 min left in your session."].exists)
         let visit = app.textFields["Minutes for this visit"]
         visit.tap()
@@ -135,6 +285,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(goal.waitForExistence(timeout: 10))
         goal.tap()
         let completed = app.switches["Completed"]
+        guard completed.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         XCTAssertEqual(completed.value as? String, "0")
         // SwiftUI exposes the whole form row as the switch. Tap its trailing control.
         completed.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
@@ -169,9 +320,15 @@ final class JournalNavigationTests: XCTestCase {
     func testAskForTheNextActivityFromLocalTools() {
         let app = XCUIApplication()
         app.launch()
-        app.buttons["Explore a sample planet"].tap()
+        let sample = app.buttons["Explore a sample planet"]
+        let samplePage = app.navigationBars["Sample planet"]
+        let ready = NSPredicate(format: "exists == true AND enabled == true")
+        let homeReady = XCTNSPredicateExpectation(predicate: ready, object: app.buttons["What should I do first?"])
+        XCTAssertEqual(XCTWaiter.wait(for: [homeReady], timeout: 15), .completed)
+        sample.tap()
+        guard samplePage.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         let questions = app.buttons["Ask about this planet"]
-        if !questions.isHittable { app.swipeUp() }
+        for _ in 0..<4 where !questions.isHittable { app.swipeUp() }
         questions.tap()
         let next = app.buttons["What should I do next?"]
         XCTAssertTrue(next.waitForExistence(timeout: 10))
@@ -227,6 +384,15 @@ final class JournalNavigationTests: XCTestCase {
         add(screenshot)
         entry.tap()
         XCTAssertTrue(app.navigationBars["Synthetic Chronicle"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let earlier = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic Planet Card")).firstMatch
+        if !earlier.isHittable { app.swipeUp() }
+        earlier.tap()
+        app.buttons["Compare with latest reading"].tap()
+        XCTAssertTrue(app.navigationBars["Reading changes"].waitForExistence(timeout: 5))
+        let delta = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "0 → 1")).firstMatch
+        XCTAssertTrue(delta.exists)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.staticTexts["No readings saved on this device."].exists)

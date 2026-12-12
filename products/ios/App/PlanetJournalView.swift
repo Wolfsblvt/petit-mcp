@@ -7,7 +7,6 @@ struct PlanetJournalView: View {
     @State private var journal = ImportedJournal()
     @State private var roles: [PlanetReading.Role] = []
     @State private var loading = true
-    @State private var pickingFile = false
     @State private var importing = false
     @State private var errorMessage: String?
 
@@ -32,7 +31,7 @@ struct PlanetJournalView: View {
                     }
                 }
                 Section {
-                    Button(importing ? "Importing…" : "Import progress readings") { pickingFile = true }
+                    JournalImportButton(title: importing ? "Importing…" : "Import progress readings", select: importReadings)
                         .disabled(importing)
                 } footer: {
                     Text("Choose a Petit Planet readings export from Files to save progress and resident rosters on this device.")
@@ -43,6 +42,7 @@ struct PlanetJournalView: View {
                     NavigationLink("Recipe guide") { RecipeGuideView() }
                     NavigationLink("Neighbor gift guide") { NeighborGuideView() }
                     NavigationLink("Home crop bids") { HomeShopView() }
+                    NavigationLink("Luca Arbor guide") { ArborView(readings: [], role: nil) }
                 }
             }
             .navigationTitle("Planet journal")
@@ -54,23 +54,68 @@ struct PlanetJournalView: View {
                 catch { errorMessage = "Couldn’t open the saved journal." }
                 loading = false
             }
-            .fileImporter(isPresented: $pickingFile, allowedContentTypes: [.json]) { result in
-                switch result {
-                case .success(let url):
-                    importing = true
-                    Task {
-                        defer { importing = false }
-                        do { roles = try await journal.importProgress(from: url) }
-                        catch { errorMessage = "Couldn’t import progress. Choose a Petit Planet readings export containing at least one Planet Card or Chronicle reading." }
-                    }
-                case .failure(let failure):
-                    if (failure as NSError).code != NSUserCancelledError { errorMessage = "Couldn’t open the selected file." }
-                }
-            }
             .alert("Planet journal", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK") { errorMessage = nil }
             } message: { Text(errorMessage ?? "") }
         }
+    }
+
+    private func importReadings(_ result: Result<URL, Error>) {
+        importing = true
+        Task {
+            defer { importing = false }
+            do { roles = try await journal.importProgress(from: result.get()) }
+            catch {
+                if (error as NSError).code != NSUserCancelledError {
+                    errorMessage = "Couldn’t import progress. Choose a Petit Planet readings export containing at least one Planet Card or Chronicle reading."
+                }
+            }
+        }
+    }
+}
+
+/// Files copied into this app’s shared Documents folder can be opened locally, including offline.
+struct JournalImportButton: View {
+    let title: String
+    let select: (Result<URL, Error>) -> Void
+    private struct FolderListing: Identifiable {
+        let id = UUID()
+        let files: [URL]
+    }
+    @State private var listing: FolderListing?
+    @State private var browsing = false
+    @State private var browseAfterDismiss = false
+
+    var body: some View {
+        Button(title) {
+            let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey]
+            let contents = try? FileManager.default.contentsOfDirectory(at: .documentsDirectory,
+                includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles])
+            let files = (contents ?? []).filter { url in
+                guard url.pathExtension.lowercased() == "json",
+                      let values = try? url.resourceValues(forKeys: keys) else { return false }
+                return values.isRegularFile == true && values.isSymbolicLink != true
+            }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+            if files.isEmpty { browsing = true } else { listing = FolderListing(files: files) }
+        }
+        .sheet(item: $listing, onDismiss: {
+            if browseAfterDismiss { browseAfterDismiss = false; browsing = true }
+        }) { folder in
+            NavigationStack {
+                List {
+                    Button("Browse other locations…") { browseAfterDismiss = true; listing = nil }
+                    Section("Planet Journal folder") {
+                        ForEach(folder.files, id: \.self) { url in
+                            Button(url.lastPathComponent) { listing = nil; select(.success(url)) }
+                        }
+                    }
+                }
+                .navigationTitle("Choose a file")
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { listing = nil } } }
+            }
+        }
+        .fileImporter(isPresented: $browsing, allowedContentTypes: [.json], onCompletion: select)
+        .journalTransferDirectory()
     }
 }
 
@@ -116,15 +161,21 @@ private struct PlanetTimeline: View {
     let goals: PlayGoalJournal
     let journalID: UUID
     var sample = false
-    @State private var nextGoal: PlayGoal?
+    @State private var plan: PlayGoals?
     @State private var focus: CollectionFocus = .nearestFinish
 
     var body: some View {
         List {
-            if let nextGoal {
+            if let plan, let nextGoal = plan.agenda().selected.first {
                 Section("Your next goal") {
                     Text(nextGoal.title).font(.headline)
+                    if let note = nextGoal.note { Text(note) }
                     Text("Your priority \(nextGoal.priority)/5" + (nextGoal.minutes.map { " · \($0) min" } ?? ""))
+                    if let recipe = nextGoal.recipe, let role = cards.first?.role {
+                        Text(recipe.packing(in: plan).nextAction)
+                        RecipeIngredientLink(goal: nextGoal, journal: goals, scope: .init(journalID: journalID, role: role),
+                                             sample: sample) { self.plan = $0 }
+                    }
                 }
             }
             if let role = cards.first?.role, let progress = OmnidexProgress(for: role, in: cards) {
@@ -144,12 +195,7 @@ private struct PlanetTimeline: View {
             }
             if cards.count >= 2, let progress = try? PlanetProgress(earlier: cards[1], latest: cards[0]) {
                 Section {
-                    if progress.changes.isEmpty {
-                        Text(progress.comparable.isEmpty ? "No counters appeared in both readings." : "The comparable counters stayed the same.")
-                    }
-                    ForEach(progress.changes, id: \.field) { change in
-                        LabeledContent(PlanetReading.counterLabel(change.field), value: "\(change.before) → \(change.after)")
-                    }
+                    CounterChanges(progress: progress)
                 } header: {
                     Text("Since the previous reading")
                 } footer: {
@@ -162,6 +208,11 @@ private struct PlanetTimeline: View {
                     NavigationLink {
                         List {
                             Text(card.observedAt.formatted())
+                            if index > 0, let progress = try? PlanetProgress(earlier: card, latest: cards[0]) {
+                                NavigationLink("Compare with latest reading") {
+                                    ReadingComparisonView(progress: progress)
+                                }
+                            }
                             ForEach(card.counters.keys.sorted(), id: \.self) { key in
                                 LabeledContent(PlanetReading.counterLabel(key), value: String(card.counters[key, default: 0]))
                             }
@@ -175,6 +226,7 @@ private struct PlanetTimeline: View {
                 }
             }
             if let role = cards.first?.role {
+                NavigationLink("Luca Arbor rewards and costs") { ArborView(readings: cards, role: role) }
                 NavigationLink("Crop bag") {
                     CropBagView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
                 }
@@ -192,16 +244,19 @@ private struct PlanetTimeline: View {
                             } header: { Text("Listed on this card") } footer: {
                                 Text("\(card.source) · \(card.observedAt.formatted())")
                             }
+                            if let change = RosterComparison(for: role, in: cards) {
+                                Section("Since the previous resident list") { Text(change.report).textSelection(.enabled) }
+                            }
                             NavigationLink("Plan Neighbor visits") {
                                 NeighborRoundView(card: card, journal: goals, scope: .init(journalID: journalID, role: role))
                             }
                         }.navigationTitle("Resident roster")
                     }
                 }
-                NavigationLink("Ask about this planet") { PlanetQuestions(role: role, cards: cards, goals: goals, journalID: journalID) }
+                NavigationLink("Ask about this planet") { PlanetQuestions(role: role, cards: cards, goals: goals, journalID: journalID, sample: sample) }
                 NavigationLink("Chat on this device") { PlanetChat(scope: .init(journalID: journalID, role: role), cards: cards, goals: goals, sample: sample) }
                 NavigationLink("Plan this planet visit") {
-                    PlayPlanView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
+                    PlayPlanView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample, readings: cards)
                 }
                 NavigationLink("Recipe guide for this planet") {
                     RecipeGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
@@ -213,12 +268,55 @@ private struct PlanetTimeline: View {
         }
         .task {
             guard let role = cards.first?.role else { return }
-            let plan = try? await goals.read(.init(journalID: journalID, role: role))
-            nextGoal = plan?.agenda().selected.first
+            plan = try? await goals.read(.init(journalID: journalID, role: role))
             focus = plan?.collectionFocus ?? .nearestFinish
         }
     }
 
+}
+
+private struct CounterChanges: View {
+    let progress: PlanetProgress
+
+    var body: some View {
+        if progress.changes.isEmpty {
+            Text(progress.comparable.isEmpty ? "No counters appeared in both readings." : "The comparable counters stayed the same.")
+        }
+        ForEach(progress.changes, id: \.field) { change in
+            LabeledContent(PlanetReading.counterLabel(change.field), value: "\(change.before) → \(change.after)")
+        }
+    }
+}
+
+private struct ReadingComparisonView: View {
+    let progress: PlanetProgress
+
+    var body: some View {
+        List {
+            Section("Compared readings") {
+                LabeledContent("From", value: "\(progress.earlier.source) · \(progress.earlier.observedAt.formatted())")
+                LabeledContent("To", value: "\(progress.latest.source) · \(progress.latest.observedAt.formatted())")
+            }
+            Section("Changed counters") {
+                CounterChanges(progress: progress)
+            }
+            if !progress.onlyInEarlier.isEmpty || !progress.onlyInLatest.isEmpty {
+                Section {
+                    counterList("Only in the earlier reading", fields: progress.onlyInEarlier)
+                    counterList("Only in the latest reading", fields: progress.onlyInLatest)
+                } footer: { Text("Each source can report different counters. A missing count is unknown.") }
+            }
+        }
+        .navigationTitle("Reading changes")
+    }
+
+    @ViewBuilder private func counterList(_ title: String, fields: [String]) -> some View {
+        if !fields.isEmpty {
+            DisclosureGroup(title) {
+                ForEach(fields, id: \.self) { Text(PlanetReading.counterLabel($0)) }
+            }
+        }
+    }
 }
 
 struct NeighborRoundView: View {
@@ -285,6 +383,7 @@ private struct PlanetQuestions: View {
     let cards: [PlanetReading]
     let goals: PlayGoalJournal
     let journalID: UUID
+    let sample: Bool
     @State private var session: LocalPlanetSession?
     @State private var choices: [LocalPlanetSession.Question] = []
     @State private var selected: String?
@@ -305,7 +404,11 @@ private struct PlanetQuestions: View {
         .navigationTitle("Planet questions")
         .task {
             do {
-                let opened = try await LocalPlanetSession.open(for: role, readings: cards, goals: goals, journalID: journalID)
+                var shop: HomeShopReading?
+                do { shop = try await HomeShopReading.forJournal(sample: sample) }
+                catch { failure = "Couldn’t read the home shop. Other planet questions are available." }
+                let scope = PlayGoalScope(journalID: journalID, role: role)
+                let opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals, homeShop: shop, samplePrices: sample)
                 do {
                     let available = try await opened.questions()
                     try Task.checkCancellation()

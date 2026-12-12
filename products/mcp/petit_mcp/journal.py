@@ -9,7 +9,7 @@ import sqlite3
 from .progress import compare_readings, count, progress_timeline
 from .collection import CollectionEntry, CollectionPage
 from .ingredients import BagSource, bag_receipt
-from .planning import PlayPreferences
+from .planning import GoalEdits, PlayPreferences
 from .visits import Visit, compare_rosters
 
 
@@ -38,6 +38,10 @@ class Journal:
                         id TEXT PRIMARY KEY, title TEXT NOT NULL, priority INTEGER NOT NULL,
                         minutes INTEGER, done INTEGER NOT NULL DEFAULT 0
                     );
+                    CREATE TABLE IF NOT EXISTS goal_notes (id TEXT PRIMARY KEY, note TEXT NOT NULL);
+                    CREATE TRIGGER IF NOT EXISTS remove_deleted_goal_note AFTER DELETE ON goals BEGIN
+                        DELETE FROM goal_notes WHERE id=OLD.id;
+                    END;
                     CREATE TABLE IF NOT EXISTS play_preferences (name TEXT PRIMARY KEY, value TEXT NOT NULL);
                     CREATE TABLE IF NOT EXISTS web_check_in (slot INTEGER PRIMARY KEY CHECK(slot=1),
                         observed_at TEXT NOT NULL, checked_in INTEGER NOT NULL, days_claimed INTEGER NOT NULL);
@@ -136,16 +140,49 @@ class Journal:
         with self.open() as db:
             return {r["source"]: dict(r) for r in db.execute("SELECT * FROM collector_refresh")}
 
-    def save_goal(self, key: str, title: str, priority: int, minutes: int | None, done: bool):
+    def save_goal(self, key: str, title: str, priority: int, minutes: int | None, done: bool, note: str | None = None):
         with self.open() as db:
             db.execute("""INSERT INTO goals VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET
                 title=excluded.title, priority=excluded.priority, minutes=excluded.minutes, done=excluded.done""",
                        (key, title, priority, minutes, done))
+            if note is not None:
+                self._write_goal_note(db, key, note)
         return {"id": key, "status": "saved"}
+
+    @staticmethod
+    def _write_goal_note(db, key: str, note: str | None):
+        if note and note.strip():
+            db.execute("INSERT INTO goal_notes VALUES (?,?) ON CONFLICT(id) DO UPDATE SET note=excluded.note",
+                       (key, note.strip()))
+        else:
+            db.execute("DELETE FROM goal_notes WHERE id=?", (key,))
+
+    def edit_goal(self, key: str, changes: GoalEdits) -> dict:
+        """Apply one player's edits together without replacing other fields or creating a missing goal."""
+        if not changes:
+            raise ValueError("Choose at least one goal field to change.")
+        with self.open() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if not db.execute("SELECT 1 FROM goals WHERE id=?", (key,)).fetchone():
+                return {"id": key, "status": "not_found"}
+            fields = [name for name in ("title", "priority", "minutes", "done") if name in changes]
+            if fields:
+                assignments = ", ".join(f"{name}=?" for name in fields)
+                db.execute(f"UPDATE goals SET {assignments} WHERE id=?", [*(changes[name] for name in fields), key])
+            if "note" in changes:
+                self._write_goal_note(db, key, changes["note"])
+        return {"id": key, "status": "updated"}
+
+    @staticmethod
+    def read_goals(db) -> list[dict]:
+        """Read player goals and optional instructions in a single journal snapshot."""
+        rows = db.execute("""SELECT goals.*, note FROM goals LEFT JOIN goal_notes USING (id)
+                             ORDER BY done, priority DESC, goals.id""")
+        return [{key: row[key] for key in row.keys() if key != "note" or row[key] is not None} for row in rows]
 
     def list_goals(self):
         with self.open() as db:
-            return [dict(row) for row in db.execute("SELECT * FROM goals ORDER BY done, priority DESC, id")]
+            return self.read_goals(db)
 
     def finish_goal(self, key: str) -> bool:
         """Mark just the completion flag, preserving the player's title, priority and estimate."""

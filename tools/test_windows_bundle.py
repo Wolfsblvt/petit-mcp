@@ -81,6 +81,24 @@ if __name__ == "__main__":
         run = subprocess.run([os.environ["COMSPEC"], "/d", "/c", shortcut.name], cwd=shortcut.parent, env=env,
                              input="\n", text=True, capture_output=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
         assert "1. Water the garden" in run.stdout
+        role = {"uid": "42", "server": "fixture"}
+        book.remember({"role": role, "source": "card", "observed_at": "2026-03-01T10:00:00Z",
+                       "facts": {"profile": {"level": 5}}})
+        exported = subprocess.run([sys.executable, entry, "export-readings", "--uid", "42", "--server", "fixture", "--stdout"],
+                                  env=env, text=True, capture_output=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        packet = json.loads(exported.stdout)
+        assert [row["role"] for row in packet["observations"]] == [role]
+        assert "goals" not in packet
+        book.remember({"role": role, "source": "card", "observed_at": "2026-03-03T10:00:00Z",
+                       "facts": {"profile": {"level": 7}}})
+        returned = subprocess.run([sys.executable, entry, "plan", "changes", "--since", "2026-03-02T10:00:00Z"],
+                                  env=env, text=True, capture_output=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        assert "Profile / Level: 5 to 7" in returned.stdout and "No saved crop bid reading" in returned.stdout
+        book.remember({"role": {**role, "server": "second"}, "source": "card", "observed_at": "2026-03-03T10:00:00Z",
+                       "facts": {"profile": {"level": 9}}})
+        picked = subprocess.run([os.environ["COMSPEC"], "/d", "/c", shortcut.name], cwd=shortcut.parent, env=env,
+                                input="2\n\n", text=True, capture_output=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        assert "Planning for UID 42 | server second" in picked.stdout and "1. Water the garden" in picked.stdout
     with tempfile.TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state,
             "PETIT_NTFY_SERVER": "http://127.0.0.1:1", "PETIT_NTFY_TOPIC": "fixture"}), \
             patch.object(sys, "argv", [str(entry), "collector", "--notify-watches"]):
@@ -91,3 +109,4 @@ if __name__ == "__main__":
     if not unittest.TextTestRunner().run(suite).wasSuccessful():
         raise SystemExit(1)
     asyncio.run(runpy.run_path(str(tests / "test_connector.py"))["browser_specimen"]())
+    asyncio.run(runpy.run_path(str(tests / "test_play_plan_view.py"))["browser_specimen"]())

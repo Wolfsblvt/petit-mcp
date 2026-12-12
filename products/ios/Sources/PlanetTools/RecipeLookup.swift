@@ -4,7 +4,7 @@ import PlanetCore
 
 enum RecipeLookup {
     static let tool = Tool(name: "lookup_cooking_recipe", title: "Look up a recipe",
-        description: "Read a saved recipe offline with saved_goal_id. On a planet use crafts for the number to cook and price_surplus to compare the remaining harvest at the selected device shop. Search Miracle Parade with a query or slug.",
+        description: "Search cooking and crafting recipes by query or slug. Read a saved recipe offline with saved_goal_id. On a planet see how many crafts the counted bag covers, use crafts to scale requirements, and use price_surplus to compare the remaining harvest at the selected shop.",
         inputSchema: ["type": "object", "additionalProperties": false,
                       "oneOf": [["required": ["query"]], ["required": ["slug"]], ["required": ["saved_goal_id"]]],
                       "properties": ["query": ["type": "string", "minLength": 1], "slug": ["type": "string", "minLength": 1],
@@ -13,7 +13,7 @@ enum RecipeLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func run(_ arguments: [String: Value], guide: RecipeGuide, goals: PlayGoalJournal, scope: PlayGoalScope,
-                    shop: HomeShopReading?) async throws -> String {
+                    shop: HomeShopReading?, sampleDate: Date?) async throws -> String {
         if let value = arguments["saved_goal_id"] {
             guard case .string(let text) = value, let id = UUID(uuidString: text),
                   arguments.keys.allSatisfy({ ["saved_goal_id", "crafts", "price_surplus"].contains($0) }) else { throw MCPError.invalidParams("Use a goal ID from this plan.") }
@@ -28,11 +28,15 @@ enum RecipeLookup {
                     throw MCPError.invalidParams("Use a positive craft count and a boolean price_surplus.")
                 }
                 let packing = recipe.packing(in: plan, crafts: crafts)
-                lines.append(price ? packing.sale(in: plan, using: shop) : packing.report)
+                if price, sampleDate != nil { lines.append("Sample prices at the time of the reading.") }
+                lines.append(price ? packing.sale(in: plan, using: shop, at: sampleDate ?? .now) : packing.report)
+                if let batch = recipe.largestCountedBatch(in: plan) {
+                    lines.append("Largest batch from the recorded counts: \(batch). Uncounted stacks may cover more.")
+                }
                 if !recipe.ingredientChoices.isEmpty {
                     lines.append("Ingredient options: " + recipe.ingredientChoices.map { "\($0.name) [\($0.id)]" }.joined(separator: ", "))
                 }
-            } else if arguments.count != 1 { throw MCPError.invalidParams("Open the cooking goal on the planet whose bag you want to check.") }
+            } else if arguments.count != 1 { throw MCPError.invalidParams("Open the recipe goal on the planet whose bag you want to check.") }
             return lines.joined(separator: "\n")
         }
         guard arguments.count == 1 else { throw MCPError.invalidParams("Choose a recipe name, catalogue slug or saved goal ID.") }

@@ -12,7 +12,7 @@ SubgroupCounts = dict[Subgroup, Annotated[int, Field(ge=0, strict=True)]]
 CARD_TRACKS = {"dishes", "furniture", "clothing"}
 
 
-def prioritize(suggestions: list[dict], plan: dict) -> str:
+def prioritize(suggestions: list[dict], plan: dict, *, dish: dict | None = None) -> str:
     """Put tied discovery milestones first, leaving the other activities and their budget intact."""
     nearest = plan.get("nearest_known_collection_rewards") or []
     tracks = [row for row in plan.get("collection_tracks", []) if row["track"] in nearest]
@@ -20,10 +20,15 @@ def prioritize(suggestions: list[dict], plan: dict) -> str:
         return "no_known_collection_milestone" if plan["status"] == "ok" else plan["status"]
     gap = tracks[0]["next_threshold"]["remaining"]
     names = " or ".join(row["track"] for row in tracks)
-    action = (f"Cook {gap} previously undiscovered {'dish' if gap == 1 else 'dishes'}."
-              if names == "dishes" else f"Look for {gap} new {'entry' if gap == 1 else 'entries'} in {names}.")
+    action = f"Check your Omnidex for one undiscovered entry in {names}."
+    if dish and dish.get("status") == "candidate" and dish.get("name"):
+        action = f"Check whether {dish['name']} is undiscovered in your Omnidex."
+        if dish.get("cookware"):
+            action += f" If it is, check the recipe at your {dish['cookware']}."
+    entry = "new discovery" if gap == 1 else "new discoveries"
     suggestions.insert(0, {"action": action,
-            "reason": "These are the closest published collection rewards among the counts you supplied or shared.",
+            "reason": f"The closest published milestone takes {gap} {entry} in {names} from the recorded count.",
+            **({"dish_to_check": dish} if dish is not None else {}),
             "source": plan.get("source"), "milestones": [
                 {"track": row["track"], "count": row["current"], "count_source": row["count_source"],
                  "observed_at": row["count_observed_at"], **row["next_threshold"],

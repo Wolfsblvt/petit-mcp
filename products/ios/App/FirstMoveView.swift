@@ -61,6 +61,11 @@ private struct FirstMoveDetails: View {
                     ForEach(Array(advice.enumerated()), id: \.offset) { index, line in
                         Text(line).font(index == 0 ? .headline : .body).textSelection(.enabled)
                     }
+                    if let goal = saved.plan.agenda(availableMinutes: Int(visitMinutes)).selected.first {
+                        RecipeIngredientLink(goal: goal, journal: .device, scope: saved.scope, sample: false) { updated in
+                            self.saved = (saved.scope, updated, saved.progress, saved.rosterCard)
+                        }
+                    }
                 } else {
                     Text("Enter a whole number from 1 to 1440 minutes.")
                 }

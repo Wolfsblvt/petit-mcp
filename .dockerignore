@@ -10,3 +10,4 @@
 !products/mcp/petit_mcp/*.py
 !products/mcp/petit_mcp/templates/
 !products/mcp/petit_mcp/templates/connect.html
+!products/mcp/petit_mcp/*.html

@@ -30,6 +30,13 @@ public struct HomeShopReading: Codable, Equatable, Sendable {
         return endsAt <= now ? "Price period ended" : "Within recorded price period"
     }
 
+    /// Returns a future reminder instant within the price period observed by Starmigo.
+    public func reminderDate(minutesBeforeEnd minutes: Int, at now: Date) -> Date? {
+        guard observedAt <= now, let endsAt, minutes > 0 else { return nil }
+        let date = endsAt.addingTimeInterval(-Double(minutes) * 60)
+        return date > now ? date : nil
+    }
+
     public func report(at now: Date = Date(), units: Int? = nil) -> String {
         var lines = ["Starmigo home shop · " + observedAt.ISO8601Format(), period(at: now)]
         if let endsAt { lines.append("Period ends: " + endsAt.ISO8601Format()) }

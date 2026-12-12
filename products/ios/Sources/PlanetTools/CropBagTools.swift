@@ -23,7 +23,7 @@ enum CropBagTools {
         annotations: .init(readOnlyHint: false, openWorldHint: false))
 
     static func report(_ operation: String, arguments: [String: Value], journal: PlayGoalJournal,
-                       scope: PlayGoalScope, shop: HomeShopReading?) async throws -> String {
+                       scope: PlayGoalScope, shop: HomeShopReading?, sampleDate: Date?) async throws -> String {
         switch operation {
         case list.name:
             guard arguments.isEmpty else { throw MCPError.invalidParams("This operation takes no arguments.") }
@@ -39,7 +39,9 @@ enum CropBagTools {
                     keep[id] = count
                 }
             }
-            return try await journal.read(scope).bagSale(using: shop, keep: keep)
+            let plan = try await journal.read(scope)
+            let prefix = sampleDate == nil ? "" : "Sample prices at the time of the reading.\n"
+            return prefix + plan.bagSale(using: shop, keep: keep, at: sampleDate ?? .now)
         default:
             guard case .string(let action) = arguments["action"], case .string(let id) = arguments["item_id"],
                   !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
