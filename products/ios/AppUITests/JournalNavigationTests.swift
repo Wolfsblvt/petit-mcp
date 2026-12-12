@@ -532,9 +532,12 @@ final class JournalNavigationTests: XCTestCase {
         let visit = app.textFields["Minutes for this visit"]
         let finish = app.buttons["finish-first-goal"]
         XCTAssertEqual(finish.label, "Finish and plan for 5 min")
+        guard finish.isEnabled && finish.isHittable else { return XCTFail(app.debugDescription) }
         finish.tap()
         let undo = app.buttons["undo-first-goal"]
-        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        guard undo.waitForExistence(timeout: 10) else {
+            return XCTFail("Finishing the goal did not offer Undo. " + app.debugDescription)
+        }
         XCTAssertEqual(visit.value as? String, "5")
         XCTAssertFalse(next.exists)
         undo.tap()
@@ -702,8 +705,11 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
         openJournalRow("Explore a sample planet", in: app)
         app.buttons["View Omnidex progress"].tap()
-        app.buttons["Find my next reward"].tap()
-        XCTAssertTrue(app.staticTexts["Check Dishes for your closest known reward."].waitForExistence(timeout: 5))
+        guard app.navigationBars["Omnidex progress"].waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        openJournalRow("Find my next reward", in: app)
+        guard app.staticTexts["Check Dishes for your closest known reward."].waitForExistence(timeout: 10) else {
+            return XCTFail("The sample reward did not appear. " + app.debugDescription)
+        }
         let fish = app.textFields["Fish"]
         fish.tap()
         fish.typeText("0")
