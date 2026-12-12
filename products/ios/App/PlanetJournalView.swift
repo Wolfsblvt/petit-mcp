@@ -626,6 +626,38 @@ struct JournalAnswerLinks: View {
 
     var body: some View {
         let used = Set(operations)
+        if !sample, scope == .personal,
+           !used.isDisjoint(with: ["get_home_crop_bids", "check_price_watches", "change_price_watch"]) {
+            NavigationLink("Open home crop bids") { HomeShopView() }
+        }
+        if used.contains("lookup_cooking_recipe") {
+            NavigationLink("Open recipe guide") {
+                RecipeGuideView(journal: goals, scope: scope, sample: sample)
+            }
+        }
+        if used.contains("plan_crop_care") {
+            NavigationLink("Open crop care") {
+                CropCareView(journal: goals, scope: scope, sample: sample)
+            }
+        }
+        if !used.isDisjoint(with: ["plan_neighbor_gift", "lookup_neighbor_gifts"]) {
+            NavigationLink("Open Neighbor gift guide") {
+                NeighborGuideView(journal: goals, scope: scope, sample: sample)
+            }
+        }
+        if used.contains("plan_luca_arbor") {
+            NavigationLink("Luca Arbor rewards and costs") { ArborView(readings: cards, role: scope.role) }
+        }
+        if used.contains("plan_memo") {
+            NavigationLink("Memos and unlocks") {
+                MemoGuideView(journal: goals, scope: scope, sample: sample)
+            }
+        }
+        if !used.isDisjoint(with: ["plan_snowfall_invitation", "plan_snowfall_keepsake"]) {
+            NavigationLink("Season of Snowfall") {
+                SnowfallView(journal: goals, scope: scope, sample: sample)
+            }
+        }
         if !sample, !used.isDisjoint(with: ["search_daily_tasks", "plan_daily_tasks"]) {
             NavigationLink("Open Daily tasks") {
                 DailyGuideView(journal: goals, scope: scope, sample: sample)
@@ -643,15 +675,31 @@ struct JournalAnswerLinks: View {
             if used.contains("plan_creature_outing") {
                 NavigationLink("Plan a creature outing") { CreatureOutingView(journal: goals, scope: scope, sample: sample) }
             }
-            if !used.isDisjoint(with: ["get_crop_bag", "change_crop_bag"]) {
+            if !used.isDisjoint(with: ["get_crop_bag", "change_crop_bag", "plan_bag_sale"]) {
                 NavigationLink("Check this crop bag") {
                     CropBagView(journal: goals, scope: scope, sample: sample)
                 }
             }
-            if !used.isDisjoint(with: ["plan_neighbor_round", "set_neighbor_visited", "get_resident_roster", "compare_neighbor_rosters"]),
-               let card = cards.first(where: { $0.role == role && $0.roster != nil }) {
-                NavigationLink("Open today’s visits") {
-                    NeighborRoundView(card: card, journal: goals, scope: scope)
+            if used.contains("find_dishes_from_my_bag") {
+                NavigationLink("What can I make?") {
+                    PantryView(journal: goals, scope: scope, sample: sample)
+                }
+            }
+            if !used.isDisjoint(with: ["get_collection_progress", "next_collection_visit", "plan_omnidex_rewards"]) {
+                NavigationLink("Find my next reward") {
+                    RewardVisit(readings: cards, journal: goals, scope: scope, sample: sample)
+                }
+            }
+            if let card = cards.first(where: { $0.role == role && $0.roster != nil }) {
+                if used.contains("plan_resident_birthdays") {
+                    NavigationLink("Resident birthdays") {
+                        ResidentBirthdayView(card: card, journal: goals, scope: scope, sample: sample)
+                    }
+                }
+                if !used.isDisjoint(with: ["plan_neighbor_round", "set_neighbor_visited", "get_resident_roster", "compare_neighbor_rosters"]) {
+                    NavigationLink("Open today’s visits") {
+                        NeighborRoundView(card: card, journal: goals, scope: scope)
+                    }
                 }
             }
         }

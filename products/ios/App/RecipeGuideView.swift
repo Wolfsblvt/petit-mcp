@@ -152,7 +152,7 @@ private struct RecipeDetailView: View {
 }
 
 /// Saved comparisons remain usable when the public menu is unavailable.
-private struct PantryView: View {
+struct PantryView: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let sample: Bool

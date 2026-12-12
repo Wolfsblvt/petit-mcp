@@ -727,6 +727,23 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(level.waitForExistence(timeout: 10))
     }
 
+    func testOpenSampleRewardsFromAnOmnidexAnswer() {
+        let app = XCUIApplication()
+        app.launch()
+        openJournalRow("Explore a sample planet", in: app)
+        XCTAssertTrue(app.navigationBars["Sample planet"].waitForExistence(timeout: 10))
+        openJournalRow("Ask about this planet", in: app)
+        XCTAssertTrue(app.buttons["What should I do next?"].waitForExistence(timeout: 10))
+        openJournalRow("How is my Omnidex coming along?", in: app)
+        let reward = app.buttons["Find my next reward"]
+        XCTAssertTrue(reward.waitForExistence(timeout: 5))
+        for _ in 0..<3 where !reward.isHittable { app.swipeUp() }
+        reward.tap()
+        XCTAssertTrue(app.navigationBars["Omnidex rewards"].waitForExistence(timeout: 5))
+        let sample = app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "Sample rewards")).firstMatch
+        XCTAssertTrue(sample.waitForExistence(timeout: 5), app.debugDescription)
+    }
+
     func testReadNamedAndUnnamedResidentsFromTheDatedSampleCard() {
         let app = XCUIApplication()
         app.launch()
