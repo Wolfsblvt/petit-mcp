@@ -60,6 +60,30 @@ class TerminalPlan(unittest.TestCase):
         self.assertNotIn("supply a discovery count", final)
         self.assertNotIn("This visit's discovery counts", final)
 
+    def test_plot_report_can_be_corrected_completed_and_removed_without_changing_the_goal(self):
+        guide = {"sections": [
+            {"id": "grades", "rows": [{"grade": "Plump", "level": 3, "how": "Plant in groups."}]},
+            {"id": "care", "rows": [{"check": "The plot is watered", "effect": "Water helps."},
+                                     {"check": "Pests are on the plant", "effect": "Lower quality."}]}]}
+        seeds = {"sections": [{"id": "crops", "rows": [{"crop": "Wheat"}]}]}
+        self.run_plan("goal", "set", "orchard", "Visit the orchard", "--estimate", "5")
+        commands = ["plot wheat", "dry pests 2 plump", "plot rice", "dry watered", "plot watered", "plot cleared",
+                    "plot wheat", "", "7", "plot off", "", ""]
+        with patch("builtins.input", side_effect=commands), patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **k: {
+                "status": "ok", "data": guide if path == "/datasets/farming" else seeds}):
+            output = self.run_plan("--minutes", "12", "--interactive")
+            original, dry, pests, clear, shorter, removed = output.split("Your Petit Planet play plan")[1:]
+            self.assertIn("1. Visit the orchard", original)
+            self.assertIn("1. Wheat · Water this plot.", dry)
+            self.assertIn("Use just one value", dry)
+            self.assertIn("1. Wheat · Remove the pests.", pests)
+            self.assertIn("1. Visit the orchard", clear)
+            self.assertIn("Reported watered and free of pests", clear)
+            self.assertIn("Requires Farming Skill 3 | reported level 2", shorter)
+            self.assertIn("Unallocated: 2 minutes", shorter)
+            self.assertNotIn("Plot check |", removed)
+            self.assertNotIn("Plot check |", self.run_plan("--interactive"))
+
     def test_boards_share_a_move_but_keep_their_own_numbers_and_credit(self):
         table = {"sections": [
             {"id": "footprints", "rows": [{"set": n, "task": "Lucky Wheel", "goal": "Spin the wheel"} for n in (1, 4)]},

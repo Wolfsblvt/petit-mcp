@@ -178,6 +178,8 @@ Start without signing in by opening **My Play Plan.cmd** and typing `add`. Enter
 
 If several planets are saved, **My Play Plan.cmd** offers a numbered list with each UID and server. Pick one for this visit or press Enter to keep the shared plan. From a terminal, `uv run petit-plan --choose-planet --minutes 15` opens the same picker with a fifteen-minute budget.
 
+Type `plot wheat` to check a plot. Enter what you see, for example `dry pests 2 plump` for an unwatered stage with pests, Farming Skill 2 and a Plump target. Leave out unknown details or use `?` for a general check. After tending the plot, `plot watered` and `plot cleared` update just those conditions. Use `plot off` to return to the rest of the plan. Plot reports last for this visit only.
+
 Type `rewards` to compare Omnidex discoveries. Enter the counts you know, for example `flowers 9 fish 0`. Changing the visit length keeps those counts. Type `rewards fish 18` to replace the entire list, `rewards card` to return to the saved card alone or `rewards off` to put your usual activities first. Your counts and changes to reward priority expire when you close the plan.
 
 Type `tasks wheel` to search the English task table by board, name or objective. Enter the numbers for the tasks you see, separated by spaces. The plan groups activities that could advance several counters. Check each counter in game, then use the numbers under **Your task boards** to mark a task complete (`tasks done 1`), reopen it (`tasks reopen 1`) or remove it (`tasks remove 1`).

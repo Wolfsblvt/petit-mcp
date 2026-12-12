@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from pydantic import TypeAdapter, ValidationError, validate_call
 
-from . import catalogue, daily_tasks, omnidex_rewards, recipes
+from . import catalogue, daily_tasks, farming, omnidex_rewards, recipes
 from .harvest import Harvest
 from .ingredients import BagCounts
 from .server import (edit_goal, forget_ingredient_count, forget_neighbor_visit, get_returning_player_brief, journal, list_goals, list_ingredient_counts,
@@ -164,6 +164,41 @@ def task_lines(report: daily_tasks.Checklist, daily: dict) -> list[str]:
     return lines
 
 
+def plot_lines(plan: dict) -> list[str]:
+    """Keep unknown conditions visible after the first recommended action."""
+    plot, target = plan["plot"], plan["target"]
+    crop = plan.get("crop") or {}
+    name = crop.get("name") or plot.get("crop") or "Any crop"
+    grade = target["grade"].replace("_", " ").title()
+    lines = ["", f"Plot check | {plain(name)} | {grade} target"]
+    if plot.get("watered_this_stage") is True and plot.get("pests_present") is False:
+        lines.append("   Reported watered and free of pests this stage.")
+    if plan["status"] != "planned":
+        lines.append("   Farming guide unavailable. Check this stage in game or try again.")
+    for step in plan["care_now"]:
+        lines.append("   " + plain(step["action"]))
+    if target["required_skill"] is not None:
+        requirement = f"   Requires Farming Skill {target['required_skill']}"
+        if plot.get("farming_skill"):
+            requirement += f" | reported level {plot['farming_skill']}"
+        lines.append(requirement)
+    if target["growing_conditions"]:
+        lines.append("   " + plain(target["growing_conditions"]))
+    if crop.get("status") == "listed":
+        variants = [plain(row["name"]) for row in crop["listed_target_variants"] if row.get("name")]
+        if variants:
+            lines.append("   " + ", ".join(variants))
+    elif crop.get("choices"):
+        lines.append("   Choose a base crop: " + ", ".join(plain(c) for c in crop["choices"] if c))
+    elif crop:
+        lines.append("   Seed details unavailable.")
+    if milestone := plan["next_listed_skill_level"]:
+        details = [plain(value) for value in (milestone["goal"], milestone["perk"]) if value]
+        lines.append("   " + " | ".join([f"Next level {milestone['level']}", *details]))
+    lines.append("   Miracle Parade | Your report applies to this stage. Harvest time and grade are uncertain.")
+    return lines
+
+
 def display(plan: dict, *, available_planets: list[dict] | None = None, interactive: bool = False,
             checklist: daily_tasks.Checklist | None = None) -> str:
     """Render the recommended actions with their evidence and any player-estimated budget."""
@@ -254,6 +289,8 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
             lines.extend(harvest_lines(sale))
     if checklist:
         lines.extend(task_lines(checklist, plan.get("daily_plan") or {}))
+    if plot := plan.get("plot_plan"):
+        lines.extend(plot_lines(plot))
     birthday_message = (plan.get("birthday_plan") or {}).get("message")
     if birthday_message:
         lines.extend(["", plain(birthday_message)])
@@ -669,12 +706,62 @@ def session_tasks(args: argparse.Namespace, query: str) -> bool:
     return True
 
 
+def session_plot(args: argparse.Namespace, crop: str) -> bool:
+    """Only replace the current report after a complete, unambiguous entry."""
+    if crop == "off":
+        args.plot = None
+        return True
+    if crop in {"watered", "cleared"}:
+        if args.plot is None:
+            print("Choose a plot first, for example 'plot wheat'.")
+            return False
+        change = {"watered_this_stage": True} if crop == "watered" else {"pests_present": False}
+        args.plot = args.plot.model_copy(update=change)
+        return True
+    if not crop:
+        crop = input("Base crop name, or Enter to cancel: ").strip()
+        if not crop:
+            return False
+    print("Report this stage: dry or watered, pests or clear. Omit unknown conditions.")
+    print("Optionally add your skill level and grade: regular, plump, strange, dreamcrown, radiant crown or stunted.")
+    words = input("Example: dry pests 2 plump. Type '?' if unsure, or Enter to cancel: ").strip().lower()
+    if not words:
+        return False
+    fields = {}
+    for word in ([] if words == "?" else words.replace("radiant crown", "radiant_crown").split()):
+        if word in {"dry", "watered"}:
+            key, value = "watered_this_stage", word == "watered"
+        elif word in {"pests", "clear"}:
+            key, value = "pests_present", word == "pests"
+        elif word.isdecimal():
+            try:
+                key, value = "farming_skill", int(word)
+            except ValueError:
+                print("Enter a valid Farming Skill level.")
+                return False
+        else:
+            key, value = "target_grade", word
+        if key in fields:
+            print("Use just one value per condition, grade or skill level.")
+            return False
+        fields[key] = value
+    try:
+        args.plot = farming.Plot(crop=crop, **fields)
+    except ValidationError:
+        print("Use a base crop, the listed conditions, a whole skill level starting at 1 and a listed grade.")
+        return False
+    return True
+
+
 def session_choice(args, first, remaining, reopen) -> str:
     """Keep the possible actions visible after comparing readings or correcting input."""
     while True:
         print("\nEnter minutes to replan, 'changes' to catch up, or press Enter to close.")
         print("Type 'add' for a new goal or 'goals' to view and edit your list.")
         print("Type 'tasks wheel' to find a task or 'tasks total 2' to set your First Bazaar count.")
+        print("Type 'plot wheat' to check a crop for this visit.")
+        if args.plot:
+            print("Use 'plot watered' after watering, 'plot cleared' after removing pests, or 'plot off' to remove the report.")
         if args.checklist and args.checklist.bazaar_first_completed is not None:
             print("Type 'tasks total off' to clear the count.")
         if args.checklist and args.checklist.tasks:
@@ -689,6 +776,10 @@ def session_choice(args, first, remaining, reopen) -> str:
             print(f"Type 'undo' to reopen {plain(reopen['action'])}.")
         try:
             choice = input("> ").strip().lower()
+            if choice == "plot" or choice.startswith("plot "):
+                if session_plot(args, choice[4:].strip()):
+                    return "refresh"
+                continue
             if choice == "tasks" or choice.startswith("tasks "):
                 if session_tasks(args, choice[5:].strip()):
                     return "refresh"
@@ -716,6 +807,7 @@ def play_session(args, harvest, keep, cooking) -> None:
     """Keep the original planet and packing choices while the player adjusts this visit."""
     minutes = args.minutes
     args.checklist = None
+    args.plot = None
     reopen = None
     restore_minutes = None
     while True:
@@ -725,7 +817,7 @@ def play_session(args, harvest, keep, cooking) -> None:
             print("That uses the planned time. Enter more minutes to keep playing.")
         else:
             result = asyncio.run(what_should_i_do_next(minutes=minutes, prioritize_reward=args.reward, uid=args.uid,
-                                                       subgroup_counts=args.subgroup, checklist=args.checklist,
+                                                       subgroup_counts=args.subgroup, checklist=args.checklist, plot=args.plot,
                                                        server=args.server, harvest=harvest, birthdays_on=args.birthdays_on,
                                                        visits_since=args.visits_since, keep_in_bag=keep, crafts_before_sale=cooking))
             available = None
