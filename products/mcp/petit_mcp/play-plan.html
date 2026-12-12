@@ -175,6 +175,18 @@
         }
       }
       if (facts.length) block.append(element("p", facts.join(" · "), "source"));
+      const invite = row.snowfall_invitation;
+      if (invite?.player_report) {
+        const report = invite.player_report;
+        const date = stamp => new Date(stamp).toLocaleString(undefined,
+          {dateStyle: "medium", timeStyle: "short"});
+        const counts = document.createElement("ul");
+        counts.append(element("li", "Starsea encounters · " + (report.starsea_encounters ?? "unknown")),
+          element("li", "Bond level · " + (report.bond_level ?? "unknown")));
+        block.append(element("h2", report.neighbor + " · Move-in requirements"), counts,
+          element("p", "Reported " + date(invite.report_as_of) + " · Season cutoff " +
+            date(invite.season_ends_exclusive_utc), "source"));
+      }
       if (row.milestones?.length) {
         const details = document.createElement("details");
         const list = document.createElement("ul");

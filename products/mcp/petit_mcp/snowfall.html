@@ -1,0 +1,93 @@
+    <section id="card" hidden>
+      <p class="label">Season of Snowfall · Neighbor Keepsakes</p>
+      <p id="season" class="source"></p>
+      <div id="choices" hidden>
+        <label for="reward">Browse rewards</label>
+        <select id="reward"></select>
+      </div>
+      <div id="estimate" aria-live="polite"></div>
+      <div id="footprints"></div>
+      <p class="source">Miracle Parade catalogue · Check stage progress and claims in game.</p>
+    </section>
+    <script>
+    const toolName = "plan_snowfall_keepsake";
+    const viewName = "Keepsake budget";
+    const access = {free: "Free track", pass_owned: "Travel Pass · reported owned",
+      pass_required: "Travel Pass required", confirm_pass: "Check that you have a Travel Pass"};
+
+    function budgetText(b) {
+      switch (b.status) {
+        case "stage_already_reached": return "Stage reached. Check whether you claimed the reward.";
+        case "stage_cost_unconfirmed": return "Check the cost of stage " + b.stage + " in game.";
+        case "check_next_stage_amount": return "Check how much is left. The next stage costs " + b.full_next_stage_cost + " Archiboos in total.";
+        case "progress_unknown": return b.archiboos_from_start + " Archiboos from the start. Tell your assistant the last stage you completed.";
+        case "next_stage_progress_unknown":
+          if (b.additional_archiboos_at_most === 0) return "Your balance covers this stage even with no partial progress.";
+          const needed = b.additional_archiboos_at_most == null
+            ? b.archiboos_from_stage_boundary + " Archiboos from the last completed stage."
+            : b.additional_archiboos_at_least + "–" + b.additional_archiboos_at_most + " more Archiboos to earn.";
+          return needed + " Check the amount left on the next stage for an exact estimate.";
+        case "calculated":
+          if (b.additional_archiboos_needed == null) return b.archiboos_to_reach_stage + " Archiboos to reach this stage.";
+          if (!b.additional_archiboos_needed) return "Your reported balance covers this stage.";
+          return b.additional_archiboos_needed + " more Archiboos to earn.";
+        default: return "Check the stage cost in game.";
+      }
+    }
+    function rewardTitle(match) {
+      return match.rewards.map(r => [r.qty, r.name || r.ref].filter(v => v != null).join(" × ")).join(", ") || "Reward";
+    }
+    function showReward(match, report) {
+      const area = byId("estimate");
+      const b = match.budget;
+      area.replaceChildren(element("h1", rewardTitle(match)),
+        element("p", match.neighbor.name + " · Stage " + match.stage + " · " +
+          (access[match.access] || "Check track access"), "label"),
+        element("h2", budgetText(b)));
+      const facts = [];
+      if (report.completed_stage != null) facts.push("Last completed stage " + report.completed_stage);
+      if (report.remaining_for_next_stage != null) facts.push(report.remaining_for_next_stage + " left on the next stage");
+      if (report.available_archiboos != null) facts.push(report.available_archiboos + " on hand");
+      if (facts.length) area.append(element("p", facts.join(" · "), "source"));
+      if (b.additional_archiboos_needed > 0 && b.shortfall_if_listed_rewards_collected != null) {
+        const left = b.shortfall_if_listed_rewards_collected;
+        area.append(element("p", left === 0 ? "The listed Footprints rewards would cover the gap."
+          : "Collect all listed Footprints rewards and you’ll still have " + left + " more to earn."));
+      }
+      if (match.extra_copy_archiboos != null) {
+        area.append(element("p", "Extra copy · " + match.extra_copy_archiboos + " Archiboos separately"));
+      }
+    }
+    function render(result) {
+      const plan = result?.structuredContent;
+      if (result?.isError || !plan) return status("Couldn’t open the Keepsake budget. Ask again with a Neighbor or reward.");
+      if (plan.status === "choose_neighbor") {
+        return status("Choose a Neighbor with your assistant: " + plan.neighbors.map(item => item.name).join(", ") + ".");
+      }
+      if (plan.status === "reward_not_found") return status("No match. Check the reward name or try a catalogue ID.");
+      if (!plan.matches?.length) return status("The reward table is unavailable. Check the event in game.");
+      const end = new Date(plan.ends_exclusive_utc).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"});
+      byId("season").textContent = plan.pass_period === "ended" ? "Redemption closed " + end
+        : plan.pass_period === "upcoming" ? "Season hasn’t started yet" : "Redeem before " + end;
+      const picker = byId("reward");
+      byId("choices").hidden = plan.matches.length < 2;
+      picker.replaceChildren(...plan.matches.map((match, i) =>
+        new Option(match.neighbor.name + " · " + match.stage + " · " + rewardTitle(match), String(i))));
+      picker.onchange = () => showReward(plan.matches[picker.selectedIndex], plan.player_report);
+      showReward(plan.matches[0], plan.player_report);
+      const tasks = byId("footprints");
+      tasks.replaceChildren();
+      const outlook = plan.footprints_outlook;
+      if (outlook?.reference_status === "ok") {
+        const details = document.createElement("details");
+        details.append(element("summary", "Open Footprints · " + outlook.potential_archiboos + " possible Archiboos"));
+        const list = document.createElement("ul");
+        for (const task of outlook.open_tasks_with_listed_rewards) list.append(element("li", task.title + " · " + task.snowfall_archiboos));
+        if (list.childElementCount) details.append(list);
+        if (outlook.unresolved_tasks.length) details.append(element("p", "Unmatched tasks are excluded. Check your board in game."));
+        tasks.append(details);
+      } else if (outlook) tasks.append(element("p", "Couldn’t check your open Footprints."));
+      byId("status").hidden = true;
+      byId("card").hidden = false;
+    }
+    </script>

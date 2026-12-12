@@ -323,7 +323,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(plan["structuredContent"]["action"])
                 self.assertEqual(brief["structuredContent"]["shop_status"], "no_matching_shared_shop")
 
-    async def test_reader_can_discover_workspace_guide_and_both_cards(self):
+    async def test_reader_can_discover_workspace_guide_and_cards(self):
         async with self.running():
             self.http.headers["Authorization"] = "Bearer " + self.token("guide-reader", READ)
             async with streamable_http_client(self.settings.resource, http_client=self.http) as (read, write, _):
@@ -337,7 +337,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(guide.mimeType, "text/plain")
                     self.assertIn("what_should_i_do_next", guide.text)
                     tools = {t.name: t for t in (await session.list_tools()).tools}
-                    for name in ("what_should_i_do_next", "get_returning_player_brief"):
+                    for name in ("what_should_i_do_next", "get_returning_player_brief", "plan_snowfall_keepsake"):
                         tool = tools[name]
                         self.assertEqual(tool.meta["securitySchemes"], [{"type": "oauth2", "scopes": [READ]}])
                         uri = tool.meta["ui"]["resourceUri"]
@@ -346,6 +346,16 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         self.assertIn(f'const toolName = "{name}"', view.text)
                         self.assertIn("ui/initialize", view.text)
                         self.assertIsNotNone(tool.outputSchema)
+                    stage = {"neighbor": [{"name": {"eng": "Gale"}, "ref": "neighbor.7"}],
+                             "stage": 1, "cost": 6, "track": {"eng": "Free"}, "reward": [{"name": {"eng": "Snow pear"}}]}
+                    table = {"sections": [{"id": "neighbor-keepsakes", "rows": [stage]}]}
+                    with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": table}):
+                        answer = await session.call_tool("plan_snowfall_keepsake", {
+                            "neighbor": "Gale", "completed_stage": 0, "remaining_for_next_stage": 5, "available_archiboos": 2})
+                    self.assertFalse(answer.isError, answer.content)
+                    match, = answer.structuredContent["matches"]
+                    self.assertEqual(match["budget"]["additional_archiboos_needed"], 3)
+                    self.assertEqual(match["rewards"][0]["name"], "Snow pear")
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_roster_upload_planning_freshness_and_removal_across_two_players(self):

@@ -17,15 +17,16 @@
     .source, #time { font-size: .85rem; color: var(--muted); }
     #time, details { border-top: 1px solid var(--rule); margin-top: 1rem; padding-top: .75rem; }
     details summary { cursor: pointer; color: var(--leaf); font-weight: 650; }
-    summary:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+    summary:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
     .options { display: flex; flex-wrap: wrap; gap: .5rem; }
     fieldset { margin: 1rem 0 .4rem; padding: 0; border: 0; min-width: 0; }
     fieldset legend { padding: 0; margin-bottom: .35rem; font-weight: 650; }
     .options button { min-height: 44px; padding: .4rem .8rem; font: inherit; color: var(--leaf);
       border: 1px solid var(--rule); border-radius: .5rem; background: var(--paper); cursor: pointer; }
     .options button[aria-pressed="true"] { border-color: var(--leaf); font-weight: 650; }
-    #duration input { width: 6rem; padding: .4rem; border: 1px solid var(--rule); border-radius: .5rem;
+    #duration input, select { width: 6rem; padding: .4rem; border: 1px solid var(--rule); border-radius: .5rem;
       color: var(--ink); background: var(--paper); font: inherit; }
+    select { width: 100%; min-height: 44px; margin-block: .35rem .7rem; }
     #duration button { background: var(--leaf); color: var(--paper); }
     ol { margin: .5rem 0 0; padding-left: 1.5rem; }
     ul { margin: .5rem 0; padding-left: 1.5rem; }
@@ -131,7 +132,7 @@
         pending = null;
         toolArguments = message.params?.arguments ?? {};
         status("Opening your " + viewName + "…");
-        showPickers([], null, [], null);
+        if (byId("planet-picker")) showPickers([], null, [], null);
       } else if (ready && message.method === "ui/notifications/tool-result") {
         pending = null;
         planets = [];

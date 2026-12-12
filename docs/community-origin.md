@@ -10,6 +10,8 @@ Ask “What should I do first in 15 minutes?” or “What changed since Friday?
 
 The visit summary compares shared planet counters, home crop bids and shelves on their own dates. Only the latest shared Neighbor list is available, so the workspace cannot compare past rosters.
 
+Ask for a **Snowfall Keepsake** by reward or Neighbor. The card shows the track, stage cost or personal shortfall, pass requirement and any listed extra-copy price. Include open Footprints to see what their rewards could cover. Browsing the returned matches stays inside the card.
+
 Give your assistant the open task titles and board names to see **Your task boards** on the play-plan card. It groups common objectives and shows alternatives for ambiguous titles. Ask for the closest Omnidex reward to compare the next thresholds against the counts you shared.
 
 To try a shorter visit, change **Minutes for this visit** on the play-plan card and choose **Replan**. Your selected planet and shop carry over. The workspace keeps your usual budget for next time.

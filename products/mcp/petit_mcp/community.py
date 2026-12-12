@@ -34,7 +34,7 @@ from .harvest import Harvest, harvest_sale, include_harvest, include_recorded_ha
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedRoster, SubmittedSeedBoard, SubmittedShop, workspace_market_inputs, workspace_watch_results
 from .progress import CollectionFocus, collection_progress, collection_suggestion, compare_readings, progress_timeline
 from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, plan_goals, session_settings
-from .server import (CHANGES_VIEW, PLAY_PLAN_VIEW, register_cards, GoalId, Language, READ_LOCAL, READ_SOURCE,
+from .server import (CHANGES_VIEW, PLAY_PLAN_VIEW, SNOWFALL_VIEW, register_cards, GoalId, Language, READ_LOCAL, READ_SOURCE,
                      find_item_uses, get_catalogue_entry, match_catalogue_names,
                      plan_crop_care, plan_memo, plan_neighbor_visit, plan_recipe, plan_snowfall_keepsake, search_catalogue)
 
@@ -826,8 +826,10 @@ def application(settings: CommunitySettings, keys=None):
             allowed_hosts=[public.netloc, "127.0.0.1:*", "localhost:*"], allowed_origins=[f"https://{public.netloc}"]))
 
     for tool in (search_catalogue, match_catalogue_names, get_catalogue_entry, find_item_uses, plan_recipe, plan_neighbor_visit,
-                 plan_crop_care, plan_memo, plan_snowfall_keepsake):
+                 plan_crop_care, plan_memo):
         app.add_tool(tool, annotations=READ_SOURCE)
+    app.add_tool(plan_snowfall_keepsake, title="Plan a Snowfall Keepsake", annotations=READ_SOURCE,
+                 meta={"ui": {"resourceUri": SNOWFALL_VIEW}})
 
     register_cards(app)
 

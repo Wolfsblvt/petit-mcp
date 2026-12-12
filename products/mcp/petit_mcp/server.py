@@ -35,6 +35,7 @@ READ_LOCAL = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorld
 READ_SOURCE = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=True)
 PLAY_PLAN_VIEW = "ui://petit-planet/play-plan-v1.html"
 CHANGES_VIEW = "ui://petit-planet/changes-v1.html"
+SNOWFALL_VIEW = "ui://petit-planet/snowfall-v1.html"
 CARD_META = {"ui": {"csp": {"connectDomains": [], "resourceDomains": []}}}
 _browser_lock = asyncio.Lock()
 
@@ -159,11 +160,11 @@ def get_progress_timeline(uid: PlanetUid, server: Region, since: AwareDatetime,
     return journal().timeline(uid, server, since, limit)
 
 
-@mcp.tool(annotations=READ_SOURCE)
+@mcp.tool(title="Plan a Snowfall Keepsake", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SNOWFALL_VIEW}})
 async def plan_snowfall_keepsake(neighbor: Name | None = None, reward: Name | None = None,
                                  completed_stage: ItemCount | None = None, remaining_for_next_stage: ItemCount | None = None,
                                  available_archiboos: ItemCount | None = None, has_travel_pass: bool | None = None,
-                                 language: Language = "eng", checklist: daily_tasks.Checklist | None = None) -> dict:
+                                 language: Language = "eng", checklist: daily_tasks.Checklist | None = None) -> snowfall.KeepsakePlan:
     """Find a seasonal Neighbor reward by name or ID. Give your last completed stage and how many more Archiboos the next stage needs for an exact personal budget."""
     return await snowfall.plan(neighbor, reward, completed_stage, remaining_for_next_stage, available_archiboos,
                                has_travel_pass, language, checklist)
@@ -871,6 +872,11 @@ def register_cards(app: FastMCP) -> None:
     def changes_view() -> str:
         """Compare independently dated planet and shop readings in a compatible assistant."""
         return _assistant_card("changes.html")
+
+    @app.resource(SNOWFALL_VIEW, title="Snowfall Keepsakes", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+    def snowfall_view() -> str:
+        """Browse stage costs, pass requirements and the player's reported progress."""
+        return _assistant_card("snowfall.html")
 
 
 register_cards(mcp)

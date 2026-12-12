@@ -1,6 +1,7 @@
-"""Exercise both planet pickers in an isolated browser with real local MCP results."""
+"""Exercise the companion cards in an isolated browser with real local MCP resources."""
 
 import asyncio
+from datetime import datetime
 import os
 from pathlib import Path
 import sys
@@ -10,7 +11,7 @@ from unittest.mock import patch
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from petit_mcp import daily_tasks, omnidex_rewards, price_history, shop_stock
+from petit_mcp import daily_tasks, omnidex_rewards, price_history, shop_stock, snowfall
 from petit_mcp.journal import Journal
 
 
@@ -188,6 +189,52 @@ async def browser_specimen():
                     first = await frame.locator("#first").inner_text()
                     assert "flowers · 8 of 10 · 3 × Ribbon" in first and "player supplied for this request" in first
                     assert not await frame.locator("#checklist").inner_text()
+
+                    invitation = await client.call_tool("what_should_i_do_next", {
+                        "snowfall_invitation": {"neighbor": "Heyu", "starsea_encounters": 0}})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": invitation.structuredContent})
+                    await frame.get_by_text("Heyu · Move-in requirements").wait_for()
+                    first = await frame.locator("#first").inner_text()
+                    assert "Starsea encounters · 0" in first and "Bond level · unknown" in first
+                    assert "Season cutoff" in first and "Invalid Date" not in first
+
+                    source = (await client.read_resource("ui://petit-planet/snowfall-v1.html")).contents[0].text
+                    await page.evaluate("window.ready=false; window.requests=[]")
+                    await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
+                    await page.wait_for_function("window.ready")
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": {"neighbor": "Gale"}})
+                    stage = {"neighbor": [{"name": {"eng": "Gale"}, "ref": "neighbor.7"}], "stage": 1}
+                    tables = {
+                        "/datasets/season-of-snowfall": {"sections": [{"id": "neighbor-keepsakes", "rows": [
+                            {**stage, "track": {"eng": "Free"}, "cost": 6, "repeat": 3,
+                             "reward": [{"name": {"eng": "Snow pear"}}]},
+                            {**stage, "track": {"eng": "Travel Pass"}, "reward": [{"name": {"eng": "Frost lantern"}}]}]}]},
+                        "/datasets/daily-tasks": {"sections": [{"id": "footprints", "rows": [
+                            {"task": {"eng": "Garden"}, "goal": {"eng": "Water trees"},
+                             "reward": [{"name": {"eng": "Snowspring Archiboo"}, "qty": 2}]}]}]}}
+                    report = daily_tasks.Checklist(tasks=[{"board": "footprints", "title": "Garden"}])
+                    with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **k: {"status": "ok", "data": tables[path]}), patch(
+                            "petit_mcp.snowfall.datetime", wraps=datetime) as clock:
+                        clock.now.return_value = snowfall.START
+                        plan = await snowfall.plan("Gale", None, 0, 5, 2, False, "eng", report)
+                        partial = await snowfall.plan("Gale", "Snow pear", 0, None, 2, None, "eng")
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": plan})
+                    await frame.get_by_role("heading", name="Snow pear").wait_for()
+                    await frame.get_by_text("Extra copy · 3 Archiboos separately").wait_for()
+                    picker = frame.get_by_role("combobox", name="Browse rewards")
+                    await picker.select_option("1")
+                    await frame.get_by_role("heading", name="Frost lantern").wait_for()
+                    estimate = await frame.locator("#estimate").inner_text()
+                    assert "Travel Pass required" in estimate and "3 more Archiboos to earn" in estimate
+                    assert "1 more to earn" in estimate and "Extra copy" not in estimate
+                    await frame.get_by_text("Open Footprints · 2 possible Archiboos").click()
+                    await frame.get_by_text("Garden · 2").wait_for()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": partial})
+                    await frame.get_by_text("0–4 more Archiboos to earn.", exact=False).wait_for()
+                    assert not await picker.is_visible()
+                    assert not await frame.locator("#footprints").inner_text()
+                    assert await page.evaluate("requests.length") == 0
 
                     save_visits(state)
                     source = (await client.read_resource("ui://petit-planet/changes-v1.html")).contents[0].text

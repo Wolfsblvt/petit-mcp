@@ -1,7 +1,7 @@
 """Plan Keepsakes and seasonal Neighbor invitations from published rules and player reports."""
 
 from datetime import UTC, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NotRequired, TypedDict
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, PastDatetime
 
@@ -12,6 +12,22 @@ NOTICE = "https://planet.hoyoverse.com/en-us/news/168255"
 START = datetime(2026, 12, 10, 22, tzinfo=UTC)
 END = datetime(2027, 2, 21, 22, tzinfo=UTC)
 BOND_TABLE = "https://api.miracleparade.com/v1/datasets/bond-levels?langs=eng"
+
+
+class KeepsakePlan(TypedDict):
+    """Keep the report and season window visible even when the catalogue is unavailable."""
+
+    status: str
+    reference: dict
+    official_notice: str
+    pass_period: Literal["upcoming", "active", "ended"]
+    ends_exclusive_utc: str
+    player_report: dict
+    coverage: str
+    neighbors: NotRequired[list[dict] | None]
+    matches: NotRequired[list[dict] | None]
+    footprints_outlook: NotRequired[dict | None]
+    earning_activity: NotRequired[str | None]
 
 
 class Invitation(BaseModel):

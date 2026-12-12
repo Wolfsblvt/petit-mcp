@@ -36,7 +36,7 @@ class PlayerJourney(unittest.IsolatedAsyncioTestCase):
                     tools = {t.name: t for t in (await client.list_tools()).tools}
                     self.assertIn("get_planet_snapshot", tools)
                     if visit == 0:
-                        for name in ("what_should_i_do_next", "get_returning_player_brief"):
+                        for name in ("what_should_i_do_next", "get_returning_player_brief", "plan_snowfall_keepsake"):
                             view_uri = tools[name].meta["ui"]["resourceUri"]
                             view = (await client.read_resource(view_uri)).contents[0]
                             self.assertEqual(view.mimeType, "text/html;profile=mcp-app")
