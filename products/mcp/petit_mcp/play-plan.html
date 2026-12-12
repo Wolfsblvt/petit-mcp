@@ -17,6 +17,18 @@
         </div>
         <p class="source">Your usual budget stays the same.</p>
       </fieldset>
+      <details id="birthdays" hidden>
+        <summary>Plan birthday visits</summary>
+        <div id="birthday-stops"></div>
+        <fieldset>
+          <label>In-game date<input id="birthday-date" type="date" required></label>
+          <p class="source">Set aside gifts from this planet’s recorded bag before cooking or pricing surplus. Your counts stay the same.</p>
+          <div class="options">
+            <button type="button" id="check-birthdays">Check birthdays</button>
+            <button type="button" id="clear-birthdays">Skip birthdays</button>
+          </div>
+        </fieldset>
+      </details>
       <div id="outing-result"></div>
       <details id="outing" hidden>
         <summary>Plan a creature outing</summary>
@@ -86,6 +98,47 @@
     const toolName = "what_should_i_do_next";
     const viewName = "play plan";
     const minutesInput = document.getElementById("minutes");
+    const birthdayDate = document.getElementById("birthday-date");
+    document.getElementById("check-birthdays").addEventListener("click", () => {
+      if (!birthdayDate.reportValidity()) return;
+      const options = {birthdays_on: birthdayDate.value};
+      if (toolArguments?.birthdays_on && toolArguments.birthdays_on !== birthdayDate.value && toolArguments.visits_since) {
+        options.visits_since = null;
+      }
+      choose("birthday visits", options);
+    });
+    document.getElementById("clear-birthdays").addEventListener("click", () => {
+      choose("the rest of this visit", {birthdays_on: null});
+    });
+    function showBirthdays(plan, editable) {
+      const panel = byId("birthdays");
+      const stops = byId("birthday-stops");
+      stops.replaceChildren();
+      const names = plan?.suggestions ?? [];
+      if (toolArguments?.visits_since && editable) {
+        const note = toolArguments.birthdays_on ? " Changing the date removes this filter." : "";
+        stops.append(element("p", "Skipping visits recorded since " + toolArguments.visits_since + "." + note, "source"));
+      }
+      if (names.length) {
+        const list = element("ul", "");
+        for (const stop of names) {
+          const gift = stop.gift;
+          const item = gift ? "Bring one " + (gift.name || gift.id) + " · " + gift.reaction : "Check your bag for a gift";
+          list.append(element("li", stop.name + " · " + item));
+        }
+        stops.append(list);
+      }
+      if (plan?.unresolved?.length) {
+        stops.append(element("p", "Unconfirmed birthdays · " + plan.unresolved.map(row => row.name).join(", "), "source"));
+      }
+      if (plan?.unnamed_roster_rows) stops.append(element("p", "Unnamed residents · " + plan.unnamed_roster_rows, "source"));
+      panel.hidden = !editable && !stops.childElementCount;
+      panel.open = Boolean(plan && stops.childElementCount);
+      panel.querySelector("fieldset").hidden = !editable;
+      panel.querySelector("summary").textContent = plan?.starting ? "Birthday visits · " + plan.starting : "Plan birthday visits";
+      birthdayDate.value = toolArguments?.birthdays_on ?? "";
+      byId("clear-birthdays").hidden = !toolArguments?.birthdays_on;
+    }
     const outingFields = ["weather", "season", "biome"];
     function checkOuting(offset) {
       const hour = byId("outing-hour");
@@ -510,6 +563,7 @@
       byId("checklist").replaceChildren(...dailyChecklist(plan.daily_plan, roles.length > 1));
       const editable = hostCapabilities.serverTools && toolArguments !== null && roles.length <= 1;
       showPlot(plan.plot_plan, editable, rows[0]);
+      showBirthdays(plan.birthday_plan, editable && roles.length === 1);
       showOuting(plan.outing_plan, editable && roles.length === 1);
       const daily = plan.daily_plan;
       const listed = [...(daily?.activities ?? []).flatMap(a => a.tasks), ...(daily?.reported_done ?? [])];

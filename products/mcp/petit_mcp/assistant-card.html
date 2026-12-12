@@ -40,9 +40,9 @@
     #footprints ul { padding-left: 0; }
     #add-tasks { color: var(--paper); background: var(--leaf); }
     select { width: 100%; min-height: 44px; margin-block: .35rem .7rem; }
-    #plot input, #outing input { width: 100%; min-height: 44px; margin-block: .35rem .7rem; }
+    #plot input, #outing input, #birthday-date { width: 100%; min-height: 44px; margin-block: .35rem .7rem; }
     .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 0 .75rem; }
-    #duration button, #compare-rewards, #progress button, #apply-plot, #apply-outing { background: var(--leaf); color: var(--paper); }
+    #duration button, #compare-rewards, #progress button, #apply-plot, #apply-outing, #check-birthdays { background: var(--leaf); color: var(--paper); }
     ol { margin: .5rem 0 0; padding-left: 1.5rem; }
     ul { margin: .5rem 0; padding-left: 1.5rem; }
     li { padding-left: .2rem; }
@@ -106,7 +106,7 @@
     }
     function setPending(request) {
       pending = request;
-      const controls = "#checklist button, #checklist input, #task-search fieldset, #plot fieldset, #plot-result button, #outing fieldset, #progress fieldset, #footprints button, #reward, #neighbor-picker";
+      const controls = "#checklist button, #checklist input, #task-search fieldset, #plot fieldset, #plot-result button, #outing fieldset, #birthdays fieldset, #progress fieldset, #footprints button, #reward, #neighbor-picker";
       for (const control of document.querySelectorAll(controls)) control.disabled = Boolean(request);
     }
     function choose(label, args) {
@@ -129,6 +129,8 @@
         if (role && !samePlanet(role, args) && toolArguments?.checklist) args.checklist = null;
         if (role && !samePlanet(role, args) && toolArguments?.plot) args.plot = null;
         if (role && !samePlanet(role, args) && toolArguments?.creature_outing) args.creature_outing = null;
+        if (role && !samePlanet(role, args) && toolArguments?.birthdays_on) args.birthdays_on = null;
+        if (role && !samePlanet(role, args) && toolArguments?.visits_since) args.visits_since = null;
         if (role && !samePlanet(role, args) && toolArguments?.subgroup_counts) {
           args.subgroup_counts = null;
           args.prioritize_reward = true;
@@ -182,6 +184,8 @@
               (args.source ?? null) !== (data.planet_progress.source_filter ?? null)) ||
             (minutes && data.session_plan?.available_minutes !== minutes) ||
             (args.plot && !data.plot_plan?.plot) ||
+            (args.birthdays_on && (!data.birthday_plan ||
+              (data.birthday_plan.starting && data.birthday_plan.starting !== args.birthdays_on))) ||
             (args.creature_outing && data.matching_planets?.length === 1 && !data.outing_plan?.report) ||
             (toolName === "plan_snowfall_keepsake" && !data.matches?.some(m => m.neighbor.ref === args.neighbor))) {
           planetStatus("Couldn’t open that " + viewName + ". Choose again or ask your assistant.");
@@ -232,6 +236,14 @@
           selection.creature_outing = data.outing_plan?.report ?? null;
           labels.push(selection.creature_outing ? "these outing conditions " + JSON.stringify(selection.creature_outing)
             : "a plan without the previous outing conditions");
+        }
+        if (Object.hasOwn(args, "birthdays_on")) {
+          selection.birthdays_on = args.birthdays_on;
+          labels.push(args.birthdays_on ? "a birthday check for " + args.birthdays_on : "a plan without birthday gifts");
+        }
+        if (Object.hasOwn(args, "visits_since")) {
+          selection.visits_since = args.visits_since;
+          labels.push(args.visits_since ? "a visit round starting at " + args.visits_since : "all recorded visits");
         }
         if (hostCapabilities.updateModelContext?.structuredContent) {
           send({id: nextId++, method: "ui/update-model-context", params: {structuredContent: selection}});

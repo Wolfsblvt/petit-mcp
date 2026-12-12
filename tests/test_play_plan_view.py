@@ -481,6 +481,55 @@ async def browser_specimen():
                     await page.wait_for_function("requests.length === 5")
                     assert await page.evaluate("requests[4].params.arguments") == {**planets[1], "creature_outing": None}
 
+                    # Check the literal game date and share the choice without copying roster or gift details.
+                    await page.evaluate("window.requests=[]")
+                    since = "2026-03-01T10:00:00+02:00"
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": {"visits_since": since}})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": result.structuredContent})
+                    await frame.get_by_role("button", name="42 · garden").click()
+                    await page.wait_for_function("requests.length === 1")
+                    await answer_visit()
+                    await page.wait_for_function("requests.length === 2")
+                    await frame.get_by_text("Plan birthday visits").click()
+                    birthday = frame.locator("#birthdays")
+                    await birthday.get_by_label("In-game date").fill("2026-03-01")
+                    await birthday.get_by_role("button", name="Check birthdays").click()
+                    await page.wait_for_function("requests.length === 3")
+                    selection = {**planets[0], "birthdays_on": "2026-03-01", "visits_since": since}
+                    assert await page.evaluate("requests[2].params.arguments") == selection
+                    await deliver(id=await page.evaluate("requests[2].id"), result={"structuredContent": {
+                        "matching_planets": planets[:1], "recommendations": [{"action": "Look for Vale."}],
+                        "birthday_plan": {"starting": "2026-03-01", "unnamed_roster_rows": 1,
+                            "suggestions": [{"name": "Vale", "gift": {"name": "Wheat", "reaction": "loved"}}]}}})
+                    await page.wait_for_function("requests.length === 4")
+                    assert await page.evaluate("requests[3].params.structuredContent") == {
+                        "selected_planet": planets[0], "birthdays_on": "2026-03-01", "visits_since": since}
+                    assert "Vale · Bring one Wheat · loved" in await birthday.inner_text()
+                    assert "Unnamed residents · 1" in await birthday.inner_text()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await frame.get_by_role("button", name="42 · hill").click()
+                    await page.wait_for_function("requests.length === 5")
+                    assert await page.evaluate("requests[4].params.arguments") == {
+                        **planets[1], "birthdays_on": None, "visits_since": None}
+                    await answer_visit()
+                    await page.wait_for_function("requests.length === 6")
+                    assert "Vale" not in await birthday.inner_text()
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": selection})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        "matching_planets": planets[:1], "recommendations": [{"action": "Check the date."}],
+                        "birthday_plan": {"starting": "2026-03-01"}}})
+                    await birthday.get_by_label("In-game date").fill("2026-03-02")
+                    await birthday.get_by_role("button", name="Check birthdays").click()
+                    await page.wait_for_function("requests.length === 7")
+                    assert await page.evaluate("requests[6].params.arguments") == {
+                        **planets[0], "birthdays_on": "2026-03-02", "visits_since": None}
+                    await answer_visit()
+                    await page.wait_for_function("requests.length === 8")
+                    await frame.get_by_text("Plan birthday visits").click()
+                    await birthday.get_by_role("button", name="Skip birthdays").click()
+                    await page.wait_for_function("requests.length === 9")
+                    assert await page.evaluate("requests[8].params.arguments.birthdays_on") is None
+
                     invitation = await client.call_tool("what_should_i_do_next", {
                         "snowfall_invitation": {"neighbor": "Heyu", "starsea_encounters": 0}})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": invitation.structuredContent})

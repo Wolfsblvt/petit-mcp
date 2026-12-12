@@ -30,6 +30,8 @@ These edits affect this visit only. Switching to another planet clears the repor
 
 Try “I’ve discovered nine flowers. What should I do first in fifteen minutes?” You can give counts before connecting a planet. Changing the time keeps those counts for the current plan. Switching to another planet clears them and looks for rewards on that planet instead.
 
+For a birthday visit, select one planet, open **Plan birthday visits** and enter the date shown in game. **Check birthdays** shows what to bring and flags residents whose birthdays could not be confirmed. Ask your assistant to skip visits recorded since the start of your round. Changing the date drops that filter. **Skip birthdays** releases the birthday gifts for this plan. Switching planets clears the date and round filter.
+
 On an interactive card, open **Compare Omnidex rewards**. If several planets match, choose one first. Fill in the discovery counts you know and choose **Compare counts**. Clear every field to compare just the card readings. **Skip rewards** returns to the other activities. These buttons send the revised choices through your assistant to the planner. They leave your saved preferences alone.
 
 <img src="images/assistant-rewards.png" width="320" alt="With eight flowers discovered and zero fish, two more flower discoveries would earn three sample ribbons.">

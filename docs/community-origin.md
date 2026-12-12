@@ -20,6 +20,8 @@ Ask “What does my next Luca Arbor level award?” The planner uses the latest 
 
 ### Plan a round of Neighbor visits
 
+On an interactive play-plan card, select one planet and open **Plan birthday visits**. Enter the date shown in game and choose **Check birthdays**. The card lists gifts and unconfirmed names. **Skip birthdays** returns the reserved gifts to the available bag for this plan. Switching planets clears the date and the visit filter.
+
 Give the assistant the date shown in game and ask “Whose birthday is coming up this week?” `plan_resident_birthdays` matches names from the shared roster to catalogue dates, beginning with that day. Unnamed residents, uncertain matches and missing dates stay separate. Check the event in game.
 
 For today’s visit, give `what_should_i_do_next` the in-game date as `birthdays_on` and the start of your round as `visits_since` with its time zone. The plan skips visits you have already recorded this round. If you also ask to price your recorded bag at a named shop, it sets aside gifts for the remaining birthday visits before allocating ingredients for recipes and pricing the surplus. The counts in your bag stay unchanged.
