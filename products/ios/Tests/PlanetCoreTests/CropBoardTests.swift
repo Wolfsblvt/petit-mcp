@@ -70,7 +70,41 @@ final class CropBoardTests: XCTestCase {
         for data in [try packet(boardVisit: "other"), try packet(newerHome: true)] {
             let shop = try HomeShopJournal.latestDisplay(in: data)
             XCTAssertNil(shop.board)
+            XCTAssertTrue(shop.harvestReport([.init(crop: "Wheat", quantity: 2)]).contains("same visit"))
             XCTAssertTrue(shop.report().contains("17 Dough per unit"))
         }
+    }
+
+    func testMixedHarvestChoosesOneBuyerAndMarksUnpricedStacks() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-shop", withExtension: "json", subdirectory: "Fixtures"))
+        let shop = try HomeShopJournal.latestDisplay(in: Data(contentsOf: url))
+        let date = try XCTUnwrap(shop.board?.observedAt)
+        let stacks = [HarvestStack(crop: "wheat", quantity: 2), HarvestStack(crop: "sample-turnip", quantity: 8)]
+        let result = shop.harvestReport(stacks, at: date)
+        for expected in ["Check buyer Sample Hill", "Total: 130 Dough", "home at 17 each · 34 Dough",
+                         "Sample Hill at 12 each · 96 Dough", "1 unpriced stack"] {
+            XCTAssertTrue(result.contains(expected), result)
+        }
+        XCTAssertFalse(result.contains("Sample Garden"))
+        let partial = shop.harvestReport(stacks + [.init(crop: "Pear", quantity: 3)], at: date)
+        XCTAssertTrue(partial.contains("Known subtotal: 130 Dough"), partial)
+        XCTAssertTrue(partial.contains("Pear [sample-pear] · no confirmed bid"))
+        XCTAssertTrue(shop.harvestReport(stacks, at: try XCTUnwrap(shop.endsAt)).contains("Refresh"))
+        XCTAssertTrue(shop.harvestReport([.init(crop: "Wheat", quantity: .max)], at: date).contains("too large"))
+    }
+
+    func testHarvestAssistantResolvesGradesAndOmitsDisputedPrices() async throws {
+        let shop = try HomeShopJournal.latestDisplay(in: packet())
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), homeShop: shop)
+        let ambiguous = try await session.answer("get_home_crop_bids", harvest: [.init(crop: "wheat", quantity: 1)])
+        XCTAssertTrue(ambiguous.contains("042, 41"), ambiguous)
+        let result = try await session.answer("get_home_crop_bids", harvest: [.init(crop: "41", quantity: 8)])
+        XCTAssertTrue(result.contains("Total: 168 Dough"), result)
+        XCTAssertTrue(result.contains("Check buyer Garden"))
+        XCTAssertTrue(result.contains("gain: 32 Dough"))
+        XCTAssertTrue(result.contains("incomplete bids were excluded"))
+        let repeated = try await session.answer("get_home_crop_bids", harvest: [.init(crop: "41", quantity: 1), .init(crop: "41", quantity: 2)])
+        XCTAssertTrue(repeated.contains("Combine the quantities"))
+        await session.close()
     }
 }
