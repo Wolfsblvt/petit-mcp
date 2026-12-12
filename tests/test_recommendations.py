@@ -33,6 +33,31 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
                 {"id": 30, "unit_price": 90, "stale_period": False}]
         save(self.root / "crop_list.json", {**common, "visit": visit, "kind": "crop_list", "facts": {"entries": rows}})
 
+    async def test_plan_prices_one_recorded_bag_after_reserving_cooking_ingredients(self):
+        self.market()
+        common = {"source": "Starmigo", "observed_at": "2026-01-02T00:00:00+00:00", "visit": "single-read"}
+        save(self.root / "crop_list.json", {**common, "kind": "crop_list", "facts": {"entries": [
+            {"id": 14, "unit_price": 20, "stale_period": False, "visit_code": "Garden"}]}})
+        role = {"uid": "42", "server": "fixture"}
+        server.record_bag_counts(**role, counts={"crop.14": 10, "crop.99": 3})
+        grades = {"sections": [{"rows": [{"item": [{"ref": "crop.14", "name": {"eng": "Wheat"}}]}]}]}
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": grades}):
+            plan = await what_should_i_do_next(keep_in_bag={"crop.14": 4})
+        move = plan["recommendations"][0]
+        self.assertEqual((move["visit_code"], move["unpriced_item_ids"]), ("Garden", ["crop.99"]))
+        bag = plan["recorded_harvest"]
+        self.assertEqual(bag["role"], role)
+        self.assertEqual(bag["sale"]["complete_trips"][0]["total_proceeds"], 120)
+        self.assertEqual((bag["stacks"][0]["quantity"], bag["stacks"][0]["keep_quantity"]), (10, 4))
+        server.record_bag_counts("43", "other", {"crop.14": 7})
+        with patch("petit_mcp.catalogue.fetch") as fetch:
+            ambiguous = await what_should_i_do_next(keep_in_bag={})
+            self.assertEqual(ambiguous["recorded_harvest"]["status"], "choose_role")
+            reserved = await what_should_i_do_next(**role, keep_in_bag={"crop.14": 10, "crop.99": 3})
+            self.assertEqual(reserved["recorded_harvest"]["status"], "all_reserved")
+            self.assertEqual(len(reserved["recorded_harvest"]["stacks"]), 2)
+            fetch.assert_not_awaited()
+
     async def test_unqualified_first_move_uses_only_one_planets_roster_or_offers_a_choice(self):
         book = Journal(self.root / "companion.sqlite3")
         role = {"uid": "42", "server": "fixture"}
@@ -87,6 +112,13 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         partial = await what_should_i_do_next(minutes=15, harvest=[*stacks, HarvestStack(crop="Unknown", quantity=1)])
         self.assertIn("Fish at the pond", partial["recommendations"][0]["action"])
         self.assertIsNone(partial["harvest_comparison"]["partial_trips"][0]["total_proceeds"])
+        offer = partial["recommendations"][1]
+        self.assertEqual((offer["visit_code"], offer["known_proceeds"], offer["unpriced_crops"]), ("Garden", 44, ["Unknown"]))
+        self.assertIn("44 Dough", offer["reason"])
+        home_partial = await what_should_i_do_next(harvest=[stacks[0], HarvestStack(crop="Unknown", quantity=1)])
+        home = home_partial["recommendations"][-1]
+        self.assertEqual((home["known_proceeds"], home["unpriced_crops"]), (20, ["Unknown"]))
+        self.assertNotIn("visit_code", home)
         self.market(end="1")
         stale = await what_should_i_do_next(harvest=stacks)
         self.assertEqual(stale["harvest_comparison"]["status"], "needs_fresh_prices")
@@ -147,6 +179,20 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         save(self.root / "crop_list.json", board)
         first = (await what_should_i_do_next(crop="Test crop", quantity=3))["recommendations"][0]
         self.assertEqual((first["visit_code"], first["unit_bid"]), (None, 20))
+
+    async def test_first_move_prices_the_stack_at_home_when_no_displayed_buyer_pays_more(self):
+        self.market()
+        board = server.get_market_observation("crop_list")
+        for entries in ([{"id": 14, "unit_price": 10, "stale_period": False, "visit_code": "Garden"}], []):
+            with self.subTest(entries=entries):
+                board["facts"]["entries"] = entries
+                save(self.root / "crop_list.json", board)
+                first = (await what_should_i_do_next(crop="Test crop", quantity=8))["recommendations"][0]
+                self.assertEqual((first["sell_at"], first["unit_bid"], first["proceeds"]), ("home", 10, 80))
+                self.assertEqual(first["observed_at"], "2026-01-02T00:00:00+00:00")
+                self.assertEqual(first["rows_examined"], len(entries))
+                self.assertIn("80 Dough", first["action"])
+                self.assertIn("displayed board", first["reason"])
 
     def test_comparison_requires_same_visit_and_known_active_period(self):
         self.market(visit="earlier")

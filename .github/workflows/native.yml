@@ -1,0 +1,35 @@
+name: Test native companion
+on:
+  push:
+    branches: [main]
+    paths: ['products/ios/**', '.github/workflows/native.yml']
+  pull_request:
+    paths: ['products/ios/**', '.github/workflows/native.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    runs-on: macos-26
+    defaults:
+      run:
+        working-directory: products/ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test native game operations on macOS
+        run: swift test
+      - name: Exercise the journal, local tools and chat availability on iPhone
+        run: |
+          test -d "$(xcrun --sdk iphonesimulator --show-sdk-path)/System/Library/Frameworks/FoundationModels.framework"
+          phone=$(xcrun simctl list devices available --json | jq -er '[.devices | to_entries[] | select(.key | contains(".iOS-")) | select((.key | split(".iOS-")[1] | split("-")[0] | tonumber) >= 26) | .value[] | select(.name | startswith("iPhone"))][0].udid')
+          xcrun simctl bootstatus "$phone" -b
+          xcodebuild test -project PlanetJournal.xcodeproj -scheme PlanetJournal \
+            -destination "id=$phone" -parallel-testing-enabled NO \
+            -derivedDataPath "$RUNNER_TEMP/planet-ios" -resultBundlePath "$RUNNER_TEMP/journal-test.xcresult"
+      - name: Export sample screen
+        run: xcrun xcresulttool export attachments --path "$RUNNER_TEMP/journal-test.xcresult" --output-path "$RUNNER_TEMP/journal-screens"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sample-planet-screen
+          path: ${{ runner.temp }}/journal-screens/*.png

@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 
 from . import catalogue
-from .market import unix_seconds
+from .market import unit_bid, unix_seconds
 
 
 def grade_index(data: dict | None, language: str) -> dict[str, list[dict]] | None:
@@ -83,8 +83,8 @@ async def home_bids(shop: dict, language: str) -> dict:
     result["catalogue"] = lookup
     prices = {}
     for row in rows:
-        if row.get("id") is not None and type(row.get("unit_price")) is int:
-            prices.setdefault(str(row["id"]), set()).add(row["unit_price"])
+        if row.get("id") is not None:
+            prices.setdefault(str(row["id"]), set()).add(unit_bid(row))
     conflicts = {key for key, values in prices.items() if len(values) > 1}
     result["bids"] = [assess(row, grades, conflicts) for row in rows]
     if grades is None:

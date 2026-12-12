@@ -3,7 +3,7 @@
 import asyncio
 import os
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -15,7 +15,7 @@ from . import account, catalogue, checkin, crop_prices, farming, gathering, hunt
 from .journal import Journal
 from . import arbor, bag_names, daily_tasks, memos, seed_shopping, snowfall, wallet
 from .connection_status import connection_status, saved_check_in
-from .harvest import Harvest, harvest_sale, include_harvest, recorded_sale
+from .harvest import Harvest, harvest_sale, include_harvest, include_recorded_harvest, recorded_sale
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, compare_stock, observation_time, plan_from_records
 from .market import crop_quotes, latest_market, saved_market, stock_matches, unix_seconds, watch_result
@@ -262,6 +262,16 @@ async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: v
     """Plan whom to visit and what to bring from your dated bag. Give since to exclude visits already made this round."""
     itinerary = plan_neighbor_round(uid, server, candidates, since, limit)
     return await neighbors.pack_round(itinerary, journal().ingredient_counts(uid, server), language)
+
+
+@mcp.tool(annotations=READ_SOURCE)
+async def plan_resident_birthdays(uid: PlanetUid, server: Region, starting: date,
+                                  days: Annotated[int, Field(ge=1, le=366)] = 7, language: Language = "eng") -> dict:
+    """Find birthdays among residents on your dated Planet Card and choose gifts. Supply the calendar date shown
+    in game and the number of dates to include, counting that date as the first. Check birthday events in game."""
+    book = journal()
+    return await neighbors.birthdays(book.observed_neighbors(uid, server), book.ingredient_counts(uid, server),
+                                     starting, days, language)
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -580,7 +590,7 @@ def find_crop_buyers(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
             "conflicting_visit_bids": quotes["conflicting_visit_bids"], "observed_at": board["observed_at"],
             "conflicting_home_bids": quotes.get("conflicting_home_bids", []),
             "home_observed_at": shop["observed_at"], "home_period_ends_unix": unix_seconds(shop["facts"]["crop_refresh_end_unix"]),
-            "coverage": "Matching current listings. Different prices for the same crop and visit code need confirmation. "
+            "coverage": "Matching current listings. Conflicting or incomplete prices for one crop and buyer need confirmation. "
                         "Check availability before visiting."}
 
 
@@ -593,11 +603,40 @@ def plan_harvest_sale(harvest: Harvest,
 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, keep: BagCounts | None = None,
-                                     language: Language = "eng", limit: Annotated[int, Field(ge=1, le=20)] = 5) -> dict:
-    """Price the crops in this planet's dated bag, keep chosen quantities by catalogue ID, and compare a single buyer visit."""
-    result = await recorded_sale(journal().ingredient_counts(uid, server), get_market_observation("shop"),
-                                 get_market_observation("crop_list"), keep or {}, language, limit)
-    return {**result, "role": {"uid": uid, "server": server}}
+                                     language: Language = "eng", limit: Annotated[int, Field(ge=1, le=20)] = 5,
+                                     crafts_by_recipe: recipes.CraftingList | None = None) -> dict:
+    """Price this planet's surplus for a single buyer trip. Optionally reserve ingredients for recipe slugs and craft counts.
+
+    Explicit keep quantities are minimums including the recipe reserve. If the recorded bag cannot cover a recipe,
+    return the ingredient checks before suggesting any sale.
+    """
+    role = {"uid": uid, "server": server}
+    return await _planet_bag_sale(journal().ingredient_counts(**role), role, get_market_observation("shop"),
+                                  get_market_observation("crop_list"), keep, crafts_by_recipe, language, limit)
+
+
+async def _planet_bag_sale(records, role, shop, board, keep, crafts_by_recipe, language, limit, *, birthday_gifts=()):
+    """Reserve from the same bag snapshot used to price this planet’s remaining stacks."""
+    context = {"role": role}
+    reserves = dict(keep or {})
+    gifts = {gift["id"]: gift["pack_quantity"] for gift in birthday_gifts}
+    if gifts:
+        context["birthday_reserve"] = birthday_gifts
+        for item, amount in gifts.items():
+            reserves[item] = max(reserves.get(item, 0), amount)
+    if crafts_by_recipe:
+        crafting = await recipes.plan_session(crafts_by_recipe, language, role["uid"], role["server"], records, set_aside=gifts)
+        stock = crafting.get("stock_comparison", {})
+        if stock.get("status") != "covered_by_recorded_counts":
+            return {**context, "status": "check_recipe_before_sale", "crafting_plan": crafting,
+                    "source": "player-recorded bag and Miracle Parade recipes"}
+        ingredients = stock["allocated_counts"]
+        context["recipe_reserve"] = {"crafts_by_recipe": crafts_by_recipe, "quantities": ingredients,
+                                     "source": crafting["source"], "records_used": stock["records_used"]}
+        for item, amount in ingredients.items():
+            reserves[item] = max(reserves.get(item, 0), gifts.get(item, 0) + amount)
+    result = await recorded_sale(records, shop, board, reserves, language, limit)
+    return {**result, **context}
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -651,16 +690,53 @@ def update_play_preferences(preferences: PlayPreferences) -> dict:
     return {"preferences": journal().update_preferences(preferences)}
 
 
+async def session_birthdays(roles: list[dict], day: date, language: Language, visits_since: datetime | None,
+                            records: list[dict]) -> dict:
+    if not roles:
+        return {"status": "no_matching_role", "message": "A birthday lookup needs a matching planet with a saved roster."}
+    if len(roles) > 1:
+        return {"status": "choose_role", "message": "Choose one saved planet to check its birthdays."}
+    book = journal()
+    role = roles[0]
+    visited = {}
+    if visits_since is not None:
+        visited = {row["name"].casefold(): row["visited_at"] for row in book.latest_visits(**role)
+                   if datetime.fromisoformat(row["visited_at"]) >= visits_since}
+    result = await neighbors.birthdays(book.observed_neighbors(**role), records,
+                                       day, 1, language, visited=visited)
+    if result.get("already_visited"):
+        names = ", ".join(row["name"] for row in result["already_visited"])
+        result["message"] = f"Birthday visits already recorded this round: {names}."
+        return result
+    if not result.get("suggestions"):
+        messages = {
+            "planned": "No birthday was confirmed among the residents matched to catalogue dates.",
+            "no_named_residents": "Save a Planet Card with named residents to look up their birthdays.",
+        }
+        result["message"] = result.get("action") or messages.get(result["status"], "The community birthday catalogue could not be read. Try again later.")
+    return result
+
+
 @mcp.tool(title="Plan my next play session", annotations=READ_SOURCE)
 async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None = None,
                                quantity: Annotated[int, Field(ge=1)] = 1, uid: str | None = None, server: Region | None = None,
                                collection_focus: CollectionFocus | None = None, use_saved_preferences: bool = True,
                                harvest: Harvest | None = None, prioritize_reward: bool | None = None,
                                language: Language = "eng", checklist: daily_tasks.Checklist | None = None,
-                               snowfall_invitation: snowfall.Invitation | None = None) -> PrivatePlayPlan:
-    """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, Omnidex reward priority or a seasonal Neighbor invitation target."""
+                               snowfall_invitation: snowfall.Invitation | None = None,
+                               birthdays_on: date | None = None, visits_since: AwareDatetime | None = None,
+                               keep_in_bag: Annotated[dict[ItemId, ItemCount], Field(max_length=500)] | None = None,
+                               crafts_before_sale: recipes.CraftingList | None = None) -> PrivatePlayPlan:
+    """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, reward priority or
+    seasonal invitation target. Give birthdays_on for the in-game birthday date. Give visits_since with a time
+    zone to skip Neighbors already visited in this round. To price this planet's recorded crops, pass keep_in_bag
+    with reserve quantities by catalogue ID, {} for all surplus, or crafts_before_sale with the planned crafts per recipe slug.
+    Packed birthday gifts are set aside before allocating ingredients and pricing the remainder."""
     if harvest is not None and crop is not None:
         raise ValueError("Include the crop and its quantity in the harvest, or provide the single crop separately.")
+    pricing_bag = keep_in_bag is not None or crafts_before_sale is not None
+    if pricing_bag and (crop is not None or harvest is not None):
+        raise ValueError("Choose either recorded bag surplus or explicitly supplied harvest quantities.")
     book = journal()
     settings = session_settings(book.play_preferences() if use_saved_preferences else {}, minutes, collection_focus, prioritize_reward)
     prioritize_reward = settings["prioritize_reward"]
@@ -670,7 +746,9 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     daily = await daily_tasks.include(suggestions, checklist, language) if checklist is not None else None
     shop = get_market_observation()
     watches = book.crop_watches()
-    board = get_market_observation("crop_list") if watches or harvest is not None else {}
+    board = get_market_observation("crop_list") if watches or harvest is not None or pricing_bag else {}
+    roles = [role for role in book.planning_roles() if (uid is None or uid == role["uid"]) and
+             (server is None or server == role["server"])]
     for watch in watches:
         match = watch_result(watch, shop, board)
         if match["status"] == "target_met":
@@ -684,9 +762,23 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     if not offer or (offer["gain_over_home"] is not None and offer["gain_over_home"] <= 0):
         offer = offers[0] if offers else None
     sale = None
+    bag_sale = None
+    records = book.ingredient_counts(**roles[0]) if len(roles) == 1 and (pricing_bag or birthdays_on is not None) else []
+    birthday_plan = await session_birthdays(roles, birthdays_on, language, visits_since, records) if birthdays_on is not None else None
     if harvest is not None:
         sale = harvest_sale(shop, board, harvest, 1)
         suggestions = include_harvest(suggestions, sale)
+    elif pricing_bag:
+        if len(roles) == 1:
+            role = roles[0]
+            bag_sale = await _planet_bag_sale(records, role, shop, board, keep_in_bag, crafts_before_sale, language, 1,
+                                              birthday_gifts=(birthday_plan or {}).get("packing_list", []))
+            suggestions = include_recorded_harvest(suggestions, bag_sale)
+        else:
+            bag_sale = {"status": "choose_role" if roles else "no_matching_bag", "matching_planets": roles}
+            if not roles:
+                suggestions.append({"action": "Record crop quantities for the planet you want to sell from.",
+                                    "reason": "No saved planet matches this bag selection.", "source": "player bag journal"})
     elif offer and (offer["gain_over_home"] is None or offer["gain_over_home"] > 0):
         reason = (f"The board lists {offer['proceeds']} for this quantity. The home bid is unknown."
                   if offer["gain_over_home"] is None else
@@ -699,16 +791,25 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                "observed_at": comparison["observed_at"], "rows_examined": comparison["board_rows_seen"]})
     elif comparison.get("conflicting_visit_bids"):
         suggestions.append({"action": f"Confirm the listed price for {comparison['crop']} before travelling.",
-                            "reason": "The same buyer advertised different prices for this crop in one reading.",
+                            "reason": "The same buyer has conflicting or incomplete prices for this crop in one reading.",
                             "source": "Starmigo Greenmarket", "observed_at": comparison["observed_at"],
                             "conflicting_visit_bids": comparison["conflicting_visit_bids"]})
+    elif comparison.get("home_proceeds") is not None:
+        reason = ("No confirmed bid on the displayed board pays more than home." if offers else
+                  "The displayed board has no confirmed matching bid.")
+        suggestions.insert(0, {
+            "action": f"Sell {quantity} {comparison['crop']} at home for {comparison['home_proceeds']} Dough.",
+            "reason": reason, "source": "Starmigo Greenmarket", "sell_at": "home",
+            "unit_bid": comparison["home_unit_bid"], "proceeds": comparison["home_proceeds"],
+            "observed_at": comparison["home_observed_at"], "board_observed_at": comparison["observed_at"],
+            "expires_unix": comparison["home_period_ends_unix"], "rows_examined": comparison["board_rows_seen"],
+        })
     elif shop.get("crop_period_expired") is False and shop["facts"].get("crops"):
         suggestions.append({"action": "Compare today's crop bids with the harvest you have.",
                             "source": "Starmigo shop", "reason": "The observed crop period is still open.",
                             "price_range_lookup": "assess_home_crop_bids",
                             "observed_at": shop["observed_at"], "expires_unix": shop["facts"]["crop_refresh_end_unix"]})
-    roles = [role for role in book.planning_roles() if (uid is None or uid == role["uid"]) and
-             (server is None or server == role["server"])]
+    birthday_visits = neighbors.birthday_moves(birthday_plan) if birthday_plan else []
     if len(roles) == 1:
         role = roles[0]
         wanted = book.collection_entries(**role, state="wanted", category=None, limit=1, offset=0)["entries"]
@@ -717,8 +818,13 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
         card = book.collection_card(book.latest(**role) or {})
         if suggestion := collection_suggestion(card, collection_focus):
             suggestions.append(suggestion)
-        if visit := visits.first_visit(plan_neighbor_round(**role, limit=1)):
-            suggestions.append(visit)
+        if not birthday_visits:
+            itinerary = plan_neighbor_round(**role, since=visits_since, limit=1)
+            if visit := visits.first_visit(itinerary):
+                suggestions.append(visit)
+            elif itinerary["already_visited_count"]:
+                suggestions.append({"action": "Wrap up your Neighbor round.", "source": "player visit journal",
+                                    "reason": f"Every named candidate has a visit recorded since {itinerary['since']}."})
     elif len(roles) > 1:
         suggestions.append(choose_planet_move(roles))
     reward_status = None
@@ -731,6 +837,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
             states = book.recipe_collection_states(role["uid"], role["server"])
             records = book.ingredient_counts(role["uid"], role["server"])
             suggestions[0]["dish_to_check"] = await recipes.reward_dish(states, language, records, role["uid"], role["server"])
+    suggestions[:0] = birthday_visits
     if snowfall_invitation is not None:
         suggestions.insert(0, snowfall.invitation_move(snowfall_invitation, datetime.now(UTC)))
     if not suggestions:
@@ -740,6 +847,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                             "reason": "No recorded goal fits the supplied time." if active else "Your journal has no open goals yet."})
     return {"recommendations": suggestions, "session_plan": session_plan, "session_settings": settings,
             "open_goals": len(active), "market_status": shop["status"],
+            **({"birthday_plan": birthday_plan} if birthday_plan is not None else {}),
+            **({"recorded_harvest": bag_sale} if bag_sale is not None else {}),
             **({"daily_plan": daily} if daily is not None else {}),
             **({"reward_status": reward_status} if prioritize_reward else {}),
             "matching_planets": roles, **({"harvest_comparison": sale} if sale is not None else {}),

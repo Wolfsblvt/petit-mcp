@@ -24,6 +24,23 @@ def wheat(bid):
 
 
 class HomeBidHistory(unittest.TestCase):
+    def test_conflicting_bids_do_not_create_a_price_trend(self):
+        displays = [shop(1, [wheat(8)]), shop(2, [wheat(9), wheat(16)]),
+                    shop(3, [wheat(13), wheat(13)]), shop(4, [wheat(12)])]
+        for rows in ([wheat(9), wheat(16)], [wheat(16), wheat(9)]):
+            displays[1] = shop(2, rows)
+            points = price_history.crop_timeline(price_history.combine([], *displays), "42")["timeline"]
+            self.assertEqual(points[1]["status"], "conflicting_observed_bids")
+            self.assertIsNone(points[1]["unit_bid"])
+            self.assertNotIn("delta", points[1])
+            self.assertNotIn("delta", points[2])
+            self.assertEqual(points[2]["unit_bid"], 13)
+            self.assertEqual(points[3]["delta"], -1)
+        incomplete = price_history.combine([], shop(1, [wheat(8), wheat(None)]))
+        point, = price_history.crop_timeline(incomplete, "42")["timeline"]
+        self.assertEqual(point["status"], "bid_unknown")
+        self.assertIsNone(point["unit_bid"])
+
     def test_partial_read_absent_crop_and_new_name(self):
         readings = [shop(1, [wheat(7)]), shop(2, None), shop(3, [wheat(12)]), shop(4, []),
                     shop(5, [{**wheat(11), "name": "Blé"}]), shop(6, [wheat(None)])]

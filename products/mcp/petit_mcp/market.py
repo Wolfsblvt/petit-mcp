@@ -11,12 +11,18 @@ API_HOST = "sg-act-public-api.hoyoverse.com"
 API_PREFIX = "/event/hyg_wet_market"
 
 
+def unit_bid(row: dict) -> int | None:
+    """Keep unknown and invalid prices distinct from a confirmed zero."""
+    value = row.get("unit_price")
+    return value if type(value) is int and value >= 0 else None
+
+
 def crop_quotes(shop: dict, board: dict, crop: str) -> dict:
     """Resolve the requested item before comparing home and same-visit board quotes."""
     home = shop.get("facts", {}).get("crops") or []
     joint = bool(shop.get("visit")) and shop["visit"] == board.get("visit")
     listings = board.get("facts", {}).get("entries", []) if joint else []
-    active = [r for r in listings if r.get("stale_period") is False and type(r.get("unit_price")) is int]
+    active = [r for r in listings if r.get("stale_period") is False]
     key = crop.strip().casefold()
     identities = {}
     for row in [*home, *active]:
@@ -27,8 +33,8 @@ def crop_quotes(shop: dict, board: dict, crop: str) -> dict:
             identities[item_id] = row.get("name") or identities.get(item_id)
     if not identities:
         unnamed_ids = [r for r in home if r.get("id") is None and isinstance(r.get("name"), str)
-                       and r["name"].casefold() == key and type(r.get("unit_price")) is int]
-        if len(unnamed_ids) == 1:
+                       and r["name"].casefold() == key]
+        if len(unnamed_ids) == 1 and unit_bid(unnamed_ids[0]) is not None:
             row = unnamed_ids[0]
             return {"status": "home_only_unidentified", "crop": row["name"], "item_id": None,
                     "home_unit_bid": row["unit_price"], "board_bids": [], "visit_prices": {}, "matching_listings": 0,
@@ -37,27 +43,28 @@ def crop_quotes(shop: dict, board: dict, crop: str) -> dict:
     if len(identities) > 1:
         return {"status": "choose_crop_id", "choices": [{"id": item_id, "name": name} for item_id, name in identities.items()]}
     item_id, name = next(iter(identities.items()))
-    home_prices = {r["unit_price"] for r in home if r.get("id") is not None and str(r["id"]) == item_id
-                   and type(r.get("unit_price")) is int}
+    home_prices = {unit_bid(r) for r in home if r.get("id") is not None and str(r["id"]) == item_id}
     home_price = next(iter(home_prices)) if len(home_prices) == 1 else None
-    bids = sorted((r for r in active if r.get("id") is not None and str(r["id"]) == item_id),
+    matching = [r for r in active if r.get("id") is not None and str(r["id"]) == item_id]
+    bids = sorted((r for r in matching if unit_bid(r) is not None),
                   key=lambda r: r["unit_price"], reverse=True)
-    if not home_prices and not bids:
-        return {"status": "no_home_bid", "available_crops": [r["name"] for r in home if r.get("name")]}
-    visit_prices: dict[str, set[int]] = {}
-    for row in bids:
+    known_home = home_prices - {None}
+    if not known_home and not bids:
+        return {"status": "no_home_bid", "item_id": item_id, "available_crops": [r["name"] for r in home if r.get("name")]}
+    visit_prices: dict[str, set[int | None]] = {}
+    for row in matching:
         code = row.get("visit_code")
         if isinstance(code, str) and code.strip():
-            visit_prices.setdefault(code, set()).add(row["unit_price"])
-    conflicts = {code: sorted(prices) for code, prices in visit_prices.items() if len(prices) > 1}
-    comparable = [row for row in bids if not isinstance(row.get("visit_code"), str) or row["visit_code"] not in conflicts]
+            visit_prices.setdefault(code.strip(), set()).add(unit_bid(row))
+    conflicts = {code: sorted(prices - {None}) for code, prices in visit_prices.items() if len(prices) > 1}
+    comparable = [row for row in bids if not isinstance(row.get("visit_code"), str) or row["visit_code"].strip() not in conflicts]
     status = "ok" if home_price is not None else "board_bids_only"
     if home_price is None and not comparable:
         status = "needs_bid_confirmation"
     return {"status": status, "crop": name or item_id, "item_id": item_id, "home_unit_bid": home_price,
-            "board_bids": comparable, "visit_prices": visit_prices, "matching_listings": len(bids),
+            "board_bids": comparable, "visit_prices": visit_prices, "matching_listings": len(matching),
             "conflicting_visit_bids": conflicts, "board_compared": joint,
-            "conflicting_home_bids": sorted(home_prices) if len(home_prices) > 1 else []}
+            "conflicting_home_bids": sorted(known_home) if len(home_prices) > 1 else []}
 
 
 def watch_result(watch: dict, shop: dict, board: dict) -> dict:

@@ -1,0 +1,168 @@
+import Foundation
+
+/// One dated Planet Card or Chronicle reading. Missing counters stay absent.
+public struct PlanetReading: Decodable, Sendable {
+    public struct Role: Codable, Hashable, Sendable {
+        public let uid: String
+        public let server: String
+
+        public init(uid: String, server: String) {
+            self.uid = uid
+            self.server = server
+        }
+    }
+
+    public let role: Role
+    public let source: String
+    public let observedAt: Date
+    public let counters: [String: Int]
+    public let roster: ResidentRoster?
+
+    /// Display a stored counter consistently in the journal and local tool answers.
+    public static func counterLabel(_ key: String) -> String {
+        key.replacingOccurrences(of: "omnidex.categories.", with: "Omnidex · ")
+            .replacingOccurrences(of: ".", with: " · ").replacingOccurrences(of: "_", with: " ").capitalized
+    }
+
+    init(role: Role, source: String, observedAt: Date, counters: [String: Int], roster: ResidentRoster? = nil) {
+        self.role = role
+        self.source = source
+        self.observedAt = observedAt
+        self.counters = counters
+        self.roster = roster
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case role, source, facts
+        case observedAt = "observed_at"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        role = try fields.decode(Role.self, forKey: .role)
+        source = try fields.decode(String.self, forKey: .source)
+        let timestamp = try fields.decode(String.self, forKey: .observedAt)
+        guard let instant = Self.instant(timestamp) else {
+            throw DecodingError.dataCorruptedError(forKey: .observedAt, in: fields, debugDescription: "Expected a dated observation with a time zone.")
+        }
+        observedAt = instant
+        let facts = try fields.decode(CardFacts.self, forKey: .facts)
+        counters = facts.counters
+        roster = facts.roster
+    }
+
+    static func instant(_ timestamp: String) -> Date? {
+        let clock = ISO8601DateFormatter()
+        guard let dot = timestamp.firstIndex(of: ".") else { return clock.date(from: timestamp) }
+        // The formatter on older Apple OS versions truncates to milliseconds. A source may supply microseconds.
+        let fraction = timestamp[timestamp.index(after: dot)...].prefix { $0.isASCII && $0.isNumber }
+        guard !fraction.isEmpty, let seconds = Double("0." + fraction),
+              let whole = clock.date(from: String(timestamp[..<dot]) + timestamp[fraction.endIndex...]) else { return nil }
+        return whole.addingTimeInterval(seconds)
+    }
+}
+
+private struct ObservedCount: Decodable {
+    let value: Int?
+
+    init(from decoder: Decoder) throws {
+        let field = try decoder.singleValueContainer()
+        if let integer = try? field.decode(Int.self), integer >= 0 {
+            value = integer
+        } else if let text = try? field.decode(String.self), !text.isEmpty,
+                  text.utf8.allSatisfy({ (48...57).contains($0) }) {
+            value = Int(text)
+        } else {
+            value = nil
+        }
+    }
+}
+
+private struct CardFacts: Decodable {
+    let counters: [String: Int]
+    let roster: ResidentRoster?
+    private enum Sections: String, CodingKey { case profile, record_card, omnidex, neighbors }
+    private enum Omnidex: String, CodingKey { case categories }
+    private struct Category: Decodable {
+        let type_id: ObservedCount?
+        let type: String?
+        let collected: ObservedCount?
+        let total: ObservedCount?
+    }
+
+    init(from decoder: Decoder) throws {
+        let sections = try decoder.container(keyedBy: Sections.self)
+        roster = (try? sections.decode(CardNeighbors.self, forKey: .neighbors))?.roster
+        var result: [String: Int] = [:]
+        let fields: [(Sections, [String])] = [
+            (.profile, ["level", "tree_level", "active_days"]),
+            (.record_card, ["level", "active_days", "residents", "acquaintances", "home_rating"]),
+            (.omnidex, ["collected", "total", "score", "recent_score", "recent_achievement_score"])
+        ]
+        for (section, keys) in fields {
+            let values = try sections.decodeIfPresent([String: ObservedCount].self, forKey: section)
+            for key in keys {
+                result["\(section.rawValue).\(key)"] = values?[key]?.value
+            }
+        }
+        if sections.contains(.omnidex), try !sections.decodeNil(forKey: .omnidex) {
+            let omnidex = try sections.nestedContainer(keyedBy: Omnidex.self, forKey: .omnidex)
+            let categories = try omnidex.decodeIfPresent([Category].self, forKey: .categories) ?? []
+            let labels = [1: "creatures", 2: "plants", 3: "dishes", 4: "furniture", 5: "clothing", 6: "miscellaneous"]
+            for category in categories {
+                guard let name = category.type_id?.value.flatMap({ labels[$0] }) ?? category.type,
+                      !name.isEmpty, name != "unknown" else { continue }
+                let prefix = "omnidex.categories.\(name)"
+                if let have = category.collected?.value { result["\(prefix).collected"] = have }
+                if let total = category.total?.value { result["\(prefix).total"] = total }
+            }
+        }
+        counters = result
+    }
+}
+
+private struct CardNeighbors: Decodable {
+    let roster: ResidentRoster
+    private enum Keys: String, CodingKey { case entries, returned_count }
+    private struct Row: Decodable {
+        let name: String?
+        private enum Keys: String, CodingKey { case npc_name, name }
+
+        init(from decoder: Decoder) throws {
+            let fields = try? decoder.container(keyedBy: Keys.self)
+            for key in [Keys.npc_name, .name] {
+                if let text = try? fields?.decode(String.self, forKey: key) {
+                    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty { name = trimmed; return }
+                }
+            }
+            name = nil
+        }
+    }
+
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: Keys.self)
+        let rows = try fields.decode([Row].self, forKey: .entries)
+        let reported = try fields.decodeIfPresent(ObservedCount.self, forKey: .returned_count)?.value ?? 0
+        var unnamed = max(0, reported - rows.count)
+        var seen = Set<String>()
+        var names: [String] = []
+        for row in rows {
+            guard let name = row.name else { unnamed += 1; continue }
+            if seen.insert(name.folding(options: .caseInsensitive, locale: nil)).inserted { names.append(name) }
+        }
+        roster = ResidentRoster(names: names, unnamedCount: unnamed)
+    }
+}
+
+/// Displayed names and unidentified entries from one dated card.
+public struct ResidentRoster: Codable, Equatable, Sendable {
+    public let names: [String]
+    public let unnamedCount: Int
+
+    public var coverage: String {
+        if unnamedCount == 1 { return "1 entry had no name." }
+        if unnamedCount > 1 { return "\(unnamedCount) entries had no name." }
+        return names.isEmpty ? "The card returned no resident entries." : ""
+    }
+}

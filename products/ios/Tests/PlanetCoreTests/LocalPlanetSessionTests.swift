@@ -1,0 +1,160 @@
+import Foundation
+@testable import PlanetCore
+import PlanetTools
+import XCTest
+
+final class LocalPlanetSessionTests: XCTestCase {
+    func testDiscoverAndCallQuestionsForTheSelectedPlanet() async throws {
+        let fixture = try XCTUnwrap(Bundle.module.url(forResource: "progress", withExtension: "json", subdirectory: "Fixtures"))
+        let cards = try JSONDecoder().decode([PlanetReading].self, from: Data(contentsOf: fixture))
+        let role = try XCTUnwrap(cards.first?.role)
+        let session = try await LocalPlanetSession.open(for: role, readings: cards)
+        let choices = try await session.questions()
+        XCTAssertEqual(Set(choices.map(\.id)), ["plan_play_session", "list_play_goals", "next_collection_visit", "get_collection_progress", "compare_planet_readings", "latest_planet_reading", "get_resident_roster", "plan_neighbor_round", "get_crop_bag"])
+        let residents = try await session.answer("get_resident_roster")
+        XCTAssertTrue(residents.contains("Synthetic Planet Card · 2026-01-03T10:00:00Z"))
+        XCTAssertTrue(residents.contains("Orchard Friend"))
+        XCTAssertTrue(residents.contains("1 entry had no name."))
+        let empty = PlanetReading(role: role, source: "Newer card", observedAt: .distantFuture, counters: [:], roster: .init(names: [], unnamedCount: 0))
+        let updated = try await LocalPlanetSession.open(for: role, readings: cards + [empty])
+        let currentRoster = try await updated.answer("get_resident_roster")
+        XCTAssertTrue(currentRoster.contains("no resident entries"))
+        XCTAssertFalse(currentRoster.contains("Orchard Friend"))
+        await updated.close()
+        let latest = try await session.answer("latest_planet_reading")
+        XCTAssertTrue(latest.contains("Synthetic Chronicle · 2026-01-03T10:30:00Z"))
+        XCTAssertTrue(latest.contains("Profile · Level: 5"))
+        XCTAssertTrue(latest.contains("Record Card · Residents: 0"))
+        XCTAssertFalse(latest.contains("Plants · Total"))
+        let answer = try await session.answer("next_collection_visit")
+        XCTAssertTrue(answer.contains("7 of 8"))
+        XCTAssertTrue(answer.contains("Synthetic Chronicle"))
+        let change = try await session.answer("compare_planet_readings")
+        XCTAssertTrue(change.contains("profile.active_days: 0 → 1"))
+        await session.close()
+
+        let other = try await LocalPlanetSession.open(for: .init(uid: "another", server: role.server), readings: cards)
+        let noEvidence = try await other.answer("next_collection_visit")
+        XCTAssertFalse(noEvidence.contains("7 of 8"))
+        XCTAssertTrue(noEvidence.contains("no unfinished category"))
+        let otherReading = try await other.answer("latest_planet_reading")
+        XCTAssertEqual(otherReading, "There are no saved readings for this planet.")
+        let otherRoster = try await other.answer("get_resident_roster")
+        XCTAssertTrue(otherRoster.contains("No saved reading"))
+        await other.close()
+    }
+
+    func testOneTimeBudgetUsesOnlyGoalsFromThisJournalAndPlanet() async throws {
+        let journal = PlayGoalJournal()
+        let role = PlanetReading.Role(uid: "1", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        try await journal.save(PlayGoal(title: "Water flowers", minutes: 5), in: scope)
+        try await journal.save(PlayGoal(title: "Visit neighbors", priority: 5, minutes: 20), in: scope)
+        try await journal.save(PlayGoal(title: "Another journal"), in: .init(journalID: UUID(), role: role))
+        try await journal.setMinutes(30, in: scope)
+        let session = try await LocalPlanetSession.open(for: role, readings: [], goals: journal, journalID: try XCTUnwrap(scope.journalID))
+        let short = try await session.answer("plan_play_session", availableMinutes: 10)
+        XCTAssertTrue(short.hasPrefix("1. Water flowers"))
+        XCTAssertTrue(short.contains("5 min left"))
+        XCTAssertTrue(short.contains("Outside this budget: Visit neighbors"))
+        XCTAssertFalse(short.contains("Another journal"))
+        let regular = try await session.answer("plan_play_session")
+        XCTAssertTrue(regular.hasPrefix("1. Visit neighbors"))
+        await session.close()
+        try await journal.save(PlayGoal(title: "Check my shopping list", minutes: 2), in: .personal)
+        let personal = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
+        let choices = try await personal.questions()
+        XCTAssertEqual(Set(choices.map(\.id)), ["plan_play_session", "list_play_goals"])
+        let personalAnswer = try await personal.answer("plan_play_session", availableMinutes: 5)
+        XCTAssertTrue(personalAnswer.contains("Check my shopping list"))
+        XCTAssertFalse(personalAnswer.contains("Visit neighbors"))
+        await personal.close()
+    }
+
+    func testCollectionFocusPersistsPerPlanetAndCanBeOverriddenForOneVisit() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let role = PlanetReading.Role(uid: "1", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let card = PlanetReading(role: role, source: "Synthetic Chronicle", observedAt: Date(timeIntervalSince1970: 0), counters: [
+            "omnidex.categories.dishes.collected": 7, "omnidex.categories.dishes.total": 8,
+            "omnidex.categories.fish.collected": 1, "omnidex.categories.fish.total": 20,
+            "omnidex.categories.plants.collected": 4,
+            "omnidex.categories.shells.collected": 3, "omnidex.categories.shells.total": 3
+        ])
+        try await PlayGoalJournal(file: file).setCollectionFocus(.leastComplete, in: scope)
+        let journal = PlayGoalJournal(file: file)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [card], goals: journal)
+        let alternate = try await session.answer("plan_play_session", collectionFocus: "nearest_finish")
+        let usual = try await session.answer("next_collection_visit")
+        let all = try await session.answer("get_collection_progress")
+        await session.close()
+        XCTAssertTrue(alternate.contains("Open Dishes"))
+        XCTAssertTrue(usual.contains("Open Fish"))
+        XCTAssertTrue(all.contains("Plants: 4 of unknown · cannot rank"))
+        XCTAssertTrue(all.contains("Shells: 3 of 3 · complete"))
+        XCTAssertTrue(all.contains("1970-01-01"))
+        let other = PlayGoalScope(journalID: UUID(), role: role)
+        let separatePlan = try await journal.read(other)
+        XCTAssertNil(separatePlan.collectionFocus)
+    }
+
+    func testTimeAloneStillProducesAnActionAndAnUnestimatedGoalCanBeUsed() async throws {
+        let goals = PlayGoalJournal()
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: goals)
+        let empty = try await session.answer("plan_play_session", availableMinutes: 15)
+        XCTAssertTrue(empty.hasPrefix("Add a goal"))
+        _ = try await session.changeGoal(action: "save", title: "Gather fruit")
+        let unknown = try await session.answer("plan_play_session", availableMinutes: 15)
+        XCTAssertTrue(unknown.hasPrefix("Estimate how long “Gather fruit”"))
+        let normal = try await session.answer("plan_play_session")
+        XCTAssertTrue(normal.hasPrefix("1. Gather fruit"))
+        await session.close()
+    }
+
+    func testAssistantGoalEditsAreScopedRepeatableAndVisibleToThePlanner() async throws {
+        let journal = PlayGoalJournal()
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
+        let created = try await session.changeGoal(action: "save", title: "Check the market", priority: 5, minutes: 8)
+        let repeated = try await session.changeGoal(action: "save", title: "Check the market")
+        XCTAssertEqual(created, repeated)
+        let plan = try await session.answer("plan_play_session", availableMinutes: 10)
+        XCTAssertTrue(plan.contains("2 min left"))
+        let finished = try await session.changeGoal(action: "finish", title: "Check the market")
+        let repeatFinish = try await session.changeGoal(action: "finish", title: "Check the market")
+        XCTAssertEqual(finished, repeatFinish)
+        let listing = try await session.answer("list_play_goals")
+        XCTAssertEqual(listing, finished)
+        let stored = try await journal.read(.personal)
+        XCTAssertEqual(stored.goals.count, 1)
+        XCTAssertTrue(stored.goals[0].completed)
+        let resumed = try await session.changeGoal(action: "reopen", title: "Check the market")
+        XCTAssertEqual(created, resumed)
+        await session.close()
+    }
+
+    func testAmbiguousTitlesNeedAnIDFromTheOpenPlan() async throws {
+        let journal = PlayGoalJournal()
+        let first = PlayGoal(title: "Visit the market", minutes: 5)
+        let second = PlayGoal(title: first.title, minutes: 10)
+        let foreign = PlayGoal(title: first.title)
+        let other = PlayGoalScope(journalID: UUID(), role: .init(uid: "another", server: "fixture"))
+        try await journal.save(first, in: .personal)
+        try await journal.save(second, in: .personal)
+        try await journal.save(foreign, in: other)
+
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
+        for id in [nil, foreign.id.uuidString] as [String?] {
+            do {
+                _ = try await session.changeGoal(action: "finish", title: first.title, id: id)
+                XCTFail("An ambiguous title or an ID from another plan must leave goals untouched")
+            } catch {}
+        }
+        _ = try await session.changeGoal(action: "finish", title: second.title, id: second.id.uuidString)
+        let personal = try await journal.read(.personal)
+        let separate = try await journal.read(other)
+        XCTAssertEqual(personal.goals.filter(\.completed).map(\.id), [second.id])
+        XCTAssertFalse(separate.goals[0].completed)
+        await session.close()
+    }
+}

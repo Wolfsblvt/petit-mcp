@@ -1,0 +1,126 @@
+import PlanetCore
+import SwiftUI
+
+struct RecipeBagView: View {
+    let recipe: SavedRecipe
+    let goalID: UUID
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let sample: Bool
+    @State private var plan: PlayGoals?
+    @State private var crafts = "1"
+    @State private var error: String?
+    @State private var edit: RecipeIngredient?
+    @State private var quantity = ""
+    @State private var saving = false
+    @State private var sale: String?
+
+    var body: some View {
+        List {
+            if let plan {
+                let packing = recipe.packing(in: plan, crafts: Int(crafts) ?? 0)
+                Section("Cooking plan") {
+                    LabeledContent("Crafts") { TextField("Crafts", text: $crafts).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
+                    Text(sale ?? packing.report).textSelection(.enabled)
+                    if packing.covered {
+                        Button("Price the remaining harvest") {
+                            Task {
+                                do {
+                                    let shop = sample ? try HomeShopReading.bundledSample() : try await HomeShopJournal.device.read()
+                                    let at = sample ? (shop?.board?.observedAt ?? shop?.observedAt ?? .now) : Date.now
+                                    sale = packing.sale(in: plan, using: shop, at: at)
+                                } catch { self.error = "Couldn’t open the shop reading." }
+                            }
+                        }
+                    }
+                }
+                Section("Count ingredients for this planet") {
+                    ForEach(recipe.ingredientChoices) { item in
+                        let record = recipe.count(for: item, in: plan)
+                        Button {
+                            quantity = record.map { String($0.quantity) } ?? ""
+                            edit = item
+                        } label: {
+                            VStack(alignment: .leading) {
+                                LabeledContent(item.name, value: record.map { String($0.quantity) } ?? "Uncounted")
+                                Text(item.id).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .accessibilityIdentifier("ingredient-" + item.id)
+                    }
+                }
+            } else if error == nil { ProgressView("Opening bag…") }
+            if let error { Text(error) }
+        }
+        .navigationTitle(recipe.title)
+        .onChange(of: crafts) { _ in sale = nil }
+        .task {
+            do { plan = try await journal.read(scope) }
+            catch { self.error = "Couldn’t open the bag for this planet." }
+        }
+        .sheet(item: $edit) { item in
+            NavigationStack {
+                Form {
+                    TextField("Units counted", text: $quantity).keyboardType(.numberPad)
+                    if let plan, recipe.count(for: item, in: plan) != nil {
+                        Button("Forget this count", role: .destructive) { change(item, quantity: nil) }
+                    }
+                    if let error { Text(error) }
+                }
+                .disabled(saving)
+                .navigationTitle(item.name)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { edit = nil }.disabled(saving) }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save") { if let count = Int(quantity) { change(item, quantity: count) } }
+                            .disabled(saving || (Int(quantity) ?? -1) < 0)
+                    }
+                }
+            }
+        }
+    }
+
+    private func change(_ item: RecipeIngredient, quantity: Int?) {
+        saving = true
+        Task {
+            defer { saving = false }
+            do {
+                plan = try await journal.countIngredient(goalID: goalID, itemID: item.id, quantity: quantity, in: scope)
+                sale = nil
+                error = nil
+                edit = nil
+            } catch PlayGoalJournal.InputError.missingGradeTable {
+                error = "Reopen the recipe online and add the cooking goal again to refresh its market grades."
+            } catch { self.error = "Couldn’t update the count." }
+        }
+    }
+}
+
+/// Open the sample through the same saved goal and bag that the live recipe screens use.
+struct SampleCookingView: View {
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    @State private var goal: PlayGoal?
+    @State private var failed = false
+
+    var body: some View {
+        Group {
+            if let goal, let recipe = goal.recipe {
+                RecipeBagView(recipe: recipe, goalID: goal.id, journal: journal, scope: scope, sample: true)
+            } else if failed { Text("Couldn’t open the sample recipe.") }
+            else { ProgressView("Opening sample recipe…") }
+        }
+        .task {
+            guard goal == nil else { return }
+            do {
+                guard let url = Bundle.main.url(forResource: "sample-recipe", withExtension: "json") else {
+                    throw CocoaError(.fileNoSuchFile)
+                }
+                let decoder = JSONDecoder()
+                decoder.dateDecodingStrategy = .iso8601
+                let recipe = try decoder.decode(SavedRecipe.self, from: Data(contentsOf: url))
+                goal = try await journal.change(.save, title: "Cook " + recipe.title, recipe: recipe, in: scope)
+            } catch { failed = true }
+        }
+    }
+}

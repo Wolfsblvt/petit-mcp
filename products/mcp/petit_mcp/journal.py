@@ -299,7 +299,8 @@ class Journal:
     def planning_roles(self):
         with self.open() as db:
             return [dict(row) for row in db.execute("""SELECT uid,server FROM observations
-                UNION SELECT uid,server FROM collection_entries UNION SELECT uid,server FROM neighbor_visits ORDER BY uid,server""")]
+                UNION SELECT uid,server FROM collection_entries UNION SELECT uid,server FROM neighbor_visits
+                UNION SELECT uid,server FROM ingredient_counts ORDER BY uid,server""")]
 
     def remember(self, snap: dict):
         role = snap["role"]

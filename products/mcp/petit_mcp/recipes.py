@@ -175,7 +175,8 @@ async def compare_dishes(candidates: list[dict], records: list[dict], uid: str, 
     return alternatives
 
 
-async def plan_session(crafts_by_recipe: CraftingList, language: str, uid: str, server: str, records: list[dict]) -> dict:
+async def plan_session(crafts_by_recipe: CraftingList, language: str, uid: str, server: str, records: list[dict],
+                       *, set_aside: dict[str, int] | None = None) -> dict:
     """Allocate one planet's recorded bag across all requested crafts."""
     dishes = []
     requirements = []
@@ -187,7 +188,12 @@ async def plan_session(crafts_by_recipe: CraftingList, language: str, uid: str, 
         dishes.append({"slug": slug, **dish})
         requirements.extend(dish["requirements"])
 
-    comparison = plan_from_records({"requirements": requirements}, uid, server, records)["stock_comparison"]
+    comparison = plan_from_records({"requirements": requirements}, uid, server, records, set_aside=set_aside)["stock_comparison"]
+    allocated = {}
+    for slot in comparison["slots"]:
+        for item, amount in slot["use"].items():
+            allocated[item] = allocated.get(item, 0) + amount
+    comparison["allocated_counts"] = allocated
     slots = iter(comparison.pop("slots"))
     for dish in dishes:
         dish["requirements"] = [{**slot, "stock": next(slots)} for slot in dish["requirements"]]

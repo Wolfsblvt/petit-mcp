@@ -1,12 +1,14 @@
 # Petit Planet MCP
 
 > [!WARNING]
-> **EARLY DEVELOPMENT — THERE IS NO HOSTED SERVICE OR PLAYER SIGN-UP YET.**
+> **EARLY DEVELOPMENT — NO PUBLIC PLAYER SIGN-UP OR APP STORE RELEASE YET.**
 > The project is taking shape in public. Account coverage and client compatibility are still being tested. Please keep player IDs, screenshots with identifying details, and login material out of public issues.
 
 ![Development stage: pre-alpha](https://img.shields.io/badge/stage-pre--alpha-da692b) [![Test player companion](https://github.com/Wolfsblvt/petit-mcp/actions/workflows/test.yml/badge.svg)](https://github.com/Wolfsblvt/petit-mcp/actions/workflows/test.yml)
 
 **What should I do first when I land on my planet?** Petit Planet MCP is an unofficial companion that aims to help your assistant answer that with your own planet, your plans, and the opportunities available today. A harvest to sell and a collection you want to finish deserve different answers.
+
+Try a personal play plan on your computer, or [open the iPhone journal in Xcode](#try-the-iphone-journal-in-xcode) to plan a visit, look up a recipe or explore a sample planet offline.
 
 ## Try a short play session
 
@@ -48,6 +50,7 @@ If you already use Docker, you can build the server from source and keep your pl
 | What should I gather to cook three of these? | A recipe shopping list with quantities, grades and ingredient alternatives from the community catalogue |
 | I already have some ingredients. What am I short of? | Your dated bag counts for this planet, allocated across alternatives once per stack |
 | Which of these gifts should I bring a Neighbor? | The named Neighbor's catalogue preferences matched to the items you offer |
+| Is a resident’s birthday coming up? | Named residents on your dated Planet Card matched locally to catalogue birthdays and gifts |
 | What would this harvest earn at these two prices? | Your supplied quantities and bids |
 | What did my shop show? | A dated observation from the optional Starmigo connector |
 | Where could I sell this harvest? | Your home bid compared with matching non-stale listings returned by the Greenmarket Board |
@@ -60,6 +63,20 @@ If you already use Docker, you can build the server from source and keep your pl
 If you operate a community development installation, players can share a saved Planet Card directly from their own computer and use it in their workspace. [Community setup and collector guide](docs/community-origin.md).
 
 Petit Planet and its game content belong to their respective owners. This independent project has no affiliation with HoYoverse.
+
+## Try the iPhone journal in Xcode
+
+Run `products/ios/PlanetJournal.xcodeproj` in Xcode. Open **Home crop bids → Explore a sample shop** and enter eight units. The sample wheat earns 136 Dough at home or 168 at Sample Garden. Open a readings file from your own shop and crop board to compare the bids from that visit.
+
+Open **Neighbor gift guide** before signing in to look up a Neighbor’s birthday and gift preferences. On-device chat can look them up, too.
+
+Open **Recipe guide**, search for a dish and tap **Add cooking goal**. In **My play plan**, give it a ten-minute estimate and set **Time available** to fifteen minutes. The plan leaves five minutes free. Recipe searches use Miracle Parade. The dish’s saved ingredients, options and cooking station stay available offline.
+
+Choose **Explore a sample planet → Ask about this planet → What should I do next?** The sample has seven of eight dishes, so the journal suggests opening Dishes in the Omnidex and shows the dated reading behind its answer. Open **View Omnidex progress** to switch between the category closest to finishing and the least explored. Each saved planet remembers its own focus and play plan.
+
+On a compatible iPhone with Apple Intelligence ready, **Chat on this device** lets the model ask the same local tools about the planet you opened. The simulator tests cover the chat screen and model availability. A first conversation on physical hardware and direct HoYoLAB sign-in are still being tested. [Run the iPhone app](docs/DEVELOPMENT.md#native-game-operations) · [Native companion design](docs/ios-companion.md)
+
+<a href="docs/images/iphone-sample-planet.png"><img src="docs/images/iphone-sample-planet.png" width="270" alt="iPhone simulator showing the sample planet’s Dishes recommendation, changes since its previous reading and its dated sources"></a>
 
 ## License
 

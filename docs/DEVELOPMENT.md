@@ -23,6 +23,22 @@ uv run --locked petit-plan goal finish garden
 uv run --locked petit-plan goal list
 ```
 
+With a saved Starmigo shop and crop board from the same visit, add the stacks you want to sell. For example, `uv run --locked petit-plan --sell Wheat 2 --sell Turnip 8` shows which stacks to sell at home, which to take to one listed buyer, and their proceeds in Dough. If several grades share a name, rerun with the item ID shown. A missing bid leaves that crop unpriced and the plan shows the subtotal for the other stacks.
+
+If you already recorded your bag, ask “What should I sell first if I keep four of these for cooking?” Give the item’s catalogue ID or let the assistant look it up. In the terminal, use `uv run --locked petit-plan --sell-from-bag --keep crop.14 4`, replacing the example ID with yours. Omit `--keep` to price all eligible recorded surplus. Select a planet with `--uid` and `--server` when you have more than one. The plan shows its dated counts, reserves and unpriced crops. A sale estimate leaves the bag unchanged.
+
+To reserve ingredients by dish, run `uv run --locked petit-plan --cook-before-selling "Gingerbread Cookie" 4`. Enter an English recipe name or the lowercase slug from its catalogue page. Repeat the flag for other dishes. The player terminal lists the ingredients set aside across the whole cooking plan and prices the remaining harvest. If the bag cannot cover it, the plan shows what to check first.
+
+Enter an absolute count with `uv run --locked petit-plan --uid UID --server SERVER bag record Wheat 10`. Name matching uses the public index for the selected language. If several items match, choose one of the returned IDs and rerun with `bag record --id ITEM_ID 10`. Exact ID entry works offline. Use `bag list` to read back the item, source and observation time. For a count transcribed from an image, add `--source screenshot --at 2026-03-01T10:00:00+01:00` with its actual capture time. Record zero for a known empty stack or use `bag forget ITEM_ID` to remove its record.
+
+To include resident birthdays, give the date on your in-game calendar, for example `uv run --locked petit-plan --birthdays-on 2026-12-31`. The planner checks your selected planet’s saved roster and suggests gifts from its dated bag counts. With multiple planets, pick one with `--uid` and `--server`. In an MCP client, ask “What should I do first for resident birthdays on December 31, 2026?”
+
+Combine the birthday date with `--sell-from-bag` or `--cook-before-selling` when you plan both errands. The planner packs the selected birthday gifts first, allocates the remaining ingredients across your crafts, then prices surplus crops. A manual `--keep` quantity is the minimum you want to retain in total. The plan leaves your recorded bag unchanged.
+
+If you’ve already visited some Neighbors, tell the assistant when your round began, including your time zone. The terminal equivalent is `--visits-since 2026-12-31T09:00:00+01:00`. The planner skips visits you recorded from that instant onward. Birthday gifts are allocated to the remaining stops. When every named candidate has a visit report, the planner tells you the round is finished.
+
+Record a visit with `uv run --locked petit-plan visit record "Neighbor name" --gift "Gift name"`. Omit the gift when you only want to record the visit. Use `visit list` to see reports, then `visit undo "Neighbor name" TIMESTAMP` to remove one by the exact time shown. With several planets, put `--uid UID --server SERVER` before `visit`. The assistant reads the same reports.
+
 The estimate is your own. The plan fits open goals into the time you give it. Reusing an ID with `goal set` replaces its title, estimate and priority and reopens it. An assistant connected to this journal can use the same goals. If the journal contains several planets, the terminal shows the saved UID and server choices. Pass both with `--uid` and `--server` to see one planet's collection and Neighbor suggestions.
 
 ### Choose the player folder
@@ -130,6 +146,14 @@ An active bag count transcribed from a screenshot selects `petit-player-v11` for
 
 After collecting, run `petit-data export-readings --state-dir COLLECTOR_PATH --file readings.json` with a fresh private output filename. Transfer that file through your own private channel. On the server, run `petit-data ingest-readings --file readings.json --state-dir SERVER_PATH` as the service user. Choose the directory belonging to the same player. This local operator command has no public upload endpoint.
 
+If you already operate both installations over SSH, you can pipe a readings update into the same player's server without creating a packet file. Both installations need the pipe options. Use your established service account and its installed executable. For example, in a shell with a byte-preserving pipe:
+
+```sh
+petit-data export-readings --state-dir /private/collector --stdout | ssh -T player-host '/opt/petit/bin/petit-data ingest-readings --state-dir /private/player --stdin'
+```
+
+The export stream contains private player readings, including any displayed visit codes. The receiver prints only import counts. A truncated packet fails before the journal changes. Repeating a completed transfer keeps existing goals and preferences and skips readings the receiver already has. Check the command's exit status and the receiver's counts before relying on an update.
+
 The collector sends Chronicle observations, the latest market views and dated home crop bids. History preserves crop IDs, names, unit bids, read times and reported crop-period deadlines. Single-view exports retain the older format when the latest shop carries all the available prices. Update both ends before transferring a multi-reading packet (`petit-readings-v2`) or restoring a full history export (`petit-player-v4`).
 
 Historical seed and goods displays travel in `petit-readings-v4` or `petit-player-v8` when the latest shop alone cannot recover them. Update the receiver before importing these files. Each historical shelf contains only its section, observation time, item IDs and display names. An older installation can contribute its last saved shop as the first baseline.
@@ -149,3 +173,53 @@ The extracted folder contains `read-me.txt` with the local MCP client configurat
 Catalogue tools read the documented [Miracle Parade community API](https://api.miracleparade.com/docs). Search returns source IDs, kinds and slugs. Pass the kind and slug to the detail tool to read the entry. Static sell values, market bids and player-supplied quantities carry different meanings. [API terms](https://github.com/ptrlrd/miracle-parade/blob/main/API_TERMS.md).
 
 The running server reuses public catalogue responses for the freshness interval supplied by the provider. A cache hit retains the original observation time. After a rate limit, the tool reports the remaining retry delay and can still answer from a fresh cached entry. Private planet and market observations use separate storage.
+
+## Native game operations
+
+Open **Recipe guide** to search Miracle Parade by a recipe name. Select a match to see the listed ingredients, quantities, ingredient options and cooking station when the catalogue supplies them. The lookup sends the search term or recipe slug to the community service. It works before connecting a planet.
+
+Open **Neighbor gift guide**, enter a Neighbor’s name and select a match to see their listed birthday and gift reactions. You can also ask on-device chat what to bring them. The app looks up public catalogue entries and resolves the listed gift IDs to names. Conflicting reactions appear together. A gift missing from the catalogue has an unknown reaction. Check your bag before setting out.
+
+On a saved planet, open **Resident roster** to see who appeared on its most recent card with a Neighbor list. The source and date appear beneath the names. The roster works offline and identifies any entries the card left unnamed. Tap a name to open the gift guide with the search filled in. **Find Neighbor** sends the name to the public catalogue. You can also choose **Which Neighbors were listed?** in **Ask about this planet**. A newer reading with only a resident count leaves the dated list available.
+
+Open **Plan Neighbor visits** from the roster or the first-move screen to record whom you visited. The round suggests a listed Neighbor with no recorded visit first, then the least recently visited. A Neighbor you mark today leaves today’s suggestions. Undoing that mark restores any earlier visit history. Today follows the device calendar. Visit marks stay on this planet in this journal. On-device chat can read the round and record or correct a visit when you ask.
+
+Choose **Gift to bring** and **Save gift visit** to put that visit in the plan you opened. Changing the gift for an open visit preserves its priority and time estimate. Once you finish the visit, you can plan another. **What should I do first?** includes the selected gift when the visit fits. The gift, catalogue reaction, date saved and source remain available offline in the goal. The local assistant can also look up a gift, save the visit when asked, and read it back from this plan.
+
+Choose **Add cooking goal** to keep those instructions on the phone. Open the goal in **My play plan** to read it offline, set a priority or estimate the time. To keep the dish on one planet, open that planet and choose **Recipe guide for this planet**. In on-device chat, ask “What ingredients did I save for this goal?” Older cooking goals can pick up the instructions by adding the same dish again under its original goal title. Your existing priority, estimate and completion status carry over. The ingredients describe what the dish calls for. Your planet’s inventory and recipe unlocks are separate records.
+
+In a planet’s play plan, open the saved cooking goal and choose **Check ingredients in my bag**. Enter the number of crafts and tap a named ingredient to record how many you actually have. Zero means you counted none. Forgetting a count returns it to unknown. A crop matched through the public grade table shares its count with this planet’s crop bag. Other ingredients are kept by catalogue ID. Recipe searches and the grade table come from Miracle Parade. Your counts and the comparison stay on your device.
+
+The packing list assigns each recorded unit to one ingredient slot. When the bag covers the dish, **Price the remaining harvest** sets aside the required units before comparing the device’s saved home and board prices. An estimate leaves all counts intact. In on-device chat try “Can I make two of my saved dish, and what harvest could I sell afterward?” For older saved dishes, adding the recipe again fills in the ingredient IDs used for the comparison.
+
+To try it offline, open **Explore a sample planet → Recipe guide for this planet → Try a sample cooking goal**. Count ten Wheat for the Sample Garden Loaf, then tap **Price the remaining harvest**. Four wheat go into the loaf. Selling the remaining six at Sample Garden would earn 126 Dough at the sample reading time.
+
+Open `products/ios/PlanetJournal.xcodeproj` in Xcode, choose the **PlanetJournal** scheme and run on an iPhone simulator. **Explore a sample planet** opens two synthetic observations without writing them to your journal. **Import progress readings** opens Files and reads the Planet Card and Chronicle observations from a `petit-data export-readings` JSON file. The journal keeps progress on the device. Direct phone sign-in is still in development.
+
+From `products/ios`, run `swift test` with Swift 6.1 or later. The macOS workflow also runs the app on an iPhone simulator. The shared sample lives in `Tests/PlanetCoreTests/Fixtures/progress.json`.
+
+Open **Home crop bids → Explore a sample shop** and enter eight units. The sample wheat bid gives 136 Dough, and the sample pear has an unknown price. The preview leaves your personal shop empty. To keep your own reading, choose a readings export from Files. The app keeps the latest Starmigo crop display in that file, including its observation time, price period and individual item IDs. Open **My play plan → Chat about this plan** and ask “What would eight of my wheat have sold for?” to use the same local reading. Choosing another file replaces the saved display. Each source file remains in Files. A shop display carries no planet ID.
+
+In the sample, Sample Garden offered 168 Dough for the same eight wheat, a gain of 32. Under **On the board only**, Sample Hill offered 96 Dough for eight turnips. The home display had no turnip bid, so the gain for that trip is unknown. The sample shows the decision at its recorded time. For your own comparison, open the shop and the crop board in one collector visit, export the readings and choose that file. **Home crop bids** and personal chat can use the listed buyer codes on your device. Check the bid and availability before traveling. An expired price period requires a new reading for a travel suggestion.
+
+Open **Compare my harvest** and enter two wheat and eight turnips. The sample recommends selling the wheat at home for 34 Dough and taking the turnips to Sample Hill for 96, for a total of 130. Add a pear and the same 130 becomes a known subtotal because the pear has no confirmed bid. The comparison prefers a plan that prices every stack, uses at most one buyer visit, and keeps a crop at home when the bids tie. With your own reading open, you can also give those quantities to the on-device assistant in **My play plan**.
+
+On a selected planet, open **Crop bag → Record a crop count**. Choose a grade from the shop, enter an exact market item ID, or use **Find a crop by name** to search English harvest grades. The picker downloads the public Miracle Parade table. Search terms and counts stay on the device. Select the grade you saw in the game and enter the units you counted. Tap a saved count to update or forget it. A count of zero records that the bag was empty for that grade. **Compare bag at home shop** uses your selected planet’s counts with this device’s saved prices. Enter the units to keep for cooking. The estimate leaves your counts unchanged. In the sample planet, record ten wheat and keep four to price the six surplus wheat at 126 Dough. Sample counts stay in the sample session.
+
+For a device build, manually run **Build unsigned iPhone app** on the desired revision. Its `planet-journal-unsigned` artifact contains `PlanetJournal-unsigned.ipa`, a Release build for `iphoneos` with bundle ID `com.wolfsblvt.petitplanet.journal`. The workflow summary gives the IPA’s SHA-256. A distribution operator can verify that digest and sign the build for authorized devices.
+
+Open a saved or sample planet and choose **Ask about this planet**. Choose **What’s in my latest planet reading?** to see its date, source and recorded counts, including planet level when available. You can also ask for a collection recommendation or compare two visits. These questions work offline and use only the planet you opened.
+
+With Xcode 26 or later, **Chat on this device** can open an Apple Foundation Models session on a compatible iPhone with Apple Intelligence enabled and its model ready. Ask about the current planet and follow up within the same conversation. The model can call the local journal operations. The conversation lasts while that chat is open. If Apple reports the model is unavailable, the screen explains its status and you can return to the saved readings and direct questions.
+
+Open **What should I do first?** on the journal home screen for a recommendation that works offline. With one imported planet, the screen opens its plan. Otherwise it starts with your device plan. The **Plan** menu lets you choose any saved planet or your device plan. Enter the minutes you have today to try a shorter or longer visit. Leaving the field empty uses your saved budget. A planet with a dated Omnidex reading can suggest which category to visit.
+
+Open **Edit this plan** or **My play plan** to save goals with priorities from 1 to 5 and optional time estimates, then set **Time available**. Higher-priority goals get the first chance to fit. At the same priority, shorter estimates go first. A 10-minute goal in a 15-minute session leaves five minutes free. The plan shows goals that exceed the remaining time or need an estimate. Tap a goal to edit, finish, reopen or delete it. Your goals and saved budget survive restarting the app.
+
+For goals specific to a saved planet, open it and choose **Plan this planet visit**. **What should I do next?** uses those goals and can suggest a separate collection visit from a dated reading. In on-device chat, asking “What fits in ten minutes?” can use a one-visit budget while keeping the saved one. **Chat about this plan** on the home plan uses the device goals. Sample-planet edits last for that sample visit.
+
+When on-device chat is available, try “Remember to check the market. That takes eight minutes,” then “I finished checking the market.” The local tools can list goals, save estimates and mark goals complete or open again. Check **My play plan** or the selected planet’s plan to see the saved change. A repeated request for the same goal keeps its existing record.
+
+Open a saved planet to see a collection activity when a dated reading includes both counts for an unfinished Omnidex category. The journal suggests the one with the fewest discoveries left and shows the source date. In the sample, Dishes has seven of eight discoveries. Open the in-game Omnidex to inspect individual entries.
+
+Choose **View Omnidex progress** to see unfinished categories, completed ones and counts that need checking. **Closest to finishing** ranks by how many discoveries remain. **Least explored** ranks by the fraction already collected. Your choice is saved for this planet and also changes its next-visit recommendation. In chat, you can ask for the other focus for one visit. A newer reading containing only profile information leaves the dated category reading available.

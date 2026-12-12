@@ -2,7 +2,9 @@
 
 ## Meaning
 
-One Python application serves a single player's journal over MCP. Local assistants use stdio. A private installation can expose the same tools over authenticated HTTP.
+The Python application serves a single player's journal over stdio or authenticated HTTP. The native iPhone journal uses a separate Swift core and a local MCP connection to answer questions about the selected planet.
+
+## Current Python implementation
 
 | Component | Responsibility |
 | --- | --- |
@@ -23,3 +25,25 @@ One Python application serves a single player's journal over MCP. Local assistan
 MCP clients can read `what_should_i_do_next` from `structuredContent` using its advertised output schema. Each recommendation includes the action, reason and source, alongside evidence specific to that activity. The session budget and settings describe which goal estimates fit and where the player's preferences came from. A client reading the JSON text still receives the existing plan. In the structured result, a null optional reward or harvest field means that comparison was not supplied.
 
 The private installation uses SQLite and a directory for one player's dedicated browser connection. A remote origin can instead receive normalized readings from that collector. The [private HTTP guide](private-origin.md) describes the access boundary. A community service for unrelated players also needs per-player authorization, storage isolation, revocation and an operated endpoint.
+
+## Selected native architecture
+
+The [Swift package](../products/ios/Package.swift) reads normalized, role-scoped Planet Cards and Chronicle observations. Its progress comparison reports gains, decreases and fields observed on only one date. It preserves both source names and times.
+
+The local history uses a Core Data SQLite file per account in Application Support. It saves the role, source, observation time, recognized progress counters and any observed Neighbor roster. Later sections from the same observation extend that reading. The [SwiftUI journal](../products/ios/App/PlanetJournalView.swift) lists saved planets and shows recent changes, dated readings and displayed resident names offline. Files imports have a dedicated local journal. The built-in sample opens separately. Direct account connection, further player views and the local assistant are still in development.
+
+The [local MCP session](../products/ios/Sources/PlanetTools/LocalPlanetSession.swift) connects a client and server through the Swift SDK’s in-memory transport. Opening a planet scopes the session to its saved readings. The questions screen discovers the available tools and invokes the chosen operation through MCP. The tools can show counters from the latest reading, recommend a collection visit and compare two dated readings. The app opens no network listener for these calls.
+
+On compatible devices, the native chat uses Apple’s Foundation Models framework. It discovers local journal questions over MCP, can look up a public recipe and can change a play goal at the player’s request. The simulator exercises chat availability. An answer from the model on a physical iPhone remains to be verified. Apple Private Cloud Compute, OpenAI and Claude are planned provider choices.
+
+The [native goal journal](../products/ios/Sources/PlanetCore/PlayGoals.swift) stores player-authored goals and session budgets in an atomic Application Support document. A single actor serves the device’s windows. The home plan has its own scope. Saved planet plans carry the local journal ID, UID and server, and the sample uses an in-memory journal. The native list and the MCP session use the same priority and time-budget calculation.
+
+Cooking goals can retain the public recipe details the player selected. Opening a goal or asking the local MCP for its saved recipe reads the same plan-scoped copy. A fresh catalogue lookup sends the recipe name or slug to Miracle Parade.
+
+The [home shop reader](../products/ios/Sources/PlanetCore/HomeShop.swift) extracts one dated crop display from a player-selected readings file. Its saved copy contains item IDs, labels, bids, observation time and price-period end. The home market screen and personal chat calculate proceeds from that same display. The source supplies no planet ID, so opening a particular planet exposes only that planet’s own tools.
+
+The import also keeps an optional crop board when the latest home display belongs to the same collector visit. The [crop comparison](../products/ios/Sources/PlanetCore/CropBoard.swift) matches item IDs, groups current listings by buyer code, and excludes buyers whose bids disagree or are incomplete. It reports the best confirmed reachable bid on the displayed board and the gain for one stack over its home bid. The shop’s deadline bounds a current recommendation.
+
+The [Omnidex guide](../products/ios/Sources/PlanetCore/OmnidexProgress.swift) ranks unfinished categories from one dated reading. Each planet’s plan remembers whether to rank by discoveries remaining or fraction collected. Partially reported categories are visible in the guide and excluded from the ranking.
+
+Port the useful Python behavior and source semantics without requiring Python, a desktop collector or a hosted Petit endpoint on the native path. The current private/hosted distributions remain independent products. See [the native companion design](ios-companion.md) for the execution boundary, account-access work, provider qualifications and public distribution acceptance.

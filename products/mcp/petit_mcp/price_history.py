@@ -123,13 +123,16 @@ def crop_timeline(records: list[dict], query: str) -> dict:
     timeline = []
     previous = None
     for entry in records:
-        row = next((crop for crop in entry["facts"]["crops"] if crop["id"] == item_id), None)
-        bid = row["unit_price"] if row else None
-        status = "observed_bid"
-        if row is None:
-            status = "unidentified_rows" if any(r["id"] is None for r in entry["facts"]["crops"]) else "not_listed"
-        elif bid is None:
-            status = "bid_unknown"
+        crops = entry["facts"]["crops"]
+        bids = {crop["unit_price"] for crop in crops if crop["id"] == item_id}
+        bid = None
+        if not bids:
+            status = "unidentified_rows" if any(row["id"] is None for row in crops) else "not_listed"
+        elif len(bids) > 1:
+            status = "conflicting_observed_bids" if len(bids - {None}) > 1 else "bid_unknown"
+        else:
+            bid, = bids
+            status = "bid_unknown" if bid is None else "observed_bid"
         point = {"observed_at": entry["observed_at"], "period_ends_unix": entry["facts"]["crop_refresh_end_unix"],
                  "status": status, "unit_bid": bid}
         if previous is not None and previous["unit_bid"] is not None and bid is not None:

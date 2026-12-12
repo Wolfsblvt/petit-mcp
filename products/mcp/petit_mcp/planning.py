@@ -55,6 +55,8 @@ class PlayPlan(TypedDict):
 
 class PrivatePlayPlan(PlayPlan):
     market_status: str
+    birthday_plan: NotRequired[dict[str, Any] | None]
+    recorded_harvest: NotRequired[dict[str, Any] | None]
 
 
 def choose_planet_move(roles: list[dict]) -> Recommendation:
