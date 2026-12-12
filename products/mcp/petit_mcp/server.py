@@ -560,13 +560,20 @@ def find_crop_buyers(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
         return quotes
     rows = board["facts"]["entries"]
     best, home = quotes["board_bids"], quotes["home_unit_bid"]
+
+    def offer(row: dict) -> dict:
+        bid = row["unit_price"]
+        return {"unit_bid": bid, "proceeds": bid * quantity,
+                "gain_over_home": (bid - home) * quantity if home is not None else None,
+                "visit_code": row.get("visit_code")}
+
+    reachable = next((r for r in best if isinstance(r.get("visit_code"), str) and r["visit_code"].strip()), None)
     return {"status": quotes["status"], "source": "Starmigo Greenmarket", "crop": quotes["crop"],
             "item_id": quotes["item_id"], "quantity": quantity,
             "board_compared": quotes["board_compared"],
             "home_unit_bid": home, "home_proceeds": home * quantity if home is not None else None,
-            "alternatives": [{"unit_bid": r["unit_price"], "proceeds": r["unit_price"] * quantity,
-                              "gain_over_home": (r["unit_price"] - home) * quantity if home is not None else None,
-                              "visit_code": r.get("visit_code")} for r in best[:limit]],
+            "alternatives": [offer(row) for row in best[:limit]],
+            "best_with_visit_code": offer(reachable) if reachable else None,
             "board_rows_seen": len(rows), "matching_listings": quotes["matching_listings"],
             "conflicting_visit_bids": quotes["conflicting_visit_bids"], "observed_at": board["observed_at"],
             "conflicting_home_bids": quotes.get("conflicting_home_bids", []),
@@ -671,12 +678,14 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                 "watch": match})
     comparison = find_crop_buyers(crop, quantity, 1) if crop else {}
     offers = comparison.get("alternatives") or []
+    offer = comparison.get("best_with_visit_code")
+    if not offer or (offer["gain_over_home"] is not None and offer["gain_over_home"] <= 0):
+        offer = offers[0] if offers else None
     sale = None
     if harvest is not None:
         sale = harvest_sale(shop, board, harvest, 1)
         suggestions = include_harvest(suggestions, sale)
-    elif offers and (offers[0]["gain_over_home"] is None or offers[0]["gain_over_home"] > 0):
-        offer = offers[0]
+    elif offer and (offer["gain_over_home"] is None or offer["gain_over_home"] > 0):
         reason = (f"The board lists {offer['proceeds']} for this quantity. The home bid is unknown."
                   if offer["gain_over_home"] is None else
                   f"The listed bid would pay {offer['gain_over_home']} more than selling at home.")

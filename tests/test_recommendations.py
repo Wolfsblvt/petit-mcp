@@ -132,6 +132,22 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(get_collection_progress(**role)["unfinished"], [])
         self.assertEqual(get_collection_progress(**role)["status"], "observed")
 
+    async def test_first_move_uses_a_profitable_visit_even_when_top_bid_has_no_code(self):
+        self.market()
+        board = server.get_market_observation("crop_list")
+        listings = board["facts"]["entries"]
+        listings.append({**listings[0], "unit_price": 17, "visit_code": "Garden"})
+        save(self.root / "crop_list.json", board)
+        comparison = find_crop_buyers("Test crop", 3, limit=1)
+        self.assertEqual(comparison["alternatives"][0]["proceeds"], 60)
+        self.assertIsNone(comparison["alternatives"][0]["visit_code"])
+        first = (await what_should_i_do_next(crop="Test crop", quantity=3))["recommendations"][0]
+        self.assertEqual((first["visit_code"], first["unit_bid"]), ("Garden", 17))
+        listings[-1]["unit_price"] = 9
+        save(self.root / "crop_list.json", board)
+        first = (await what_should_i_do_next(crop="Test crop", quantity=3))["recommendations"][0]
+        self.assertEqual((first["visit_code"], first["unit_bid"]), (None, 20))
+
     def test_comparison_requires_same_visit_and_known_active_period(self):
         self.market(visit="earlier")
         self.assertEqual(find_crop_buyers("Test crop")["status"], "needs_joint_refresh")
