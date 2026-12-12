@@ -327,7 +327,10 @@ public struct LocalPlanetSession: Sendable {
                     }
                     focus = chosen
                 }
-                var moves = Self.firstMoves(plan: plan, availableMinutes: minutes, progress: progress, focus: focus, rosterCard: rosterCard)
+                let agenda = plan.agenda(availableMinutes: minutes)
+                var moves = Self.firstMoves(plan: plan, agenda: agenda, progress: progress, focus: focus, rosterCard: rosterCard)
+                if !agenda.needsEstimate.isEmpty { moves.append("Needs an estimate: " + agenda.needsEstimate.map(\.title).joined(separator: ", ")) }
+                if !agenda.outsideBudget.isEmpty { moves.append("Outside this budget: " + agenda.outsideBudget.map(\.title).joined(separator: ", ")) }
                 if scope == .personal, let homeShop, !plan.watches.isEmpty {
                     let matches = homeShop.watchReport(plan.watches, at: sampleDate ?? .now, matchesOnly: true)
                     if !matches.isEmpty { moves.append((sampleDate == nil ? "" : "Sample prices\n") + matches) }
@@ -407,10 +410,9 @@ public struct LocalPlanetSession: Sendable {
         "Open \(visit.category.capitalized) in your Omnidex. You have \(visit.collected) of \(visit.total) discoveries. Source: \(visit.source), \(visit.observedAt.ISO8601Format())."
     }
 
-    /// Ordered advice used by both the journal home screen and the local MCP tool.
-    public static func firstMoves(plan: PlayGoals, availableMinutes: Int?, progress: OmnidexProgress?,
+    /// Ordered advice for this visit. The caller presents deferred goals as text or editable rows.
+    public static func firstMoves(plan: PlayGoals, agenda: PlayAgenda, progress: OmnidexProgress?,
                                   focus: CollectionFocus? = nil, rosterCard: PlanetReading? = nil) -> [String] {
-        let agenda = plan.agenda(availableMinutes: availableMinutes)
         let focus = focus ?? plan.collectionFocus ?? .nearestFinish
         var lines = agenda.selected.enumerated().map { index, goal in
             let estimate = goal.minutes.map { ", \($0) min" } ?? ""
@@ -438,8 +440,6 @@ public struct LocalPlanetSession: Sendable {
             }
         }
         if let remaining = agenda.remainingMinutes { lines.append("\(remaining) min left after planned goals.") }
-        if !agenda.needsEstimate.isEmpty { lines.append("Needs an estimate: " + agenda.needsEstimate.map(\.title).joined(separator: ", ")) }
-        if !agenda.outsideBudget.isEmpty { lines.append("Outside this budget: " + agenda.outsideBudget.map(\.title).joined(separator: ", ")) }
         return lines
     }
 
