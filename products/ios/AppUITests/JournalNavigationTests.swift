@@ -459,6 +459,24 @@ final class JournalNavigationTests: XCTestCase {
         minutes.typeText("12")
         let budget = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "12 min left")).firstMatch
         XCTAssertTrue(budget.waitForExistence(timeout: 5))
+        let open = app.buttons["Open this play plan"]
+        for _ in 0..<3 where !open.isHittable { app.swipeUp() }
+        open.tap()
+        let add = app.buttons["Add goal"]
+        XCTAssertTrue(add.waitForExistence(timeout: 10))
+        add.tap()
+        let title = app.textFields["Goal title"]
+        title.tap()
+        title.typeText("Visit the pond")
+        let estimate = app.textFields["Estimated minutes (optional)"]
+        estimate.tap()
+        estimate.typeText("5")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.navigationBars["Play plan"].waitForExistence(timeout: 10))
+        app.navigationBars["Play plan"].buttons.element(boundBy: 0).tap()
+        let updated = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                           "Visit the pond", "7 min left")).firstMatch
+        XCTAssertTrue(updated.waitForExistence(timeout: 10), app.debugDescription)
         app.buttons["Close answer"].tap()
         app.buttons["What’s in my latest planet reading?"].tap()
         let level = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Profile · Level: 5")).firstMatch

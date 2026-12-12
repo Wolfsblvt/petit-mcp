@@ -36,12 +36,19 @@ struct PlanetChat: View {
 
 #if canImport(FoundationModels)
 @available(iOS 26, *)
+private struct JournalResult: Hashable, Sendable {
+    let operation: String
+    let text: String
+}
+
+@available(iOS 26, *)
 private actor JournalEvidence {
-    private var answers: [String] = []
-    func record(_ answer: String) {
-        if !answers.contains(answer) { answers.append(answer) }
+    private var answers: [JournalResult] = []
+    func record(_ answer: String, operation: String) {
+        let result = JournalResult(operation: operation, text: answer)
+        if !answers.contains(result) { answers.append(result) }
     }
-    func take() -> [String] {
+    func take() -> [JournalResult] {
         defer { answers.removeAll() }
         return answers
     }
@@ -86,7 +93,7 @@ private struct PerformJournalTool: FoundationModels.Tool {
 
     func call(arguments: Arguments) async throws -> String {
         let result = try await catalogue.perform(arguments.operation, argumentsJSON: arguments.argumentsJSON)
-        await evidence.record(result)
+        await evidence.record(result, operation: arguments.operation)
         return result
     }
 }
@@ -139,7 +146,7 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
                                                harvest: arguments.harvest?.map { HarvestStack(crop: $0.crop, quantity: $0.quantity) }, keep: keep,
                                                since: arguments.since)
         try Task.checkCancellation()
-        await evidence.record(answer)
+        await evidence.record(answer, operation: arguments.operation)
         return answer
     }
 }
@@ -163,7 +170,7 @@ private struct ChangeCropBag: FoundationModels.Tool {
     func call(arguments: Arguments) async throws -> String {
         let result = try await session.changeBag(action: arguments.action.rawValue, itemID: arguments.itemID,
                                                  name: arguments.cropName, quantity: arguments.quantity, recipeGoalID: arguments.recipeGoalID)
-        await evidence.record(result)
+        await evidence.record(result, operation: name)
         return result
     }
 }
@@ -182,7 +189,7 @@ private struct ReportNeighborVisit: FoundationModels.Tool {
 
     func call(arguments: Arguments) async throws -> String {
         let answer = try await session.setNeighborVisited(arguments.neighbor, visited: arguments.visited)
-        await evidence.record(answer)
+        await evidence.record(answer, operation: name)
         return answer
     }
 }
@@ -201,7 +208,7 @@ private struct LookUpCropGrade: FoundationModels.Tool {
     func call(arguments: Arguments) async throws -> String {
         let answer = try await session.lookupCropGrade(arguments.query)
         try Task.checkCancellation()
-        await evidence.record(answer)
+        await evidence.record(answer, operation: name)
         return answer
     }
 }
@@ -223,7 +230,7 @@ private struct LookUpNeighbor: FoundationModels.Tool {
     func call(arguments: Arguments) async throws -> String {
         let answer = try await session.lookupNeighbor(query: arguments.query, slug: arguments.slug)
         try Task.checkCancellation()
-        await evidence.record(answer)
+        await evidence.record(answer, operation: name)
         return answer
     }
 }
@@ -242,7 +249,7 @@ private struct PlanNeighborGift: FoundationModels.Tool {
 
     func call(arguments: Arguments) async throws -> String {
         let answer = try await session.planGiftVisit(neighborSlug: arguments.neighborSlug, giftID: arguments.giftID)
-        await evidence.record(answer)
+        await evidence.record(answer, operation: name)
         return answer
     }
 }
@@ -269,7 +276,7 @@ private struct LookUpRecipe: FoundationModels.Tool {
         let answer = try await session.lookupRecipe(query: arguments.query, slug: arguments.slug, savedGoalID: arguments.savedGoalID,
                                                    crafts: arguments.crafts, priceSurplus: arguments.priceSurplus)
         try Task.checkCancellation()
-        await evidence.record(answer)
+        await evidence.record(answer, operation: name)
         return answer
     }
 }
@@ -304,7 +311,7 @@ private struct ChangePlayGoal: FoundationModels.Tool {
                                                     id: arguments.goalID, priority: arguments.priority, minutes: arguments.estimatedMinutes,
                                                     recipeSlug: arguments.recipeSlug, note: arguments.note)
             let receipt = "Saved goal: " + goal
-            await evidence.record(receipt)
+            await evidence.record(receipt, operation: name)
             return receipt
         } catch {
             return "The journal did not confirm this change. Check the current goals before trying again. \(error.localizedDescription)"
@@ -333,7 +340,7 @@ private struct DevicePlanetChat: View {
         let id = UUID()
         let speaker: String
         let text: String
-        var readings: [String] = []
+        var readings: [JournalResult] = []
     }
 
     var body: some View {
@@ -346,9 +353,14 @@ private struct DevicePlanetChat: View {
                                 Text(message.speaker).font(.caption).foregroundStyle(.secondary)
                                 Text(message.text).textSelection(.enabled)
                                 if !message.readings.isEmpty {
-                                    DisclosureGroup("Journal evidence") {
-                                        ForEach(message.readings, id: \.self) { Text($0).font(.footnote).textSelection(.enabled) }
+                                    if message.speaker != "Journal" {
+                                        DisclosureGroup("Journal evidence") {
+                                            ForEach(message.readings, id: \.self) { Text($0.text).font(.footnote).textSelection(.enabled) }
+                                        }
                                     }
+                                    JournalAnswerLinks(operations: message.readings.map(\.operation), scope: scope,
+                                                       cards: cards, goals: goals, sample: sample)
+                                        .disabled(response != nil)
                                 }
                             }.id(message.id)
                         }
@@ -428,7 +440,7 @@ private struct DevicePlanetChat: View {
         }
         let schemas = try catalogue.schemas(for: ids)
         let current = LanguageModelSession(tools: tools, instructions: """
-            Help the player plan a visit to their open Petit Planet or personal play plan. Use tools for personal facts and goals.
+            Help the player plan a visit to their open Petit Planet or personal play plan. Use tools for personal facts and goals. Read current state again before relying on an earlier answer, as the player may have edited the journal.
             Use a specialized tool when available. For other operations use perform_journal_tool with the input schema below.
             If the selection is incomplete, call discover_journal_tools to list operations and get more schemas in this turn.
             Only change a player record when asked. Never repeat a completed change. A visit's time budget is separate from a goal's duration.
@@ -476,8 +488,8 @@ private struct DevicePlanetChat: View {
             } catch {
                 let observed = await evidence.take()
                 if !observed.isEmpty {
-                    interruptedReadings += observed
-                    messages.append(Message(speaker: "Journal", text: observed.joined(separator: "\n")))
+                    interruptedReadings += observed.map(\.text)
+                    messages.append(Message(speaker: "Journal", text: observed.map(\.text).joined(separator: "\n"), readings: observed))
                 }
                 notice = Task.isCancelled ? "Response stopped." : "Apple Intelligence couldn’t finish this response."
                 if observed.isEmpty && draft.isEmpty { draft = prompt }
