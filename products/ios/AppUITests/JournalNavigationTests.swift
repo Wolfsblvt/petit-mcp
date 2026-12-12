@@ -78,6 +78,10 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Explore a sample planet"].tap()
         XCTAssertTrue(app.navigationBars["Sample planet"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Open Dishes in your Omnidex"].exists)
+        app.buttons["View Omnidex progress"].tap()
+        XCTAssertTrue(app.navigationBars["Omnidex progress"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "4 of unknown")).firstMatch.exists)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         let entry = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic Chronicle")).firstMatch
         XCTAssertTrue(entry.exists)
         let screenshot = XCTAttachment(screenshot: app.screenshot())

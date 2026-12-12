@@ -30,6 +30,7 @@ public struct PlayAgenda: Sendable {
 public struct PlayGoals: Codable, Sendable {
     public fileprivate(set) var goals: [PlayGoal] = []
     public fileprivate(set) var minutes: Int?
+    public fileprivate(set) var collectionFocus: CollectionFocus?
 
     public func agenda(availableMinutes: Int? = nil) -> PlayAgenda {
         let budget = availableMinutes ?? minutes
@@ -123,6 +124,11 @@ public actor PlayGoalJournal {
             if let index = plan.goals.firstIndex(where: { $0.id == edited.id }) { plan.goals[index] = edited }
             else { plan.goals.append(edited) }
         }
+    }
+
+    @discardableResult
+    public func setCollectionFocus(_ focus: CollectionFocus, in scope: PlayGoalScope) throws -> PlayGoals {
+        try update(scope) { $0.collectionFocus = focus }
     }
 
     @discardableResult
