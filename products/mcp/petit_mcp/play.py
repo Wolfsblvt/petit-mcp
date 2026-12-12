@@ -10,7 +10,8 @@ from pathlib import Path
 from pydantic import TypeAdapter, ValidationError, validate_call
 
 from .harvest import Harvest
-from .server import journal, list_goals, save_goal, what_should_i_do_next
+from .server import (forget_neighbor_visit, journal, list_goals, list_neighbor_visits, record_neighbor_visit,
+                     save_goal, what_should_i_do_next)
 
 
 def plain(value: str) -> str:
@@ -141,6 +142,43 @@ def run_goal(args, parser):
         print(f"Saved goal {args.id}.")
 
 
+def run_visit(args, parser):
+    """Keep terminal and assistant visit reports in the same planet journal."""
+    if args.uid and args.server:
+        role = {"uid": args.uid, "server": args.server}
+    else:
+        matches = [role for role in journal().planning_roles() if (not args.uid or role["uid"] == args.uid)
+                   and (not args.server or role["server"] == args.server)]
+        if len(matches) != 1:
+            choices = ", ".join(f"{plain(r['uid'])} ({plain(r['server'])})" for r in matches)
+            parser.error("Choose a planet with --uid and --server before visit." + (f" Matches: {choices}." if choices else ""))
+        role = matches[0]
+    try:
+        if args.visit_action == "list":
+            page = validate_call(list_neighbor_visits)(**role, name=args.name, offset=args.offset)
+            for row in page["visits"]:
+                parts = [row["visited_at"], plain(row["name"])]
+                if row["gift"]:
+                    parts.append("Gift: " + plain(row["gift"]))
+                if row["note"]:
+                    parts.append(plain(row["note"]))
+                print(" | ".join(parts))
+            if not page["visits"]:
+                print("No matching visit reports on this page.")
+            if page["next_offset"] is not None:
+                print(f"More reports: add --offset {page['next_offset']}.")
+        elif args.visit_action == "undo":
+            result = validate_call(forget_neighbor_visit)(**role, name=args.name, visited_at=args.at)
+            print("Removed the visit report." if result["removed"] else "No visit matched that name and timestamp.")
+        else:
+            reported = validate_call(record_neighbor_visit)(**role, name=args.name, visited_at=args.at or datetime.now().astimezone(),
+                                                            gift=args.gift, note=args.note)
+            print(f"Recorded {plain(reported['name'])} | {reported['visited_at']}")
+    except ValidationError as error:
+        problem = error.errors(include_input=False)[0]
+        parser.error(f"Invalid {problem['loc'][0]}. {problem['msg']}")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state-dir", type=Path, help="The same private folder used by petit-connect")
@@ -155,6 +193,19 @@ def main(argv=None):
     parser.add_argument("--sell", nargs=2, metavar=("CROP", "QUANTITY"), action="append",
                         help="Value a harvest stack using your saved shop and board. Repeat for more crops.")
     commands = parser.add_subparsers(dest="command")
+    visits = commands.add_parser("visit", help="Record a Neighbor visit, read reports or undo one")
+    visit_actions = visits.add_subparsers(dest="visit_action", required=True)
+    record = visit_actions.add_parser("record", help="Record a visit now or at a supplied time")
+    record.add_argument("name")
+    record.add_argument("--at", type=datetime.fromisoformat, help="Visit time including its UTC offset")
+    record.add_argument("--gift", help="Gift you gave")
+    record.add_argument("--note", default="", help="Your private visit note")
+    history = visit_actions.add_parser("list", help="Read the newest 20 matching reports")
+    history.add_argument("name", nargs="?", help="Filter by Neighbor name")
+    history.add_argument("--offset", type=int, default=0, help="Continue from the offset shown on the previous page")
+    undo = visit_actions.add_parser("undo", help="Remove one visit report by its name and exact timestamp")
+    undo.add_argument("name")
+    undo.add_argument("at", type=datetime.fromisoformat)
     goals = commands.add_parser("goal", help="Keep goals in the same journal your assistant uses")
     actions = goals.add_subparsers(dest="goal_action", required=True)
     actions.add_parser("list", help="Show saved goals, including finished ones")
@@ -172,6 +223,11 @@ def main(argv=None):
         parser.error("--visits-since requires a time zone, for example 2026-03-01T10:00:00+01:00")
     if args.state_dir:
         os.environ["PETIT_STATE_DIR"] = str(args.state_dir.resolve())
+    if args.command == "visit":
+        if any(value is not None for value in (args.minutes, args.reward, args.sell, args.birthdays_on, args.visits_since)):
+            parser.error("Use session planning options when opening a plan.")
+        run_visit(args, visits)
+        return
     if args.command == "goal":
         if any(value is not None for value in (args.minutes, args.reward, args.uid, args.server, args.sell, args.birthdays_on, args.visits_since)):
             parser.error("Use session options when opening a plan. Use goal set --estimate for a goal's duration.")

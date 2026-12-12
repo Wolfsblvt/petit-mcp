@@ -85,6 +85,26 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("Go fishing", output)
         self.assertIn("matching planet with a saved roster", output)
 
+    def test_visit_commands_share_reports_with_the_planner_and_undo_only_the_selected_visit(self):
+        first = ["--uid", "42", "--server", "one"]
+        second = ["--uid", "42", "--server", "two"]
+        when = "2026-03-01T10:00:00+01:00"
+        self.run_plan(*first, "visit", "record", "Cove", "--at", when, "--gift", "Pear", "--note", "West garden")
+        self.run_plan("visit", "record", "Cove", "--at", when, "--gift", "Berry")
+        one = self.run_plan("visit", "list", "cove")
+        self.assertIn("Gift: Berry", one)
+        self.assertNotIn("Pear", one)
+        self.assertEqual(len(one.splitlines()), 1)
+        self.assertIn("Wrap up", self.run_plan("--visits-since", when))
+        self.run_plan(*second, "visit", "record", "Cove", "--at", when)
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            self.run_plan("visit", "undo", "Cove", when)
+        self.assertIn("Removed", self.run_plan(*first, "visit", "undo", "Cove", when))
+        self.assertIn("No matching", self.run_plan(*first, "visit", "list"))
+        self.assertIn("Cove", self.run_plan(*second, "visit", "list"))
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            self.run_plan(*second, "visit", "record", "Cove", "--at", "2026-03-01T14:00:00")
+
     def test_visit_recommendation_dates_the_roster_even_after_a_newer_reading(self):
         observed = "2026-03-01T10:00:00Z"
         role = {"uid": "1", "server": "test"}
