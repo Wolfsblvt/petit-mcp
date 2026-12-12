@@ -407,6 +407,32 @@ class TerminalPlan(unittest.TestCase):
         self.assertEqual(saved.count("| Garden"), 2)
         self.assertIn("garden | open | priority 5 | time unknown | Garden", saved)
 
+    def test_prices_keeps_crop_grades_separate_and_saves_targets_between_visits(self):
+        state = Path(os.environ["PETIT_STATE_DIR"])
+        rows = [{"id": 41, "name": "Sweet Pear", "unit_price": 0},
+                {"id": 42, "name": "Sweet Pear", "unit_price": 25}]
+        shop = {"source": "Starmigo", "kind": "shop", "observed_at": "2026-03-01T10:00:00Z",
+                "facts": {"crops": rows, "crop_refresh_end_unix": 4102444800}}
+        (state / "shop.json").write_text(json.dumps(shop))
+        commands = ["prices", "history Sweet Pear", "history 41", "watch Sweet Pear 20", "remove sweet pear",
+                    "watch 42 20", "watch 42 0", "", ""]
+        with patch("builtins.input", side_effect=commands):
+            output = self.run_plan("--interactive")
+        self.assertIn("Sweet Pear [41] | 0", output)
+        self.assertIn("one ID: 41, 42", output)
+        self.assertIn("Home bids for 41", output)
+        self.assertIn("Use an ID | IDs: 41, 42", output)
+        self.assertIn("42 | target 20 Dough per unit | Target met | home 25", output)
+        self.assertIn("Check your price entry", output)
+        self.assertIn("Check your price watch for 42", self.run_plan())
+        shop["facts"]["crop_refresh_end_unix"] = 1
+        (state / "shop.json").write_text(json.dumps(shop))
+        with patch("builtins.input", side_effect=["prices", "remove 42", "", ""]):
+            expired = self.run_plan("--interactive")
+        self.assertIn("Refresh your shop before checking", expired)
+        self.assertNotIn("Sweet Pear [42] | 25", expired)
+        self.assertIn("No price targets saved.", expired)
+
     def test_shortening_a_visit_reorders_a_watch_without_taking_time_from_the_goal(self):
         state = Path(os.environ["PETIT_STATE_DIR"])
         now = datetime.now().astimezone()

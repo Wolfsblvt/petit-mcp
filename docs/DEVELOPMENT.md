@@ -198,6 +198,8 @@ On one saved planet, type `want koi` to search the public English creature list 
 
 Use `outing rain 22` for a rainy 10 pm visit. Each new report replaces the previous conditions. Combine an hour from 0 to 23, a season, weather (`rain`, `snow` or `dry`) and a location (`starsea`, `hexia` or `tafa`). Omit anything unknown. Use `outing next` for the next 25 targets and `outing off` to clear the report. The conditions disappear when you close the shortcut. Your collection stays saved.
 
+Type `prices` from the main prompt to see saved home bids and price targets. Try `history Wheat` for the latest 14 home readings and `watch Wheat 20` to look for at least 20 Dough per unit. If several grades share a name, use the displayed Starmigo ID. Use `remove Wheat` to remove a target saved by name. Press Enter to replan. Targets stay in this journal across visits. Starmigo supplies no planet ID.
+
 Type `kitchen` on a saved planet. Use `count Apple 4` if you have four apples. This replaces the saved count for that item. Enter zero for an empty stack or use `forget ITEM_ID` to return it to unknown. Type `bag` to see dated counts and IDs. An ambiguous English name stays unsaved. Use `id ITEM_ID 4` with the exact ID to record a count offline.
 
 Try `dishes 2 Cooking Pot` to check six alternatives at a time for Chef Level 2. Either filter can be omitted. Use `next` to keep the filters and turn the page. A dish number opens the batch estimate, dated counts and what you still need for one more craft. You can also use `recipe Aromatic Fruit Tea` directly. Each comparison uses your whole bag independently. The planner leaves your stock unchanged. Press Enter to return to the same visit.

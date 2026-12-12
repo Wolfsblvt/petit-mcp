@@ -14,11 +14,13 @@ from pydantic import TypeAdapter, ValidationError, validate_call
 from . import catalogue, daily_tasks, farming, hunting, omnidex_rewards, recipes
 from .harvest import Harvest
 from .ingredients import BagCounts
+from .market import unit_bid
 from .progress import ReadingSource
-from .server import (edit_goal, find_dishes_from_my_bag, forget_ingredient_count, forget_neighbor_visit, get_returning_player_brief,
-                     journal, list_goals, list_ingredient_counts,
+from .server import (edit_goal, find_dishes_from_my_bag, forget_crop_watch, forget_ingredient_count, forget_neighbor_visit,
+                     get_crop_price_history, get_market_observation, get_returning_player_brief,
+                     journal, list_crop_watches, list_goals, list_ingredient_counts,
                      list_neighbor_visits, plan_recipe_from_journal, record_bag_counts, record_named_bag_counts, record_neighbor_visit,
-                     plan_snowfall_keepsake, record_collection_page, save_goal, what_should_i_do_next)
+                     plan_snowfall_keepsake, record_collection_page, save_goal, watch_crop_price, what_should_i_do_next)
 
 
 def plain(value: str) -> str:
@@ -1168,6 +1170,93 @@ def session_kitchen(args: argparse.Namespace) -> bool:
             print(plain(str(error)))
 
 
+def show_price_watches() -> None:
+    """Include unmet and unresolved targets so a player can correct them."""
+    statuses = {"target_met": "Target met", "below_target": "Below target",
+                "needs_board_read": "Refresh the shop and board together",
+                "needs_fresh_prices": "Refresh your shop before checking",
+                "no_home_bid": "No matching bid", "needs_bid_confirmation": "Check conflicting or incomplete bids",
+                "choose_crop_id": "Several grades match. Use an ID"}
+    watches = list_crop_watches()["watches"]
+    if not watches:
+        print("No price targets saved.")
+    for row in watches:
+        parts = [plain(row["crop"]), f"target {row['minimum_unit_bid']} Dough per unit", statuses[row["status"]]]
+        if "unit_bid" in row:
+            parts.append(f"{row['location']} {row['unit_bid']}")
+        if choices := row.get("choices"):
+            parts.append("IDs: " + ", ".join(plain(str(item["id"])) for item in choices))
+        if row.get("observed_at"):
+            parts.append("observed " + observation_time(row["observed_at"]))
+        print(" | ".join(parts))
+
+
+def show_crop_history(crop: str) -> None:
+    """Show dated home bids, keeping unknown observations separate from zero."""
+    result = validate_call(get_crop_price_history)(crop)
+    if result["status"] == "choose_crop_id":
+        print("Several grades match. Try history with one ID: " + ", ".join(plain(i) for i in result["matching_ids"]))
+        return
+    if not result["timeline"]:
+        print("No matching crop in the recent home readings.")
+        return
+    print(f"Home bids for {plain(result['item_id'])} | Dough per unit, oldest first")
+    for row in result["timeline"]:
+        bid = row["unit_bid"]
+        price = str(bid) if bid is not None else row["status"].replace("_", " ")
+        if "delta" in row:
+            price += f" ({row['delta']:+d})"
+        print(f"   {observation_time(row['observed_at'])} | {price}")
+
+
+def session_prices() -> bool:
+    """Inspect saved Starmigo prices and edit the same targets used by the assistant."""
+    print("Starmigo | Shared across this journal. The shop has no planet ID.")
+    shop = get_market_observation()
+    if shop.get("crop_period_expired") is False:
+        print("Home bids in Dough per unit | observed " + observation_time(shop["observed_at"]))
+        for row in shop["facts"].get("crops") or []:
+            price = unit_bid(row)
+            label = plain(row.get("name") or "Unnamed crop")
+            identity = plain(str(row["id"])) if row.get("id") is not None else "ID unknown"
+            print(f"   {label} [{identity}] | {price if price is not None else 'unknown'}")
+    else:
+        print("Refresh the home shop for current bids. You can still check history and set targets.")
+    print("Use 'history Wheat', 'watch Wheat 20' or 'remove Wheat'. A Starmigo ID works in place of a name.")
+    print("Enter returns to your visit. Targets stay saved. Check bids in game before traveling.")
+    show_price_watches()
+    changed = False
+    while True:
+        line = input("Prices > ").strip()
+        if not line:
+            return changed
+        command, _, value = line.partition(" ")
+        command, value = command.lower(), value.strip()
+        try:
+            if command == "history":
+                show_crop_history(value)
+                continue
+            if command == "watch":
+                crop, _, amount = value.rpartition(" ")
+                if not crop.strip() or not amount.isdecimal():
+                    print("Enter a crop name or ID followed by a positive target in Dough per unit.")
+                    continue
+                validate_call(watch_crop_price)(crop.strip(), int(amount))
+            elif command == "remove" and value:
+                if not forget_crop_watch(value)["deleted"]:
+                    print("No target saved under that name or ID.")
+                    continue
+            else:
+                print("Choose history, watch or remove. Press Enter to return.")
+                continue
+            changed = True
+            show_price_watches()
+        except ValidationError as error:
+            print("Check your price entry. " + plain(error.errors(include_input=False)[0]["msg"]))
+        except ValueError as error:
+            print(plain(str(error)))
+
+
 def session_choice(args, first, remaining, reopen) -> str:
     """Keep the possible actions visible after comparing readings or correcting input."""
     while True:
@@ -1175,7 +1264,7 @@ def session_choice(args, first, remaining, reopen) -> str:
         print("Type 'add' for a new goal or 'goals' to view and edit your list.")
         print("Type 'tasks wheel' to find a task or 'tasks total 2' to set your First Bazaar count.")
         print("Type 'keepsake' for Neighbors, 'keepsake Heyu' for stages or 'keepsake / NAME' to find a reward.")
-        print("Type 'plot wheat' to check a crop for this visit.")
+        print("Type 'plot wheat' to check a crop or 'prices' for home bids, history and price targets.")
         print("Type 'kitchen' to count ingredients, plan dishes and price your surplus.")
         print("Use 'want koi', 'wanted' or 'caught' for creatures. Try 'outing rain 22' or 'outing off'.")
         if args.plot:
@@ -1195,6 +1284,10 @@ def session_choice(args, first, remaining, reopen) -> str:
         try:
             choice = input("> ").strip().lower()
             command, _, query = choice.partition(" ")
+            if choice == "prices":
+                if session_prices():
+                    return "refresh"
+                continue
             if choice == "kitchen":
                 if session_kitchen(args):
                     return "refresh"
