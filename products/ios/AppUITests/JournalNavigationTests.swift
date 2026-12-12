@@ -160,7 +160,13 @@ final class JournalNavigationTests: XCTestCase {
         let total = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
                                                          "Total: 63 Dough", "keep 7 · 3 available")).firstMatch
         XCTAssertTrue(total.waitForExistence(timeout: 5), app.debugDescription)
+        // The expanded sale breakdown can push the ingredient section out of SwiftUI’s live rows.
+        for _ in 0..<3 where !wheat.isHittable { app.swipeUp() }
+        XCTAssertTrue(wheat.isHittable, app.debugDescription)
         XCTAssertEqual(app.buttons.matching(identifier: "ingredient-crop.1").count, 1)
+        wheat.tap()
+        XCTAssertTrue(units.waitForExistence(timeout: 5))
+        XCTAssertEqual(units.value as? String, "10")
     }
 
     func testSaveIngredientCountAndPriceSurplusForCookingGoal() {
