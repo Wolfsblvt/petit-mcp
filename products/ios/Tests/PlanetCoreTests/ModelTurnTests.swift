@@ -9,6 +9,63 @@ final class ModelTurnTests: XCTestCase {
         return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 
+    func testResponsesStreamStopsBeforeAnUnfinishedWriteAndResumesAfterALostFollowUp() async throws {
+        let journal = PlayGoalJournal()
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
+        let turn = ModelTurn(provider: .responses, model: "fixture", prompt: "Save a pear harvest.",
+                             catalogue: try await session.catalogue())
+        let starting = try await body(turn)
+        XCTAssertEqual(starting["include"] as? [String], ["reasoning.encrypted_content"])
+        let item = #"{"type":"function_call","call_id":"c1","name":"change_play_goal","arguments":"{\"action\":\"save\",\"title\":\"Harvest pears\"}"}"#
+        let early = "data: {\"type\":\"response.output_item.done\",\"item\":\(item)}\r\n\r\n"
+        let complete = "event: response.completed\r\ndata: {\"type\":\"response.completed\",\r\ndata: \"response\":{\"status\":\"completed\",\"output\":[\(item)]}}\r\n\r\n"
+        for partial in [early, early + String(complete.dropLast()), early + "data: {\"type\":\"response.failed\"}\n\n"] {
+            do {
+                _ = try await turn.run { _ in Data(partial.utf8) }
+                XCTFail("Ran a tool before the response completed")
+            } catch ModelTurn.Failure.incompleteReply {}
+        }
+        let untouched = try await journal.read(.personal)
+        XCTAssertTrue(untouched.goals.isEmpty)
+
+        do {
+            _ = try await turn.run { data in
+                if String(decoding: data, as: UTF8.self).contains("function_call_output") {
+                    throw URLError(.networkConnectionLost)
+                }
+                return Data((early + complete).utf8)
+            }
+            XCTFail("Expected a lost reply")
+        } catch let error as URLError { XCTAssertEqual(error.code, .networkConnectionLost) }
+        let saved = try await journal.read(.personal)
+        XCTAssertEqual(saved.goals.map(\.title), ["Harvest pears"])
+        let answer = try await turn.run { data in
+            XCTAssertTrue(String(decoding: data, as: UTF8.self).contains("function_call_output"))
+            let event = #"{"type":"response.completed","response":{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"Added pears."}]}]}}"#
+            return Data("data: \(event)\n\n".utf8)
+        }
+        XCTAssertEqual(answer, "Added pears.")
+        let receipts = await turn.receipts
+        XCTAssertEqual(receipts.map(\.operation), ["change_play_goal"])
+        await session.close()
+    }
+
+    func testClaudeContinuesWithLocalResultsUntilTheFinalMessage() async throws {
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal())
+        let turn = ModelTurn(provider: .claude(maxTokens: 512), model: "fixture", prompt: "What is on my list?",
+                             catalogue: try await session.catalogue())
+        let answer = try await turn.run { data in
+            if String(decoding: data, as: UTF8.self).contains("tool_result") {
+                return Data(#"{"type":"message","role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":"No goals yet."}]}"#.utf8)
+            }
+            return Data(#"{"type":"message","role":"assistant","stop_reason":"tool_use","content":[{"type":"tool_use","id":"a","name":"list_play_goals","input":{}}]}"#.utf8)
+        }
+        XCTAssertEqual(answer, "No goals yet.")
+        let receipts = await turn.receipts
+        XCTAssertEqual(receipts.map(\.operation), ["list_play_goals"])
+        await session.close()
+    }
+
     func testResponsesCompletesLocallyThenContinuesWithoutReplayingTheWrite() async throws {
         let journal = PlayGoalJournal()
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
