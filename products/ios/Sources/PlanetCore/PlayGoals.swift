@@ -36,7 +36,7 @@ public struct PlayAgenda: Sendable {
 }
 
 /// The same priority and shared-minute rules used by the desktop play planner.
-public struct PlayGoals: Codable, Sendable {
+public struct PlayGoals: Codable, Equatable, Sendable {
     public fileprivate(set) var goals: [PlayGoal] = []
     public fileprivate(set) var minutes: Int?
     public fileprivate(set) var collectionFocus: CollectionFocus?
@@ -101,6 +101,14 @@ public actor PlayGoalJournal {
 
     public func read(_ scope: PlayGoalScope) throws -> PlayGoals {
         try load().first { $0.scope == scope }?.plan ?? PlayGoals()
+    }
+
+    /// Apply only the replacement the player previewed. Other journals can change independently.
+    public func restore(_ preview: PlayPlanRestore) throws -> PlayGoals {
+        let current = try read(preview.scope)
+        if current == preview.incoming { return current }
+        guard current == preview.current else { throw PlayPlanFileError.planChanged }
+        return try update(preview.scope) { $0 = preview.incoming }
     }
 
     /// Store the absolute count for an option from this planet's saved recipe. Nil returns it to unknown.

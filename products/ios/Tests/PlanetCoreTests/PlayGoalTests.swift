@@ -3,6 +3,72 @@ import PlanetCore
 import XCTest
 
 final class PlayGoalTests: XCTestCase {
+    func testPlanFileRestoresIntoTheSamePlanetOnAnotherInstallation() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = PlayGoalJournal()
+        let role = PlanetReading.Role(uid: "7", server: "fixture")
+        let first = PlayGoalScope(journalID: UUID(), role: role)
+        let second = PlayGoalScope(journalID: UUID(), role: role)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-recipe", withExtension: "json", subdirectory: "Fixtures"))
+        let recipe = try decoder.decode(SavedRecipe.self, from: Data(contentsOf: url))
+        let goal = try await source.change(.save, title: "Bake for tomorrow", priority: 5, minutes: 10, recipe: recipe, in: first)
+        try await source.countIngredient(goalID: goal.id, itemID: "crop.1", quantity: 10, in: first)
+        try await source.setMinutes(15, in: first)
+        try await source.setCollectionFocus(.leastComplete, in: first)
+        let expected = try await source.setVisited(true, name: "Orchard Friend", in: first)
+        try await source.change(.save, title: "Personal reminder", in: .personal)
+        let export = directory.appendingPathComponent("plan.json")
+        let bytes = try await source.exportPlan(in: first)
+        try bytes.write(to: export)
+        XCTAssertFalse(String(decoding: bytes, as: UTF8.self).contains("Personal reminder"))
+        let journalFile = directory.appendingPathComponent("destination.json")
+        let destination = PlayGoalJournal(file: journalFile)
+        let unrelated = try await destination.change(.save, title: "Device reminder", in: .personal)
+        let preview = try await destination.previewPlan(from: export, in: second)
+        XCTAssertTrue(preview.current.goals.isEmpty)
+        XCTAssertEqual(preview.incoming, expected)
+        _ = try await destination.restore(preview)
+        _ = try await destination.restore(preview)
+        let reopened = PlayGoalJournal(file: journalFile)
+        let restored = try await reopened.read(second)
+        XCTAssertEqual(restored, expected)
+        XCTAssertEqual(restored.agenda().remainingMinutes, 5)
+        XCTAssertEqual(restored.goals.first?.recipe?.largestCountedBatch(in: restored), 2)
+        let device = try await reopened.read(.personal)
+        XCTAssertEqual(device.goals, [unrelated])
+        for wrong in [PlayGoalScope.personal, .init(journalID: UUID(), role: .init(uid: "7", server: "another"))] {
+            do { _ = try await destination.previewPlan(bytes, in: wrong); XCTFail("Accepted the wrong plan") }
+            catch PlayPlanFileError.wrongPlan(let actual) { XCTAssertEqual(actual, role) }
+        }
+    }
+
+    func testRestoringAPlanRefusesInterveningEditsAndInvalidInput() async throws {
+        let source = PlayGoalJournal()
+        let destination = PlayGoalJournal()
+        _ = try await source.change(.save, title: "Plant the garden", in: .personal)
+        let bytes = try await source.exportPlan(in: .personal)
+        let preview = try await destination.previewPlan(bytes, in: .personal)
+        let newer = try await destination.change(.save, title: "Water the seedlings", in: .personal)
+        do { _ = try await destination.restore(preview); XCTFail("Replaced an intervening edit") }
+        catch PlayPlanFileError.planChanged {}
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+        var plan = try XCTUnwrap(object["plan"] as? [String: Any])
+        plan["minutes"] = -1
+        object["plan"] = plan
+        let malformed = try JSONSerialization.data(withJSONObject: object)
+        do { _ = try await destination.previewPlan(malformed, in: .personal); XCTFail("Accepted an invalid budget") }
+        catch PlayPlanFileError.unreadable {}
+        let kept = try await destination.read(.personal)
+        XCTAssertEqual(kept.goals, [newer])
+        let reviewed = try await destination.previewPlan(bytes, in: .personal)
+        let restored = try await destination.restore(reviewed)
+        XCTAssertEqual(restored.goals.map(\.title), ["Plant the garden"])
+    }
+
     func testReopenedPlanKeepsOneSharedBudgetAndSeparatesUnestimatedAndFinishedGoals() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
