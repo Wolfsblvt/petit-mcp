@@ -59,6 +59,25 @@ private struct ShopWebPage: UIViewRepresentable {
     func updateUIView(_ uiView: WKWebView, context: Context) {}
 }
 
+/// The review and the saved shop both show the original rows, including unpriced and duplicate offers.
+struct BuyerListings: View {
+    let board: CropBoard
+
+    var body: some View {
+        if board.offers.isEmpty { Text("No buyer codes to keep.") }
+        ForEach(Array(board.offers.enumerated()), id: \.offset) { _, offer in
+            VStack(alignment: .leading, spacing: 4) {
+                Text(offer.code).font(.headline).textSelection(.enabled)
+                Text([offer.name, "Item " + offer.itemID].compactMap { $0 }.joined(separator: " · "))
+                    .font(.subheadline)
+                Text(offer.unitPrice.map { "\($0) Dough per unit" } ?? "Price unknown")
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
 struct StarmigoShopSheet: View {
     let save: (HomeShopReading) async throws -> Void
     @StateObject private var browser = ShopBrowser()
@@ -88,6 +107,15 @@ struct StarmigoShopSheet: View {
                                 }
                             }
                         }
+                        if let board = reviewed.board {
+                            Section {
+                                BuyerListings(board: board)
+                            } header: {
+                                Text("Buyer listings to save (\(board.offers.count))")
+                            } footer: {
+                                Text("Observed \(board.observedAt.formatted()). Conflicting or incomplete bids stay in the display and are excluded from sale estimates.")
+                            }
+                        }
                         Section {
                             Button("Save this display") {
                                 busy = true
@@ -101,7 +129,7 @@ struct StarmigoShopSheet: View {
                         } footer: {
                             Text(reviewed.board == nil
                                  ? "Saving replaces the previous shop and buyer list with these home bids."
-                                 : "Saving keeps these home bids and current buyer codes from the displayed board on this device.")
+                                 : "Saving replaces the previous shop and buyer list with these home bids and buyer listings on this device.")
                         }
                         .disabled(busy)
                     }
@@ -130,6 +158,13 @@ struct StarmigoShopSheet: View {
     }
 
     private func review() {
+        #if targetEnvironment(simulator)
+        if includingBoard, ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard") {
+            do { reviewed = try HomeShopReading.bundledSample() }
+            catch { message = "Couldn’t open the sample shop." }
+            return
+        }
+        #endif
         busy = true
         Task { @MainActor in
             defer { busy = false }

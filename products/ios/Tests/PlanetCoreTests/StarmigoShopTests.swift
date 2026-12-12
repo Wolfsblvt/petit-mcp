@@ -84,12 +84,20 @@ final class StarmigoShopTests: XCTestCase {
         let web = try await browser(reply: home, boardReply: """
           {retcode:0, data:{entries:[
             {stale_period:false,visit_code:'Garden',player:{name:'unrequested-profile'},item:{item_id:41,price:21}},
+            {stale_period:false,visit_code:'Brook',item:{item_id:41,price:18}},
+            {stale_period:false,visit_code:'Hill',item:{item_id:42,price:12}},
+            {stale_period:false,visit_code:'Grove',item:{item_id:41,price:80}},
+            {stale_period:false,visit_code:'Grove',item:{item_id:41,price:88}},
+            {stale_period:false,visit_code:'Pond',item:{item_id:41}},
             {stale_period:true,visit_code:'stale-buyer',item:{item_id:41,price:100}},
             {stale_period:false,visit_code:'',item:{item_id:41,price:200}}
           ]}}
           """)
         let shop = try await StarmigoShop.read(from: web, includingBoard: true)
-        XCTAssertEqual(shop.board?.rowsSeen, 3)
+        let board = try XCTUnwrap(shop.board)
+        XCTAssertEqual(board.rowsSeen, 8)
+        XCTAssertEqual(board.offers.map(\.code), ["Garden", "Brook", "Hill", "Grove", "Grove", "Pond"])
+        XCTAssertEqual(board.offers.map(\.unitPrice), [21, 18, 12, 80, 88, nil])
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = folder.appendingPathComponent("saved.json")
@@ -98,6 +106,7 @@ final class StarmigoShopTests: XCTestCase {
         XCTAssertFalse(contents.contains("unrequested-profile"))
         XCTAssertFalse(contents.contains("stale-buyer"))
         let reopened = try await HomeShopJournal(file: file).read()
+        XCTAssertEqual(reopened?.board?.offers, board.offers)
         let plan = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), homeShop: reopened)
         let answer = try await plan.answer("get_home_crop_bids", cropUnits: 8)
         await plan.close()

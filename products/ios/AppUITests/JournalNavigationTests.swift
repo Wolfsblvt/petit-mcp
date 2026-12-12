@@ -331,6 +331,44 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(match.exists)
     }
 
+    func testReviewEverySavedBuyerBeforeSavingAndAfterReopening() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-ReviewSampleBoard"]
+        app.launch()
+        app.buttons["Home crop bids"].tap()
+        let open = app.buttons["Open Starmigo shop"]
+        for _ in 0..<4 where !open.isHittable { app.swipeUp() }
+        open.tap()
+        let board = app.switches["Include crop board and listed buyer codes"]
+        XCTAssertTrue(board.waitForExistence(timeout: 10))
+        board.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        app.buttons["Review crop bids"].tap()
+
+        func checkListings() {
+            for (code, item, price) in [("Sample Garden", "sample-wheat", 21),
+                                        ("Sample Brook", "sample-wheat", 18),
+                                        ("Sample Hill", "sample-turnip", 12)] {
+                let listing = app.descendants(matching: .any).matching(NSPredicate(
+                    format: "label CONTAINS %@ AND label CONTAINS %@ AND label CONTAINS %@",
+                    code, item, "\(price) Dough per unit")).firstMatch
+                for _ in 0..<4 where !listing.isHittable { app.swipeUp() }
+                XCTAssertTrue(listing.isHittable, code)
+            }
+        }
+        checkListings()
+        let save = app.buttons["Save this display"]
+        if !save.isHittable { app.swipeUp() }
+        save.tap()
+        XCTAssertTrue(app.buttons["Listed buyer codes"].waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        app.buttons["Home crop bids"].tap()
+        let listings = app.buttons["Listed buyer codes"]
+        XCTAssertTrue(listings.waitForExistence(timeout: 5))
+        listings.tap()
+        checkListings()
+    }
+
     func testOpenHomeShopBeforeConnectingAPlanet() {
         let app = XCUIApplication()
         app.launch()

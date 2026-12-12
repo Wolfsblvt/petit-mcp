@@ -37,6 +37,14 @@ struct MarketAdviceView: View {
 }
 
 struct HomeShopView: View {
+    private let journal: HomeShopJournal = {
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard") {
+            return HomeShopJournal(file: URL.temporaryDirectory.appendingPathComponent("review-sample-shop.json"))
+        }
+        #endif
+        return .device
+    }()
     @State private var reading: HomeShopReading?
     @State private var picking = false
     @State private var connecting = false
@@ -69,6 +77,9 @@ struct HomeShopView: View {
                     if let board = reading.board {
                         LabeledContent("Crop board", value: "\(board.rowsSeen) listings")
                         LabeledContent("Board observed", value: board.observedAt.formatted())
+                        DisclosureGroup("Listed buyer codes") {
+                            BuyerListings(board: board)
+                        }
                     }
                 }
                 if sample == nil {
@@ -124,7 +135,7 @@ struct HomeShopView: View {
         .navigationTitle("Home crop bids")
         .sheet(isPresented: $connecting) {
             StarmigoShopSheet { display in
-                try await HomeShopJournal.device.save(display)
+                try await journal.save(display)
                 reading = display
                 sample = nil
                 quantity = ""
@@ -140,7 +151,7 @@ struct HomeShopView: View {
                     return
                 }
 #endif
-                reading = try await HomeShopJournal.device.read()
+                reading = try await journal.read()
             }
             catch { failure = "Couldn’t open the saved display. Choose its source file to recover it." }
         }
@@ -152,7 +163,7 @@ struct HomeShopView: View {
                 Task {
                     defer { opening = false }
                     do {
-                        reading = try await HomeShopJournal.device.importFile(url)
+                        reading = try await journal.importFile(url)
                         sample = nil
                         quantity = ""
                     }

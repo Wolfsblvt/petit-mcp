@@ -23,6 +23,7 @@
       "facts": {
         "entries": [
           {"id": "sample-wheat", "name": "Wheat", "unit_price": 21, "visit_code": "Sample Garden", "stale_period": false},
+          {"id": "sample-wheat", "name": "Wheat", "unit_price": 18, "visit_code": "Sample Brook", "stale_period": false},
           {"id": "sample-turnip", "name": "Turnip", "unit_price": 12, "visit_code": "Sample Hill", "stale_period": false}
         ]
       }
