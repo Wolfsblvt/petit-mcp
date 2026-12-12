@@ -91,6 +91,48 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(app.buttons["Find Neighbor"].isEnabled)
     }
 
+    func testScheduleChangeAndCancelHomeBidReminder() throws {
+        let app = XCUIApplication()
+        let now = Date()
+        let reading: [String: Any] = [
+            "observedAt": now.addingTimeInterval(-60).timeIntervalSinceReferenceDate,
+            "endsAt": now.addingTimeInterval(7200).timeIntervalSinceReferenceDate.rounded(.down),
+            "bids": [["itemID": "41", "name": "Wheat", "unitPrice": 17]]
+        ]
+        app.launchEnvironment["JOURNAL_TEST_HOME_SHOP"] = String(decoding: try JSONSerialization.data(withJSONObject: reading), as: UTF8.self)
+        func openShop() {
+            app.launch()
+            app.buttons["Home crop bids"].tap()
+        }
+        openShop()
+        let initial = app.buttons["Remind me before bids expire"]
+        XCTAssertTrue(initial.waitForExistence(timeout: 10), app.debugDescription)
+        initial.tap()
+        app.buttons["15 minutes before"].tap()
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow"]
+        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        let change = app.buttons["Change reminder"]
+        XCTAssertTrue(change.waitForExistence(timeout: 10), app.debugDescription)
+        let scheduled = app.descendants(matching: .any)["shop-reminder-time"].firstMatch
+        let firstTime = try XCTUnwrap(scheduled.value as? String)
+        change.tap()
+        app.buttons["5 minutes before"].tap()
+        let changed = expectation(for: NSPredicate(format: "value != nil AND value != %@", firstTime), evaluatedWith: scheduled)
+        wait(for: [changed], timeout: 10)
+        let newTime = try XCTUnwrap(scheduled.value as? String)
+        app.terminate()
+        openShop()
+        let cancel = app.buttons["Cancel reminder"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(scheduled.value as? String, newTime)
+        cancel.tap()
+        XCTAssertTrue(initial.waitForExistence(timeout: 5))
+        app.terminate()
+        openShop()
+        XCTAssertTrue(initial.waitForExistence(timeout: 10))
+        XCTAssertFalse(cancel.exists)
+    }
+
     func testOpenHomeShopBeforeConnectingAPlanet() {
         let app = XCUIApplication()
         app.launch()

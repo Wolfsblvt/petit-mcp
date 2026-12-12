@@ -49,6 +49,21 @@ final class HomeShopTests: XCTestCase {
         await planet.close()
     }
 
+    func testReminderUsesOnlyFutureTimesFromAnObservedPeriod() throws {
+        let display = try HomeShopJournal.latestDisplay(in: packet(shop(2, crops: [])))
+        let end = try XCTUnwrap(display.endsAt)
+        let reminder = end.addingTimeInterval(-900)
+        XCTAssertEqual(display.reminderDate(minutesBeforeEnd: 15, at: display.observedAt), reminder)
+        XCTAssertNil(display.reminderDate(minutesBeforeEnd: 15, at: reminder))
+        XCTAssertNil(display.reminderDate(minutesBeforeEnd: 1, at: end))
+        XCTAssertNil(display.reminderDate(minutesBeforeEnd: 5, at: display.observedAt.addingTimeInterval(-1)))
+        XCTAssertNil(display.reminderDate(minutesBeforeEnd: 0, at: display.observedAt))
+        var noDeadline = shop(2, crops: [])
+        noDeadline["facts"] = ["crops": []]
+        let unknown = try HomeShopJournal.latestDisplay(in: packet(noDeadline))
+        XCTAssertNil(unknown.reminderDate(minutesBeforeEnd: 1, at: display.observedAt))
+    }
+
     func testAnEmptyDisplayReplacesOldBidsAndFailedImportPreservesIt() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
