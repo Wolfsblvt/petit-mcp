@@ -19,6 +19,7 @@
     details summary { cursor: pointer; color: var(--leaf); font-weight: 650; }
     summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
     ol { margin: .5rem 0 0; padding-left: 1.5rem; }
+    ul { margin: .5rem 0; padding-left: 1.5rem; }
     li { padding-left: .2rem; }
     [hidden] { display: none; }
   </style>
@@ -30,6 +31,7 @@
       <p class="label">First move</p>
       <div id="first"></div>
       <p id="time" hidden></p>
+      <details id="deferred" hidden><summary>Goals outside this plan</summary><ul id="deferred-goals"></ul></details>
       <details id="rest" hidden><summary id="rest-title"></summary><ol id="later" start="2"></ol></details>
     </section>
   </main>
@@ -45,6 +47,7 @@
       const block = document.createDocumentFragment();
       block.append(element(heading, row.action));
       if (row.reason) block.append(element("p", row.reason));
+      if (row.note) block.append(element("p", row.note));
       const facts = [];
       if (row.source) facts.push(row.source);
       if (Number.isInteger(row.estimated_minutes)) facts.push(row.estimated_minutes + " min estimate");
@@ -79,8 +82,17 @@
       byId("time").hidden = !budget;
       if (budget) {
         byId("time").textContent = budget.planned_minutes + " of " + budget.available_minutes +
-          " min allocated to goals · " + budget.remaining_minutes + " min free";
+          " min allocated to goals · " + budget.remaining_minutes + " min unallocated";
       }
+      const deferred = byId("deferred-goals");
+      deferred.replaceChildren();
+      for (const goal of budget?.goals_that_did_not_fit ?? []) {
+        deferred.append(element("li", goal.title + " · " + goal.estimated_minutes + " min, exceeds remaining time"));
+      }
+      for (const goal of budget?.goals_without_estimates ?? []) {
+        deferred.append(element("li", goal.title + " · no estimate yet"));
+      }
+      byId("deferred").hidden = !deferred.childElementCount;
       const later = byId("later");
       later.replaceChildren();
       for (const row of rows.slice(1)) {

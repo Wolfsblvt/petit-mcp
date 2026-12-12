@@ -64,6 +64,10 @@ def display(plan: dict, *, available_planets: list[dict] | None = None) -> str:
     if budget:
         lines.append(f"Your session: {budget['available_minutes']} minutes. Recorded goals use {budget['planned_minutes']} minutes. "
                      f"Unallocated: {budget['remaining_minutes']} minutes.")
+        for goal in budget.get("goals_that_did_not_fit", []):
+            lines.append(f"   Outside this budget: {plain(goal['title'])} ({goal['estimated_minutes']} min)")
+        for goal in budget.get("goals_without_estimates", []):
+            lines.append(f"   No estimate yet: {plain(goal['title'])}")
     for index, rec in enumerate(plan["recommendations"], 1):
         lines.extend(["", f"{index}. {plain(rec['action'])}", "   " + plain(rec["reason"])])
         evidence = plain(rec["source"] or "Source unavailable")

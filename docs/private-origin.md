@@ -6,7 +6,7 @@ The private HTTP origin is a single-player MCP server for an operator who contro
 
 ## Read a play plan
 
-When a connected assistant supports MCP Apps, asking “What should I do first in fifteen minutes?” can open a play-plan card. It shows the first suggested action, its reason and source, and the time allocated to saved goals. Expand **More in this plan** for the remaining suggestions. The card reads the tool result from the assistant and uses no external fonts, scripts or data services. Clients can also use the structured plan directly. [ChatGPT UI integration](https://developers.openai.com/plugins/build/chatgpt-ui)
+When a connected assistant supports MCP Apps, asking “What should I do first in fifteen minutes?” can open a play-plan card. It shows the first suggested action, its reason and source, and any note about that move. Expand **More in this plan** for the remaining suggestions. The budget counts estimated goals. **Goals outside this plan** lists the goals that need more time or an estimate. Travel, market visits and collection suggestions can use the unallocated minutes. The card reads the tool result from the assistant and uses no external fonts, scripts or data services. Clients can also use the structured plan directly. [ChatGPT UI integration](https://developers.openai.com/plugins/build/chatgpt-ui)
 
 ## Start the origin
 

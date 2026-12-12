@@ -54,6 +54,8 @@ class PlayerJourney(unittest.IsolatedAsyncioTestCase):
                         for _ in range(2):
                             result = await client.call_tool("save_goal", {"id": "garden", "title": "Plan my garden", "minutes": 10, "priority": 5})
                             self.assertFalse(result.isError)
+                        deferred = await client.call_tool("save_goal", {"id": "orchard", "title": "Plant the orchard", "minutes": 8})
+                        self.assertFalse(deferred.isError)
                     result = await client.call_tool("what_should_i_do_next", {})
                     counts = await client.call_tool("list_ingredient_counts", {"uid": "1", "server": "test"})
                     stacks = json.loads(counts.content[0].text)["counts"]
@@ -62,11 +64,13 @@ class PlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertFalse(result.isError)
                     answer = json.loads(result.content[0].text)
                     self.assertEqual(answer["session_settings"]["minutes_source"], "saved")
-                    self.assertEqual(answer["open_goals"], 1)
+                    self.assertEqual(answer["open_goals"], 2)
                     self.assertEqual(answer["recommendations"][0]["goal_id"], "garden")
                     self.assertEqual(answer["recommendations"][1]["note"], "Try the pond")
                     self.assertEqual(answer["session_plan"]["ordered_goal_ids"], ["garden"])
                     self.assertEqual(answer["session_plan"]["remaining_minutes"], 5)
+                    self.assertEqual(result.structuredContent["session_plan"]["goals_that_did_not_fit"],
+                                     [{"goal_id": "orchard", "title": "Plant the orchard", "estimated_minutes": 8}])
                     reserved = await client.call_tool("what_should_i_do_next", {"keep_in_bag": {"forage.2": 3}})
                     self.assertFalse(reserved.isError)
                     self.assertEqual(reserved.structuredContent["recorded_harvest"]["status"], "all_reserved")

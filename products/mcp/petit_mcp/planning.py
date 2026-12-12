@@ -18,6 +18,12 @@ class Recommendation(TypedDict):
     source: str | None
 
 
+class DeferredGoal(TypedDict):
+    goal_id: str
+    title: str
+    estimated_minutes: int
+
+
 class SessionBudget(TypedDict):
     """Time assigned to goals, including work that still needs a player estimate."""
 
@@ -27,6 +33,7 @@ class SessionBudget(TypedDict):
     ordered_goal_ids: list[str]
     goals_without_estimates: list[dict[str, str]]
     goals_outside_budget: int
+    goals_that_did_not_fit: list[DeferredGoal]
     coverage: str
 
 
@@ -96,6 +103,7 @@ def plan_goals(active: list[dict], minutes: int | None) -> tuple[list[dict], dic
     """Return recommended goals in play order and account for the shared time budget."""
     remaining = minutes
     unknown = []
+    outside_budget = []
     selected = []
     if minutes is None:
         ranked = sorted(active, key=lambda g: (-g["priority"], g["id"]))[:3]
@@ -109,6 +117,7 @@ def plan_goals(active: list[dict], minutes: int | None) -> tuple[list[dict], dic
                 unknown.append({"goal_id": goal["id"], "title": goal["title"]})
                 continue
             if duration > remaining:
+                outside_budget.append({"goal_id": goal["id"], "title": goal["title"], "estimated_minutes": duration})
                 continue
             remaining -= duration
         selected.append({"action": goal["title"], "source": "player goal", "goal_id": goal["id"],
@@ -117,5 +126,6 @@ def plan_goals(active: list[dict], minutes: int | None) -> tuple[list[dict], dic
         return selected, None
     return selected, {"available_minutes": minutes, "planned_minutes": minutes - remaining,
                       "remaining_minutes": remaining, "ordered_goal_ids": [s["goal_id"] for s in selected],
-                      "goals_without_estimates": unknown, "goals_outside_budget": len(active) - len(selected) - len(unknown),
+                      "goals_without_estimates": unknown, "goals_outside_budget": len(outside_budget),
+                      "goals_that_did_not_fit": outside_budget,
                       "coverage": "Player-estimated goal time. Market visits, collection suggestions and travel have no time allocated."}

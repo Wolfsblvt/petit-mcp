@@ -109,6 +109,16 @@ class TerminalPlan(unittest.TestCase):
         self.run_plan("goal", "set", "garden", "Water seedlings")
         self.assertIn("1. Water seedlings", self.run_plan())
 
+    def test_explain_why_two_open_goals_were_left_out(self):
+        self.run_plan("goal", "set", "garden", "Water plants", "--estimate", "10", "--priority", "5")
+        self.run_plan("goal", "set", "bake", "Make a cake", "--estimate", "8")
+        self.run_plan("goal", "set", "fish", "Try the pond")
+        plan = self.run_plan("--minutes", "15")
+        self.assertIn("1. Water plants", plan)
+        self.assertIn("Unallocated: 5 minutes", plan)
+        self.assertIn("Outside this budget: Make a cake (8 min)", plan)
+        self.assertIn("No estimate yet: Try the pond", plan)
+
     def test_choose_one_of_two_saved_planets(self):
         for uid, name in (("100", "Amber fish"), ("200", "Blue fish")):
             record_collection_entry(uid, "test", "local.fish", name, "wanted")
