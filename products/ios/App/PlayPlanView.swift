@@ -85,7 +85,7 @@ struct PlayPlanView: View {
     }
 }
 
-private func validMinutes(_ text: String) -> Bool {
+func validMinutes(_ text: String) -> Bool {
     text.isEmpty || Int(text).map { (1...1440).contains($0) } == true
 }
 

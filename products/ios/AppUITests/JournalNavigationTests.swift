@@ -52,7 +52,18 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["10 min planned · 5 min free"].waitForExistence(timeout: 10))
         app.terminate()
         app.launch()
+        app.buttons["What should I do first?"].tap()
+        let next = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "1. Water my seedlings")).firstMatch
+        XCTAssertTrue(next.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["5 min left in your session."].exists)
+        let visit = app.textFields["Minutes for this visit"]
+        visit.tap()
+        visit.typeText("4")
+        XCTAssertTrue(app.staticTexts["Choose a shorter goal or allow more time for this visit."].waitForExistence(timeout: 5))
+        app.buttons["Done"].tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         app.buttons["My play plan"].tap()
+        XCTAssertTrue(app.staticTexts["10 min planned · 5 min free"].waitForExistence(timeout: 5))
         let goal = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Water my seedlings")).firstMatch
         XCTAssertTrue(goal.waitForExistence(timeout: 10))
         goal.tap()

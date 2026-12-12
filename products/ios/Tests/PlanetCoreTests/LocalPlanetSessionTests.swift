@@ -87,6 +87,19 @@ final class LocalPlanetSessionTests: XCTestCase {
         XCTAssertNil(separatePlan.collectionFocus)
     }
 
+    func testTimeAloneStillProducesAnActionAndAnUnestimatedGoalCanBeUsed() async throws {
+        let goals = PlayGoalJournal()
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: goals)
+        let empty = try await session.answer("plan_play_session", availableMinutes: 15)
+        XCTAssertTrue(empty.hasPrefix("Add a goal"))
+        _ = try await session.changeGoal(action: "save", title: "Gather fruit")
+        let unknown = try await session.answer("plan_play_session", availableMinutes: 15)
+        XCTAssertTrue(unknown.hasPrefix("Estimate how long “Gather fruit”"))
+        let normal = try await session.answer("plan_play_session")
+        XCTAssertTrue(normal.hasPrefix("1. Gather fruit"))
+        await session.close()
+    }
+
     func testAssistantGoalEditsAreScopedRepeatableAndVisibleToThePlanner() async throws {
         let journal = PlayGoalJournal()
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
