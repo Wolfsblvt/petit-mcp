@@ -168,7 +168,11 @@ Open `products/ios/PlanetJournal.xcodeproj` in Xcode, choose the **PlanetJournal
 
 From `products/ios`, run `swift test` with Swift 6.1 or later. The macOS workflow also runs the app on an iPhone simulator. The shared sample lives in `Tests/PlanetCoreTests/Fixtures/progress.json`.
 
-Open **Home crop bids → Explore a sample shop** and enter eight units. The sample wheat bid gives 136 Dough, and the sample pear has an unknown price. The preview leaves your personal shop empty. To keep your own reading, choose a readings export from Files. The app keeps the latest Starmigo crop display in that file, including its observation time, price period and individual item IDs. Open **My play plan → Chat about this plan** and ask “What would eight of my wheat have sold for?” to use the same local reading. Choosing another file replaces the saved display. Each source file remains in Files. A shop display carries no planet ID.
+Open **Home crop bids → Explore a sample shop** and enter eight units. The sample wheat bid gives 136 Dough, and the sample pear has an unknown price. The preview leaves your personal shop empty.
+
+For your own prices, choose **Open Starmigo shop**, sign in on the official page and wait for your home shop to load. Tap **Review crop bids** to read the current display. Check the crops and period, then choose **Save this display** to replace the saved prices. Closing the sheet leaves your previous display available offline. The provider handles sign-in in the app’s WebKit browser. This route currently targets the global event and provider-hosted sign-in pages.
+
+You can also open a readings export from Files. The app takes its newest readable crop display. Both routes keep item IDs, labels, unit bids, observation time and price-period end. Open **My play plan → Chat about this plan** and ask “What would eight of my wheat have sold for?” to use that reading. Starmigo supplies no planet ID for a shop display.
 
 For a device build, manually run **Build unsigned iPhone app** on the desired revision. Its `planet-journal-unsigned` artifact contains `PlanetJournal-unsigned.ipa`, a Release build for `iphoneos` with bundle ID `com.wolfsblvt.petitplanet.journal`. The workflow summary gives the IPA’s SHA-256. A distribution operator can verify that digest and sign the build for authorized devices.
 

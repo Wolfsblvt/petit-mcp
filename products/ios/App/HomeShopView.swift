@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct HomeShopView: View {
     @State private var reading: HomeShopReading?
     @State private var picking = false
+    @State private var connecting = false
     @State private var opening = false
     @State private var failure: String?
     @State private var quantity = ""
@@ -35,6 +36,8 @@ struct HomeShopView: View {
                 }
             }
             Section {
+                Button("Open Starmigo shop") { connecting = true }
+                    .disabled(opening)
                 Button(reading == nil ? "Open shop reading from Files" : "Choose another shop reading") { picking = true }
                     .disabled(opening)
                 if reading == nil && sample == nil {
@@ -48,10 +51,19 @@ struct HomeShopView: View {
                 if opening { ProgressView("Opening reading…") }
                 if let failure { Text(failure).foregroundStyle(.secondary) }
             } footer: {
-                Text("Choose a Petit Planet readings export containing a Starmigo home shop. The newest crop display in the file replaces the one saved here. Starmigo supplies no planet ID for this display.")
+                Text("Open the official shop to review and save its crop bids, or choose a readings export from Files. Starmigo supplies no planet ID for this display.")
             }
         }
         .navigationTitle("Home crop bids")
+        .sheet(isPresented: $connecting) {
+            StarmigoShopSheet { display in
+                try await HomeShopJournal.device.save(display)
+                reading = display
+                sample = nil
+                quantity = ""
+                failure = nil
+            }
+        }
         .task {
             do { reading = try await HomeShopJournal.device.read() }
             catch { failure = "Couldn’t open the saved display. Choose its source file to recover it." }
