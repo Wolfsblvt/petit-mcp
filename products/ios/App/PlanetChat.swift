@@ -10,6 +10,7 @@ struct PlanetChat: View {
     let cards: [PlanetReading]
     let goals: PlayGoalJournal
     var sample = false
+    @State private var showingQuestions = false
 
     var body: some View {
         Group {
@@ -23,6 +24,13 @@ struct PlanetChat: View {
             Text("Build with the Foundation Models SDK to use Apple Intelligence. Planet questions are available in this build.").padding()
             #endif
         }.navigationTitle("Planet chat").navigationBarTitleDisplayMode(.inline)
+        .toolbar { Button("Ask the journal") { showingQuestions = true } }
+        .sheet(isPresented: $showingQuestions) {
+            NavigationStack {
+                PlanetQuestions(scope: scope, cards: cards, goals: goals, sample: sample)
+                    .toolbar { Button("Done") { showingQuestions = false } }
+            }
+        }
     }
 }
 

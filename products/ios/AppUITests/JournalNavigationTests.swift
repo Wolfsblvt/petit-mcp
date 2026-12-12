@@ -338,6 +338,14 @@ final class JournalNavigationTests: XCTestCase {
         let settled = NSPredicate { _, _ in available.exists || unavailable.exists }
         let availability = XCTNSPredicateExpectation(predicate: settled, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [availability], timeout: 15), .completed)
+        app.buttons["Ask the journal"].tap()
+        let progress = app.buttons["What changed on my planet?"]
+        XCTAssertTrue(progress.waitForExistence(timeout: 10))
+        progress.tap()
+        let compare = app.switches["Compare from a date"]
+        XCTAssertTrue(compare.waitForExistence(timeout: 5))
+        compare.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+        XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 5))
     }
 
     func testAskForTheNextActivityFromLocalTools() {
@@ -358,6 +366,12 @@ final class JournalNavigationTests: XCTestCase {
         next.tap()
         let answer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "7 of 8 discoveries")).firstMatch
         XCTAssertTrue(answer.waitForExistence(timeout: 10))
+        let minutes = app.textFields["Minutes for this visit"]
+        minutes.tap()
+        minutes.typeText("12")
+        let budget = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "12 min left")).firstMatch
+        XCTAssertTrue(budget.waitForExistence(timeout: 5))
+        app.buttons["Close answer"].tap()
         app.buttons["What’s in my latest planet reading?"].tap()
         let level = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Profile · Level: 5")).firstMatch
         XCTAssertTrue(level.waitForExistence(timeout: 10))
