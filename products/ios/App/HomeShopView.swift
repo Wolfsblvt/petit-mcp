@@ -90,7 +90,7 @@ struct HomeShopView: View {
         .navigationTitle("Home crop bids")
         .task {
             do {
-#if DEBUG && targetEnvironment(simulator)
+#if targetEnvironment(simulator)
                 // Exercise current deadlines without importing a live player's shop into the simulator.
                 if let fixture = ProcessInfo.processInfo.environment["JOURNAL_TEST_HOME_SHOP"] {
                     reading = try JSONDecoder().decode(HomeShopReading.self, from: Data(fixture.utf8))
