@@ -10,6 +10,7 @@ from pathlib import Path
 from pydantic import TypeAdapter, ValidationError, validate_call
 
 from .harvest import Harvest
+from .ingredients import BagCounts
 from .server import (forget_neighbor_visit, journal, list_goals, list_neighbor_visits, record_neighbor_visit,
                      save_goal, what_should_i_do_next)
 
@@ -100,6 +101,16 @@ def display(plan: dict, *, available_planets: list[dict] | None = None) -> str:
             lines.append("   " + plain(rec["note"]))
     if sale := plan.get("harvest_comparison"):
         lines.extend(harvest_lines(sale))
+    if bag := plan.get("recorded_harvest"):
+        if bag.get("role"):
+            lines.append("\nRecorded bag: " + plain(bag["role"]["uid"]) + " | " + plain(bag["role"]["server"]))
+        for row in bag.get("stacks", []):
+            lines.append(f"   {plain(row['item_id'])}: {row['quantity']} recorded, keep {row['keep_quantity']}, "
+                         f"{row['available_to_sell']} available | {plain(row['status'])} | {observation_time(row['observed_at'])}")
+        if bag.get("unmatched_crop_ids"):
+            lines.append("   Unmatched crop IDs: " + ", ".join(plain(item) for item in bag["unmatched_crop_ids"]))
+        if sale := bag.get("sale"):
+            lines.extend(harvest_lines(sale))
     birthday_message = (plan.get("birthday_plan") or {}).get("message")
     if birthday_message:
         lines.extend(["", plain(birthday_message)])
@@ -192,6 +203,9 @@ def main(argv=None):
                         help="Skip Neighbors with a visit recorded since this time, including its UTC offset")
     parser.add_argument("--sell", nargs=2, metavar=("CROP", "QUANTITY"), action="append",
                         help="Value a harvest stack using your saved shop and board. Repeat for more crops.")
+    parser.add_argument("--sell-from-bag", action="store_true", help="Compare the sale of recorded crops on one planet")
+    parser.add_argument("--keep", nargs=2, metavar=("ITEM_ID", "QUANTITY"), action="append",
+                        help="Reserve this many units of a recorded bag item before pricing a sale. Repeat for other items.")
     commands = parser.add_subparsers(dest="command")
     visits = commands.add_parser("visit", help="Record a Neighbor visit, read reports or undo one")
     visit_actions = visits.add_subparsers(dest="visit_action", required=True)
@@ -217,6 +231,16 @@ def main(argv=None):
     edit.add_argument("--estimate", type=int, help="Your estimate in minutes")
     edit.add_argument("--priority", type=int, choices=range(1, 6), default=3, help="Priority from 1 to 5 (highest)")
     args = parser.parse_args(argv)
+    if (args.keep or args.sell_from_bag) and (args.sell or args.command):
+        parser.error("Use --sell-from-bag or --keep when opening a plan without explicit --sell quantities.")
+    keep = {} if args.sell_from_bag else None
+    if args.keep:
+        try:
+            if len({key for key, _ in args.keep}) != len(args.keep):
+                parser.error("Supply one keep quantity for each item ID.")
+            keep = TypeAdapter(BagCounts).validate_python({key: int(count) for key, count in args.keep})
+        except ValueError:
+            parser.error("--keep expects a catalogue item ID and a nonnegative whole quantity.")
     if args.minutes is not None and not 1 <= args.minutes <= 1440:
         parser.error("--minutes must be between 1 and 1440")
     if args.visits_since is not None and args.visits_since.utcoffset() is None:
@@ -242,7 +266,7 @@ def main(argv=None):
             parser.error("--sell expects a crop name or item ID (1–100 characters) and a positive whole quantity, for up to 100 stacks.")
     result = asyncio.run(what_should_i_do_next(minutes=args.minutes, prioritize_reward=args.reward, uid=args.uid,
                                                server=args.server, harvest=harvest, birthdays_on=args.birthdays_on,
-                                               visits_since=args.visits_since))
+                                               visits_since=args.visits_since, keep_in_bag=keep))
     available = None
     if (args.uid is not None or args.server is not None) and not result["matching_planets"]:
         available = journal().planning_roles()

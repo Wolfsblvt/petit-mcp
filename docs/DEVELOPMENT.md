@@ -25,6 +25,8 @@ uv run --locked petit-plan goal list
 
 With a saved Starmigo shop and crop board from the same visit, add the stacks you want to sell. For example, `uv run --locked petit-plan --sell Wheat 2 --sell Turnip 8` shows which stacks to sell at home, which to take to one listed buyer, and their proceeds in Dough. If several grades share a name, rerun with the item ID shown. A missing bid leaves that crop unpriced and the plan shows the subtotal for the other stacks.
 
+If you already recorded your bag, ask “What should I sell first if I keep four of these for cooking?” Give the item’s catalogue ID or let the assistant look it up. In the terminal, use `uv run --locked petit-plan --sell-from-bag --keep crop.14 4`, replacing the example ID with yours. Omit `--keep` to price all eligible recorded surplus. Select a planet with `--uid` and `--server` when you have more than one. The plan shows its dated counts, reserves and unpriced crops. A sale estimate leaves the bag unchanged.
+
 To include resident birthdays, give the date on your in-game calendar, for example `uv run --locked petit-plan --birthdays-on 2026-12-31`. The planner checks your selected planet’s saved roster and suggests gifts from its dated bag counts. With multiple planets, pick one with `--uid` and `--server`. In an MCP client, ask “What should I do first for resident birthdays on December 31, 2026?”
 
 If you’ve already visited some Neighbors, tell the assistant when your round began, including your time zone. The terminal equivalent is `--visits-since 2026-12-31T09:00:00+01:00`. The planner skips visits you recorded from that instant onward. Birthday gifts are allocated to the remaining stops. When every named candidate has a visit report, the planner tells you the round is finished.

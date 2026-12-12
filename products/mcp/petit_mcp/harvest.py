@@ -64,6 +64,28 @@ def include_harvest(suggestions: list[dict], comparison: dict) -> list[dict]:
     return [*suggestions, move]
 
 
+def include_recorded_harvest(suggestions: list[dict], result: dict) -> list[dict]:
+    """Keep bag provenance and unpriced surplus visible when a sale becomes a first move."""
+    if sale := result.get("sale"):
+        move = harvest_suggestion(sale)
+        move["source"] = result["source"]
+        move["reason"] += " This estimate covers only the priced surplus from your dated bag counts."
+        move["unpriced_item_ids"] = result["unmatched_crop_ids"] + [
+            row["item_id"] for row in result["stacks"] if row["available_to_sell"] and row["status"] != "priced"]
+        return [move, *suggestions] if sale.get("complete_trips") else [*suggestions, move]
+    actions = {
+        "needs_fresh_prices": "Refresh the shop and board before pricing your recorded harvest.",
+        "no_positive_crop_or_forage_counts": "Record the crop quantities in your bag.",
+        "all_reserved": "Keep your recorded harvest for later.",
+        "no_priced_surplus": "Check the grades and missing bids for your surplus.",
+    }
+    reason = ("Your keep quantities cover every recorded crop and forage stack." if result["status"] == "all_reserved"
+              else "Your recorded bag has no confirmed sale estimate.")
+    return [*suggestions, {"action": actions.get(result["status"], "Check the crop grade catalogue before selling."),
+                          "source": result["source"], "reason": reason,
+                          "bag_sale_status": result["status"]}]
+
+
 def sale_option(stacks: list[dict], visit_code: str | None, bids: dict) -> dict:
     lines = []
     subtotal = 0
@@ -145,6 +167,9 @@ async def recorded_sale(records: list[dict], shop: dict, board: dict, keep: dict
                           "Check the dated counts before selling. The journal is unchanged."}
     if not candidates:
         return {**result, "status": "no_positive_crop_or_forage_counts"}
+    if all(keep.get(r["item_id"], 0) >= r["quantity"] for r in candidates):
+        return {**result, "status": "all_reserved", "stacks": [
+            {**r, "keep_quantity": r["quantity"], "available_to_sell": 0, "status": "reserved"} for r in candidates]}
     if shop.get("crop_period_expired") is not False:
         return {**result, "status": "needs_fresh_prices", "shop_observed_at": shop.get("observed_at")}
     reference = await catalogue.fetch("/datasets/crop-grades", langs=language)
@@ -158,7 +183,7 @@ async def recorded_sale(records: list[dict], shop: dict, board: dict, keep: dict
         item_id = identity.split(".", 1)[1]
         variants = grades.get(item_id, [])
         if not any(v["catalogue_id"] == identity for v in variants):
-            if identity.startswith("crop."):
+            if identity.startswith("crop.") and keep.get(identity, 0) < record["quantity"]:
                 result["unmatched_crop_ids"].append(identity)
             continue
         reserved = min(keep.get(identity, 0), record["quantity"])

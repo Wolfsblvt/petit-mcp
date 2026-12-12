@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from petit_mcp import play
-from petit_mcp.server import record_collection_entry, record_neighbor_visit
+from petit_mcp.server import record_bag_counts, record_collection_entry, record_neighbor_visit
 
 
 class TerminalPlan(unittest.TestCase):
@@ -23,6 +23,14 @@ class TerminalPlan(unittest.TestCase):
         with redirect_stdout(StringIO()) as output:
             play.main(args)
         return output.getvalue()
+
+    def test_keep_the_whole_recorded_bag_without_needing_a_market_or_catalogue(self):
+        record_bag_counts("1", "fixture", {"crop.1": 4})
+        output = self.run_plan("--sell-from-bag", "--keep", "crop.1", "4")
+        self.assertIn("Keep your recorded harvest", output)
+        self.assertIn("4 recorded, keep 4, 0 available", output)
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            self.run_plan("--sell", "Wheat", "2", "--keep", "crop.1", "4")
 
     def test_goal_lifecycle(self):
         self.assertIn("goal set", self.run_plan())

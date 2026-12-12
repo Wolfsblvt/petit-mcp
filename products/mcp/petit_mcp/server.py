@@ -15,7 +15,7 @@ from . import account, catalogue, checkin, crop_prices, farming, gathering, hunt
 from .journal import Journal
 from . import arbor, bag_names, daily_tasks, memos, seed_shopping, snowfall, wallet
 from .connection_status import connection_status, saved_check_in
-from .harvest import Harvest, harvest_sale, include_harvest, recorded_sale
+from .harvest import Harvest, harvest_sale, include_harvest, include_recorded_harvest, recorded_sale
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, compare_stock, observation_time, plan_from_records
 from .market import crop_quotes, latest_market, saved_market, stock_matches, unix_seconds, watch_result
@@ -694,12 +694,16 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                harvest: Harvest | None = None, prioritize_reward: bool | None = None,
                                language: Language = "eng", checklist: daily_tasks.Checklist | None = None,
                                snowfall_invitation: snowfall.Invitation | None = None,
-                               birthdays_on: date | None = None, visits_since: AwareDatetime | None = None) -> PrivatePlayPlan:
+                               birthdays_on: date | None = None, visits_since: AwareDatetime | None = None,
+                               keep_in_bag: Annotated[dict[ItemId, ItemCount], Field(max_length=500)] | None = None) -> PrivatePlayPlan:
     """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, reward priority or
     seasonal invitation target. Give birthdays_on for the in-game birthday date. Give visits_since with a time
-    zone to skip Neighbors already visited in this round, including birthday visits."""
+    zone to skip Neighbors already visited in this round. To price this planet's recorded crops, pass keep_in_bag
+    with the quantities to reserve by catalogue ID, or {} to price all recorded surplus. Omit it for an ordinary plan."""
     if harvest is not None and crop is not None:
         raise ValueError("Include the crop and its quantity in the harvest, or provide the single crop separately.")
+    if keep_in_bag is not None and (crop is not None or harvest is not None):
+        raise ValueError("Choose either recorded bag surplus or explicitly supplied harvest quantities.")
     book = journal()
     settings = session_settings(book.play_preferences() if use_saved_preferences else {}, minutes, collection_focus, prioritize_reward)
     prioritize_reward = settings["prioritize_reward"]
@@ -709,7 +713,9 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     daily = await daily_tasks.include(suggestions, checklist, language) if checklist is not None else None
     shop = get_market_observation()
     watches = book.crop_watches()
-    board = get_market_observation("crop_list") if watches or harvest is not None else {}
+    board = get_market_observation("crop_list") if watches or harvest is not None or keep_in_bag is not None else {}
+    roles = [role for role in book.planning_roles() if (uid is None or uid == role["uid"]) and
+             (server is None or server == role["server"])]
     for watch in watches:
         match = watch_result(watch, shop, board)
         if match["status"] == "target_met":
@@ -723,9 +729,21 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     if not offer or (offer["gain_over_home"] is not None and offer["gain_over_home"] <= 0):
         offer = offers[0] if offers else None
     sale = None
+    bag_sale = None
     if harvest is not None:
         sale = harvest_sale(shop, board, harvest, 1)
         suggestions = include_harvest(suggestions, sale)
+    elif keep_in_bag is not None:
+        if len(roles) == 1:
+            role = roles[0]
+            bag_sale = {**await recorded_sale(book.ingredient_counts(**role), shop, board, keep_in_bag, language, 1),
+                        "role": role}
+            suggestions = include_recorded_harvest(suggestions, bag_sale)
+        else:
+            bag_sale = {"status": "choose_role" if roles else "no_matching_bag", "matching_planets": roles}
+            if not roles:
+                suggestions.append({"action": "Record crop quantities for the planet you want to sell from.",
+                                    "reason": "No saved planet matches this bag selection.", "source": "player bag journal"})
     elif offer and (offer["gain_over_home"] is None or offer["gain_over_home"] > 0):
         reason = (f"The board lists {offer['proceeds']} for this quantity. The home bid is unknown."
                   if offer["gain_over_home"] is None else
@@ -756,8 +774,6 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                             "source": "Starmigo shop", "reason": "The observed crop period is still open.",
                             "price_range_lookup": "assess_home_crop_bids",
                             "observed_at": shop["observed_at"], "expires_unix": shop["facts"]["crop_refresh_end_unix"]})
-    roles = [role for role in book.planning_roles() if (uid is None or uid == role["uid"]) and
-             (server is None or server == role["server"])]
     birthday_plan = await session_birthdays(roles, birthdays_on, language, visits_since) if birthdays_on is not None else None
     birthday_visits = neighbors.birthday_moves(birthday_plan) if birthday_plan else []
     if len(roles) == 1:
@@ -798,6 +814,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     return {"recommendations": suggestions, "session_plan": session_plan, "session_settings": settings,
             "open_goals": len(active), "market_status": shop["status"],
             **({"birthday_plan": birthday_plan} if birthday_plan is not None else {}),
+            **({"recorded_harvest": bag_sale} if bag_sale is not None else {}),
             **({"daily_plan": daily} if daily is not None else {}),
             **({"reward_status": reward_status} if prioritize_reward else {}),
             "matching_planets": roles, **({"harvest_comparison": sale} if sale is not None else {}),
