@@ -2,7 +2,9 @@
 
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
+import json
 import os
+from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -48,3 +50,30 @@ class TerminalPlan(unittest.TestCase):
         selected = self.run_plan("--uid", "100", "--server", "test")
         self.assertIn("Amber fish", selected)
         self.assertNotIn("Blue fish", selected)
+
+    def test_harvest_lists_home_and_visit_stacks_and_handles_missing_prices(self):
+        state = Path(os.environ["PETIT_STATE_DIR"])
+        common = {"source": "Starmigo", "visit": "fixture", "observed_at": "2026-03-01T10:00:00Z"}
+        shop = [{"id": 1, "name": "Wheat", "unit_price": 17}]
+        board = [{"id": 2, "name": "Turnip", "unit_price": 12, "visit_code": "Garden", "stale_period": False}]
+        for kind, facts in [("shop", {"crops": shop, "crop_refresh_end_unix": 4102444800}),
+                            ("crop_list", {"entries": board})]:
+            (state / (kind + ".json")).write_text(json.dumps({**common, "kind": kind, "facts": facts}))
+        stacks = ["--sell", "Wheat", "2", "--sell", "Turnip", "8"]
+        answer = self.run_plan(*stacks)
+        self.assertIn("2 x Wheat: home at 17 = 34 Dough", answer)
+        self.assertIn("8 x Turnip: Garden at 12 = 96 Dough", answer)
+        self.assertIn("Total: 130 Dough", answer)
+        partial = self.run_plan(*stacks, "--sell", "Pear", "3")
+        self.assertIn("3 x Pear: no confirmed bid", partial)
+        self.assertIn("Priced stacks: 130 Dough", partial)
+        self.assertNotIn("Total: 130", partial)
+        board.append({**board[0], "id": 3, "unit_price": 21})
+        (state / "crop_list.json").write_text(json.dumps({**common, "kind": "crop_list", "facts": {"entries": board}}))
+        ambiguous = self.run_plan("--sell", "Turnip", "8")
+        self.assertIn("2 | Turnip", ambiguous)
+        self.assertIn("3 | Turnip", ambiguous)
+        self.assertNotIn("Total:", ambiguous)
+        self.assertIn("Total: 168 Dough", self.run_plan("--sell", "3", "8"))
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            self.run_plan("--sell", "Turnip", "0")

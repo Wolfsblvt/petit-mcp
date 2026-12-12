@@ -23,6 +23,8 @@ uv run --locked petit-plan goal finish garden
 uv run --locked petit-plan goal list
 ```
 
+With a saved Starmigo shop and crop board from the same visit, add the stacks you want to sell. For example, `uv run --locked petit-plan --sell Wheat 2 --sell Turnip 8` shows which stacks to sell at home, which to take to one listed buyer, and their proceeds in Dough. If several grades share a name, rerun with the item ID shown. A missing bid leaves that crop unpriced and the plan shows the subtotal for the other stacks.
+
 The estimate is your own. The plan fits open goals into the time you give it. Reusing an ID with `goal set` replaces its title, estimate and priority and reopens it. An assistant connected to this journal can use the same goals. If the journal contains several planets, the terminal shows the saved UID and server choices. Pass both with `--uid` and `--server` to see one planet's collection and Neighbor suggestions.
 
 ### Choose the player folder

@@ -7,8 +7,9 @@ import logging
 import os
 from pathlib import Path
 
-from pydantic import ValidationError, validate_call
+from pydantic import TypeAdapter, ValidationError, validate_call
 
+from .harvest import Harvest
 from .server import journal, list_goals, save_goal, what_should_i_do_next
 
 
@@ -24,6 +25,32 @@ def observation_time(value: str) -> str:
     except ValueError:
         return plain(value)
     return stamp.astimezone().strftime("%Y-%m-%d %H:%M %z") if stamp.utcoffset() is not None else plain(value)
+
+
+def harvest_lines(sale: dict) -> list[str]:
+    """Show which stacks to carry on the single trip the planner selected."""
+    if sale["status"] == "choose_crop_id":
+        return ["", "Rerun --sell with the matching crop ID:"] + [
+            f"   {plain(str(row['id']))} | {plain(row.get('name') or 'Unknown name')}" for row in sale["choices"]]
+    if sale["status"] != "compared":
+        return []
+    trips = sale["complete_trips"] or sale["partial_trips"]
+    option = trips[0] if trips else sale["home"]
+    lines = ["", "Your harvest"]
+    for row in option["lines"]:
+        stack = f"{row['quantity']} x {plain(row['crop'])}"
+        if row["proceeds"] is None:
+            lines.append(f"   {stack}: no confirmed bid")
+        else:
+            destination = plain(option["visit_code"]) if row["sell_at"] == "visit" else "home"
+            lines.append(f"   {stack}: {destination} at {row['unit_bid']} = {row['proceeds']} Dough")
+    if option["total_proceeds"] is not None:
+        lines.append(f"   Total: {option['total_proceeds']} Dough")
+    else:
+        lines.append(f"   Priced stacks: {option['known_proceeds']} Dough")
+    if trips:
+        lines.append("   Confirm the visit code and bids before travelling.")
+    return lines
 
 
 def display(plan: dict, *, available_planets: list[dict] | None = None) -> str:
@@ -69,6 +96,8 @@ def display(plan: dict, *, available_planets: list[dict] | None = None) -> str:
                 lines.append(f"   Check {plain(grade['ingredient'] or 'ingredient')} grade: {plain(str(grade['grade']))}.")
         if rec.get("note"):
             lines.append("   " + plain(rec["note"]))
+    if sale := plan.get("harvest_comparison"):
+        lines.extend(harvest_lines(sale))
     if available_planets is not None:
         lines.append("\nNo saved planet matches that selection.")
     choices = plan["matching_planets"] if available_planets is None else available_planets
@@ -115,6 +144,8 @@ def main(argv=None):
     parser.add_argument("--reward", action=argparse.BooleanOptionalAction, default=None, help="Override the saved reward priority for this session")
     parser.add_argument("--uid", help="Select a saved planet by UID")
     parser.add_argument("--server", help="Select a saved planet's server")
+    parser.add_argument("--sell", nargs=2, metavar=("CROP", "QUANTITY"), action="append",
+                        help="Value a harvest stack using your saved shop and board. Repeat for more crops.")
     commands = parser.add_subparsers(dest="command")
     goals = commands.add_parser("goal", help="Keep goals in the same journal your assistant uses")
     actions = goals.add_subparsers(dest="goal_action", required=True)
@@ -132,12 +163,19 @@ def main(argv=None):
     if args.state_dir:
         os.environ["PETIT_STATE_DIR"] = str(args.state_dir.resolve())
     if args.command == "goal":
-        if any(value is not None for value in (args.minutes, args.reward, args.uid, args.server)):
+        if any(value is not None for value in (args.minutes, args.reward, args.uid, args.server, args.sell)):
             parser.error("Use session options when opening a plan. Use goal set --estimate for a goal's duration.")
         run_goal(args, goals)
         return
     logging.getLogger("httpx").setLevel(logging.WARNING)
-    result = asyncio.run(what_should_i_do_next(minutes=args.minutes, prioritize_reward=args.reward, uid=args.uid, server=args.server))
+    harvest = None
+    if args.sell:
+        try:
+            harvest = TypeAdapter(Harvest).validate_python([{"crop": crop, "quantity": qty} for crop, qty in args.sell])
+        except ValidationError:
+            parser.error("--sell expects a crop name or item ID (1–100 characters) and a positive whole quantity, for up to 100 stacks.")
+    result = asyncio.run(what_should_i_do_next(minutes=args.minutes, prioritize_reward=args.reward, uid=args.uid,
+                                               server=args.server, harvest=harvest))
     available = None
     if (args.uid is not None or args.server is not None) and not result["matching_planets"]:
         available = journal().planning_roles()
