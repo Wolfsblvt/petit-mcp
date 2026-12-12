@@ -22,6 +22,11 @@ struct RecipeGuideView: View {
                     }
                 } footer: { Text("Use the sample planet’s bag offline. The second example adds goals for a loaf and crackers that share the same Wheat.") }
             }
+            if scope.role != nil {
+                NavigationLink("What can I make?") {
+                    PantryView(journal: journal, scope: scope, sample: sample)
+                }
+            }
             Section {
                 TextField("Recipe name", text: $draft).submitLabel(.search).onSubmit(search)
                 Button("Search recipes", action: search).disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -73,6 +78,7 @@ private struct RecipeDetailView: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let sample: Bool
+    var loaded = false
     @State private var full: RecipeGuide.Recipe?
     @State private var message: String?
     @State private var attempt = 0
@@ -137,9 +143,127 @@ private struct RecipeDetailView: View {
         }
         .navigationTitle(summary.title)
         .task(id: attempt) {
+            if loaded { full = summary; return }
             message = nil
             do { full = try await RecipeGuide.shared.recipe(summary.slug) }
             catch { if !Task.isCancelled { message = error.localizedDescription } }
+        }
+    }
+}
+
+/// Saved comparisons remain usable when the public menu is unavailable.
+private struct PantryView: View {
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let sample: Bool
+    @State private var plan: PlayGoals?
+    @State private var failed = false
+    @State private var level = ""
+    @State private var station = ""
+    @State private var page: PantryMenu?
+    @State private var offset = 0
+    @State private var requested: Int?
+    @State private var failure: String?
+    @FocusState private var editing: Bool
+
+    var body: some View {
+        List {
+            if let plan {
+                Section {
+                    let saved = PantryMenu.saved(in: plan)
+                    if saved.dishes.isEmpty {
+                        Text("Save a cooking goal to compare it offline.")
+                    }
+                    ForEach(saved.choices(in: plan)) { choice in
+                        if let id = choice.dish.goalID {
+                            NavigationLink {
+                                RecipeBagView(recipe: choice.dish.recipe, goalID: id, journal: journal,
+                                              scope: scope, sample: sample)
+                            } label: { row(choice) }
+                        }
+                    }
+                } header: { Text("Saved dishes") } footer: {
+                    Text("Each dish gets the whole bag for this comparison. To share ingredients, open a dish and choose Make other recipes too. Completed goals are included.")
+                }
+                if !sample { publicMenu(plan) }
+            } else if failed {
+                Text("Couldn’t open this planet’s bag. Return to the guide and try again.")
+            } else { ProgressView("Opening bag…") }
+        }
+        .navigationTitle("What can I make?")
+        .navigationBarTitleDisplayMode(.inline)
+        .scrollDismissesKeyboard(.immediately)
+        .task {
+            do {
+                plan = try await journal.read(scope)
+                failed = false
+            } catch {
+                if !Task.isCancelled { plan = nil; failed = true }
+            }
+        }
+        .task(id: requested) {
+            guard let start = requested else { return }
+            failure = nil
+            defer { if !Task.isCancelled { requested = nil } }
+            do {
+                let menu = try await RecipeGuide.shared.menu(chefLevel: Int(level),
+                    cookware: station.isEmpty ? nil : station, offset: start)
+                try Task.checkCancellation()
+                page = menu
+                offset = start
+            } catch {
+                if !Task.isCancelled { failure = error.localizedDescription }
+            }
+        }
+    }
+
+    private func row(_ choice: PantryMenu.Choice) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(choice.dish.recipe.title).font(.headline)
+            if !choice.dish.conditions.isEmpty { Text(choice.dish.conditions).font(.subheadline) }
+            Text(choice.packing.nextAction).font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private func publicMenu(_ plan: PlayGoals) -> some View {
+        Section {
+            TextField("Chef Level (optional)", text: $level).keyboardType(.numberPad).focused($editing)
+            Picker("Cookware", selection: $station) {
+                Text("Any").tag("")
+                ForEach(["Cooking Pot", "Oven", "Blender"], id: \.self) { Text($0).tag($0) }
+            }
+            if !level.isEmpty && (Int(level) ?? 0) <= 0 {
+                Text("Enter a positive whole number or leave the level empty.")
+            } else {
+                Button("Check the menu") { editing = false; requested = 0 }
+            }
+        } header: { Text("More dishes") } footer: {
+            Text("Check five recipes at a time from Miracle Parade. Your counts stay here. Check your unlocks and any missing level or cookware in game.")
+        }
+        .disabled(requested != nil)
+        .onChange(of: level) { _ in page = nil; failure = nil }
+        .onChange(of: station) { _ in page = nil; failure = nil }
+        if requested != nil { ProgressView("Checking ingredients…") }
+        if let failure { Text(failure) }
+        if let page {
+            Section {
+                if page.total == 0 { Text("No dishes listed for these filters.") }
+                ForEach(page.choices(in: plan)) { choice in
+                    if let detail = choice.dish.detail {
+                        NavigationLink {
+                            RecipeDetailView(summary: detail, journal: journal, scope: scope, sample: false, loaded: true)
+                        } label: { row(choice) }
+                    }
+                }
+                if !page.unavailable.isEmpty {
+                    Text("No details available for " + page.unavailable.joined(separator: ", "))
+                }
+                if offset > 0 { Button("Previous dishes") { requested = max(0, offset - 5) } }
+                if let next = page.nextOffset { Button("Next dishes") { requested = next } }
+            } header: {
+                if page.total > 0 { Text("Dishes \(offset + 1)–\(page.nextOffset ?? page.total) of \(page.total)") }
+            }
+            .disabled(requested != nil)
         }
     }
 }
