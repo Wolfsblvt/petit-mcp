@@ -31,7 +31,7 @@ struct FirstMoveView: View {
             } footer: {
                 Text("Leave the time empty to use this plan’s saved budget.")
             }
-            FirstMoveDetails(journal: journal, role: role, visitMinutes: visitMinutes)
+            FirstMoveDetails(journal: journal, role: role, visitMinutes: $visitMinutes)
                 .id(role)
         }
         .navigationTitle("First move")
@@ -47,27 +47,47 @@ struct FirstMoveView: View {
 private struct FirstMoveDetails: View {
     let journal: ImportedJournal
     let role: PlanetReading.Role?
-    let visitMinutes: String
+    @Binding var visitMinutes: String
     @State private var saved: (scope: PlayGoalScope, plan: PlayGoals, progress: OmnidexProgress?, rosterCard: PlanetReading?)?
+    @State private var finished: (goal: PlayGoal, before: String, after: String)?
+    @State private var updating = false
+    @State private var changeFailed = false
     @State private var failed = false
     @State private var attempt = 0
 
     var body: some View {
         Section("This visit") {
             if let saved {
-                if validMinutes(visitMinutes) {
+                if visitMinutes == "0" {
+                    Text("That’s all the time planned. Enter more minutes to keep playing.")
+                } else if validMinutes(visitMinutes) {
                     let advice = LocalPlanetSession.firstMoves(plan: saved.plan, availableMinutes: Int(visitMinutes),
                                                                progress: saved.progress, rosterCard: saved.rosterCard)
+                    let first = saved.plan.agenda(availableMinutes: Int(visitMinutes)).selected.first
                     ForEach(Array(advice.enumerated()), id: \.offset) { index, line in
                         Text(line).font(index == 0 ? .headline : .body).textSelection(.enabled)
-                    }
-                    if let goal = saved.plan.agenda(availableMinutes: Int(visitMinutes)).selected.first {
-                        RecipeIngredientLink(goal: goal, journal: .device, scope: saved.scope, sample: false) { updated in
-                            self.saved = (saved.scope, updated, saved.progress, saved.rosterCard)
+                        if index == 0, let goal = first {
+                            RecipeIngredientLink(goal: goal, journal: .device, scope: saved.scope, sample: false) { updated in
+                                self.saved = (saved.scope, updated, saved.progress, saved.rosterCard)
+                            }
+                            let remaining = (Int(visitMinutes) ?? saved.plan.minutes).map { $0 - (goal.minutes ?? 0) }
+                            Button(finishLabel(remaining)) {
+                                change(goal, completed: true, minutes: remaining.map(String.init) ?? visitMinutes)
+                            }
+                            .accessibilityIdentifier("finish-first-goal")
+                            .disabled(updating)
                         }
                     }
                 } else {
                     Text("Enter a whole number from 1 to 1440 minutes.")
+                }
+                if let finished, saved.plan.goals.contains(where: { $0.id == finished.goal.id && $0.completed }) {
+                    Button("Undo finish · \(finished.goal.title)") {
+                        let restored = visitMinutes == finished.after ? finished.before : visitMinutes
+                        change(finished.goal, completed: false, minutes: restored)
+                    }
+                    .accessibilityIdentifier("undo-first-goal")
+                    .disabled(updating)
                 }
                 NavigationLink("Edit this plan") { PlayPlanView(journal: .device, scope: saved.scope) }
                 if let card = saved.rosterCard {
@@ -84,6 +104,9 @@ private struct FirstMoveDetails: View {
                 ProgressView("Opening plan…")
             }
         }
+        .alert("Couldn’t update this goal", isPresented: $changeFailed) {
+            Button("Reload plan") { attempt += 1 }
+        } message: { Text("Your visit time is unchanged. Check the saved plan and try again.") }
         .task(id: attempt) {
             failed = false
             do {
@@ -102,6 +125,27 @@ private struct FirstMoveDetails: View {
             } catch {
                 if !Task.isCancelled { saved = nil; failed = true }
             }
+        }
+    }
+
+    private func finishLabel(_ remaining: Int?) -> String {
+        guard let remaining else { return "Finish this goal" }
+        if remaining == 0 { return "Finish this goal and end the visit" }
+        return "Finish and plan for \(remaining) min"
+    }
+
+    private func change(_ goal: PlayGoal, completed: Bool, minutes: String) {
+        guard let saved, !updating else { return }
+        let before = visitMinutes
+        updating = true
+        Task {
+            defer { updating = false }
+            do {
+                let plan = try await PlayGoalJournal.device.setCompleted(completed, id: goal.id, in: saved.scope)
+                self.saved = (saved.scope, plan, saved.progress, saved.rosterCard)
+                finished = completed ? (goal, before, minutes) : nil
+                if visitMinutes == before { visitMinutes = minutes }
+            } catch { changeFailed = true }
         }
     }
 }
