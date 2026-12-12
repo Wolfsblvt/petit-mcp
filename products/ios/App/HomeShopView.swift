@@ -1,0 +1,61 @@
+import PlanetCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct HomeShopView: View {
+    @State private var reading: HomeShopReading?
+    @State private var picking = false
+    @State private var opening = false
+    @State private var failure: String?
+
+    var body: some View {
+        List {
+            if let reading {
+                Section("Starmigo home shop") {
+                    LabeledContent("Observed", value: reading.observedAt.formatted())
+                    TimelineView(.explicit(([Date.now, reading.observedAt] + [reading.endsAt].compactMap { $0 }).sorted())) { context in
+                        Text(reading.period(at: context.date))
+                    }
+                    if let end = reading.endsAt { LabeledContent("Period ends", value: end.formatted()) }
+                }
+                Section("Crop bids") {
+                    if reading.bids.isEmpty { Text("No crops were listed in this display.") }
+                    ForEach(Array(reading.bids.enumerated()), id: \.offset) { _, bid in
+                        VStack(alignment: .leading) {
+                            LabeledContent(bid.label, value: reading.price(for: bid))
+                            if let id = bid.itemID { Text("Item " + id).font(.caption).foregroundStyle(.secondary) }
+                        }
+                    }
+                }
+            }
+            Section {
+                Button(reading == nil ? "Open shop reading from Files" : "Choose another shop reading") { picking = true }
+                    .disabled(opening)
+                if opening { ProgressView("Opening reading…") }
+                if let failure { Text(failure).foregroundStyle(.secondary) }
+            } footer: {
+                Text("Choose a Petit Planet readings export containing a Starmigo home shop. The newest crop display in the file replaces the one saved here. Starmigo supplies no planet ID for this display.")
+            }
+        }
+        .navigationTitle("Home crop bids")
+        .task {
+            do { reading = try await HomeShopJournal.device.read() }
+            catch { failure = "Couldn’t open the saved display. Choose its source file to recover it." }
+        }
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.json]) { result in
+            switch result {
+            case .success(let url):
+                opening = true
+                failure = nil
+                Task {
+                    defer { opening = false }
+                    do { reading = try await HomeShopJournal.device.importFile(url) }
+                    catch HomeShopJournal.ImportError.conflictingReadings { failure = "Two displays in the file disagree at the same time. Choose another export." }
+                    catch { failure = "Choose a Petit Planet readings export with a dated home crop display." }
+                }
+            case .failure(let error):
+                if (error as NSError).code != NSUserCancelledError { failure = "Couldn’t open the selected file." }
+            }
+        }
+    }
+}

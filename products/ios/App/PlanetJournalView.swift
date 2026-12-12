@@ -39,6 +39,7 @@ struct PlanetJournalView: View {
                     NavigationLink("Explore a sample planet") { SamplePlanetView() }
                     NavigationLink("My play plan") { PlayPlanView(journal: .device, scope: .personal) }
                     NavigationLink("Recipe guide") { RecipeGuideView() }
+                    NavigationLink("Home crop bids") { HomeShopView() }
                 }
             }
             .navigationTitle("Planet journal")

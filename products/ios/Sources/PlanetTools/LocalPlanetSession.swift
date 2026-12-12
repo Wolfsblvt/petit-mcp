@@ -52,7 +52,8 @@ public struct LocalPlanetSession: Sendable {
     }
 
     /// A personal plan can be opened before a player has connected or imported a planet.
-    public static func open(in scope: PlayGoalScope, readings: [PlanetReading], goals: PlayGoalJournal, recipes: RecipeGuide = .shared) async throws -> Self {
+    public static func open(in scope: PlayGoalScope, readings: [PlanetReading], goals: PlayGoalJournal, recipes: RecipeGuide = .shared,
+                            homeShop: HomeShopReading? = nil) async throws -> Self {
         let selected = readings.filter { $0.role == scope.role }.sorted {
             $0.observedAt == $1.observedAt ? $0.source < $1.source : $0.observedAt > $1.observedAt
         }
@@ -86,7 +87,12 @@ public struct LocalPlanetSession: Sendable {
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         ]
         let sharedTools = [RecipeLookup.tool, planTool, PlayGoalTools.list, PlayGoalTools.change]
-        let tools = sharedTools + (scope.role == nil ? [] : planetTools)
+        let shopTools = scope == .personal && homeShop != nil ? [
+            Tool(name: "get_home_crop_bids", title: "What did my home shop offer?",
+                 description: "Read the dated Starmigo display selected on this device, with unit prices in Dough and its recorded price period.",
+                 inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false))
+        ] : []
+        let tools = sharedTools + shopTools + (scope.role == nil ? [] : planetTools)
         await server.withMethodHandler(ListTools.self) { _ in .init(tools: tools) }
         await server.withMethodHandler(CallTool.self) { request in
             if request.name == RecipeLookup.tool.name {
@@ -99,6 +105,9 @@ public struct LocalPlanetSession: Sendable {
             }
             let answer: String
             switch request.name {
+            case "get_home_crop_bids":
+                guard let homeShop else { throw MCPError.invalidParams("Open a home shop reading first.") }
+                answer = homeShop.report()
             case PlayGoalTools.list.name:
                 let plan = try await goals.read(scope)
                 answer = plan.goals.isEmpty ? "This play plan has no saved goals." : plan.goals.map(PlayGoalTools.describe).joined(separator: "\n")

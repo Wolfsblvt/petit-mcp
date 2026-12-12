@@ -1,6 +1,14 @@
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    func testOpenHomeShopBeforeConnectingAPlanet() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Home crop bids"].tap()
+        XCTAssertTrue(app.navigationBars["Home crop bids"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Open shop reading from Files"].exists)
+    }
+
     func testPlanFifteenMinutesAndRecoverTheSavedGoal() {
         let app = XCUIApplication()
         app.launch()

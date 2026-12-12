@@ -202,7 +202,12 @@ private struct DevicePlanetChat: View {
         }
         guard notice == nil else { return }
         do {
-            let opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals)
+            var shop: HomeShopReading?
+            if scope == .personal {
+                do { shop = try await HomeShopJournal.device.read() }
+                catch { messages.append(Message(speaker: "Journal", text: "The saved home shop couldn’t be read. You can still ask about your play plan.")) }
+            }
+            let opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals, homeShop: shop)
             do {
                 let choices = try await opened.questions()
                 let catalogue = choices.map { "\($0.id): \($0.detail)" }.joined(separator: "\n")

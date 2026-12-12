@@ -160,6 +160,8 @@ The running server reuses public catalogue responses for the freshness interval 
 
 ## Native game operations
 
+Open **Home crop bids** and choose a readings export from Files. The app keeps the latest Starmigo crop display in that file, including its observation time, price period and individual item IDs. Empty displays and unknown prices stay visible. Open **My play plan → Chat about this plan** and ask “What did my home shop offer?” to use the same local reading. Choosing a different file replaces the saved display. Each source file remains in Files. A shop display carries no planet ID.
+
 Open **Recipe guide** to search Miracle Parade by a recipe name. Select a match to see the listed ingredients, quantities, ingredient options and cooking station when the catalogue supplies them. The lookup sends the search term or recipe slug to the community service. It works before connecting a planet. Choose **Add cooking goal** to remember the dish in **My play plan**, where you can give it a priority and a time estimate. In on-device chat, ask for a dish’s ingredients or where to cook it. Keep catalogue requirements separate from inventory and recipe unlocks on your planet.
 
 Open `products/ios/PlanetJournal.xcodeproj` in Xcode, choose the **PlanetJournal** scheme and run on an iPhone simulator. **Explore a sample planet** opens two synthetic observations without writing them to your journal. **Import progress readings** opens Files and reads the Planet Card and Chronicle observations from a `petit-data export-readings` JSON file. The journal keeps progress on the device. Direct phone sign-in is still in development.
