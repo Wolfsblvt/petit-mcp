@@ -299,7 +299,11 @@ public struct LocalPlanetSession: Sendable {
         var lines = agenda.selected.enumerated().map { index, goal in
             let estimate = goal.minutes.map { ", \($0) min" } ?? ""
             let gift = goal.giftVisit.map { "\n" + $0.packingNote + " Check your bag before setting out." } ?? ""
-            return "\(index + 1). \(goal.title) (your priority \(goal.priority)/5\(estimate))" + gift
+            let title = "\(index + 1). \(goal.title) (your priority \(goal.priority)/5\(estimate))"
+            if index == 0, let recipe = goal.recipe {
+                return title + "\n" + recipe.packing(in: plan).nextAction
+            }
+            return title + gift
         }
         if let visit = progress?.unfinished(focus).first {
             lines.append(Self.describe(visit) + " Time needed is unknown. Focus: " + focus.title + ".")

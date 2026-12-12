@@ -116,15 +116,20 @@ private struct PlanetTimeline: View {
     let goals: PlayGoalJournal
     let journalID: UUID
     var sample = false
-    @State private var nextGoal: PlayGoal?
+    @State private var plan: PlayGoals?
     @State private var focus: CollectionFocus = .nearestFinish
 
     var body: some View {
         List {
-            if let nextGoal {
+            if let plan, let nextGoal = plan.agenda().selected.first {
                 Section("Your next goal") {
                     Text(nextGoal.title).font(.headline)
                     Text("Your priority \(nextGoal.priority)/5" + (nextGoal.minutes.map { " · \($0) min" } ?? ""))
+                    if let recipe = nextGoal.recipe, let role = cards.first?.role {
+                        Text(recipe.packing(in: plan).nextAction)
+                        RecipeIngredientLink(goal: nextGoal, journal: goals, scope: .init(journalID: journalID, role: role),
+                                             sample: sample) { self.plan = $0 }
+                    }
                 }
             }
             if let role = cards.first?.role, let progress = OmnidexProgress(for: role, in: cards) {
@@ -213,8 +218,7 @@ private struct PlanetTimeline: View {
         }
         .task {
             guard let role = cards.first?.role else { return }
-            let plan = try? await goals.read(.init(journalID: journalID, role: role))
-            nextGoal = plan?.agenda().selected.first
+            plan = try? await goals.read(.init(journalID: journalID, role: role))
             focus = plan?.collectionFocus ?? .nearestFinish
         }
     }

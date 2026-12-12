@@ -1,12 +1,30 @@
 import PlanetCore
 import SwiftUI
 
+struct RecipeIngredientLink: View {
+    let goal: PlayGoal
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let sample: Bool
+    let countsChanged: (PlayGoals) -> Void
+
+    var body: some View {
+        if scope.role != nil, let recipe = goal.recipe, !recipe.ingredientChoices.isEmpty {
+            NavigationLink("Check ingredients for " + recipe.title) {
+                RecipeBagView(recipe: recipe, goalID: goal.id, journal: journal, scope: scope,
+                              sample: sample, countsChanged: countsChanged)
+            }
+        }
+    }
+}
+
 struct RecipeBagView: View {
     let recipe: SavedRecipe
     let goalID: UUID
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let sample: Bool
+    var countsChanged: ((PlayGoals) -> Void)? = nil
     @State private var plan: PlayGoals?
     @State private var crafts = "1"
     @State private var error: String?
@@ -85,7 +103,9 @@ struct RecipeBagView: View {
         Task {
             defer { saving = false }
             do {
-                plan = try await journal.countIngredient(goalID: goalID, itemID: item.id, quantity: quantity, in: scope)
+                let updated = try await journal.countIngredient(goalID: goalID, itemID: item.id, quantity: quantity, in: scope)
+                plan = updated
+                countsChanged?(updated)
                 sale = nil
                 error = nil
                 edit = nil
