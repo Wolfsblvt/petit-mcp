@@ -235,6 +235,13 @@ private struct PlanetTimeline: View {
                     }
                 }
             }
+            if let role = cards.first?.role, let checklist = plan?.checklist {
+                Section("Your checklist") {
+                    ChecklistMove(journal: goals, scope: .init(journalID: journalID, role: role),
+                                  checklist: checklist, sample: sample) { self.plan = $0 }
+                        .id(checklist.savedAt)
+                }
+            }
             if let role = cards.first?.role, let progress = OmnidexProgress(for: role, in: cards) {
                 Section {
                     if let visit = progress.unfinished(focus).first {

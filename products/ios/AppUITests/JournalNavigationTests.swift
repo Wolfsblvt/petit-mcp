@@ -76,6 +76,38 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(comparison.waitForExistence(timeout: 5))
     }
 
+    func testCheckOneBoardAndUndoOnThePlanet() {
+        let app = XCUIApplication()
+        openSampleGuide("Daily tasks", in: app)
+        let add = app.buttons["Add Footprints · Garden day · Set 1"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        add.tap()
+        let mingle = app.buttons["Add Mingle · Water the pear trees"]
+        let list = app.collectionViews.firstMatch
+        if !mingle.isHittable { list.swipeUp() }
+        XCTAssertTrue(mingle.waitForExistence(timeout: 5), app.debugDescription)
+        mingle.tap()
+        app.buttons["Selected (2)"].tap()
+        let save = app.buttons["Save checklist"]
+        if !save.isHittable { list.swipeDown() }
+        save.tap()
+        XCTAssertTrue(app.buttons["Saved checklist"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let foot = app.buttons["Mark done · Footprints · Garden day · Set 1"]
+        for _ in 0..<4 where !foot.isHittable { list.swipeDown() }
+        guard foot.isHittable else { return XCTFail(app.debugDescription) }
+        foot.tap()
+        let undo = app.buttons["Undo · Footprints · Garden day · Set 1"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(foot.exists)
+        XCTAssertTrue(app.buttons["Mark done · Mingle · Water the pear trees"].exists)
+        undo.tap()
+        XCTAssertTrue(foot.waitForExistence(timeout: 5))
+        app.buttons["Saved checklist"].tap()
+        XCTAssertTrue(app.buttons["Mark done Footprints · Garden day · Set 1"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Mark done Mingle · Water the pear trees"].exists)
+    }
+
     func testCheckAPlotAndPlanAnotherVisit() {
         let app = XCUIApplication()
         openSampleGuide("Crop care", in: app)

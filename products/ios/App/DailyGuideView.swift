@@ -177,6 +177,73 @@ struct DailyGuideView: View {
     }
 }
 
+/// One shared activity can count on several boards. The player confirms each counter separately.
+struct ChecklistMove: View {
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let checklist: DailyGuide.Checklist
+    let sample: Bool
+    let updated: (PlayGoals) -> Void
+    @State private var lastChecked: DailyGuide.Entry?
+    @State private var saving = false
+    @State private var failed = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let activity = checklist.open.first {
+                if Calendar.current.isDateInToday(checklist.savedAt) {
+                    Text(activity.action).font(.headline)
+                    Text("Check each counter in game. Your time budget stays the same.").font(.footnote)
+                    ForEach(activity.tasks) { entry in
+                        Button("Mark done · \(entry.label)") { change(entry, done: true) }
+                    }
+                } else if let reminder = checklist.advice() {
+                    Text(reminder)
+                }
+            } else {
+                Text("All selected tasks are checked off.")
+            }
+            if let entry = lastChecked, checklist.completed.contains(entry.id), checklist.entries.contains(entry) {
+                Button("Undo · \(entry.label)") { change(entry, done: false) }
+            }
+        }
+        .buttonStyle(.borderless)
+        .disabled(saving)
+        .alert("Couldn’t update this checklist", isPresented: $failed) {
+            Button("Reload plan") { reload() }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("Check the latest saved selection and try again.") }
+        NavigationLink("Saved checklist") {
+            SavedChecklistView(journal: journal, scope: scope, checklist: checklist, sample: sample)
+        }
+        .disabled(saving)
+    }
+
+    private func change(_ entry: DailyGuide.Entry, done: Bool) {
+        guard !saving else { return }
+        guard !done || Calendar.current.isDateInToday(checklist.savedAt) else { failed = true; return }
+        saving = true
+        Task {
+            defer { saving = false }
+            do {
+                let next = checklist.changing(entry.id, done: done)
+                updated(try await journal.saveChecklist(next, replacing: checklist, in: scope))
+                lastChecked = done ? entry : nil
+            } catch { failed = true }
+        }
+    }
+
+    private func reload() {
+        saving = true
+        Task {
+            defer { saving = false }
+            lastChecked = nil
+            do { updated(try await journal.read(scope)) }
+            catch { failed = true }
+        }
+    }
+}
+
 /// This view works entirely from the dated entries, including when the public table is unavailable.
 struct SavedChecklistView: View {
     let journal: PlayGoalJournal
