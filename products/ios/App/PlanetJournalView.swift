@@ -19,7 +19,7 @@ struct PlanetJournalView: View {
     var body: some View {
         NavigationStack {
             List {
-                NavigationLink("What should I do first?") { FirstMoveView(journal: journal, roles: roles) }
+                NavigationLink("What should I do first?") { FirstMoveView(files: journal, imported: roles, cards: cardJournal, saved: savedCards) }
                     .disabled(loading)
                 Section {
                     Button("Open HoYoLAB Planet Card") { showingCard = true }.disabled(clearingSignIn)

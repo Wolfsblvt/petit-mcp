@@ -15,6 +15,8 @@
 		0000000000000000000000D8 = { isa = PBXFileReference; lastKnownFileType = image.png; path = "Tests/PlanetCoreTests/Fixtures/sample-crop-bag.png"; sourceTree = "<group>"; };
 		0000000000000000000000D9 = { isa = PBXBuildFile; fileRef = 0000000000000000000000D8; };
 		000000000000000000000007 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppUITests/JournalNavigationTests.swift"; sourceTree = "<group>"; };
+		000000000000000000000064 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/StarmigoShopSheet.swift"; sourceTree = "<group>"; };
+		000000000000000000000065 = { isa = PBXBuildFile; fileRef = 000000000000000000000064; };
 		000000000000000000000042 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/PlanetCardSheet.swift"; sourceTree = "<group>"; };
 		000000000000000000000043 = { isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "App/read-planet-card.js"; sourceTree = "<group>"; };
 		000000000000000000000044 = { isa = PBXBuildFile; fileRef = 000000000000000000000042; };
