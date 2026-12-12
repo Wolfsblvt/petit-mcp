@@ -678,7 +678,13 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Cove Friend · birthday unknown"].exists)
         XCTAssertTrue(app.staticTexts["1 entry had no name."].exists)
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        app.buttons["Plan Neighbor visits"].tap()
+        let visits = app.buttons["Plan Neighbor visits"]
+        if !visits.waitForExistence(timeout: 5), app.navigationBars["Resident birthdays"].exists {
+            // On the simulator the first tap can leave the birthday date picker on screen.
+            app.navigationBars["Resident birthdays"].buttons.firstMatch.tap()
+        }
+        guard visits.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        visits.tap()
         XCTAssertTrue(app.staticTexts["Next visit: Cove Friend"].waitForExistence(timeout: 5))
         app.buttons["Mark Cove Friend visited today"].tap()
         XCTAssertTrue(app.staticTexts["Next visit: Orchard Friend"].waitForExistence(timeout: 5))
