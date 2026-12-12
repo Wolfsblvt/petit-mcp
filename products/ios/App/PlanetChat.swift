@@ -388,9 +388,9 @@ private struct DevicePlanetChat: View {
         guard notice == nil else { return }
         do {
             var shop: HomeShopReading?
-            do { shop = sample ? try HomeShopReading.bundledSample() : try await HomeShopJournal.device.read() }
+            do { shop = try await HomeShopReading.forJournal(sample: sample) }
             catch { messages.append(Message(speaker: "Journal", text: "The home shop couldn’t be read. You can still ask about your play plan.")) }
-            let opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals, homeShop: shop)
+            let opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals, homeShop: shop, samplePrices: sample)
             do {
                 let discovered = try await opened.catalogue()
                 try Task.checkCancellation()

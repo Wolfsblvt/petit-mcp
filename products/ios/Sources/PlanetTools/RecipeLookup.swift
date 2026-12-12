@@ -13,7 +13,7 @@ enum RecipeLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func run(_ arguments: [String: Value], guide: RecipeGuide, goals: PlayGoalJournal, scope: PlayGoalScope,
-                    shop: HomeShopReading?) async throws -> String {
+                    shop: HomeShopReading?, sampleDate: Date?) async throws -> String {
         if let value = arguments["saved_goal_id"] {
             guard case .string(let text) = value, let id = UUID(uuidString: text),
                   arguments.keys.allSatisfy({ ["saved_goal_id", "crafts", "price_surplus"].contains($0) }) else { throw MCPError.invalidParams("Use a goal ID from this plan.") }
@@ -28,7 +28,8 @@ enum RecipeLookup {
                     throw MCPError.invalidParams("Use a positive craft count and a boolean price_surplus.")
                 }
                 let packing = recipe.packing(in: plan, crafts: crafts)
-                lines.append(price ? packing.sale(in: plan, using: shop) : packing.report)
+                if price, sampleDate != nil { lines.append("Sample prices at the time of the reading.") }
+                lines.append(price ? packing.sale(in: plan, using: shop, at: sampleDate ?? .now) : packing.report)
                 if let batch = recipe.largestCountedBatch(in: plan) {
                     lines.append("Largest batch from the recorded counts: \(batch). Uncounted stacks may cover more.")
                 }

@@ -132,7 +132,7 @@ public struct LocalPlanetSession: Sendable {
     /// A personal plan can be opened before a player has connected or imported a planet.
     public static func open(in scope: PlayGoalScope, readings: [PlanetReading], goals: PlayGoalJournal, recipes: RecipeGuide = .shared,
                             homeShop: HomeShopReading? = nil, neighbors: NeighborGuide = .shared,
-                            gradeReader: CatalogueReader = .shared) async throws -> Self {
+                            gradeReader: CatalogueReader = .shared, samplePrices: Bool = false) async throws -> Self {
         let selected = readings.filter { $0.role == scope.role }.sorted {
             $0.observedAt == $1.observedAt ? $0.source < $1.source : $0.observedAt > $1.observedAt
         }
@@ -192,6 +192,8 @@ public struct LocalPlanetSession: Sendable {
         ] : []
         let bagTools = [CropBagTools.list, CropBagTools.change] + (homeShop == nil ? [] : [CropBagTools.sale])
         let tools = sharedTools + shopTools + (scope.role == nil ? [] : planetTools + bagTools)
+        // The practice journal demonstrates the bundled price period. Personal readings age during a conversation.
+        let sampleDate = samplePrices ? homeShop.map { max($0.observedAt, $0.board?.observedAt ?? $0.observedAt) } : nil
         await server.withMethodHandler(ListTools.self) { _ in .init(tools: tools) }
         await server.withMethodHandler(CallTool.self) { request in
             if request.name == CropGradeLookup.tool.name {
@@ -207,12 +209,12 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: answer, annotations: nil, _meta: nil)])
             }
             if request.name == RecipeLookup.tool.name {
-                let answer = try await RecipeLookup.run(request.arguments ?? [:], guide: recipes, goals: goals, scope: scope, shop: homeShop)
+                let answer = try await RecipeLookup.run(request.arguments ?? [:], guide: recipes, goals: goals, scope: scope, shop: homeShop, sampleDate: sampleDate)
                 return .init(content: [.text(text: answer, annotations: nil, _meta: nil)])
             }
             guard tools.contains(where: { $0.name == request.name }) else { throw MCPError.invalidParams("Unknown operation for this plan.") }
             if bagTools.contains(where: { $0.name == request.name }) {
-                let report = try await CropBagTools.report(request.name, arguments: request.arguments ?? [:], journal: goals, scope: scope, shop: homeShop)
+                let report = try await CropBagTools.report(request.name, arguments: request.arguments ?? [:], journal: goals, scope: scope, shop: homeShop, sampleDate: sampleDate)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             guard ["plan_play_session", "get_home_crop_bids", "compare_planet_readings", "set_neighbor_visited", PlayGoalTools.change.name].contains(request.name) || request.arguments?.isEmpty != false else {
@@ -223,7 +225,8 @@ public struct LocalPlanetSession: Sendable {
             case "get_home_crop_bids":
                 guard let homeShop else { throw MCPError.invalidParams("Open a home shop reading first.") }
                 let arguments = request.arguments ?? [:]
-                if arguments.isEmpty { answer = homeShop.report() }
+                let prefix = sampleDate == nil ? "" : "Sample prices at the time of the reading.\n"
+                if arguments.isEmpty { answer = prefix + homeShop.report(at: sampleDate ?? .now) }
                 else if case .array(let rows) = arguments["harvest"] {
                     guard arguments.count == 1, (1...100).contains(rows.count) else {
                         throw MCPError.invalidParams("Supply only harvest with 1 to 100 crop stacks.")
@@ -236,13 +239,13 @@ public struct LocalPlanetSession: Sendable {
                         }
                         return HarvestStack(crop: crop, quantity: quantity)
                     }
-                    answer = homeShop.harvestReport(stacks)
+                    answer = prefix + homeShop.harvestReport(stacks, at: sampleDate ?? .now)
                 }
                 else {
                     guard arguments.count == 1, case .int(let units) = arguments["crop_units"], units > 0 else {
                         throw MCPError.invalidParams("Supply a positive whole number of units for one crop.")
                     }
-                    answer = homeShop.report(units: units)
+                    answer = prefix + homeShop.report(at: sampleDate ?? .now, units: units)
                 }
             case PlayGoalTools.list.name:
                 let plan = try await goals.read(scope)

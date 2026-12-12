@@ -248,7 +248,7 @@ private struct PlanetTimeline: View {
                         }.navigationTitle("Resident roster")
                     }
                 }
-                NavigationLink("Ask about this planet") { PlanetQuestions(role: role, cards: cards, goals: goals, journalID: journalID) }
+                NavigationLink("Ask about this planet") { PlanetQuestions(role: role, cards: cards, goals: goals, journalID: journalID, sample: sample) }
                 NavigationLink("Chat on this device") { PlanetChat(scope: .init(journalID: journalID, role: role), cards: cards, goals: goals, sample: sample) }
                 NavigationLink("Plan this planet visit") {
                     PlayPlanView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample, readings: cards)
@@ -378,6 +378,7 @@ private struct PlanetQuestions: View {
     let cards: [PlanetReading]
     let goals: PlayGoalJournal
     let journalID: UUID
+    let sample: Bool
     @State private var session: LocalPlanetSession?
     @State private var choices: [LocalPlanetSession.Question] = []
     @State private var selected: String?
@@ -398,7 +399,11 @@ private struct PlanetQuestions: View {
         .navigationTitle("Planet questions")
         .task {
             do {
-                let opened = try await LocalPlanetSession.open(for: role, readings: cards, goals: goals, journalID: journalID)
+                var shop: HomeShopReading?
+                do { shop = try await HomeShopReading.forJournal(sample: sample) }
+                catch { failure = "Couldn’t read the home shop. Other planet questions are available." }
+                let scope = PlayGoalScope(journalID: journalID, role: role)
+                let opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals, homeShop: shop, samplePrices: sample)
                 do {
                     let available = try await opened.questions()
                     try Task.checkCancellation()

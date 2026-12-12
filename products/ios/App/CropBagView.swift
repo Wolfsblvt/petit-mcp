@@ -39,7 +39,7 @@ struct CropBagView: View {
         .task {
             do { plan = try await journal.read(scope) }
             catch { self.error = "Couldn’t open this planet’s crop counts."; return }
-            do { shop = sample ? try HomeShopReading.bundledSample() : try await HomeShopJournal.device.read() }
+            do { shop = try await HomeShopReading.forJournal(sample: sample) }
             catch { self.error = "Couldn’t read the home shop. You can still record a crop by item ID." }
         }
         .sheet(item: $editor) { draft in

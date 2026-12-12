@@ -13,11 +13,11 @@ final class LocalPlanetSessionTests: XCTestCase {
         let recipe = try decoder.decode(SavedRecipe.self, from: Data(contentsOf: url))
         let goal = try await journal.change(.save, title: "Bake for tomorrow", recipe: recipe, in: scope)
         try await journal.countIngredient(goalID: goal.id, itemID: "crop.1", quantity: 10, in: scope)
-        let time = Date.now
+        let time = Date(timeIntervalSince1970: 3600)
         let board = CropBoard(observedAt: time, rowsSeen: 1, offers: [.init(itemID: "sample-wheat", code: "Hill", unitPrice: 21, name: "Wheat")])
         let shop = HomeShopReading(observedAt: time, endsAt: time.addingTimeInterval(3600),
                                    bids: [.init(itemID: "sample-wheat", name: "Wheat", unitPrice: 17)], board: board)
-        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, homeShop: shop)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, homeShop: shop, samplePrices: true)
         let catalogue = try await session.catalogue()
         let before = try await journal.read(scope)
         XCTAssertTrue(catalogue.index.contains("lookup_cooking_recipe"))
@@ -32,12 +32,18 @@ final class LocalPlanetSessionTests: XCTestCase {
         XCTAssertTrue(expanded.contains("saved_goal_id") && expanded.contains("price_surplus"))
         let sale = try await catalogue.perform("lookup_cooking_recipe",
             argumentsJSON: #"{"saved_goal_id":"\#(goalID)","price_surplus":true}"#)
-        for expected in ["Sample Garden Loaf", "10 counted · keep 4 · 6 available", "126 Dough"] {
+        for expected in ["Sample prices", "Sample Garden Loaf", "10 counted · keep 4 · 6 available", "126 Dough"] {
             XCTAssertTrue(sale.contains(expected), sale)
         }
         let after = try await journal.read(scope)
         XCTAssertEqual(before, after)
         await session.close()
+
+        let real = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, homeShop: shop)
+        let dated = try await real.lookupRecipe(savedGoalID: goal.id.uuidString, priceSurplus: true)
+        XCTAssertTrue(dated.contains("Refresh the shop and board"), dated)
+        XCTAssertFalse(dated.contains("126 Dough"))
+        await real.close()
 
         let personal = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
         let personalTools = try await personal.catalogue()
