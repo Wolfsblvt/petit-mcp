@@ -1,0 +1,119 @@
+import Foundation
+import PlanetCore
+import PlanetTools
+import XCTest
+
+final class ModelTurnTests: XCTestCase {
+    private func body(_ turn: ModelTurn) async throws -> [String: Any] {
+        let data = try await turn.request()
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    }
+
+    func testResponsesCompletesLocallyThenContinuesWithoutReplayingTheWrite() async throws {
+        let journal = PlayGoalJournal()
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
+        let turn = ModelTurn(provider: .responses, model: "fixture", prompt: "Save Visit the orchard.",
+                             catalogue: try await session.catalogue())
+        let initial = try await body(turn)
+        XCTAssertEqual(initial["store"] as? Bool, false)
+        XCTAssertEqual(initial["stream"] as? Bool, true)
+        let tools = try XCTUnwrap(initial["tools"] as? [[String: Any]])
+        XCTAssertTrue(tools.contains { $0["name"] as? String == "change_play_goal" && $0["parameters"] != nil })
+        XCTAssertFalse(tools.contains { $0["name"] as? String == "change_crop_bag" })
+
+        let reply = Data(#"""
+        {"type":"response.completed","response":{"status":"completed","output":[
+          {"type":"reasoning","encrypted_content":"opaque","summary":[]},
+          {"type":"function_call","call_id":"c1","name":"change_play_goal",
+           "arguments":"{\"action\":\"save\",\"title\":\"Visit the orchard\"}"}
+        ]}}
+        """#.utf8)
+        try await turn.receive(reply)
+        let continuation = try await body(turn)
+        let input = try XCTUnwrap(continuation["input"] as? [[String: Any]])
+        XCTAssertEqual(input.compactMap { $0["type"] as? String }, ["reasoning", "function_call", "function_call_output"])
+        XCTAssertEqual(input.last?["call_id"] as? String, "c1")
+        XCTAssertTrue((input.last?["output"] as? String)?.contains("Visit the orchard") == true)
+        do {
+            try await turn.receive(reply)
+            XCTFail("Replayed a completed call")
+        } catch ModelTurn.Failure.repeatedCall { }
+        let receipts = await turn.receipts
+        XCTAssertEqual(receipts.map(\.operation), ["change_play_goal"])
+        let saved = try await journal.read(.personal)
+        XCTAssertEqual(saved.goals.map(\.title), ["Visit the orchard"])
+        try await turn.receive(Data(#"""
+        {"type":"response.completed","response":{"status":"completed","output":[
+          {"type":"message","content":[{"type":"output_text","text":"Saved the orchard visit."}]}
+        ]}}
+        """#.utf8))
+        let answer = await turn.answer
+        XCTAssertEqual(answer, "Saved the orchard visit.")
+        await session.close()
+    }
+
+    func testClaudeReturnsEachResultInOneMessageAndRejectsAnIncompleteBatch() async throws {
+        let journal = PlayGoalJournal()
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
+        let turn = ModelTurn(provider: .claude(maxTokens: 1024), model: "fixture",
+                             prompt: "Save Pack gifts and list my goals.", catalogue: try await session.catalogue())
+        let initial = try await body(turn)
+        let tools = try XCTUnwrap(initial["tools"] as? [[String: Any]])
+        XCTAssertTrue(tools.contains { $0["name"] as? String == "list_play_goals" && $0["input_schema"] != nil })
+        let batch = #"""
+        {"type":"message","role":"assistant","stop_reason":"tool_use","content":[
+          {"type":"tool_use","id":"a","name":"change_play_goal","input":{"action":"save","title":"Pack gifts"}},
+          {"type":"tool_use","id":"b","name":"list_play_goals","input":{}}
+        ]}
+        """#
+        do {
+            try await turn.receive(Data(batch.replacingOccurrences(of: "list_play_goals", with: "change_crop_bag").utf8))
+            XCTFail("Executed a batch with a tool outside this session")
+        } catch ModelTurn.Failure.invalidCall { }
+        do {
+            try await turn.receive(Data(batch.replacingOccurrences(of: #""stop_reason":"tool_use""#,
+                                                                  with: #""stop_reason":"max_tokens""#).utf8))
+            XCTFail("Executed an incomplete batch")
+        } catch ModelTurn.Failure.incompleteReply { }
+        let before = try await journal.read(.personal)
+        XCTAssertTrue(before.goals.isEmpty)
+        try await turn.receive(Data(batch.utf8))
+        let continuation = try await body(turn)
+        let messages = try XCTUnwrap(continuation["messages"] as? [[String: Any]])
+        XCTAssertEqual(messages.compactMap { $0["role"] as? String }, ["user", "assistant", "user"])
+        let results = try XCTUnwrap(messages.last?["content"] as? [[String: Any]])
+        XCTAssertEqual(results.compactMap { $0["tool_use_id"] as? String }, ["a", "b"])
+        XCTAssertTrue((results.last?["content"] as? String)?.contains("Pack gifts") == true)
+        try await turn.receive(Data(#"""
+        {"type":"message","role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":"Pack gifts"}]}
+        """#.utf8))
+        let answer = await turn.answer
+        XCTAssertEqual(answer, "Pack gifts")
+        await session.close()
+    }
+
+    func testFailedSecondOperationKeepsFirstReceiptAndStopsReplay() async throws {
+        let journal = PlayGoalJournal()
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
+        let turn = ModelTurn(provider: .claude(maxTokens: 1024), model: "fixture", prompt: "Save my plans.",
+                             catalogue: try await session.catalogue())
+        let batch = Data(#"""
+        {"type":"message","role":"assistant","stop_reason":"tool_use","content":[
+          {"type":"tool_use","id":"a","name":"change_play_goal","input":{"action":"save","title":"Go fishing"}},
+          {"type":"tool_use","id":"b","name":"change_play_goal","input":{"action":"invalid"}}
+        ]}
+        """#.utf8)
+        do {
+            try await turn.receive(batch)
+            XCTFail("The invalid change should fail")
+        } catch { }
+        let receipts = await turn.receipts
+        XCTAssertEqual(receipts.map(\.operation), ["change_play_goal"])
+        XCTAssertTrue(receipts.first?.text.contains("Go fishing") == true)
+        do {
+            try await turn.receive(batch)
+            XCTFail("An interrupted batch must not start over")
+        } catch ModelTurn.Failure.turnClosed { }
+        await session.close()
+    }
+}

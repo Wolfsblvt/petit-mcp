@@ -15,7 +15,7 @@ public struct LocalPlanetSession: Sendable {
 
     /// A snapshot of the operations advertised by this particular MCP connection.
     public struct Catalogue: Sendable {
-        fileprivate let tools: [Tool]
+        let tools: [Tool]
         fileprivate let session: LocalPlanetSession
 
         public var index: String {
