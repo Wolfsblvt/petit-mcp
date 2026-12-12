@@ -37,14 +37,14 @@ private func confirmed(_ prices: [Int?]) -> Int? {
 
 extension HomeShopReading {
     /// Find a sale plan using home and at most one buyer on the paired crop board.
-    public func harvestReport(_ harvest: [HarvestStack], at now: Date = .now) -> String {
+    public func harvestReport(_ harvest: [HarvestStack], at now: Date = .now, exactItemIDs: Bool = false) -> String {
         let source = "Starmigo home shop · \(observedAt.ISO8601Format())"
         guard let board else { return "\(source)\nOpen a shop and crop board from the same visit to compare a harvest." }
         let evidence = "\(source)\n\(board.coverage)"
         guard let endsAt, now < endsAt, observedAt <= now, board.observedAt <= now else {
             return "\(evidence)\nRefresh the shop and board before choosing where to sell."
         }
-        guard (1...100).contains(harvest.count) else { return "Enter between 1 and 100 crop stacks." }
+        guard !harvest.isEmpty && (exactItemIDs || harvest.count <= 100) else { return "Enter between 1 and 100 crop stacks." }
         var stacks: [PricedStack] = []
         var used = Set<String>()
         var uncertain = false
@@ -52,7 +52,7 @@ extension HomeShopReading {
             let query = stack.crop.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !query.isEmpty, stack.quantity > 0 else { return "Enter a crop and a positive whole number of units for each stack." }
             let named: (String?) -> Bool = { $0?.caseInsensitiveCompare(query) == .orderedSame }
-            let exact = bids.contains { $0.itemID == query } || board.offers.contains { $0.itemID == query }
+            let exact = exactItemIDs || bids.contains { $0.itemID == query } || board.offers.contains { $0.itemID == query }
             let matches = Set(bids.filter { named($0.name) }.compactMap(\.itemID) + board.offers.filter { named($0.name) }.map(\.itemID))
             if !exact && matches.count > 1 {
                 return "Choose the grade of \(query) by item ID: \(matches.sorted().joined(separator: ", "))."
@@ -79,7 +79,11 @@ extension HomeShopReading {
         let headline: String
         if best.missing == stacks.count { headline = "Check the missing bids before selling." }
         else { headline = best.buyer.map { "Check buyer \($0) before traveling." } ?? "Sell the priced stacks at home." }
-        var result = [headline, "\(best.missing == 0 ? "Total" : "Known subtotal"): \(best.subtotal) Dough"] + best.lines
+        var result = [headline]
+        if best.missing < stacks.count {
+            result.append("\(best.missing == 0 ? "Total" : "Known subtotal"): \(best.subtotal) Dough")
+        }
+        result += best.lines
         if best.buyer != nil {
             result.append(home.missing == 0 ? "All at home: \(home.subtotal) Dough · gain: \(best.subtotal - home.subtotal) Dough." :
                           "At home: \(home.subtotal) Dough priced · \(home.missing) unpriced stack(s).")

@@ -9,12 +9,13 @@ struct PlanetChat: View {
     let scope: PlayGoalScope
     let cards: [PlanetReading]
     let goals: PlayGoalJournal
+    var sample = false
 
     var body: some View {
         Group {
             #if canImport(FoundationModels)
             if #available(iOS 26, *) {
-                DevicePlanetChat(scope: scope, cards: cards, goals: goals)
+                DevicePlanetChat(scope: scope, cards: cards, goals: goals, sample: sample)
             } else {
                 Text("On-device chat requires iOS 26 or later and Apple Intelligence. Planet questions work offline on this device.").padding()
             }
@@ -48,7 +49,7 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
 
     @Generable struct CropStack {
         @Guide(description: "Crop name or exact market grade ID supplied by the player.") var crop: String
-        @Guide(description: "Number of units the player wants to sell.") var quantity: Int
+        @Guide(description: "Number of units the player specified for this stack.") var quantity: Int
     }
 
     @Generable
@@ -63,18 +64,51 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
         var cropUnits: Int?
         @Guide(description: "For get_home_crop_bids only: the player's harvest stacks for a single buyer trip. Omit cropUnits when using harvest.")
         var harvest: [CropStack]?
+        @Guide(description: "For plan_bag_sale only, use the exact market item ID in crop and the units the player wants to keep in quantity. Omit to price all recorded surplus.")
+        var reserves: [CropStack]?
     }
 
     func call(arguments: Arguments) async throws -> String {
         guard operations.contains(arguments.operation) else {
             return "Choose an available operation: " + operations.sorted().joined(separator: ", ")
         }
+        var keep: [String: Int]?
+        if let reserves = arguments.reserves {
+            var quantities: [String: Int] = [:]
+            for stack in reserves {
+                guard quantities.updateValue(stack.quantity, forKey: stack.crop) == nil else { return "Use one reserve per market item ID." }
+            }
+            keep = quantities
+        }
         let answer = try await session.answer(arguments.operation, availableMinutes: arguments.availableMinutes,
                                                collectionFocus: arguments.collectionFocus, cropUnits: arguments.cropUnits,
-                                               harvest: arguments.harvest?.map { HarvestStack(crop: $0.crop, quantity: $0.quantity) })
+                                               harvest: arguments.harvest?.map { HarvestStack(crop: $0.crop, quantity: $0.quantity) }, keep: keep)
         try Task.checkCancellation()
         await evidence.record(answer)
         return answer
+    }
+}
+
+@available(iOS 26, *)
+private struct ChangeCropBag: FoundationModels.Tool {
+    let name = "change_crop_bag"
+    let description = "Record a quantity when the player reports their count, or forget that count by explicit request. Obtain the exact market item ID from a journal reading or the player."
+    let session: LocalPlanetSession
+    let evidence: JournalEvidence
+
+    @Generable enum Action: String { case record, forget }
+    @Generable struct Arguments {
+        var action: Action
+        var itemID: String
+        var cropName: String?
+        var quantity: Int?
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        let result = try await session.changeBag(action: arguments.action.rawValue, itemID: arguments.itemID,
+                                                 name: arguments.cropName, quantity: arguments.quantity)
+        await evidence.record(result)
+        return result
     }
 }
 
@@ -92,6 +126,25 @@ private struct ReportNeighborVisit: FoundationModels.Tool {
 
     func call(arguments: Arguments) async throws -> String {
         let answer = try await session.setNeighborVisited(arguments.neighbor, visited: arguments.visited)
+        await evidence.record(answer)
+        return answer
+    }
+}
+
+@available(iOS 26, *)
+private struct LookUpCropGrade: FoundationModels.Tool {
+    let name = "lookup_crop_grade"
+    let description = "Look up a player's displayed crop name or exact grade ID. Use the returned market item ID when the player asks to record a crop count. Ask which grade they mean when the name is ambiguous."
+    let session: LocalPlanetSession
+    let evidence: JournalEvidence
+
+    @Generable struct Arguments {
+        @Guide(description: "The crop name or exact ID to find in the English harvest table.") var query: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        let answer = try await session.lookupCropGrade(arguments.query)
+        try Task.checkCancellation()
         await evidence.record(answer)
         return answer
     }
@@ -203,6 +256,7 @@ private struct DevicePlanetChat: View {
     let scope: PlayGoalScope
     let cards: [PlanetReading]
     let goals: PlayGoalJournal
+    let sample: Bool
     @State private var connection: LocalPlanetSession?
     @State private var model: LanguageModelSession?
     @State private var evidence = JournalEvidence()
@@ -279,10 +333,8 @@ private struct DevicePlanetChat: View {
         guard notice == nil else { return }
         do {
             var shop: HomeShopReading?
-            if scope == .personal {
-                do { shop = try await HomeShopJournal.device.read() }
-                catch { messages.append(Message(speaker: "Journal", text: "The saved home shop couldn’t be read. You can still ask about your play plan.")) }
-            }
+            do { shop = sample ? try HomeShopReading.bundledSample() : try await HomeShopJournal.device.read() }
+            catch { messages.append(Message(speaker: "Journal", text: "The home shop couldn’t be read. You can still ask about your play plan.")) }
             let opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals, homeShop: shop)
             do {
                 let choices = try await opened.questions()
@@ -294,12 +346,17 @@ private struct DevicePlanetChat: View {
                 let change = ChangePlayGoal(session: opened, evidence: evidence)
                 let neighbors = LookUpNeighbor(session: opened, evidence: evidence)
                 let visit = PlanNeighborGift(session: opened, evidence: evidence)
-                var tools: [any FoundationModels.Tool] = [tool, change, recipes, neighbors, visit]
-                if scope.role != nil { tools.append(ReportNeighborVisit(session: opened, evidence: evidence)) }
+                let crops = LookUpCropGrade(session: opened, evidence: evidence)
+                var tools: [any FoundationModels.Tool] = [tool, change, recipes, neighbors, visit, crops]
+                if scope.role != nil {
+                    tools.append(ReportNeighborVisit(session: opened, evidence: evidence))
+                    tools.append(ChangeCropBag(session: opened, evidence: evidence))
+                }
                 model = LanguageModelSession(tools: tools, instructions: """
                     Help the player plan a session in their open play plan or on the selected Petit Planet. Use the journal tool for personal facts and goals.
                     Change goals only when the player asks. A time available for this visit is separate from the duration of a goal.
                     Cite the reading and its date when available. Describe unknowns honestly. Category totals cannot identify missing items.
+                    Use home shop prices for a planet's bag when the player asks about selling at that shop. It has no planet ID.
                     """)
                 connection = opened
             } catch { await opened.close(); throw error }

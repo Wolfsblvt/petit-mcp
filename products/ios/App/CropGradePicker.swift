@@ -1,0 +1,46 @@
+import PlanetCore
+import SwiftUI
+
+struct CropGradePicker: View {
+    let choose: (CropGrade) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var grades: [CropGrade]?
+    @State private var query = ""
+    @State private var error: String?
+
+    var body: some View {
+        List {
+            if let grades {
+                let matches = CropGrade.matches(grades, query: query)
+                if matches.isEmpty {
+                    Text(grades.isEmpty ? "The catalogue has no identifiable harvest grades." : "No crop matches this search.")
+                }
+                ForEach(matches) { grade in
+                    Button {
+                        choose(grade)
+                        dismiss()
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text(grade.name)
+                            Text("Market item \(grade.itemID)").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            } else if let error {
+                Text(error)
+                Button("Try again") { Task { await load() } }
+            } else {
+                ProgressView("Reading harvest grades…")
+            }
+        }
+        .navigationTitle("Miracle Parade crops")
+        .searchable(text: $query, prompt: "English crop name or grade ID")
+        .task { if grades == nil { await load() } }
+    }
+
+    private func load() async {
+        error = nil
+        do { grades = try await CatalogueReader.shared.cropGrades() }
+        catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+    }
+}

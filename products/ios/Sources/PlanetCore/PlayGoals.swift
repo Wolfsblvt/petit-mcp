@@ -35,6 +35,8 @@ public struct PlayGoals: Codable, Sendable {
     public fileprivate(set) var collectionFocus: CollectionFocus?
     fileprivate var reportedVisits: [ReportedVisit]?
     public var visits: [ReportedVisit] { reportedVisits ?? [] }
+    fileprivate var reportedCrops: [BagCrop]?
+    public var cropBag: [BagCrop] { reportedCrops ?? [] }
 
     public func agenda(availableMinutes: Int? = nil) -> PlayAgenda {
         let budget = availableMinutes ?? minutes
@@ -71,7 +73,7 @@ public struct PlayGoalScope: Codable, Equatable, Sendable {
 public actor PlayGoalJournal {
     public static let device = PlayGoalJournal(file: URL.applicationSupportDirectory
         .appendingPathComponent("PlanetJournal", isDirectory: true).appendingPathComponent("play-goals.json"))
-    public enum InputError: Error { case invalidGoal, invalidMinutes, missingGoal, ambiguousGoal, invalidVisit }
+    public enum InputError: Error { case invalidGoal, invalidMinutes, missingGoal, ambiguousGoal, invalidVisit, invalidBagCount }
     private struct Entry: Codable { let scope: PlayGoalScope; var plan: PlayGoals }
     private let file: URL?
     private var entries: [Entry]?
@@ -90,6 +92,32 @@ public actor PlayGoalJournal {
 
     public func read(_ scope: PlayGoalScope) throws -> PlayGoals {
         try load().first { $0.scope == scope }?.plan ?? PlayGoals()
+    }
+
+    /// Save a player's count for an exact market grade in this planet's journal.
+    @discardableResult
+    public func recordCrop(itemID: String, name: String?, quantity: Int, in scope: PlayGoalScope,
+                           now: Date = .now) throws -> PlayGoals {
+        let id = itemID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let label = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard scope.role != nil, !id.isEmpty, quantity >= 0 else { throw InputError.invalidBagCount }
+        return try update(scope) { plan in
+            var bag = plan.cropBag
+            let previous = bag.first { $0.itemID == id }
+            let display = (label ?? previous?.name).flatMap { $0.isEmpty ? nil : $0 }
+            let crop = BagCrop(itemID: id, name: display,
+                               quantity: quantity, observedAt: now)
+            bag.removeAll { $0.itemID == id }
+            bag.append(crop)
+            plan.reportedCrops = bag.sorted { ($0.label, $0.itemID) < ($1.label, $1.itemID) }
+        }
+    }
+
+    @discardableResult
+    public func forgetCrop(itemID: String, in scope: PlayGoalScope) throws -> PlayGoals {
+        guard scope.role != nil else { throw InputError.invalidBagCount }
+        let id = itemID.trimmingCharacters(in: .whitespacesAndNewlines)
+        return try update(scope) { plan in plan.reportedCrops = plan.cropBag.filter { $0.itemID != id } }
     }
 
     /// Mark or undo today's player report. A repeat keeps the original report time.

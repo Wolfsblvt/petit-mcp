@@ -1,6 +1,30 @@
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    func testCountACropAndKeepPartForCooking() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Explore a sample planet"].tap()
+        let bag = app.buttons["Crop bag"]
+        if !bag.isHittable { app.swipeUp() }
+        bag.tap()
+        app.buttons["Record a crop count"].tap()
+        app.buttons["Choose from shop"].tap()
+        app.buttons["shop-grade-sample-wheat"].tap()
+        let units = app.textFields["Units counted"]
+        units.tap()
+        units.typeText("10")
+        app.buttons["Save"].tap()
+        app.buttons["Compare bag at home shop"].tap()
+        let keep = app.textFields["Keep Wheat"]
+        keep.tap()
+        keep.typeText("4")
+        app.buttons["Done"].tap()
+        let estimate = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Total: 126 Dough", "10 counted · keep 4 · 6 available")).firstMatch
+        XCTAssertTrue(estimate.waitForExistence(timeout: 5))
+    }
+
     func testCompareTwoStacksAtOneBuyer() {
         let app = XCUIApplication()
         app.launch()
