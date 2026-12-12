@@ -22,7 +22,11 @@ final class JournalNavigationTests: XCTestCase {
         let goal = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Water my seedlings")).firstMatch
         XCTAssertTrue(goal.waitForExistence(timeout: 10))
         goal.tap()
-        app.switches["Completed"].tap()
+        let completed = app.switches["Completed"]
+        XCTAssertEqual(completed.value as? String, "0")
+        // SwiftUI exposes the whole form row as the switch. Tap its trailing control.
+        completed.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+        XCTAssertEqual(completed.value as? String, "1")
         app.buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts["0 min planned · 15 min free"].waitForExistence(timeout: 10))
         goal.tap()
