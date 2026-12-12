@@ -127,6 +127,9 @@ private struct FirstMoveDetails<Controls: View>: View {
                 NavigationLink("Edit this plan") {
                     PlayPlanView(journal: .device, scope: saved.scope, readings: saved.readings)
                 }
+                if saved.plan.collectionNotes.contains(where: { $0.state == .wanted }) {
+                    NavigationLink("My collection notes") { CollectionNotesView(journal: .device, scope: saved.scope) }
+                }
                 if let checklist = saved.plan.checklist {
                     NavigationLink("Saved checklist") {
                         SavedChecklistView(journal: .device, scope: saved.scope, checklist: checklist)

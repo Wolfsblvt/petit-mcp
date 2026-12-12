@@ -51,6 +51,9 @@ struct PlayPlanView: View {
                 NavigationLink("Transfer play plan") {
                     PlayPlanFiles(journal: journal, scope: scope, readings: readings) { restored in self.plan = restored }
                 }
+                if scope.role != nil {
+                    NavigationLink("My collection notes") { CollectionNotesView(journal: journal, scope: scope) }
+                }
             } else if error == nil { ProgressView("Opening play plan…") }
         }
         .navigationTitle("Play plan")
@@ -142,6 +145,12 @@ private struct PlayPlanFiles: View {
                     LabeledContent("Exported", value: preview.exportedAt.formatted())
                     Text("In the file: " + summary(preview.incoming))
                     Text("On this device: " + summary(preview.current))
+                    if !preview.incoming.collectionNotes.isEmpty || !preview.current.collectionNotes.isEmpty {
+                        DisclosureGroup("Collection notes in file (\(preview.incoming.collectionNotes.count))") {
+                            ForEach(preview.incoming.collectionNotes) { entry in Text(entry.description) }
+                        }
+                        Text("Restoring replaces all \(preview.current.collectionNotes.count) collection notes on this planet.")
+                    }
                     if let checklist = preview.incoming.checklist {
                         DisclosureGroup("Checklist saved \(checklist.savedAt.formatted())") {
                             ForEach(checklist.entries) { entry in

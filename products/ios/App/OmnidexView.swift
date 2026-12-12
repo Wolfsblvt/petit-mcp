@@ -24,6 +24,7 @@ struct OmnidexView: View {
             NavigationLink("Find my next reward") {
                 RewardVisit(readings: readings, journal: journal, scope: scope, sample: sample)
             }
+            NavigationLink("My collection notes") { CollectionNotesView(journal: journal, scope: scope) }
             let unfinished = progress.unfinished(focus)
             if !unfinished.isEmpty {
                 Section("Unfinished") {
