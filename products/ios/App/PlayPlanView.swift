@@ -71,6 +71,8 @@ struct PlayPlanView: View {
                             Text("Priority \(goal.priority)/5 · " + (goal.minutes.map { "\($0) min" } ?? "No estimate"))
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                     }.buttonStyle(.plain)
                     .swipeActions {
                         Button(goal.completed ? "Reopen" : "Finish") {

@@ -196,6 +196,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(goal.waitForExistence(timeout: 10))
         goal.tap()
         let completed = app.switches["Completed"]
+        guard completed.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         XCTAssertEqual(completed.value as? String, "0")
         // SwiftUI exposes the whole form row as the switch. Tap its trailing control.
         completed.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
