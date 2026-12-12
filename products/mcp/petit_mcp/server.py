@@ -15,7 +15,7 @@ from . import account, catalogue, checkin, crop_prices, farming, gathering, hunt
 from .journal import Journal
 from . import arbor, bag_names, daily_tasks, memos, seed_shopping, snowfall, wallet
 from .connection_status import connection_status, saved_check_in
-from .harvest import Harvest, harvest_sale, include_harvest, include_recorded_harvest, recorded_sale
+from .harvest import Harvest, harvest_sale, include_harvest, include_recorded_harvest, planet_bag_sale
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, compare_stock, observation_time, plan_from_records
 from .market import crop_quotes, latest_market, saved_market, stock_matches, unix_seconds, watch_result
@@ -611,32 +611,8 @@ async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, keep: BagCo
     return the ingredient checks before suggesting any sale.
     """
     role = {"uid": uid, "server": server}
-    return await _planet_bag_sale(journal().ingredient_counts(**role), role, get_market_observation("shop"),
+    return await planet_bag_sale(journal().ingredient_counts(**role), role, get_market_observation("shop"),
                                   get_market_observation("crop_list"), keep, crafts_by_recipe, language, limit)
-
-
-async def _planet_bag_sale(records, role, shop, board, keep, crafts_by_recipe, language, limit, *, birthday_gifts=()):
-    """Reserve from the same bag snapshot used to price this planet’s remaining stacks."""
-    context = {"role": role}
-    reserves = dict(keep or {})
-    gifts = {gift["id"]: gift["pack_quantity"] for gift in birthday_gifts}
-    if gifts:
-        context["birthday_reserve"] = birthday_gifts
-        for item, amount in gifts.items():
-            reserves[item] = max(reserves.get(item, 0), amount)
-    if crafts_by_recipe:
-        crafting = await recipes.plan_session(crafts_by_recipe, language, role["uid"], role["server"], records, set_aside=gifts)
-        stock = crafting.get("stock_comparison", {})
-        if stock.get("status") != "covered_by_recorded_counts":
-            return {**context, "status": "check_recipe_before_sale", "crafting_plan": crafting,
-                    "source": "player-recorded bag and Miracle Parade recipes"}
-        ingredients = stock["allocated_counts"]
-        context["recipe_reserve"] = {"crafts_by_recipe": crafts_by_recipe, "quantities": ingredients,
-                                     "source": crafting["source"], "records_used": stock["records_used"]}
-        for item, amount in ingredients.items():
-            reserves[item] = max(reserves.get(item, 0), gifts.get(item, 0) + amount)
-    result = await recorded_sale(records, shop, board, reserves, language, limit)
-    return {**result, **context}
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -771,7 +747,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     elif pricing_bag:
         if len(roles) == 1:
             role = roles[0]
-            bag_sale = await _planet_bag_sale(records, role, shop, board, keep_in_bag, crafts_before_sale, language, 1,
+            bag_sale = await planet_bag_sale(records, role, shop, board, keep_in_bag, crafts_before_sale, language, 1,
                                               birthday_gifts=(birthday_plan or {}).get("packing_list", []))
             suggestions = include_recorded_harvest(suggestions, bag_sale)
         else:

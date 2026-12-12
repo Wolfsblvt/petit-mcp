@@ -710,6 +710,30 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(surplus["sale"]["home"]["total_proceeds"], 15)
                     self.assertEqual((await answer(other, "plan_recorded_harvest_sale", options))["status"],
                                      "no_positive_crop_or_forage_counts")
+                def bread(slug, crafts, language):
+                    return {"status": "ok", "requirements": [{"label": "Wheat", "quantity": crafts,
+                            "alternatives": [{"id": "crop.8", "name": "Wheat"}]}]}
+                await answer(other, "record_bag_counts", {**bag, "counts": {"crop.8": 1}})
+                session = {**bag, "shop_label": "garden", "crafts_before_sale": {"bread": 2}}
+                headers = {"Authorization": "Bearer " + reader}
+                with patch("petit_mcp.recipes.plan", side_effect=bread), patch("petit_mcp.catalogue.fetch", side_effect=grade_lookup):
+                    meal = await answer(reader, "plan_recorded_harvest_sale", {**options, "crafts_by_recipe": {"bread": 2}})
+                    plan = await answer(reader, "what_should_i_do_next", session)
+                    self.assertEqual(plan["recorded_harvest"], meal)
+                    self.assertEqual(meal["recipe_reserve"]["quantities"], {"crop.8": 2})
+                    self.assertEqual(plan["recommendations"][0]["visit_code"], "alice-fixture")
+                    self.assertEqual(meal["sale"]["complete_trips"][0]["total_proceeds"], 27)
+                    native = await self.http.post("/mcp/v1/play-plan", headers=headers, json=session)
+                    self.assertEqual(native.status_code, 200)
+                    self.assertEqual(native.json()["recorded_harvest"], meal)
+                    short = await answer(other, "what_should_i_do_next", session)
+                    self.assertEqual(short["recorded_harvest"]["status"], "check_recipe_before_sale")
+                    self.assertNotIn("sale", short["recorded_harvest"])
+                    self.assertNotIn("alice-fixture", str(short))
+                    select = await answer(reader, "what_should_i_do_next", {**bag, "keep_in_bag": {}})
+                    self.assertEqual(select["recorded_harvest"]["labels"], ["garden"])
+                    invalid = await self.http.post("/mcp/v1/play-plan", headers=headers, json={**session, "harvest": search["harvest"]})
+                    self.assertEqual(invalid.status_code, 422)
                 target = {"label": "garden", "crop": "Wheat", "minimum_unit_bid": 8}
                 self.assertTrue((await self.call(reader, "watch_crop_price", target))["isError"])
                 await answer(writer, "watch_crop_price", {**target, "minimum_unit_bid": 12})
@@ -763,7 +787,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             finally:
                 for token in (writer, other):
                     await answer(token, "remove_crop_board", {"label": "garden"})
-                await answer(writer, "forget_ingredient_count", {**bag, "item_id": "crop.8"})
+                    await answer(token, "forget_ingredient_count", {**bag, "item_id": "crop.8"})
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_same_planet_and_recipe_in_two_players_bags(self):

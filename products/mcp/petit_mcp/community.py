@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from hashlib import sha256
 import json
 import os
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NotRequired
 from urllib.parse import urlsplit
 
 import jwt
@@ -30,7 +30,7 @@ from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetUid, Region, bag_receipt, observation_time, plan_from_records
-from .harvest import Harvest, harvest_sale, include_harvest, recorded_sale
+from .harvest import Harvest, harvest_sale, include_harvest, include_recorded_harvest, planet_bag_sale
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedRoster, SubmittedSeedBoard, SubmittedShop, workspace_market_inputs, workspace_watch_results
 from .progress import CollectionFocus, collection_progress, collection_suggestion, compare_readings, progress_timeline
 from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, plan_goals, session_settings
@@ -111,6 +111,11 @@ class WorkspacePlayPlan(PlayPlan):
     """Include the next setup action when the workspace has no suggestions yet."""
 
     action: str | None
+    recorded_harvest: NotRequired[dict | None]
+
+
+class ConflictingHarvest(ValueError):
+    """A first move can price either the recorded bag or a player-supplied harvest."""
 
 
 class ConnectedProfile(BaseModel):
@@ -318,7 +323,8 @@ class CommunityJournal:
                 UNION ALL SELECT uid,server,NULL FROM petit_collection_entries WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,NULL FROM petit_neighbor_visits WHERE issuer=%s AND player=%s
                 UNION ALL SELECT uid,server,observed_at FROM petit_neighbor_rosters WHERE issuer=%s AND player=%s
-                ) AS roles GROUP BY uid,server ORDER BY uid,server""", (*owner, *owner, *owner, *owner))
+                UNION ALL SELECT uid,server,NULL FROM petit_ingredient_counts WHERE issuer=%s AND player=%s
+                ) AS roles GROUP BY uid,server ORDER BY uid,server""", (*owner, *owner, *owner, *owner, *owner))
             return [{**r, "last_seen": r["last_seen"].isoformat() if r["last_seen"] else None} for r in await result.fetchall()]
 
     async def record_ingredient(self, player, uid, server, item_id, quantity, observed_at):
@@ -1100,8 +1106,10 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, label: ShopLabel, keep: BagCounts | None = None,
-                                         language: Language = "eng", limit: Annotated[int, Field(ge=1, le=20)] = 5) -> dict:
-        """Value the selected planet's recorded surplus at your chosen shop. Give catalogue IDs and quantities to keep."""
+                                         language: Language = "eng", limit: Annotated[int, Field(ge=1, le=20)] = 5,
+                                         crafts_by_recipe: recipes.CraftingList | None = None) -> dict:
+        """Value this planet's surplus at a shared shop. Supply recipe slugs and craft counts to set aside ingredients.
+        Optional keep quantities are total minimums by catalogue ID."""
         player = player_subject()
         records = await journal.ingredient_counts(player, uid, server)
         pair = await journal.board(player, label)
@@ -1118,9 +1126,11 @@ def application(settings: CommunitySettings, keys=None):
             paired_ids = {str(r["id"]) for r in paired_rows if r.get("id") is not None}
             shop["facts"]["crops"] = [*paired_rows, *(r for r in (facts.get("crops") or [])
                                                       if r.get("id") is not None and str(r["id"]) in paired_ids)]
-        result = await recorded_sale(records, shop, board, keep or {}, language, limit)
-        return {**result, "label": label, "role": {"uid": uid, "server": server},
-                "source": "player-recorded bag and player-shared Starmigo market"}
+        role = {"uid": uid, "server": server}
+        result = await planet_bag_sale(records, role, shop, board, keep, crafts_by_recipe, language, limit)
+        if result["status"] != "check_recipe_before_sale":
+            result["source"] = "player-recorded bag and player-shared Starmigo market"
+        return {**result, "label": label}
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def remove_crop_board(label: ShopLabel) -> dict:
@@ -1322,9 +1332,15 @@ def application(settings: CommunitySettings, keys=None):
                                     collection_focus: CollectionFocus | None = None, use_saved_preferences: bool = True,
                                     harvest: Harvest | None = None, prioritize_reward: bool | None = None,
                                     language: Language = "eng", checklist: daily_tasks.Checklist | None = None,
-                                    snowfall_invitation: snowfall.Invitation | None = None) -> WorkspacePlayPlan:
-        """Choose a first move from goals, time and shared readings. Supply a checklist, harvest, Omnidex reward priority or a seasonal Neighbor invitation target."""
+                                    snowfall_invitation: snowfall.Invitation | None = None,
+                                    keep_in_bag: Annotated[dict[ItemId, ItemCount], Field(max_length=500)] | None = None,
+                                    crafts_before_sale: recipes.CraftingList | None = None) -> WorkspacePlayPlan:
+        """Choose a first move from goals, time and shared readings. Include a checklist, harvest, reward or invitation.
+        To sell recorded surplus, select a shop label and give keep_in_bag ({} for everything) or crafts_before_sale."""
         player = player_subject()
+        pricing_bag = keep_in_bag is not None or crafts_before_sale is not None
+        if pricing_bag and harvest is not None:
+            raise ConflictingHarvest("Choose either recorded bag surplus or explicitly supplied harvest quantities.")
         saved = await journal.preferences(player) if use_saved_preferences else {}
         settings = session_settings(saved, minutes, collection_focus, prioritize_reward)
         prioritize_reward = settings["prioritize_reward"]
@@ -1353,6 +1369,7 @@ def application(settings: CommunitySettings, keys=None):
         elif len(roles) > 1:
             suggestions.append(choose_planet_move(roles))
         sale = None
+        bag_sale = None
         if harvest is not None:
             if shop_label is None:
                 boards = await journal.board_labels(player)
@@ -1366,11 +1383,28 @@ def application(settings: CommunitySettings, keys=None):
             if shop_label is not None:
                 sale = await plan_harvest_sale(shop_label, harvest, 1)
             suggestions = include_harvest(suggestions, sale)
+        elif pricing_bag:
+            if len(roles) != 1:
+                bag_sale = {"status": "choose_role" if roles else "no_matching_bag", "matching_planets": roles,
+                            "action": "Choose one planet with recorded bag counts."}
+            elif shop_label is None:
+                labels = {row["label"] for row in await journal.shops(player)}
+                labels.update(row["label"] for row in await journal.board_labels(player))
+                bag_sale = {"status": "choose_shop_label" if labels else "no_shared_shop", "labels": sorted(labels),
+                            "action": "Choose the shared shop to price this planet’s bag." if labels else
+                                      "Share a home shop or a paired crop board to price this planet’s bag."}
+            else:
+                bag_sale = await plan_recorded_harvest_sale(roles[0]["uid"], roles[0]["server"], shop_label,
+                                                            keep_in_bag, language, 1, crafts_before_sale)
+            if action := bag_sale.get("action"):
+                suggestions.append({"action": action, "source": "player workspace", "reason": "Needed for this bag sale."})
+            else:
+                suggestions = include_recorded_harvest(suggestions, bag_sale)
         elif shop_label is None and uid is None and server is None:
             shops = await journal.shops(player)
             if len(shops) == 1:
                 shop_label = shops[0]["label"]
-        if harvest is None and shop_label is not None:
+        if harvest is None and not pricing_bag and shop_label is not None:
             shop = await get_shared_shop(shop_label)
             if shop.get("crop_period_expired") is False and datetime.fromisoformat(shop["observed_at"]) <= datetime.now(UTC):
                 crops = shop["facts"].get("crops") or []
@@ -1403,6 +1437,7 @@ def application(settings: CommunitySettings, keys=None):
                 **({"daily_plan": daily} if daily is not None else {}),
                 **({"reward_status": reward_status} if prioritize_reward else {}),
                 "matching_planets": roles, **({"harvest_comparison": sale} if sale is not None else {}),
+                **({"recorded_harvest": bag_sale} if bag_sale is not None else {}),
                 "action": action,
                 "coverage": "Your hosted goals and player-shared readings. Direct upstream account linking is in development."}
 
@@ -1452,7 +1487,11 @@ def workspace_http(mcp: FastMCP, settings: CommunitySettings, journal: Community
         except ValidationError as exc:
             fields = [{"path": error["loc"], "message": error["msg"]} for error in exc.errors(include_input=False)]
             return JSONResponse({"error": "invalid_play_plan", "fields": fields}, status_code=422, headers=private)
-        return JSONResponse(await pending, headers=private)
+        try:
+            plan = await pending
+        except ConflictingHarvest as exc:
+            return JSONResponse({"error": "invalid_play_plan", "message": str(exc)}, status_code=422, headers=private)
+        return JSONResponse(plan, headers=private)
 
     def reading_response(reading):
         return JSONResponse(reading, status_code=404 if reading["status"] == "no_saved_observation" else 200, headers=private)
