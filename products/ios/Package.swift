@@ -1,12 +1,20 @@
-// swift-tools-version: 6.0
+// swift-tools-version: 6.1
 import PackageDescription
 
 let package = Package(
     name: "PlanetCompanion",
     platforms: [.iOS(.v16), .macOS(.v13)],
-    products: [.library(name: "PlanetCore", targets: ["PlanetCore"])],
+    products: [
+        .library(name: "PlanetCore", targets: ["PlanetCore"]),
+        .library(name: "PlanetTools", targets: ["PlanetTools"])
+    ],
+    dependencies: [
+        // Swift MCP SDK 0.12.1. Its manifest also uses a branch dependency.
+        .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", revision: "a0ae212ebf6eab5f754c3129608bc5557637e605")
+    ],
     targets: [
         .target(name: "PlanetCore"),
-        .testTarget(name: "PlanetCoreTests", dependencies: ["PlanetCore"], resources: [.copy("Fixtures")])
+        .target(name: "PlanetTools", dependencies: ["PlanetCore", .product(name: "MCP", package: "swift-sdk")]),
+        .testTarget(name: "PlanetCoreTests", dependencies: ["PlanetCore", "PlanetTools"], resources: [.copy("Fixtures")])
     ]
 )
