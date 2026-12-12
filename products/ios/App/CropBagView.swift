@@ -106,18 +106,7 @@ private struct CropEditor: View {
                 TextField("Market item ID", text: $draft.itemID).disabled(draft.existing != nil)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                 TextField("Crop name (optional)", text: $draft.name)
-                TextField("Units counted", text: $draft.units).keyboardType(.numberPad)
-                NavigationLink("Read a bag screenshot") {
-                    ScreenshotCountView(sample: sample) { quantity, takenAt in
-                        draft.units = String(quantity)
-                        draft.screenshotTakenAt = takenAt
-                        error = nil
-                    }
-                }
-                if let takenAt = draft.screenshotTakenAt {
-                    Text("From your screenshot taken \(takenAt.formatted())").font(.footnote)
-                    Button("Use a current manual count") { draft.screenshotTakenAt = nil; draft.units = "" }
-                }
+                BagCountFields(sample: sample, units: $draft.units, screenshotTakenAt: $draft.screenshotTakenAt, error: $error)
                 if let existing = draft.existing {
                     Text("Last counted \(existing.observedAt.formatted())").font(.footnote)
                     Button("Forget this count", role: .destructive) { forgetting = true }
@@ -161,6 +150,29 @@ private struct CropEditor: View {
     }
 }
 
+/// The editor retains only the proposed quantity and time until the player saves.
+struct BagCountFields: View {
+    let sample: Bool
+    @Binding var units: String
+    @Binding var screenshotTakenAt: Date?
+    @Binding var error: String?
+
+    var body: some View {
+        TextField("Units counted", text: $units).keyboardType(.numberPad)
+        NavigationLink("Read a bag screenshot") {
+            ScreenshotCountView(sample: sample) { quantity, takenAt in
+                units = String(quantity)
+                screenshotTakenAt = takenAt
+                error = nil
+            }
+        }
+        if let takenAt = screenshotTakenAt {
+            Text("From your screenshot taken \(takenAt.formatted())").font(.footnote)
+            Button("Use a current manual count") { screenshotTakenAt = nil; units = ""; error = nil }
+        }
+    }
+}
+
 private struct ScreenshotCountView: View {
     let sample: Bool
     let choose: (Int, Date) -> Void
@@ -190,7 +202,7 @@ private struct ScreenshotCountView: View {
             if let preview, !reading {
                 Image(uiImage: preview).resizable().scaledToFit().accessibilityLabel("Your selected screenshot")
                 if !candidates.isEmpty {
-                    Section("Select the count beside your crop") {
+                    Section("Select the count beside your item") {
                         ForEach(Array(candidates.enumerated()), id: \.offset) { _, candidate in
                             Button(candidate.line) { units = String(candidate.quantity) }
                                 .accessibilityIdentifier("screenshot-quantity-\(candidate.quantity)")
@@ -206,7 +218,7 @@ private struct ScreenshotCountView: View {
                         dismiss()
                     }.disabled((Int(units) ?? -1) < 0)
                 } header: { Text("Check the quantity and capture time") } footer: {
-                    Text("Save the crop on the next screen. Only the confirmed count and time enter your bag.")
+                    Text("Save the item on the next screen. Only the confirmed count and time enter your bag.")
                 }
             }
         }

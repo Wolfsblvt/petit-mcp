@@ -30,6 +30,7 @@ struct RecipeBagView: View {
     @State private var error: String?
     @State private var edit: RecipeIngredient?
     @State private var quantity = ""
+    @State private var screenshotTakenAt: Date?
     @State private var saving = false
     @State private var showSale = false
     @State private var shop: HomeShopReading?
@@ -70,11 +71,17 @@ struct RecipeBagView: View {
                         let record = recipe.count(for: item, in: plan)
                         Button {
                             quantity = record.map { String($0.quantity) } ?? ""
+                            screenshotTakenAt = nil
+                            error = nil
                             edit = item
                         } label: {
                             VStack(alignment: .leading) {
                                 LabeledContent(item.name, value: record.map { String($0.quantity) } ?? "Uncounted")
                                 Text(item.id).font(.caption).foregroundStyle(.secondary)
+                                if let record {
+                                    Text("\(record.sourceLabel) · \(record.observedAt.formatted())")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
                             }
                         }
                         .accessibilityIdentifier("ingredient-" + item.id)
@@ -92,7 +99,7 @@ struct RecipeBagView: View {
         .sheet(item: $edit) { item in
             NavigationStack {
                 Form {
-                    TextField("Units counted", text: $quantity).keyboardType(.numberPad)
+                    BagCountFields(sample: sample, units: $quantity, screenshotTakenAt: $screenshotTakenAt, error: $error)
                     if let plan, recipe.count(for: item, in: plan) != nil {
                         Button("Forget this count", role: .destructive) { change(item, quantity: nil) }
                     }
@@ -116,12 +123,15 @@ struct RecipeBagView: View {
         Task {
             defer { saving = false }
             do {
-                let updated = try await journal.countIngredient(goalID: goalID, itemID: item.id, quantity: quantity, in: scope)
+                let updated = try await journal.countIngredient(goalID: goalID, itemID: item.id, quantity: quantity, in: scope,
+                                                                screenshotTakenAt: quantity == nil ? nil : screenshotTakenAt)
                 plan = updated
                 countsChanged?(updated)
                 showSale = false
                 error = nil
                 edit = nil
+            } catch PlayGoalJournal.InputError.supersededCount {
+                error = "There’s a newer count or a manual count at this time. Check the image time or use a current manual count."
             } catch PlayGoalJournal.InputError.missingGradeTable {
                 error = "Reopen the recipe online and add the goal again to refresh its market grades."
             } catch { self.error = "Couldn’t update the count." }

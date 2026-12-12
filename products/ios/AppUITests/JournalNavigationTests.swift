@@ -139,6 +139,12 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(advice.waitForExistence(timeout: 5))
         ingredients.tap()
         XCTAssertTrue(app.buttons["ingredient-crop.1"].waitForExistence(timeout: 5))
+        if !item.isHittable { app.swipeUp() }
+        item.tap()
+        readSampleStack(in: app)
+        let three = app.buttons["Use largest counted batch (3)"]
+        if !three.isHittable { app.swipeDown() }
+        XCTAssertTrue(three.waitForExistence(timeout: 10), app.debugDescription)
     }
 
     func testCountACropAndKeepPartForCooking() {
@@ -175,6 +181,13 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Record a crop count"].tap()
         app.buttons["Choose from shop"].tap()
         app.buttons["shop-grade-sample-wheat"].tap()
+        readSampleStack(in: app)
+        let record = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                       "12 units", "confirmed screenshot")).firstMatch
+        XCTAssertTrue(record.waitForExistence(timeout: 5))
+    }
+
+    private func readSampleStack(in app: XCUIApplication) {
         app.buttons["Read a bag screenshot"].tap()
         XCTAssertTrue(app.buttons["Choose a bag screenshot"].exists)
         app.buttons["Try the sample bag screenshot"].tap()
@@ -186,9 +199,6 @@ final class JournalNavigationTests: XCTestCase {
         use.tap()
         XCTAssertEqual(app.textFields["Units counted"].value as? String, "12")
         app.buttons["Save"].tap()
-        let record = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
-                                                       "12 units", "confirmed screenshot")).firstMatch
-        XCTAssertTrue(record.waitForExistence(timeout: 5))
     }
 
     func testCompareTwoStacksAtOneBuyer() {

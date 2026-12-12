@@ -121,7 +121,7 @@ extension SavedRecipe {
             for item in slot.choices {
                 if let amount = used[item.id], let row = counts[item.id] {
                     oldestCount = min(oldestCount ?? row.observedAt, row.observedAt)
-                    lines.append("  Keep \(amount) × \(item.name) [\(item.id)] · \(row.quantity) counted \(row.observedAt.ISO8601Format())")
+                    lines.append("  Keep \(amount) × \(item.name) [\(item.id)] · \(row.quantity) counted \(row.observedAt.ISO8601Format()) · \(row.sourceLabel)")
                     if let id = marketIDs?[item.id], plan.cropBag.contains(where: { $0.itemID == id }) {
                         keep[id, default: 0] += amount
                     } else if (item.id.hasPrefix("forage.") || item.id.hasPrefix("crop.")),
