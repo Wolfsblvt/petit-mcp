@@ -1,0 +1,21 @@
+[
+  {
+    "role": {"uid": "1", "server": "fixture"},
+    "source": "Synthetic Planet Card",
+    "observed_at": "2026-01-03T11:00:00.123456+01:00",
+    "facts": {
+      "profile": {"level": "5", "active_days": 0, "tree_level": false, "planet": "Test"},
+      "omnidex": {"collected": 17, "categories": [{"type_id": "2", "collected": "03", "total": 8}]}
+    }
+  },
+  {
+    "role": {"uid": "1", "server": "fixture"},
+    "source": "Synthetic Chronicle",
+    "observed_at": "2026-01-03T10:30:00Z",
+    "facts": {
+      "profile": {"level": 5, "active_days": "1"},
+      "record_card": {"residents": "0"},
+      "omnidex": {"collected": 16, "categories": [{"type": "plants", "collected": 4, "total": null}]}
+    }
+  }
+]

@@ -157,3 +157,7 @@ The extracted folder contains `read-me.txt` with the local MCP client configurat
 Catalogue tools read the documented [Miracle Parade community API](https://api.miracleparade.com/docs). Search returns source IDs, kinds and slugs. Pass the kind and slug to the detail tool to read the entry. Static sell values, market bids and player-supplied quantities carry different meanings. [API terms](https://github.com/ptrlrd/miracle-parade/blob/main/API_TERMS.md).
 
 The running server reuses public catalogue responses for the freshness interval supplied by the provider. A cache hit retains the original observation time. After a rate limit, the tool reports the remaining retry delay and can still answer from a fresh cached entry. Private planet and market observations use separate storage.
+
+## Native game operations
+
+From `products/ios`, run `swift test` with Swift 6 or later. Open `Package.swift` in Xcode to work on the native core. The macOS workflow also compiles it for iOS Simulator. The shared sample in `Tests/PlanetCoreTests/Fixtures/progress.json` contains two synthetic observations from the same planet for comparing changes over time.

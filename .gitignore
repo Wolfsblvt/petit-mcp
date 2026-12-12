@@ -6,6 +6,8 @@ __pycache__/
 dist/
 build/
 .pytest_cache/
+/products/ios/.build/
+/products/ios/.swiftpm/
 .env
 .env.*
 *.sqlite*

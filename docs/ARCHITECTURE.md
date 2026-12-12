@@ -28,6 +28,8 @@ The private installation uses SQLite and a directory for one player's dedicated 
 
 ## Selected native architecture
 
+The [Swift package](../products/ios/Package.swift) reads normalized, role-scoped Planet Cards and Chronicle observations. Its progress comparison reports gains, decreases and fields observed on only one date. It preserves both source names and times. This core is the first ported operation. Phone account collection, browsing and the local assistant are still in development.
+
 The planned public iOS app uses SwiftUI and a Swift companion core containing direct source adapters, account/session handling, local state, deterministic game operations and the agent runtime. A real MCP server and client communicate through an in-process transport. The native interface and model tools share the same application operations.
 
 Apple’s on-device model is the default; optional Apple Private Cloud Compute, OpenAI and Claude providers change where inference runs while tool execution remains on the phone. The complete implemented tool catalogue stays reachable through model-directed selection and discovery.
