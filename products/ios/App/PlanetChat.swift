@@ -71,6 +71,28 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
 }
 
 @available(iOS 26, *)
+private struct LookUpNeighbor: FoundationModels.Tool {
+    let name = "lookup_neighbor_gifts"
+    let description = "Search Miracle Parade by Neighbor name or read a returned slug for gift preferences and birthday."
+    let session: LocalPlanetSession
+    let evidence: JournalEvidence
+
+    @Generable struct Arguments {
+        @Guide(description: "Only the public Neighbor name to search. Omit when using a slug.")
+        var query: String?
+        @Guide(description: "A Neighbor slug from the catalogue results. Omit for a name search.")
+        var slug: String?
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        let answer = try await session.lookupNeighbor(query: arguments.query, slug: arguments.slug)
+        try Task.checkCancellation()
+        await evidence.record(answer)
+        return answer
+    }
+}
+
+@available(iOS 26, *)
 private struct LookUpRecipe: FoundationModels.Tool {
     let name = "lookup_cooking_recipe"
     let description = "Read a cooking goal’s saved recipe by its goal ID, even offline. For a live lookup, send only a recipe name or catalogue slug to Miracle Parade."
@@ -181,7 +203,7 @@ private struct DevicePlanetChat: View {
                 Divider()
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Apple Intelligence · On this device").font(.caption).foregroundStyle(.secondary)
-                    Text("Recipe lookups send the recipe name or slug to Miracle Parade.").font(.caption).foregroundStyle(.secondary)
+                    Text("Catalogue lookups send the recipe or Neighbor name or slug to Miracle Parade.").font(.caption).foregroundStyle(.secondary)
                     TextField("Ask about this planet", text: $draft, axis: .vertical)
                         .textFieldStyle(.roundedBorder).lineLimit(1...4)
                     if let response { Button("Stop response") { response.cancel() } }
@@ -224,7 +246,8 @@ private struct DevicePlanetChat: View {
                                              session: opened, operations: Set(choices.map(\.id)), evidence: evidence)
                 let recipes = LookUpRecipe(session: opened, evidence: evidence)
                 let change = ChangePlayGoal(session: opened, evidence: evidence)
-                model = LanguageModelSession(tools: [tool, change, recipes], instructions: """
+                let neighbors = LookUpNeighbor(session: opened, evidence: evidence)
+                model = LanguageModelSession(tools: [tool, change, recipes, neighbors], instructions: """
                     Help the player plan a session in their open play plan or on the selected Petit Planet. Use the journal tool for personal facts and goals.
                     Change goals only when the player asks. A time available for this visit is separate from the duration of a goal.
                     Cite the reading and its date when available. Describe unknowns honestly. Category totals cannot identify missing items.
