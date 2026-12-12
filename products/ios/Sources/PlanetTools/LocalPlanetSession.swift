@@ -39,6 +39,13 @@ public struct LocalPlanetSession: Sendable {
         return try await call(PlayGoalTools.change.name, arguments: arguments)
     }
 
+    public func lookupNeighbor(query: String? = nil, slug: String? = nil) async throws -> String {
+        var arguments: [String: Value] = [:]
+        arguments["query"] = query.map(Value.string)
+        arguments["slug"] = slug.map(Value.string)
+        return try await call(NeighborLookup.tool.name, arguments: arguments)
+    }
+
     private func call(_ name: String, arguments: [String: Value]?) async throws -> String {
         let result = try await client.callTool(name: name, arguments: arguments)
         guard result.isError != true else { throw MCPError.internalError("The planet operation failed.") }
@@ -55,7 +62,7 @@ public struct LocalPlanetSession: Sendable {
 
     /// A personal plan can be opened before a player has connected or imported a planet.
     public static func open(in scope: PlayGoalScope, readings: [PlanetReading], goals: PlayGoalJournal, recipes: RecipeGuide = .shared,
-                            homeShop: HomeShopReading? = nil) async throws -> Self {
+                            homeShop: HomeShopReading? = nil, neighbors: NeighborGuide = .shared) async throws -> Self {
         let selected = readings.filter { $0.role == scope.role }.sorted {
             $0.observedAt == $1.observedAt ? $0.source < $1.source : $0.observedAt > $1.observedAt
         }
@@ -88,7 +95,7 @@ public struct LocalPlanetSession: Sendable {
                  description: "Read this planet’s latest saved profile, resident and Omnidex counters with their source and date. Use for level, activity, and collection totals.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         ]
-        let sharedTools = [RecipeLookup.tool, planTool, PlayGoalTools.list, PlayGoalTools.change]
+        let sharedTools = [RecipeLookup.tool, NeighborLookup.tool, planTool, PlayGoalTools.list, PlayGoalTools.change]
         let shopTools = scope == .personal && homeShop != nil ? [
             Tool(name: "get_home_crop_bids", title: "What did my home shop offer?",
                  description: "Read the dated home shop display and its price period. Optionally estimate the proceeds for crop_units of each crop separately at the recorded bids.",
@@ -98,6 +105,10 @@ public struct LocalPlanetSession: Sendable {
         let tools = sharedTools + shopTools + (scope.role == nil ? [] : planetTools)
         await server.withMethodHandler(ListTools.self) { _ in .init(tools: tools) }
         await server.withMethodHandler(CallTool.self) { request in
+            if request.name == NeighborLookup.tool.name {
+                let answer = try await NeighborLookup.run(request.arguments ?? [:], guide: neighbors)
+                return .init(content: [.text(text: answer, annotations: nil, _meta: nil)])
+            }
             if request.name == RecipeLookup.tool.name {
                 let answer = try await RecipeLookup.run(request.arguments ?? [:], guide: recipes, goals: goals, scope: scope)
                 return .init(content: [.text(text: answer, annotations: nil, _meta: nil)])

@@ -39,6 +39,7 @@ struct PlanetJournalView: View {
                     NavigationLink("Explore a sample planet") { SamplePlanetView() }
                     NavigationLink("My play plan") { PlayPlanView(journal: .device, scope: .personal) }
                     NavigationLink("Recipe guide") { RecipeGuideView() }
+                    NavigationLink("Neighbor gift guide") { NeighborGuideView() }
                     NavigationLink("Home crop bids") { HomeShopView() }
                 }
             }
@@ -180,6 +181,7 @@ private struct PlanetTimeline: View {
                 NavigationLink("Recipe guide for this planet") {
                     RecipeGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
                 }
+                NavigationLink("Neighbor gift guide") { NeighborGuideView() }
             }
         }
         .task {

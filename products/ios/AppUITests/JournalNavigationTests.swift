@@ -1,6 +1,14 @@
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    func testPlayerCanFindNeighborGuideBeforeSigningIn() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Neighbor gift guide"].firstMatch.tap()
+        XCTAssertTrue(app.textFields["Neighbor name"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Find Neighbor"].isEnabled)
+    }
+
     func testOpenHomeShopBeforeConnectingAPlanet() {
         let app = XCUIApplication()
         app.launch()
