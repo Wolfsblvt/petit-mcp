@@ -38,6 +38,17 @@ struct RecipeBagView: View {
     @State private var showSale = false
     @State private var shop: HomeShopReading?
 
+    private func craftCount(_ label: String, text: Binding<String>, prompt: String) -> some View {
+        VStack(alignment: .leading) {
+            Text(label).accessibilityHidden(true)
+            TextField("", text: text, prompt: Text(prompt))
+                .textFieldStyle(.roundedBorder)
+                .keyboardType(.numberPad)
+                .frame(minHeight: 44)
+                .accessibilityLabel(label)
+        }
+    }
+
     var body: some View {
         List {
             if let plan {
@@ -46,15 +57,12 @@ struct RecipeBagView: View {
                 let orders = [(goalID, Int(crafts) ?? 0)] + selected.map { ($0.id, Int(extras[$0.id] ?? "") ?? 0) }
                 let packing = plan.packRecipes(orders)
                 Section(recipe.isMaterialCraft ? "Crafting plan" : "Cooking plan") {
-                    LabeledContent("Crafts") { TextField("", text: $crafts).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
+                    craftCount("Crafts", text: $crafts, prompt: "Quantity")
                     if !others.isEmpty {
                         DisclosureGroup(selected.isEmpty ? "Make other recipes too" : "Also making · \(selected.count)") {
                             ForEach(others) { goal in
-                                LabeledContent(goal.title) {
-                                    TextField("", text: Binding(get: { extras[goal.id] ?? "" }, set: { extras[goal.id] = $0 }),
-                                              prompt: Text("Skip"))
-                                        .keyboardType(.numberPad).multilineTextAlignment(.trailing)
-                                }
+                                craftCount(goal.title, text: Binding(get: { extras[goal.id] ?? "" },
+                                                                     set: { extras[goal.id] = $0 }), prompt: "Skip")
                             }
                             Text("Enter how many crafts to make for each open goal. Clear a field to leave it out. These choices last for this visit.")
                                 .font(.footnote).foregroundStyle(.secondary)
