@@ -64,7 +64,9 @@ Petit Planet and its game content belong to their respective owners. This indepe
 
 ## Try the iPhone journal in Xcode
 
-Run `products/ios/PlanetJournal.xcodeproj` in Xcode. Before signing in, open **Recipe guide**, search for a dish and tap **Add cooking goal**. In **My play plan**, give it a ten-minute estimate and set **Time available** to fifteen minutes. The plan leaves five minutes free. Recipe searches use Miracle Parade. Saved goals stay on this device and work offline.
+Run `products/ios/PlanetJournal.xcodeproj` in Xcode. Open **Home crop bids → Explore a sample shop** and enter eight units. The sample wheat would earn 136 Dough at its recorded bid. You can also open your own dated shop reading from Files.
+
+Open **Recipe guide**, search for a dish and tap **Add cooking goal**. In **My play plan**, give it a ten-minute estimate and set **Time available** to fifteen minutes. The plan leaves five minutes free. Recipe searches use Miracle Parade. The dish’s saved ingredients, options and cooking station stay available offline.
 
 Choose **Explore a sample planet → Ask about this planet → What should I do next?** The sample has seven of eight dishes, so the journal suggests opening Dishes in the Omnidex and shows the dated reading behind its answer. Open **View Omnidex progress** to switch between the category closest to finishing and the least explored. Each saved planet remembers its own focus and play plan.
 

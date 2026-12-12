@@ -38,6 +38,10 @@ On compatible devices, the native chat uses Apple’s Foundation Models framewor
 
 The [native goal journal](../products/ios/Sources/PlanetCore/PlayGoals.swift) stores player-authored goals and session budgets in an atomic Application Support document. A single actor serves the device’s windows. The home plan has its own scope. Saved planet plans carry the local journal ID, UID and server, and the sample uses an in-memory journal. The native list and the MCP session use the same priority and time-budget calculation.
 
+Cooking goals can retain the public recipe details the player selected. Opening a goal or asking the local MCP for its saved recipe reads the same plan-scoped copy. A fresh catalogue lookup sends the recipe name or slug to Miracle Parade.
+
+The [home shop reader](../products/ios/Sources/PlanetCore/HomeShop.swift) extracts one dated crop display from a player-selected readings file. Its saved copy contains item IDs, labels, bids, observation time and price-period end. The home market screen and personal chat calculate proceeds from that same display. The source supplies no planet ID, so opening a particular planet exposes only that planet’s own tools.
+
 The [Omnidex guide](../products/ios/Sources/PlanetCore/OmnidexProgress.swift) ranks unfinished categories from one dated reading. Each planet’s plan remembers whether to rank by discoveries remaining or fraction collected. Partially reported categories are visible in the guide and excluded from the ranking.
 
 Port the useful Python behavior and source semantics without requiring Python, a desktop collector or a hosted Petit endpoint on the native path. The current private/hosted distributions remain independent products. See [the native companion design](ios-companion.md) for the execution boundary, account-access work, provider qualifications and public distribution acceptance.
