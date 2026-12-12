@@ -307,6 +307,22 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(resource.json()["scopes_supported"], [READ, WRITE, "openid", "offline_access"])
             self.assertEqual(native.json()["scope"].split(), resource.json()["scopes_supported"])
 
+    async def test_cards_return_structured_results_before_the_first_shared_reading(self):
+        async with self.running():
+            reader = self.token("new-player", READ)
+            with patch.object(CommunityJournal, "planets", return_value=[]), \
+                    patch.object(CommunityJournal, "shops", return_value=[]), \
+                    patch.object(CommunityJournal, "planning_roles", return_value=[]), \
+                    patch.object(CommunityJournal, "list", return_value=[]), \
+                    patch.object(CommunityJournal, "watch_results", return_value=[]):
+                plan = await self.call(reader, "what_should_i_do_next", {"use_saved_preferences": False})
+                brief = await self.call(reader, "get_returning_player_brief")
+                for result in (plan, brief):
+                    self.assertFalse(result["isError"], result["content"])
+                    self.assertIsNone(result["structuredContent"].get("shop_label"))
+                self.assertTrue(plan["structuredContent"]["action"])
+                self.assertEqual(brief["structuredContent"]["shop_status"], "no_matching_shared_shop")
+
     async def test_reader_can_discover_workspace_guide_and_both_cards(self):
         async with self.running():
             self.http.headers["Authorization"] = "Bearer " + self.token("guide-reader", READ)

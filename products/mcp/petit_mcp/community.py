@@ -112,7 +112,7 @@ class WorkspacePlayPlan(PlayPlan):
 
     action: str | None
     recorded_harvest: NotRequired[dict | None]
-    shop_label: NotRequired[str]
+    shop_label: NotRequired[str | None]
 
 
 class WorkspaceBrief(TypedDict):
@@ -121,10 +121,11 @@ class WorkspaceBrief(TypedDict):
     requested_since: str | None
     planet_progress: dict
     shop_status: Literal["selected", "choose_shop", "no_matching_shared_shop"]
-    shops: NotRequired[list[dict]]
-    shop_label: NotRequired[str]
-    home_crop_bids: NotRequired[dict]
-    home_shelves: NotRequired[dict]
+    # FastMCP serializes missing optional fields as null in structuredContent.
+    shops: NotRequired[list[dict] | None]
+    shop_label: NotRequired[str | None]
+    home_crop_bids: NotRequired[dict | None]
+    home_shelves: NotRequired[dict | None]
     coverage: str
 
 
