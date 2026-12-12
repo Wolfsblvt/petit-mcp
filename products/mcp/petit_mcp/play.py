@@ -259,6 +259,24 @@ def run_visit(args, parser):
         parser.error(f"Invalid {problem['loc'][0]}. {problem['msg']}")
 
 
+async def recipe_slugs(names, language):
+    """Resolve displayed recipe names against the selected language index."""
+    result = await catalogue.match_names(names, language, kind="recipe")
+    if result["status"] != "ok":
+        raise ValueError(f"Recipe names unavailable: {plain(result['status'])}. Try the catalogue slug.")
+    if result["unresolved"]:
+        row = result["unresolved"][0]
+        choices = ", ".join(plain(option["slug"]) for option in row["candidates"] if option.get("slug"))
+        raise ValueError(f"No unique recipe for {plain(row['name'])}. Use its catalogue slug." + (f" Matches: {choices}." if choices else ""))
+    slugs = {}
+    for name in names:
+        slug = result["matched"].get(name, {}).get("slug")
+        if not isinstance(slug, str) or not catalogue.SEGMENT.fullmatch(slug):
+            raise ValueError(f"No usable catalogue slug for {plain(name)}.")
+        slugs[name] = slug
+    return slugs
+
+
 async def cooking_list(entries, language="eng"):
     """Resolve displayed dish names locally. A lowercase catalogue slug can be used directly."""
     portions = {}
@@ -273,21 +291,10 @@ async def cooking_list(entries, language="eng"):
             raise ValueError("Give each dish once with the total number of crafts.")
         portions[label] = count
     names = [name for name in portions if not catalogue.SEGMENT.fullmatch(name)]
-    matched = {}
-    if names:
-        result = await catalogue.match_names(names, language, kind="recipe")
-        if result["status"] != "ok":
-            raise ValueError(f"Recipe names unavailable: {plain(result['status'])}. Try the catalogue slug.")
-        if result["unresolved"]:
-            row = result["unresolved"][0]
-            choices = ", ".join(plain(option["slug"]) for option in row["candidates"] if option.get("slug"))
-            raise ValueError(f"No unique recipe for {plain(row['name'])}. Use its catalogue slug." + (f" Matches: {choices}." if choices else ""))
-        matched = result["matched"]
+    matched = await recipe_slugs(names, language) if names else {}
     crafts = {}
     for name, count in portions.items():
-        slug = matched[name].get("slug") if name in matched else name
-        if not isinstance(slug, str) or not catalogue.SEGMENT.fullmatch(slug):
-            raise ValueError(f"No usable catalogue slug for {plain(name)}.")
+        slug = matched.get(name, name)
         if slug in crafts:
             raise ValueError("Two entries select the same dish. Give its total craft count once.")
         crafts[slug] = count
@@ -296,8 +303,14 @@ async def cooking_list(entries, language="eng"):
 
 async def recipe_from_bag(args, role):
     """Show the largest counted batch and the missing ingredients for one more craft."""
-    slugs = await cooking_list([(args.dish, 1)], args.language)
-    result = await validate_call(plan_recipe_from_journal)(**role, slug=next(iter(slugs)), language=args.language)
+    direct = catalogue.SEGMENT.fullmatch(args.dish)
+    slug = args.dish if direct else (await recipe_slugs([args.dish], args.language))[args.dish]
+    plan = validate_call(plan_recipe_from_journal)
+    result = await plan(**role, slug=slug, language=args.language)
+    if direct and result["status"] == "not_found":
+        matched = (await recipe_slugs([args.dish], args.language))[args.dish]
+        if matched != slug:
+            result = await plan(**role, slug=matched, language=args.language)
     if result["status"] != "ok":
         raise ValueError(f"Recipe lookup: {plain(result['status'])}. Check the name or catalogue slug and try again.")
     print(plain(result.get("name") or args.dish))

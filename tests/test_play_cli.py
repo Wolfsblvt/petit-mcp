@@ -58,6 +58,11 @@ class TerminalPlan(unittest.TestCase):
         with patch("petit_mcp.recipes.plan", return_value=dish), patch("petit_mcp.catalogue.match_names", return_value=lookup) as names:
             output = self.run_plan("--server", "fixture", "recipe", "Birnentorte", "--language", "deu")
             names.assert_awaited_once_with(["Birnentorte"], "deu", kind="recipe")
+        lookup["matched"] = {"birnentorte": {"slug": "pear-tart"}}
+        with patch("petit_mcp.recipes.plan", side_effect=[{"status": "not_found"}, dish]) as recipes, \
+                patch("petit_mcp.catalogue.match_names", return_value=lookup):
+            self.assertEqual(self.run_plan("--server", "fixture", "recipe", "birnentorte", "--language", "deu"), output)
+            self.assertEqual([call.args[0] for call in recipes.await_args_list], ["birnentorte", "pear-tart"])
         self.assertIn("2 complete crafts", output)
         self.assertIn("For craft 3:", output)
         self.assertIn("Obst: 1 still unfilled", output)
