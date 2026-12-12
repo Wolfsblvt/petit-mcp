@@ -43,6 +43,7 @@ struct HomeShopView: View {
     @State private var failure: String?
     @State private var quantity = ""
     @State private var sample: HomeShopReading?
+    @State private var practice = PlayGoalJournal()
 
     var body: some View {
         List {
@@ -51,6 +52,9 @@ struct HomeShopView: View {
                 Section(sample == nil ? "Starmigo home shop" : "Sample shop · synthetic bids") {
                     NavigationLink("Compare my harvest") {
                         HarvestView(reading: reading, sample: sample != nil)
+                    }
+                    NavigationLink("Price watches") {
+                        PriceWatchesView(reading: reading, journal: sample == nil ? .device : practice, sample: sample != nil)
                     }
                     LabeledContent("Observed", value: reading.observedAt.formatted())
                     if sample != nil {
@@ -158,6 +162,89 @@ struct HomeShopView: View {
                     MarketAdviceView(advice: advice).font(.subheadline)
                 }
             }
+        }
+    }
+}
+
+private struct PriceWatchesView: View {
+    let reading: HomeShopReading
+    let journal: PlayGoalJournal
+    let sample: Bool
+    @State private var targets: [PriceWatch] = []
+    @State private var selected = ""
+    @State private var minimum = ""
+    @State private var busy = false
+    @State private var failure: String?
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        let crops = reading.watchableCrops
+        let boundaries = [Date.now, reading.observedAt, reading.endsAt, reading.board?.observedAt].compactMap { $0 }
+        List {
+            Section {
+                if crops.isEmpty { Text("No crops with a market ID in this display.") }
+                else {
+                    Picker("Crop grade", selection: $selected) {
+                        ForEach(crops, id: \.itemID) { bid in
+                            if let id = bid.itemID { Text("\(bid.label) [\(id)]").tag(id) }
+                        }
+                    }
+                    TextField("Minimum Dough per unit", text: $minimum).keyboardType(.numberPad).focused($typing)
+                    Button(targets.contains { $0.itemID == selected } ? "Update target" : "Watch this price") {
+                        guard let value = Int(minimum), value > 0 else { return }
+                        change(selected, value)
+                    }
+                    .disabled(selected.isEmpty || (Int(minimum) ?? 0) <= 0)
+                    if !minimum.isEmpty && (Int(minimum) ?? 0) <= 0 { Text("Enter a positive whole number.") }
+                }
+                if let failure { Text(failure) }
+            } footer: {
+                Text(sample ? "Practice with sample prices at the time of this reading. These targets stay in the sample." :
+                     "Targets belong to the device plan. Open a new reading to check new prices. This screen doesn’t poll the market in the background.")
+            }
+            if !targets.isEmpty {
+                Section("Your targets") {
+                    Text("Shop observed " + reading.observedAt.formatted())
+                    if let board = reading.board { Text("Board observed " + board.observedAt.formatted()) }
+                    TimelineView(.explicit(boundaries.sorted())) { context in
+                        let time = sample ? max(reading.observedAt, reading.board?.observedAt ?? reading.observedAt) : context.date
+                        ForEach(targets) { watch in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(watch.label).font(.headline)
+                                MarketAdviceView(advice: watch.evaluate(reading, at: time).advice)
+                                Button("Stop watching " + watch.name) { change(watch.itemID, nil) }
+                                    .buttonStyle(.borderless)
+                            }
+                        }
+                    }
+                    Text("Confirm the bid in game before travelling.").font(.footnote)
+                }
+            }
+        }
+        .disabled(busy)
+        .navigationTitle("Price watches")
+        .scrollDismissesKeyboard(.immediately)
+        .onChange(of: selected) { id in
+            minimum = targets.first { $0.itemID == id }.map { String($0.minimum) } ?? ""
+        }
+        .task {
+            do {
+                targets = try await journal.read(.personal).watches
+                selected = crops.first?.itemID ?? ""
+            } catch { failure = "Couldn’t open the device plan." }
+        }
+    }
+
+    private func change(_ id: String, _ amount: Int?) {
+        typing = false
+        busy = true
+        failure = nil
+        Task {
+            defer { busy = false }
+            do {
+                targets = try await journal.setWatch(itemID: id, minimum: amount, display: reading).watches
+                if selected == id { minimum = amount.map(String.init) ?? "" }
+            } catch { failure = "Couldn’t change this target. Check the grade and try again." }
         }
     }
 }

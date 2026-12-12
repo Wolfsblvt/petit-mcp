@@ -46,6 +46,7 @@ extension PlayGoalJournal {
         guard let file = try? JSONDecoder().decode(PlayPlanFile.self, from: data),
               file.format == "petit-play-plan-v1", file.plan.hasValidRecords else { throw PlayPlanFileError.unreadable }
         guard file.role == scope.role else { throw PlayPlanFileError.wrongPlan(file.role) }
+        if file.role != nil && !file.plan.watches.isEmpty { throw PlayPlanFileError.unreadable }
         if file.role == nil, !file.plan.cropBag.isEmpty || !file.plan.ingredientBag.isEmpty || !file.plan.visits.isEmpty {
             throw PlayPlanFileError.unreadable
         }
@@ -57,6 +58,8 @@ private extension PlayGoals {
     var hasValidRecords: Bool {
         guard minutes.map({ (1...1440).contains($0) }) != false,
               Set(goals.map(\.id)).count == goals.count else { return false }
+        guard Set(watches.map(\.itemID)).count == watches.count,
+              watches.allSatisfy({ !$0.itemID.isEmpty && !$0.name.isEmpty && $0.minimum > 0 }) else { return false }
         for bag in [cropBag, ingredientBag] {
             guard Set(bag.map(\.itemID)).count == bag.count,
                   bag.allSatisfy({ !$0.itemID.isEmpty && $0.quantity >= 0 }) else { return false }

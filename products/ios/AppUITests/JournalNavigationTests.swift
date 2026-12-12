@@ -245,6 +245,26 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(cancel.exists)
     }
 
+    func testPracticeWatchTracksTheBestListedPriceAndCanBeRemoved() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Home crop bids"].tap()
+        app.buttons["Explore a sample shop"].tap()
+        app.buttons["Price watches"].tap()
+        let minimum = app.textFields["Minimum Dough per unit"]
+        XCTAssertTrue(minimum.waitForExistence(timeout: 5))
+        minimum.tap()
+        minimum.typeText("20")
+        app.buttons["Watch this price"].tap()
+        let match = app.staticTexts["Target met · 21 Dough per unit · buyer Sample Garden"]
+        XCTAssertTrue(match.waitForExistence(timeout: 5), app.debugDescription)
+        let stop = app.buttons["Stop watching Wheat"]
+        if !stop.isHittable { app.swipeUp() }
+        stop.tap()
+        XCTAssertTrue(app.buttons["Watch this price"].waitForExistence(timeout: 5))
+        XCTAssertFalse(match.exists)
+    }
+
     func testOpenHomeShopBeforeConnectingAPlanet() {
         let app = XCUIApplication()
         app.launch()

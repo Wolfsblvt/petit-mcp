@@ -37,6 +37,58 @@ final class CropBoardTests: XCTestCase {
         return try JSONSerialization.data(withJSONObject: packet)
     }
 
+    func testWatchUsesOnlyTheChosenGradeAndAConfirmedBuyerDuringThePricePeriod() async throws {
+        let shop = try HomeShopJournal.latestDisplay(in: packet())
+        let journal = PlayGoalJournal()
+        let plan = try await journal.setWatch(itemID: "41", minimum: 21, display: shop)
+        let target = try XCTUnwrap(plan.watches.first)
+        XCTAssertEqual(target.evaluate(shop, at: observed).advice.visitCode, "Garden")
+        XCTAssertFalse(target.evaluate(shop, at: end).reached)
+        XCTAssertFalse(target.evaluate(shop, at: observed.addingTimeInterval(-1)).reached)
+        let higher = try await journal.setWatch(itemID: "41", minimum: 22, display: shop)
+        XCTAssertEqual(higher.watches.count, 1)
+        XCTAssertFalse(try XCTUnwrap(higher.watches.first).evaluate(shop, at: observed).reached)
+        let otherGrade = try await journal.setWatch(itemID: "042", minimum: 100, display: shop)
+        XCTAssertEqual(otherGrade.watches.count, 2)
+        XCTAssertTrue(shop.watchReport(otherGrade.watches, at: observed, matchesOnly: true).contains("OtherGrade"))
+        let home = try HomeShopJournal.latestDisplay(in: packet(boardVisit: "other"))
+        let lower = try await journal.setWatch(itemID: "41", minimum: 17, display: home)
+        let advice = home.watchReport(lower.watches, at: observed, matchesOnly: true)
+        XCTAssertTrue(advice.contains("17 Dough per unit · home"))
+        XCTAssertFalse(advice.contains("OtherGrade"))
+    }
+
+    func testDeviceWatchSurvivesTransferAndIsVisibleInPersonalPlanningOnly() async throws {
+        let shop = try HomeShopJournal.latestDisplay(in: packet())
+        let journal = PlayGoalJournal()
+        let personal = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal, homeShop: shop)
+        let catalogue = try await personal.catalogue()
+        let change = #"{"action":"set","item_id":"41","minimum":20}"#
+        _ = try await catalogue.perform("change_price_watch", argumentsJSON: change)
+        _ = try await catalogue.perform("change_price_watch", argumentsJSON: change)
+        let summary = try await personal.answer("plan_play_session")
+        XCTAssertTrue(summary.contains("Target met · 21 Dough per unit · buyer Garden"))
+        let checked = try await personal.answer("check_price_watches")
+        XCTAssertTrue(checked.contains("Wheat [41]"))
+        let data = try await journal.exportPlan(in: .personal)
+        let other = PlayGoalJournal()
+        let preview = try await other.previewPlan(data, in: .personal)
+        let restored = try await other.restore(preview)
+        XCTAssertEqual(restored.watches.map(\.minimum), [20])
+        _ = try await catalogue.perform("change_price_watch", argumentsJSON: #"{"action":"remove","item_id":"41"}"#)
+        let empty = try await personal.answer("check_price_watches")
+        XCTAssertTrue(empty.contains("No price watches"))
+        await personal.close()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "fixture"))
+        let planet = try await LocalPlanetSession.open(in: scope, readings: [], goals: other, homeShop: shop)
+        let planetCatalogue = try await planet.catalogue()
+        XCTAssertFalse(planetCatalogue.contains("change_price_watch"))
+        XCTAssertFalse(planetCatalogue.contains("check_price_watches"))
+        let planetPlan = try await planet.answer("plan_play_session")
+        XCTAssertFalse(planetPlan.contains("buyer Garden"))
+        await planet.close()
+    }
+
     func testPlayerComparesOneHarvestThroughReopenedPersonalMCP() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

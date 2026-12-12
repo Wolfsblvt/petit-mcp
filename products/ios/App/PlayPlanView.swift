@@ -135,6 +135,12 @@ private struct PlayPlanFiles: View {
                     LabeledContent("Exported", value: preview.exportedAt.formatted())
                     Text("In the file: " + summary(preview.incoming))
                     Text("On this device: " + summary(preview.current))
+                    if !preview.incoming.watches.isEmpty || !preview.current.watches.isEmpty {
+                        DisclosureGroup("Price watches in file (\(preview.incoming.watches.count))") {
+                            ForEach(preview.incoming.watches) { watch in Text(watch.label) }
+                        }
+                        Text("Restoring replaces all \(preview.current.watches.count) device price watches.")
+                    }
                     if !preview.incoming.goals.isEmpty {
                         DisclosureGroup("Goals in this file") {
                             ForEach(preview.incoming.goals) { goal in Text(goal.title) }
@@ -171,7 +177,7 @@ private struct PlayPlanFiles: View {
                     }
                     JournalImportButton(title: "Import a plan from Files", select: readPlan)
                 } footer: {
-                    Text("The file contains this plan’s goals, recipes, gifts, bag counts, visits and preferences. Planet plans include the planet ID and server. Choose a private location in Files.")
+                    Text("The file contains this plan’s goals, recipes, gifts, bag counts, visits and preferences. Device plans include price watches. Planet plans include the planet ID and server. Choose a private location in Files.")
                 }
                 if let role = scope.role, !readings.isEmpty {
                     Section {

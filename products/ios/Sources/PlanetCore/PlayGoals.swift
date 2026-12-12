@@ -46,6 +46,8 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     public var cropBag: [BagCrop] { reportedCrops ?? [] }
     fileprivate var reportedIngredients: [BagCrop]?
     public var ingredientBag: [BagCrop] { reportedIngredients ?? [] }
+    fileprivate var savedWatches: [PriceWatch]?
+    public var watches: [PriceWatch] { savedWatches ?? [] }
 
     public func agenda(availableMinutes: Int? = nil) -> PlayAgenda {
         let budget = availableMinutes ?? minutes
@@ -82,7 +84,7 @@ public struct PlayGoalScope: Codable, Equatable, Sendable {
 public actor PlayGoalJournal {
     public static let device = PlayGoalJournal(file: URL.applicationSupportDirectory
         .appendingPathComponent("PlanetJournal", isDirectory: true).appendingPathComponent("play-goals.json"))
-    public enum InputError: Error { case invalidGoal, invalidMinutes, missingGoal, ambiguousGoal, invalidVisit, invalidBagCount, missingGradeTable, supersededCount }
+    public enum InputError: Error { case invalidGoal, invalidMinutes, missingGoal, ambiguousGoal, invalidVisit, invalidBagCount, missingGradeTable, supersededCount, invalidWatch }
     private struct Entry: Codable { let scope: PlayGoalScope; var plan: PlayGoals }
     private let file: URL?
     private var entries: [Entry]?
@@ -101,6 +103,22 @@ public actor PlayGoalJournal {
 
     public func read(_ scope: PlayGoalScope) throws -> PlayGoals {
         try load().first { $0.scope == scope }?.plan ?? PlayGoals()
+    }
+
+    /// Starmigo supplies no planet ID. Keep targets on the device plan and key by exact market grade.
+    @discardableResult
+    public func setWatch(itemID: String, minimum: Int?, display: HomeShopReading) throws -> PlayGoals {
+        try update(.personal) { plan in
+            var targets = plan.watches.filter { $0.itemID != itemID }
+            if let minimum {
+                guard minimum > 0, !itemID.isEmpty,
+                      let bid = display.watchableCrops.first(where: { $0.itemID == itemID }) else {
+                    throw InputError.invalidWatch
+                }
+                targets.append(PriceWatch(itemID: itemID, name: bid.label, minimum: minimum))
+            }
+            plan.savedWatches = targets.isEmpty ? nil : targets.sorted { ($0.name, $0.itemID) < ($1.name, $1.itemID) }
+        }
     }
 
     /// Apply only the replacement the player previewed. Other journals can change independently.
