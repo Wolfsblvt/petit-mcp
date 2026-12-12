@@ -6,14 +6,15 @@ import FoundationModels
 #endif
 
 struct PlanetChat: View {
-    let role: PlanetReading.Role
+    let scope: PlayGoalScope
     let cards: [PlanetReading]
+    let goals: PlayGoalJournal
 
     var body: some View {
         Group {
             #if canImport(FoundationModels)
             if #available(iOS 26, *) {
-                DevicePlanetChat(role: role, cards: cards)
+                DevicePlanetChat(scope: scope, cards: cards, goals: goals)
             } else {
                 Text("On-device chat requires iOS 26 or later and Apple Intelligence. Planet questions work offline on this device.").padding()
             }
@@ -49,13 +50,15 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
     struct Arguments {
         @Guide(description: "The exact operation ID from the tool description.")
         var operation: String
+        @Guide(description: "For plan_play_session only: the player's available minutes for this visit, if specified.")
+        var availableMinutes: Int?
     }
 
     func call(arguments: Arguments) async throws -> String {
         guard operations.contains(arguments.operation) else {
             return "Choose an available operation: " + operations.sorted().joined(separator: ", ")
         }
-        let answer = try await session.answer(arguments.operation)
+        let answer = try await session.answer(arguments.operation, availableMinutes: arguments.availableMinutes)
         try Task.checkCancellation()
         await evidence.record(answer)
         return answer
@@ -86,8 +89,9 @@ private struct LookUpRecipe: FoundationModels.Tool {
 
 @available(iOS 26, *)
 private struct DevicePlanetChat: View {
-    let role: PlanetReading.Role
+    let scope: PlayGoalScope
     let cards: [PlanetReading]
+    let goals: PlayGoalJournal
     @State private var connection: LocalPlanetSession?
     @State private var model: LanguageModelSession?
     @State private var evidence = JournalEvidence()
@@ -163,7 +167,7 @@ private struct DevicePlanetChat: View {
         }
         guard notice == nil else { return }
         do {
-            let opened = try await LocalPlanetSession.open(for: role, readings: cards)
+            let opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals)
             do {
                 let choices = try await opened.questions()
                 let catalogue = choices.map { "\($0.id): \($0.detail)" }.joined(separator: "\n")
@@ -172,7 +176,7 @@ private struct DevicePlanetChat: View {
                                              session: opened, operations: Set(choices.map(\.id)), evidence: evidence)
                 let recipes = LookUpRecipe(session: opened, evidence: evidence)
                 model = LanguageModelSession(tools: [tool, recipes], instructions: """
-                    Help the player plan a session on the currently selected Petit Planet. Use the journal tool for personal facts.
+                    Help the player plan a session in their open play plan or on the selected Petit Planet. Use the journal tool for personal facts and goals.
                     Cite the reading and its date when available. Describe unknowns honestly. Category totals cannot identify missing items.
                     """)
                 connection = opened
