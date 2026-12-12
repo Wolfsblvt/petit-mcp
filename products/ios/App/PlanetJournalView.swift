@@ -8,7 +8,7 @@ struct PlanetJournalView: View {
     @State private var loading = true
     @State private var pickingFile = false
     @State private var importing = false
-    @State private var error: String?
+    @State private var errorMessage: String?
 
     var body: some View {
         NavigationStack {
@@ -44,7 +44,7 @@ struct PlanetJournalView: View {
             }
             .task {
                 do { roles = try await journal.roles() }
-                catch { error = "Couldn’t open the saved journal." }
+                catch { errorMessage = "Couldn’t open the saved journal." }
                 loading = false
             }
             .fileImporter(isPresented: $pickingFile, allowedContentTypes: [.json]) { result in
@@ -54,15 +54,15 @@ struct PlanetJournalView: View {
                     Task {
                         defer { importing = false }
                         do { roles = try await journal.importProgress(from: url) }
-                        catch { error = "Couldn’t import progress. Choose a Petit Planet readings export containing at least one Planet Card or Chronicle reading." }
+                        catch { errorMessage = "Couldn’t import progress. Choose a Petit Planet readings export containing at least one Planet Card or Chronicle reading." }
                     }
                 case .failure(let failure):
-                    if (failure as NSError).code != NSUserCancelledError { error = "Couldn’t open the selected file." }
+                    if (failure as NSError).code != NSUserCancelledError { errorMessage = "Couldn’t open the selected file." }
                 }
             }
-            .alert("Planet journal", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
-                Button("OK") { error = nil }
-            } message: { Text(error ?? "") }
+            .alert("Planet journal", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+                Button("OK") { errorMessage = nil }
+            } message: { Text(errorMessage ?? "") }
         }
     }
 }
