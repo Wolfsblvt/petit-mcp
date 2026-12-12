@@ -139,7 +139,7 @@ private struct CollectionNoteEditor: View {
                 dismiss()
             } catch PlayGoalJournal.InputError.invalidCollectionNote {
                 error = "An entry with this name already exists or changed. Reopen it from the list to edit it."
-            } catch { error = "Couldn’t save this change. Try again." }
+            } catch { self.error = "Couldn’t save this change. Try again." }
         }
     }
 }
