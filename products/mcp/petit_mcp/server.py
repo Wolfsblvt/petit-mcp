@@ -33,6 +33,7 @@ GoalId = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")]
 Language = Annotated[str, Field(pattern=r"^[a-z]{2,5}$")]
 READ_LOCAL = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
 READ_SOURCE = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=True)
+PLAY_PLAN_VIEW = "ui://petit-planet/play-plan-v1.html"
 _browser_lock = asyncio.Lock()
 
 
@@ -718,7 +719,7 @@ async def session_birthdays(roles: list[dict], day: date, language: Language, vi
     return result
 
 
-@mcp.tool(title="Plan my next play session", annotations=READ_SOURCE)
+@mcp.tool(title="Plan my next play session", annotations=READ_SOURCE, meta={"ui": {"resourceUri": PLAY_PLAN_VIEW}})
 async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None = None,
                                quantity: Annotated[int, Field(ge=1)] = 1, uid: str | None = None, server: Region | None = None,
                                collection_focus: CollectionFocus | None = None, use_saved_preferences: bool = True,
@@ -856,6 +857,13 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
             "matching_planets": roles, **({"harvest_comparison": sale} if sale is not None else {}),
             "coverage": "Recorded goals and observed shop period. Daily tasks come from the supplied checklist. "
                         "Unreported inventory, task progress and quest completion are unknown."}
+
+
+@mcp.resource(PLAY_PLAN_VIEW, title="Your play plan", mime_type="text/html;profile=mcp-app",
+              meta={"ui": {"csp": {"connectDomains": [], "resourceDomains": []}}})
+def play_plan_view() -> str:
+    """Display the current tool result in a compatible assistant."""
+    return Path(__file__).with_name("play-plan.html").read_text(encoding="utf-8")
 
 
 @mcp.resource("petit://guide")

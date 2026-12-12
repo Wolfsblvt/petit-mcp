@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your Petit Planet play plan</title>
+  <style>
+    :root { color-scheme: light dark; --paper: light-dark(#faf8f1, #202820); --ink: light-dark(#242f28, #f3f2e7);
+      --muted: light-dark(#536057, #bcc7b8); --rule: light-dark(#cdd1bd, #495849); --leaf: light-dark(#365e41, #b7d59e); }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: transparent; font: 1rem/1.45 system-ui, sans-serif; overflow-wrap: anywhere; }
+    main { padding: clamp(16px, 4vw, 28px); background: var(--paper); border: 1px solid var(--rule); border-radius: 16px; }
+    h1 { font: 600 clamp(1.45rem, 4vw, 2rem)/1.14 Georgia, serif; margin: .4rem 0 .55rem; }
+    h2 { font-size: 1rem; margin: .7rem 0 .2rem; }
+    p { margin: .35rem 0; }
+    .label { color: var(--leaf); font-size: .82rem; font-weight: 650; letter-spacing: .035em; }
+    .source, #time { font-size: .85rem; color: var(--muted); }
+    #time, details { border-top: 1px solid var(--rule); margin-top: 1rem; padding-top: .75rem; }
+    details summary { cursor: pointer; color: var(--leaf); font-weight: 650; }
+    summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+    ol { margin: .5rem 0 0; padding-left: 1.5rem; }
+    li { padding-left: .2rem; }
+    [hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <p id="status" role="status">Opening your play plan…</p>
+    <section id="plan" hidden>
+      <p class="label">First move</p>
+      <div id="first"></div>
+      <p id="time" hidden></p>
+      <details id="rest" hidden><summary id="rest-title"></summary><ol id="later" start="2"></ol></details>
+    </section>
+  </main>
+  <script>
+    const byId = id => document.getElementById(id);
+    function element(tag, value, style) {
+      const node = document.createElement(tag);
+      node.textContent = value;
+      if (style) node.className = style;
+      return node;
+    }
+    function recommendation(row, heading) {
+      const block = document.createDocumentFragment();
+      block.append(element(heading, row.action));
+      if (row.reason) block.append(element("p", row.reason));
+      const facts = [];
+      if (row.source) facts.push(row.source);
+      if (Number.isInteger(row.estimated_minutes)) facts.push(row.estimated_minutes + " min estimate");
+      const date = row.observed_at || row.roster_observed_at;
+      if (date && Number.isFinite(Date.parse(date))) {
+        facts.push("Observed " + new Date(date).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}));
+      }
+      if (facts.length) block.append(element("p", facts.join(" · "), "source"));
+      return block;
+    }
+    function status(text) {
+      byId("plan").hidden = true;
+      byId("status").hidden = false;
+      byId("status").textContent = text;
+    }
+    function render(result) {
+      const plan = result?.structuredContent;
+      if (result?.isError || !Array.isArray(plan?.recommendations)) {
+        status("The play plan couldn’t be displayed. Ask for your next move again.");
+        return;
+      }
+      const rows = plan.recommendations.filter(row => typeof row?.action === "string" && row.action);
+      if (!rows.length) { status("This plan has no suggested moves."); return; }
+      byId("first").replaceChildren(recommendation(rows[0], "h1"));
+      const budget = plan.session_plan;
+      byId("time").hidden = !budget;
+      if (budget) {
+        byId("time").textContent = budget.planned_minutes + " of " + budget.available_minutes +
+          " min allocated to goals · " + budget.remaining_minutes + " min free";
+      }
+      const later = byId("later");
+      later.replaceChildren();
+      for (const row of rows.slice(1)) {
+        const li = document.createElement("li");
+        li.append(recommendation(row, "h2"));
+        later.append(li);
+      }
+      byId("rest").hidden = later.childElementCount === 0;
+      byId("rest-title").textContent = "More in this plan (" + later.childElementCount + ")";
+      byId("status").hidden = true;
+      byId("plan").hidden = false;
+    }
+    let ready = false;
+    function applyContext(context) {
+      if (context?.theme === "light" || context?.theme === "dark") {
+        document.documentElement.style.colorScheme = context.theme;
+      }
+    }
+    function send(message) {
+      window.parent.postMessage({jsonrpc: "2.0", ...message}, "*");
+    }
+    window.addEventListener("message", event => {
+      const message = event.data;
+      if (event.source !== window.parent || message?.jsonrpc !== "2.0") return;
+      if (message.id === 1 && !ready && !message.method) {
+        if (!message.result) { status("This assistant couldn’t open the play-plan view."); return; }
+        applyContext(message.result.hostContext);
+        ready = true;
+        send({method: "ui/notifications/initialized", params: {}});
+        new ResizeObserver(() => send({method: "ui/notifications/size-changed",
+          params: {height: Math.ceil(document.body.getBoundingClientRect().height)}})).observe(document.body);
+      } else if (ready && message.method === "ui/notifications/tool-result") {
+        render(message.params);
+      } else if (ready && message.method === "ui/notifications/host-context-changed") {
+        applyContext(message.params);
+      }
+    });
+    if (window.parent !== window) {
+      send({id: 1, method: "ui/initialize", params: {protocolVersion: "2026-01-26",
+        appInfo: {name: "Petit Planet play plan", version: "1.0.0"}, appCapabilities: {}}});
+    } else {
+      status("Open your play plan from a connected assistant.");
+    }
+  </script>
+</body>
+</html>

@@ -4,6 +4,10 @@
 
 The private HTTP origin is a single-player MCP server for an operator who controls both the host and a Cloudflare Access application. This is a development deployment contract. The community service will need its own account linking, user isolation and support.
 
+## Read a play plan
+
+When a connected assistant supports MCP Apps, asking “What should I do first in fifteen minutes?” can open a play-plan card. It shows the first suggested action, its reason and source, and the time allocated to saved goals. Expand **More in this plan** for the remaining suggestions. The card reads the tool result from the assistant and uses no external fonts, scripts or data services. Clients can also use the structured plan directly. [ChatGPT UI integration](https://developers.openai.com/plugins/build/chatgpt-ui)
+
 ## Start the origin
 
 Install from source with `uv sync --locked`. Configure the following values outside the repository.
