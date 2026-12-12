@@ -39,6 +39,10 @@ struct HomeShopView: View {
                         LabeledContent("Board observed", value: board.observedAt.formatted())
                     }
                 }
+                if sample == nil {
+                    ShopPeriodReminderView(reading: reading)
+                        .id(reading.observedAt)
+                }
                 Section("Crop bids") {
                     if reading.bids.isEmpty { Text("No crops were listed at home.") }
                     if !reading.bids.isEmpty || !boardOnly.isEmpty {
@@ -85,7 +89,16 @@ struct HomeShopView: View {
         }
         .navigationTitle("Home crop bids")
         .task {
-            do { reading = try await HomeShopJournal.device.read() }
+            do {
+#if targetEnvironment(simulator)
+                // Exercise current deadlines without importing a live player's shop into the simulator.
+                if let fixture = ProcessInfo.processInfo.environment["JOURNAL_TEST_HOME_SHOP"] {
+                    reading = try JSONDecoder().decode(HomeShopReading.self, from: Data(fixture.utf8))
+                    return
+                }
+#endif
+                reading = try await HomeShopJournal.device.read()
+            }
             catch { failure = "Couldn’t open the saved display. Choose its source file to recover it." }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.json]) { result in
