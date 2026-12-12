@@ -63,6 +63,28 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
 }
 
 @available(iOS 26, *)
+private struct LookUpRecipe: FoundationModels.Tool {
+    let name = "lookup_cooking_recipe"
+    let description = "Search for a cooking recipe by name or get its ingredients and station by a returned slug. Only send a recipe name or slug to Miracle Parade. Use the journal for personal facts."
+    let session: LocalPlanetSession
+    let evidence: JournalEvidence
+
+    @Generable struct Arguments {
+        @Guide(description: "Just the recipe name to search. Omit for a slug lookup.")
+        var query: String?
+        @Guide(description: "A slug returned by a previous recipe search. Omit for a name search.")
+        var slug: String?
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        let answer = try await session.lookupRecipe(query: arguments.query, slug: arguments.slug)
+        try Task.checkCancellation()
+        await evidence.record(answer)
+        return answer
+    }
+}
+
+@available(iOS 26, *)
 private struct DevicePlanetChat: View {
     let role: PlanetReading.Role
     let cards: [PlanetReading]
@@ -112,6 +134,7 @@ private struct DevicePlanetChat: View {
                 Divider()
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Apple Intelligence · On this device").font(.caption).foregroundStyle(.secondary)
+                    Text("Recipe lookups send the recipe name or slug to Miracle Parade.").font(.caption).foregroundStyle(.secondary)
                     TextField("Ask about this planet", text: $draft, axis: .vertical)
                         .textFieldStyle(.roundedBorder).lineLimit(1...4)
                     if let response { Button("Stop response") { response.cancel() } }
@@ -147,7 +170,8 @@ private struct DevicePlanetChat: View {
                 try Task.checkCancellation()
                 let tool = ReadPlanetJournal(description: "Read a saved observation or recommendation. Available operations:\n" + catalogue,
                                              session: opened, operations: Set(choices.map(\.id)), evidence: evidence)
-                model = LanguageModelSession(tools: [tool], instructions: """
+                let recipes = LookUpRecipe(session: opened, evidence: evidence)
+                model = LanguageModelSession(tools: [tool, recipes], instructions: """
                     Help the player plan a session on the currently selected Petit Planet. Use the journal tool for personal facts.
                     Cite the reading and its date when available. Describe unknowns honestly. Category totals cannot identify missing items.
                     """)

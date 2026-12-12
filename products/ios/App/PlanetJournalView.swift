@@ -37,6 +37,7 @@ struct PlanetJournalView: View {
                 }
                 Section {
                     NavigationLink("Explore a sample planet") { SamplePlanetView() }
+                    NavigationLink("Recipe guide") { RecipeGuideView() }
                 }
             }
             .navigationTitle("Planet journal")

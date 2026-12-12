@@ -16,7 +16,8 @@ public struct LocalPlanetSession: Sendable {
     /// Discover the operations offered by this session through MCP.
     public func questions() async throws -> [Question] {
         let result = try await client.listTools()
-        return result.tools.map { Question(id: $0.name, title: $0.title ?? $0.name, detail: $0.description ?? "") }
+        return result.tools.filter { $0.annotations.openWorldHint == false }
+            .map { Question(id: $0.name, title: $0.title ?? $0.name, detail: $0.description ?? "") }
     }
 
     /// Read the text answer for one of this journal's local operations.
@@ -29,13 +30,14 @@ public struct LocalPlanetSession: Sendable {
         }.joined(separator: "\n")
     }
 
-    public static func open(for role: PlanetReading.Role, readings: [PlanetReading]) async throws -> Self {
+    public static func open(for role: PlanetReading.Role, readings: [PlanetReading], recipes: RecipeGuide = .shared) async throws -> Self {
         let selected = readings.filter { $0.role == role }.sorted {
             $0.observedAt == $1.observedAt ? $0.source < $1.source : $0.observedAt > $1.observedAt
         }
         let server = Server(name: "Petit Planet", version: "0.1", capabilities: .init(tools: .init()))
         let schema: Value = ["type": "object", "properties": .object([:]), "additionalProperties": false]
         let tools = [
+            RecipeLookup.tool,
             Tool(name: "next_collection_visit", title: "What should I do next?",
                  description: "Suggest the closest unfinished Omnidex category from this planet’s saved progress.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
@@ -48,6 +50,10 @@ public struct LocalPlanetSession: Sendable {
         ]
         await server.withMethodHandler(ListTools.self) { _ in .init(tools: tools) }
         await server.withMethodHandler(CallTool.self) { request in
+            if request.name == RecipeLookup.tool.name {
+                let answer = try await RecipeLookup.run(request.arguments ?? [:], guide: recipes)
+                return .init(content: [.text(text: answer, annotations: nil, _meta: nil)])
+            }
             guard request.arguments?.isEmpty != false else {
                 throw MCPError.invalidParams("This operation uses the selected planet and takes no arguments.")
             }
