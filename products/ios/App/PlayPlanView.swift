@@ -40,10 +40,8 @@ struct PlayPlanView: View {
                 if scope.role == nil {
                     NavigationLink("Chat about this plan") { PlanetChat(scope: scope, cards: [], goals: journal) }
                 }
-                if !sample {
-                    NavigationLink("Transfer play plan") {
-                        PlayPlanFiles(journal: journal, scope: scope) { restored in self.plan = restored }
-                    }
+                NavigationLink("Transfer play plan") {
+                    PlayPlanFiles(journal: journal, scope: scope) { restored in self.plan = restored }
                 }
             } else if error == nil { ProgressView("Opening play plan…") }
         }
@@ -161,13 +159,13 @@ private struct PlayPlanFiles: View {
                     Button("Cancel import") { self.preview = nil }
                 }
             }
-            if let message { Text(message) }
+            if let message { Text(message).accessibilityIdentifier("plan-file-feedback") }
         }
         .disabled(busy)
         .navigationTitle("Transfer play plan")
         .fileExporter(isPresented: $exporting, document: document, contentType: .json, defaultFilename: filename) { result in
             switch result {
-            case .success: message = "Play plan exported."
+            case .success(let url): message = "Exported " + url.lastPathComponent
             case .failure(let error): if (error as NSError).code != NSUserCancelledError { message = "Couldn’t save the play-plan file." }
             }
             document = nil

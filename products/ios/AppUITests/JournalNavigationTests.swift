@@ -1,24 +1,46 @@
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
-    func testExportAndPreviewADevicePlanInFiles() {
+    func testMoveAPlayPlanBetweenFreshSampleJournalsUsingFiles() {
         let app = XCUIApplication()
         app.launch()
-        app.buttons["My play plan"].tap()
+        func openSamplePlan() {
+            app.buttons["Explore a sample planet"].tap()
+            let plan = app.buttons["Plan this planet visit"]
+            for _ in 0..<4 where !plan.isHittable { app.swipeUp() }
+            plan.tap()
+        }
+        openSamplePlan()
+        app.buttons["Add goal"].tap()
+        app.textFields["Goal title"].tap()
+        app.textFields["Goal title"].typeText("Visit the test orchard")
+        app.buttons["Save"].tap()
         app.buttons["Transfer play plan"].tap()
         app.buttons["Export this plan to Files"].tap()
         let save = app.buttons["Save"]
         XCTAssertTrue(save.waitForExistence(timeout: 15))
         save.tap()
-        XCTAssertTrue(app.staticTexts["Play plan exported."].waitForExistence(timeout: 10))
+        let feedback = app.staticTexts["plan-file-feedback"]
+        XCTAssertTrue(feedback.waitForExistence(timeout: 10))
+        XCTAssertTrue(feedback.label.hasPrefix("Exported "), feedback.label)
+        let exportedName = String(feedback.label.dropFirst("Exported ".count))
+        let basename = (exportedName as NSString).deletingPathExtension
+        app.terminate()
+        app.launch()
+        openSamplePlan()
+        XCTAssertTrue(app.staticTexts["Add something you want to do next time you play."].waitForExistence(timeout: 5))
+        app.buttons["Transfer play plan"].tap()
         app.buttons["Import a plan from Files"].tap()
-        let file = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Petit Planet play plan")).firstMatch
+        let file = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", basename)).firstMatch
         if !file.waitForExistence(timeout: 4), app.buttons["Recents"].exists { app.buttons["Recents"].tap() }
         XCTAssertTrue(file.waitForExistence(timeout: 10))
         file.tap()
         XCTAssertTrue(app.buttons["Restore this plan"].waitForExistence(timeout: 10))
-        app.buttons["Cancel import"].tap()
-        XCTAssertFalse(app.buttons["Restore this plan"].exists)
+        app.buttons["Restore this plan"].tap()
+        XCTAssertTrue(app.staticTexts["plan-file-feedback"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.staticTexts["plan-file-feedback"].label, "Play plan restored.")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Visit the test orchard")).firstMatch.waitForExistence(timeout: 5))
     }
 
     func testSaveIngredientCountAndPriceSurplusForCookingGoal() {
