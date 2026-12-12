@@ -48,6 +48,9 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Record a crop count"].tap()
         app.buttons["Choose from shop"].tap()
         app.buttons["shop-grade-sample-wheat"].tap()
+        app.buttons["Read a bag screenshot"].tap()
+        XCTAssertTrue(app.buttons["Choose a bag screenshot"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         let units = app.textFields["Units counted"]
         units.tap()
         units.typeText("10")
