@@ -150,6 +150,8 @@ def main(argv=None):
     parser.add_argument("--server", help="Select a saved planet's server")
     parser.add_argument("--birthdays-on", type=date.fromisoformat, metavar="YYYY-MM-DD",
                         help="Check resident birthdays for the date shown in game")
+    parser.add_argument("--visits-since", type=datetime.fromisoformat, metavar="TIMESTAMP",
+                        help="Skip Neighbors with a visit recorded since this time, including its UTC offset")
     parser.add_argument("--sell", nargs=2, metavar=("CROP", "QUANTITY"), action="append",
                         help="Value a harvest stack using your saved shop and board. Repeat for more crops.")
     commands = parser.add_subparsers(dest="command")
@@ -166,10 +168,12 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.minutes is not None and not 1 <= args.minutes <= 1440:
         parser.error("--minutes must be between 1 and 1440")
+    if args.visits_since is not None and args.visits_since.utcoffset() is None:
+        parser.error("--visits-since requires a time zone, for example 2026-03-01T10:00:00+01:00")
     if args.state_dir:
         os.environ["PETIT_STATE_DIR"] = str(args.state_dir.resolve())
     if args.command == "goal":
-        if any(value is not None for value in (args.minutes, args.reward, args.uid, args.server, args.sell, args.birthdays_on)):
+        if any(value is not None for value in (args.minutes, args.reward, args.uid, args.server, args.sell, args.birthdays_on, args.visits_since)):
             parser.error("Use session options when opening a plan. Use goal set --estimate for a goal's duration.")
         run_goal(args, goals)
         return
@@ -181,7 +185,8 @@ def main(argv=None):
         except ValidationError:
             parser.error("--sell expects a crop name or item ID (1–100 characters) and a positive whole quantity, for up to 100 stacks.")
     result = asyncio.run(what_should_i_do_next(minutes=args.minutes, prioritize_reward=args.reward, uid=args.uid,
-                                               server=args.server, harvest=harvest, birthdays_on=args.birthdays_on))
+                                               server=args.server, harvest=harvest, birthdays_on=args.birthdays_on,
+                                               visits_since=args.visits_since))
     available = None
     if (args.uid is not None or args.server is not None) and not result["matching_planets"]:
         available = journal().planning_roles()

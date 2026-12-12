@@ -1,6 +1,7 @@
 """Use the player's account-free terminal commands against an isolated journal."""
 
 from contextlib import redirect_stderr, redirect_stdout
+from datetime import datetime
 from io import StringIO
 import json
 import os
@@ -10,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from petit_mcp import play
-from petit_mcp.server import record_collection_entry
+from petit_mcp.server import record_collection_entry, record_neighbor_visit
 
 
 class TerminalPlan(unittest.TestCase):
@@ -95,3 +96,11 @@ class TerminalPlan(unittest.TestCase):
         output = self.run_plan()
         self.assertIn("Look for Orchard Friend", output)
         self.assertIn(f"dated Planet Card | observed {play.observation_time(observed)}", output)
+        recorded = datetime.fromisoformat("2026-03-01T10:30:00Z")
+        record_neighbor_visit(**role, name="Orchard Friend", visited_at=recorded)
+        finished = self.run_plan("--visits-since", "2026-03-01T11:30:00+01:00")
+        self.assertIn("Wrap up your Neighbor round", finished)
+        self.assertNotIn("Look for Orchard Friend", finished)
+        self.assertIn("Look for Orchard Friend", self.run_plan("--visits-since", "2026-03-01T10:31:00Z"))
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            self.run_plan("--visits-since", "2026-03-01")

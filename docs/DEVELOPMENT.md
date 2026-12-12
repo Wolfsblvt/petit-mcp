@@ -27,6 +27,8 @@ With a saved Starmigo shop and crop board from the same visit, add the stacks yo
 
 To include resident birthdays, give the date on your in-game calendar, for example `uv run --locked petit-plan --birthdays-on 2026-12-31`. The planner checks your selected planet’s saved roster and suggests gifts from its dated bag counts. With multiple planets, pick one with `--uid` and `--server`. In an MCP client, ask “What should I do first for resident birthdays on December 31, 2026?”
 
+If you’ve already visited some Neighbors, tell the assistant when your round began, including your time zone. The terminal equivalent is `--visits-since 2026-12-31T09:00:00+01:00`. The planner skips visits you recorded from that instant onward. Birthday gifts are allocated to the remaining stops. When every named candidate has a visit report, the planner tells you the round is finished.
+
 The estimate is your own. The plan fits open goals into the time you give it. Reusing an ID with `goal set` replaces its title, estimate and priority and reopens it. An assistant connected to this journal can use the same goals. If the journal contains several planets, the terminal shows the saved UID and server choices. Pass both with `--uid` and `--server` to see one planet's collection and Neighbor suggestions.
 
 ### Choose the player folder

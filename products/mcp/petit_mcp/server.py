@@ -661,12 +661,23 @@ def update_play_preferences(preferences: PlayPreferences) -> dict:
     return {"preferences": journal().update_preferences(preferences)}
 
 
-async def session_birthdays(roles: list[dict], day: date, language: Language) -> dict:
+async def session_birthdays(roles: list[dict], day: date, language: Language, visits_since: datetime | None) -> dict:
     if not roles:
         return {"status": "no_matching_role", "message": "A birthday lookup needs a matching planet with a saved roster."}
     if len(roles) > 1:
         return {"status": "choose_role", "message": "Choose one saved planet to check its birthdays."}
-    result = await plan_resident_birthdays(**roles[0], starting=day, days=1, language=language)
+    book = journal()
+    role = roles[0]
+    visited = {}
+    if visits_since is not None:
+        visited = {row["name"].casefold(): row["visited_at"] for row in book.latest_visits(**role)
+                   if datetime.fromisoformat(row["visited_at"]) >= visits_since}
+    result = await neighbors.birthdays(book.observed_neighbors(**role), book.ingredient_counts(**role),
+                                       day, 1, language, visited=visited)
+    if result.get("already_visited"):
+        names = ", ".join(row["name"] for row in result["already_visited"])
+        result["message"] = f"Birthday visits already recorded this round: {names}."
+        return result
     if not result.get("suggestions"):
         messages = {
             "planned": "No birthday was confirmed among the residents matched to catalogue dates.",
@@ -683,9 +694,10 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                harvest: Harvest | None = None, prioritize_reward: bool | None = None,
                                language: Language = "eng", checklist: daily_tasks.Checklist | None = None,
                                snowfall_invitation: snowfall.Invitation | None = None,
-                               birthdays_on: date | None = None) -> PrivatePlayPlan:
+                               birthdays_on: date | None = None, visits_since: AwareDatetime | None = None) -> PrivatePlayPlan:
     """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, reward priority or
-    seasonal invitation target. To include resident birthday visits, give the date shown in game as birthdays_on."""
+    seasonal invitation target. Give birthdays_on for the in-game birthday date. Give visits_since with a time
+    zone to skip Neighbors already visited in this round, including birthday visits."""
     if harvest is not None and crop is not None:
         raise ValueError("Include the crop and its quantity in the harvest, or provide the single crop separately.")
     book = journal()
@@ -746,7 +758,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                             "observed_at": shop["observed_at"], "expires_unix": shop["facts"]["crop_refresh_end_unix"]})
     roles = [role for role in book.planning_roles() if (uid is None or uid == role["uid"]) and
              (server is None or server == role["server"])]
-    birthday_plan = await session_birthdays(roles, birthdays_on, language) if birthdays_on is not None else None
+    birthday_plan = await session_birthdays(roles, birthdays_on, language, visits_since) if birthdays_on is not None else None
     birthday_visits = neighbors.birthday_moves(birthday_plan) if birthday_plan else []
     if len(roles) == 1:
         role = roles[0]
@@ -756,8 +768,13 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
         card = book.collection_card(book.latest(**role) or {})
         if suggestion := collection_suggestion(card, collection_focus):
             suggestions.append(suggestion)
-        if not birthday_visits and (visit := visits.first_visit(plan_neighbor_round(**role, limit=1))):
-            suggestions.append(visit)
+        if not birthday_visits:
+            itinerary = plan_neighbor_round(**role, since=visits_since, limit=1)
+            if visit := visits.first_visit(itinerary):
+                suggestions.append(visit)
+            elif itinerary["already_visited_count"]:
+                suggestions.append({"action": "Wrap up your Neighbor round.", "source": "player visit journal",
+                                    "reason": f"Every named candidate has a visit recorded since {itinerary['since']}."})
     elif len(roles) > 1:
         suggestions.append(choose_planet_move(roles))
     reward_status = None
