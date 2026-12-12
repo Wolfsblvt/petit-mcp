@@ -107,6 +107,8 @@ Use `list_shared_shops` to see the labels in your workspace. `get_shared_shop` r
 
 Ask “Which seeds appeared since my last visit?” with `get_shop_stock_changes`, your shop label, and either `seeds` or `goods`. Give a date with its timezone to look farther back. The companion compares two saved displays for that shelf and shows their dates. With a single reading it shows what was there and says that the earlier display is missing.
 
+Ask “What can I sell from my bag if I keep two wheat?” The `plan_recorded_harvest_sale` tool uses the recorded bag for a selected planet, your chosen shop label and the quantities to keep by catalogue ID. It prices identified grades at home and compares selling the surplus on one visit when a matching board is available. A newer standalone home reading can price your bag while the older board awaits a refresh. The calculation leaves your counts in place.
+
 Ask “How much Dough should I bring for three Wheat Seeds and four Rice Seeds, and can I buy both in one visit?” with `plan_seed_shopping`. Give your market label to see the home shelf and seed listings you shared under it. The planner groups matching listings by visit code and shows when the board was read. A code can cover several requested seeds. Check the listing in game before traveling. You can get the catalogue estimate before sharing a market.
 
 To include visiting players’ seed listings, open the seed board in the local collector and preview it:

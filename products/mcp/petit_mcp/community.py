@@ -30,8 +30,8 @@ from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetUid, Region, bag_receipt, observation_time, plan_from_records
-from .harvest import Harvest, harvest_sale, include_harvest
-from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedRoster, SubmittedSeedBoard, SubmittedShop, workspace_watch_results
+from .harvest import Harvest, harvest_sale, include_harvest, recorded_sale
+from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedRoster, SubmittedSeedBoard, SubmittedShop, workspace_market_inputs, workspace_watch_results
 from .progress import CollectionFocus, collection_progress, collection_suggestion, compare_readings, progress_timeline
 from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, plan_goals, session_settings
 from .server import (GoalId, Language, READ_LOCAL, READ_SOURCE, find_item_uses, get_catalogue_entry, match_catalogue_names,
@@ -1086,6 +1086,30 @@ def application(settings: CommunitySettings, keys=None):
             return {"status": "no_shared_board", "label": label, "action": "Share a paired visit with petit-share --crop-board LABEL."}
         shop, listings = board.sale_inputs()
         return {**harvest_sale(shop, listings, harvest, limit), "label": label, "source": "player-shared Starmigo Greenmarket"}
+
+    @app.tool(annotations=READ_SOURCE)
+    async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, label: ShopLabel, keep: BagCounts | None = None,
+                                         language: Language = "eng", limit: Annotated[int, Field(ge=1, le=20)] = 5) -> dict:
+        """Value the selected planet's recorded surplus at your chosen shop. Give catalogue IDs and quantities to keep."""
+        player = player_subject()
+        records = await journal.ingredient_counts(player, uid, server)
+        pair = await journal.board(player, label)
+        homes = await journal.shop_readings(player, label, 1, crops_only=True)
+        at = datetime.fromisoformat(homes[0]["observed_at"]) if homes else None
+        facts = homes[0]["facts"] if homes else None
+        shop, board = workspace_market_inputs(at, facts, pair)
+        if pair and at == pair.home_observed_at:
+            if facts.get("crop_refresh_end_unix") != pair.crop_refresh_end_unix:
+                return {"status": "needs_bid_confirmation", "label": label,
+                        "action": "Refresh the shop and board. Their shared crop deadlines disagree for the same reading."}
+            # Only IDs explicitly in the paired display can support a combined home-and-visit sale.
+            paired_rows = shop["facts"]["crops"] or []
+            paired_ids = {str(r["id"]) for r in paired_rows if r.get("id") is not None}
+            shop["facts"]["crops"] = [*paired_rows, *(r for r in (facts.get("crops") or [])
+                                                      if r.get("id") is not None and str(r["id"]) in paired_ids)]
+        result = await recorded_sale(records, shop, board, keep or {}, language, limit)
+        return {**result, "label": label, "role": {"uid": uid, "server": server},
+                "source": "player-recorded bag and player-shared Starmigo market"}
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def remove_crop_board(label: ShopLabel) -> dict:

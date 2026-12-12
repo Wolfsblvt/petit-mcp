@@ -686,6 +686,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                                                       "stale_period": False}]}
             payload = {"expected_workspace": mine, "board": pair}
             search = {"label": "garden", "harvest": [{"crop": "Wheat", "quantity": 3}]}
+            bag = {"uid": "42", "server": "test"}
             try:
                 self.assertTrue((await self.call(reader, "share_crop_board", payload))["isError"])
                 self.assertTrue((await self.call(other, "share_crop_board", payload))["isError"])
@@ -696,6 +697,18 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 trip, = (await answer(reader, "plan_harvest_sale", search))["complete_trips"]
                 self.assertEqual((trip["visit_code"], trip["total_proceeds"], trip["gain_over_home"]), ("alice-fixture", 27, 12))
                 self.assertEqual((await answer(other, "plan_harvest_sale", search))["complete_trips"], [])
+                await answer(writer, "record_bag_counts", {**bag, "counts": {"crop.8": 5}})
+                grade_table = {"sections": [{"rows": [{"item": [{"ref": "crop.8", "name": {"eng": "Wheat"}}],
+                                                      "grade": {"eng": "Regular"}}]}]}
+                def grade_lookup(*args, **kwargs):
+                    return {"status": "ok", "data": grade_table}
+                options = {**bag, "label": "garden", "keep": {"crop.8": 2}}
+                with patch("petit_mcp.catalogue.fetch", side_effect=grade_lookup):
+                    surplus = await answer(reader, "plan_recorded_harvest_sale", options)
+                    self.assertEqual(surplus["sale"]["complete_trips"][0]["total_proceeds"], 27)
+                    self.assertEqual(surplus["sale"]["home"]["total_proceeds"], 15)
+                    self.assertEqual((await answer(other, "plan_recorded_harvest_sale", options))["status"],
+                                     "no_positive_crop_or_forage_counts")
                 target = {"label": "garden", "crop": "Wheat", "minimum_unit_bid": 8}
                 self.assertTrue((await self.call(reader, "watch_crop_price", target))["isError"])
                 await answer(writer, "watch_crop_price", {**target, "minimum_unit_bid": 12})
@@ -728,6 +741,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 later_shop = {"source": "Starmigo", "kind": "shop", "label": "garden", "observed_at": "2026-03-03T10:00:00Z",
                               "facts": {"crops": [{**crop, "unit_price": 8}], "crop_refresh_end_unix": 4102444800}}
                 await answer(writer, "share_home_shop", {"expected_workspace": mine, "shop": later_shop})
+                with patch("petit_mcp.catalogue.fetch", side_effect=grade_lookup):
+                    surplus = await answer(reader, "plan_recorded_harvest_sale", options)
+                    self.assertEqual(surplus["sale"]["status"], "needs_joint_refresh")
+                    self.assertEqual(surplus["stacks"][0]["home_proceeds"], 24)
                 fresh, = (await answer(reader, "list_crop_watches", {"label": "garden"}))["watches"]
                 self.assertEqual((fresh["status"], fresh["location"], fresh["unit_bid"], fresh["board_compared"]),
                                  ("target_met", "home", 8, False))
@@ -745,6 +762,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             finally:
                 for token in (writer, other):
                     await answer(token, "remove_crop_board", {"label": "garden"})
+                await answer(writer, "forget_ingredient_count", {**bag, "item_id": "crop.8"})
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_same_planet_and_recipe_in_two_players_bags(self):

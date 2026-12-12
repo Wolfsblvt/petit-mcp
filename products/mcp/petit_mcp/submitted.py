@@ -77,25 +77,29 @@ class ShopFacts(BaseModel):
     crop_refresh_end_unix: Count | None = None
 
 
+def workspace_market_inputs(home_at: datetime | None, home_facts: dict | None, pair: SubmittedBoard | None) -> tuple[dict, dict]:
+    """Choose current price evidence without attaching an old visit to a newer standalone shop."""
+    now = datetime.now(UTC)
+    shop, board = pair.sale_inputs() if pair else ({}, {})
+    if home_at is None or (pair and home_at <= pair.home_observed_at):
+        return shop, board
+    deadline = home_facts.get("crop_refresh_end_unix")
+    home = {"observed_at": home_at.isoformat(), "facts": home_facts,
+            "crop_period_expired": not (home_at <= now and deadline and now.timestamp() < deadline)}
+    return home, {}
+
+
 def workspace_watch_results(label: str, targets: list[dict], home_at: datetime | None, home_facts: dict | None,
                             pair: SubmittedBoard | None) -> list[dict]:
     """Use the newest home observation. Only its explicitly paired board can supply visiting bids."""
-    now = datetime.now(UTC)
-    shop, board = pair.sale_inputs() if pair else ({}, {})
+    shop, board = workspace_market_inputs(home_at, home_facts, pair)
     same_visit_time = bool(pair and home_at == pair.home_observed_at)
-    home = {}
-    if home_at is not None:
-        deadline = home_facts.get("crop_refresh_end_unix")
-        home = {"observed_at": home_at.isoformat(), "facts": home_facts,
-                "crop_period_expired": not (home_at <= now and deadline and now.timestamp() < deadline)}
-        if pair is None or home_at > pair.home_observed_at:
-            shop, board = home, {}
     results = []
     for target in targets:
         evidence = {"label": label, "source": "player-shared Starmigo market", "observed_at": shop.get("observed_at")}
         if same_visit_time:
             # Separate approvals can carry different data at the same instant. Never splice contradictory prices together.
-            alone = crop_quotes(home, {}, target["crop"])
+            alone = crop_quotes({"facts": home_facts}, {}, target["crop"])
             paired = crop_quotes(shop, {}, target["crop"])
             if (home_facts.get("crop_refresh_end_unix") != pair.crop_refresh_end_unix
                     or (alone.get("item_id"), alone.get("home_unit_bid"), alone.get("choices"))
