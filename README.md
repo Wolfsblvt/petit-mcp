@@ -64,7 +64,9 @@ Petit Planet and its game content belong to their respective owners. This indepe
 
 ## Try the iPhone journal in Xcode
 
-Run `products/ios/PlanetJournal.xcodeproj` in Xcode. Open **Home crop bids → Explore a sample shop** and enter eight units. The sample wheat would earn 136 Dough at its recorded bid. You can also open your own dated shop reading from Files.
+Run `products/ios/PlanetJournal.xcodeproj` in Xcode. Open **Home crop bids → Explore a sample shop** and enter eight units. The sample wheat earns 136 Dough at home or 168 at Sample Garden. Open a readings file from your own shop and crop board to compare the bids from that visit.
+
+Open **Neighbor gift guide** before signing in to look up a Neighbor’s birthday and gift preferences. On-device chat can look them up, too.
 
 Open **Recipe guide**, search for a dish and tap **Add cooking goal**. In **My play plan**, give it a ten-minute estimate and set **Time available** to fifteen minutes. The plan leaves five minutes free. Recipe searches use Miracle Parade. The dish’s saved ingredients, options and cooking station stay available offline.
 
