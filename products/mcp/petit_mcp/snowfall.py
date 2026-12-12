@@ -159,9 +159,14 @@ async def plan(neighbor, reward, completed_stage, remaining_next, available, has
             outlook.update(open_tasks_with_listed_rewards=tasks, potential_archiboos=potential,
                            unresolved_tasks=daily["unresolved"])
             for entry in results:
-                gap = entry["budget"].get("additional_archiboos_needed")
+                budget = entry["budget"]
+                gap = budget.get("additional_archiboos_needed")
                 if gap is not None:
-                    entry["budget"]["shortfall_if_listed_rewards_collected"] = max(0, gap - potential)
+                    budget["shortfall_if_listed_rewards_collected"] = max(0, gap - potential)
+                elif potential and "additional_archiboos_at_most" in budget:
+                    budget["shortfall_range_if_listed_rewards_collected"] = {
+                        "minimum": max(0, budget["additional_archiboos_at_least"] - potential),
+                        "maximum": max(0, budget["additional_archiboos_at_most"] - potential)}
         answer["footprints_outlook"] = outlook
     return {**answer, "status": "listed" if results else "reward_not_found", "matches": results,
             "earning_activity": "Complete the season's Daily Footprints." if period == "active" else None}

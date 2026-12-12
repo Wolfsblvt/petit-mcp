@@ -13,6 +13,7 @@ from mcp.client.stdio import stdio_client
 
 from petit_mcp import daily_tasks, omnidex_rewards, price_history, shop_stock, snowfall
 from petit_mcp.journal import Journal
+from petit_mcp.server import plan_snowfall_keepsake
 
 
 def save_visits(state):
@@ -320,7 +321,6 @@ async def browser_specimen():
                     await page.evaluate("window.ready=false; window.requests=[]")
                     await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
                     await page.wait_for_function("window.ready")
-                    await deliver(method="ui/notifications/tool-input", params={"arguments": {"neighbor": "Gale"}})
                     stage = {"neighbor": [{"name": {"eng": "Gale"}, "ref": "neighbor.7"}], "stage": 1}
                     tables = {
                         "/datasets/season-of-snowfall": {"sections": [{"id": "neighbor-keepsakes", "rows": [
@@ -331,11 +331,15 @@ async def browser_specimen():
                             {"task": {"eng": "Garden"}, "goal": {"eng": "Water trees"},
                              "reward": [{"name": {"eng": "Snowspring Archiboo"}, "qty": 2}]}]}]}}
                     report = daily_tasks.Checklist(tasks=[{"board": "footprints", "title": "Garden"}])
+                    keepsake = {"neighbor": "Gale", "completed_stage": 0, "remaining_for_next_stage": 5,
+                                "available_archiboos": 2, "has_travel_pass": False, "checklist": report.model_dump()}
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": keepsake})
                     with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **k: {"status": "ok", "data": tables[path]}), patch(
                             "petit_mcp.snowfall.datetime", wraps=datetime) as clock:
                         clock.now.return_value = snowfall.START
                         plan = await snowfall.plan("Gale", None, 0, 5, 2, False, "eng", report)
                         partial = await snowfall.plan("Gale", "Snow pear", 0, None, 2, None, "eng")
+                        uncertain = await snowfall.plan("Gale", "Snow pear", 0, None, 2, None, "eng", report)
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": plan})
                     await frame.get_by_role("heading", name="Snow pear").wait_for()
                     await frame.get_by_text("Extra copy · 3 Archiboos separately").wait_for()
@@ -348,11 +352,60 @@ async def browser_specimen():
                     await frame.get_by_text("Open Footprints · 2 possible Archiboos").click()
                     await frame.get_by_text("Garden · 2").wait_for()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await frame.get_by_text("Update your estimate").click()
+                    stage_number = frame.get_by_label("Last completed stage")
+                    assert await stage_number.input_value() == "0"
+                    await stage_number.fill("")
+                    recalculate = frame.get_by_role("button", name="Recalculate")
+                    await recalculate.click()
+                    assert await stage_number.evaluate("e => !e.validity.valid")
+                    assert await page.evaluate("requests.length") == 0
+                    await stage_number.fill("0")
+                    await frame.get_by_label("Archiboos on hand").fill("3")
+                    await frame.get_by_label("Travel Pass", exact=True).select_option("yes")
+                    await picker.select_option("0")
+                    assert await frame.get_by_label("Archiboos on hand").input_value() == "3"
+                    await picker.select_option("1")
+                    await recalculate.click()
+                    await page.wait_for_function("requests.length === 1")
+                    call = await page.evaluate("requests[0]")
+                    assert call["params"] == {"name": "plan_snowfall_keepsake", "arguments": {
+                        **keepsake, "neighbor": "neighbor.7", "available_archiboos": 3, "has_travel_pass": True}}
+                    await deliver(id=call["id"], result={"structuredContent": {"status": "rate_limited"}})
+                    await frame.get_by_text("Couldn’t open that Keepsake budget.", exact=False).wait_for()
+                    assert await frame.get_by_label("Archiboos on hand").input_value() == "3"
+                    await recalculate.click()
+                    await page.wait_for_function("requests.length === 2")
+                    retry = await page.evaluate("requests[1]")
+                    with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **k: {"status": "ok", "data": tables[path]}), patch(
+                            "petit_mcp.snowfall.datetime", wraps=datetime) as clock:
+                        clock.now.return_value = snowfall.START
+                        # The browser uses packaged HTML from stdio. Keep the synthetic catalogue in this process.
+                        progress = retry["params"]["arguments"]
+                        progress["checklist"] = daily_tasks.Checklist.model_validate(progress["checklist"])
+                        updated = await plan_snowfall_keepsake(**progress)
+                        neighbors = await plan_snowfall_keepsake()
+                    await deliver(id=retry["id"], result={"structuredContent": updated})
+                    await page.wait_for_function("requests.length === 3")
+                    await frame.get_by_text("The listed Footprints rewards would cover the gap.").wait_for()
+                    assert await picker.input_value() == "1"
+                    assert "Travel Pass · reported owned" in await frame.locator("#estimate").inner_text()
+                    assert await page.evaluate("requests[2].params.structuredContent.snowfall") == updated["player_report"]
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": {}})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": neighbors})
+                    await frame.get_by_role("button", name="Gale").click()
+                    await page.wait_for_function("requests.length === 4")
+                    assert await page.evaluate("requests[3].params.arguments") == {
+                        "neighbor": "neighbor.7", "completed_stage": None, "remaining_for_next_stage": None}
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": {"neighbor": "Gale", "reward": "Snow pear"}})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": uncertain})
+                    await frame.get_by_text("you may need up to 2 more Archiboos.", exact=False).wait_for()
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": partial})
                     await frame.get_by_text("0–4 more Archiboos to earn.", exact=False).wait_for()
                     assert not await picker.is_visible()
                     assert not await frame.locator("#footprints").inner_text()
-                    assert await page.evaluate("requests.length") == 0
+                    assert await page.evaluate("requests.length") == 4
 
                     save_visits(state)
                     source = (await client.read_resource("ui://petit-planet/changes-v1.html")).contents[0].text

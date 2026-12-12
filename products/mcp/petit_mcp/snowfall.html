@@ -1,12 +1,36 @@
     <section id="card" hidden>
       <p class="label">Season of Snowfall · Neighbor Keepsakes</p>
       <p id="season" class="source"></p>
+      <fieldset id="neighbor-picker" hidden>
+        <legend>Choose a Neighbor</legend>
+        <div class="options" id="neighbor-options"></div>
+      </fieldset>
+      <p class="source" id="planet-status" role="status" hidden></p>
       <div id="choices" hidden>
         <label for="reward">Browse rewards</label>
         <select id="reward"></select>
       </div>
       <div id="estimate" aria-live="polite"></div>
       <div id="footprints"></div>
+      <details id="progress" hidden>
+        <summary>Update your estimate</summary>
+        <form>
+          <fieldset>
+            <legend id="progress-neighbor"></legend>
+            <p class="source">Leave unknown counts blank. Enter 0 if you haven’t finished stage one.</p>
+            <label>Last completed stage <input type="number" inputmode="numeric" min="0" name="completed_stage"></label>
+            <label>Still needed for next stage <input type="number" inputmode="numeric" min="0" name="remaining_for_next_stage"></label>
+            <label>Archiboos on hand <input type="number" inputmode="numeric" min="0" name="available_archiboos"></label>
+            <label for="pass">Travel Pass</label>
+            <select id="pass" name="has_travel_pass">
+              <option value="">Unknown</option>
+              <option value="yes">Owned</option>
+              <option value="no">Not owned</option>
+            </select>
+            <div class="options"><button>Recalculate</button></div>
+          </fieldset>
+        </form>
+      </details>
       <p class="source">Miracle Parade catalogue · Check stage progress and claims in game.</p>
     </section>
     <script>
@@ -37,7 +61,38 @@
     function rewardTitle(match) {
       return match.rewards.map(r => [r.qty, r.name || r.ref].filter(v => v != null).join(" × ")).join(", ") || "Reward";
     }
+    let activeReward;
+    function rewardKey(match) {
+      return JSON.stringify([match.neighbor.ref, match.stage, match.track, rewardTitle(match)]);
+    }
+    function editProgress(match, report) {
+      const progress = byId("progress");
+      progress.hidden = !hostCapabilities.serverTools || !toolArguments;
+      byId("progress-neighbor").textContent = "Progress with " + match.neighbor.name;
+      const form = progress.querySelector("form");
+      const stage = form.elements.completed_stage;
+      for (const input of form.querySelectorAll("input")) {
+        input.value = report[input.name] ?? "";
+        input.oninput = () => stage.setCustomValidity("");
+      }
+      byId("pass").value = report.has_travel_pass == null ? "" : report.has_travel_pass ? "yes" : "no";
+      stage.setCustomValidity("");
+      form.onsubmit = event => {
+        event.preventDefault();
+        if (!stage.value && form.elements.remaining_for_next_stage.value) {
+          stage.setCustomValidity("Include the last completed stage. Use 0 before stage one.");
+          stage.reportValidity();
+          return;
+        }
+        const args = {neighbor: match.neighbor.ref};
+        for (const input of form.querySelectorAll("input")) args[input.name] = input.value ? input.valueAsNumber : null;
+        const pass = byId("pass").value;
+        args.has_travel_pass = pass ? pass === "yes" : null;
+        choose(match.neighbor.name, args);
+      };
+    }
     function showReward(match, report) {
+      activeReward = rewardKey(match);
       const area = byId("estimate");
       const b = match.budget;
       area.replaceChildren(element("h1", rewardTitle(match)),
@@ -49,19 +104,39 @@
       if (report.remaining_for_next_stage != null) facts.push(report.remaining_for_next_stage + " left on the next stage");
       if (report.available_archiboos != null) facts.push(report.available_archiboos + " on hand");
       if (facts.length) area.append(element("p", facts.join(" · "), "source"));
-      if (b.additional_archiboos_needed > 0 && b.shortfall_if_listed_rewards_collected != null) {
+      if (b.shortfall_if_listed_rewards_collected != null && b.shortfall_if_listed_rewards_collected < b.additional_archiboos_needed) {
         const left = b.shortfall_if_listed_rewards_collected;
         area.append(element("p", left === 0 ? "The listed Footprints rewards would cover the gap."
           : "Collect all listed Footprints rewards and you’ll still have " + left + " more to earn."));
+      } else if (b.additional_archiboos_at_most > 0 && b.shortfall_range_if_listed_rewards_collected) {
+        const {minimum, maximum} = b.shortfall_range_if_listed_rewards_collected;
+        const amount = minimum ? minimum + "–" + maximum : "up to " + maximum;
+        area.append(element("p", maximum === 0 ? "The listed Footprints rewards would cover the gap."
+          : "After collecting the listed rewards, you may need " + amount + " more Archiboos."));
       }
       if (match.extra_copy_archiboos != null) {
         area.append(element("p", "Extra copy · " + match.extra_copy_archiboos + " Archiboos separately"));
       }
     }
-    function render(result) {
+    function render(result, planet, updated = false) {
       const plan = result?.structuredContent;
       if (result?.isError || !plan) return status("Couldn’t open the Keepsake budget. Ask again with a Neighbor or reward.");
+      planetStatus("");
+      byId("neighbor-picker").hidden = true;
+      if (!updated) byId("progress").open = false;
       if (plan.status === "choose_neighbor") {
+        if (hostCapabilities.serverTools && toolArguments && plan.neighbors.length) {
+          byId("choices").hidden = byId("progress").hidden = true;
+          for (const id of ["season", "estimate", "footprints"]) byId(id).replaceChildren();
+          showChoices("neighbor", plan.neighbors.map(item => item.name), null, 1, name => {
+            const neighbor = plan.neighbors.find(item => item.name === name);
+            choose(name, {neighbor: neighbor.ref, completed_stage: null, remaining_for_next_stage: null});
+          });
+          activeReward = null;
+          byId("status").hidden = true;
+          byId("card").hidden = false;
+          return;
+        }
         return status("Choose a Neighbor with your assistant: " + plan.neighbors.map(item => item.name).join(", ") + ".");
       }
       if (plan.status === "reward_not_found") return status("No match. Check the reward name or try a catalogue ID.");
@@ -73,8 +148,17 @@
       byId("choices").hidden = plan.matches.length < 2;
       picker.replaceChildren(...plan.matches.map((match, i) =>
         new Option(match.neighbor.name + " · " + match.stage + " · " + rewardTitle(match), String(i))));
-      picker.onchange = () => showReward(plan.matches[picker.selectedIndex], plan.player_report);
-      showReward(plan.matches[0], plan.player_report);
+      const index = updated ? plan.matches.findIndex(m => rewardKey(m) === activeReward) : -1;
+      picker.selectedIndex = Math.max(0, index);
+      let current = plan.matches[picker.selectedIndex];
+      editProgress(current, plan.player_report);
+      showReward(current, plan.player_report);
+      picker.onchange = () => {
+        const next = plan.matches[picker.selectedIndex];
+        if (next.neighbor.ref !== current.neighbor.ref) editProgress(next, plan.player_report);
+        current = next;
+        showReward(current, plan.player_report);
+      };
       const tasks = byId("footprints");
       tasks.replaceChildren();
       const outlook = plan.footprints_outlook;

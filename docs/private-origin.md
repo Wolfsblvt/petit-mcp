@@ -12,7 +12,9 @@ When a connected assistant supports MCP Apps, asking “What should I do first i
 
 Browser preview of the MCP card using a synthetic journal. The two lists are expanded.
 
-For a [Snowfall Keepsake](source-coverage.md#season-of-snowfall-keepsakes), tell the assistant the Neighbor, last completed stage, amount left on the next stage and Archiboos on hand. **Browse rewards** switches among matches in the answer. Open Footprints count as possible earnings until you collect them. A move-in question uses separate evidence. Give your Starsea encounter count and Bond level to see the next step beside the reported progress and season cutoff.
+For a [Snowfall Keepsake](source-coverage.md#season-of-snowfall-keepsakes), ask for a Neighbor or reward, then use **Browse rewards** to switch among matches. In an interactive card, **Update your estimate** lets you enter the last completed stage, amount left on the next stage, Archiboos on hand and Travel Pass status. Leave unknown amounts blank. Choose **Recalculate** to use those values for this Neighbor. Open Footprints count as possible earnings until you collect them.
+
+A move-in question uses separate evidence. Give your Starsea encounter count and Bond level to see the next step beside the reported progress and season cutoff.
 
 <img src="images/assistant-snowfall.png" width="320" alt="The sample Frost lantern requires a pass and three more Archiboos. The open Garden task offers two.">
 

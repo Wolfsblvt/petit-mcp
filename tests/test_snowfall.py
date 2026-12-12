@@ -70,6 +70,10 @@ class SnowfallPlanner(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(answer["footprints_outlook"]["potential_archiboos"], 1)
             self.assertEqual([c.args[0] for c in fetch.await_args_list], list(tables))
             self.assertTrue(all(c.kwargs == {"langs": "deu,eng"} for c in fetch.await_args_list))
+            uncertain = await plan_snowfall_keepsake("neighbor.7", "Windswept lantern", 0, None, 5, False, "deu", report)
+            budget = uncertain["matches"][0]["budget"]
+            self.assertEqual(budget["shortfall_range_if_listed_rewards_collected"], {"minimum": 2, "maximum": 8})
+            self.assertNotIn("shortfall_if_listed_rewards_collected", budget)
             clock.now.return_value = snowfall.END
             ended = await plan_snowfall_keepsake("Gale", "Bell", 2, 11, 0, True, checklist=report)
             self.assertEqual(ended["pass_period"], "ended")

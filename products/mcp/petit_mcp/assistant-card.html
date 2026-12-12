@@ -25,13 +25,13 @@
       border: 1px solid var(--rule); border-radius: .5rem; background: var(--paper); cursor: pointer; }
     .options button[aria-pressed="true"] { border-color: var(--leaf); font-weight: 650; }
     #checklist .options { margin-block: .35rem .65rem; }
-    #duration input, #counts input, #checklist input, select { width: 6rem; padding: .4rem; border: 1px solid var(--rule); border-radius: .5rem;
+    #duration input, #counts input, #checklist input, #progress input, select { width: 6rem; padding: .4rem; border: 1px solid var(--rule); border-radius: .5rem;
       color: var(--ink); background: var(--paper); font: inherit; }
-    #counts label { display: flex; justify-content: space-between; gap: .5rem; align-items: center; margin: .4rem 0; }
-    #counts input, #checklist input { min-height: 44px; text-align: right; }
+    #counts label, #progress label { display: flex; justify-content: space-between; gap: .5rem; align-items: center; margin: .4rem 0; }
+    #counts input, #checklist input, #progress input { min-height: 44px; text-align: right; }
     #counts .options { margin-top: .8rem; }
     select { width: 100%; min-height: 44px; margin-block: .35rem .7rem; }
-    #duration button, #compare-rewards { background: var(--leaf); color: var(--paper); }
+    #duration button, #compare-rewards, #progress button { background: var(--leaf); color: var(--paper); }
     ol { margin: .5rem 0 0; padding-left: 1.5rem; }
     ul { margin: .5rem 0; padding-left: 1.5rem; }
     li { padding-left: .2rem; }
@@ -92,10 +92,14 @@
       if (!canChoose) options.append(element("p", id === "planet"
         ? "Tell your assistant which UID and server to use." : "Tell your assistant which shop label to use.", "source"));
     }
+    function setPending(request) {
+      pending = request;
+      const controls = "#checklist button, #checklist input, #progress fieldset, #reward, #neighbor-picker";
+      for (const control of document.querySelectorAll(controls)) control.disabled = Boolean(request);
+    }
     function choose(label, args) {
       const id = nextId++;
-      for (const control of document.querySelectorAll("#checklist button, #checklist input")) control.disabled = true;
-      pending = {id, args: {...toolArguments, ...args}, minutes: args.minutes};
+      setPending({id, args: {...toolArguments, ...args}, minutes: args.minutes});
       planetStatus("Opening the " + viewName + " for " + label + "…");
       send({id, method: "tools/call", params: {name: toolName, arguments: pending.args}});
     }
@@ -140,33 +144,37 @@
         new ResizeObserver(() => send({method: "ui/notifications/size-changed",
           params: {height: Math.ceil(document.body.getBoundingClientRect().height)}})).observe(document.body);
       } else if (ready && message.method === "ui/notifications/tool-input") {
-        pending = null;
+        setPending(null);
         toolArguments = message.params?.arguments ?? {};
         status("Opening your " + viewName + "…");
         if (byId("planet-picker")) showPickers([], null, [], null);
       } else if (ready && message.method === "ui/notifications/tool-result") {
-        pending = null;
+        setPending(null);
         planets = [];
         shops = [];
         render(message.params);
       } else if (ready && pending && message.id === pending.id && !message.method) {
         const {args, minutes} = pending;
-        pending = null;
-        for (const control of document.querySelectorAll("#checklist button, #checklist input")) control.disabled = false;
+        setPending(null);
         const data = message.result?.structuredContent;
         const planet = args.uid && args.server ? {uid: args.uid, server: args.server} : null;
         if (message.error || message.result?.isError || !data ||
             (planet && !matchesPlanet(data, planet)) || (args.shop_label && args.shop_label !== data.shop_label) ||
-            (minutes && data.session_plan?.available_minutes !== minutes)) {
+            (minutes && data.session_plan?.available_minutes !== minutes) ||
+            (toolName === "plan_snowfall_keepsake" && !data.matches?.some(m => m.neighbor.ref === args.neighbor))) {
           planetStatus("Couldn’t open that " + viewName + ". Choose again or ask your assistant.");
           return;
         }
         toolArguments = args;
-        render(message.result, planet);
+        render(message.result, planet, true);
         const heading = byId("card").querySelector("h1");
         if (heading) { heading.tabIndex = -1; heading.focus(); }
         const selection = {};
         const labels = [];
+        if (toolName === "plan_snowfall_keepsake") {
+          selection.snowfall = data.player_report;
+          labels.push("this Keepsake progress " + JSON.stringify(data.player_report));
+        }
         if (planet) {
           selection.selected_planet = planet;
           labels.push("planet " + planet.uid + " · " + planet.server);
