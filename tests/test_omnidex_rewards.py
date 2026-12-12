@@ -134,4 +134,5 @@ class OmnidexRewards(unittest.IsolatedAsyncioTestCase):
             fetch.return_value = {"status": "rate_limited"}
             unavailable = await what_should_i_do_next(minutes=10, prioritize_reward=True)
             self.assertEqual(unavailable["reward_status"], "rate_limited")
+            self.assertIn("limiting requests", unavailable["reward_message"])
             self.assertEqual(unavailable["recommendations"], ordinary["recommendations"])

@@ -39,6 +39,27 @@ class TerminalPlan(unittest.TestCase):
             with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
                 self.run_plan("--subgroup", *values)
 
+    def test_interactive_counts_can_be_corrected_replaced_and_cleared(self):
+        table = {"sections": [{"id": "collection-milestones", "rows": [
+            {"category": {"eng": "Flowers"}, "count": 10}, {"category": {"eng": "Fish"}, "count": 20}]},
+            {"id": "archivist-ranks", "rows": [{"score": 0}]}]}
+        commands = ["rewards", "Flowers 9 fish 0", "rewards fish", "rewards fish 1 fish 2",
+                    "rewards", "", "7", "rewards fish 18", "rewards fish 20", "rewards card", "rewards off", ""]
+        with patch("builtins.input", side_effect=commands), patch(
+                "petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "source": "Fixture", "data": table}):
+            output = self.run_plan("--interactive", "--no-reward")
+        self.assertIn("Supply one count per subgroup", output)
+        self.assertIn("Give each track a count", output)
+        self.assertEqual(output.count("flowers: 9 recorded"), 2)
+        self.assertIn("This visit's discovery counts: flowers 9, fish 0", output)
+        self.assertIn("fish: 18 recorded, next reward at 20", output)
+        self.assertIn("No higher reward is listed", output)
+        self.assertIn("supply a discovery count", output)
+        final = output.rsplit("Your Petit Planet play plan", 1)[1]
+        self.assertIn("Your session: 7 minutes", final)
+        self.assertNotIn("supply a discovery count", final)
+        self.assertNotIn("This visit's discovery counts", final)
+
     def test_keep_the_whole_recorded_bag_without_needing_a_market_or_catalogue(self):
         self.run_plan("--uid", "1", "--server", "fixture", "bag", "record", "--id", "crop.1", "4")
         output = self.run_plan("--sell-from-bag", "--keep", "crop.1", "4")

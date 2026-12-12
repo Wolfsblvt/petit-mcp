@@ -142,6 +142,8 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
             lines.append(f"   Outside this budget: {plain(goal['title'])} ({goal['estimated_minutes']} min)")
         for goal in budget.get("goals_without_estimates", []):
             lines.append(f"   No estimate yet: {plain(goal['title'])}")
+    if plan.get("reward_message"):
+        lines.append(plain(plan["reward_message"]))
     for index, rec in enumerate(plan["recommendations"], 1):
         lines.extend(["", f"{index}. {plain(rec['action'])}", "   " + plain(rec["reason"])])
         evidence = plain(rec["source"] or "Source unavailable")
@@ -520,11 +522,49 @@ def session_goal(*, create: bool) -> None:
         print(f"Goal not saved. Invalid {problem['loc'][-1]}. {problem['msg']}")
 
 
+def subgroup_counts(pairs: list[list[str]]) -> omnidex_rewards.SubgroupCounts:
+    """Validate all counts together so a typo leaves the current comparison intact."""
+    if len(dict(pairs)) != len(pairs):
+        raise ValueError("Supply one count per subgroup.")
+    try:
+        values = {track: int(count) for track, count in pairs}
+        return TypeAdapter(omnidex_rewards.SubgroupCounts).validate_python(values)
+    except ValueError as exc:
+        raise ValueError("Use a nonnegative whole count for fish, insects, shore-dwellers, crops or flowers.") from exc
+
+
+def session_rewards(args: argparse.Namespace, counts: list[str]) -> bool:
+    """Replace this visit’s comparison only after a complete choice."""
+    if not counts:
+        print("Enter all known counts for this visit. A new list replaces the old one.")
+        print("Choose from fish, insects, shore-dwellers, crops and flowers. Example: flowers 9 fish 0")
+        counts = input("Counts, 'card' for card only, or Enter to cancel: ").lower().split()
+        if not counts:
+            return False
+    if counts in (["card"], ["off"]):
+        args.subgroup = None
+        args.reward = counts == ["card"]
+        return True
+    if len(counts) % 2:
+        print("Give each track a count, for example 'rewards flowers 9'.")
+        return False
+    try:
+        args.subgroup = subgroup_counts([counts[i:i + 2] for i in range(0, len(counts), 2)])
+    except ValueError as error:
+        print(error)
+        return False
+    args.reward = True
+    return True
+
+
 def session_choice(args, first, remaining, reopen) -> str:
     """Keep the possible actions visible after comparing readings or correcting input."""
     while True:
         print("\nEnter minutes to replan, 'changes' to catch up, or press Enter to close.")
         print("Type 'add' for a new goal or 'goals' to view and edit your list.")
+        if args.subgroup:
+            print("This visit's discovery counts: " + ", ".join(f"{key} {count}" for key, count in args.subgroup.items()))
+        print("Type 'rewards' to compare Omnidex counts or 'rewards off' to skip rewards.")
         if first:
             suffix = f" and allow {minutes_text(remaining)} for the rest" if remaining is not None else ""
             print(f"Type 'finish' to complete {plain(first['action'])}{suffix}.")
@@ -535,6 +575,10 @@ def session_choice(args, first, remaining, reopen) -> str:
             if choice in {"add", "goals"}:
                 session_goal(create=choice == "add")
                 return "refresh"
+            if choice == "rewards" or choice.startswith("rewards "):
+                if session_rewards(args, choice.split()[1:]):
+                    return "refresh"
+                continue
         except EOFError:
             return ""
         if not choice or (choice == "finish" and first) or (choice == "undo" and reopen):
@@ -689,13 +733,10 @@ def main(argv=None):
     if args.subgroup:
         if args.command or args.reward is False:
             parser.error("Use --subgroup when opening a plan with reward advice.")
-        if len(dict(args.subgroup)) != len(args.subgroup):
-            parser.error("Supply one count per subgroup.")
         try:
-            values = {track: int(count) for track, count in args.subgroup}
-            args.subgroup = TypeAdapter(omnidex_rewards.SubgroupCounts).validate_python(values)
-        except ValueError:
-            parser.error("Use a nonnegative whole count for fish, insects, shore-dwellers, crops or flowers.")
+            args.subgroup = subgroup_counts(args.subgroup)
+        except ValueError as error:
+            parser.error(str(error))
     if (args.keep or args.sell_from_bag or args.cook_before_selling) and (args.sell or args.command):
         parser.error("Use recorded bag sale options when opening a plan without explicit --sell quantities.")
     keep = {} if args.sell_from_bag else None

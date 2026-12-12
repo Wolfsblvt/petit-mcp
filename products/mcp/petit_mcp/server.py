@@ -830,7 +830,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                     "reason": f"Every named candidate has a visit recorded since {itinerary['since']}."})
     elif len(roles) > 1:
         suggestions.append(choose_planet_move(roles))
-    reward_status = None
+    reward_info = {}
     if prioritize_reward:
         reward = (await plan_omnidex_rewards(uid, server, subgroup_counts=subgroup_counts, language=language)
                   if len(roles) <= 1 else {"status": "choose_role"})
@@ -840,7 +840,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
             states = book.recipe_collection_states(role["uid"], role["server"])
             records = book.ingredient_counts(role["uid"], role["server"])
             dish = await recipes.reward_dish(states, language, records, role["uid"], role["server"])
-        reward_status = omnidex_rewards.prioritize(suggestions, reward, dish=dish)
+        reward_info = omnidex_rewards.prioritize(suggestions, reward, dish=dish)
     suggestions[:0] = birthday_visits
     if snowfall_invitation is not None:
         suggestions.insert(0, snowfall.invitation_move(snowfall_invitation, datetime.now(UTC)))
@@ -854,7 +854,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
             **({"birthday_plan": birthday_plan} if birthday_plan is not None else {}),
             **({"recorded_harvest": bag_sale} if bag_sale is not None else {}),
             **({"daily_plan": daily} if daily is not None else {}),
-            **({"reward_status": reward_status} if prioritize_reward else {}),
+            **reward_info,
             "matching_planets": roles, **({"harvest_comparison": sale} if sale is not None else {}),
             "coverage": "Recorded goals and observed shop period. Daily tasks come from the supplied checklist. "
                         "Unreported inventory, task progress and quest completion are unknown."}

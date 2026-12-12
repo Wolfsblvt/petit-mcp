@@ -1452,7 +1452,7 @@ def application(settings: CommunitySettings, keys=None):
                         "price_range_lookup": "assess_home_crop_bids", "label": shop_label,
                         "source": shop["source"], "observed_at": shop["observed_at"], "bids": bids,
                         "expires_unix": shop["facts"]["crop_refresh_end_unix"]})
-        reward_status = None
+        reward_info = {}
         if prioritize_reward:
             if len(roles) == 1:
                 reward = await plan_omnidex_rewards(roles[0]["uid"], roles[0]["server"], subgroup_counts, language)
@@ -1466,7 +1466,7 @@ def application(settings: CommunitySettings, keys=None):
                 states = await journal.recipe_collection_states(player, uid, server)
                 counts = await journal.ingredient_counts(player, uid, server)
                 dish = await recipes.reward_dish(states, language, counts, uid, server)
-            reward_status = omnidex_rewards.prioritize(suggestions, reward, dish=dish)
+            reward_info = omnidex_rewards.prioritize(suggestions, reward, dish=dish)
         if snowfall_invitation is not None:
             suggestions.insert(0, snowfall.invitation_move(snowfall_invitation, datetime.now(UTC)))
         action = None
@@ -1476,7 +1476,7 @@ def application(settings: CommunitySettings, keys=None):
         return {"recommendations": suggestions, "session_plan": session_plan, "session_settings": settings, "open_goals": len(active),
                 **({"shop_label": shop_label} if shop_label is not None else {}),
                 **({"daily_plan": daily} if daily is not None else {}),
-                **({"reward_status": reward_status} if prioritize_reward else {}),
+                **reward_info,
                 "matching_planets": roles, **({"harvest_comparison": sale} if sale is not None else {}),
                 **({"recorded_harvest": bag_sale} if bag_sale is not None else {}),
                 "action": action,

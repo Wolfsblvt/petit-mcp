@@ -25,12 +25,26 @@ def session_priority(priority: bool | None, counts: SubgroupCounts | None) -> bo
     return True
 
 
-def prioritize(suggestions: list[dict], plan: dict, *, dish: dict | None = None) -> str:
+def prioritize(suggestions: list[dict], plan: dict, *, dish: dict | None = None) -> dict[str, str]:
     """Put tied discovery milestones first, leaving the other activities and their budget intact."""
     nearest = plan.get("nearest_known_collection_rewards") or []
     tracks = [row for row in plan.get("collection_tracks", []) if row["track"] in nearest]
     if not tracks:
-        return "no_known_collection_milestone" if plan["status"] == "ok" else plan["status"]
+        status = plan["status"]
+        if status == "ok":
+            known = any(row.get("current") is not None for row in plan["collection_tracks"])
+            message = ("No higher reward is listed for the counts you have. Check claims in your Omnidex." if known else
+                       "No matching discovery counts yet. Try supplying a fish or flower count.")
+            status = "no_known_collection_milestone"
+        elif status == "choose_role":
+            message = "Choose one planet to compare its Omnidex rewards."
+        elif status in {"not_connected", "role_unavailable", "no_saved_observation"}:
+            message = "For reward advice, supply a discovery count or select a saved Planet Card."
+        elif status == "rate_limited":
+            message = "The reward catalogue is limiting requests. Try again later."
+        else:
+            message = "The Omnidex reward table couldn’t be read. Try again later."
+        return {"reward_status": status, "reward_message": message}
     gap = tracks[0]["next_threshold"]["remaining"]
     names = " or ".join(row["track"] for row in tracks)
     action = f"Check your Omnidex for one undiscovered entry in {names}."
@@ -47,7 +61,7 @@ def prioritize(suggestions: list[dict], plan: dict, *, dish: dict | None = None)
                  "observed_at": row["count_observed_at"], **row["next_threshold"],
                  **({"recipe_lookup": row["recipe_lookup"]} if "recipe_lookup" in row else {})} for row in tracks],
             "coverage": "Choose one track. Discoveries and reward claims need in-game confirmation."})
-    return plan["status"]
+    return {"reward_status": plan["status"]}
 
 
 def reward_items(row: dict, language: str) -> list:

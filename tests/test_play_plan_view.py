@@ -178,6 +178,9 @@ async def browser_specimen():
                     assert "Pick pears · Set 2" in tasks and "Water trees · Set 3" in tasks
                     assert "1 more to reach 3 · 1 × Ticket" in tasks
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        "recommendations": rows, **omnidex_rewards.prioritize(rows, {"status": "rate_limited"})}})
+                    assert "limiting requests" in await frame.locator("#first").inner_text()
                     omnidex_rewards.prioritize(rows, {"status": "ok", "source": "Sample catalogue",
                         "nearest_known_collection_rewards": ["flowers"], "collection_tracks": [
                             {"track": "flowers", "current": 8, "count_source": "player supplied for this request",
@@ -188,6 +191,7 @@ async def browser_specimen():
                     await frame.get_by_text("Next Omnidex rewards").click()
                     first = await frame.locator("#first").inner_text()
                     assert "flowers · 8 of 10 · 3 × Ribbon" in first and "player supplied for this request" in first
+                    assert "limiting requests" not in first
                     assert not await frame.locator("#checklist").inner_text()
 
                     # A reported subgroup count follows a time change, never a switch to another planet.

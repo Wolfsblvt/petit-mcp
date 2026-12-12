@@ -69,6 +69,7 @@ class PlayPlan(TypedDict):
     matching_planets: list[dict[str, Any]]
     coverage: str
     reward_status: NotRequired[str | None]
+    reward_message: NotRequired[str | None]
     harvest_comparison: NotRequired[dict[str, Any] | None]
     daily_plan: NotRequired[dict[str, Any] | None]
 

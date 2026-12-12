@@ -217,6 +217,7 @@
       if (!rows.length) { status("This plan has no suggested moves."); return; }
       const sale = plan.harvest_comparison ?? plan.recorded_harvest?.sale;
       byId("first").replaceChildren(recommendation(rows[0], "h1", sale));
+      if (plan.reward_message) byId("first").append(element("p", plan.reward_message, "source"));
       byId("checklist").replaceChildren(...dailyChecklist(plan.daily_plan));
       const roles = plan.matching_planets ?? [];
       const labels = plan.recorded_harvest?.labels ?? plan.harvest_comparison?.boards?.map(b => b.label) ?? [];
