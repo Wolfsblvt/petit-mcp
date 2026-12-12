@@ -13,7 +13,7 @@ from . import catalogue, recipes
 from .harvest import Harvest
 from .ingredients import BagCounts
 from .server import (forget_ingredient_count, forget_neighbor_visit, journal, list_goals, list_ingredient_counts,
-                     list_neighbor_visits, record_bag_counts, record_named_bag_counts, record_neighbor_visit,
+                     list_neighbor_visits, plan_recipe_from_journal, record_bag_counts, record_named_bag_counts, record_neighbor_visit,
                      save_goal, what_should_i_do_next)
 
 
@@ -259,7 +259,7 @@ def run_visit(args, parser):
         parser.error(f"Invalid {problem['loc'][0]}. {problem['msg']}")
 
 
-async def cooking_list(entries):
+async def cooking_list(entries, language="eng"):
     """Resolve displayed dish names locally. A lowercase catalogue slug can be used directly."""
     portions = {}
     for label, amount in entries:
@@ -275,7 +275,7 @@ async def cooking_list(entries):
     names = [name for name in portions if not catalogue.SEGMENT.fullmatch(name)]
     matched = {}
     if names:
-        result = await catalogue.match_names(names, "eng", kind="recipe")
+        result = await catalogue.match_names(names, language, kind="recipe")
         if result["status"] != "ok":
             raise ValueError(f"Recipe names unavailable: {plain(result['status'])}. Try the catalogue slug.")
         if result["unresolved"]:
@@ -292,6 +292,42 @@ async def cooking_list(entries):
             raise ValueError("Two entries select the same dish. Give its total craft count once.")
         crafts[slug] = count
     return TypeAdapter(recipes.CraftingList).validate_python(crafts)
+
+
+async def recipe_from_bag(args, role):
+    """Show the largest counted batch and the missing ingredients for one more craft."""
+    slugs = await cooking_list([(args.dish, 1)], args.language)
+    result = await validate_call(plan_recipe_from_journal)(**role, slug=next(iter(slugs)), language=args.language)
+    if result["status"] != "ok":
+        raise ValueError(f"Recipe lookup: {plain(result['status'])}. Check the name or catalogue slug and try again.")
+    print(plain(result.get("name") or args.dish))
+    comparison = result["stock_comparison"]
+    capacity = comparison["batch_capacity"]
+    if capacity is None:
+        print("The catalogue has incomplete ingredient requirements. Check the recipe in game.")
+        return
+    crafts = capacity["crafts_from_counted_stacks"]
+    print(f"Your counted stacks cover {crafts} complete " + ("craft." if crafts == 1 else "crafts."))
+    names = {item["id"]: item.get("name") or item["id"] for slot in result["requirements"] for item in slot["alternatives"]}
+    print(f"For craft {crafts + 1}:")
+    shortages = capacity["next_batch_shortages"]
+    for slot in shortages:
+        print(f"   {plain(slot['label'] or 'Ingredient slot')}: {slot['unfilled']} still unfilled")
+    unchecked = dict.fromkeys(item for slot in shortages for item in slot["unrecorded_options"])
+    if not unchecked and capacity["next_batch_status"] == "check_unrecorded_counts":
+        # A substitute in a filled slot can free its counted ingredient for another slot.
+        unchecked = dict.fromkeys(item for slot in comparison["slots"] for item in slot["unrecorded_options"])
+    if unchecked:
+        print("Check uncounted stacks: " + ", ".join(plain(names[item]) for item in unchecked))
+    if any(slot["options_partial"] for slot in shortages):
+        print("The catalogue lists only some substitutions. Check the other options in game.")
+    for row in capacity["check_grades_for"]:
+        print(f"Check {plain(row['ingredient'] or 'ingredient')} grade: {plain(str(row['grade']))}")
+    if result.get("station"):
+        print("Cookware: " + plain(result["station"]))
+    for row in comparison["records_used"]:
+        print(f"   {row['quantity']} x {plain(row.get('name') or row['item_id'])} | counted {observation_time(row['observed_at'])}")
+    print("Confirm your recipe unlock and bag in game.")
 
 
 def main(argv=None):
@@ -313,6 +349,9 @@ def main(argv=None):
     parser.add_argument("--keep", nargs=2, metavar=("ITEM_ID", "QUANTITY"), action="append",
                         help="Reserve this many units of a recorded bag item before pricing a sale. Repeat for other items.")
     commands = parser.add_subparsers(dest="command")
+    recipe = commands.add_parser("recipe", help="See how many crafts your recorded bag covers and what to gather next")
+    recipe.add_argument("dish", help="A recipe name or catalogue slug")
+    recipe.add_argument("--language", default="eng", help="Recipe language, such as eng or deu")
     bag = commands.add_parser("bag", help="Record, read or forget dated bag counts for one planet")
     bag_actions = bag.add_subparsers(dest="bag_action", required=True)
     bag_actions.add_parser("list", help="Show the catalogue ID, count, source and observation time")
@@ -365,10 +404,17 @@ def main(argv=None):
         parser.error("--visits-since requires a time zone, for example 2026-03-01T10:00:00+01:00")
     if args.state_dir:
         os.environ["PETIT_STATE_DIR"] = str(args.state_dir.resolve())
-    if args.command in {"bag", "visit"}:
+    if args.command in {"bag", "visit", "recipe"}:
         if any(value is not None for value in (args.minutes, args.reward, args.sell, args.birthdays_on, args.visits_since)):
             parser.error("Use session planning options when opening a plan.")
-        if args.command == "bag":
+        if args.command == "recipe":
+            role = selected_role(args, recipe)
+            try:
+                logging.getLogger("httpx").setLevel(logging.WARNING)
+                asyncio.run(recipe_from_bag(args, role))
+            except ValueError as error:
+                recipe.error(str(error))
+        elif args.command == "bag":
             run_bag(args, bag)
         else:
             run_visit(args, visits)

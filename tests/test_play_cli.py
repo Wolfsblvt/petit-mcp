@@ -48,6 +48,22 @@ class TerminalPlan(unittest.TestCase):
             with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
                 self.run_plan("--cook-before-selling", "pear-tart", "0")
 
+    def test_recipe_command_uses_one_planets_dated_bag_and_explains_the_next_craft(self):
+        self.run_plan("--uid", "42", "--server", "fixture", "bag", "record", "--id", "crop.1", "5")
+        self.run_plan("--uid", "42", "--server", "other", "bag", "record", "--id", "crop.1", "25")
+        dish = {"status": "ok", "name": "Birnentorte", "requirements": [
+            {"label": "Obst", "quantity": 2, "alternatives": [{"id": "crop.1", "name": "Birne"},
+                                                             {"id": "crop.2", "name": "Apfel"}]}]}
+        lookup = {"status": "ok", "matched": {"Birnentorte": {"slug": "pear-tart"}}, "unresolved": []}
+        with patch("petit_mcp.recipes.plan", return_value=dish), patch("petit_mcp.catalogue.match_names", return_value=lookup) as names:
+            output = self.run_plan("--server", "fixture", "recipe", "Birnentorte", "--language", "deu")
+            names.assert_awaited_once_with(["Birnentorte"], "deu", kind="recipe")
+        self.assertIn("2 complete crafts", output)
+        self.assertIn("For craft 3:", output)
+        self.assertIn("Obst: 1 still unfilled", output)
+        self.assertIn("Check uncounted stacks: Apfel", output)
+        self.assertIn("5 x Birne | counted", output)
+
     def test_bag_updates_keep_newer_counts_and_distinguish_zero_from_forgetting(self):
         role = ["--uid", "42", "--server", "fixture"]
         when = "2026-03-01T10:00:00Z"
