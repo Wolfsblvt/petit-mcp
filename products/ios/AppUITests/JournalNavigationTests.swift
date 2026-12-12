@@ -1,6 +1,26 @@
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    func testExportAndPreviewADevicePlanInFiles() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["My play plan"].tap()
+        app.buttons["Transfer play plan"].tap()
+        app.buttons["Export this plan to Files"].tap()
+        let save = app.buttons["Save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 15))
+        save.tap()
+        XCTAssertTrue(app.staticTexts["Play plan exported."].waitForExistence(timeout: 10))
+        app.buttons["Import a plan from Files"].tap()
+        let file = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Petit Planet play plan")).firstMatch
+        if !file.waitForExistence(timeout: 4), app.buttons["Recents"].exists { app.buttons["Recents"].tap() }
+        XCTAssertTrue(file.waitForExistence(timeout: 10))
+        file.tap()
+        XCTAssertTrue(app.buttons["Restore this plan"].waitForExistence(timeout: 10))
+        app.buttons["Cancel import"].tap()
+        XCTAssertFalse(app.buttons["Restore this plan"].exists)
+    }
+
     func testSaveIngredientCountAndPriceSurplusForCookingGoal() {
         let app = XCUIApplication()
         app.launch()
