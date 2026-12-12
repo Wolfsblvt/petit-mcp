@@ -831,12 +831,13 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     if prioritize_reward:
         reward = (await plan_omnidex_rewards(uid, server, language=language)
                   if len(roles) <= 1 else {"status": "choose_role"})
-        reward_status = omnidex_rewards.prioritize(suggestions, reward)
+        dish = None
         if reward.get("nearest_known_collection_rewards") == ["dishes"]:
             role = reward["role"]
             states = book.recipe_collection_states(role["uid"], role["server"])
             records = book.ingredient_counts(role["uid"], role["server"])
-            suggestions[0]["dish_to_check"] = await recipes.reward_dish(states, language, records, role["uid"], role["server"])
+            dish = await recipes.reward_dish(states, language, records, role["uid"], role["server"])
+        reward_status = omnidex_rewards.prioritize(suggestions, reward, dish=dish)
     suggestions[:0] = birthday_visits
     if snowfall_invitation is not None:
         suggestions.insert(0, snowfall.invitation_move(snowfall_invitation, datetime.now(UTC)))
