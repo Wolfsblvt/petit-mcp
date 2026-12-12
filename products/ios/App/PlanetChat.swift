@@ -132,6 +132,25 @@ private struct ReportNeighborVisit: FoundationModels.Tool {
 }
 
 @available(iOS 26, *)
+private struct LookUpCropGrade: FoundationModels.Tool {
+    let name = "lookup_crop_grade"
+    let description = "Look up a player's displayed crop name or exact grade ID. Use the returned market item ID when the player asks to record a crop count. Ask which grade they mean when the name is ambiguous."
+    let session: LocalPlanetSession
+    let evidence: JournalEvidence
+
+    @Generable struct Arguments {
+        @Guide(description: "The crop name or exact ID to find in the English harvest table.") var query: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        let answer = try await session.lookupCropGrade(arguments.query)
+        try Task.checkCancellation()
+        await evidence.record(answer)
+        return answer
+    }
+}
+
+@available(iOS 26, *)
 private struct LookUpNeighbor: FoundationModels.Tool {
     let name = "lookup_neighbor_gifts"
     let description = "Search Miracle Parade by Neighbor name or read a returned slug for gift preferences and birthday."
@@ -327,7 +346,8 @@ private struct DevicePlanetChat: View {
                 let change = ChangePlayGoal(session: opened, evidence: evidence)
                 let neighbors = LookUpNeighbor(session: opened, evidence: evidence)
                 let visit = PlanNeighborGift(session: opened, evidence: evidence)
-                var tools: [any FoundationModels.Tool] = [tool, change, recipes, neighbors, visit]
+                let crops = LookUpCropGrade(session: opened, evidence: evidence)
+                var tools: [any FoundationModels.Tool] = [tool, change, recipes, neighbors, visit, crops]
                 if scope.role != nil {
                     tools.append(ReportNeighborVisit(session: opened, evidence: evidence))
                     tools.append(ChangeCropBag(session: opened, evidence: evidence))
