@@ -117,6 +117,11 @@ private struct FirstMoveDetails<Controls: View>: View {
                 NavigationLink("Edit this plan") {
                     PlayPlanView(journal: .device, scope: saved.scope, readings: saved.readings)
                 }
+                if let checklist = saved.plan.checklist {
+                    NavigationLink("Saved checklist") {
+                        SavedChecklistView(journal: .device, scope: saved.scope, checklist: checklist)
+                    }
+                }
                 if saved.scope == .personal, !saved.plan.watches.isEmpty {
                     if let shop {
                         let times = [Date.now, shop.observedAt, shop.endsAt, shop.board?.observedAt].compactMap { $0 }

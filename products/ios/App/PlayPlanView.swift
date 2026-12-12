@@ -28,7 +28,13 @@ struct PlayPlanView: View {
                     if sample { Text("Sample goals last while the sample planet is open.") }
                     else if scope.role == nil { Text("These goals are for this device. Each saved planet also has its own play plan.") }
                 }
-                if plan.goals.isEmpty {
+                if let checklist = plan.checklist {
+                    NavigationLink {
+                        SavedChecklistView(journal: journal, scope: scope, checklist: checklist)
+                    } label: {
+                        LabeledContent("Saved checklist", value: "\(checklist.completed.count) of \(checklist.entries.count) done")
+                    }
+                } else if plan.goals.isEmpty {
                     Text("Add something you want to do next time you play.").foregroundStyle(.secondary)
                 }
                 goalSection("Next up", agenda.selected)
@@ -136,6 +142,18 @@ private struct PlayPlanFiles: View {
                     LabeledContent("Exported", value: preview.exportedAt.formatted())
                     Text("In the file: " + summary(preview.incoming))
                     Text("On this device: " + summary(preview.current))
+                    if let checklist = preview.incoming.checklist {
+                        DisclosureGroup("Checklist saved \(checklist.savedAt.formatted())") {
+                            ForEach(checklist.entries) { entry in
+                                Text((checklist.completed.contains(entry.id) ? "Done · " : "Open · ") + entry.label)
+                            }
+                        }
+                    }
+                    if preview.current.checklist != nil {
+                        Text(preview.incoming.checklist == nil
+                             ? "This file has no checklist. Restoring clears your current tasks and checkmarks."
+                             : "Restoring replaces your current tasks and checkmarks.")
+                    }
                     if !preview.incoming.watches.isEmpty || !preview.current.watches.isEmpty {
                         DisclosureGroup("Price watches in file (\(preview.incoming.watches.count))") {
                             ForEach(preview.incoming.watches) { watch in Text(watch.label) }
@@ -178,7 +196,7 @@ private struct PlayPlanFiles: View {
                     }
                     JournalImportButton(title: "Import a plan from Files", select: readPlan)
                 } footer: {
-                    Text("The file contains this plan’s goals, recipes, gifts, bag counts, visits and preferences. Device plans include price watches. Planet plans include the planet ID and server. Choose a private location in Files.")
+                    Text("The file contains this plan’s goals, checklist, recipes, gifts, bag counts, visits and preferences. Device plans include price watches. Planet plans include the planet ID and server. Choose a private location in Files.")
                 }
                 if let role = scope.role, !readings.isEmpty {
                     Section {
@@ -225,7 +243,7 @@ private struct PlayPlanFiles: View {
     }
 
     private func summary(_ plan: PlayGoals) -> String {
-        "\(plan.goals.count) goals · \(plan.cropBag.count + plan.ingredientBag.count) counted stacks · \(plan.visits.count) visit reports"
+        "\(plan.goals.count) goals · \(plan.checklist?.entries.count ?? 0) tasks · \(plan.cropBag.count + plan.ingredientBag.count) counted stacks · \(plan.visits.count) visit reports"
     }
 }
 

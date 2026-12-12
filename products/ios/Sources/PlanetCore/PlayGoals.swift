@@ -40,6 +40,7 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     public fileprivate(set) var goals: [PlayGoal] = []
     public fileprivate(set) var minutes: Int?
     public fileprivate(set) var collectionFocus: CollectionFocus?
+    public fileprivate(set) var checklist: DailyGuide.Checklist?
     fileprivate var reportedVisits: [ReportedVisit]?
     public var visits: [ReportedVisit] { reportedVisits ?? [] }
     fileprivate var reportedCrops: [BagCrop]?
@@ -84,7 +85,7 @@ public struct PlayGoalScope: Codable, Equatable, Sendable {
 public actor PlayGoalJournal {
     public static let device = PlayGoalJournal(file: URL.applicationSupportDirectory
         .appendingPathComponent("PlanetJournal", isDirectory: true).appendingPathComponent("play-goals.json"))
-    public enum InputError: Error { case invalidGoal, invalidMinutes, missingGoal, ambiguousGoal, invalidVisit, invalidBagCount, missingGradeTable, supersededCount, invalidWatch }
+    public enum InputError: Error { case invalidGoal, invalidMinutes, missingGoal, ambiguousGoal, invalidVisit, invalidBagCount, missingGradeTable, supersededCount, invalidWatch, changedChecklist, invalidChecklist }
     private struct Entry: Codable { let scope: PlayGoalScope; var plan: PlayGoals }
     private let file: URL?
     private var entries: [Entry]?
@@ -103,6 +104,17 @@ public actor PlayGoalJournal {
 
     public func read(_ scope: PlayGoalScope) throws -> PlayGoals {
         try load().first { $0.scope == scope }?.plan ?? PlayGoals()
+    }
+
+    /// A checkmark must still refer to the same selection if another window replaced the board.
+    @discardableResult
+    public func saveChecklist(_ next: DailyGuide.Checklist?, replacing previous: DailyGuide.Checklist?,
+                              in scope: PlayGoalScope) throws -> PlayGoals {
+        try update(scope) { plan in
+            guard plan.checklist == previous else { throw InputError.changedChecklist }
+            guard next?.valid != false else { throw InputError.invalidChecklist }
+            plan.checklist = next
+        }
     }
 
     /// Starmigo supplies no planet ID. Keep targets on the device plan and key by exact market grade.

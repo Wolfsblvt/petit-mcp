@@ -210,7 +210,9 @@ Open **Memos and unlocks** to browse feature requirements or search by title, Ne
 
 To try it offline, open **Explore a sample planet → Memos and unlocks** and plan the Orchard ferry. Two sample Memos share the required title. The guide keeps both clues visible so you can choose the relevant step.
 
-Open **Daily tasks** in the device journal or on one planet. Select only open tasks, using the objective and set to distinguish repeated titles. Activities shared by several boards rise to the top. Save one as a goal with your own estimate to include it in a timed visit. The board selection clears when you leave. Choose **First Bazaar tasks** and enter your completed count for the next one-time reward. The sample planet includes an offline orchard board.
+Open **Daily tasks** in the device journal or on one planet. Select only open tasks, using the objective and set to distinguish repeated titles. Activities shared by several boards rise to the top. Save one as a goal with your own estimate to include it in a timed visit. Choose **First Bazaar tasks** and enter your completed count for the next one-time reward. The sample planet includes an offline orchard board.
+
+Choose **Save checklist** to keep the selected tasks in this plan. Open **Saved checklist** from the plan even offline. Mark or reopen each counter separately after checking the game. Goals and the First Bazaar total stay independent. Unsaved selections and the entered total disappear when you leave Daily tasks. The first-move answer suggests an open activity without assigning it a duration. On another device calendar day it asks you to verify the tasks. The app never assumes a game reset. Clear the checklist or confirm a replacement to start fresh.
 
 Ask the local assistant for a partial name like “wheel” or a set like “Set 3”. The phone’s `search_daily_tasks` accepts a `query` and an optional `board`. A task answer in your own journal links to **Open Daily tasks** so you can select the counters you see. The sample planet uses a separate orchard board.
 
@@ -262,7 +264,7 @@ To move a saved plan to another installation, open **My play plan → Transfer p
 
 To bring a planet's history with you, choose **Export this planet’s readings to Files** on the same screen. This second file holds the selected planet’s saved dates, sources, progress counters and observed resident rosters. You can keep these exports in **On My iPhone → Planet Journal** and share them from Files, or save them to another private location. On the new installation, choose **Import progress readings** from the journal home screen. In Files, use **Browse** to open the folder where you saved or received the readings file. Select it to add the planet under **Your planets**.
 
-Open the matching planet’s plan or **My play plan** for device goals. Choose **Import a plan from Files**, select the play-plan file, review the two summaries and tap **Restore this plan** to replace the selected plan. Export its current version first if you want to keep both. Other planets keep their own plans. Market observations and website sign-ins live separately.
+Open the matching planet’s plan or **My play plan** for device goals. Choose **Import a plan from Files**, select the play-plan file, review the two summaries and tap **Restore this plan** to replace the selected plan. The file includes any saved checklist and checkmarks. Restoring a file without one clears the current checklist. Export the current version first if you want to keep both. Other planets keep their own plans. Market observations and website sign-ins live separately.
 
 If you copy an export into the **Planet Journal** folder in Files, its name appears directly in the app when you import. Tap the readings file on the home screen and the plan file in the corresponding play plan. Use **Browse other locations…** to pick a file from iCloud or another provider.
 

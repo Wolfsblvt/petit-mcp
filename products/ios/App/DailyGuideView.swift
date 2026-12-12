@@ -14,6 +14,10 @@ struct DailyGuideView: View {
     @State private var saved = Set<String>()
     @State private var attempt = 0
     @State private var failure: String?
+    @State private var checklist: DailyGuide.Checklist?
+    @State private var replacing = false
+    @State private var saveError: String?
+    @State private var saving = false
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -29,6 +33,11 @@ struct DailyGuideView: View {
 
     private var boards: some View {
         List {
+            if openIDs.isEmpty, let checklist {
+                NavigationLink("Saved checklist") {
+                    SavedChecklistView(journal: journal, scope: scope, checklist: checklist)
+                }
+            }
             if let guide {
                 if !openIDs.isEmpty { activities(guide).id("selection") }
                 Section {
@@ -47,7 +56,7 @@ struct DailyGuideView: View {
                         }
                     }
                 } footer: {
-                    Text("Pick only tasks you still have open. Your selection lasts until you leave this screen. Saved goals stay in the plan.")
+                    Text("Pick open tasks. Save the checklist to keep it in your plan after leaving this screen. Goals are saved separately.")
                 }
                 let matches = guide.search(query, on: board)
                 Section {
@@ -80,6 +89,8 @@ struct DailyGuideView: View {
         .scrollDismissesKeyboard(.immediately)
         .searchable(text: $query, prompt: "Task, objective or set")
         .task(id: attempt) {
+            do { checklist = try await journal.read(scope).checklist }
+            catch { saveError = "Couldn’t open the saved checklist." }
             // Selection IDs belong to this particular copy of the task table.
             guard guide == nil else { return }
             failure = nil
@@ -94,6 +105,9 @@ struct DailyGuideView: View {
                 if !Task.isCancelled { failure = error.localizedDescription }
             }
         }
+        .alert("Checklist", isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
+            Button("OK") { saveError = nil }
+        } message: { Text(saveError ?? "") }
         .sheet(item: $draft) { item in
             PlayGoalEditor(goal: item.goal(sample: sample), existing: false, journal: journal, scope: scope, sample: sample,
                            save: { edited in
@@ -125,10 +139,104 @@ struct DailyGuideView: View {
                     SnowfallView(journal: journal, scope: scope, sample: sample, footprints: footprints)
                 }
             }
+            let selection = DailyGuide.Checklist(guide: guide, openIDs: openIDs)
+            if selection.entries != checklist?.entries || checklist.map({ !Calendar.current.isDateInToday($0.savedAt) }) == true {
+                Button(checklist == nil ? "Save checklist" : "Replace saved checklist") {
+                    if checklist != nil { replacing = true }
+                    else { save(guide) }
+                }
+                .disabled(saving)
+                .confirmationDialog("Replace your saved tasks and checkmarks?", isPresented: $replacing, titleVisibility: .visible) {
+                    Button("Replace checklist", role: .destructive) { save(guide) }
+                }
+            }
+            if let checklist {
+                NavigationLink("Saved checklist") {
+                    SavedChecklistView(journal: journal, scope: scope, checklist: checklist)
+                }
+            }
         } header: {
             Text("This visit · \(openIDs.count) selected")
         } footer: {
             Text("Shared objectives come first. Check each counter after you play.")
+        }
+    }
+
+    private func save(_ guide: DailyGuide) {
+        let selection = DailyGuide.Checklist(guide: guide, openIDs: openIDs)
+        saving = true
+        Task {
+            defer { saving = false }
+            do {
+                try await journal.saveChecklist(selection, replacing: checklist, in: scope)
+                checklist = selection
+            } catch {
+                saveError = "Couldn’t save this checklist. Reopen Daily tasks to check the current plan."
+            }
+        }
+    }
+}
+
+/// This view works entirely from the dated entries, including when the public table is unavailable.
+struct SavedChecklistView: View {
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    @State var checklist: DailyGuide.Checklist
+    @Environment(\.dismiss) private var dismiss
+    @State private var saving = false
+    @State private var clearing = false
+    @State private var failed = false
+
+    var body: some View {
+        List {
+            Section {
+                Text(checklist.advice() ?? "All selected tasks are checked off.").font(.headline)
+                Text("Saved \(checklist.savedAt.formatted())").foregroundStyle(.secondary)
+            } footer: {
+                Text("Check your boards after a reset. These checkmarks only change this plan.")
+            }
+            ForEach(checklist.open) { activity in
+                Section(activity.action) {
+                    ForEach(activity.tasks) { entry in row(entry, done: false) }
+                }
+            }
+            if !checklist.completed.isEmpty {
+                Section("Checked off") {
+                    ForEach(checklist.entries.filter { checklist.completed.contains($0.id) }) { entry in
+                        row(entry, done: true)
+                    }
+                }
+            }
+            Button("Clear checklist", role: .destructive) { clearing = true }
+                .confirmationDialog("Remove these tasks and checkmarks?", isPresented: $clearing, titleVisibility: .visible) {
+                    Button("Clear checklist", role: .destructive) { apply(nil) }
+                }
+        }
+        .disabled(saving)
+        .navigationTitle("Saved checklist")
+        .alert("Couldn’t update these tasks", isPresented: $failed) {
+            Button("Back to plan") { dismiss() }
+        } message: { Text("Reopen the checklist to see the latest saved selection.") }
+    }
+
+    private func row(_ entry: DailyGuide.Entry, done: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(entry.label)
+            if done { Text(entry.action).foregroundStyle(.secondary) }
+            Button(done ? "Reopen" : "Mark done") { apply(checklist.changing(entry.id, done: !done)) }
+                .buttonStyle(.borderless)
+                .accessibilityLabel((done ? "Reopen " : "Mark done ") + entry.label)
+        }
+    }
+
+    private func apply(_ next: DailyGuide.Checklist?) {
+        saving = true
+        Task {
+            defer { saving = false }
+            do {
+                try await journal.saveChecklist(next, replacing: checklist, in: scope)
+                if let next { checklist = next } else { dismiss() }
+            } catch { failed = true }
         }
     }
 }
