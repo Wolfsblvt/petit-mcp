@@ -4,7 +4,7 @@
 
 Build an open-source iOS companion that ordinary players can install from the App Store and use with their own planet. The app contains the source integrations, account/session handling, history, game operations, MCP server, agent loop and native interface. Apple’s on-device model is the default chat engine. Players may deliberately choose Apple Private Cloud Compute, OpenAI or Claude without moving the companion’s runtime to a developer-operated backend.
 
-This is the selected product and engineering direction from Wolf’s 12 December 2026 correction, documented by Nyxara. It describes planned behavior; the repository currently implements the Python MCP described in [Architecture](ARCHITECTURE.md). It does not claim that a native app, provider approval or phone account connection has shipped.
+This is the selected product and engineering direction from Wolf’s 12 December 2026 correction, documented by Nyxara. The first native implementation includes a SwiftUI progress journal and a local comparison of dated readings. The wider native product, including direct phone sign-in, model providers and App Store distribution, is in development. [Architecture](ARCHITECTURE.md) describes the current Swift and Python implementations.
 
 > “I want an app, running solely on the phone. One that is public, that we can submit to the app store, and people use.”
 

@@ -160,4 +160,6 @@ The running server reuses public catalogue responses for the freshness interval 
 
 ## Native game operations
 
-From `products/ios`, run `swift test` with Swift 6 or later. Open `Package.swift` in Xcode to work on the native core. The macOS workflow also compiles it for iOS Simulator. The shared sample in `Tests/PlanetCoreTests/Fixtures/progress.json` contains two synthetic observations from the same planet for comparing changes over time.
+Open `products/ios/PlanetJournal.xcodeproj` in Xcode, choose the **PlanetJournal** scheme and run on an iPhone simulator. **Explore a sample planet** opens two synthetic observations without writing them to your journal. **Import progress readings** opens Files and reads the Planet Card and Chronicle observations from a `petit-data export-readings` JSON file. The journal keeps progress on the device. Direct phone sign-in is still in development.
+
+From `products/ios`, run `swift test` with Swift 6 or later for the native core. The macOS workflow also runs the app's sample browsing journey on an iPhone simulator. The shared sample lives in `Tests/PlanetCoreTests/Fixtures/progress.json`.

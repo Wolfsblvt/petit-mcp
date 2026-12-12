@@ -24,28 +24,37 @@ public final class PlanetHistory {
     /// Save a reading or extend a partial reading from the same source, role and instant.
     /// If a repeated source field changed, keep its latest supplied value.
     public func remember(_ reading: PlanetReading) throws {
+        try remember([reading])
+    }
+
+    /// Save a group from one source visit or import together. A failed save commits none of it.
+    public func remember(_ readings: [PlanetReading]) throws {
         try context.performAndWait {
             do {
-                let request = NSFetchRequest<NSManagedObject>(entityName: "Reading")
-                request.predicate = NSPredicate(format: "uid == %@ AND server == %@ AND source == %@ AND observedAt == %@",
-                                                reading.role.uid, reading.role.server, reading.source, reading.observedAt as NSDate)
-                request.fetchLimit = 1
-                let existing = try context.fetch(request).first
-                let row = existing ?? NSEntityDescription.insertNewObject(forEntityName: "Reading", into: context)
-                let previous = try existing.map(Self.reading)?.counters ?? [:]
-                let counters = previous.merging(reading.counters) { _, latest in latest }
-                if existing != nil && previous == counters { return }
-                row.setValue(reading.role.uid, forKey: "uid")
-                row.setValue(reading.role.server, forKey: "server")
-                row.setValue(reading.source, forKey: "source")
-                row.setValue(reading.observedAt, forKey: "observedAt")
-                row.setValue(try JSONEncoder().encode(counters), forKey: "counters")
-                try context.save()
+                for reading in readings { try merge(reading) }
+                if context.hasChanges { try context.save() }
             } catch {
                 context.rollback()
                 throw error
             }
         }
+    }
+
+    private func merge(_ reading: PlanetReading) throws {
+        let request = NSFetchRequest<NSManagedObject>(entityName: "Reading")
+        request.predicate = NSPredicate(format: "uid == %@ AND server == %@ AND source == %@ AND observedAt == %@",
+                                        reading.role.uid, reading.role.server, reading.source, reading.observedAt as NSDate)
+        request.fetchLimit = 1
+        let existing = try context.fetch(request).first
+        let previous = try existing.map(Self.reading)?.counters ?? [:]
+        let counters = previous.merging(reading.counters) { _, latest in latest }
+        if existing != nil && previous == counters { return }
+        let row = existing ?? NSEntityDescription.insertNewObject(forEntityName: "Reading", into: context)
+        row.setValue(reading.role.uid, forKey: "uid")
+        row.setValue(reading.role.server, forKey: "server")
+        row.setValue(reading.source, forKey: "source")
+        row.setValue(reading.observedAt, forKey: "observedAt")
+        row.setValue(try JSONEncoder().encode(counters), forKey: "counters")
     }
 
     /// Discover planets with saved observations even when the network or sign-in is unavailable.
