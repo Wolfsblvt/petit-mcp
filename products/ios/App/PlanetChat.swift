@@ -46,6 +46,11 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
     let operations: Set<String>
     let evidence: JournalEvidence
 
+    @Generable struct CropStack {
+        @Guide(description: "Crop name or exact market grade ID supplied by the player.") var crop: String
+        @Guide(description: "Number of units the player wants to sell.") var quantity: Int
+    }
+
     @Generable
     struct Arguments {
         @Guide(description: "The exact operation ID from the tool description.")
@@ -56,6 +61,8 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
         var collectionFocus: String?
         @Guide(description: "For get_home_crop_bids only: the player's quantity of a single crop to value at the dated unit bids.")
         var cropUnits: Int?
+        @Guide(description: "For get_home_crop_bids only: the player's harvest stacks for a single buyer trip. Omit cropUnits when using harvest.")
+        var harvest: [CropStack]?
     }
 
     func call(arguments: Arguments) async throws -> String {
@@ -63,7 +70,8 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
             return "Choose an available operation: " + operations.sorted().joined(separator: ", ")
         }
         let answer = try await session.answer(arguments.operation, availableMinutes: arguments.availableMinutes,
-                                               collectionFocus: arguments.collectionFocus, cropUnits: arguments.cropUnits)
+                                               collectionFocus: arguments.collectionFocus, cropUnits: arguments.cropUnits,
+                                               harvest: arguments.harvest?.map { HarvestStack(crop: $0.crop, quantity: $0.quantity) })
         try Task.checkCancellation()
         await evidence.record(answer)
         return answer

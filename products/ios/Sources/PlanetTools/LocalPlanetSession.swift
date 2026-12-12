@@ -21,11 +21,15 @@ public struct LocalPlanetSession: Sendable {
     }
 
     /// Read the text answer for one of this journal's local operations.
-    public func answer(_ name: String, availableMinutes: Int? = nil, collectionFocus: String? = nil, cropUnits: Int? = nil) async throws -> String {
+    public func answer(_ name: String, availableMinutes: Int? = nil, collectionFocus: String? = nil,
+                       cropUnits: Int? = nil, harvest: [HarvestStack]? = nil) async throws -> String {
         var arguments: [String: Value] = [:]
         arguments["available_minutes"] = availableMinutes.map(Value.int)
         arguments["collection_focus"] = collectionFocus.map(Value.string)
         arguments["crop_units"] = cropUnits.map(Value.int)
+        arguments["harvest"] = harvest.map { stacks in
+            .array(stacks.map { .object(["crop": .string($0.crop), "quantity": .int($0.quantity)]) })
+        }
         return try await call(name, arguments: arguments)
     }
 
@@ -118,9 +122,13 @@ public struct LocalPlanetSession: Sendable {
         let sharedTools = [RecipeLookup.tool, NeighborLookup.tool, NeighborLookup.plan, planTool, PlayGoalTools.list, PlayGoalTools.change]
         let shopTools = scope == .personal && homeShop != nil ? [
             Tool(name: "get_home_crop_bids", title: "What did my home shop offer?",
-                 description: "Read home bids and reachable buyers from the matching board, including crops listed only by buyers. Supply crop_units to estimate proceeds for each crop and gains where the home price is known.",
+                 description: "Read home and board bids. Supply harvest with the player's crop names or exact grade IDs and quantities to choose what to sell at home and at one buyer. Alternatively use crop_units to estimate each crop separately.",
                  inputSchema: ["type": "object", "additionalProperties": false, "properties": [
-                    "crop_units": ["type": "integer", "minimum": 1]]], annotations: .init(readOnlyHint: true, openWorldHint: false))
+                    "crop_units": ["type": "integer", "minimum": 1],
+                    "harvest": ["type": "array", "minItems": 1, "maxItems": 100, "items": [
+                        "type": "object", "additionalProperties": false, "required": ["crop", "quantity"],
+                        "properties": ["crop": ["type": "string", "minLength": 1], "quantity": ["type": "integer", "minimum": 1]]]]
+                 ]], annotations: .init(readOnlyHint: true, openWorldHint: false))
         ] : []
         let tools = sharedTools + shopTools + (scope.role == nil ? [] : planetTools)
         await server.withMethodHandler(ListTools.self) { _ in .init(tools: tools) }
@@ -147,6 +155,20 @@ public struct LocalPlanetSession: Sendable {
                 guard let homeShop else { throw MCPError.invalidParams("Open a home shop reading first.") }
                 let arguments = request.arguments ?? [:]
                 if arguments.isEmpty { answer = homeShop.report() }
+                else if case .array(let rows) = arguments["harvest"] {
+                    guard arguments.count == 1, (1...100).contains(rows.count) else {
+                        throw MCPError.invalidParams("Supply only harvest with 1 to 100 crop stacks.")
+                    }
+                    let stacks = try rows.map { row -> HarvestStack in
+                        guard case .object(let fields) = row, fields.count == 2, case .string(let crop) = fields["crop"],
+                              !crop.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                              case .int(let quantity) = fields["quantity"], quantity > 0 else {
+                            throw MCPError.invalidParams("Each stack needs a crop and a positive whole quantity.")
+                        }
+                        return HarvestStack(crop: crop, quantity: quantity)
+                    }
+                    answer = homeShop.harvestReport(stacks)
+                }
                 else {
                     guard arguments.count == 1, case .int(let units) = arguments["crop_units"], units > 0 else {
                         throw MCPError.invalidParams("Supply a positive whole number of units for one crop.")

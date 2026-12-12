@@ -15,6 +15,9 @@ struct HomeShopView: View {
             if let reading = reading ?? sample {
                 let boardOnly = reading.boardOnlyCrops
                 Section(sample == nil ? "Starmigo home shop" : "Sample shop · synthetic bids") {
+                    NavigationLink("Compare my harvest") {
+                        HarvestView(reading: reading, sample: sample != nil)
+                    }
                     LabeledContent("Observed", value: reading.observedAt.formatted())
                     if sample != nil {
                         Text("Sample comparison at the time of this reading")
@@ -108,6 +111,81 @@ struct HomeShopView: View {
                 Text(reading.boardComparison(for: bid, units: Int(quantity), at: asOf) ?? "")
                     .font(.subheadline).textSelection(.enabled)
             }
+        }
+    }
+}
+
+private struct HarvestView: View {
+    let reading: HomeShopReading
+    let sample: Bool
+    @State private var amounts: [String: String] = [:]
+    @State private var others: [ExtraCrop] = []
+    @FocusState private var editing: Bool
+
+    private struct ExtraCrop: Identifiable {
+        let id = UUID()
+        var crop = ""
+        var amount = ""
+    }
+
+    private var choices: [HomeShopReading.Bid] {
+        var seen = Set<String>()
+        return (reading.bids + reading.boardOnlyCrops).filter { bid in
+            guard let key = bid.itemID ?? bid.name, !key.isEmpty else { return false }
+            return seen.insert(key).inserted
+        }
+    }
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(Array(choices.enumerated()), id: \.offset) { _, bid in
+                    let key = bid.itemID ?? bid.label
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(bid.label)
+                            if let id = bid.itemID { Text(id).font(.caption).foregroundStyle(.secondary) }
+                        }
+                        Spacer()
+                        TextField("Units", text: Binding(get: { amounts[key] ?? "" }, set: { amounts[key] = $0 }))
+                            .keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                            .accessibilityLabel("Units of \(bid.label)").focused($editing)
+                    }
+                }
+                ForEach($others) { $other in
+                    VStack(alignment: .leading) {
+                        TextField("Crop name or item ID", text: $other.crop).focused($editing)
+                        TextField("Units to sell", text: $other.amount).keyboardType(.numberPad).focused($editing)
+                    }
+                }.onDelete { others.remove(atOffsets: $0) }
+                Button("Add another crop") { others.append(ExtraCrop()) }
+            } header: {
+                Text(sample ? "Sample harvest" : "My harvest")
+            } footer: {
+                Text("Enter how many units you want to sell. Leave other crops blank.")
+            }
+            Section("Where to sell") {
+                let entries = choices.compactMap { bid -> HarvestStack? in
+                    let key = bid.itemID ?? bid.label
+                    guard let text = amounts[key], !text.isEmpty else { return nil }
+                    return HarvestStack(crop: key, quantity: Int(text) ?? 0)
+                } + others.filter { !$0.crop.isEmpty || !$0.amount.isEmpty }.map {
+                    HarvestStack(crop: $0.crop, quantity: Int($0.amount) ?? 0)
+                }
+                if entries.isEmpty { Text("Enter a quantity to compare home with one buyer visit.") }
+                else {
+                    let dates = [Date.now, reading.observedAt] + [reading.board?.observedAt, reading.endsAt].compactMap { $0 }
+                    TimelineView(.explicit(dates.sorted())) { context in
+                        let at = sample ? max(reading.observedAt, reading.board?.observedAt ?? reading.observedAt) : context.date
+                        Text(reading.harvestReport(entries, at: at)).textSelection(.enabled)
+                    }
+                    if sample { Text("Synthetic prices at the time of the sample reading.").font(.footnote) }
+                }
+            }
+        }
+        .navigationTitle("Compare my harvest")
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { editing = false } }
         }
     }
 }

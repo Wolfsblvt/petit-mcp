@@ -1,6 +1,27 @@
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    func testCompareTwoStacksAtOneBuyer() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Home crop bids"].tap()
+        app.buttons["Explore a sample shop"].tap()
+        app.buttons["Compare my harvest"].tap()
+        let wheat = app.textFields["Units of Wheat"]
+        XCTAssertTrue(wheat.waitForExistence(timeout: 5))
+        wheat.tap()
+        wheat.typeText("2")
+        app.buttons["Done"].tap()
+        let turnip = app.textFields["Units of Turnip"]
+        turnip.tap()
+        turnip.typeText("8")
+        app.buttons["Done"].tap()
+        let result = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Check buyer Sample Hill", "Total: 130 Dough")).firstMatch
+        if !result.exists { app.swipeUp() }
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+    }
+
     func testPlayerCanFindNeighborGuideBeforeSigningIn() {
         let app = XCUIApplication()
         app.launch()
