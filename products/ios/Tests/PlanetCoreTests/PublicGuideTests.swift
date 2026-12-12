@@ -116,6 +116,49 @@ final class PublicGuideTests: XCTestCase {
         await session.close()
     }
 
+    func testChatChecksOnlyTheRequestedCounterAndRejectsAnOldTaskID() async throws {
+        let guide = try await DailyGuide.load(using: fixtureReader())
+        let journal = PlayGoalJournal()
+        let board = DailyGuide.Checklist(guide: guide, openIDs: [0, 2])
+        try await journal.saveChecklist(board, replacing: nil, in: .personal)
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal, gradeReader: fixtureReader())
+        let tools = try await session.catalogue()
+        let budget = #"{"neighbor":"Heyu","reward":"sail","completed_stage":0,"remaining_for_next_stage":2,"available_archiboos":3,"use_saved_checklist":true}"#
+        let before = try await tools.perform("plan_snowfall_keepsake", argumentsJSON: budget)
+        XCTAssertTrue(before.contains("Unchecked Footprints list 2 Archiboos."))
+        let listing = try await tools.perform("list_saved_tasks", argumentsJSON: "{}")
+        let footprint = try XCTUnwrap(board.entries.first { $0.id == 0 })
+        let id = board.taskID(for: footprint)
+        XCTAssertTrue(listing.contains("Task ID " + id))
+        let check = #"{"task_id":"\#(id)","done":true}"#
+        let reopen = #"{"task_id":"\#(id)","done":false}"#
+        let result = try await tools.perform("set_saved_task_done", argumentsJSON: check)
+        XCTAssertTrue(result.contains("Checked off · Footprints · Garden day"))
+        XCTAssertTrue(result.contains("Task ID " + id))
+        XCTAssertFalse(result.contains("Archiboos"))
+        let after = try await tools.perform("plan_snowfall_keepsake", argumentsJSON: budget)
+        XCTAssertTrue(after.contains("No unchecked Archiboo rewards"))
+        XCTAssertTrue(after.contains("7 more Archiboos to earn."))
+        let retry = try await tools.perform("set_saved_task_done", argumentsJSON: check)
+        XCTAssertEqual(retry, result)
+        let marked = try await journal.read(.personal)
+        XCTAssertEqual(marked.checklist, board.changing(0, done: true))
+        let restored = try await tools.perform("set_saved_task_done", argumentsJSON: reopen)
+        XCTAssertTrue(restored.contains("Unchecked Footprints list 2 Archiboos."))
+
+        let replacement = DailyGuide.Checklist(guide: guide, openIDs: [0], at: board.savedAt.addingTimeInterval(1))
+        try await journal.saveChecklist(replacement, replacing: board, in: .personal)
+        for arguments in [check, #"{"task_id":"\#(replacement.taskID(for: footprint))","done":"false"}"#] {
+            do {
+                _ = try await tools.perform("set_saved_task_done", argumentsJSON: arguments)
+                XCTFail("Accepted an old task ID or a non-Boolean checkmark")
+            } catch {}
+        }
+        let finalPlan = try await journal.read(.personal)
+        XCTAssertEqual(finalPlan.checklist, replacement)
+        await session.close()
+    }
+
     func testSavedBoardsSurviveRelaunchAndTransferWithSeparateCounters() async throws {
         let guide = try await DailyGuide.load(using: fixtureReader())
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

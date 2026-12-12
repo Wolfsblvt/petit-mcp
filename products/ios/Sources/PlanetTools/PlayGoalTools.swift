@@ -8,6 +8,13 @@ enum PlayGoalTools {
                             description: "Read this plan’s saved daily tasks, board names, shared objectives, checkmarks and possible Footprints rewards offline. These are player reports, not live game progress.",
                             inputSchema: ["type": "object", "properties": .object([:]), "additionalProperties": false],
                             annotations: .init(readOnlyHint: true, openWorldHint: false))
+
+    static let setTask = Tool(name: "set_saved_task_done", title: "Check or reopen a saved task",
+                              description: "When asked, set one local checkmark by task_id from list_saved_tasks. Ask which board if unclear. Shared objectives can have separate counters. Never changes the game or claims rewards.",
+                              inputSchema: ["type": "object", "additionalProperties": false, "required": ["task_id", "done"],
+                                            "properties": ["task_id": ["type": "string"], "done": ["type": "boolean"]]],
+                              annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false))
+
     static let list = Tool(name: "list_play_goals", title: "Which goals have I saved?",
                            description: "List open and completed goals in the current plan with IDs, priorities and estimates.",
                            inputSchema: ["type": "object", "properties": .object([:]), "additionalProperties": false],
@@ -23,6 +30,28 @@ enum PlayGoalTools {
                                 "priority": ["type": "integer", "minimum": 1, "maximum": 5],
                                 "estimated_minutes": ["type": "integer", "minimum": 1, "maximum": 1440]]],
                              annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: true))
+
+    static func setCheckmark(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
+        guard arguments.count == 2, case .string(let id) = arguments["task_id"],
+              case .bool(let done) = arguments["done"] else {
+            throw MCPError.invalidParams("Supply a task_id from list_saved_tasks and true to check it off or false to reopen it.")
+        }
+        let plan = try await journal.read(scope)
+        guard let board = plan.checklist,
+              let entry = board.entries.first(where: { board.taskID(for: $0) == id }) else {
+            throw MCPError.invalidParams("This plan has no matching task. Read list_saved_tasks again before choosing a counter.")
+        }
+        let next = board.changing(entry.id, done: done)
+        if next != board {
+            do {
+                try await journal.saveChecklist(next, replacing: board, in: scope)
+            } catch PlayGoalJournal.InputError.changedChecklist {
+                throw MCPError.invalidParams("The checklist changed. Read list_saved_tasks again before updating it.")
+            }
+        }
+        let state = done ? "checked off" : "open"
+        return "\(entry.label) is \(state) in your plan. Nothing changed in game.\n" + next.report
+    }
 
     static func describe(_ goal: PlayGoal) -> String {
         let estimate = goal.minutes.map { "\($0) min" } ?? "no estimate"
