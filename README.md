@@ -41,6 +41,8 @@ To use the same journal with an assistant, add this configuration in a client th
 
 Ask **“Remember that planning my garden is a high-priority ten-minute goal. I have fifteen minutes. What should I do first?”** The assistant can save the goal, recommend it and recover it after a restart. Ask it to look up a crop or recipe to see reference data from [Miracle Parade](https://miracleparade.com).
 
+For ChatGPT web or mobile, the development route uses your own authenticated remote MCP server. The first-move card shows the recommended activity, goals that need more time and the dated notes behind the plan. [Preview the card and set up a private connection](docs/private-origin.md#read-a-play-plan).
+
 If you already use Docker, you can build the server from source and keep your player journal in a named volume. [Local Docker setup](docs/DEVELOPMENT.md#run-the-local-mcp-server-in-a-container).
 
 | What you can ask | Where the answer comes from |
