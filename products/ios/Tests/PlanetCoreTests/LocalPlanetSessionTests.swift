@@ -10,7 +10,7 @@ final class LocalPlanetSessionTests: XCTestCase {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-recipe", withExtension: "json", subdirectory: "Fixtures"))
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        let recipe = try decoder.decode(SavedRecipe.self, from: Data(contentsOf: url))
+        let recipe = try XCTUnwrap(decoder.decode([SavedRecipe].self, from: Data(contentsOf: url)).first)
         let goal = try await journal.change(.save, title: "Bake for tomorrow", recipe: recipe, in: scope)
         try await journal.countIngredient(goalID: goal.id, itemID: "crop.1", quantity: 10, in: scope)
         let time = Date(timeIntervalSince1970: 3600)

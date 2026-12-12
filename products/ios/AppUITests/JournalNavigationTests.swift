@@ -132,6 +132,37 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Export this planet’s readings to Files"].waitForExistence(timeout: 5))
     }
 
+    func testReserveWheatForBothRecipesBeforePricing() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Explore a sample planet"].tap()
+        let guide = app.buttons["Recipe guide for this planet"]
+        for _ in 0..<4 where !guide.isHittable { app.swipeUp() }
+        guide.tap()
+        app.buttons["Try two recipes together"].tap()
+        let wheat = app.buttons["ingredient-crop.1"]
+        XCTAssertTrue(wheat.waitForExistence(timeout: 10))
+        if !wheat.isHittable { app.swipeUp() }
+        wheat.tap()
+        let units = app.textFields["Units counted"]
+        units.tap()
+        units.typeText("10")
+        app.buttons["Save"].tap()
+        app.swipeDown()
+        app.buttons["Make other recipes too"].tap()
+        let crackers = app.textFields["Cook Sample Wheat Crackers"]
+        crackers.tap()
+        crackers.typeText("1")
+        let price = app.buttons["Price the remaining harvest"]
+        app.swipeUp()
+        XCTAssertTrue(price.waitForExistence(timeout: 5), app.debugDescription)
+        price.tap()
+        let total = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                         "Total: 63 Dough", "keep 7 · 3 available")).firstMatch
+        XCTAssertTrue(total.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(app.buttons.matching(identifier: "ingredient-crop.1").count, 1)
+    }
+
     func testSaveIngredientCountAndPriceSurplusForCookingGoal() {
         let app = XCUIApplication()
         app.launch()

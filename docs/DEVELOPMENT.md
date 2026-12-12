@@ -242,6 +242,10 @@ The packing list assigns each recorded unit to one ingredient slot. When the bag
 
 To try it offline, open **Explore a sample planet → Recipe guide for this planet → Try a sample cooking goal**. Count ten Wheat for the Sample Garden Loaf, then tap **Price the remaining harvest**. Four wheat go into the loaf. Selling the remaining six at Sample Garden would earn 126 Dough at the sample reading time.
 
+For several recipes, open **Make other recipes too** on a planet’s ingredient screen. Enter a craft count beside each additional open goal you want to include. When the first move is a recipe, **Check ingredients for this visit** starts with one craft for each recipe that fits the plan. Clear a field to drop it from this comparison. The phone shares stacks across the selected goals and shows what each recipe needs before pricing any surplus. Your counts stay in the bag. The selection clears when you leave.
+
+Choose **Try two recipes together** in the sample guide and count ten Wheat. Add one batch of Sample Wheat Crackers to the loaf. Together they use seven Wheat, leaving three worth 63 Dough at the sample reading time. In local chat, ask “Can I make the loaf and crackers together and sell what’s left?” The tool `lookup_cooking_recipe` takes an additional `also_make` list of saved goal IDs and craft counts for the same planet.
+
 Tap **Use largest counted batch (2)** to plan two loaves from those same ten wheat. Pricing the remaining two wheat now gives 42 Dough. The calculation works offline for saved cooking and crafting goals, shares stacks across eligible slots, and keeps your original count. You can also ask on-device chat how many crafts the saved bag covers.
 
 Open an ingredient or crafting material and choose **Read a bag screenshot**. Check that the selected line belongs to that item, correct the amount and capture time, then choose **Use this count** and **Save**. Your packing list shows the source and date. An exact market-grade match also updates the crop bag. An older image leaves newer counts alone. In the sample recipe, confirming the screenshot’s twelve wheat raises the largest batch to three loaves.

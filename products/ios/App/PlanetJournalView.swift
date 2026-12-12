@@ -178,14 +178,15 @@ private struct PlanetTimeline: View {
 
     var body: some View {
         List {
-            if let plan, let nextGoal = plan.agenda().selected.first {
+            let agenda = plan?.agenda()
+            if let plan, let agenda, let nextGoal = agenda.selected.first {
                 Section("Your next goal") {
                     Text(nextGoal.title).font(.headline)
                     if let note = nextGoal.note { Text(note) }
                     Text("Your priority \(nextGoal.priority)/5" + (nextGoal.minutes.map { " · \($0) min" } ?? ""))
-                    if let recipe = nextGoal.recipe, let role = cards.first?.role {
-                        Text(recipe.packing(in: plan).nextAction)
-                        RecipeIngredientLink(goal: nextGoal, journal: goals, scope: .init(journalID: journalID, role: role),
+                    if nextGoal.recipe != nil, let role = cards.first?.role {
+                        Text(plan.packRecipes(agenda.recipeOrders).nextAction)
+                        RecipeIngredientLink(agenda: agenda, journal: goals, scope: .init(journalID: journalID, role: role),
                                              sample: sample) { self.plan = $0 }
                     }
                 }

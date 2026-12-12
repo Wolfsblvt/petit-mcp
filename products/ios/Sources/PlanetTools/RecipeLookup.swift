@@ -3,12 +3,19 @@ import MCP
 import PlanetCore
 
 enum RecipeLookup {
+    private static let additionalRecipes: Value = [
+        "type": "array", "items": ["type": "object", "additionalProperties": false,
+            "required": ["saved_goal_id", "crafts"],
+            "properties": ["saved_goal_id": ["type": "string", "format": "uuid"],
+                           "crafts": ["type": "integer", "minimum": 1]]]]
+
     static let tool = Tool(name: "lookup_cooking_recipe", title: "Look up a recipe",
-        description: "Search cooking and crafting recipes by query or slug. Read a saved recipe offline with saved_goal_id. On a planet see how many crafts the counted bag covers, use crafts to scale requirements, and use price_surplus to compare the remaining harvest at the selected shop.",
+        description: "Search cooking and crafting recipes by query or slug. Read a saved recipe offline with saved_goal_id. On a planet set crafts and include other saved goals in also_make to allocate the same bag once across them. Use price_surplus to compare the remaining harvest at the selected shop.",
         inputSchema: ["type": "object", "additionalProperties": false,
                       "oneOf": [["required": ["query"]], ["required": ["slug"]], ["required": ["saved_goal_id"]]],
                       "properties": ["query": ["type": "string", "minLength": 1], "slug": ["type": "string", "minLength": 1],
                                      "saved_goal_id": ["type": "string", "format": "uuid"],
+                                     "also_make": additionalRecipes,
                                      "crafts": ["type": "integer", "minimum": 1], "price_surplus": ["type": "boolean"]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
@@ -16,7 +23,7 @@ enum RecipeLookup {
                     shop: HomeShopReading?, sampleDate: Date?) async throws -> String {
         if let value = arguments["saved_goal_id"] {
             guard case .string(let text) = value, let id = UUID(uuidString: text),
-                  arguments.keys.allSatisfy({ ["saved_goal_id", "crafts", "price_surplus"].contains($0) }) else { throw MCPError.invalidParams("Use a goal ID from this plan.") }
+                  arguments.keys.allSatisfy({ ["saved_goal_id", "crafts", "also_make", "price_surplus"].contains($0) }) else { throw MCPError.invalidParams("Use a goal ID from this plan.") }
             let plan = try await goals.read(scope)
             guard let recipe = plan.goals.first(where: { $0.id == id })?.recipe else {
                 return "This plan has no saved recipe for that goal."
@@ -27,14 +34,29 @@ enum RecipeLookup {
                       case .bool(let price) = arguments["price_surplus"] ?? .bool(false) else {
                     throw MCPError.invalidParams("Use a positive craft count and a boolean price_surplus.")
                 }
-                let packing = recipe.packing(in: plan, crafts: crafts)
+                guard case .array(let extra) = arguments["also_make"] ?? .array([]) else {
+                    throw MCPError.invalidParams("Use a list of additional recipe goals.")
+                }
+                var orders = [(id, crafts)]
+                for entry in extra {
+                    guard case .object(let row) = entry, row.count == 2,
+                          case .string(let key) = row["saved_goal_id"], let goal = UUID(uuidString: key),
+                          case .int(let count) = row["crafts"], count > 0 else {
+                        throw MCPError.invalidParams("Give each additional recipe a saved_goal_id and a positive craft count.")
+                    }
+                    orders.append((goal, count))
+                }
+                let packing = plan.packRecipes(orders)
                 if price, sampleDate != nil { lines.append("Sample prices at the time of the reading.") }
                 lines.append(price ? packing.sale(in: plan, using: shop, at: sampleDate ?? .now) : packing.report)
-                if let batch = recipe.largestCountedBatch(in: plan) {
+                if extra.isEmpty, let batch = recipe.largestCountedBatch(in: plan) {
                     lines.append("Largest batch from the recorded counts: \(batch). Uncounted stacks may cover more.")
                 }
-                if !recipe.ingredientChoices.isEmpty {
-                    lines.append("Ingredient options: " + recipe.ingredientChoices.map { "\($0.name) [\($0.id)]" }.joined(separator: ", "))
+                for (goalID, _) in orders {
+                    guard let saved = plan.goals.first(where: { $0.id == goalID })?.recipe,
+                          !saved.ingredientChoices.isEmpty else { continue }
+                    let label = extra.isEmpty ? "Ingredient options" : "\(saved.title) [\(goalID)] · Ingredient options"
+                    lines.append(label + ": " + saved.ingredientChoices.map { "\($0.name) [\($0.id)]" }.joined(separator: ", "))
                 }
             } else if arguments.count != 1 { throw MCPError.invalidParams("Open the recipe goal on the planet whose bag you want to check.") }
             return lines.joined(separator: "\n")

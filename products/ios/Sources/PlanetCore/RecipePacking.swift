@@ -87,29 +87,82 @@ extension SavedRecipe {
     }
 
     public func packing(in plan: PlayGoals, crafts: Int = 1) -> RecipePacking {
-        guard crafts > 0 else {
-            let message = "Enter a positive number of crafts."
-            return .init(covered: false, report: message, nextAction: message, marketReserves: [:])
+        RecipePacking.pack([(self, crafts)], in: plan)
+    }
+}
+
+extension PlayAgenda {
+    /// Until the player adjusts the quantities, plan one craft per recipe that fits this visit.
+    public var recipeOrders: [(goalID: UUID, crafts: Int)] {
+        selected.filter { $0.recipe != nil }.map { ($0.id, 1) }
+    }
+}
+
+extension PlayGoals {
+    /// Reserve each counted unit at most once across the player's selected recipe goals.
+    public func packRecipes(_ orders: [(goalID: UUID, crafts: Int)]) -> RecipePacking {
+        var selected: [(SavedRecipe, Int)] = []
+        var seen = Set<UUID>()
+        for (id, crafts) in orders {
+            guard seen.insert(id).inserted, let recipe = goals.first(where: { $0.id == id })?.recipe else {
+                return .unavailable("Choose each saved recipe goal once from this planet’s plan.")
+            }
+            selected.append((recipe, crafts))
         }
-        guard let requirements, !requirements.isEmpty else {
-            let message = "Open the Recipe guide and save the detailed recipe again to check its requirements."
-            return .init(covered: false, report: "This saved recipe has no ingredient IDs. " + message,
-                         nextAction: message, marketReserves: [:])
+        return RecipePacking.pack(selected, in: self)
+    }
+}
+
+extension RecipePacking {
+    fileprivate static func unavailable(_ message: String) -> Self {
+        .init(covered: false, report: message, nextAction: message, marketReserves: [:])
+    }
+
+    fileprivate static func pack(_ orders: [(recipe: SavedRecipe, crafts: Int)], in plan: PlayGoals) -> Self {
+        guard !orders.isEmpty, orders.allSatisfy({ $0.crafts > 0 }) else {
+            return .unavailable("Enter a positive number of crafts.")
         }
-        let counts = recordedCounts(in: plan)
-        let needed = requirements.map { slot -> Int? in
-            guard let amount = slot.quantity, amount > 0 else { return nil }
-            let (total, overflow) = amount.multipliedReportingOverflow(by: crafts)
-            return overflow ? nil : total
+        var requirements: [RecipeRequirement] = []
+        var needed: [Int?] = []
+        var labels: [String] = []
+        var counts: [String: BagCrop] = [:]
+        var marketIDs: [String: String] = [:]
+        for (recipe, crafts) in orders {
+            guard let slots = recipe.requirements, !slots.isEmpty else {
+                return .unavailable("\(recipe.title) has no ingredient IDs. Open the Recipe guide and save the detailed recipe again to check its requirements.")
+            }
+            for item in recipe.ingredientChoices {
+                if let market = recipe.marketIDs?[item.id] {
+                    if let prior = marketIDs[item.id], prior != market {
+                        return .unavailable("The saved recipes disagree on the market grade for \(item.name). Refresh them before selling.")
+                    }
+                    marketIDs[item.id] = market
+                }
+                if let row = recipe.count(for: item, in: plan),
+                   counts[item.id].map({ $0.observedAt < row.observedAt }) ?? true {
+                    counts[item.id] = row
+                }
+            }
+            for slot in slots {
+                requirements.append(slot)
+                labels.append("\(crafts) × \(recipe.title)")
+                let total = (slot.quantity ?? 0).multipliedReportingOverflow(by: crafts)
+                needed.append(total.overflow || total.partialValue <= 0 ? nil : total.partialValue)
+            }
+        }
+        guard Set(marketIDs.values).count == marketIDs.count else {
+            return .unavailable("Two ingredients point to the same market stack. Refresh the recipes before selling.")
         }
         let allocation = allocate(requirements, needed: needed, counts: counts)
-        let unchecked = requirements.contains { slot in slot.partial || slot.choices.contains { counts[$0.id] == nil } }
         var lines: [String] = []
         var firstCheck: String?
         var oldestCount: Date?
         var keep: [String: Int] = [:]
         var unresolved = Set<String>()
         for (index, slot) in requirements.enumerated() {
+            if orders.count > 1 && (index == 0 || labels[index] != labels[index - 1]) {
+                lines.append("\n" + labels[index])
+            }
             guard let target = needed[index], !slot.choices.isEmpty else {
                 if firstCheck == nil { firstCheck = "Check the \(slot.label) requirement in the in-game recipe." }
                 lines.append("\(slot.label): check the required quantity and eligible items in game.")
@@ -122,7 +175,7 @@ extension SavedRecipe {
                 if let amount = used[item.id], let row = counts[item.id] {
                     oldestCount = min(oldestCount ?? row.observedAt, row.observedAt)
                     lines.append("  Keep \(amount) × \(item.name) [\(item.id)] · \(row.quantity) counted \(row.observedAt.ISO8601Format()) · \(row.sourceLabel)")
-                    if let id = marketIDs?[item.id], plan.cropBag.contains(where: { $0.itemID == id }) {
+                    if let id = marketIDs[item.id], plan.cropBag.contains(where: { $0.itemID == id }) {
                         keep[id, default: 0] += amount
                     } else if (item.id.hasPrefix("forage.") || item.id.hasPrefix("crop.")),
                               let suffix = item.id.split(separator: ".").last,
@@ -134,17 +187,22 @@ extension SavedRecipe {
             if remaining > 0 {
                 if firstCheck == nil {
                     let options = slot.choices.prefix(2).map(\.name).joined(separator: " or ")
-                    var step = "Check your bag for \(slot.label). The recorded counts leave \(remaining) unfilled for \(crafts) × \(title)."
+                    var step = "Check your bag for \(slot.label). The recorded counts leave \(remaining) unfilled for \(labels[index])."
                     if options != slot.label { step += " Eligible items include \(options)." }
                     firstCheck = step
                 }
+                let unchecked = slot.partial || slot.choices.contains { counts[$0.id] == nil }
                 lines.append(unchecked ? "  Check your bag for \(remaining) more. Some alternatives are uncounted or unlisted."
                                        : "  Still need \(remaining) after allocating the recorded stacks.")
             }
         }
         let covered = firstCheck == nil
-        let headline = covered ? "Recorded counts cover \(crafts) × \(title)." : "Check the ingredients for \(crafts) × \(title) before selling."
-        let nextAction = firstCheck ?? [headline, station.map { "Check the \($0) for this dish." },
+        let target = orders.count == 1 ? labels[0] : "these \(orders.count) recipes together"
+        let station = orders.count == 1 ? orders[0].recipe.station : nil
+        let headline = covered ? "Recorded counts cover \(target)." : "Check the ingredients for \(target) before selling."
+        let summary = orders.map { "\($0.crafts) × \($0.recipe.title)" }.joined(separator: ", ")
+        let nextAction = firstCheck ?? [orders.count > 1 ? "Recorded counts cover \(summary) together." : headline,
+                                        station.map { "Check the \($0) for this dish." },
                                         oldestCount.map { "Oldest count used: \($0.ISO8601Format())." }]
             .compactMap { $0 }.joined(separator: " ")
         return .init(covered: covered, report: ([headline] + lines).joined(separator: "\n"), nextAction: nextAction, marketReserves: keep,
