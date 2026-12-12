@@ -5,6 +5,7 @@ import SwiftUI
 struct CollectionNotesView: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
+    var sample = false
     @State private var entries: [CollectionNote] = []
     @State private var search = ""
     @State private var editor: Draft?
@@ -55,7 +56,7 @@ struct CollectionNotesView: View {
         .searchable(text: $search, prompt: "Name, category or clue")
         .task { await reload() }
         .sheet(item: $editor, onDismiss: { Task { await reload() } }) { draft in
-            CollectionNoteEditor(journal: journal, scope: scope, existing: draft.existing)
+            CollectionNoteEditor(journal: journal, scope: scope, existing: draft.existing, sample: sample)
         }
     }
 
@@ -71,6 +72,7 @@ private struct CollectionNoteEditor: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let existing: CollectionNote?
+    let sample: Bool
     @State private var name = ""
     @State private var category = CollectionNote.Category.creatures
     @State private var state = CollectionNote.State.wanted
@@ -85,6 +87,11 @@ private struct CollectionNoteEditor: View {
             Form {
                 Section {
                     TextField("Entry name", text: $name).disabled(existing != nil)
+                    if existing == nil {
+                        NavigationLink("Read a name from a screenshot") {
+                            ScreenshotReview(sample: sample, target: .name($name))
+                        }
+                    }
                     Picker("Category", selection: $category) {
                         ForEach(CollectionNote.Category.allCases, id: \.self) { choice in
                             Text(choice.rawValue.capitalized).tag(choice)

@@ -160,11 +160,11 @@ struct BagCountFields: View {
     var body: some View {
         TextField("Units counted", text: $units).keyboardType(.numberPad)
         NavigationLink("Read a bag screenshot") {
-            ScreenshotCountView(sample: sample) { quantity, takenAt in
+            ScreenshotReview(sample: sample, target: .count { quantity, takenAt in
                 units = String(quantity)
                 screenshotTakenAt = takenAt
                 error = nil
-            }
+            })
         }
         if let takenAt = screenshotTakenAt {
             Text("From your screenshot taken \(takenAt.formatted())").font(.footnote)
@@ -173,14 +173,27 @@ struct BagCountFields: View {
     }
 }
 
-private struct ScreenshotCountView: View {
+/// Keep the photo and recognized text here. Only the selected value leaves this screen.
+struct ScreenshotReview: View {
+    enum Target {
+        case count((Int, Date) -> Void)
+        case name(Binding<String>)
+
+        var title: String {
+            switch self {
+            case .count: "Bag screenshot"
+            case .name: "Collection screenshot"
+            }
+        }
+    }
+
     let sample: Bool
-    let choose: (Int, Date) -> Void
+    let target: Target
     @Environment(\.dismiss) private var dismiss
     private enum Input: Equatable { case photo(PhotosPickerItem), sample }
     @State private var input: Input?
     @State private var preview: UIImage?
-    @State private var candidates: [ScreenshotCount] = []
+    @State private var text: ScreenshotText?
     @State private var reading = false
     @State private var units = ""
     @State private var takenAt = Date.now
@@ -192,7 +205,7 @@ private struct ScreenshotCountView: View {
                 if case .photo(let item) = input { return item }
                 return nil
             }, set: { item in if let item { input = .photo(item) } }), matching: .images) {
-                Text(preview == nil ? "Choose a bag screenshot" : "Choose another screenshot")
+                Text(preview == nil ? "Choose a " + target.title.lowercased() : "Choose another screenshot")
             }
             if sample, preview == nil, !reading {
                 Button("Try the sample bag screenshot") { input = .sample }
@@ -201,35 +214,54 @@ private struct ScreenshotCountView: View {
             if let error { Text(error) }
             if let preview, !reading {
                 Image(uiImage: preview).resizable().scaledToFit().accessibilityLabel("Your selected screenshot")
-                if !candidates.isEmpty {
-                    Section("Select the count beside your item") {
-                        ForEach(Array(candidates.enumerated()), id: \.offset) { _, candidate in
-                            Button(candidate.line) { units = String(candidate.quantity) }
-                                .accessibilityIdentifier("screenshot-quantity-\(candidate.quantity)")
+                switch target {
+                case .name(let name):
+                    let names = text?.names ?? []
+                    Section {
+                        ForEach(names, id: \.self) { title in
+                            Button(title) {
+                                name.wrappedValue = title
+                                dismiss()
+                            }
                         }
+                    } header: { Text("Select a line for the entry name") } footer: {
+                        Text("Check the name, category and status on the next screen. Only the entry you save goes into your notes.")
                     }
-                }
-                Section {
-                    TextField("Units visible in screenshot", text: $units).keyboardType(.numberPad)
-                    DatePicker("Screenshot taken", selection: $takenAt, in: ...Date.now)
-                    Button("Use this count") {
-                        guard let quantity = Int(units), quantity >= 0 else { return }
-                        choose(quantity, takenAt)
-                        dismiss()
-                    }.disabled((Int(units) ?? -1) < 0)
-                } header: { Text("Check the quantity and capture time") } footer: {
-                    Text("Save the item on the next screen. Only the confirmed count and time enter your bag.")
+                case .count(let choose):
+                    countFields(text?.counts ?? [], choose: choose)
                 }
             }
         }
-        .navigationTitle("Bag screenshot")
+        .navigationTitle(target.title)
         .task(id: input) { if let input { await read(input) } }
+    }
+
+    @ViewBuilder private func countFields(_ candidates: [ScreenshotCount], choose: @escaping (Int, Date) -> Void) -> some View {
+        if !candidates.isEmpty {
+            Section("Select the count beside your item") {
+                ForEach(Array(candidates.enumerated()), id: \.offset) { _, candidate in
+                    Button(candidate.line) { units = String(candidate.quantity) }
+                        .accessibilityIdentifier("screenshot-quantity-\(candidate.quantity)")
+                }
+            }
+        }
+        Section {
+            TextField("Units visible in screenshot", text: $units).keyboardType(.numberPad)
+            DatePicker("Screenshot taken", selection: $takenAt, in: ...Date.now)
+            Button("Use this count") {
+                guard let quantity = Int(units), quantity >= 0 else { return }
+                choose(quantity, takenAt)
+                dismiss()
+            }.disabled((Int(units) ?? -1) < 0)
+        } header: { Text("Check the quantity and capture time") } footer: {
+            Text("Save the item on the next screen. Only the confirmed count and time enter your bag.")
+        }
     }
 
     @MainActor private func read(_ input: Input) async {
         preview = nil
         units = ""
-        candidates = []
+        text = nil
         error = nil
         reading = true
         defer { if !Task.isCancelled { reading = false } }
@@ -243,14 +275,18 @@ private struct ScreenshotCountView: View {
             guard let data = bytes, let image = UIImage(data: data) else { throw CocoaError(.fileReadCorruptFile) }
             try Task.checkCancellation()
             preview = image
-            let rows = try await ScreenshotCount.read(data)
+            let result = try await ScreenshotText.read(data)
             try Task.checkCancellation()
-            candidates = rows
-            if rows.isEmpty { error = "No clear stack count found. You can enter a number you can read in the image." }
+            text = result
+            switch target {
+            case .name where result.names.isEmpty: error = "No readable names found. Try a closer screenshot or type the name in your entry."
+            case .count where result.counts.isEmpty: error = "No clear stack count found. You can enter a number you can read in the image."
+            default: break
+            }
         } catch {
             guard !Task.isCancelled else { return }
             self.error = preview == nil ? "Couldn’t open this image. Choose a screenshot available on this device."
-                : "Couldn’t recognize the text. You can still read the image and enter its count."
+                : "Couldn’t recognize the text. You can still enter what you see manually."
         }
     }
 }

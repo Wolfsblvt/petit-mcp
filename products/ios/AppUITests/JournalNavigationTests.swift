@@ -686,6 +686,26 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Next visit: Cove Friend"].waitForExistence(timeout: 5))
     }
 
+    func testReviewAndDiscardAScreenshotNameWithoutSavingIt() {
+        let app = XCUIApplication()
+        app.launch()
+        openJournalRow("Explore a sample planet", in: app)
+        app.buttons["View Omnidex progress"].tap()
+        app.buttons["My collection notes"].tap()
+        app.buttons["Add entry"].tap()
+        app.buttons["Read a name from a screenshot"].tap()
+        app.buttons["Try the sample bag screenshot"].tap()
+        let wheat = app.buttons["Wheat"]
+        guard wheat.waitForExistence(timeout: 20) else { return XCTFail(app.debugDescription) }
+        wheat.tap()
+        let field = app.textFields["Entry name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, "Wheat")
+        XCTAssertTrue(app.segmentedControls.buttons["Wanted"].isSelected)
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.staticTexts["What do you want to find? Start with a name from your Omnidex."].waitForExistence(timeout: 5))
+    }
+
     func testRecordAPersonalDiscoveryFromOmnidexProgress() {
         let app = XCUIApplication()
         app.launch()
