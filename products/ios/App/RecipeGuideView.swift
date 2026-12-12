@@ -62,6 +62,8 @@ private struct RecipeDetailView: View {
     @State private var full: RecipeGuide.Recipe?
     @State private var message: String?
     @State private var attempt = 0
+    @State private var addingGoal = false
+    @State private var goalNotice: String?
 
     var body: some View {
         let recipe = full ?? summary
@@ -85,6 +87,22 @@ private struct RecipeDetailView: View {
                 Text(message)
                 Button("Try again") { attempt += 1 }
             } else if full == nil { ProgressView("Loading ingredient options…") }
+            Section("My play plan") {
+                Button("Add cooking goal") {
+                    addingGoal = true
+                    Task { @MainActor in
+                        defer { addingGoal = false }
+                        do {
+                            let goal = try await PlayGoalJournal.device.change(.save, title: "Cook " + recipe.title, in: .personal)
+                            goalNotice = goal.completed ? "Already completed in My play plan." : "Saved in My play plan."
+                        } catch PlayGoalJournal.InputError.ambiguousGoal {
+                            goalNotice = "Several goals have this name. Open My play plan to choose one."
+                        } catch { goalNotice = "Couldn’t save the cooking goal. Try again." }
+                    }
+                }.disabled(addingGoal)
+                if let goalNotice { Text(goalNotice).font(.footnote).foregroundStyle(.secondary) }
+                NavigationLink("Open My play plan") { PlayPlanView(journal: .device, scope: .personal) }
+            }
             Link("View on Miracle Parade", destination: recipe.source)
         }
         .navigationTitle(summary.title)
