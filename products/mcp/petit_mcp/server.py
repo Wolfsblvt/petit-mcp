@@ -356,7 +356,7 @@ async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | N
                               season: hunting.Season | None = None, planet_hour: hunting.Hour | None = None,
                               language: Language = "eng", offset: Annotated[int, Field(ge=0)] = 0,
                               weather: hunting.Weather | None = None) -> dict:
-    """Find islets and catch clues for wanted creatures. Compare the in-game biome, season, hour or weather."""
+    """Find islets and catch clues. Supply the in-game hour for later windows matching the other reported conditions."""
     page = journal().collection_entries(uid, server, "wanted", None, 25, offset, creatures_only=True)
     return await hunting.outing(page, biome, season, planet_hour, language, weather)
 

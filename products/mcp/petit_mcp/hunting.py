@@ -96,6 +96,14 @@ def condition_fit(rules, biome, season, hour, weather):
     return "unconfirmed"
 
 
+def next_check(rules: list, biome: str | None, season: Season | None, hour: int, weather: Weather | None) -> dict | None:
+    """Find a clock hour strictly inside a matching rule, holding the player's other conditions fixed."""
+    for candidate in range(hour + 1, hour + 24):
+        if condition_fit(rules, biome, season, candidate % 24, weather) == "matches":
+            return {"planet_hour": candidate % 24, "next_day": candidate >= 24}
+    return None
+
+
 def catch_clues(ref: dict, language: str) -> dict:
     """Keep the catalogue's localized field notes that help a player find or recognize the catch."""
     clues = {}
@@ -167,17 +175,19 @@ async def outing(page: dict, biome: str | None, season: Season | None, hour: int
         raw = ref.get("spawn")
         rules = raw if isinstance(raw, list) else []
         fit = condition_fit(rules, biome, season, hour, weather)
+        later = next_check(rules, biome, season, hour, weather) if rules and hour is not None and fit != "matches" else None
         targets.append({"entry_id": entry["entry_id"], "name": entry["name"], "player_note": entry["note"],
                         "player_recorded_at": entry["observed_at"], "catalogue_slug": ref.get("slug"),
                         "habitat": catalogue.localized(ref.get("habitat"), language), "catch_clues": catch_clues(ref, language),
-                        "spawn": rules, "fit": fit})
+                        "spawn": rules, "fit": fit, **({"next_check": later} if later else {})})
     rank = {"matches": 0, "unconfirmed": 1, "outside": 2}
     return {"targets": sorted(targets, key=lambda row: rank[row["fit"]]), "catalogue": source,
             "islet_stops": await islet_stops(targets, biome, season, hour, language, weather),
             "conditions": {"biome": biome, "season": season, "planet_hour": hour, "weather": weather},
             "next_offset": page["next_offset"],
             "coverage": "Islets list possible catches on this page of wanted targets. Condition matches apply to a creature's "
-                        "published spawn rules. Confirm access, local conditions and sightings in game."}
+                        "published spawn rules. A next check is an in-game hour inside a listed window if the other "
+                        "reported conditions hold. Confirm access, local conditions and sightings in game."}
 
 
 async def include(suggestions: list[dict], page: dict, report: Outing, language: str) -> dict:
@@ -193,6 +203,15 @@ async def include(suggestions: list[dict], page: dict, report: Outing, language:
     details = {"report": report.model_dump(exclude_none=True), "next_offset": trip["next_offset"],
                "catalogue_status": trip["catalogue"]["status"], "islet_status": trip["islet_stops"]["status"],
                "outside": [row["name"] for row in targets.values() if row["fit"] == "outside"]}
+    later = [row for row in targets.values() if "next_check" in row]
+    advice = None
+    if later:
+        soonest = min((row["next_check"] for row in later), key=lambda t: (t["next_day"], t["planet_hour"]))
+        names = [row["name"] for row in later if row["next_check"] == soonest]
+        day = "tomorrow" if soonest["next_day"] else "today"
+        details["next_check"] = {**soonest, "names": names}
+        advice = (f"Try {', '.join(names)} at {soonest['planet_hour']:02}:00 {day} in game "
+                  "if the other conditions hold.")
     source = "player collection journal"
     if trip["catalogue"]["status"] == "ok" or trip["islet_stops"]["status"] == "ok":
         source += " and Miracle Parade"
@@ -213,11 +232,13 @@ async def include(suggestions: list[dict], page: dict, report: Outing, language:
         if target["habitat"]:
             reason += " Habitat: " + target["habitat"]
     elif targets:
-        action = "Try another time or change the outing conditions."
+        action = advice or "Try another time or change the outing conditions."
         reason = "The listed rules exclude every wanted creature on this page."
     else:
         action = "Choose a creature to add to your wanted list." if not report.offset else "Return to the first outing page."
         reason = "There are no wanted creatures on this page."
+    if advice and (matched or possible):
+        reason += " " + advice
     move = {"action": action, "reason": reason, "source": source, "creature_outing": True}
     if matched or confirmed_stop:
         suggestions.insert(0, move)

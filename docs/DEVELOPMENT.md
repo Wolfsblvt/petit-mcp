@@ -24,6 +24,8 @@ Try “It’s raining at 10 pm on my planet. Which of my wanted creatures should
 
 A matching window can put a catch ahead of ordinary goals. Uncertain stops stay visible beside the controls. The plan leaves goal durations alone and never records a catch. Ask for `plan_creature_outing` for the detailed conditions and alternative stops.
 
+Include the in-game hour to see when to check again. For a night window of 18:00–06:00, a noon visit suggests 19:00 today. The planner skips uncertain boundary hours, holds the other reported conditions fixed and groups the earliest later matches on this page. Check the weather again before you go. The time refers to your planet’s clock.
+
 For a scriptable sequence, use a stable goal ID such as `garden`. Reusing an ID with `goal set` replaces that goal.
 
 ```sh

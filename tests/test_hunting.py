@@ -81,9 +81,41 @@ class CreatureOuting(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(stop["matching_conditions"], ["critter.1"])
             day = await server.plan_creature_outing("42", "one", planet_hour=12, weather="rain")
             self.assertEqual(day["islet_stops"]["stops"][0]["targets"], ["critter.3"])
+            later = {t["entry_id"]: t["next_check"] for t in day["targets"] if "next_check" in t}
+            self.assertEqual(later, {"critter.1": {"planet_hour": 19, "next_day": False}})
+            self.assertFalse(any("next_check" in t for t in night["targets"]))
             dry = await server.plan_creature_outing("42", "one", weather="dry")
             self.assertEqual([(t["entry_id"], t["fit"]) for t in dry["targets"] if t["fit"] != "outside"],
                              [("critter.3", "unconfirmed")])
+
+    async def test_next_check_groups_the_earliest_matches_after_midnight_without_guessing_a_transition(self):
+        def creature(key, hours, weather):
+            return {"id": key, "kind": "critter", "spawn": [{"hours": [hours], "weather": [weather]}]}
+        table = [creature("critter.1", [6, 18], "rain"), creature("critter.2", [6, 18], "rain"),
+                 creature("critter.3", [1, 5], "dry"), creature("critter.4", [9, 15], "rain")]
+        def public(path, **params):
+            return {"status": "ok", "data": {"/entities": table, "/islet": []}[path]}
+
+        with TemporaryDirectory() as root, patch.dict("os.environ", {"PETIT_STATE_DIR": root}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=public) as fetch:
+            for row in table:
+                server.record_collection_entry("42", "one", row["id"], row["id"], "wanted")
+            plan = await server.what_should_i_do_next(creature_outing=hunting.Outing(weather="rain", planet_hour=23))
+            check = plan["outing_plan"]["next_check"]
+            self.assertTrue(check["next_day"])
+            self.assertEqual(check["planet_hour"], 7)
+            self.assertCountEqual(check["names"], ["critter.1", "critter.2"])
+            move = next(r for r in plan["recommendations"] if r.get("creature_outing"))
+            self.assertIn("07:00 tomorrow in game", move["action"])
+            fetch.assert_awaited_once()
+
+            # A current catch keeps first place even if another window opens soon.
+            plan = await server.what_should_i_do_next(creature_outing=hunting.Outing(weather="rain", planet_hour=8))
+            self.assertEqual(plan["outing_plan"]["next_check"],
+                             {"planet_hour": 10, "next_day": False, "names": ["critter.4"]})
+            move = plan["recommendations"][0]
+            self.assertIn("Look for", move["action"])
+            self.assertIn("Try critter.4 at 10:00 today", move["reason"])
 
     def test_partial_weather_data_cannot_exclude_a_trip(self):
         for listed in (None, [], "rain", ["rain", None], ["rain", "mist"]):
