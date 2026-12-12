@@ -283,10 +283,11 @@ async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_recipe(slug: str, crafts: Annotated[int, Field(ge=1)] = 1,
                       language: Language = "eng", counts: dict[ItemId, ItemCount] | None = None) -> dict:
-    """Plan a recipe. Optionally compare caller-supplied counts keyed by catalogue item ID."""
+    """Plan a recipe. With counts by catalogue item ID, also show how many crafts these stacks cover."""
     plan = await recipes.plan(slug, crafts, language)
     if counts is not None and plan["status"] == "ok":
-        plan["stock_comparison"] = {"source": "caller-supplied counts", **compare_stock(plan["requirements"], counts)}
+        plan["stock_comparison"] = {"source": "caller-supplied counts",
+                                    **compare_stock(plan["requirements"], counts, batch_size=crafts)}
     return plan
 
 
@@ -405,11 +406,11 @@ def forget_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId) -> 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
                                    crafts: Annotated[int, Field(ge=1)] = 1, language: Language = "eng") -> dict:
-    """Show what to use, check or gather for a recipe from this planet's player-recorded bag counts."""
+    """Show how many crafts this planet's counted bag covers and what to check or gather for the next one."""
     recipe = await recipes.plan(slug, crafts, language)
     if recipe["status"] != "ok":
         return recipe
-    return plan_from_records(recipe, uid, server, journal().ingredient_counts(uid, server))
+    return plan_from_records(recipe, uid, server, journal().ingredient_counts(uid, server), batch_size=crafts)
 
 
 @mcp.tool(annotations=READ_SOURCE)

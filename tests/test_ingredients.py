@@ -16,6 +16,27 @@ def slot(label, count, *items, partial=False):
 
 
 class IngredientPlans(unittest.IsolatedAsyncioTestCase):
+    async def test_craft_capacity_shares_stacks_across_slots_and_keeps_unchecked_options_unknown(self):
+        red, blue, green = "fruit.red", "fruit.blue", "fruit.green"
+        def recipe(slug, crafts, language):
+            return {"status": "ok", "requirements": [slot("Fruit", crafts, red, blue, green),
+                    {**slot("Red fruit", crafts, red), "grade": "rare"}]}
+
+        with patch("petit_mcp.recipes.plan", side_effect=recipe):
+            counts = {red: 5, blue: 2}
+            result = await server.plan_recipe("fruit-pie", crafts=2, counts=counts)
+            batch = result["stock_comparison"]["batch_capacity"]
+            self.assertEqual(batch["crafts_from_counted_stacks"], 3)
+            self.assertEqual(batch["next_batch_status"], "check_unrecorded_counts")
+            self.assertEqual(sum(slot["unfilled"] for slot in batch["next_batch_shortages"]), 1)
+            self.assertEqual(batch["check_grades_for"], [{"ingredient": "Red fruit", "grade": "rare"}])
+            counted_zero = await server.plan_recipe("fruit-pie", counts={**counts, green: 0})
+            self.assertEqual(counted_zero["stock_comparison"]["batch_capacity"]["next_batch_status"], "need_more_ingredients")
+
+        with patch("petit_mcp.recipes.plan", return_value={"status": "ok", "requirements": []}):
+            unknown = await server.plan_recipe("unknown", counts={})
+            self.assertIsNone(unknown["stock_comparison"]["batch_capacity"])
+
     async def test_one_stack_can_cover_a_birthday_and_dinner_only_when_enough_remains(self):
         wheat = "crop.1"
         day = date(2026, 12, 12)
@@ -224,6 +245,7 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
                 result = await server.plan_recipe_from_journal("42", "one", "test-table")
             comparison = result["stock_comparison"]
             self.assertEqual(comparison["slots"][0]["unfilled"], 3)
+            self.assertEqual(comparison["batch_capacity"]["crafts_from_counted_stacks"], 0)
             self.assertEqual([r["item_id"] for r in comparison["records_used"]], ["wood.1"])
             self.assertIn("observed_at", comparison["records_used"][0])
             self.assertTrue(server.forget_ingredient_count("42", "one", "wood.1")["removed"])

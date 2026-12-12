@@ -50,7 +50,7 @@ def bag_receipt(counts: dict[str, int], recorded: set[str], stamp: str, *, same_
 
 
 def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict], *,
-                      set_aside: dict[str, int] | None = None) -> dict:
+                      set_aside: dict[str, int] | None = None, batch_size: int | None = None) -> dict:
     """Include just the dated records used by this recipe in the player's answer."""
     slots = recipe["requirements"]
     relevant = {}
@@ -68,10 +68,10 @@ def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict], 
         if item in counts:
             counts[item] = max(0, counts[item] - amount)
     return {**recipe, "stock_comparison": {"source": "player-recorded counts", "role": {"uid": uid, "server": server},
-            "records_used": selected, **compare_stock(slots, counts)}}
+            "records_used": selected, **compare_stock(slots, counts, batch_size=batch_size)}}
 
 
-def compare_stock(requirements: list[dict], counts: dict[str, int]) -> dict:
+def compare_stock(requirements: list[dict], counts: dict[str, int], *, batch_size: int | None = None) -> dict:
     """Find a maximum allocation, including recipes with overlapping substitutions."""
     residual = defaultdict(dict)
     origin, finish = "bag", "recipe"
@@ -149,5 +149,33 @@ def compare_stock(requirements: list[dict], counts: dict[str, int]) -> dict:
         status = "check_unrecorded_counts"
     else:
         status = "need_more_ingredients"
-    return {"status": status, "slots": slots,
-            "coverage": "One allocation against the recorded counts. Unfilled quantities may be in unrecorded stacks. Planning does not consume stock."}
+    result = {"status": status, "slots": slots,
+              "coverage": "One allocation against the recorded counts. Unfilled quantities may be in unrecorded stacks. Planning does not consume stock."}
+    if batch_size is not None:
+        result["batch_capacity"] = None if incomplete else _batch_capacity(requirements, counts, batch_size)
+    return result
+
+
+def _batch_capacity(requirements: list[dict], counts: dict[str, int], batch_size: int) -> dict:
+    """Find the largest repeatable batch when the same stack can fill different slots."""
+    per_craft = [slot["quantity"] // batch_size for slot in requirements]
+    upper = min(sum(counts.get(item, 0) for item in {option["id"] for option in slot["alternatives"]})
+                // amount for slot, amount in zip(requirements, per_craft))
+
+    def allocation(crafts: int) -> dict:
+        scaled = [{**slot, "quantity": amount * crafts} for slot, amount in zip(requirements, per_craft)]
+        return compare_stock(scaled, counts)
+
+    lower = 0
+    while lower < upper:
+        candidate = (lower + upper + 1) // 2
+        if allocation(candidate)["status"] == "covered_by_recorded_counts":
+            lower = candidate
+        else:
+            upper = candidate - 1
+    next_batch = allocation(lower + 1)
+    return {"crafts_from_counted_stacks": lower, "next_batch_status": next_batch["status"],
+            "next_batch_shortages": [slot for slot in next_batch["slots"] if slot["unfilled"]],
+            "check_grades_for": [{"ingredient": slot["label"], "grade": slot["grade"]}
+                                 for slot in requirements if slot.get("grade")],
+            "coverage": "Uses counted quantities and listed alternatives. Check required grades, unlocks and equipment in game."}
