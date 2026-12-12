@@ -1,17 +1,21 @@
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
-    func testSaveFeatureFromSampleMemoGuide() {
-        let app = XCUIApplication()
+    private func openSampleGuide(_ name: String, in app: XCUIApplication) {
         app.launch()
         app.buttons["Explore a sample planet"].tap()
         let list = app.collectionViews.firstMatch
         XCTAssertTrue(list.waitForExistence(timeout: 5))
         // SwiftUI can expose a row below the viewport with no activation point until the list scrolls.
         list.swipeUp()
-        let guide = list.buttons["Memos and unlocks"]
+        let guide = list.buttons[name]
         XCTAssertTrue(guide.waitForExistence(timeout: 5), app.debugDescription)
         guide.tap()
+    }
+
+    func testSaveFeatureFromSampleMemoGuide() {
+        let app = XCUIApplication()
+        openSampleGuide("Memos and unlocks", in: app)
         let plan = app.buttons["Plan “Orchard ferry”"]
         XCTAssertTrue(plan.waitForExistence(timeout: 5), app.debugDescription)
         plan.tap()
@@ -19,19 +23,15 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts["Added to your play plan"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        list.swipeDown()
+        app.collectionViews.firstMatch.swipeDown()
         let goal = app.staticTexts["Unlock Orchard ferry"]
         XCTAssertTrue(goal.waitForExistence(timeout: 5))
     }
 
     func testPlanAnObjectiveFromTheSampleBoard() {
         let app = XCUIApplication()
-        app.launch()
-        app.buttons["Explore a sample planet"].tap()
+        openSampleGuide("Daily tasks", in: app)
         let list = app.collectionViews.firstMatch
-        let guide = list.buttons["Daily tasks"]
-        for _ in 0..<4 where !guide.isHittable { list.swipeUp() }
-        guide.tap()
         let add = app.buttons["Add Footprints · Garden day · Set 1"]
         XCTAssertTrue(add.waitForExistence(timeout: 5), app.debugDescription)
         add.tap()
@@ -47,12 +47,8 @@ final class JournalNavigationTests: XCTestCase {
 
     func testSnowfallBudgetBecomesAnEditableGoal() {
         let app = XCUIApplication()
-        app.launch()
-        app.buttons["Explore a sample planet"].tap()
+        openSampleGuide("Season of Snowfall", in: app)
         let list = app.collectionViews.firstMatch
-        let guide = list.buttons["Season of Snowfall"]
-        for _ in 0..<4 where !guide.isHittable { list.swipeUp() }
-        guide.tap()
         let sail = list.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Frost sail")).firstMatch
         for _ in 0..<3 where !sail.isHittable { list.swipeUp() }
         sail.tap()
