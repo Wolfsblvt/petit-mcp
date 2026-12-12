@@ -10,12 +10,12 @@ from uuid import uuid4
 
 from pydantic import TypeAdapter, ValidationError, validate_call
 
-from . import catalogue, daily_tasks, farming, omnidex_rewards, recipes
+from . import catalogue, daily_tasks, farming, hunting, omnidex_rewards, recipes
 from .harvest import Harvest
 from .ingredients import BagCounts
 from .server import (edit_goal, forget_ingredient_count, forget_neighbor_visit, get_returning_player_brief, journal, list_goals, list_ingredient_counts,
                      list_neighbor_visits, plan_recipe_from_journal, record_bag_counts, record_named_bag_counts, record_neighbor_visit,
-                     plan_snowfall_keepsake, save_goal, what_should_i_do_next)
+                     plan_snowfall_keepsake, record_collection_page, save_goal, what_should_i_do_next)
 
 
 def plain(value: str) -> str:
@@ -221,6 +221,22 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
         if observed_at:
             evidence += " | observed " + observation_time(observed_at)
         lines.append("   " + evidence)
+        if rec.get("creature_outing"):
+            trip = plan["outing_plan"]
+            report = trip["report"]
+            filters = [plain(report[key]) for key in ("season", "weather", "biome") if key in report]
+            if "planet_hour" in report:
+                filters.append(f"{report['planet_hour']:02}:00")
+            lines.append("   Outing: " + (" | ".join(filters) or "any conditions"))
+            stop = trip.get("stop") or {}
+            if stop.get("unlock"):
+                lines.append("   Access: " + plain(stop["unlock"]))
+            if stop.get("possible"):
+                lines.append("   Check conditions: " + ", ".join(map(plain, stop["possible"])))
+            if trip["outside"]:
+                lines.append("   Outside these conditions: " + ", ".join(map(plain, trip["outside"])))
+            if trip["next_offset"] is not None:
+                lines.append("   Type 'outing next' to check more wanted creatures.")
         for mark in rec.get("milestones", []):
             rewards = milestone_rewards(mark)
             detail = f"   {plain(mark['track'])}: {mark['count']} recorded, next reward at {mark['threshold']}"
@@ -852,6 +868,106 @@ def session_keepsake(query: str, checklist: daily_tasks.Checklist | None) -> Non
                 print(f"         Extra copy: {plain(str(track['extra_copy_archiboos']))} Archiboos separately")
 
 
+def session_creature(args: argparse.Namespace, command: str, query: str) -> bool:
+    """Keep local names and notes when marking a wanted creature discovered."""
+    roles = matching_roles(args)
+    if len(roles) != 1:
+        print("Open one saved planet to use its wanted list.")
+        return False
+    role = roles[0]
+    book = journal()
+    records = {}
+    offset = 0
+    while offset is not None:
+        page = book.collection_entries(**role, state=None, category=None, limit=200, offset=offset, creatures_only=True)
+        records.update({row["entry_id"]: row for row in page["entries"]})
+        offset = page["next_offset"]
+    term = catalogue.name_key(query)
+    if command == "want":
+        if not term:
+            print("Give part of an English creature name, for example 'want koi'.")
+            return False
+        response = asyncio.run(catalogue.fetch("/critter", langs="eng"))
+        if response["status"] != "ok" or not isinstance(response["data"], list):
+            print("Couldn’t open Miracle Parade’s creature list. Try again later.")
+            return False
+        choices = []
+        for row in response["data"]:
+            if not isinstance(row, dict) or not hunting.PUBLIC_ID.fullmatch(str(row.get("id"))):
+                continue
+            name = catalogue.localized(row.get("name"), "eng")
+            if isinstance(name, str) and term in catalogue.name_key(name):
+                choices.append((row["id"], name))
+    else:
+        choices = [(key, row["name"]) for key, row in records.items()
+                   if row["state"] == "wanted" and term in catalogue.name_key(row["name"])]
+    if not choices:
+        print("No matching creatures. Try a shorter name." if command == "want" else "No matching wanted creatures.")
+        return False
+    print(f"Planet {plain(role['uid'])} | {plain(role['server'])}")
+    for number, (key, name) in enumerate(choices, 1):
+        state = records[key]["state"] if key in records else "not recorded"
+        print(f"  {number}. {plain(name)} | {plain(key)} | {state}")
+    if command == "wanted":
+        return False
+    state = "wanted" if command == "want" else "discovered"
+    selected = goal_number(f"Number to mark {state}, or Enter to cancel: ", len(choices))
+    if selected is None:
+        return False
+    key, name = choices[selected - 1]
+    if command == "want" and key in records:
+        print("Already " + records[key]["state"] + ". Your entry is unchanged.")
+        return False
+    try:
+        result = validate_call(record_collection_page)(**role, category="creatures", state=state, entries={key: name})
+    except ValidationError:
+        print("Couldn’t record this entry. Check the planet and creature name.")
+        return False
+    if key not in result["recorded"]:
+        print("Kept a newer entry for this creature.")
+        return False
+    print(f"Marked {plain(name)} {state}.")
+    if args.creature_outing:
+        args.creature_outing = args.creature_outing.model_copy(update={"offset": 0})
+    return True
+
+
+def session_outing(args: argparse.Namespace, query: str) -> bool:
+    """Compare one visit's conditions, leaving saved goals and discovery state alone."""
+    if query == "off":
+        args.creature_outing = None
+        return True
+    if len(matching_roles(args)) != 1:
+        print("Choose one saved planet before planning an outing.")
+        return False
+    if query == "next":
+        if args.creature_outing is None or args.next_outing is None:
+            print("No more creatures on this outing. Type 'outing' to start again.")
+            return False
+        args.creature_outing = args.creature_outing.model_copy(update={"offset": args.next_outing})
+        return True
+    fields = {}
+    for word in query.split():
+        if word in ("rain", "snow", "dry"):
+            key, value = "weather", word
+        elif word in ("starsea", "tafa", "hexia"):
+            key, value = "biome", "planetoid." + word
+        elif word.isdecimal() and len(word) <= 2:
+            key, value = "planet_hour", int(word)
+        else:
+            key, value = "season", word
+        if key in fields:
+            print("Give just one value per condition.")
+            return False
+        fields[key] = value
+    try:
+        args.creature_outing = hunting.Outing(**fields)
+    except ValidationError:
+        print("Use rain, snow or dry, hour 0 to 23, spring, summer, autumn or winter, and starsea, tafa or hexia.")
+        return False
+    return True
+
+
 def session_choice(args, first, remaining, reopen) -> str:
     """Keep the possible actions visible after comparing readings or correcting input."""
     while True:
@@ -860,6 +976,7 @@ def session_choice(args, first, remaining, reopen) -> str:
         print("Type 'tasks wheel' to find a task or 'tasks total 2' to set your First Bazaar count.")
         print("Type 'keepsake' for Neighbors, 'keepsake Heyu' for stages or 'keepsake / NAME' to find a reward.")
         print("Type 'plot wheat' to check a crop for this visit.")
+        print("Use 'want koi', 'wanted' or 'caught' for creatures. Try 'outing rain 22' or 'outing off'.")
         if args.plot:
             print("Use 'plot watered' after watering, 'plot cleared' after removing pests, or 'plot off' to remove the report.")
         if args.checklist and args.checklist.bazaar_first_completed is not None:
@@ -876,6 +993,15 @@ def session_choice(args, first, remaining, reopen) -> str:
             print(f"Type 'undo' to reopen {plain(reopen['action'])}.")
         try:
             choice = input("> ").strip().lower()
+            command, _, query = choice.partition(" ")
+            if command in {"want", "wanted", "caught"}:
+                if session_creature(args, command, query.strip()):
+                    return "refresh"
+                continue
+            if command == "outing":
+                if session_outing(args, query.strip()):
+                    return "refresh"
+                continue
             if choice == "keepsake" or choice.startswith("keepsake "):
                 session_keepsake(choice[8:].strip(), args.checklist)
                 continue
@@ -911,6 +1037,8 @@ def play_session(args, harvest, keep, cooking) -> None:
     minutes = args.minutes
     args.checklist = None
     args.plot = None
+    args.creature_outing = None
+    args.next_outing = None
     reopen = None
     restore_minutes = None
     while True:
@@ -921,12 +1049,14 @@ def play_session(args, harvest, keep, cooking) -> None:
         else:
             result = asyncio.run(what_should_i_do_next(minutes=minutes, prioritize_reward=args.reward, uid=args.uid,
                                                        subgroup_counts=args.subgroup, checklist=args.checklist, plot=args.plot,
+                                                       creature_outing=args.creature_outing,
                                                        server=args.server, harvest=harvest, birthdays_on=args.birthdays_on,
                                                        visits_since=args.visits_since, keep_in_bag=keep, crafts_before_sale=cooking))
             available = None
             if (args.uid is not None or args.server is not None) and not result["matching_planets"]:
                 available = journal().planning_roles()
             print(display(result, available_planets=available, interactive=args.interactive, checklist=args.checklist))
+            args.next_outing = (result.get("outing_plan") or {}).get("next_offset")
             if not args.interactive:
                 return
             if result["recommendations"] and result["recommendations"][0].get("goal_id"):

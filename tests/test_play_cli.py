@@ -24,6 +24,44 @@ class TerminalPlan(unittest.TestCase):
             play.main(args)
         return output.getvalue()
 
+    def test_want_plan_and_record_a_catch_for_one_planet(self):
+        record_collection_entry("42", "one", "critter.2", "Snail", "wanted", "creatures", "my private clue")
+        record_collection_entry("42", "two", "critter.3", "Other planet", "wanted", "creatures")
+        koi = {"name": {"eng": "Rain Koi"}, "id": "critter.1", "kind": "critter",
+               "spawn": [{"weather": ["rain"], "hours": [[18, 6]], "biomes": [{"id": "planetoid.starsea"}]}]}
+        tables = {"/critter": [koi], "/entities": [koi], "/islet": [
+            {"kind": "islet", "id": "islet.1", "name": "Lake", "creatures": [{"id": "critter.1"}],
+             "unlock": {"game": "Find the dock"}}]}
+
+        def public(path, **params):
+            self.assertNotIn("critter.3", str(params))
+            self.assertNotIn("my private clue", str(params))
+            return {"status": "ok", "data": tables[path]}
+
+        commands = ["want koi", "1", "outing rain 0", "outing dry rain", "outing 24", "10",
+                    "outing off", "wanted", "caught koi", "1", "caught snail", "1", "want koi", "1", ""]
+        with patch("builtins.input", side_effect=commands), patch("petit_mcp.catalogue.fetch", side_effect=public):
+            output = self.run_plan("--interactive", "--uid", "42", "--server", "one")
+        self.assertIn("Marked Rain Koi wanted.", output)
+        self.assertIn("Check Lake for Rain Koi.", output)
+        self.assertIn("Access: Find the dock", output)
+        self.assertEqual(output.count("Outing: rain | 00:00"), 2)
+        self.assertIn("Already discovered", output)
+        self.assertNotIn("Other planet", output)
+        entries = play.journal().collection_entries("42", "one", "discovered", None, 25, 0)
+        self.assertEqual({row["name"]: row["note"] for row in entries["entries"]}, {"Snail": "my private clue", "Rain Koi": ""})
+        self.assertNotIn("Outing:", self.run_plan("--uid", "42", "--server", "one"))
+
+    def test_outing_needs_one_planet_and_a_number_before_saving(self):
+        with patch("builtins.input", side_effect=["want koi", "outing rain", ""]), patch("petit_mcp.catalogue.fetch") as lookup:
+            output = self.run_plan("--interactive")
+            lookup.assert_not_awaited()
+        self.assertIn("one saved planet", output)
+        record_collection_entry("42", "one", "local.1", "Snail", "wanted", "creatures")
+        with patch("builtins.input", side_effect=["caught", "", ""]):
+            self.run_plan("--interactive")
+        self.assertIn("Look for Snail.", self.run_plan())
+
     def test_keepsakes_compare_open_footprints_and_keep_the_same_visit(self):
         stage = {"neighbor": [{"name": {"eng": "Gale"}, "ref": "neighbor.7"}], "stage": 1}
         tables = {

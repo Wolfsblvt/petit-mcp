@@ -190,6 +190,10 @@ Use `keepsake / NAME` with an exact English reward name or catalogue ID to find 
 
 Type `plot wheat` to check a plot. Enter what you see, for example `dry pests 2 plump` for an unwatered stage with pests, Farming Skill 2 and a Plump target. Leave out unknown details or use `?` for a general check. After tending the plot, `plot watered` and `plot cleared` update just those conditions. Use `plot off` to return to the rest of the plan. Plot reports last for this visit only.
 
+On one saved planet, type `want koi` to search the public English creature list locally. Enter a result number to mark it wanted, or press Enter to cancel. Use `wanted` to review your list and `caught koi` to mark a creature discovered after you catch it. Your notes stay with the entry. A search cannot turn a discovery back into a wanted entry.
+
+Use `outing rain 22` for a rainy 10 pm visit. Each new report replaces the previous conditions. Combine an hour from 0 to 23, a season, weather (`rain`, `snow` or `dry`) and a location (`starsea`, `hexia` or `tafa`). Omit anything unknown. Use `outing next` for the next 25 targets and `outing off` to clear the report. The conditions disappear when you close the shortcut. Your collection stays saved.
+
 Type `rewards` to compare Omnidex discoveries. Enter the counts you know, for example `flowers 9 fish 0`. Changing the visit length keeps those counts. Type `rewards fish 18` to replace the entire list, `rewards card` to return to the saved card alone or `rewards off` to put your usual activities first. Your counts and changes to reward priority expire when you close the plan.
 
 Type `tasks wheel` to search the English task table by board, name or objective. Enter the numbers for the tasks you see, separated by spaces. The plan groups activities that could advance several counters. Check each counter in game, then use the numbers under **Your task boards** to mark a task complete (`tasks done 1`), reopen it (`tasks reopen 1`) or remove it (`tasks remove 1`).
