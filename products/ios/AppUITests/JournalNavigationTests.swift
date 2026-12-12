@@ -243,6 +243,15 @@ final class JournalNavigationTests: XCTestCase {
         entry.tap()
         XCTAssertTrue(app.navigationBars["Synthetic Chronicle"].waitForExistence(timeout: 5))
         app.navigationBars.buttons.element(boundBy: 0).tap()
+        let earlier = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic Planet Card")).firstMatch
+        if !earlier.isHittable { app.swipeUp() }
+        earlier.tap()
+        app.buttons["Compare with latest reading"].tap()
+        XCTAssertTrue(app.navigationBars["Reading changes"].waitForExistence(timeout: 5))
+        let delta = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "0 → 1")).firstMatch
+        XCTAssertTrue(delta.exists)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.staticTexts["No readings saved on this device."].exists)
     }
