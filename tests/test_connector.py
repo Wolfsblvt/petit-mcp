@@ -207,6 +207,13 @@ async def browser_specimen():
             snapshot = Journal(path / "companion.sqlite3").latest("42", "fixture")
             if selected_uid == "42":
                 assert snapshot["facts"]["neighbors"]["entries"] == [{"name": "Vale"}]
+                assert "neighbors" not in local_card(path, "42", "fixture").projected_facts()
+                selected = local_card(path, "42", "fixture", roster=True)
+                async def refresh_display(*args, **kwargs):
+                    return await collect(*args, **kwargs, fixture=display_fixture)
+                with patch("petit_mcp.connect.collect", side_effect=refresh_display):
+                    renewed = await fresh_reading(path, selected)
+                assert renewed.names == ["Vale"] and renewed.observed_at > selected.observed_at
             else:
                 assert "neighbors" not in snapshot["facts"]
 

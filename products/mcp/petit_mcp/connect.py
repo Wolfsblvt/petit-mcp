@@ -133,6 +133,8 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
                                 names = await displayed_neighbor_names(page, role[0])
                                 if card.remember_displayed_names(*role, names):
                                     saved.add("neighbors")
+                                    if role == roster_role:
+                                        saved.add("selected_roster")
                                     changed.set()
                         return
                     record = observation(kind, await response.json())
