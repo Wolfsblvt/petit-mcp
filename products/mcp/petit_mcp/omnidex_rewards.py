@@ -12,6 +12,19 @@ SubgroupCounts = dict[Subgroup, Annotated[int, Field(ge=0, strict=True)]]
 CARD_TRACKS = {"dishes", "furniture", "clothing"}
 
 
+class ConflictingRewardOptions(ValueError):
+    """The same session requested a reward comparison and opted out of it."""
+
+
+def session_priority(priority: bool | None, counts: SubgroupCounts | None) -> bool | None:
+    """A count is a one-visit request for reward advice, even without a saved preference."""
+    if not counts:
+        return priority
+    if priority is False:
+        raise ConflictingRewardOptions("Omit subgroup_counts when skipping reward advice.")
+    return True
+
+
 def prioritize(suggestions: list[dict], plan: dict, *, dish: dict | None = None) -> str:
     """Put tied discovery milestones first, leaving the other activities and their budget intact."""
     nearest = plan.get("nearest_known_collection_rewards") or []
@@ -100,14 +113,14 @@ async def plan(latest: dict, categories: dict, subgroup_counts: SubgroupCounts |
                                (t["next_threshold"] or {}).get("remaining", 0), t["track"]))
 
     score_card = latest
-    score = count((latest["facts"].get("omnidex") or {}).get("score"))
+    score = count((latest.get("facts", {}).get("omnidex") or {}).get("score"))
     if score is None:
         score_card = categories
-        score = count((categories["facts"].get("omnidex") or {}).get("score"))
+        score = count((categories.get("facts", {}).get("omnidex") or {}).get("score"))
     gaps = {row["track"]: row["next_threshold"]["remaining"] for row in tracks if row["next_threshold"]}
     nearest = min(gaps.values(), default=None)
-    return {**reference, "role": latest["role"], "latest_card_at": latest["observed_at"],
-            "category_card_at": categories["observed_at"], "collection_tracks": tracks,
+    return {**reference, "role": latest.get("role"), "latest_card_at": latest.get("observed_at"),
+            "category_card_at": categories.get("observed_at"), "collection_tracks": tracks,
             "nearest_known_collection_rewards": [track for track, gap in gaps.items() if gap == nearest],
             "archivist_score": {**thresholds(ranks, score, "score", language),
                                 "score_observed_at": score_card["observed_at"] if score is not None else None,

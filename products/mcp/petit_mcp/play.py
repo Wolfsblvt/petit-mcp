@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from pydantic import TypeAdapter, ValidationError, validate_call
 
-from . import catalogue, recipes
+from . import catalogue, omnidex_rewards, recipes
 from .harvest import Harvest
 from .ingredients import BagCounts
 from .server import (edit_goal, forget_ingredient_count, forget_neighbor_visit, get_returning_player_brief, journal, list_goals, list_ingredient_counts,
@@ -157,6 +157,8 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
                 detail += f" for {rewards}"
             if mark.get("observed_at"):
                 detail += " | observed " + observation_time(mark["observed_at"])
+            elif mark.get("count_source"):
+                detail += " | " + plain(mark["count_source"])
             lines.append(detail)
         dish = rec.get("dish_to_check") or {}
         if dish.get("status") == "candidate":
@@ -557,6 +559,7 @@ def play_session(args, harvest, keep, cooking) -> None:
             print("That uses the planned time. Enter more minutes to keep playing.")
         else:
             result = asyncio.run(what_should_i_do_next(minutes=minutes, prioritize_reward=args.reward, uid=args.uid,
+                                                       subgroup_counts=args.subgroup,
                                                        server=args.server, harvest=harvest, birthdays_on=args.birthdays_on,
                                                        visits_since=args.visits_since, keep_in_bag=keep, crafts_before_sale=cooking))
             available = None
@@ -604,6 +607,8 @@ def main(argv=None):
     parser.add_argument("--state-dir", type=Path, help="The same private folder used by petit-connect")
     parser.add_argument("--minutes", type=int, help="Available time for this session, from 1 to 1440 minutes")
     parser.add_argument("--reward", action=argparse.BooleanOptionalAction, default=None, help="Override the saved reward priority for this session")
+    parser.add_argument("--subgroup", nargs=2, metavar=("TRACK", "COUNT"), action="append",
+                        help="Find rewards from a fish, insects, shore-dwellers, crops or flowers count. Repeat for other tracks.")
     parser.add_argument("--uid", help="Select a saved planet by UID")
     parser.add_argument("--server", help="Select a saved planet's server")
     parser.add_argument("--choose-planet", action="store_true", help="Choose between matching saved planets before opening a plan")
@@ -681,6 +686,16 @@ def main(argv=None):
         parser.error("--choose-planet is for opening a session plan.")
     if args.interactive and args.command:
         parser.error("--interactive is for opening a session plan.")
+    if args.subgroup:
+        if args.command or args.reward is False:
+            parser.error("Use --subgroup when opening a plan with reward advice.")
+        if len(dict(args.subgroup)) != len(args.subgroup):
+            parser.error("Supply one count per subgroup.")
+        try:
+            values = {track: int(count) for track, count in args.subgroup}
+            args.subgroup = TypeAdapter(omnidex_rewards.SubgroupCounts).validate_python(values)
+        except ValueError:
+            parser.error("Use a nonnegative whole count for fish, insects, shore-dwellers, crops or flowers.")
     if (args.keep or args.sell_from_bag or args.cook_before_selling) and (args.sell or args.command):
         parser.error("Use recorded bag sale options when opening a plan without explicit --sell quantities.")
     keep = {} if args.sell_from_bag else None

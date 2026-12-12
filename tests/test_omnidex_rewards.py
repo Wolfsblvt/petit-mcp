@@ -12,6 +12,28 @@ from petit_mcp.server import plan_omnidex_rewards, what_should_i_do_next
 
 
 class OmnidexRewards(unittest.IsolatedAsyncioTestCase):
+    async def test_reported_counts_are_a_session_choice_with_or_without_a_card(self):
+        sections = [{"id": "collection-milestones", "rows": [
+            {"category": {"eng": key}, "count": 10} for key in ("Flowers", "Clothing")]},
+            {"id": "archivist-ranks", "rows": [{"score": 30}]}]
+        with TemporaryDirectory() as state, patch("petit_mcp.server.private_dir", return_value=Path(state)), patch(
+                "petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "source": "Table", "data": {"sections": sections}}):
+            book = Journal(Path(state) / "companion.sqlite3")
+            book.update_preferences(PlayPreferences(prioritize_reward=False))
+            counts = {"flowers": 9}
+            report = await plan_omnidex_rewards(subgroup_counts=counts)
+            self.assertIsNone(report["role"])
+            self.assertIsNone(report["latest_card_at"])
+            self.assertEqual(report["nearest_known_collection_rewards"], ["flowers"])
+            with self.assertRaises(ValueError):
+                await what_should_i_do_next(subgroup_counts=counts, prioritize_reward=False)
+            book.remember({"role": {"uid": "1", "server": "test"}, "source": "card", "observed_at": "2026-03-01T10:00:00Z",
+                           "facts": {"omnidex": {"categories": [{"type_id": 5, "collected": 9, "total": 25}]}}})
+            result = await what_should_i_do_next(subgroup_counts=counts)
+            self.assertEqual(result["session_settings"]["prioritize_reward_source"], "session")
+            self.assertEqual([m["track"] for m in result["recommendations"][0]["milestones"]], ["clothing", "flowers"])
+            self.assertNotIn("reward_status", await what_should_i_do_next())
+
     async def test_saved_reward_plan_offers_a_wanted_dish_and_honors_one_session_overrides(self):
         role = {"uid": "42", "server": "test"}
         sections = [{"id": "collection-milestones", "rows": [{"category": {"eng": "Dishes"}, "count": 10}]},

@@ -104,7 +104,12 @@
       planetStatus(message.join(" · "));
       showChoices("planet", planets.map(planetLabel), role && planetLabel(role), minimum, label => {
         const {uid, server} = planets.find(r => planetLabel(r) === label);
-        choose(label, {uid, server});
+        const args = {uid, server};
+        if (role && !samePlanet(role, args) && toolArguments?.subgroup_counts) {
+          args.subgroup_counts = null;
+          args.prioritize_reward = true;
+        }
+        choose(label, args);
       });
       showChoices("shop", shops, shop, 1, label => choose(label, {shop_label: label}));
     }

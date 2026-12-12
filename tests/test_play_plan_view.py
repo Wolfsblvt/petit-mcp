@@ -190,6 +190,33 @@ async def browser_specimen():
                     assert "flowers · 8 of 10 · 3 × Ribbon" in first and "player supplied for this request" in first
                     assert not await frame.locator("#checklist").inner_text()
 
+                    # A reported subgroup count follows a time change, never a switch to another planet.
+                    counted = {"subgroup_counts": {"flowers": 8}, "minutes": 15}
+                    planets = [{"uid": "42", "server": "garden"}, {"uid": "42", "server": "hill"}]
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": counted})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        "recommendations": [{"action": "Choose a planet."}], "matching_planets": planets}})
+                    await frame.get_by_role("button", name="42 · garden").click()
+                    await page.wait_for_function("requests.length === 10")
+                    selected = await page.evaluate("requests[9]")
+                    assert selected["params"]["arguments"] == {**counted, **planets[0]}
+                    await deliver(id=selected["id"], result={"structuredContent": {
+                        "recommendations": rows, "matching_planets": planets[:1]}})
+                    await page.wait_for_function("requests.length === 11")
+                    await minutes.fill("10")
+                    await minutes.press("Enter")
+                    await page.wait_for_function("requests.length === 12")
+                    shorter = await page.evaluate("requests[11]")
+                    assert shorter["params"]["arguments"] == {**counted, **planets[0], "minutes": 10}
+                    await deliver(id=shorter["id"], result={"structuredContent": {
+                        "recommendations": rows, "matching_planets": planets[:1],
+                        "session_plan": {"available_minutes": 10, "remaining_minutes": 10, "planned_minutes": 0}}})
+                    await page.wait_for_function("requests.length === 13")
+                    await frame.get_by_role("button", name="42 · hill").click()
+                    await page.wait_for_function("requests.length === 14")
+                    assert await page.evaluate("requests[13].params.arguments") == {
+                        **planets[1], "minutes": 10, "subgroup_counts": None, "prioritize_reward": True}
+
                     invitation = await client.call_tool("what_should_i_do_next", {
                         "snowfall_invitation": {"neighbor": "Heyu", "starsea_encounters": 0}})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": invitation.structuredContent})

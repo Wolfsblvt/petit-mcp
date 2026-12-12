@@ -56,6 +56,8 @@ For example, send `{"default_minutes": 20}` as JSON to save a twenty-minute sess
 
 Set `prioritize_reward` to `true` if you usually want the nearest Omnidex reward first. You can override that choice for one session. When dishes are the sole closest track, the planner offers a recipe to check against your in-game discovery mark. If you have recorded ingredients for that planet, it compares up to six eligible dishes with your bag and reports the counts used. Changing your bag can change the dish it suggests.
 
+Send `{"minutes":15,"subgroup_counts":{"flowers":9,"fish":0}}` to ask for reward advice even before sharing a card. You can supply a nonnegative discovery count for any of `fish`, `insects`, `shore-dwellers`, `crops` and `flowers`. Omit unknown counts. The planner uses these values for this request only. Combining counts with `"prioritize_reward":false` is invalid.
+
 ### Ask your assistant
 
 You can include a `checklist` in a native or MCP play-plan request. Send the task titles, boards and completion marks the player selects. Matching Footprints and Bazaar objectives appear together in the recommendations for that session. The read-only request leaves the workspace unchanged. [Daily task examples](source-coverage.md)

@@ -127,9 +127,11 @@ def get_collection_progress(uid: str | None = None, server: Region | None = None
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_omnidex_rewards(uid: str | None = None, server: Region | None = None,
                               subgroup_counts: omnidex_rewards.SubgroupCounts | None = None, language: Language = "eng") -> dict:
-    """Find nearby collection rewards and archivist ranks from your card. Supply known creature or plant subgroup counts if desired."""
+    """Find nearby rewards from a card or reported subgroup counts. A card score also gives Archivist ranks."""
     latest = get_saved_planet(uid, server)
     if latest.get("retrieval") != "saved_observation":
+        if subgroup_counts and latest.get("status") != "choose_role":
+            return await omnidex_rewards.plan({}, {}, subgroup_counts, language)
         return latest
     return await omnidex_rewards.plan(latest, journal().collection_card(latest), subgroup_counts, language)
 
@@ -724,19 +726,22 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                snowfall_invitation: snowfall.Invitation | None = None,
                                birthdays_on: date | None = None, visits_since: AwareDatetime | None = None,
                                keep_in_bag: Annotated[dict[ItemId, ItemCount], Field(max_length=500)] | None = None,
-                               crafts_before_sale: recipes.CraftingList | None = None) -> PrivatePlayPlan:
+                               crafts_before_sale: recipes.CraftingList | None = None,
+                               subgroup_counts: omnidex_rewards.SubgroupCounts | None = None) -> PrivatePlayPlan:
     """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, reward priority or
     seasonal invitation target. Give birthdays_on for the in-game birthday date. Give visits_since with a time
     zone to skip Neighbors already visited in this round. To price this planet's recorded crops, pass keep_in_bag
     with reserve quantities by catalogue ID, {} for all surplus, or crafts_before_sale with the planned crafts per recipe slug.
-    Packed birthday gifts are set aside before allocating ingredients and pricing the remainder."""
+    Packed birthday gifts are set aside before allocating ingredients and pricing the remainder.
+    Pass reported subgroup_counts to prioritize nearby Omnidex rewards for this visit, even without a card."""
     if harvest is not None and crop is not None:
         raise ValueError("Include the crop and its quantity in the harvest, or provide the single crop separately.")
     pricing_bag = keep_in_bag is not None or crafts_before_sale is not None
     if pricing_bag and (crop is not None or harvest is not None):
         raise ValueError("Choose either recorded bag surplus or explicitly supplied harvest quantities.")
     book = journal()
-    settings = session_settings(book.play_preferences() if use_saved_preferences else {}, minutes, collection_focus, prioritize_reward)
+    settings = session_settings(book.play_preferences() if use_saved_preferences else {}, minutes, collection_focus,
+                                omnidex_rewards.session_priority(prioritize_reward, subgroup_counts))
     prioritize_reward = settings["prioritize_reward"]
     minutes, collection_focus = settings["minutes"], settings["collection_focus"]
     active = [g for g in book.list_goals() if not g["done"]]
@@ -827,7 +832,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
         suggestions.append(choose_planet_move(roles))
     reward_status = None
     if prioritize_reward:
-        reward = (await plan_omnidex_rewards(uid, server, language=language)
+        reward = (await plan_omnidex_rewards(uid, server, subgroup_counts=subgroup_counts, language=language)
                   if len(roles) <= 1 else {"status": "choose_role"})
         dish = None
         if reward.get("nearest_known_collection_rewards") == ["dishes"]:

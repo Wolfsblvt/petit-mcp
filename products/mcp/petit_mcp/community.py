@@ -1296,7 +1296,7 @@ def application(settings: CommunitySettings, keys=None):
                                   language: Language = "eng") -> dict:
         """Find nearby collection rewards and archivist ranks from the Planet Card you shared."""
         latest, categories = await journal.card_readings(player_subject(), uid, server, prefer_categories=True)
-        if latest["status"] != "saved_observation":
+        if latest["status"] != "saved_observation" and not subgroup_counts:
             return latest
         return await omnidex_rewards.plan(latest, categories, subgroup_counts, language)
 
@@ -1368,15 +1368,18 @@ def application(settings: CommunitySettings, keys=None):
                                     language: Language = "eng", checklist: daily_tasks.Checklist | None = None,
                                     snowfall_invitation: snowfall.Invitation | None = None,
                                     keep_in_bag: Annotated[dict[ItemId, ItemCount], Field(max_length=500)] | None = None,
-                                    crafts_before_sale: recipes.CraftingList | None = None) -> WorkspacePlayPlan:
+                                    crafts_before_sale: recipes.CraftingList | None = None,
+                                    subgroup_counts: omnidex_rewards.SubgroupCounts | None = None) -> WorkspacePlayPlan:
         """Choose a first move from goals, time and shared readings. Include a checklist, harvest, reward or invitation.
-        To sell recorded surplus, select a shop label and give keep_in_bag ({} for everything) or crafts_before_sale."""
+        To sell recorded surplus, select a shop label and give keep_in_bag ({} for everything) or crafts_before_sale.
+        Pass reported subgroup_counts to prioritize nearby Omnidex rewards for this visit, even without a card."""
         player = player_subject()
         pricing_bag = keep_in_bag is not None or crafts_before_sale is not None
         if pricing_bag and harvest is not None:
             raise ConflictingHarvest("Choose either recorded bag surplus or explicitly supplied harvest quantities.")
+        priority = omnidex_rewards.session_priority(prioritize_reward, subgroup_counts)
         saved = await journal.preferences(player) if use_saved_preferences else {}
-        settings = session_settings(saved, minutes, collection_focus, prioritize_reward)
+        settings = session_settings(saved, minutes, collection_focus, priority)
         prioritize_reward = settings["prioritize_reward"]
         minutes, collection_focus = settings["minutes"], settings["collection_focus"]
         active = [g for g in await journal.list(player) if not g["done"]]
@@ -1452,15 +1455,18 @@ def application(settings: CommunitySettings, keys=None):
         reward_status = None
         if prioritize_reward:
             if len(roles) == 1:
-                reward = await plan_omnidex_rewards(roles[0]["uid"], roles[0]["server"], language=language)
+                reward = await plan_omnidex_rewards(roles[0]["uid"], roles[0]["server"], subgroup_counts, language)
+            elif not roles and subgroup_counts:
+                reward = await omnidex_rewards.plan({}, {}, subgroup_counts, language)
             else:
                 reward = {"status": "choose_role" if roles else "no_saved_observation"}
-            reward_status = omnidex_rewards.prioritize(suggestions, reward)
+            dish = None
             if reward.get("nearest_known_collection_rewards") == ["dishes"]:
                 uid, server = reward["role"]["uid"], reward["role"]["server"]
                 states = await journal.recipe_collection_states(player, uid, server)
                 counts = await journal.ingredient_counts(player, uid, server)
-                suggestions[0]["dish_to_check"] = await recipes.reward_dish(states, language, counts, uid, server)
+                dish = await recipes.reward_dish(states, language, counts, uid, server)
+            reward_status = omnidex_rewards.prioritize(suggestions, reward, dish=dish)
         if snowfall_invitation is not None:
             suggestions.insert(0, snowfall.invitation_move(snowfall_invitation, datetime.now(UTC)))
         action = None
@@ -1524,7 +1530,7 @@ def workspace_http(mcp: FastMCP, settings: CommunitySettings, journal: Community
             return JSONResponse({"error": "invalid_play_plan", "fields": fields}, status_code=422, headers=private)
         try:
             plan = await pending
-        except ConflictingHarvest as exc:
+        except (ConflictingHarvest, omnidex_rewards.ConflictingRewardOptions) as exc:
             return JSONResponse({"error": "invalid_play_plan", "message": str(exc)}, status_code=422, headers=private)
         return JSONResponse(plan, headers=private)
 

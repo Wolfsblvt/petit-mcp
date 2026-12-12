@@ -196,7 +196,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(invalid.status_code, 422)
             plan_path = "/mcp/v1/play-plan"
             self.assertEqual((await self.http.post(plan_path, json={})).status_code, 401)
-            for body in (b"{", b'[]', b'{"player":"somebody"}', b'{"minutes":0}', b'{"harvest":[{"crop":"Rice","quantity":0}]}'):
+            for body in (b"{", b'[]', b'{"player":"somebody"}', b'{"minutes":0}', b'{"harvest":[{"crop":"Rice","quantity":0}]}',
+                         b'{"subgroup_counts":{"fish":-1}}', b'{"subgroup_counts":{"fish":0},"prioritize_reward":false}'):
                 invalid = await self.http.post(plan_path, headers=reader, content=body)
                 self.assertEqual(invalid.status_code, 422)
                 self.assertEqual(invalid.json()["error"], "invalid_play_plan")
@@ -322,6 +323,15 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertIsNone(result["structuredContent"].get("shop_label"))
                 self.assertTrue(plan["structuredContent"]["action"])
                 self.assertEqual(brief["structuredContent"]["shop_status"], "no_matching_shared_shop")
+                table = {"sections": [{"id": "collection-milestones", "rows": [
+                    {"category": {"eng": "Flowers"}, "count": 10}]}, {"id": "archivist-ranks", "rows": [{"score": 0}]}]}
+                with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "source": "Fixture", "data": table}):
+                    reported = await self.call(reader, "what_should_i_do_next", {
+                        "use_saved_preferences": False, "subgroup_counts": {"flowers": 9}})
+                self.assertFalse(reported["isError"], reported["content"])
+                milestone, = reported["structuredContent"]["recommendations"][0]["milestones"]
+                self.assertEqual((milestone["track"], milestone["remaining"]), ("flowers", 1))
+                self.assertIsNone(milestone["observed_at"])
 
     async def test_reader_can_discover_workspace_guide_and_cards(self):
         async with self.running():
@@ -1052,6 +1062,12 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         milestone, = first["recommendations"][0]["milestones"]
                         self.assertEqual((milestone["track"], milestone["remaining"]), ("dishes", gap))
                         self.assertEqual(first["recommendations"][0]["dish_to_check"]["name"], candidate)
+                        self.assertIn(candidate, first["recommendations"][0]["action"])
+                    table["sections"][0]["rows"].append({"category": {"eng": "Flowers"}, "count": 10})
+                    shorter = await answer(reader, "what_should_i_do_next", {**role, "subgroup_counts": {"flowers": 9}})
+                    milestone, = shorter["recommendations"][0]["milestones"]
+                    self.assertEqual((milestone["track"], milestone["remaining"]), ("flowers", 1))
+                    self.assertNotIn("dish_to_check", shorter["recommendations"][0])
                     for call in fetch.await_args_list:
                         if call.args == ("/entities",):
                             self.assertIn(call.kwargs, [{"langs": "eng", "ids": item} for item in ("recipe.1", "recipe.2")])

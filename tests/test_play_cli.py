@@ -24,6 +24,21 @@ class TerminalPlan(unittest.TestCase):
             play.main(args)
         return output.getvalue()
 
+    def test_subgroups_plan_a_reward_before_sign_in_and_do_not_persist(self):
+        table = {"sections": [{"id": "collection-milestones", "rows": [
+            {"category": {"eng": "Flowers"}, "count": 10, "reward": [{"name": {"eng": "Ribbon"}, "qty": 2}]},
+            {"category": {"eng": "Fish"}, "count": 20}]}, {"id": "archivist-ranks", "rows": [{"score": 0}]}]}
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "source": "Fixture", "data": table}) as fetch:
+            result = self.run_plan("--minutes", "15", "--subgroup", "flowers", "9", "--subgroup", "fish", "0")
+            self.assertIn("flowers: 9 recorded, next reward at 10 for Ribbon x 2", result)
+            self.assertIn("player supplied for this request", result)
+            self.assertNotIn("Ribbon", self.run_plan())
+            fetch.assert_awaited_once_with("/datasets/omnidex", langs="eng")
+        for values in [("plants", "5"), ("fish", "-1"), ("flowers", "1", "--subgroup", "flowers", "2"),
+                       ("crops", "1", "--no-reward"), ("fish", "2", "goal", "list")]:
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                self.run_plan("--subgroup", *values)
+
     def test_keep_the_whole_recorded_bag_without_needing_a_market_or_catalogue(self):
         self.run_plan("--uid", "1", "--server", "fixture", "bag", "record", "--id", "crop.1", "4")
         output = self.run_plan("--sell-from-bag", "--keep", "crop.1", "4")

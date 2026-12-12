@@ -16,6 +16,8 @@ For a [Snowfall Keepsake](source-coverage.md#season-of-snowfall-keepsakes), tell
 
 Tell the assistant which tasks are open and on which boards. Expand **Your task boards** to see which counters share an objective, distinguish similar titles by set and check the next one-time Bazaar milestone if you supplied a completed count. For a reward-focused plan, **Next Omnidex rewards** shows the recorded counts, their sources and the rewards listed for each nearest threshold. Confirm progress and claims in game.
 
+Try “I’ve discovered nine flowers. What should I do first in fifteen minutes?” You can give counts before connecting a planet. Changing the time keeps those counts for the current plan. Switching to another planet clears them and looks for rewards on that planet instead.
+
 <img src="images/assistant-snowfall.png" width="320" alt="The sample Frost lantern requires a pass and three more Archiboos. The open Garden task offers two.">
 
 Browser preview with synthetic rewards and progress. One Archiboo would still be missing after collecting the listed rewards.
