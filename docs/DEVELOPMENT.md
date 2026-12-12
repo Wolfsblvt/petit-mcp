@@ -204,7 +204,9 @@ Open `products/ios/PlanetJournal.xcodeproj` in Xcode, choose the **PlanetJournal
 
 To move a saved plan to another installation, open **My play plan → Transfer play plan** for device goals, or **Plan this planet visit → Transfer play plan** on the planet you want to move. Choose **Export this plan to Files** and a private location accessible from the other installation. The JSON file contains that plan’s goals (including completed ones), recipe and gift details, bag counts, visits, time budget and collection focus. A planet plan also includes its UID and server.
 
-On the other installation, open **My play plan** or the matching planet’s plan. For a planet, first import its progress readings if you have not opened it on the new device. Choose **Import a plan from Files**, review the two summaries and tap **Restore this plan** to replace the selected plan. Export its current version first if you want to keep both. Other planets keep their own plans. Progress readings, market observations and website sign-ins live separately.
+To bring a planet's history with you, choose **Export this planet’s readings to Files** on the same screen. This second file holds the selected planet’s saved dates, sources, progress counters and observed resident rosters. Both files can move directly between phones. On the new installation, choose **Import progress readings** from the journal home screen and select the readings file. The planet now appears under **Your planets**.
+
+Open the matching planet’s plan or **My play plan** for device goals. Choose **Import a plan from Files**, select the play-plan file, review the two summaries and tap **Restore this plan** to replace the selected plan. Export its current version first if you want to keep both. Other planets keep their own plans. Market observations and website sign-ins live separately.
 
 From `products/ios`, run `swift test` with Swift 6.1 or later. The macOS workflow also runs the app on an iPhone simulator. The shared sample lives in `Tests/PlanetCoreTests/Fixtures/progress.json`.
 

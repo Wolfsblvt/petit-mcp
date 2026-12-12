@@ -16,8 +16,13 @@ actor ImportedJournal {
         if let history { return history }
         let defaults = UserDefaults.standard
         let key = "importedPlanetJournal"
-        let id = defaults.string(forKey: key).flatMap(UUID.init(uuidString:)) ?? UUID()
-        defaults.set(id.uuidString, forKey: key)
+        let id: UUID
+        if let saved = defaults.string(forKey: key).flatMap(UUID.init(uuidString:)) {
+            id = saved
+        } else {
+            id = UUID()
+            defaults.set(id.uuidString, forKey: key)
+        }
         let opened = try PlanetHistory(accountID: id)
         history = opened
         return opened

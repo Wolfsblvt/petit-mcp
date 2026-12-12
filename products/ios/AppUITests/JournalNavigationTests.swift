@@ -1,40 +1,57 @@
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
-    func testMoveAPlayPlanBetweenFreshSampleJournalsUsingFiles() {
+    func testMoveAPlanetAndItsPlayPlanThroughFiles() {
         let app = XCUIApplication()
+        // A separate imported journal keeps the restored fixture out of other simulator journeys.
+        app.launchArguments = ["-importedPlanetJournal", UUID().uuidString]
         app.launch()
-        func openSamplePlan() {
-            app.buttons["Explore a sample planet"].tap()
+        func openPlan() {
             let plan = app.buttons["Plan this planet visit"]
             for _ in 0..<4 where !plan.isHittable { app.swipeUp() }
             plan.tap()
         }
-        openSamplePlan()
+        func export(_ button: String) -> String {
+            let action = app.buttons[button]
+            if !action.isHittable { app.swipeUp() }
+            action.tap()
+            let save = app.buttons["Save"]
+            XCTAssertTrue(save.waitForExistence(timeout: 15), app.debugDescription)
+            save.tap()
+            let feedback = app.staticTexts["plan-file-feedback"]
+            XCTAssertTrue(feedback.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(feedback.label.hasPrefix("Exported "), feedback.label)
+            let name = String(feedback.label.dropFirst("Exported ".count))
+            return (name as NSString).deletingPathExtension
+        }
+        func chooseFile(_ basename: String) {
+            let file = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", basename)).firstMatch
+            if !file.waitForExistence(timeout: 4), app.buttons["Recents"].exists { app.buttons["Recents"].tap() }
+            XCTAssertTrue(file.waitForExistence(timeout: 10), app.debugDescription)
+            file.tap()
+        }
+        app.buttons["Explore a sample planet"].tap()
+        openPlan()
         app.buttons["Add goal"].tap()
         app.textFields["Goal title"].tap()
         app.textFields["Goal title"].typeText("Visit the test orchard")
         app.buttons["Save"].tap()
         app.buttons["Transfer play plan"].tap()
-        app.buttons["Export this plan to Files"].tap()
-        let save = app.buttons["Save"]
-        XCTAssertTrue(save.waitForExistence(timeout: 15))
-        save.tap()
-        let feedback = app.staticTexts["plan-file-feedback"]
-        XCTAssertTrue(feedback.waitForExistence(timeout: 10))
-        XCTAssertTrue(feedback.label.hasPrefix("Exported "), feedback.label)
-        let exportedName = String(feedback.label.dropFirst("Exported ".count))
-        let basename = (exportedName as NSString).deletingPathExtension
+        let planFile = export("Export this plan to Files")
+        let readingsFile = export("Export this planet’s readings to Files")
         app.terminate()
         app.launch()
-        openSamplePlan()
+        app.buttons["Import progress readings"].tap()
+        chooseFile(readingsFile)
+        let planet = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Planet 1", "fixture")).firstMatch
+        XCTAssertTrue(planet.waitForExistence(timeout: 10), app.debugDescription)
+        planet.tap()
+        XCTAssertTrue(app.staticTexts["Open Dishes in your Omnidex"].waitForExistence(timeout: 5))
+        openPlan()
         XCTAssertTrue(app.staticTexts["Add something you want to do next time you play."].waitForExistence(timeout: 5))
         app.buttons["Transfer play plan"].tap()
         app.buttons["Import a plan from Files"].tap()
-        let file = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", basename)).firstMatch
-        if !file.waitForExistence(timeout: 4), app.buttons["Recents"].exists { app.buttons["Recents"].tap() }
-        XCTAssertTrue(file.waitForExistence(timeout: 10))
-        file.tap()
+        chooseFile(planFile)
         XCTAssertTrue(app.buttons["Restore this plan"].waitForExistence(timeout: 10))
         app.buttons["Restore this plan"].tap()
         XCTAssertTrue(app.staticTexts["plan-file-feedback"].waitForExistence(timeout: 10))

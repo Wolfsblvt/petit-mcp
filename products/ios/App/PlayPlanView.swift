@@ -6,6 +6,7 @@ struct PlayPlanView: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     var sample = false
+    var readings: [PlanetReading] = []
     @State private var plan: PlayGoals?
     @State private var editing: PlayGoal?
     @State private var editingBudget = false
@@ -41,7 +42,7 @@ struct PlayPlanView: View {
                     NavigationLink("Chat about this plan") { PlanetChat(scope: scope, cards: [], goals: journal) }
                 }
                 NavigationLink("Transfer play plan") {
-                    PlayPlanFiles(journal: journal, scope: scope) { restored in self.plan = restored }
+                    PlayPlanFiles(journal: journal, scope: scope, readings: readings) { restored in self.plan = restored }
                 }
             } else if error == nil { ProgressView("Opening play plan…") }
         }
@@ -103,6 +104,7 @@ private struct PlayPlanDocument: FileDocument {
 private struct PlayPlanFiles: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
+    let readings: [PlanetReading]
     let didRestore: (PlayGoals) -> Void
     @State private var document: PlayPlanDocument?
     @State private var filename = ""
@@ -123,15 +125,25 @@ private struct PlayPlanFiles: View {
                         do {
                             let date = Date()
                             let data = try await journal.exportPlan(in: scope, at: date)
-                            document = PlayPlanDocument(data: data)
-                            filename = "Petit Planet play plan " + date.ISO8601Format().replacingOccurrences(of: ":", with: "-")
-                            exporting = true
+                            showExporter(data, name: "Petit Planet play plan", date: date)
                         } catch { message = "Couldn’t open this plan for export." }
                     }
                 }
                 Button("Import a plan from Files") { message = nil; preview = nil; importing = true }
             } footer: {
                 Text("The file contains this plan’s goals, recipes, gifts, bag counts, visits and preferences. Planet plans include the planet ID and server. Choose a private location in Files.")
+            }
+            if let role = scope.role, !readings.isEmpty {
+                Section {
+                    Button("Export this planet’s readings to Files") {
+                        do {
+                            let data = try PlanetReading.exportProgress(for: role, in: readings)
+                            showExporter(data, name: "Petit Planet readings", date: .now)
+                        } catch { message = "Couldn’t export the saved planet readings." }
+                    }
+                } header: { Text("Moving to a new device?") } footer: {
+                    Text("Save the readings and plan to a private location. On the new device, choose Import progress readings on the journal home screen. Then open this planet and restore its plan.")
+                }
             }
             if let preview {
                 Section("Review import") {
@@ -166,7 +178,7 @@ private struct PlayPlanFiles: View {
         .fileExporter(isPresented: $exporting, document: document, contentType: .json, defaultFilename: filename) { result in
             switch result {
             case .success(let url): message = "Exported " + url.lastPathComponent
-            case .failure(let error): if (error as NSError).code != NSUserCancelledError { message = "Couldn’t save the play-plan file." }
+            case .failure(let error): if (error as NSError).code != NSUserCancelledError { message = "Couldn’t save the file." }
             }
             document = nil
         }
@@ -178,6 +190,13 @@ private struct PlayPlanFiles: View {
                 catch { if (error as NSError).code != NSUserCancelledError { message = error.localizedDescription } }
             }
         }
+    }
+
+    private func showExporter(_ data: Data, name: String, date: Date) {
+        message = nil
+        document = PlayPlanDocument(data: data)
+        filename = name + " " + date.ISO8601Format().replacingOccurrences(of: ":", with: "-")
+        exporting = true
     }
 
     private func summary(_ plan: PlayGoals) -> String {
