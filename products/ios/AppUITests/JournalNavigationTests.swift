@@ -1,6 +1,25 @@
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    func testSaveFeatureFromSampleMemoGuide() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Explore a sample planet"].tap()
+        let guide = app.buttons["Memos and unlocks"]
+        for _ in 0..<5 where !guide.isHittable { app.swipeUp() }
+        guide.tap()
+        let plan = app.buttons["Plan “Orchard ferry”"]
+        for _ in 0..<3 where !plan.isHittable { app.swipeUp() }
+        plan.tap()
+        XCTAssertEqual(app.textFields["Goal title"].value as? String, "Unlock Orchard ferry")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["Added to your play plan"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let goal = app.staticTexts["Unlock Orchard ferry"]
+        for _ in 0..<5 where !goal.isHittable { app.swipeDown() }
+        XCTAssertTrue(goal.waitForExistence(timeout: 5))
+    }
+
     func testMoveAPlanetAndItsPlayPlanThroughFiles() {
         let app = XCUIApplication()
         // A separate imported journal keeps the restored fixture out of other simulator journeys.

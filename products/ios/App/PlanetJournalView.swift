@@ -43,6 +43,9 @@ struct PlanetJournalView: View {
                     NavigationLink("Neighbor gift guide") { NeighborGuideView() }
                     NavigationLink("Home crop bids") { HomeShopView() }
                     NavigationLink("Luca Arbor guide") { ArborView(readings: [], role: nil) }
+                    NavigationLink("Memos and unlocks") {
+                        MemoGuideView(journal: .device, scope: .personal, sample: false)
+                    }
                 }
             }
             .navigationTitle("Planet journal")
@@ -260,6 +263,9 @@ private struct PlanetTimeline: View {
                 }
                 NavigationLink("Recipe guide for this planet") {
                     RecipeGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
+                }
+                NavigationLink("Memos and unlocks") {
+                    MemoGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)
                 }
                 NavigationLink("Neighbor gift guide") {
                     NeighborGuideView(journal: goals, scope: .init(journalID: journalID, role: role), sample: sample)

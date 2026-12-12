@@ -226,7 +226,7 @@ func validMinutes(_ text: String) -> Bool {
     text.isEmpty || Int(text).map { (1...1440).contains($0) } == true
 }
 
-private struct PlayGoalEditor: View {
+struct PlayGoalEditor: View {
     @State var goal: PlayGoal
     @State private var estimate: String
     @State private var note: String
