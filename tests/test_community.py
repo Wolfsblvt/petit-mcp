@@ -765,6 +765,11 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(timeline["price_periods"], {
                     "observed_periods": 1, "confirmed_periods": 1, "displays_without_valid_period": 1})
                 self.assertEqual(timeline["timeline"][-1]["delta"], 3)
+                trial = await answer(reader, "get_crop_price_history", {
+                    "label": "garden", "crop": "9", "minimum_unit_bid": 8})
+                self.assertEqual(trial["price_periods"]["target"], {
+                    "minimum_unit_bid": 8, "periods_met": 1, "last_unit_bid": 8,
+                    "last_observed_at": timeline["timeline"][-1]["observed_at"]})
                 options = {"since": "2025-01-01T13:00:00+01:00"}
                 brief = await answer(reader, "get_returning_player_brief", options)
                 self.assertEqual(brief["shop_status"], "selected")

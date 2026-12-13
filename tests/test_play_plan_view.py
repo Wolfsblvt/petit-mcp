@@ -1546,6 +1546,19 @@ async def browser_specimen():
                     await history.get_by_text("2 lower · 0 equal · 0 higher", exact=False).wait_for()
                     assert "13 Dough each" in await history.locator("li").first.inner_text()
                     assert "Period end" in await history.locator("li").first.inner_text()
+                    await page.evaluate("window.requests=[]")
+                    minimum = history.get_by_label("Try a minimum bid in Dough")
+                    await minimum.fill("12")
+                    assert await history.locator("li").count() == 0
+                    await history.get_by_role("button", name="Compare prices").click()
+                    await page.wait_for_function("requests.length === 1")
+                    trial = await page.evaluate("requests[0]")
+                    assert trial["params"]["arguments"] == {"crop": "1", "minimum_unit_bid": 12}
+                    trial_report = await client.call_tool(**trial["params"])
+                    assert not trial_report.isError
+                    await deliver(id=trial["id"], result={"structuredContent": trial_report.structuredContent})
+                    await history.get_by_text("At least 12 Dough · 1 of 2 confirmed home price periods").wait_for()
+                    await history.get_by_text("Last seen at 13 Dough", exact=False).wait_for()
                     await page.clock.fast_forward(600_000)
                     await frame.get_by_text("Bid period ended", exact=True).wait_for(timeout=3000)
                     assert await history.locator("li").first.is_visible()

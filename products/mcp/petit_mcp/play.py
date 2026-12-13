@@ -1455,9 +1455,9 @@ def show_price_watches() -> None:
         print(" | ".join(parts))
 
 
-def show_crop_history(crop: str) -> None:
+def show_crop_history(crop: str, minimum_unit_bid: int | None = None) -> None:
     """Show dated home bids, keeping unknown observations separate from zero."""
-    result = validate_call(get_crop_price_history)(crop)
+    result = validate_call(get_crop_price_history)(crop, minimum_unit_bid=minimum_unit_bid)
     if result["status"] == "choose_crop_id":
         print("Several grades match. Try history with one ID: " + ", ".join(plain(i) for i in result["matching_ids"]))
         return
@@ -1470,7 +1470,17 @@ def show_crop_history(crop: str) -> None:
     print(f"Displays with a confirmed price | {count} of {result['readings_examined']}")
     if count > 1:
         print(f"Observed low {observed['lowest_unit_bid']} | high {observed['highest_unit_bid']}")
-    if previous := result["price_periods"].get("newest_vs_earlier"):
+    periods = result["price_periods"]
+    if target := periods.get("target"):
+        if periods["confirmed_periods"]:
+            print(f"At least {target['minimum_unit_bid']} Dough per unit | {target['periods_met']} of "
+                  f"{periods['confirmed_periods']} confirmed home price periods on this page")
+            if target["last_observed_at"]:
+                print(f"   Last seen at {target['last_unit_bid']} Dough | {observation_time(target['last_observed_at'])}")
+        else:
+            print("No confirmed home price periods on this page to check against that target.")
+        print("Trial only. Your price watches are unchanged.")
+    if previous := periods.get("newest_vs_earlier"):
         total = sum(previous.values())
         print(f"Earlier periods with a better bid | {previous['earlier_higher']} of {total}. Repeat checks count once.")
     elif count > 1:
@@ -1648,7 +1658,8 @@ def session_prices() -> bool:
             print(f"   {label} [{identity}] | {price if price is not None else 'unknown'}")
     else:
         print("Refresh the home shop for current bids. You can still check history and set targets.")
-    print("Use 'history Wheat', 'watch Wheat 20' or 'remove Wheat'. A Starmigo ID works in place of a name.")
+    print("Use 'history Wheat' or 'try Wheat 20' to check a target against past bids.")
+    print("Save with 'watch Wheat 20' or remove with 'remove Wheat'. A Starmigo ID works in place of a name.")
     print("Enter returns to your visit. Targets stay saved. Check bids in game before traveling.")
     show_price_watches()
     changed = False
@@ -1662,10 +1673,13 @@ def session_prices() -> bool:
             if command == "history":
                 show_crop_history(value)
                 continue
-            if command == "watch":
+            if command in {"try", "watch"}:
                 crop, _, amount = value.rpartition(" ")
                 if not crop.strip() or not amount.isdecimal():
                     print("Enter a crop name or ID followed by a positive target in Dough per unit.")
+                    continue
+                if command == "try":
+                    show_crop_history(crop.strip(), int(amount))
                     continue
                 validate_call(watch_crop_price)(crop.strip(), int(amount))
             elif command == "remove" and value:
@@ -1673,7 +1687,7 @@ def session_prices() -> bool:
                     print("No target saved under that name or ID.")
                     continue
             else:
-                print("Choose history, watch or remove. Press Enter to return.")
+                print("Choose history, try, watch or remove. Press Enter to return.")
                 continue
             changed = True
             show_price_watches()

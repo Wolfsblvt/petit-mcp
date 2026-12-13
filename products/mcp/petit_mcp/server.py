@@ -498,9 +498,10 @@ def get_market_observation(kind: Literal["shop", "crop_list", "seed_list"] = "sh
 
 @mcp.tool(annotations=READ_LOCAL)
 def get_crop_price_history(crop: Annotated[str, Field(min_length=1, max_length=100)],
-                           limit: Annotated[int, Field(ge=1, le=100)] = 14, before: datetime | None = None) -> dict[str, Any]:
+                           limit: Annotated[int, Field(ge=1, le=100)] = 14, before: datetime | None = None,
+                           minimum_unit_bid: price_history.MinimumBid | None = None) -> dict[str, Any]:
     """Compare one grade’s home bids, oldest first. Compare displays or distinct price_periods on this page.
-    Each consistent period ending before or at the latest observation counts once, even after repeated checks.
+    Try minimum_unit_bid to count confirmed periods meeting a target, including the newest, without saving a watch.
     Pass the oldest timestamp as before to see earlier readings. These prices cannot predict the next bid."""
     if before is not None and before.utcoffset() is None:
         raise ValueError("Include a timezone offset in the history date.")
@@ -515,7 +516,7 @@ def get_crop_price_history(crop: Annotated[str, Field(min_length=1, max_length=1
         records = [row for row in records if row["observed_at"] < cutoff]
         if not records:
             return {"status": "no_earlier_readings", "before": cutoff, "readings_examined": 0, "timeline": []}
-    result = price_history.crop_timeline(records[-limit:], crop)
+    result = price_history.crop_timeline(records[-limit:], crop, minimum_unit_bid)
     if result["readings_examined"]:
         result["oldest_reading_at"] = records[-result["readings_examined"]]["observed_at"]
     return result
@@ -700,7 +701,7 @@ def list_crop_watches() -> dict:
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
 def watch_crop_price(crop: Annotated[str, Field(min_length=1, max_length=100)],
-                     minimum_unit_bid: Annotated[int, Field(ge=1, le=9223372036854775807)]) -> dict:
+                     minimum_unit_bid: price_history.MinimumBid) -> dict:
     """Remember or update the minimum unit price you want for a crop. Evaluated when you ask for a plan or watches."""
     return journal().watch_crop(crop, minimum_unit_bid)
 

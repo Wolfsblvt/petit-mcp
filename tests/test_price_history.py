@@ -39,12 +39,28 @@ class HomeBidHistory(unittest.TestCase):
             "observed_periods": 6, "confirmed_periods": 4, "displays_without_valid_period": 2,
             "newest_vs_earlier": {"earlier_lower": 1, "earlier_equal": 1, "earlier_higher": 1}})
         self.assertEqual(report["observed_range"]["newest_vs_earlier"]["earlier_higher"], 5)
+        history = price_history.combine([], *displays)
+        for minimum, hits, last_day, price in [(12, 3, 12, 12), (25, 1, 3, 25), (26, 0, None, None)]:
+            trial = price_history.crop_timeline(history, "42", minimum)
+            self.assertEqual(trial["price_periods"]["target"], {
+                "minimum_unit_bid": minimum, "periods_met": hits, "last_unit_bid": price,
+                "last_observed_at": history[last_day - 1]["observed_at"] if last_day else None})
         for bid in (None, 20):
             displays[-1]["facts"]["crops"] = [wheat(bid)]
             current = price_history.crop_timeline(price_history.combine([], *displays), "42")
             self.assertNotIn("newest_vs_earlier", current["price_periods"])
         expired = price_history.crop_timeline(price_history.combine([], *displays[:-2]), "42")
         self.assertNotIn("newest_vs_earlier", expired["price_periods"])
+
+    def test_trial_skips_a_late_repeat_of_a_confirmed_period(self):
+        on_time, late = shop(1, [wheat(25)]), shop(2, [wheat(40)])
+        for display in (on_time, late):
+            display["facts"]["crop_refresh_end_unix"] = int(datetime.fromisoformat(late["observed_at"]).timestamp())
+        history = price_history.combine([], on_time, late)
+        target = price_history.crop_timeline(history, "42", 25)["price_periods"]["target"]
+        self.assertEqual(target["last_observed_at"], history[0]["observed_at"])
+        self.assertEqual(target["last_unit_bid"], 25)
+        self.assertEqual(price_history.crop_timeline(history, "42", 26)["price_periods"]["target"]["periods_met"], 0)
 
     def test_exact_grade_ids_do_not_collapse_to_lowercase(self):
         readings = price_history.combine([], shop(1, [{"id": "CropA", "unit_price": 17},

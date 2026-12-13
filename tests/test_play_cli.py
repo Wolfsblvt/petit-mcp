@@ -632,7 +632,8 @@ class TerminalPlan(unittest.TestCase):
         shop = {"source": "Starmigo", "kind": "shop", "observed_at": "2026-03-01T10:00:00Z",
                 "facts": {"crops": rows, "crop_refresh_end_unix": 4102444800}}
         (state / "shop.json").write_text(json.dumps(shop))
-        commands = ["prices", "history Sweet Pear", "history 41", "watch Sweet Pear 20", "remove sweet pear",
+        commands = ["prices", "history Sweet Pear", "history 41", "try 41 18", "try 42 25",
+                    "watch Sweet Pear 20", "remove sweet pear",
                     "watch 42 20", "watch 42 0", "", ""]
         with patch("builtins.input", side_effect=commands):
             output = self.run_plan("--interactive")
@@ -640,6 +641,10 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("one ID: 41, 42", output)
         self.assertIn("Home bids for 41", output)
         self.assertIn("Displays with a confirmed price | 1 of 1", output)
+        self.assertIn("At least 18 Dough per unit | 0 of 1 confirmed home price periods", output)
+        self.assertIn("At least 25 Dough per unit | 1 of 1 confirmed home price periods", output)
+        self.assertIn("Last seen at 25 Dough", output)
+        self.assertNotIn("41 | target 18", output)
         self.assertIn("Use an ID | IDs: 41, 42", output)
         self.assertIn("42 | target 20 Dough per unit | Target met | home 25", output)
         self.assertIn("Check your price entry", output)

@@ -2,8 +2,13 @@
 
 from datetime import UTC, datetime
 import json
+from typing import Annotated
+
+from pydantic import Field
 
 from .market import unit_bid, unix_seconds
+
+MinimumBid = Annotated[int, Field(ge=1, le=9223372036854775807)]
 
 
 def reading(shop: dict | None) -> dict | None:
@@ -113,9 +118,10 @@ def _compare_bids(newest: int, earlier: list[int]) -> dict[str, int]:
             "earlier_higher": sum(price > newest for price in earlier)}
 
 
-def _periods(timeline: list[dict]) -> dict:
+def _periods(timeline: list[dict], minimum_unit_bid: int | None) -> dict:
     """Keep repeated checks of one period from outweighing a single check of another."""
     groups: dict[int, set[int | None]] = {}
+    last_seen: dict[int, str] = {}
     unplaced = 0
     for point in timeline:
         end = point["period_ends_unix"]
@@ -123,10 +129,16 @@ def _periods(timeline: list[dict]) -> dict:
             unplaced += 1
             continue
         groups.setdefault(end, set()).add(point["unit_bid"])
+        last_seen[end] = point["observed_at"]
 
     confirmed = {end: next(iter(bids)) for end, bids in groups.items() if len(bids) == 1 and None not in bids}
     result = {"observed_periods": len(groups), "confirmed_periods": len(confirmed),
               "displays_without_valid_period": unplaced}
+    if minimum_unit_bid is not None:
+        met = {end for end, bid in confirmed.items() if bid >= minimum_unit_bid}
+        last_met = max(met, key=last_seen.__getitem__, default=None)
+        result["target"] = {"minimum_unit_bid": minimum_unit_bid, "periods_met": len(met),
+                            "last_observed_at": last_seen.get(last_met), "last_unit_bid": confirmed.get(last_met)}
     latest = timeline[-1]
     latest_at = datetime.fromisoformat(latest["observed_at"]).timestamp()
     latest_end = latest["period_ends_unix"]
@@ -137,7 +149,7 @@ def _periods(timeline: list[dict]) -> dict:
     return result
 
 
-def crop_timeline(records: list[dict], query: str) -> dict:
+def crop_timeline(records: list[dict], query: str, minimum_unit_bid: int | None = None) -> dict:
     exact_id = query.strip()
     key = exact_id.casefold()
     if not key:
@@ -178,5 +190,5 @@ def crop_timeline(records: list[dict], query: str) -> dict:
         # Compare displays, not individual listings. Ties are observations too.
         observed["newest_vs_earlier"] = _compare_bids(newest, confirmed[:-1])
     return {**result, "status": "ok", "item_id": item_id, "timeline": timeline, "observed_range": observed,
-            "price_periods": _periods(timeline),
+            "price_periods": _periods(timeline, minimum_unit_bid),
             "coverage": "Dated home shop displays in this private player directory. Changes between reads are unknown."}

@@ -239,9 +239,10 @@
       return section;
     }
 
-    function showHistory(report, crop, label, result) {
+    function showHistory(report, {crop, label, minimum_unit_bid}, result) {
       result.replaceChildren();
       if (report?.status !== "ok" || report.item_id !== crop || report.label !== label ||
+          report.price_periods?.target?.minimum_unit_bid !== minimum_unit_bid ||
           !report.observed_range || !report.timeline?.length) {
         result.append(element("p", "Couldn’t compare this grade. Check the shop and try again."));
         return;
@@ -254,6 +255,17 @@
       }
       const earlier = range.newest_vs_earlier;
       const periods = report.price_periods;
+      if (periods?.target) {
+        const target = periods.target;
+        const verdict = periods.confirmed_periods
+          ? "At least " + target.minimum_unit_bid + " Dough · " + target.periods_met + " of " +
+            periods.confirmed_periods + " confirmed home price periods"
+          : "No confirmed price periods here to check against that target.";
+        result.append(element("p", verdict));
+        if (target.last_observed_at) {
+          result.append(element("p", "Last seen at " + target.last_unit_bid + " Dough · " + when(target.last_observed_at), "source"));
+        }
+      }
       const previous = periods?.newest_vs_earlier;
       if (previous) {
         const total = previous.earlier_lower + previous.earlier_equal + previous.earlier_higher;
@@ -291,24 +303,35 @@
       const grade = document.createElement("select");
       grade.setAttribute("aria-label", "Crop grade");
       for (const [id, name] of grades) grade.add(new Option(name, id));
+      const trial = element("label", "Try a minimum bid in Dough");
+      const minimum = document.createElement("input");
+      minimum.type = "number";
+      minimum.inputMode = "numeric";
+      minimum.min = "1";
+      minimum.max = String(Number.MAX_SAFE_INTEGER);
+      minimum.placeholder = "Optional";
+      trial.append(minimum);
       const actions = element("div", "", "options");
       const compare = element("button", "Compare prices");
       compare.type = "button";
       const result = document.createElement("div");
       result.setAttribute("role", "status");
       grade.addEventListener("change", () => result.replaceChildren());
+      minimum.addEventListener("input", () => result.replaceChildren());
       compare.addEventListener("click", () => {
+        if (!minimum.reportValidity()) return;
         const crop = grade.value;
         const args = label ? {crop, label} : {crop};
+        if (minimum.value) args.minimum_unit_bid = minimum.valueAsNumber;
         const id = nextId++;
         result.textContent = "Reading saved home bids…";
-        setPending({id, onSearch: data => showHistory(data, crop, label, result)});
+        setPending({id, onSearch: data => showHistory(data, args, result)});
         send({id, method: "tools/call", params: {name: "get_crop_price_history", arguments: args}});
       });
       actions.append(compare);
-      field.append(grade, actions);
+      field.append(grade, trial, actions);
       panel.append(element("summary", "Home price history"), field,
-        element("p", "Last 14 home displays, newest first. This history is independent of your comparison date.", "source"), result);
+        element("p", "Last 14 home displays, newest first, regardless of comparison date. Trying a bid leaves your watches unchanged.", "source"), result);
       return panel;
     }
     function render(result) {

@@ -1155,7 +1155,7 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
     async def watch_crop_price(label: ShopLabel, crop: WatchCrop,
-                               minimum_unit_bid: Annotated[int, Field(ge=1, le=9223372036854775807)]) -> dict:
+                               minimum_unit_bid: price_history.MinimumBid) -> dict:
         """Remember a minimum unit bid for one crop at a labeled market. Check it when asking for watches or a plan."""
         return await journal.watch_crop(player_subject(write=True), label, crop, minimum_unit_bid)
 
@@ -1311,12 +1311,13 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_LOCAL)
     async def get_crop_price_history(label: ShopLabel, crop: Annotated[str, Field(min_length=1, max_length=100)],
-                                     limit: Annotated[int, Field(ge=1, le=100)] = 14, before: AwareDatetime | None = None) -> dict[str, Any]:
+                                     limit: Annotated[int, Field(ge=1, le=100)] = 14, before: AwareDatetime | None = None,
+                                     minimum_unit_bid: price_history.MinimumBid | None = None) -> dict[str, Any]:
         """Compare one grade’s home bids under one shop label. Compare displays or distinct price_periods on this page.
-        Each consistent period ending before or at the latest observation counts once, even after repeated checks.
+        Try minimum_unit_bid to count confirmed periods meeting a target, including the newest, without saving a watch.
         Use before to page back. These prices cannot predict the next bid."""
         rows = await journal.shop_readings(player_subject(), label, limit, crops_only=True, before=before)
-        result = price_history.crop_timeline(price_history.combine([], *rows), crop)
+        result = price_history.crop_timeline(price_history.combine([], *rows), crop, minimum_unit_bid)
         result.update(label=label, source="player-shared Starmigo shop",
                       coverage="Observed home bids under this player-chosen label. Other market listings are separate.")
         if rows:
