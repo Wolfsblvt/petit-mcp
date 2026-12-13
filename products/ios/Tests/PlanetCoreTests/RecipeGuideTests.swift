@@ -23,7 +23,7 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
         } else if url.path == "/v1/datasets/cooking", fields == ["langs": "eng"] {
             body = """
             {"sections":[{"id":"dishes","rows":[
-                {"dish":[{"ref":"recipe.1"}]},
+                {"dish":[{"ref":"recipe.1","name":{"eng":"Orchard Soup"}}]},
                 {"chef":1,"cookware":{"eng":"Oven"},"dish":[{"ref":"recipe.9"}]},
                 {"chef":2,"cookware":{"eng":"Oven"},"dish":[{"ref":"recipe.11"}]},
                 {"chef":1,"cookware":{"eng":"Blender"},"dish":[{"ref":"recipe.12"}]},
@@ -32,7 +32,7 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
             """
             status = 200
         } else if url.path == "/v1/recipe", fields == ["langs": "eng"] {
-            body = #"[{"id":"recipe.1","slug":"orchard-soup"},{"id":"recipe.9","slug":"fruit-tart"}]"#
+            body = #"[{"id":"recipe.1","slug":"orchard-soup"},{"id":"recipe.9","slug":"fruit-tart","name":{"eng":"Fruit Tart"}}]"#
             status = 200
         } else if url.path == "/v1/recipe/orchard-soup", fields == ["langs": "eng"] {
             body = recipe; status = 200
@@ -134,6 +134,59 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(places.report.contains("Picked from Berry bush"), places.report)
         XCTAssertTrue(places.report.contains("Corner shop · 10 Dough"), places.report)
         XCTAssertFalse(places.report.contains("local.secret"))
+    }
+
+    func testDishDiscoveryMatchesOnlyThisPlanAndKeepsUnconfirmedIdeas() async throws {
+        let guide = guide()
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
+        let tart = try await journal.recordCollection("fruit tart", category: .dishes, state: .wanted,
+                                                      note: "Take pears", replacing: nil, in: scope)
+        _ = try await journal.recordCollection("Orchard Soup", category: .plants, state: .discovered,
+                                               replacing: nil, in: scope)
+        let plan = try await journal.read(scope)
+        let table = try await guide.dishGuide()
+        let choices = table.ideas(in: plan, chefLevel: 1, cookware: "oven")
+        XCTAssertEqual(choices.map(\.title), ["Fruit Tart", "Orchard Soup"])
+        XCTAssertTrue(choices[1].conditionsUnknown)
+        XCTAssertNil(choices[1].entry)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: guide)
+        let tools = try await session.catalogue()
+        let filters = #"{"chef_level":1,"cookware":"Oven"}"#
+        let first = try await tools.perform("plan_dish_discoveries", argumentsJSON: filters)
+        XCTAssertTrue(first.contains("Fruit Tart · Wanted"), first)
+        XCTAssertTrue(first.contains("slug: fruit-tart"), first)
+        XCTAssertTrue(first.contains("Take pears"), first)
+        XCTAssertTrue(first.contains("filter unconfirmed"), first)
+        let unchanged = try await journal.read(scope)
+        XCTAssertEqual(plan, unchanged)
+        let found = try await journal.recordCollection("Fruit Tart", category: .dishes, state: .discovered,
+                                                       replacing: tart, in: scope)
+        XCTAssertEqual(found.note, "Take pears")
+        let updated = try await tools.perform("plan_dish_discoveries", argumentsJSON: filters)
+        XCTAssertFalse(updated.contains("Fruit Tart"), updated)
+        XCTAssertTrue(updated.contains("Orchard Soup · Unrecorded"), updated)
+        let later = try await tools.perform("plan_dish_discoveries", argumentsJSON:
+            #"{"chef_level":1,"cookware":"Oven","offset":1}"#)
+        XCTAssertTrue(later.contains("No dish ideas on this page."), later)
+        await session.close()
+    }
+
+    func testDishNamesSharedAcrossStationsCannotDecideDiscovery() async throws {
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
+        _ = try await journal.recordCollection("Tea", category: .dishes, state: .discovered, replacing: nil, in: scope)
+        _ = try await journal.recordCollection("Tart", category: .dishes, state: .wanted, replacing: nil, in: scope)
+        let plan = try await journal.read(scope)
+        let guide = DishGuide(dishes: [
+            .init(id: "recipe.1", name: "Tea", slug: "tea", level: 1, cookware: "Cooking Pot"),
+            .init(id: "recipe.2", name: "TEA", slug: "iced-tea", level: 1, cookware: "Blender"),
+            .init(id: "recipe.3", name: "Tart", slug: "tart", level: 2, cookware: "Cooking Pot")
+        ])
+        let ideas = guide.ideas(in: plan, chefLevel: 2, cookware: "Cooking Pot")
+        XCTAssertEqual(ideas.map(\.id), ["recipe.3", "recipe.1"])
+        XCTAssertTrue(ideas[1].ambiguous)
+        XCTAssertNil(ideas[1].entry)
     }
 
     func testPantryComparesEachDishSeparatelyAndKeepsUnknownUnlocks() async throws {

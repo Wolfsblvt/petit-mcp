@@ -303,7 +303,7 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(catalogue.contains("search_daily_tasks"))
         for id in ["list_play_goals", "change_play_goal", "plan_neighbor_gift", "get_home_crop_bids",
                    "plan_play_session", "latest_planet_reading", "list_saved_tasks", "set_saved_task_done",
-                   "list_collection_entries", "record_collection_entry", "find_dishes_from_my_bag",
+                   "list_collection_entries", "record_collection_entry", "find_dishes_from_my_bag", "plan_dish_discoveries",
                    "plan_creature_outing", "get_crop_price_history", "change_crop_bag", "get_resident_roster"] {
             XCTAssertFalse(catalogue.contains(id), id)
         }

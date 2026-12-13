@@ -775,6 +775,11 @@ struct JournalAnswerLinks: View {
                     CropBagView(journal: goals, scope: scope, sample: sample)
                 }
             }
+            if used.contains("plan_dish_discoveries") {
+                NavigationLink("Discover a dish") {
+                    DishDiscoveryView(journal: goals, scope: scope, sample: sample)
+                }
+            }
             if used.contains("find_dishes_from_my_bag") {
                 NavigationLink("What can I make?") {
                     PantryView(journal: goals, scope: scope, sample: sample)
