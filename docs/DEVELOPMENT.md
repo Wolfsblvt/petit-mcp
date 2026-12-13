@@ -435,11 +435,22 @@ When one image covers several ingredients or gifts, open **Review counts from on
 
 On the sample planet, open the oldest **Synthetic Planet Card**. Compare it with the latest reading to see the warning about mixed sources. Go back and choose **Compare with latest from Synthetic Planet Card**. Dishes rose from six to seven. Expand **Unfinished collections with the same count** to see Plants at three of eight on both cards.
 
-To try reading directly, choose **Open HoYoLAB Planet Card**, sign in on the provider page and open the planet you want to keep. Choose **Review this card**, check the UID, region and progress, then choose **Save to this device**. The saved card is available offline. It records the planet you chose to view. Account ownership and other roles are still unverified. If the provider declines the read, check the sign-in and use **Reopen card**. **Connection → Clear game website sign-ins** clears the app’s website data for both HoYoLAB and Starmigo. Saved observations and play plans remain available offline. The first-party data read has worked in a signed-in desktop browser. Physical iPhone sign-in and live reads still need verification.
+To try reading directly, choose **Open HoYoLAB Planet Card**, sign in on the provider page and open the planet you want to keep. Choose **Review this card**, check the UID, region and progress, then choose **Save to this device**. The saved card is available offline. It records the planet you chose to view. Account ownership and other roles are still unverified. If the provider declines the read, check the sign-in and use **Reopen card**. The first-party data read has worked in a signed-in desktop browser. Physical iPhone sign-in and live reads still need verification.
 
-To remove local data, choose **Connection → Manage saved data**. Select a planet under **Planet Cards** or **Imported planets**. Review the source, UID, server and counts before choosing **Delete this planet**. This removes its readings, rosters and plan from that journal. A copy in the other journal stays separate. **My device plan → Clear device plan** removes device goals and price watches while preserving planet plans, shop displays and reminders. Manage shop history in **Home crop bids**. Website sign-ins and exported files stay in place.
+### Switch accounts or remove local data
 
-To keep a copy before removing a planet, export both its plan and its readings. There is no undo. If only the plan was cleared, the app tells you and you can review the remaining readings again.
+**Switching accounts on the same phone?** Clear the website sign-ins, then review **Home crop bids** before saving a new shop display. Starmigo supplies no planet ID. Keeping both accounts’ displays in one history can make the journal compare prices and stock across accounts. Anyone using the app on this device can still open saved readings after sign-out.
+
+| What you want to do | Where to go | What changes |
+| --- | --- | --- |
+| Sign in again | **Connection → Clear game website sign-ins → Clear sign-in** | Clears the app’s website data for both HoYoLAB and Starmigo. Saved readings, plans and shop history stay. |
+| Forget a previous account’s shop history | **Home crop bids → Clear shop history → Forget all displays and buyer listings** | Removes the displays, shelves and buyer list and cancels the shop reminder. Price targets and bag counts stay. |
+| Remove one saved planet | **Connection → Manage saved data → Planet Cards** or **Imported planets** | Check the source, UID, server and counts before choosing **Delete this planet**. It removes the readings, rosters and plan for that planet in that journal. A copy under the other source stays. |
+| Reset the device plan | **Connection → Manage saved data → My device plan → Clear device plan** | Clears device goals, the device checklist, preferences and price watches. Planet plans, shop history and reminders stay. |
+
+These controls leave exported files in Files. If you shared or copied a file elsewhere, manage those copies separately. To keep a planet before deleting it, [export both its plan and its readings](#move-a-planet-or-play-plan). There is no undo. If only the plan was cleared, the app tells you and you can review the remaining readings again.
+
+### Move a planet or play plan
 
 To move a saved plan to another installation, open **My play plan → Transfer play plan** for device goals, or **Plan this planet visit → Transfer play plan** on the planet you want to move. Choose **Export this plan to Files** and a private location accessible from the other installation. The JSON file contains that plan’s goals (including completed ones), recipe and gift details, bag counts, visits, time budget and collection focus. A planet plan also includes its UID and server.
 
