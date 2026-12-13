@@ -177,7 +177,7 @@ private struct PantryView: View {
                     ForEach(saved.choices(in: plan)) { choice in
                         if let id = choice.dish.goalID {
                             NavigationLink {
-                                RecipeBagView(recipe: choice.dish.recipe, goalID: id, journal: journal,
+                                RecipeBagView(goalID: id, journal: journal,
                                               scope: scope, sample: sample)
                             } label: { row(choice) }
                         }

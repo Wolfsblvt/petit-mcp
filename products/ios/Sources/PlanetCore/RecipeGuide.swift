@@ -95,17 +95,23 @@ public actor RecipeGuide {
             }
         }
         let ids = materialIDs.union((recipe.dish?.slots ?? []).flatMap { $0.requirement.choices.map(\.id) })
-        if ids.contains(where: { $0.hasPrefix("forage.") || $0.hasPrefix("crop.") }) {
-            do {
-                let grades = try await reader.cropGrades()
-                if !grades.isEmpty {
-                    recipe.marketIDs = Dictionary(uniqueKeysWithValues: grades.filter { ids.contains($0.id) }.map { ($0.id, $0.itemID) })
-                }
-            } catch {
-                try Task.checkCancellation()
-                // The recipe is still useful. A missing grade table leaves the market connection unknown.
-            }
-        } else { recipe.marketIDs = [:] }
+        recipe.marketIDs = try await reader.marketIDs(for: ids)
         return recipe
+    }
+}
+
+extension CatalogueReader {
+    /// Only confirmed grades can link a gift or recipe ingredient to a market stack.
+    func marketIDs(for ids: Set<String>) async throws -> [String: String]? {
+        guard ids.contains(where: { $0.hasPrefix("forage.") || $0.hasPrefix("crop.") }) else { return [:] }
+        do {
+            let grades = try await cropGrades()
+            guard !grades.isEmpty else { return nil }
+            return Dictionary(uniqueKeysWithValues: grades.filter { ids.contains($0.id) }.map { ($0.id, $0.itemID) })
+        } catch {
+            try Task.checkCancellation()
+            // The public instructions remain useful when the grade table is unavailable.
+            return nil
+        }
     }
 }

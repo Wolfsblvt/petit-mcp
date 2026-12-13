@@ -11,6 +11,13 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     public var recipe: SavedRecipe?
     public var giftVisit: SavedGiftVisit?
 
+    public var packingItems: [RecipeIngredient] {
+        if let giftVisit { return [giftVisit.item] }
+        return recipe?.ingredientChoices ?? []
+    }
+
+    public var marketIDs: [String: String]? { giftVisit?.marketIDs ?? recipe?.marketIDs }
+
     public init(id: UUID = UUID(), title: String, priority: Int = 3, minutes: Int? = nil, completed: Bool = false) {
         self.id = id
         self.title = title
@@ -143,22 +150,22 @@ public actor PlayGoalJournal {
         return try update(preview.scope) { $0 = preview.incoming }
     }
 
-    /// Store the absolute count for an option from this planet's saved recipe. Nil returns it to unknown.
+    /// Store an absolute count for a saved gift or recipe option. Nil returns it to unknown.
     @discardableResult
     public func countIngredient(goalID: UUID, itemID: String, quantity: Int?, in scope: PlayGoalScope,
                                 now: Date = .now, screenshotTakenAt: Date? = nil) throws -> PlayGoals {
         guard scope.role != nil, quantity.map({ $0 >= 0 }) != false,
-              let recipe = try read(scope).goals.first(where: { $0.id == goalID })?.recipe,
-              let item = recipe.ingredientChoices.first(where: { $0.id == itemID }) else { throw InputError.invalidBagCount }
-        let market = recipe.marketIDs?[itemID]
+              let goal = try read(scope).goals.first(where: { $0.id == goalID }),
+              let item = goal.packingItems.first(where: { $0.id == itemID }) else { throw InputError.invalidBagCount }
+        let market = goal.marketIDs?[itemID]
         // A missing public grade table cannot tell whether this stack already has a shop count.
-        if recipe.marketIDs == nil && (itemID.hasPrefix("forage.") || itemID.hasPrefix("crop.")) {
+        if goal.marketIDs == nil && (itemID.hasPrefix("forage.") || itemID.hasPrefix("crop.")) {
             throw InputError.missingGradeTable
         }
         return try update(scope) { plan in
             let record = try quantity.map { units in
                 try Self.stack(itemID: market ?? itemID, name: item.name, quantity: units,
-                               previous: recipe.count(for: item, in: plan), now: now, screenshotTakenAt: screenshotTakenAt)
+                               previous: plan.count(for: item, marketID: market), now: now, screenshotTakenAt: screenshotTakenAt)
             }
             var pantry = plan.ingredientBag.filter { $0.itemID != itemID }
             if let market {

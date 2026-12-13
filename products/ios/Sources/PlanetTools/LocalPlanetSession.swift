@@ -472,8 +472,9 @@ public struct LocalPlanetSession: Sendable {
             let gift = goal.giftVisit.map { "\n" + $0.packingNote + " Check your bag before setting out." } ?? ""
             let note = goal.note.map { "\nYour note: " + $0 } ?? ""
             let title = "\(index + 1). \(goal.title) (your priority \(goal.priority)/5\(estimate))" + note
-            if index == 0, goal.recipe != nil {
-                return title + "\n" + plan.packRecipes(agenda.recipeOrders).nextAction
+            if index == 0, goal.recipe != nil || goal.giftVisit != nil {
+                let packing = plan.packRecipes(agenda.recipeOrders, giftGoals: agenda.giftGoals)
+                return title + gift + "\n" + packing.nextAction
             }
             return title + gift
         }

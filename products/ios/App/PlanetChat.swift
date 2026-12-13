@@ -156,7 +156,7 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
 @available(iOS 26, *)
 private struct ChangeCropBag: FoundationModels.Tool {
     let name = "change_crop_bag"
-    let description = "Record a player-reported count or forget a count on request. Use a market ID for a crop, or a saved recipe goal ID and the exact catalogue ingredient ID returned by lookup_cooking_recipe."
+    let description = "Record a player-reported count or forget a count on request. Use a market ID for a crop, or put the saved gift or recipe goal ID in recipeGoalID with the exact catalogue item ID."
     let session: LocalPlanetSession
     let evidence: JournalEvidence
 
@@ -278,13 +278,16 @@ private struct LookUpRecipe: FoundationModels.Tool {
         @Guide(description: "For a saved planet recipe only: number of crafts to plan.") var crafts: Int?
         @Guide(description: "Only for a combined plan. List each other saved recipe goal once and give its craft count.")
         var alsoMake: [AdditionalRecipe]?
+        @Guide(description: "For a saved recipe, list each open gift goal ID to pack once before cooking.")
+        var giftGoals: [String]?
         @Guide(description: "For a saved planet recipe only: true if the player asks to price the remaining harvest.") var priceSurplus: Bool?
     }
 
     func call(arguments: Arguments) async throws -> String {
         let answer = try await session.lookupRecipe(query: arguments.query, slug: arguments.slug, savedGoalID: arguments.savedGoalID,
                                                    crafts: arguments.crafts, priceSurplus: arguments.priceSurplus,
-                                                   alsoMake: arguments.alsoMake?.map { ($0.savedGoalID, $0.crafts) } ?? [])
+                                                   alsoMake: arguments.alsoMake?.map { ($0.savedGoalID, $0.crafts) } ?? [],
+                                                   giftGoals: arguments.giftGoals ?? [])
         try Task.checkCancellation()
         await evidence.record(answer, operation: name)
         return answer

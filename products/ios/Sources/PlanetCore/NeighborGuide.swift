@@ -24,6 +24,7 @@ public struct NeighborGuide: Sendable {
         public let birthday: String?
         public let gifts: [Gift]
         public let namesUnavailable: Bool
+        let marketIDs: [String: String]?
         public var source: URL { URL(string: "https://miracleparade.com/neighbors/")!.appendingPathComponent(neighbor.slug) }
         public var report: String {
             var lines = [neighbor.title]
@@ -174,6 +175,7 @@ public struct NeighborGuide: Sendable {
         let gifts = ids.compactMap { id in reactions[id].map { Gift(id: id, title: names[id] ?? id, reaction: $0) } }
         let date = entry.birthday?.value
         return Visit(neighbor: neighbor, birthday: date.map { String(format: "%02d-%02d", $0.month, $0.day) },
-                     gifts: gifts, namesUnavailable: ids.contains { names[$0] == nil })
+                     gifts: gifts, namesUnavailable: ids.contains { names[$0] == nil },
+                     marketIDs: try await reader.marketIDs(for: Set(ids)))
     }
 }

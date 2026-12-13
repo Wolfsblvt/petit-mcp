@@ -10,12 +10,13 @@ enum RecipeLookup {
                            "crafts": ["type": "integer", "minimum": 1]]]]
 
     static let tool = Tool(name: "lookup_cooking_recipe", title: "Look up a recipe",
-        description: "Search cooking and crafting recipes by query or slug. Read a saved recipe offline with saved_goal_id. On a planet set crafts and include other saved goals in also_make to allocate the same bag once across them. Use price_surplus to compare the remaining harvest at the selected shop.",
+        description: "Search cooking and crafting recipes by query or slug. Read a saved recipe offline with saved_goal_id. On a planet set crafts and include other saved goals in also_make to allocate the same bag once across them. Use gift_goals to reserve one item per open gift visit first. Use price_surplus to compare the remaining harvest at the selected shop.",
         inputSchema: ["type": "object", "additionalProperties": false,
                       "oneOf": [["required": ["query"]], ["required": ["slug"]], ["required": ["saved_goal_id"]]],
                       "properties": ["query": ["type": "string", "minLength": 1], "slug": ["type": "string", "minLength": 1],
                                      "saved_goal_id": ["type": "string", "format": "uuid"],
                                      "also_make": additionalRecipes,
+                                     "gift_goals": ["type": "array", "items": ["type": "string", "format": "uuid"]],
                                      "crafts": ["type": "integer", "minimum": 1], "price_surplus": ["type": "boolean"]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
@@ -23,7 +24,7 @@ enum RecipeLookup {
                     shop: HomeShopReading?, sampleDate: Date?) async throws -> String {
         if let value = arguments["saved_goal_id"] {
             guard case .string(let text) = value, let id = UUID(uuidString: text),
-                  arguments.keys.allSatisfy({ ["saved_goal_id", "crafts", "also_make", "price_surplus"].contains($0) }) else { throw MCPError.invalidParams("Use a goal ID from this plan.") }
+                  arguments.keys.allSatisfy({ ["saved_goal_id", "crafts", "also_make", "gift_goals", "price_surplus"].contains($0) }) else { throw MCPError.invalidParams("Use a goal ID from this plan.") }
             let plan = try await goals.read(scope)
             guard let recipe = plan.goals.first(where: { $0.id == id })?.recipe else {
                 return "This plan has no saved recipe for that goal."
@@ -46,10 +47,19 @@ enum RecipeLookup {
                     }
                     orders.append((goal, count))
                 }
-                let packing = plan.packRecipes(orders)
+                guard case .array(let requested) = arguments["gift_goals"] ?? .array([]) else {
+                    throw MCPError.invalidParams("Supply a list of open gift goal IDs.")
+                }
+                let visits = try requested.map { value -> UUID in
+                    guard case .string(let text) = value, let id = UUID(uuidString: text) else {
+                        throw MCPError.invalidParams("Choose the gift goal ID from this plan.")
+                    }
+                    return id
+                }
+                let packing = plan.packRecipes(orders, giftGoals: visits)
                 if price, sampleDate != nil { lines.append("Sample prices at the time of the reading.") }
                 lines.append(price ? packing.sale(in: plan, using: shop, at: sampleDate ?? .now) : packing.report)
-                if extra.isEmpty, let batch = recipe.largestCountedBatch(in: plan) {
+                if extra.isEmpty, visits.isEmpty, let batch = recipe.largestCountedBatch(in: plan) {
                     lines.append("Largest batch from the recorded counts: \(batch). Uncounted stacks may cover more.")
                 }
                 for (goalID, _) in orders {
@@ -76,13 +86,15 @@ enum RecipeLookup {
 extension LocalPlanetSession {
     /// Ask the public catalogue through the same MCP operation the native assistant uses.
     public func lookupRecipe(query: String? = nil, slug: String? = nil, savedGoalID: String? = nil, crafts: Int? = nil,
-                             priceSurplus: Bool? = nil, alsoMake: [(goalID: String, crafts: Int)] = []) async throws -> String {
+                             priceSurplus: Bool? = nil, alsoMake: [(goalID: String, crafts: Int)] = [],
+                             giftGoals: [String] = []) async throws -> String {
         var arguments: [String: Value] = [:]
         arguments["query"] = query.map(Value.string)
         arguments["slug"] = slug.map(Value.string)
         arguments["saved_goal_id"] = savedGoalID.map(Value.string)
         arguments["crafts"] = crafts.map(Value.int)
         arguments["price_surplus"] = priceSurplus.map(Value.bool)
+        if !giftGoals.isEmpty { arguments["gift_goals"] = .array(giftGoals.map(Value.string)) }
         if !alsoMake.isEmpty {
             arguments["also_make"] = .array(alsoMake.map { .object(["saved_goal_id": .string($0.goalID), "crafts": .int($0.crafts)]) })
         }

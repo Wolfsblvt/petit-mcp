@@ -57,7 +57,7 @@ enum PlayGoalTools {
         let estimate = goal.minutes.map { "\($0) min" } ?? "no estimate"
         let status = goal.completed ? "completed" : "open"
         let dish = goal.recipe.map { " · saved recipe: " + $0.title } ?? ""
-        let gift = goal.giftVisit.map { "\n\($0.packingNote) Saved \($0.savedAt.ISO8601Format()) from \($0.source.absoluteString)" } ?? ""
+        let gift = goal.giftVisit.map { "\n\($0.packingNote) Gift item ID \($0.giftID). Saved \($0.savedAt.ISO8601Format()) from \($0.source.absoluteString)" } ?? ""
         let note = goal.note.map { "\nYour note: " + $0 } ?? ""
         return "\(goal.title) · \(status) · priority \(goal.priority)/5 · \(estimate) · ID \(goal.id.uuidString)" + dish + gift + note
     }
