@@ -5,13 +5,37 @@ import SwiftUI
 import FoundationModels
 #endif
 
+extension Array where Element == HarvestStack {
+    var harvestSummary: String {
+        map { "\($0.quantity) × \($0.crop)" }.joined(separator: ", ")
+    }
+}
+
 struct PlanetChat: View {
     let scope: PlayGoalScope
     let cards: [PlanetReading]
     let goals: PlayGoalJournal
     var sample = false
-    var openingQuestion = ""
+    var harvest: [HarvestStack]?
     @State private var showingQuestions = false
+
+    private var openingQuestion: String {
+        guard let harvest else { return "" }
+        let source = sample ? "the sample shop" : "my saved shop"
+        return "Using \(source), what should I sell at home and at most one buyer? Compare \(harvest.harvestSummary)."
+    }
+
+    private func unavailable(_ reason: String) -> some View {
+        List {
+            if harvest != nil {
+                Section("Unsent question") {
+                    Text(openingQuestion).textSelection(.enabled)
+                    Button("Open harvest questions") { showingQuestions = true }
+                }
+            }
+            Text(reason)
+        }
+    }
 
     var body: some View {
         Group {
@@ -19,16 +43,16 @@ struct PlanetChat: View {
             if #available(iOS 26, *) {
                 DevicePlanetChat(scope: scope, cards: cards, goals: goals, sample: sample, draft: openingQuestion)
             } else {
-                Text("On-device chat requires iOS 26 or later and Apple Intelligence. Planet questions work offline on this device.").padding()
+                unavailable("On-device chat requires iOS 26 or later and Apple Intelligence. Planet questions work offline on this device.")
             }
             #else
-            Text("Build with the Foundation Models SDK to use Apple Intelligence. Planet questions are available in this build.").padding()
+            unavailable("Build with the Foundation Models SDK to use Apple Intelligence. Planet questions are available in this build.")
             #endif
         }.navigationTitle("Planet chat").navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("Ask the journal") { showingQuestions = true } }
         .sheet(isPresented: $showingQuestions) {
             NavigationStack {
-                PlanetQuestions(scope: scope, cards: cards, goals: goals, sample: sample)
+                PlanetQuestions(scope: scope, cards: cards, goals: goals, sample: sample, harvest: harvest)
                     .toolbar { Button("Done") { showingQuestions = false } }
             }
         }

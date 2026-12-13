@@ -471,18 +471,32 @@ struct PlanetQuestions: View {
     let cards: [PlanetReading]
     let goals: PlayGoalJournal
     let sample: Bool
+    var harvest: [HarvestStack]?
+    private struct Selection: Identifiable {
+        let question: LocalPlanetSession.Question
+        let harvest: [HarvestStack]?
+        var id: String { question.id }
+    }
+
     @State private var session: LocalPlanetSession?
     @State private var choices: [LocalPlanetSession.Question] = []
-    @State private var selected: LocalPlanetSession.Question?
+    @State private var selected: Selection?
     @State private var failure: String?
     @State private var attempt = 0
 
     var body: some View {
         List {
             if session == nil && failure == nil { ProgressView("Opening planet questions…") }
+            if let harvest, let bids = choices.first(where: { $0.id == "get_home_crop_bids" }) {
+                Section {
+                    Button("Compare original harvest") { selected = Selection(question: bids, harvest: harvest) }
+                } footer: {
+                    Text("Uses the quantities from the comparison, including the original grades. Edits to the chat draft stay in chat.")
+                }
+            }
             Section {
                 ForEach(choices) { question in
-                    Button(question.title) { selected = question }
+                    Button(question.title) { selected = Selection(question: question, harvest: nil) }
                 }
             } footer: {
                 Text("These questions use saved readings and plans. They work without Apple Intelligence or a network connection.")
@@ -493,9 +507,10 @@ struct PlanetQuestions: View {
             }
         }
         .navigationTitle("Planet questions")
-        .sheet(item: $selected) { question in
+        .sheet(item: $selected) { choice in
             if let session {
-                JournalAnswer(question: question, session: session, scope: scope, cards: cards, goals: goals, sample: sample)
+                JournalAnswer(question: choice.question, session: session, scope: scope, cards: cards,
+                              goals: goals, sample: sample, harvest: choice.harvest)
             }
         }
         .task(id: attempt) {
@@ -530,6 +545,7 @@ private struct JournalAnswer: View {
     let cards: [PlanetReading]
     let goals: PlayGoalJournal
     let sample: Bool
+    let harvest: [HarvestStack]?
     @Environment(\.dismiss) private var dismiss
     @State private var options = Options()
     @State private var answer: String?
@@ -547,7 +563,7 @@ private struct JournalAnswer: View {
         NavigationStack {
             List {
                 Section {
-                    Text(question.title).font(.headline)
+                    Text(harvest == nil ? question.title : "Where should I sell this harvest?").font(.headline)
                     switch question.id {
                     case "plan_play_session", "plan_bag_sale":
                         TextField("Minutes for this visit", text: $options.minutes).keyboardType(.numberPad)
@@ -579,7 +595,11 @@ private struct JournalAnswer: View {
                             Text("Uses the last reading at or before this time.").font(.footnote).foregroundStyle(.secondary)
                         }
                     case "get_home_crop_bids":
-                        TextField("Units to price per crop", text: $options.units).keyboardType(.numberPad)
+                        if let harvest {
+                            Text(harvest.harvestSummary)
+                        } else {
+                            TextField("Units to price per crop", text: $options.units).keyboardType(.numberPad)
+                        }
                     default: EmptyView()
                     }
                 }
@@ -603,6 +623,7 @@ private struct JournalAnswer: View {
                 do {
                     let result = try await session.answer(question.id, availableMinutes: Int(options.minutes),
                                                           collectionFocus: options.focus?.rawValue, cropUnits: Int(options.units),
+                                                          harvest: harvest,
                                                           since: options.useDate ? options.date.ISO8601Format() : nil,
                                                           source: options.source)
                     try Task.checkCancellation()
