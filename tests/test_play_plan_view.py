@@ -417,6 +417,31 @@ async def browser_specimen():
                         assert await page.evaluate("requests.at(-1).params.structuredContent.checklist.tasks") == chosen
                     assert await frame.locator("h1").inner_text() == "Play the wheel"
                     assert "Mingle" not in await frame.locator("#checklist").inner_text()
+                    # Preserve player input if a replan loses access to the guide. Never infer the paired counter.
+                    report = {"tasks": [{"board": "footprints", "title": "Wheel", "set_number": 1},
+                                        {"board": "mingle", "title": "Play the wheel"}], "bazaar_first_completed": 0}
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": {**visit, "checklist": report}})
+                    offline = {"status": "source_unavailable"}
+                    async def offline_result():
+                        moves = []
+                        with patch("petit_mcp.catalogue.fetch", return_value=offline):
+                            boards = await daily_tasks.include(moves, daily_tasks.Checklist(**report), "deu")
+                        return {"structuredContent": {"recommendations": moves, "daily_plan": boards, "session_plan": {
+                            "planned_minutes": 0, "remaining_minutes": 10, "available_minutes": 10}}}
+                    await deliver(method="ui/notifications/tool-result", params=await offline_result())
+                    await frame.get_by_text("The guide is unavailable.", exact=False).wait_for()
+                    assert "Set 1" in await frame.locator("#checklist").inner_text()
+                    assert "0 completed" in await frame.locator("#checklist").inner_text()
+                    for label, done in [("Mark done", True), ("Reopen", False)]:
+                        before = await page.evaluate("requests.length")
+                        await frame.get_by_role("button", name=label + " · Footprints · Wheel").click()
+                        await page.wait_for_function("n => requests.length === n + 1", arg=before)
+                        call = await page.evaluate("requests.at(-1)")
+                        report["tasks"][0]["done"] = done
+                        assert call["params"]["arguments"] == {**visit, "checklist": report}
+                        await deliver(id=call["id"], result=await offline_result())
+                        await page.wait_for_function("n => requests.length === n + 2", arg=before)
+                        assert await frame.get_by_role("button", name="Mark done · Mingle").is_visible()
                     await page.evaluate("n => requests.splice(n)", prior_requests)
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
                         "recommendations": rows, **omnidex_rewards.prioritize(rows, {"status": "rate_limited"})}})

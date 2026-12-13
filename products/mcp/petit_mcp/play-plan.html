@@ -684,10 +684,6 @@
       if (!plan) return [];
       const details = document.createElement("details");
       details.append(element("summary", "Your task boards"));
-      if (plan.status !== "ok") {
-        details.append(element("p", "Couldn’t match these tasks with the catalogue. Check the boards in game."));
-        return [details];
-      }
       const report = toolArguments?.checklist;
       const editable = hostCapabilities.serverTools && !multiplePlanets && report;
       if (editable) {
@@ -713,6 +709,29 @@
       function entry(task, title) {
         return element("li", [names[task.board] || task.board, title, setLabel(task), task.note,
           rewards(task.listed_rewards)].filter(Boolean).join(" · "));
+      }
+      if (plan.status !== "ok") {
+        details.open = true;
+        details.append(element("p", "The guide is unavailable. Check objectives and rewards in game."));
+        const tasks = plan.player_report?.tasks ?? [];
+        const list = element("ul");
+        tasks.forEach((task, index) => {
+          const label = task.done ? "Done" : "Open";
+          const row = entry({...task, listed_sets: task.set_number ? [task.set_number] : []}, label + " · " + task.title);
+          const original = report?.tasks?.[index];
+          if (original?.title === task.title && (original.set_number ?? null) === (task.set_number ?? null)
+              && Boolean(original.done) === task.done) {
+            const counter = {...task, report_indices: [index]};
+            action(row, counter, task.done ? "Reopen" : "Mark done", {done: !task.done});
+            action(row, counter, "Remove");
+          }
+          list.append(row);
+        });
+        if (tasks.length) details.append(list);
+        if (Number.isInteger(plan.player_report?.bazaar_first_completed)) {
+          details.append(element("p", "First Bazaar tasks · " + plan.player_report.bazaar_first_completed + " completed"));
+        }
+        return [details];
       }
       for (const activity of plan.activities) {
         const list = document.createElement("ul");

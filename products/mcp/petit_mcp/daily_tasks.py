@@ -180,6 +180,15 @@ async def plan(report: Checklist, language):
 async def include(suggestions, report: Checklist, language):
     """Add the best action from the reported checklist to a play plan."""
     result = await plan(report, language)
+    if result["status"] != "ok":
+        pending = next((task for task in report.tasks if not task.done), None)
+        if pending:
+            board = BOARD_NAMES[pending.board]
+            where = f"{board} · Set {pending.set_number}" if pending.set_number else board
+            suggestions.append({"action": f"Check “{pending.title}” on {where}.",
+                                "reason": "You marked this task open. The guide is unavailable, so check the objective in game.",
+                                "source": "player checklist"})
+        return result
     activities = result.get("activities", [])
     if activities:
         first = activities[0]

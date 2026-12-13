@@ -65,6 +65,25 @@ class DailyTaskPlan(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await server.search_daily_tasks("port"))["status"], "source_schema_changed")
             self.assertEqual(await server.search_daily_tasks("fish"), {"status": "rate_limited", "retry_after": "7"})
 
+    async def test_unavailable_guide_preserves_reports_without_guessing_shared_tasks(self):
+        data = daily_tasks.Checklist(tasks=[task("footprints", "Pond", done=True),
+                                          task("footprints", "Wheel", set_number=3),
+                                          task("bazaar-first-tasks", "A Bazaar ride")])
+        with TemporaryDirectory() as state, patch.object(server, "private_dir", return_value=Path(state)), patch(
+                "petit_mcp.catalogue.fetch", return_value={"status": "source_unavailable"}):
+            response = await server.what_should_i_do_next(minutes=15, checklist=data)
+            first = response["recommendations"][0]
+            self.assertEqual(first["source"], "player checklist")
+            self.assertIn("Wheel", first["action"])
+            self.assertIn("Set 3", first["action"])
+            self.assertNotIn("daily_tasks", first)
+            self.assertEqual(response["session_plan"]["remaining_minutes"], 15)
+            self.assertEqual(response["daily_plan"]["player_report"], data.model_dump(exclude_none=True))
+            self.assertFalse(response["suggest_task_search"])
+            for item in data.tasks:
+                item.done = True
+            self.assertNotIn("Wheel", (await server.what_should_i_do_next(checklist=data))["recommendations"][0]["action"])
+
     async def test_real_plan_groups_matching_tasks_and_excludes_completed_reports(self):
         data = daily_tasks.Checklist(tasks=[task("footprints", "Pond"), task("footprints", "Wheel"),
             task("bazaar-first-tasks", "A Bazaar ride"), task("mingle", "Visit the port", done=True),
