@@ -1404,7 +1404,10 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("What am I looking for?", in: app)
         let search = app.textFields["Name or clue"]
         guard search.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
-        openJournalRow("My collection notes", in: app)
+        // The questions list remains first in the hierarchy behind the answer sheet.
+        let notes = app.buttons["My collection notes"]
+        guard notes.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        notes.tap()
         app.buttons["Add several names"].tap()
         let draft = app.textViews.firstMatch
         guard draft.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
@@ -1417,7 +1420,7 @@ final class JournalNavigationTests: XCTestCase {
         guard app.buttons["collection-wanted-creatures/blue fin"].waitForExistence(timeout: 8) else {
             return XCTFail(app.debugDescription)
         }
-        goBack(in: app)
+        app.navigationBars["Collection notes"].buttons.firstMatch.tap()
         let next = app.buttons["Next reports"]
         guard next.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
         if !next.isHittable { app.swipeUp() }
@@ -1432,7 +1435,10 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(last.exists)
         XCTAssertFalse(app.buttons["Previous reports"].exists)
         XCTAssertFalse(next.exists)
-        openJournalRow("Plan a creature outing · “blue”", in: app)
+        let outing = app.buttons["Plan a creature outing · “blue”"]
+        for _ in 0..<3 where !outing.isHittable { app.swipeUp() }
+        guard outing.isHittable else { return XCTFail(app.debugDescription) }
+        outing.tap()
         let filter = app.textFields["Wanted creature or clue"]
         guard filter.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         XCTAssertEqual(filter.value as? String, "blue")
