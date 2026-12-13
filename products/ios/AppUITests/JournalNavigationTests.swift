@@ -1151,6 +1151,13 @@ final class JournalNavigationTests: XCTestCase {
         let nextMove = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
             "Open Dishes in your Omnidex", "7 of 8 discoveries")).firstMatch
         XCTAssertTrue(nextMove.waitForExistence(timeout: 10), app.debugDescription)
+        let dishes = app.buttons["Discover a dish"]
+        if !dishes.isHittable { app.swipeUp() }
+        guard dishes.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        dishes.tap()
+        XCTAssertTrue(app.buttons["choose-cooking-ingredient"].waitForExistence(timeout: 10))
+        goBack(in: app)
+        XCTAssertTrue(nextMove.waitForExistence(timeout: 10))
         app.buttons["Close answer"].tap()
         XCTAssertTrue(offline.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Stop response"].exists)

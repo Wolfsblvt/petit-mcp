@@ -687,6 +687,7 @@ private struct JournalAnswer: View {
     @Environment(\.dismiss) private var dismiss
     @State private var options = Options()
     @State private var answer: String?
+    @State private var collectionVisit: CollectionVisit?
 
     private struct Options: Equatable {
         var minutes = ""
@@ -750,11 +751,15 @@ private struct JournalAnswer: View {
                 Section("From your journal") {
                     if let answer { Text(answer).textSelection(.enabled) }
                     else { ProgressView("Reading…") }
+                    if let collectionVisit {
+                        CollectionVisitLink(visit: collectionVisit, journal: goals, scope: scope, sample: sample)
+                    }
                 }
                 JournalAnswerLinks(operations: [question.id], scope: scope, cards: cards, goals: goals, sample: sample)
             }
             // Refresh on return from an edit while preserving this answer’s visit settings.
             .task(id: options) {
+                collectionVisit = nil
                 guard validMinutes(options.minutes) else {
                     answer = "Enter a whole number from 1 to 1440 minutes."
                     return
@@ -765,7 +770,12 @@ private struct JournalAnswer: View {
                 }
                 answer = nil
                 do {
-                    let focus = question.id == "plan_play_session" ? visit?.collectionFocus ?? options.focus : nil
+                    // Pin the same focus for the local tool and the shortcut, even if another window edits the plan.
+                    var focus: CollectionFocus?
+                    if question.id == "plan_play_session", scope.role != nil {
+                        if let choice = visit?.collectionFocus ?? options.focus { focus = choice }
+                        else { focus = try await goals.read(scope).collectionFocus ?? .nearestFinish }
+                    }
                     let result = try await session.answer(question.id, availableMinutes: visit?.minutes ?? Int(options.minutes),
                                                           collectionFocus: focus?.rawValue, cropUnits: Int(options.units),
                                                           harvest: harvest, targetDough: targetDough,
@@ -774,6 +784,9 @@ private struct JournalAnswer: View {
                                                           visitEstimates: visit?.estimates, firstGoalID: visit?.firstGoalID)
                     try Task.checkCancellation()
                     answer = result
+                    if let role = scope.role, let focus {
+                        collectionVisit = CollectionVisit.next(for: role, in: cards, focus: focus)
+                    }
                 } catch {
                     if !Task.isCancelled {
                         answer = visit == nil ? "Couldn’t read this answer. Close it and try again."
