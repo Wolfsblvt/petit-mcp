@@ -405,6 +405,7 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("Check Lake for Rain Koi. Access: Find the dock", output)
         self.assertEqual(output.count("Outing: rain | 00:00"), 2)
         self.assertIn("Wanted creatures matching: my private clue", output)
+        self.assertIn("Your note for Snail: my private clue", output)
         self.assertIn("Wanted creatures matching: koi", output)
         self.assertIn("Already discovered", output)
         self.assertNotIn("Other planet", output)

@@ -37,11 +37,14 @@ class CreatureOuting(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(trip["next_offset"])
             self.assertEqual(plan["outing_plan"]["report"], {"query": "MY BRIDGE", "planet_hour": 22, "offset": 0})
             self.assertEqual(plan["recommendations"][0]["action"], "Look for Night fin.")
+            self.assertEqual(plan["outing_plan"]["journal_entries"], [
+                {"entry_id": "critter.1", "name": "Night fin", "note": "By my bridge"}])
             with patch("petit_mcp.catalogue.fetch") as lookup:
                 empty = await server.what_should_i_do_next(**role, creature_outing=hunting.Outing(query="no match"))
                 lookup.assert_not_awaited()
             move = next(r for r in empty["recommendations"] if r.get("creature_outing"))
             self.assertIn("No wanted creatures matched", move["reason"])
+            self.assertEqual(empty["outing_plan"]["journal_entries"], [])
 
     async def test_mixed_outing_joins_only_this_planets_wanted_creatures(self):
         with TemporaryDirectory() as root, patch.dict("os.environ", {"PETIT_STATE_DIR": root}):
@@ -111,6 +114,8 @@ class CreatureOuting(unittest.IsolatedAsyncioTestCase):
             plan = await server.what_should_i_do_next(language="deu", creature_outing=hunting.Outing(planet_hour=22))
             self.assertEqual(plan["recommendations"][0]["action"], "Check Cove for GOLDFISCH, Fisher's Koi.")
             self.assertEqual(plan["outing_plan"]["field_notes"], ["GOLDFISCH · Fluss"])
+            self.assertEqual([entry["entry_id"] for entry in plan["outing_plan"]["journal_entries"]],
+                             ["local.gold", "local.koi"])
             self.assertEqual(server.list_collection_entries("42", "one"), before)
 
     async def test_ambiguous_partial_and_duplicate_names_never_add_a_catch(self):
@@ -120,10 +125,16 @@ class CreatureOuting(unittest.IsolatedAsyncioTestCase):
         rows = [fish("critter.1", "Calico Koi"), fish("critter.2", "Twin"), fish("critter.3", "Twin"),
                 fish("critter.4", {"eng": ["broken"]})]
         with TemporaryDirectory() as root, patch.dict("os.environ", {"PETIT_STATE_DIR": root}), \
-                patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": rows}):
+                patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **kw: {"status": "ok", "data": rows}):
             for key, name in [("critter.1", "My favourite"), ("local.alias", "Calico Koi"),
                               ("local.short", "Koi"), ("local.twin", "Twin")]:
-                server.record_collection_entry("42", "one", key, name, "wanted", "creatures")
+                server.record_collection_entry("42", "one", key, name, "wanted", "creatures",
+                                               "Check the bend" if key == "local.alias" else "")
+            plan = await server.what_should_i_do_next(creature_outing=hunting.Outing(biome="planetoid.tafa", planet_hour=12))
+            self.assertEqual(plan["outing_plan"]["journal_entries"], [
+                {"entry_id": "critter.1", "name": "My favourite", "note": ""},
+                {"entry_id": "local.alias", "name": "Calico Koi", "note": "Check the bend", "duplicate_of": "critter.1"}])
+            self.assertEqual(plan["recommendations"][0]["action"], "Look for My favourite.")
             trip = await server.plan_creature_outing("42", "one", biome="planetoid.tafa", planet_hour=22)
             targets = {t["entry_id"]: t for t in trip["targets"]}
             self.assertEqual(targets["local.alias"]["duplicate_of"], "critter.1")

@@ -331,6 +331,9 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
                 lines.append("   Access: " + plain(stop["unlock"]))
             for note in trip.get("field_notes", []):
                 lines.append("   " + plain(note))
+            for entry in trip["journal_entries"]:
+                if entry["note"]:
+                    lines.append(f"   Your note for {plain(entry['name'])}: {plain(entry['note'])}")
             if stop.get("possible"):
                 lines.append("   Check conditions: " + ", ".join(map(plain, stop["possible"])))
             if trip["outside"]:

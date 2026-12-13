@@ -38,6 +38,8 @@ Try “It’s raining at 10 pm on my planet. Which of my wanted creatures should
 
 To check a specific group, add `query` to `creature_outing` or `plan_creature_outing`. For example, `{"query":"bridge","planet_hour":22}` checks the wanted creatures whose journal entries mention the bridge. The journal filters before paging. The catalogue receives public IDs or a directory request without the search text.
 
+The plan shows your own clues beside the suggested catches, including when you preview another hour. An assistant can use `outing_plan.journal_entries` to find the original `entry_id` for a catch you report. If two entries on the same page match the same creature, the plan counts it once and keeps both notes. If the intended entry is unclear, ask which to change before using `set_collection_state`.
+
 When the card suggests a wanted creature, **Check outing conditions** opens the controls. Enter what you know and press **Check wanted creatures** to check the list for this planet. A matching window can put a catch ahead of ordinary goals. Uncertain stops stay visible beside the controls. The plan leaves goal durations alone and never records a catch. Ask for `plan_creature_outing` for the detailed conditions and alternative stops.
 
 Include the in-game hour to see when to check again. For a night window of 18:00–06:00, a noon visit suggests 19:00 today. The planner skips uncertain boundary hours, holds the other reported conditions fixed and groups the earliest later matches on this page. If an islet fits that window, it names a stop, the catches to look for there and any listed access requirement. Check the weather again before you go. The time refers to your planet’s clock.

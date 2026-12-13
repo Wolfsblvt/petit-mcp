@@ -653,6 +653,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     other = await answer(bob, "what_should_i_do_next", {**role, "creature_outing": {"query": "my pond"}})
                     self.assertEqual(other["outing_plan"]["report"]["query"], "my pond")
                     self.assertFalse(other["outing_plan"].get("field_notes"))
+                    self.assertEqual(other["outing_plan"]["journal_entries"], [])
                     self.assertEqual([call.args for call in public_lookup.await_args_list], [("/critter",), ("/islet",)])
                 await answer(alice, "record_collection_entry", {**role, "state": "wanted", "category": "creatures",
                              "name": "Koi", "entry_id": "critter.41001"})

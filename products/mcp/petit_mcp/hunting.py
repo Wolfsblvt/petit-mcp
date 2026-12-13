@@ -366,6 +366,15 @@ async def include(suggestions: list[dict], page: dict, report: Outing, language:
         reason = "There are no wanted creatures on this page."
     if notes := [note for row in focus if (note := field_note(row))]:
         details["field_notes"] = notes
+    # Keep the original journal IDs for follow-up reports. An alias can have its own clue
+    # even though we only rank the creature once.
+    focused = {row["entry_id"] for row in focus}
+    aliases = [row for row in trip["targets"] if row.get("duplicate_of") in focused]
+    details["journal_entries"] = [
+        {"entry_id": row["entry_id"], "name": row["name"], "note": row["player_note"],
+         **({"duplicate_of": row["duplicate_of"]} if "duplicate_of" in row else {})}
+        for row in focus + aliases
+    ]
     if advice and (matched or possible):
         reason += " " + advice
     reason += route

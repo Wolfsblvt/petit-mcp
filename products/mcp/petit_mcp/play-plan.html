@@ -282,6 +282,9 @@
     function appendCatchClues(block, outing, role) {
       if (outing.stop?.unlock) block.append(element("p", "Access · " + outing.stop.unlock));
       for (const note of outing.field_notes ?? []) block.append(element("p", note));
+      for (const entry of outing.journal_entries ?? []) {
+        if (entry.note) block.append(element("p", "Your note for " + entry.name + ": " + entry.note));
+      }
       if (outing.stop?.possible?.length) block.append(element("p", "Check conditions · " + outing.stop.possible.join(", ")));
       if (role && outing.islet_count > 1) block.append(compareIslets(outing, role));
     }

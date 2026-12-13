@@ -769,10 +769,13 @@ async def browser_specimen():
                     future = {"matching_planets": planets[:1],
                               "recommendations": [{"action": "Check Cove for Night fin.", "creature_outing": True}],
                               "outing_plan": {"report": projected, "outside": [], "stop": {"unlock": "Find the dock"},
-                                              "field_notes": ["Night fin · Sea · Shadow size Small"]}}
+                                              "field_notes": ["Night fin · Sea · Shadow size Small"],
+                                              "journal_entries": [{"entry_id": "local.fin", "name": "Night fin",
+                                                                   "note": "Behind the <bridge>"}]}}
                     await deliver(id=await page.evaluate("requests[1].id"), result={"structuredContent": future})
                     await frame.get_by_text("Starsea at 19:00 today · Check Cove for Night fin.").wait_for()
                     await frame.get_by_text("Night fin · Sea · Shadow size Small").wait_for()
+                    await frame.get_by_text("Your note for Night fin: Behind the <bridge>").wait_for()
                     await frame.get_by_text("Access · Find the dock").wait_for()
                     assert await frame.locator("h1").inner_text() == "Look for Night fin."
                     assert await outing.get_by_label("In-game hour").input_value() == "12"
