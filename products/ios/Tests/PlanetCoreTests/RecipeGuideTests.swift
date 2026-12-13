@@ -223,6 +223,31 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(manual.contains("Total: 63 Dough"), manual)
         let lines = LocalPlanetSession.firstMoves(plan: ready, agenda: ready.agenda(), progress: nil)
         XCTAssertTrue(lines[0].contains("Fruit Tart") && lines[0].contains("Prize Pear"), lines[0])
+
+        // Only one goal fits. Changing which goes first must change the pears held back for it.
+        let times = [food.id.uuidString: 10, gift.id.uuidString: 8]
+        for (choice, free, kept) in [(food, 5, 4), (gift, 7, 1)] {
+            let first = choice.id.uuidString
+            let moves = try await session.answer("plan_play_session", availableMinutes: 15,
+                                                 visitEstimates: times, firstGoalID: first)
+            XCTAssertTrue(moves.contains("1. " + choice.title), moves)
+            XCTAssertTrue(moves.contains("\(free) min left"), moves)
+            let surplus = try await session.answer("plan_bag_sale", availableMinutes: 15,
+                                                   visitEstimates: times, firstGoalID: first)
+            XCTAssertTrue(surplus.contains("keep \(kept) · \(6 - kept) available"), surplus)
+        }
+        let deferred = try await session.answer("plan_play_session", availableMinutes: 15, skipGoalIDs: skip,
+                                                visitEstimates: times, firstGoalID: gift.id.uuidString)
+        XCTAssertTrue(deferred.contains("is skipped") && deferred.contains("1. " + food.title), deferred)
+        let tooLong = try await session.answer("plan_bag_sale", availableMinutes: 9,
+                                              visitEstimates: times, firstGoalID: food.id.uuidString)
+        XCTAssertTrue(tooLong.contains("needs more time") && tooLong.contains("keep 1 · 5 available"), tooLong)
+        let unknown = try await session.answer("plan_play_session", availableMinutes: 15, firstGoalID: food.id.uuidString)
+        XCTAssertTrue(unknown.contains("needs a time estimate"), unknown)
+        for tool in ["plan_play_session", "plan_bag_sale"] {
+            let stale = try? await session.answer(tool, firstGoalID: UUID().uuidString)
+            XCTAssertNil(stale)
+        }
         let original = try await book.read(scope)
         XCTAssertEqual(original, ready)
         let beforeGift = Date.now

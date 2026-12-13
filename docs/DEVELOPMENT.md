@@ -470,6 +470,8 @@ For goals specific to a saved planet, open it and choose **Plan this planet visi
 
 Use **Note for this goal** to remember where to start or what to bring. For example, “Water my seedlings” can carry “Start by the pond.” The first-move view and assistant include your note when they suggest that goal. You can also ask the assistant to set or clear the note. Finishing and reopening the goal preserves it.
 
+With two or more open goals, tap **Choose a first goal** to put one ahead of your usual priorities for this visit. A goal that needs an estimate, takes too long or is skipped stays out of the packing list. **Use usual goal order** restores the original order. Both **Check original visit** and **Check surplus for this visit** follow your choice. The local tools `plan_play_session` and `plan_bag_sale` accept an open `first_goal_id` from `list_play_goals`.
+
 On **What should I do first?**, choose **Skip goal for now** to try another activity. This frees its time for other goals. **Compare this visit’s surplus** also leaves out any ingredients or gifts for that skipped goal. Tap **Bring back** to include it again. Closing the first-move screen or switching plans clears these choices. In chat, ask to skip the goal for this visit when planning or comparing surplus. The two local operations accept the same open goal IDs in `skip_goal_ids`.
 
 If a longer visit would change your first scheduled goal, **Try … minutes** offers the shortest budget that would do it. This keeps the goals you skipped and any temporary estimates. For example, a ten-minute goal that won’t fit in four minutes can be tried with six more minutes. The usual budget stays saved. The local assistant reports the extra minutes and the new total in `plan_play_session`.

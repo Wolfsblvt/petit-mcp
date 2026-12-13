@@ -36,8 +36,9 @@ extension PlayGoals {
     /// Reserve one craft or gift per selected goal before comparing the remaining stacks.
     public func bagSaleAdvice(using shop: HomeShopReading?, keep: [String: Int] = [:],
                               reserveVisit: Bool = true, availableMinutes: Int? = nil,
-                              skipping ids: Set<UUID> = [], at now: Date = .now, targetDough: Int? = nil) -> MarketAdvice {
-        let visit = agenda(availableMinutes: availableMinutes, skipping: ids)
+                              skipping ids: Set<UUID> = [], firstGoalID: UUID? = nil,
+                              at now: Date = .now, targetDough: Int? = nil) -> MarketAdvice {
+        let visit = agenda(availableMinutes: availableMinutes, skipping: ids, firstGoalID: firstGoalID)
         let orders = visit.recipeOrders
         let gifts = visit.giftGoals
         let open = goals.filter { !$0.completed && ($0.recipe != nil || $0.giftVisit != nil) }
@@ -51,16 +52,19 @@ extension PlayGoals {
             advice = priceSurplus(using: shop, keep: keep, at: now, targetDough: targetDough)
             omitted = open.count
         }
-        guard omitted > 0 else { return advice }
-        let note = "Open recipe or gift goals excluded from this estimate: \(omitted)."
-        return MarketAdvice(note + "\n" + advice.text, visitCode: advice.visitCode)
+        var notes: [String] = []
+        if reserveVisit, let notice = visit.firstChoiceNotice(firstGoalID) { notes.append(notice) }
+        if omitted > 0 { notes.append("Open recipe or gift goals excluded from this estimate: \(omitted).") }
+        guard !notes.isEmpty else { return advice }
+        return MarketAdvice((notes + [advice.text]).joined(separator: "\n"), visitCode: advice.visitCode)
     }
 
     public func bagSale(using shop: HomeShopReading?, keep: [String: Int] = [:],
                         reserveVisit: Bool = true, availableMinutes: Int? = nil,
-                        skipping ids: Set<UUID> = [], at now: Date = .now, targetDough: Int? = nil) -> String {
+                        skipping ids: Set<UUID> = [], firstGoalID: UUID? = nil,
+                        at now: Date = .now, targetDough: Int? = nil) -> String {
         bagSaleAdvice(using: shop, keep: keep, reserveVisit: reserveVisit, availableMinutes: availableMinutes,
-                      skipping: ids, at: now, targetDough: targetDough).text
+                      skipping: ids, firstGoalID: firstGoalID, at: now, targetDough: targetDough).text
     }
 
     func priceSurplus(using shop: HomeShopReading?, keep: [String: Int], packed: [String: Int] = [:],

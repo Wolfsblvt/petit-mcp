@@ -375,13 +375,14 @@ struct BagSaleView: View {
     let sample: Bool
     var availableMinutes: Int?
     var skipped: Set<UUID> = []
+    var firstGoalID: UUID?
     @State private var reserves: [String: String] = [:]
     @State private var reserveVisit = true
     @State var target = ""
     @FocusState private var editing: Bool
 
     var body: some View {
-        let visit = plan.agenda(availableMinutes: availableMinutes, skipping: skipped)
+        let visit = plan.agenda(availableMinutes: availableMinutes, skipping: skipped, firstGoalID: firstGoalID)
         List {
             if let minutes = availableMinutes ?? plan.minutes {
                 LabeledContent("Visit budget", value: "\(minutes) min")
@@ -422,7 +423,7 @@ struct BagSaleView: View {
                     } else {
                         MarketAdviceView(advice: plan.bagSaleAdvice(using: shop, keep: keep, reserveVisit: reserveVisit,
                                                                     availableMinutes: availableMinutes, skipping: skipped,
-                                                                    at: at, targetDough: Int(target)))
+                                                                    firstGoalID: firstGoalID, at: at, targetDough: Int(target)))
                     }
                 }
             }

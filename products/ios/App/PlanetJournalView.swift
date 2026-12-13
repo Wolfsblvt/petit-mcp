@@ -692,7 +692,7 @@ private struct JournalAnswer: View {
                                                           harvest: harvest, targetDough: targetDough,
                                                           since: (options.useDate ? options.date : options.reportsAfter)?.ISO8601Format(),
                                                           source: options.source, skipGoalIDs: visit?.skipped,
-                                                          visitEstimates: visit?.estimates)
+                                                          visitEstimates: visit?.estimates, firstGoalID: visit?.firstGoalID)
                     try Task.checkCancellation()
                     answer = result
                 } catch {

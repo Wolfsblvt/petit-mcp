@@ -171,6 +171,8 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
         var reserveVisit: Bool?
         @Guide(description: "For plan_play_session or plan_bag_sale only, omit these open goal IDs from list_play_goals when the player asks to skip them this visit.")
         var skipGoalIDs: [String]?
+        @Guide(description: "For plan_play_session or plan_bag_sale only, an open goal ID from list_play_goals the player wants to try first this visit.")
+        var firstGoalID: String?
         @Guide(description: "Only for plan_play_session or plan_bag_sale, when the player specifies durations just for this visit.")
         var visitEstimates: [VisitEstimate]?
     }
@@ -198,7 +200,7 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
                                                targetDough: arguments.targetDough, keep: keep,
                                                reserveVisit: arguments.reserveVisit, since: arguments.since, source: arguments.source,
                                                skipGoalIDs: arguments.skipGoalIDs,
-                                               visitEstimates: estimates.isEmpty ? nil : estimates)
+                                               visitEstimates: estimates.isEmpty ? nil : estimates, firstGoalID: arguments.firstGoalID)
         try Task.checkCancellation()
         await evidence.record(answer, operation: arguments.operation)
         return answer

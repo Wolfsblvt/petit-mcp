@@ -54,6 +54,21 @@ public struct PlayAgenda: Sendable {
     public let longerVisit: ExtensionOption?
     /// Shortest visit that also keeps every goal already in the plan.
     public let addingGoal: ExtensionOption?
+
+    /// Explain why the player's preferred goal could not lead this visit.
+    public func firstChoiceNotice(_ id: UUID?) -> String? {
+        guard let id else { return nil }
+        if let goal = skipped.first(where: { $0.id == id }) {
+            return "“\(goal.title)” is skipped. Bring it back to try it first."
+        }
+        if let goal = needsEstimate.first(where: { $0.id == id }) {
+            return "“\(goal.title)” needs a time estimate for this visit."
+        }
+        if let goal = outsideBudget.first(where: { $0.id == id }) {
+            return "“\(goal.title)” needs more time than this visit allows."
+        }
+        return nil
+    }
 }
 
 /// The same priority and shared-minute rules used by the desktop play planner.
@@ -89,11 +104,12 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     }
 
     /// Skip open goals for this calculation only. The saved plan still owns their time and packing details.
-    public func agenda(availableMinutes: Int? = nil, skipping ids: Set<UUID> = []) -> PlayAgenda {
+    public func agenda(availableMinutes: Int? = nil, skipping ids: Set<UUID> = [], firstGoalID: UUID? = nil) -> PlayAgenda {
         let budget = availableMinutes ?? minutes
         let open = goals.filter { !$0.completed }
         let skipped = open.filter { ids.contains($0.id) }
         let ranked = open.filter { !ids.contains($0.id) }.sorted {
+            if $0.id != $1.id && ($0.id == firstGoalID || $1.id == firstGoalID) { return $0.id == firstGoalID }
             if $0.priority != $1.priority { return $0.priority > $1.priority }
             if budget != nil && $0.minutes != $1.minutes { return ($0.minutes ?? .max) < ($1.minutes ?? .max) }
             return $0.id.uuidString < $1.id.uuidString
