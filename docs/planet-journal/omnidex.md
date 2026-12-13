@@ -28,11 +28,13 @@ To copy a name instead, open **My collection notes → Add entry → Read a name
 
 ## Plan a creature outing
 
-Choose **My collection notes → Plan a creature outing** to search English names and add a creature. Possible islets with more wanted creatures appear first. Choose the season, weather and hour you see in the game. **Location** can narrow the outing to Hexia, Tafa or the Starsea islets. **Any** ranks islets and shows each creature’s clues across locations. A mainland catch window cannot qualify an islet stop. Missing conditions and exact transition hours stay uncertain. Confirm unlocks and sightings in game.
+Choose **My collection notes → Plan a creature outing** to search English names and add a creature. **Listed here** shows where it can appear. Choose the season, weather and hour you see in the game. Stops with more catches that fit your report appear first. **Check conditions** marks catches with missing rules or an exact changeover hour. These break ties between stops with the same number of matches.
+
+**Location** can narrow the outing to Hexia, Tafa or the Starsea islets. **Any** ranks islets and shows each creature’s clues across locations. A mainland catch window cannot qualify an islet stop. Confirm unlocks and sightings in game.
 
 Under **Your targets**, tap **Caught** beside a name to mark it discovered and recalculate the stops. **Undo catch** puts it back on the route. Both keep your clue and leave official counts alone.
 
-On the sample planet, search for **Blue fin** and **Gold beetle**. Sample Bend lists both on a rainy summer night. At noon only the beetle remains possible on that islet. **Later on the islets** suggests checking for the fish at 19:00 if those conditions hold. Choose dry weather and that suggestion disappears. On Hexia at 22:00, check again at 7:00 the next morning for Blue fin. The calculation uses your reported hour, independent of the phone’s time zone.
+On the sample planet, search for **Blue fin** and **Gold beetle**. On a rainy summer night at 22:00, Sample Bend shows Blue fin under **Fits your report** and Gold beetle under **Check conditions**. At noon only the beetle remains possible on that islet. **Later on the islets** suggests checking for the fish at 19:00 if those conditions hold. Choose dry weather and that suggestion disappears. On Hexia at 22:00, check again at 7:00 the next morning for Blue fin. The calculation uses your reported hour, independent of the phone’s time zone.
 
 For a real outing the app reads the public [creatures](https://api.miracleparade.com/v1/critter?langs=eng) and [islets](https://api.miracleparade.com/v1/islet?langs=eng) from Miracle Parade. Your names, notes and filters stay on the phone for matching. The local assistant can call `plan_creature_outing` on a planet with an optional `biome` of `planetoid.hexia`, `planetoid.tafa` or `planetoid.starsea`.
 

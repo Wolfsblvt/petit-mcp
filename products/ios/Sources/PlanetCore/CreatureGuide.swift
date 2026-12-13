@@ -35,6 +35,7 @@ public struct CreatureGuide: Decodable, Sendable {
         public var hour: Int?
         public var biome: Biome?
         public var includesIslets: Bool { biome == nil || biome == .starsea }
+        public var hasWindowFilters: Bool { season != nil || weather != nil || hour != nil }
         public init(season: Season? = nil, weather: Weather? = nil, hour: Int? = nil, biome: Biome? = nil) {
             self.season = season
             self.weather = weather
@@ -95,7 +96,14 @@ public struct CreatureGuide: Decodable, Sendable {
         public var title: String { name["eng"] ?? id }
 
         public var clues: String {
-            var parts = [habitat].compactMap { $0 }
+            var parts: [String] = []
+            if let habitat {
+                switch habitat {
+                case "InlandRiver": parts.append("Inland river")
+                case "IntertidalZone": parts.append("Intertidal zone")
+                default: parts.append(habitat)
+                }
+            }
             parts += (spawn ?? []).map(\.label).filter { !$0.isEmpty }
             for field in extra ?? [] {
                 if let label = field.label["eng"], ["Distribution", "Shadow size", "Catch difficulty"].contains(label),
@@ -115,7 +123,21 @@ public struct CreatureGuide: Decodable, Sendable {
     public struct Stop: Identifiable, Sendable {
         public let id, title: String
         public let unlock: String?
-        public let names: [String]
+        public let matching, uncertain: [String]
+        public var names: [String] { matching + uncertain }
+
+        /// A location alone says where a creature is listed, not when it appears.
+        public func summary(for conditions: Conditions) -> String {
+            var lines: [String] = []
+            if !matching.isEmpty {
+                let label = conditions.hasWindowFilters ? "Fits your report" : "Listed here"
+                lines.append(label + " · " + matching.joined(separator: ", "))
+            }
+            if !uncertain.isEmpty {
+                lines.append("Check conditions · " + uncertain.joined(separator: ", "))
+            }
+            return lines.joined(separator: "\n")
+        }
     }
 
     /// A time to check on the planet clock, assuming the other reported conditions still hold.
@@ -164,24 +186,30 @@ public struct CreatureGuide: Decodable, Sendable {
         var route = conditions
         let location = conditions.biome ?? .starsea
         route.biome = location
-        let eligible = matched.filter { $0.fit(route) != .outside }
-        return Outing(targets: matched, unmatched: unmatched, stops: stops(for: eligible, in: location),
+        let groups = Dictionary(grouping: matched) { $0.fit(route) }
+        let ranked = stops(for: groups[.possible] ?? [], uncertain: groups[.unknown] ?? [], in: location)
+        return Outing(targets: matched, unmatched: unmatched, stops: ranked,
                       later: laterStop(for: matched, conditions: route, in: location))
     }
 
-    private func stops(for eligible: [Creature], in location: Biome) -> [Stop] {
-        guard !eligible.isEmpty else { return [] }
+    private func stops(for matching: [Creature], uncertain: [Creature] = [], in location: Biome) -> [Stop] {
+        guard !matching.isEmpty || !uncertain.isEmpty else { return [] }
         if location != .starsea {
-            return [Stop(id: location.rawValue, title: location.title, unlock: nil, names: eligible.map(\.title))]
+            return [Stop(id: location.rawValue, title: location.title, unlock: nil,
+                         matching: matching.map(\.title), uncertain: uncertain.map(\.title))]
         }
         return islets.compactMap { place -> Stop? in
             let links = Set(place.creatures.map(\.id))
-            let names = eligible.filter { links.contains($0.id) }.map(\.title)
-            guard !names.isEmpty else { return nil }
+            let fits = matching.filter { links.contains($0.id) }.map(\.title)
+            let possible = uncertain.filter { links.contains($0.id) }.map(\.title)
+            guard !fits.isEmpty || !possible.isEmpty else { return nil }
             return Stop(id: place.id, title: place.name["eng"] ?? place.id,
-                        unlock: place.unlock?.game?["eng"] ?? place.unlock?.value?["eng"], names: names)
+                        unlock: place.unlock?.game?["eng"] ?? place.unlock?.value?["eng"],
+                        matching: fits, uncertain: possible)
         }.sorted { a, b in
-            a.names.count == b.names.count ? a.title < b.title : a.names.count > b.names.count
+            if a.matching.count != b.matching.count { return a.matching.count > b.matching.count }
+            if a.uncertain.count != b.uncertain.count { return a.uncertain.count > b.uncertain.count }
+            return a.title < b.title
         }
     }
 

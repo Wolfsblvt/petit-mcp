@@ -51,7 +51,7 @@ enum CreatureOutingTool {
         if outing.stops.isEmpty { lines.append("No matching stops listed for these conditions.") }
         for stop in outing.stops {
             let access = conditions.includesIslets ? " · " + (stop.unlock ?? "Check access") : ""
-            lines.append("\(stop.title) · \(stop.names.joined(separator: ", "))" + access)
+            lines.append(stop.title + access + "\n" + stop.summary(for: conditions))
         }
         if let later = outing.later {
             lines.append(later.suggestion + " Check the weather and season again before you go.")

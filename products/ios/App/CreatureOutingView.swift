@@ -58,12 +58,14 @@ struct CreatureOutingView: View {
                         ForEach(outing.stops) { stop in
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(stop.title).font(.headline)
-                                Text(stop.names.joined(separator: ", "))
+                                Text(stop.summary(for: conditions))
                                 if let unlock = stop.unlock { Text(unlock).font(.footnote).foregroundStyle(.secondary) }
                             }
                         }
                     } header: { Text(conditions.includesIslets ? "Possible islet stops" : "Possible catches here") } footer: {
-                        if conditions.includesIslets { Text("Stops with more targets come first. Check access in game.") }
+                        if conditions.includesIslets {
+                            Text("Stops with more matches come first. Other possible catches break ties. Check access in game.")
+                        }
                         Text("Check conditions in game. Missing rules and exact changeover hours stay on the list.")
                     }
                     if let later = outing.later {

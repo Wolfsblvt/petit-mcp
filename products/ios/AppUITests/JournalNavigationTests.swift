@@ -1362,6 +1362,7 @@ final class JournalNavigationTests: XCTestCase {
         search.typeText("Blue")
         app.buttons["Look for Blue fin"].tap()
         XCTAssertTrue(app.staticTexts["Sample Bend"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Listed here · Blue fin"].exists)
         XCTAssertTrue(app.staticTexts["Open the sample river route"].exists)
         XCTAssertFalse(app.staticTexts["Sample Grove"].exists)
         let location = app.descendants(matching: .any).matching(identifier: "outing-location").firstMatch

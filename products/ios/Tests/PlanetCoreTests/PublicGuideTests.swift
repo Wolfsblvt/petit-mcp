@@ -232,6 +232,40 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(fin.clues.contains("Shadow size · Small"))
     }
 
+    func testIsletsRankMatchesBeforeUncertainCatchesAndKeepMixedStopsTogether() throws {
+        let data = #"""
+        {
+          "creatures": [
+            {"id":"a","name":{"eng":"Day fish"},"habitat":"InlandRiver",
+             "spawn":[{"biomes":[{"id":"planetoid.starsea"}],"hours":[[6,18]]}]},
+            {"id":"b","name":{"eng":"Gull"},"spawn":[{"biomes":[{"id":"planetoid.starsea"}]}]},
+            {"id":"c","name":{"eng":"Crab"},"spawn":[{"biomes":[{"id":"planetoid.starsea"}],"hours":[[12,18]]}]}
+          ],
+          "islets": [
+            {"id":"1","name":{"eng":"Beach"},"creatures":[{"id":"b"},{"id":"c"}]},
+            {"id":"2","name":{"eng":"River"},"creatures":[{"id":"a"}]},
+            {"id":"3","name":{"eng":"Lake"},"creatures":[{"id":"a"},{"id":"b"}]}
+          ]
+        }
+        """#
+        let guide = try JSONDecoder().decode(CreatureGuide.self, from: Data(data.utf8))
+        let notes = guide.creatures.map {
+            CollectionNote(category: .creatures, name: $0.title, state: .wanted, note: "", reportedAt: .now)
+        }
+        let trip = guide.outing(for: notes, conditions: .init(hour: 12))
+        XCTAssertEqual(trip.stops.map(\.title), ["Lake", "River", "Beach"])
+        let first = try XCTUnwrap(trip.stops.first)
+        XCTAssertEqual(first.matching, ["Day fish"])
+        XCTAssertEqual(first.uncertain, ["Gull"])
+        XCTAssertEqual(trip.stops.last?.uncertain, ["Gull", "Crab"])
+        XCTAssertEqual(trip.later?.stop.names, ["Crab"])
+        XCTAssertEqual(trip.later?.hour, 13)
+        XCTAssertTrue(trip.targets.first?.clues.contains("Inland river") == true)
+        let unfiltered = guide.outing(for: notes, conditions: .init())
+        XCTAssertEqual(unfiltered.stops.first?.title, "Beach")
+        XCTAssertEqual(unfiltered.stops.first?.summary(for: .init()), "Listed here · Gull, Crab")
+    }
+
     func testMorningIsletCheckRollsOverWithoutUsingThePhonesTimeZone() throws {
         let data = #"""
         {
@@ -258,13 +292,13 @@ final class PublicGuideTests: XCTestCase {
         let tools = try await session.catalogue()
         let night = try await tools.perform("plan_creature_outing", argumentsJSON:
             #"{"planet_hour":22,"season":"summer","weather":"rain"}"#)
-        XCTAssertTrue(night.contains("Sample Bend · Blue fin, Gold beetle · Open the sample river route"))
+        XCTAssertTrue(night.contains("Sample Bend · Open the sample river route\nFits your report · Blue fin\nCheck conditions · Gold beetle"), night)
         XCTAssertFalse(night.contains("Try Sample Bend"))
         XCTAssertTrue(night.contains("No unique English match · Unlisted sample"))
         XCTAssertFalse(night.contains("Pond snail"))
         let day = try await tools.perform("plan_creature_outing", argumentsJSON: #"{"planet_hour":12}"#)
-        XCTAssertTrue(day.contains("Sample Bend · Gold beetle"))
-        XCTAssertFalse(day.contains("Sample Bend · Blue fin"))
+        XCTAssertTrue(day.contains("Sample Bend · Open the sample river route\nCheck conditions · Gold beetle"), day)
+        XCTAssertFalse(day.contains("Fits your report · Blue fin"))
         XCTAssertTrue(day.contains("Try Sample Bend at 19:00 today in game for Blue fin."), day)
         let dry = try await tools.perform("plan_creature_outing", argumentsJSON: #"{"planet_hour":12,"weather":"dry"}"#)
         XCTAssertFalse(dry.contains("Try Sample Bend"))
@@ -272,7 +306,7 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertFalse(unknown.contains("Try Sample Bend"))
         let local = try await tools.perform("plan_creature_outing", argumentsJSON:
             #"{"planet_hour":12,"biome":"planetoid.hexia"}"#)
-        XCTAssertTrue(local.contains("Hexia · Blue fin"), local)
+        XCTAssertTrue(local.contains("Hexia\nFits your report · Blue fin"), local)
         XCTAssertTrue(local.contains("Gold beetle · Outside your conditions"), local)
         XCTAssertFalse(local.contains("Sample Bend"))
         let tomorrow = try await tools.perform("plan_creature_outing", argumentsJSON:
