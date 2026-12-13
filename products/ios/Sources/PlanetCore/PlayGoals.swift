@@ -270,11 +270,11 @@ public actor PlayGoalJournal {
 
     /// Starmigo supplies no planet ID. Keep targets on the device plan and key by exact market grade.
     @discardableResult
-    public func setWatch(itemID: String, minimum: Int?, display: HomeShopReading) throws -> PlayGoals {
+    public func setWatch(itemID: String, minimum: Int?, display: HomeShopReading?) throws -> PlayGoals {
         try update(.personal) { plan in
             var targets = plan.watches.filter { $0.itemID != itemID }
             if let minimum {
-                guard let watch = display.priceWatch(itemID: itemID, minimum: minimum) else {
+                guard let watch = display?.priceWatch(itemID: itemID, minimum: minimum) else {
                     throw InputError.invalidWatch
                 }
                 targets.append(watch)

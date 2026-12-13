@@ -461,23 +461,25 @@ public struct LocalPlanetSession: Sendable {
                       RecipeLookup.tool, NeighborLookup.tool, OmnidexLookup.tool]
         let sharedTools = guides + [NeighborLookup.plan, planTool, PlayGoalTools.list, PlayGoalTools.tasks,
                                    PlayGoalTools.addTask, DailyLookup.save, PlayGoalTools.setTask, PlayGoalTools.change]
-        let shopTools = scope == .personal && homeShop != nil ? [
-            Tool(name: "get_shop_stock_changes", title: "Which seeds and goods changed?",
-                 description: "Read the two most recent saved displays of each home shelf. Compare listings by item ID, without assuming quantity or current availability.",
-                 inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
+        let watchTools = scope == .personal ? [
             Tool(name: "check_price_watches", title: "Which price targets have been met?",
-                 description: "Check saved device targets against the open Starmigo shop and board. To try one unsaved target instead, supply both an exact grade ID and minimum Dough per unit. Does not change watches.",
+                 description: "List device price targets. With an open shop, check bids or try one unsaved target by supplying both an exact grade ID and minimum Dough per unit. Does not change watches.",
                  inputSchema: ["type": "object", "additionalProperties": false,
                     "properties": ["item_id": ["type": "string", "minLength": 1],
                                    "minimum": ["type": "integer", "minimum": 1]]],
                  annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "change_price_watch", title: "Change a device price target",
-                 description: "Only when requested, set or remove a target using the exact grade ID from get_home_crop_bids or check_price_watches. Set requires minimum Dough per unit. Does not enable notifications.",
+                 description: "Only when requested, set or remove a target using the exact grade ID from check_price_watches or get_home_crop_bids. Only setting requires an open shop and minimum Dough per unit. Does not enable notifications.",
                  inputSchema: ["type": "object", "additionalProperties": false, "required": ["action", "item_id"],
                     "properties": ["action": ["type": "string", "enum": ["set", "remove"]],
                                    "item_id": ["type": "string", "minLength": 1],
                                    "minimum": ["type": "integer", "minimum": 1]]],
-                 annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false)),
+                 annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false))
+        ] : []
+        let shopTools = scope == .personal && homeShop != nil ? [
+            Tool(name: "get_shop_stock_changes", title: "Which seeds and goods changed?",
+                 description: "Read the two most recent saved displays of each home shelf. Compare listings by item ID, without assuming quantity or current availability.",
+                 inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "get_crop_price_history", title: "Compare saved home prices",
                  description: "Compare dated home bids by grade. Try minimum_unit_bid against confirmed periods on this page without saving a watch. Defaults to 14 displays, oldest first. Use the first timestamp as before for an earlier page.",
                  inputSchema: ["type": "object", "additionalProperties": false, "required": ["crop"],
@@ -497,7 +499,7 @@ public struct LocalPlanetSession: Sendable {
                  ]], annotations: .init(readOnlyHint: true, openWorldHint: false))
         ] : []
         let bagTools = [CropBagTools.list, CropBagTools.change, PantryLookup.tool, PantryLookup.discover] + (homeShop == nil ? [] : [CropBagTools.sale])
-        let tools = guidesOnly ? guides : sharedTools + shopTools + (scope.role == nil ? [] : planetTools + bagTools)
+        let tools = guidesOnly ? guides : sharedTools + watchTools + shopTools + (scope.role == nil ? [] : planetTools + bagTools)
         // The practice journal demonstrates the bundled price period. Personal readings age during a conversation.
         let sampleDate = samplePrices ? homeShop.map { max($0.observedAt, $0.board?.observedAt ?? $0.observedAt) } : nil
         await server.withMethodHandler(ListTools.self) { _ in .init(tools: tools) }
@@ -700,9 +702,9 @@ public struct LocalPlanetSession: Sendable {
                 answer = plan.dough.map(FarmingLookup.balanceReport)
                     ?? "No Dough count recorded for this planet. Open Play plan to add one."
             case "check_price_watches":
-                guard let homeShop else { throw MCPError.invalidParams("Open a home shop reading first.") }
                 let prefix = sampleDate == nil ? "" : "Sample prices at the time of the reading.\n"
                 if let args = request.arguments, !args.isEmpty {
+                    guard let homeShop else { throw MCPError.invalidParams("Open a home shop reading to try a price.") }
                     guard args.count == 2, case .string(let id) = args["item_id"], case .int(let amount) = args["minimum"],
                           let preview = homeShop.priceWatch(itemID: id, minimum: amount) else {
                         throw MCPError.invalidParams("Try a listed grade ID and a positive minimum together, or omit both to check saved targets.")
@@ -710,17 +712,25 @@ public struct LocalPlanetSession: Sendable {
                     answer = prefix + "Preview only. Saved targets are unchanged.\n" + homeShop.watchReport([preview], at: priceTime)
                     priceChange = nextChange()
                 } else {
-                    let plan = try await goals.read(scope)
-                    answer = prefix + homeShop.watchReport(plan.watches, at: priceTime)
-                    if !plan.watches.isEmpty { priceChange = nextChange() }
+                    let watches = try await goals.read(scope).watches
+                    if let homeShop {
+                        answer = prefix + homeShop.watchReport(watches, at: priceTime)
+                        if !watches.isEmpty { priceChange = nextChange() }
+                    } else if watches.isEmpty {
+                        answer = "No price watches saved on this device."
+                    } else {
+                        answer = "Open a shop display to check bids. Saved targets:\n" + watches.map(\.label).joined(separator: "\n")
+                    }
                 }
             case "change_price_watch":
-                guard let homeShop, let args = request.arguments, case .string(let id) = args["item_id"], !id.isEmpty,
+                guard let args = request.arguments, case .string(let id) = args["item_id"], !id.isEmpty,
                       case .string(let action) = args["action"] else {
                     throw MCPError.invalidParams("Choose an exact grade ID and set or remove.")
                 }
-                if action == "set", args.count == 3, case .int(let amount) = args["minimum"], amount > 0,
-                   homeShop.watchableCrops.contains(where: { $0.itemID == id }) {
+                if action == "set", args.count == 3, case .int(let amount) = args["minimum"], amount > 0 {
+                    guard let homeShop, homeShop.watchableCrops.contains(where: { $0.itemID == id }) else {
+                        throw MCPError.invalidParams("Open a shop display listing this grade to set a target.")
+                    }
                     _ = try await goals.setWatch(itemID: id, minimum: amount, display: homeShop)
                     answer = "Watching \(id) at \(amount) Dough per unit or more. Check again with a fresh display."
                 } else if action == "remove", args.count == 2 {

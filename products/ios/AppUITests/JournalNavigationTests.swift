@@ -968,6 +968,10 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Home crop bids", in: app)
         XCTAssertTrue(app.navigationBars["Home crop bids"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Open shop reading from Files"].exists)
+        app.buttons["Price watches"].tap()
+        XCTAssertTrue(app.staticTexts["Open a shop display to check bids or set a new target."].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Watch this price"].exists)
+        app.navigationBars["Price watches"].buttons.firstMatch.tap()
         openJournalRow("Open Starmigo shop", in: app)
         guard app.navigationBars["Starmigo"].waitForExistence(timeout: 10) else {
             return XCTFail("The shop sheet did not open. Home bids still visible: \(app.navigationBars["Home crop bids"].exists)")

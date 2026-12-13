@@ -222,6 +222,9 @@ struct HomeShopView: View {
                         }
                 }
                 if reading == nil && sample == nil {
+                    NavigationLink("Price watches") {
+                        PriceWatchesView(reading: nil, journal: .device, sample: false)
+                    }
                     Button("Explore a sample shop") {
                         do {
                             sample = try HomeShopReading.bundledSample()
@@ -360,27 +363,25 @@ private struct HomePriceHistoryView: View {
 }
 
 private struct PriceWatchesView: View {
-    let reading: HomeShopReading
+    let reading: HomeShopReading?
     let journal: PlayGoalJournal
     let sample: Bool
     var initialGrade: String?
     @State private var targets: [PriceWatch] = []
     @State private var selected = ""
     @State private var minimum = ""
-    @State private var busy = false
+    @State private var busy = true
     @State private var failure: String?
     @FocusState private var typing: Bool
 
     var body: some View {
-        let crops = reading.watchableCrops
-        let boundaries = [Date.now, reading.observedAt, reading.endsAt, reading.board?.observedAt].compactMap { $0 }
+        let crops = reading?.watchableCrops ?? []
         let saved = targets.first { $0.itemID == selected }
-        let draft = Int(minimum).flatMap { reading.priceWatch(itemID: selected, minimum: $0) }
+        let draft = Int(minimum).flatMap { reading?.priceWatch(itemID: selected, minimum: $0) }
         let preview = draft?.minimum == saved?.minimum ? nil : draft
         List {
             Section {
-                if crops.isEmpty { Text("No crops with a market ID in this display.") }
-                else {
+                if let reading, !crops.isEmpty {
                     Picker("Crop grade", selection: $selected) {
                         ForEach(crops, id: \.itemID) { bid in
                             if let id = bid.itemID { Text("\(bid.label) [\(id)]").tag(id) }
@@ -396,13 +397,18 @@ private struct PriceWatchesView: View {
                         Text(CropPricePoint.targetHistory(reading.priceHistory(itemID: selected), minimum: draft.minimum))
                             .font(.subheadline)
                     } else if !minimum.isEmpty { Text("Enter a positive whole number.") }
+                } else if reading == nil {
+                    Text("Open a shop display to check bids or set a new target.")
+                } else {
+                    Text("No crops with a market ID in this display.")
                 }
                 if let failure { Text(failure) }
             } footer: {
                 Text(sample ? "Practice with sample prices at the time of this reading. These targets stay in the sample." :
                      "Targets belong to the device plan. Open a new reading to check new prices. This screen doesn’t poll the market in the background.")
             }
-            if preview != nil || !targets.isEmpty {
+            if let reading, preview != nil || !targets.isEmpty {
+                let boundaries = [Date.now, reading.observedAt, reading.endsAt, reading.board?.observedAt].compactMap { $0 }
                 Section("Selected display") {
                     Text("Shop observed " + reading.observedAt.formatted())
                     if let board = reading.board { Text("Board observed " + board.observedAt.formatted()) }
@@ -418,16 +424,14 @@ private struct PriceWatchesView: View {
                             }
                         }
                         if !targets.isEmpty { Text("Your targets").font(.headline) }
-                        ForEach(targets) { watch in
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(watch.label).font(.headline)
-                                MarketAdviceView(advice: watch.evaluate(reading, at: time).advice)
-                                Button("Stop watching " + watch.name) { change(watch.itemID, nil) }
-                                    .buttonStyle(.borderless)
-                            }
-                        }
+                        ForEach(targets) { watch in targetRow(watch, advice: watch.evaluate(reading, at: time).advice) }
                     }
                     Text("Confirm the bid in game before travelling.").font(.footnote)
+                }
+            } else if reading == nil {
+                Section("Your targets") {
+                    if targets.isEmpty && !busy && failure == nil { Text("No price watches saved on this device.") }
+                    ForEach(targets) { watch in targetRow(watch, advice: nil) }
                 }
             }
         }
@@ -438,10 +442,20 @@ private struct PriceWatchesView: View {
             minimum = targets.first { $0.itemID == id }.map { String($0.minimum) } ?? ""
         }
         .task {
+            defer { busy = false }
             do {
                 targets = try await journal.read(.personal).watches
                 selected = initialGrade ?? crops.first?.itemID ?? ""
             } catch { failure = "Couldn’t open the device plan." }
+        }
+    }
+
+    private func targetRow(_ watch: PriceWatch, advice: MarketAdvice?) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(watch.label).font(.headline)
+            if let advice { MarketAdviceView(advice: advice) }
+            Button("Stop watching " + watch.name) { change(watch.itemID, nil) }
+                .buttonStyle(.borderless)
         }
     }
 

@@ -206,6 +206,34 @@ final class CropBoardTests: XCTestCase {
         await session.close()
     }
 
+    func testRestoredTargetsCanBeReadAndRemovedWithoutReopeningTheShop() async throws {
+        let shop = try HomeShopJournal.latestDisplay(in: packet())
+        let source = PlayGoalJournal()
+        try await source.setWatch(itemID: "41", minimum: 20, display: shop)
+        try await source.setWatch(itemID: "042", minimum: 90, display: shop)
+        let file = try await source.exportPlan(in: .personal)
+        let restored = PlayGoalJournal()
+        let importPlan = try await restored.previewPlan(file, in: .personal)
+        _ = try await restored.restore(importPlan)
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: restored)
+        let tools = try await session.catalogue()
+        XCTAssertFalse(tools.contains("get_home_crop_bids"))
+        let targets = try await session.reply("check_price_watches")
+        XCTAssertTrue(targets.text.contains("Wheat [41] · target 20"))
+        XCTAssertTrue(targets.text.contains("Wheat [042] · target 90"))
+        XCTAssertFalse(targets.text.contains("Garden"))
+        XCTAssertNil(targets.priceCheck)
+        do {
+            _ = try await tools.perform("change_price_watch", argumentsJSON: #"{"action":"set","item_id":"41","minimum":7}"#)
+            XCTFail("A new bid target needs a confirmed grade.")
+        } catch { }
+        _ = try await tools.perform("change_price_watch", argumentsJSON: #"{"action":"remove","item_id":"042"}"#)
+        let remaining = try await restored.read(.personal)
+        XCTAssertEqual(remaining.watches.map(\.itemID), ["41"])
+        XCTAssertEqual(remaining.watches.map(\.minimum), [20])
+        await session.close()
+    }
+
     func testDeviceWatchSurvivesTransferAndIsVisibleInPersonalPlanningOnly() async throws {
         let shop = try HomeShopJournal.latestDisplay(in: packet())
         let journal = PlayGoalJournal()
