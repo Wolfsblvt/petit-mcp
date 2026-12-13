@@ -729,8 +729,15 @@ def get_crop_alert_history(limit: Annotated[int, Field(ge=1, le=100)] = 20) -> d
 
 
 @mcp.tool(annotations=READ_LOCAL)
-def list_crop_watches() -> dict[str, Any]:
-    """Check saved price targets against the observed home and board bids. Expired bids cannot trigger a watch."""
+def list_crop_watches(crop: Annotated[str, Field(min_length=1, max_length=100)] | None = None,
+                      minimum_unit_bid: price_history.MinimumBid | None = None) -> dict[str, Any]:
+    """Check saved targets against the latest home shop and paired buyers. To try one target instead, pass
+    crop (prefer the exact grade ID) and minimum_unit_bid together. The preview leaves saved watches unchanged."""
+    if crop is not None or minimum_unit_bid is not None:
+        if not crop or not crop.strip() or minimum_unit_bid is None:
+            raise ValueError("Supply both a crop and a minimum bid, or omit both for saved watches.")
+        target = {"crop": crop.strip(), "minimum_unit_bid": minimum_unit_bid}
+        return {"preview": watch_result(target, get_market_observation("shop"), get_market_observation("crop_list"))}
     watches = journal().crop_watches()
     if not watches:
         return {"watches": []}

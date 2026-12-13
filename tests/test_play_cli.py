@@ -828,6 +828,11 @@ class TerminalPlan(unittest.TestCase):
         for kind, facts in [("shop", shop), ("crop_list", board)]:
             (state / (kind + ".json")).write_text(json.dumps({**common, "kind": kind, "facts": facts}))
         watch_crop_price("Wheat", 20)
+        with patch("builtins.input", side_effect=["prices", "try Wheat 21", "", ""]):
+            preview = self.run_plan("--interactive").split("Trial only.")[1]
+        self.assertIn("1 | Try 21 Dough per unit | Target met | board 22 | Visit code: Garden", preview)
+        self.assertNotIn("Backup: Hill", preview)
+        self.assertIn("Home: 17 Dough per unit | 4 below target", preview)
         self.run_plan("goal", "set", "orchard", "Plant fruit", "--estimate", "3")
         with patch("builtins.input", side_effect=["finish", "undo", "5", ""]):
             output = self.run_plan("--minutes", "15", "--interactive")

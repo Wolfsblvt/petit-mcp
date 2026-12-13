@@ -1268,10 +1268,28 @@ def application(settings: CommunitySettings, keys=None):
         """Remember a minimum unit bid for one crop at a labeled market. Check it when asking for watches or a plan."""
         return await journal.watch_crop(player_subject(write=True), label, crop, minimum_unit_bid)
 
+    async def latest_crop_inputs(player: str, label: str):
+        """Return the paired display and the latest separate home reading for this shop."""
+        pair = await journal.board(player, label)
+        homes = await journal.shop_readings(player, label, 1, crops_only=True)
+        if not homes:
+            return pair, None, None
+        return pair, datetime.fromisoformat(homes[0]["observed_at"]), homes[0]["facts"]
+
     @app.tool(annotations=READ_LOCAL)
-    async def list_crop_watches(label: ShopLabel | None = None) -> dict[str, Any]:
-        """Check your crop targets against the latest crop observations, optionally for just one market label."""
-        return {"watches": await journal.watch_results(player_subject(), label)}
+    async def list_crop_watches(label: ShopLabel | None = None, crop: WatchCrop | None = None,
+                                minimum_unit_bid: price_history.MinimumBid | None = None) -> dict[str, Any]:
+        """Check saved targets, optionally for one market. To try one target instead, supply label, crop
+        (prefer the exact grade ID) and minimum_unit_bid. The preview leaves saved watches unchanged."""
+        player = player_subject()
+        if crop is not None or minimum_unit_bid is not None:
+            if label is None or crop is None or minimum_unit_bid is None:
+                raise ValueError("Supply a shop label, crop and minimum bid together to try a price.")
+            pair, at, facts = await latest_crop_inputs(player, label)
+            target = {"crop": crop, "minimum_unit_bid": minimum_unit_bid}
+            preview, = workspace_watch_results(label, [target], at, facts, pair)
+            return {"preview": preview}
+        return {"watches": await journal.watch_results(player, label)}
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def forget_crop_watch(label: ShopLabel, crop: WatchCrop) -> dict[str, Any]:
@@ -1316,10 +1334,7 @@ def application(settings: CommunitySettings, keys=None):
     async def price_bag(player, role, records, label, keep, crafts_by_recipe, language, limit, *,
                         gift_times, gift_plan=None, target_dough=None):
         """Value the same stack counts that supplied any gift and crafting reservations."""
-        pair = await journal.board(player, label)
-        homes = await journal.shop_readings(player, label, 1, crops_only=True)
-        at = datetime.fromisoformat(homes[0]["observed_at"]) if homes else None
-        facts = homes[0]["facts"] if homes else None
+        pair, at, facts = await latest_crop_inputs(player, label)
         shop, board = workspace_market_inputs(at, facts, pair)
         if pair and at == pair.home_observed_at:
             if facts.get("crop_refresh_end_unix") != pair.crop_refresh_end_unix:

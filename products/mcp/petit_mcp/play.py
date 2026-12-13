@@ -1709,18 +1709,19 @@ def watch_alternatives(watch: dict) -> list[str]:
     return lines
 
 
-def show_price_watches() -> None:
-    """Include unmet and unresolved targets so a player can correct them."""
+def show_price_watches(*, preview: dict | None = None) -> None:
+    """Use the same evidence for one trial or all saved targets, including unmatched ones."""
     statuses = {"target_met": "Target met", "below_target": "Below target",
                 "needs_board_read": "Refresh the shop and board together",
                 "needs_fresh_prices": "Refresh your shop before checking",
                 "no_home_bid": "No matching bid", "needs_bid_confirmation": "Check conflicting or incomplete bids",
                 "choose_crop_id": "Several grades match. Use an ID"}
-    watches = list_crop_watches()["watches"]
+    watches = [preview] if preview else list_crop_watches()["watches"]
+    title = "Try" if preview else "target"
     if not watches:
         print("No price targets saved.")
     for row in watches:
-        parts = [plain(row["crop"]), f"target {row['minimum_unit_bid']} Dough per unit", statuses[row["status"]]]
+        parts = [plain(row["crop"]), f"{title} {row['minimum_unit_bid']} Dough per unit", statuses[row["status"]]]
         if "unit_bid" in row:
             parts.append(f"{row['location']} {row['unit_bid']}")
         if row["status"] == "target_met" and row.get("visit_code"):
@@ -1737,6 +1738,10 @@ def show_price_watches() -> None:
 def show_crop_history(crop: str, minimum_unit_bid: int | None = None) -> None:
     """Show dated home bids, keeping unknown observations separate from zero."""
     result = validate_call(get_crop_price_history)(crop, minimum_unit_bid=minimum_unit_bid)
+    if minimum_unit_bid is not None:
+        print("Trial only. Your price watches are unchanged.")
+        trial = list_crop_watches(result.get("item_id", crop), minimum_unit_bid)
+        show_price_watches(preview=trial["preview"])
     if result["status"] == "choose_crop_id":
         print("Several grades match. Try history with one ID: " + ", ".join(plain(i) for i in result["matching_ids"]))
         return
@@ -1758,7 +1763,6 @@ def show_crop_history(crop: str, minimum_unit_bid: int | None = None) -> None:
                 print(f"   Last seen at {target['last_unit_bid']} Dough | {observation_time(target['last_observed_at'])}")
         else:
             print("No confirmed home price periods on this page to check against that target.")
-        print("Trial only. Your price watches are unchanged.")
     if previous := periods.get("newest_vs_earlier"):
         total = sum(previous.values())
         print(f"Earlier periods with a better bid | {previous['earlier_higher']} of {total}. Repeat checks count once.")
@@ -1939,7 +1943,7 @@ def session_prices() -> bool:
             print(f"   {label} [{identity}] | {price if price is not None else 'unknown'}")
     else:
         print("Refresh the home shop for current bids. You can still check history and set targets.")
-    print("Use 'history Wheat' or 'try Wheat 20' to check a target against past bids.")
+    print("Use 'history Wheat' for past bids. 'try Wheat 20' also checks saved buyers without saving a watch.")
     print("Save with 'watch Wheat 20' or remove with 'remove Wheat'. A Starmigo ID works in place of a name.")
     print("Enter returns to your visit. Targets stay saved. Check bids in game before traveling.")
     show_price_watches()

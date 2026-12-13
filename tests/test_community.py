@@ -1066,6 +1066,11 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     invalid = await self.http.post("/mcp/v1/play-plan", headers=headers, json={**session, "harvest": search["harvest"]})
                     self.assertEqual(invalid.status_code, 422)
                 target = {"label": "garden", "crop": "Wheat", "minimum_unit_bid": 8}
+                trial = await answer(reader, "list_crop_watches", target)
+                self.assertEqual(trial["preview"]["visit_code"], "alice-fixture")
+                self.assertNotIn("alice-fixture", str(await answer(other, "list_crop_watches", target)))
+                self.assertTrue((await self.call(reader, "list_crop_watches", {"crop": "8", "minimum_unit_bid": 8}))["isError"])
+                self.assertEqual((await answer(reader, "list_crop_watches"))["watches"], [])
                 self.assertTrue((await self.call(reader, "watch_crop_price", target))["isError"])
                 await answer(writer, "watch_crop_price", {**target, "minimum_unit_bid": 12})
                 await answer(writer, "watch_crop_price", {**target, "crop": "wheat"})
@@ -1110,6 +1115,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(surplus["sale"]["status"], "needs_joint_refresh")
                     self.assertEqual(surplus["stacks"][0]["home_proceeds"], 24)
                 fresh, = (await answer(reader, "list_crop_watches", {"label": "garden"}))["watches"]
+                trial = await answer(reader, "list_crop_watches", {**target, "minimum_unit_bid": 9})
+                self.assertEqual(trial["preview"]["status"], "needs_board_read")
+                self.assertNotIn("visit_code", trial["preview"])
                 self.assertEqual((fresh["status"], fresh["location"], fresh["unit_bid"], fresh["board_compared"]),
                                  ("target_met", "home", 8, False))
                 export = await answer(reader, "export_workspace_data")

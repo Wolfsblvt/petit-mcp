@@ -579,8 +579,37 @@
       compare.type = "button";
       const result = document.createElement("div");
       result.setAttribute("role", "status");
-      grade.addEventListener("change", () => result.replaceChildren());
-      minimum.addEventListener("input", () => result.replaceChildren());
+      const buyers = element("button", "Check buyers too");
+      buyers.type = "button";
+      buyers.hidden = true;
+      const preview = document.createElement("div");
+      preview.setAttribute("role", "status");
+      function resetComparison() {
+        result.replaceChildren();
+        preview.replaceChildren();
+        buyers.hidden = !minimum.value || !minimum.validity.valid;
+      }
+      grade.addEventListener("change", resetComparison);
+      minimum.addEventListener("input", resetComparison);
+      buyers.onclick = () => {
+        const crop = grade.value;
+        const amount = minimum.valueAsNumber;
+        const args = {crop, minimum_unit_bid: amount};
+        if (label) args.label = label;
+        const id = nextId++;
+        preview.textContent = "Checking the latest saved shop and board…";
+        setPending({id, onSearch(data) {
+          const row = data?.preview;
+          if (row?.crop !== crop || row.label !== label || row.minimum_unit_bid !== amount ||
+              (row.item_id != null && row.item_id !== crop)) {
+            preview.textContent = "Couldn’t check buyers for this grade and shop. Try again.";
+            return;
+          }
+          preview.replaceChildren(element("p", "Preview · not saved"), watchRow({...row, crop: grades.get(crop)}));
+          checkPrices();
+        }});
+        send({id, method: "tools/call", params: {name: "list_crop_watches", arguments: args}});
+      };
       compare.addEventListener("click", () => {
         if (!minimum.reportValidity()) return;
         const crop = grade.value;
@@ -591,14 +620,15 @@
         setPending({id, onSearch: data => showHistory(data, args, result)});
         send({id, method: "tools/call", params: {name: "get_crop_price_history", arguments: args}});
       });
-      actions.append(compare);
+      actions.append(compare, buyers);
       field.append(grade, trial, actions);
       panel.append(element("summary", "Home price history"), field,
-        element("p", "Last 14 home displays, newest first, regardless of comparison date. Trying a bid leaves your watches unchanged.", "source"), result);
+        element("p", "Compare the last 14 home displays. Enter a minimum to check the latest saved bids and see matching buyer codes. Neither changes your watches.", "source"), preview, result);
       function tryTarget(watch) {
         panel.open = true;
         grade.value = watch.item_id;
         minimum.value = String(watch.minimum_unit_bid);
+        resetComparison();
         compare.click();
         panel.querySelector("summary").focus();
       }

@@ -69,7 +69,9 @@ stops before cooking and pricing your surplus. This starts the round if
 you haven't started one yet. Use round unpack to stop setting aside the
 extra gifts. Your visit reports, birthday check and recipes stay in place.
 
-Type prices to check home bids and price targets. Try history Wheat or
+Type prices to check home bids and price targets. Use history Wheat for
+past home bids or try Wheat 20 to check past prices and the latest saved
+buyers without saving a target. To keep the target, type
 watch Wheat 20 for a target of 20 Dough per unit. Use the displayed ID
 when names overlap. Type remove Wheat to clear the target.
 If a buyer meets your target, check the home bid and any backup code

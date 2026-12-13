@@ -2153,6 +2153,8 @@ async def browser_specimen():
                     assert "Period end" in await history.locator("li").first.inner_text()
                     await page.evaluate("window.requests=[]")
                     minimum = history.get_by_label("Try a minimum bid in Dough")
+                    buyers = history.get_by_role("button", name="Check buyers too")
+                    assert not await buyers.is_visible()
                     await minimum.fill("12")
                     assert await history.locator("li").count() == 0
                     await history.get_by_role("button", name="Compare prices").click()
@@ -2174,6 +2176,23 @@ async def browser_specimen():
                     board_path.write_text(json.dumps({**common, "kind": "crop_list", "facts": {"entries": [
                         {"id": 1, "name": "Wheat", "unit_price": 21, "stale_period": False, "visit_code": "North Hill"},
                         {"id": 1, "name": "Wheat", "unit_price": 20, "stale_period": False, "visit_code": "South Farm"}]}}))
+                    await minimum.fill("20")
+                    await buyers.click()
+                    await page.wait_for_function("requests.length === 1")
+                    draft = await page.evaluate("requests[0]")
+                    assert draft["params"] == {"name": "list_crop_watches",
+                                               "arguments": {"crop": "1", "minimum_unit_bid": 20}}
+                    trial_watch = await client.call_tool(**draft["params"])
+                    assert not trial_watch.isError
+                    await deliver(id=draft["id"], result={"structuredContent": trial_watch.structuredContent})
+                    await history.get_by_text("Preview · not saved").wait_for()
+                    await history.get_by_text("Visit code · North Hill").wait_for()
+                    await check_code_copy(frame, "South Farm")
+                    assert (await client.call_tool("list_crop_watches")).structuredContent == {"watches": []}
+                    await minimum.fill("")
+                    assert not await buyers.is_visible()
+                    assert "North Hill" not in await history.inner_text() and "South Farm" not in await history.inner_text()
+                    await page.evaluate("window.requests=[]")
                     saved = await client.call_tool("watch_crop_price", {"crop": "Wheat", "minimum_unit_bid": 20})
                     assert not saved.isError
                     check = frame.get_by_role("button", name="Check my price watches")
@@ -2425,6 +2444,16 @@ async def browser_specimen():
                     await deliver(id=await page.evaluate("requests[6].id"),
                                   result={"structuredContent": {**report.structuredContent, "label": "orchard"}})
                     await history.get_by_text("Observed low 11 · high 13 Dough per unit").wait_for()
+                    await page.evaluate("window.requests=[]")
+                    await minimum.fill("20")
+                    await buyers.click()
+                    await page.wait_for_function("requests.length === 1")
+                    request = await page.evaluate("requests[0]")
+                    assert request["params"]["arguments"] == {"crop": "1", "label": "orchard", "minimum_unit_bid": 20}
+                    wrong = {**trial_watch.structuredContent["preview"], "label": "garden"}
+                    await deliver(id=request["id"], result={"structuredContent": {"preview": wrong}})
+                    await history.get_by_text("Couldn’t check buyers", exact=False).wait_for()
+                    assert "North Hill" not in await history.inner_text() and "South Farm" not in await history.inner_text()
                     await page.evaluate("window.requests=[]")
                     await check.click()
                     await page.wait_for_function("requests.length === 1")
