@@ -67,6 +67,7 @@ private struct FirstMoveDetails<Controls: View>: View {
     }
 
     @State private var saved: Visit?
+    @State private var skipped: Set<UUID> = []
     @State private var editing: PlayGoal?
     @State private var finished: (goal: PlayGoal, before: String, after: String)?
     @State private var updating = false
@@ -103,7 +104,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                 if visitMinutes == "0" {
                     Text("That’s all the time planned. Enter more minutes to keep playing.")
                 } else if validMinutes(visitMinutes) {
-                    let agenda = saved.plan.agenda(availableMinutes: Int(visitMinutes))
+                    let agenda = saved.plan.agenda(availableMinutes: Int(visitMinutes), skipping: skipped)
                     let lead = shop?.watchLead(at: now, minutes: Int(visitMinutes) ?? saved.plan.minutes, agenda: agenda)
                     if let lead { priceTargets(saved, at: now, lead: lead) }
                     let advice = LocalPlanetSession.firstMoves(plan: saved.plan, agenda: agenda,
@@ -125,6 +126,10 @@ private struct FirstMoveDetails<Controls: View>: View {
                             .accessibilityIdentifier("finish-first-goal")
                             .disabled(updating)
                         }
+                        Button("Skip goal for now") { skipped.insert(agenda.selected[index].id) }
+                            .accessibilityValue(agenda.selected[index].title)
+                            .accessibilityHint("Leaves this goal open and frees its time and packed items for this visit.")
+                            .disabled(updating)
                     }
                     if let checklist = saved.plan.checklist {
                         ChecklistMove(journal: .device, scope: saved.scope, checklist: checklist, sample: false) {
@@ -141,8 +146,12 @@ private struct FirstMoveDetails<Controls: View>: View {
                     if saved.scope.role != nil, !saved.plan.cropBag.isEmpty {
                         if shopFailed { Text("Couldn’t open the shop. You can still check what to keep.") }
                         NavigationLink("Compare this visit’s surplus") {
-                            BagSaleView(plan: saved.plan, shop: shop, sample: false, availableMinutes: Int(visitMinutes))
+                            BagSaleView(plan: saved.plan, shop: shop, sample: false, availableMinutes: Int(visitMinutes),
+                                        skipped: skipped)
                         }
+                    }
+                    ForEach(agenda.skipped) { goal in
+                        Button("Bring back · \(goal.title)") { skipped.remove(goal.id) }.disabled(updating)
                     }
                     ForEach(agenda.needsEstimate) { goal in
                         Button("Estimate · \(goal.title)") { editing = goal }.disabled(updating)

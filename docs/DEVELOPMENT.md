@@ -382,6 +382,8 @@ For goals specific to a saved planet, open it and choose **Plan this planet visi
 
 Use **Note for this goal** to remember where to start or what to bring. For example, “Water my seedlings” can carry “Start by the pond.” The first-move view and assistant include your note when they suggest that goal. You can also ask the assistant to set or clear the note. Finishing and reopening the goal preserves it.
 
+On **What should I do first?**, choose **Skip goal for now** to try another activity. This frees its time for other goals. **Compare this visit’s surplus** also leaves out any ingredients or gifts for that skipped goal. Tap **Bring back** to include it again. Closing the first-move screen or switching plans clears these choices. In chat, ask to skip the goal for this visit when planning or comparing surplus. The two local operations accept the same open goal IDs in `skip_goal_ids`.
+
 When on-device chat is available, try “Remember to check the market. That takes eight minutes,” then “I finished checking the market.” The local tools can list goals, save estimates and mark goals complete or open again. Check **My play plan** or the selected planet’s plan to see the saved change. A repeated request for the same goal keeps its existing record.
 
 Open a saved planet to see a collection activity when a dated reading includes both counts for an unfinished Omnidex category. The journal suggests the one with the fewest discoveries left and shows the source date. In the sample, Dishes has seven of eight discoveries. Open the in-game Omnidex to inspect individual entries.

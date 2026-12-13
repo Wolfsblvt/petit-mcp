@@ -37,6 +37,7 @@ public enum PlayGoalChange: String, Sendable { case save, finish, reopen }
 
 public struct PlayAgenda: Sendable {
     public let selected: [PlayGoal]
+    public let skipped: [PlayGoal]
     public let needsEstimate: [PlayGoal]
     public let outsideBudget: [PlayGoal]
     public let remainingMinutes: Int?
@@ -59,15 +60,18 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     fileprivate var savedWatches: [PriceWatch]?
     public var watches: [PriceWatch] { savedWatches ?? [] }
 
-    public func agenda(availableMinutes: Int? = nil) -> PlayAgenda {
+    /// Skip open goals for this calculation only. The saved plan still owns their time and packing details.
+    public func agenda(availableMinutes: Int? = nil, skipping ids: Set<UUID> = []) -> PlayAgenda {
         let budget = availableMinutes ?? minutes
-        let ranked = goals.filter { !$0.completed }.sorted {
+        let open = goals.filter { !$0.completed }
+        let skipped = open.filter { ids.contains($0.id) }
+        let ranked = open.filter { !ids.contains($0.id) }.sorted {
             if $0.priority != $1.priority { return $0.priority > $1.priority }
             if budget != nil && $0.minutes != $1.minutes { return ($0.minutes ?? .max) < ($1.minutes ?? .max) }
             return $0.id.uuidString < $1.id.uuidString
         }
         guard var remaining = budget else {
-            return PlayAgenda(selected: Array(ranked.prefix(3)), needsEstimate: [], outsideBudget: [], remainingMinutes: nil)
+            return PlayAgenda(selected: Array(ranked.prefix(3)), skipped: skipped, needsEstimate: [], outsideBudget: [], remainingMinutes: nil)
         }
         var selected: [PlayGoal] = [], unknown: [PlayGoal] = [], outside: [PlayGoal] = []
         for goal in ranked {
@@ -76,7 +80,7 @@ public struct PlayGoals: Codable, Equatable, Sendable {
             selected.append(goal)
             remaining -= duration
         }
-        return PlayAgenda(selected: selected, needsEstimate: unknown, outsideBudget: outside, remainingMinutes: remaining)
+        return PlayAgenda(selected: selected, skipped: skipped, needsEstimate: unknown, outsideBudget: outside, remainingMinutes: remaining)
     }
 }
 

@@ -296,15 +296,19 @@ struct BagSaleView: View {
     let shop: HomeShopReading?
     let sample: Bool
     var availableMinutes: Int?
+    var skipped: Set<UUID> = []
     @State private var reserves: [String: String] = [:]
     @State private var reserveVisit = true
     @FocusState private var editing: Bool
 
     var body: some View {
-        let visit = plan.agenda(availableMinutes: availableMinutes)
+        let visit = plan.agenda(availableMinutes: availableMinutes, skipping: skipped)
         List {
             if let minutes = availableMinutes ?? plan.minutes {
                 LabeledContent("Visit budget", value: "\(minutes) min")
+            }
+            ForEach(visit.skipped.filter { !$0.packingItems.isEmpty }) { goal in
+                Text("Skipped this visit · \(goal.title)").font(.footnote)
             }
             if !visit.recipeOrders.isEmpty || !visit.giftGoals.isEmpty {
                 Section {
@@ -334,7 +338,7 @@ struct BagSaleView: View {
                 TimelineView(.explicit(dates.sorted())) { context in
                     let at = sample ? (shop?.board?.observedAt ?? shop?.observedAt ?? context.date) : context.date
                     MarketAdviceView(advice: plan.bagSaleAdvice(using: shop, keep: keep, reserveVisit: reserveVisit,
-                                                                availableMinutes: availableMinutes, at: at))
+                                                                availableMinutes: availableMinutes, skipping: skipped, at: at))
                 }
             }
         }

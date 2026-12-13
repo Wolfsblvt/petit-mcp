@@ -13,6 +13,7 @@ enum CropBagTools {
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "reserve_visit": ["type": "boolean", "default": true],
             "available_minutes": LocalPlanetSession.visitMinutesSchema,
+            "skip_goal_ids": LocalPlanetSession.skippedGoalsSchema,
             "keep": ["type": "object", "additionalProperties": ["type": "integer", "minimum": 0]]]],
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 
@@ -32,7 +33,7 @@ enum CropBagTools {
             return try await journal.read(scope).bagReport
         case sale.name:
             var keep: [String: Int] = [:]
-            guard arguments.keys.allSatisfy({ ["keep", "reserve_visit", "available_minutes"].contains($0) }),
+            guard arguments.keys.allSatisfy({ ["keep", "reserve_visit", "available_minutes", "skip_goal_ids"].contains($0) }),
                   case .bool(let reserve) = arguments["reserve_visit"] ?? .bool(true),
                   case .object(let values) = arguments["keep"] ?? .object([:]) else {
                 throw MCPError.invalidParams("Use true or false for reserve_visit and keep quantities by exact market ID.")
@@ -43,9 +44,10 @@ enum CropBagTools {
             }
             let minutes = try LocalPlanetSession.visitMinutes(arguments["available_minutes"])
             let plan = try await journal.read(scope)
+            let skipped = try LocalPlanetSession.skippedGoals(arguments["skip_goal_ids"], in: plan)
             let prefix = sampleDate == nil ? "" : "Sample prices at the time of the reading.\n"
             return prefix + plan.bagSale(using: shop, keep: keep, reserveVisit: reserve,
-                                         availableMinutes: minutes, at: sampleDate ?? .now)
+                                         availableMinutes: minutes, skipping: skipped, at: sampleDate ?? .now)
         default:
             guard case .string(let action) = arguments["action"], case .string(let id) = arguments["item_id"],
                   !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {

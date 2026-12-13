@@ -132,6 +132,8 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
         var reserves: [CropStack]?
         @Guide(description: "For plan_bag_sale only, set false only if the player asks to ignore this visit’s recipes and gifts. Otherwise omit.")
         var reserveVisit: Bool?
+        @Guide(description: "For plan_play_session or plan_bag_sale only, omit these open goal IDs from list_play_goals when the player asks to skip them this visit.")
+        var skipGoalIDs: [String]?
     }
 
     func call(arguments: Arguments) async throws -> String {
@@ -149,7 +151,8 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
         let answer = try await session.answer(arguments.operation, availableMinutes: arguments.availableMinutes,
                                                collectionFocus: arguments.collectionFocus, cropUnits: arguments.cropUnits,
                                                harvest: arguments.harvest?.map { HarvestStack(crop: $0.crop, quantity: $0.quantity) }, keep: keep,
-                                               reserveVisit: arguments.reserveVisit, since: arguments.since, source: arguments.source)
+                                               reserveVisit: arguments.reserveVisit, since: arguments.since, source: arguments.source,
+                                               skipGoalIDs: arguments.skipGoalIDs)
         try Task.checkCancellation()
         await evidence.record(answer, operation: arguments.operation)
         return answer
