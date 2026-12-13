@@ -88,8 +88,11 @@ final class HomeShopTests: XCTestCase {
         last["observed_at"] = "2026-12-01T12:00:00.123875Z"
         let reading = try HomeShopJournal.latestDisplay(in: packet(last, history: [first]))
         let page = reading.priceHistoryReport(crop: "41", limit: 1, before: nil)
-        let cursor = try XCTUnwrap(page.split(separator: "\n").dropFirst().first?.split(separator: " ").first)
-        let date = try XCTUnwrap(PlanetReading.instant(String(cursor)))
+        let timestamps = page.split(separator: "\n").compactMap { line in
+            line.split(separator: " ").first.flatMap { PlanetReading.instant(String($0)) }
+        }
+        XCTAssertEqual(timestamps.count, 1, page)
+        let date = try XCTUnwrap(timestamps.first)
         XCTAssertEqual(date, reading.observedAt)
         let previous = reading.priceHistoryReport(crop: "41", limit: 1, before: date)
         XCTAssertTrue(previous.contains("10 Dough per unit"), previous)
@@ -111,7 +114,12 @@ final class HomeShopTests: XCTestCase {
         let operation = "get_crop_price_history"
         let choose = try await tools.perform(operation, argumentsJSON: #"{"crop":"wheat"}"#)
         XCTAssertTrue(choose.contains("41, 42"), choose)
+        let full = try await tools.perform(operation, argumentsJSON: #"{"crop":"41"}"#)
+        XCTAssertTrue(full.contains("Displays with a confirmed price · 2 of 5"), full)
+        XCTAssertTrue(full.contains("Observed low 10 · high 14"), full)
+        XCTAssertTrue(full.contains("1 lower · 0 equal · 0 higher"), full)
         let earlier = try await tools.perform(operation, argumentsJSON: #"{"crop":"41","before":"2026-12-03T12:00:00Z","limit":1}"#)
+        XCTAssertFalse(earlier.contains("Observed low") || earlier.contains("Earlier bids"), earlier)
         XCTAssertTrue(earlier.contains("2026-12-02") && earlier.contains("Price unknown"), earlier)
         XCTAssertFalse(earlier.contains("Conflicting") || earlier.contains("10 Dough"))
         await session.close()
