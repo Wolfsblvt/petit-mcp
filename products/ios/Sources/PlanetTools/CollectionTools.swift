@@ -62,7 +62,7 @@ enum CollectionTools {
         for entry in page.existing {
             lines.append("Kept \(entry.state.rawValue) · \(entry.name)")
         }
-        return .init(text: lines.joined(separator: "\n"), collection: category)
+        return .init(text: lines.joined(separator: "\n"), collection: category, wantedCategory: nil)
     }
 
     static func report(_ operation: String, arguments: [String: Value], journal: PlayGoalJournal,
