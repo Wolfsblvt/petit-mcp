@@ -127,6 +127,24 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["In your plan · Check the plot for Regular growth"].waitForExistence(timeout: 5))
     }
 
+    func testCompareSeedQuantitiesWithATripBudget() {
+        let app = XCUIApplication()
+        openSampleGuide("Crop care", in: app)
+        let shopping = app.buttons["Plan seed shopping"]
+        for _ in 0..<3 where !shopping.isHittable { app.swipeUp() }
+        shopping.tap()
+        let budget = app.textFields["Dough available (optional)"]
+        XCTAssertTrue(budget.waitForExistence(timeout: 5))
+        budget.tap()
+        budget.typeText("12")
+        app.buttons["Done"].tap()
+        let seeds = app.textFields["Seeds for Sunbean"]
+        seeds.tap()
+        seeds.typeText("2")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.staticTexts["Reference total · 14 Dough · short by 2"].waitForExistence(timeout: 5))
+    }
+
     func testSnowfallBudgetBecomesAnEditableGoal() {
         let app = XCUIApplication()
         openSampleGuide("Season of Snowfall", in: app)

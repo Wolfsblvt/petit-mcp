@@ -63,6 +63,11 @@ struct CropCareView: View {
                     }
                     if let saved { Text("In your plan · \(saved)").foregroundStyle(.secondary) }
                 } header: { Text("Growing conditions") }
+                if let table, !table.names.isEmpty {
+                    NavigationLink("Plan seed shopping") {
+                        SeedShoppingView(table: table, sample: sample, counts: crop.isEmpty ? [:] : [crop: "1"])
+                    }
+                }
                 lines("Next skill level", plan.nextLevel)
                 lines("Fertilizers at your level", plan.fertilizers)
                 Section {
@@ -130,6 +135,58 @@ struct CropCareView: View {
             Section(heading) {
                 ForEach(details.indices, id: \.self) { index in Text(details[index]) }
             }
+        }
+    }
+}
+
+private struct SeedShoppingView: View {
+    let table: CropTable
+    let sample: Bool
+    @State var counts: [String: String]
+    @State private var budget = ""
+    @FocusState private var typing: Bool
+
+    private var estimate: [String] {
+        let funds = Int(budget)
+        if !budget.isEmpty && (funds ?? -1) < 0 { return ["Enter a whole Dough budget of zero or more."] }
+        var order: [String: Int] = [:]
+        for (crop, text) in counts where !text.isEmpty {
+            guard let count = Int(text), count > 0 else { return ["Use a positive whole number for \(crop) or clear the field."] }
+            order[crop] = count
+        }
+        if order.isEmpty { return ["Enter seed quantities below. Leave other crops blank."] }
+        return table.seedShopping(order, availableDough: funds)
+    }
+
+    var body: some View {
+        List {
+            Section(sample ? "Sample shopping list" : "Your shopping list") {
+                TextField("Dough available (optional)", text: $budget)
+                    .keyboardType(.numberPad).focused($typing)
+                let lines = estimate
+                ForEach(lines.indices, id: \.self) { i in
+                    Text(lines[i]).font(i == 0 ? .headline : .body).textSelection(.enabled)
+                }
+            }
+            Section("Seeds to buy") {
+                ForEach(table.names, id: \.self) { name in
+                    HStack {
+                        Text(name)
+                        Spacer()
+                        TextField("Quantity", text: $counts[name, default: ""])
+                            .keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                            .accessibilityLabel("Seeds for \(name)").focused($typing)
+                    }
+                }
+            }
+            Section {
+                Text("This estimate clears when you leave. It doesn’t change any saved counts.")
+                if !sample { Link("Miracle Parade · Crops and seeds", destination: CropTable.source) }
+            }
+        }
+        .navigationTitle("Seed shopping")
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { typing = false } }
         }
     }
 }

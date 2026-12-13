@@ -58,7 +58,7 @@ public struct CropTable: Decodable, Sendable {
         let rows: [Row]
         struct Row: Decodable {
             let crop, grade: [String: String]?
-            let stages, seed_price: Int?
+            let stages, seed_price, limit: Int?
             let item, seed: [Item]?
             struct Item: Decodable {
                 let ref: String?
@@ -70,6 +70,52 @@ public struct CropTable: Decodable, Sendable {
 
     private var seeds: [Section.Row] { sections.first { $0.id == "crops" }?.rows ?? [] }
     public var names: [String] { Array(Set(seeds.compactMap { $0.crop?["eng"] })).sorted() }
+
+    /// Price a shopping list at catalogue rates. Unknown prices cannot establish affordability.
+    public func seedShopping(_ crops: [String: Int], availableDough: Int?) -> [String] {
+        var lines: [String] = []
+        guard !crops.isEmpty else { return ["Choose a crop first."] }
+        if let availableDough, availableDough < 0 { return ["Use a nonnegative Dough budget."] }
+        var used = Set<Int>()
+        var total = 0
+        var complete = true
+        for (request, count) in crops.sorted(by: { $0.key < $1.key }) {
+            let term = request.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !term.isEmpty, count > 0 else { return ["Enter a crop and a positive seed count."] }
+            let matches = seeds.enumerated().filter { _, row in
+                let names = [row.crop?["eng"]] + (row.seed ?? []).map { $0.name?.eng }
+                return names.contains { $0?.caseInsensitiveCompare(term) == .orderedSame }
+            }
+            guard matches.count == 1, let (index, row) = matches.first else {
+                lines.append("\(count) × \(term) · \(matches.isEmpty ? "no match" : "ambiguous name")")
+                complete = false
+                continue
+            }
+            let name = row.crop?["eng"] ?? term
+            guard used.insert(index).inserted else { return ["Combine the quantities for \(name) into one entry."] }
+            var line = "\(count) × \(name)"
+            if let price = row.seed_price, price >= 0 {
+                let (cost, overflow) = price.multipliedReportingOverflow(by: count)
+                guard !overflow, cost <= Int.max - total else { return ["The total is too large. Check the quantities."] }
+                total += cost
+                line += " at \(price) each · \(cost) Dough"
+            } else {
+                complete = false
+                line += " · price unknown"
+            }
+            if let limit = row.limit, limit >= 0 {
+                line += count > limit ? " · exceeds listed limit of \(limit)" : " · listed limit \(limit)"
+            } else { line += " · limit unknown" }
+            lines.append(line)
+        }
+        var summary = complete ? "Reference total · \(total) Dough" : "Known subtotal · \(total) Dough"
+        if let availableDough {
+            if total > availableDough {
+                summary += complete ? " · short by \(total - availableDough)" : " · short by at least \(total - availableDough)"
+            } else if complete { summary += " · \(availableDough - total) left" }
+        }
+        return [summary] + lines + ["Reference prices for the requested quantities. Check stock and purchase limits in game."]
+    }
 
     public func details(for crop: String, grade: FarmingGuide.Grade) -> [String] {
         let term = crop.trimmingCharacters(in: .whitespacesAndNewlines)
