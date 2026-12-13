@@ -136,6 +136,11 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
         @Guide(description: "Number of units the player specified for this stack.") var quantity: Int
     }
 
+    @Generable struct VisitEstimate {
+        @Guide(description: "Exact open goal ID from list_play_goals.") var goalID: String
+        @Guide(description: "Player’s temporary duration in minutes.") var minutes: Int
+    }
+
     @Generable
     struct Arguments {
         @Guide(description: "The exact operation ID from the tool description.")
@@ -156,6 +161,10 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
         var reserves: [CropStack]?
         @Guide(description: "For plan_bag_sale only, set false only if the player asks to ignore this visit’s recipes and gifts. Otherwise omit.")
         var reserveVisit: Bool?
+        @Guide(description: "For plan_play_session or plan_bag_sale only, omit these open goal IDs from list_play_goals when the player asks to skip them this visit.")
+        var skipGoalIDs: [String]?
+        @Guide(description: "Only for plan_play_session or plan_bag_sale, when the player specifies durations just for this visit.")
+        var visitEstimates: [VisitEstimate]?
     }
 
     func call(arguments: Arguments) async throws -> String {
@@ -170,10 +179,17 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
             }
             keep = quantities
         }
+        var estimates: [String: Int] = [:]
+        for item in arguments.visitEstimates ?? [] {
+            guard estimates[item.goalID] == nil else { return "Use each goal ID only once." }
+            estimates[item.goalID] = item.minutes
+        }
         let answer = try await session.answer(arguments.operation, availableMinutes: arguments.availableMinutes,
                                                collectionFocus: arguments.collectionFocus, cropUnits: arguments.cropUnits,
                                                harvest: arguments.harvest?.map { HarvestStack(crop: $0.crop, quantity: $0.quantity) }, keep: keep,
-                                               reserveVisit: arguments.reserveVisit, since: arguments.since, source: arguments.source)
+                                               reserveVisit: arguments.reserveVisit, since: arguments.since, source: arguments.source,
+                                               skipGoalIDs: arguments.skipGoalIDs,
+                                               visitEstimates: estimates.isEmpty ? nil : estimates)
         try Task.checkCancellation()
         await evidence.record(answer, operation: arguments.operation)
         return answer

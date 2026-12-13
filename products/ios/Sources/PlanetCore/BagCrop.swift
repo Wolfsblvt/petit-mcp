@@ -23,8 +23,9 @@ extension PlayGoals {
 
     /// Reserve one craft or gift per selected goal before comparing the remaining stacks.
     public func bagSaleAdvice(using shop: HomeShopReading?, keep: [String: Int] = [:],
-                              reserveVisit: Bool = true, availableMinutes: Int? = nil, at now: Date = .now) -> MarketAdvice {
-        let visit = agenda(availableMinutes: availableMinutes)
+                              reserveVisit: Bool = true, availableMinutes: Int? = nil,
+                              skipping ids: Set<UUID> = [], at now: Date = .now) -> MarketAdvice {
+        let visit = agenda(availableMinutes: availableMinutes, skipping: ids)
         let orders = visit.recipeOrders
         let gifts = visit.giftGoals
         let open = goals.filter { !$0.completed && ($0.recipe != nil || $0.giftVisit != nil) }
@@ -44,8 +45,10 @@ extension PlayGoals {
     }
 
     public func bagSale(using shop: HomeShopReading?, keep: [String: Int] = [:],
-                        reserveVisit: Bool = true, availableMinutes: Int? = nil, at now: Date = .now) -> String {
-        bagSaleAdvice(using: shop, keep: keep, reserveVisit: reserveVisit, availableMinutes: availableMinutes, at: now).text
+                        reserveVisit: Bool = true, availableMinutes: Int? = nil,
+                        skipping ids: Set<UUID> = [], at now: Date = .now) -> String {
+        bagSaleAdvice(using: shop, keep: keep, reserveVisit: reserveVisit, availableMinutes: availableMinutes,
+                      skipping: ids, at: now).text
     }
 
     func priceSurplus(using shop: HomeShopReading?, keep: [String: Int], packed: [String: Int] = [:], at now: Date) -> MarketAdvice {

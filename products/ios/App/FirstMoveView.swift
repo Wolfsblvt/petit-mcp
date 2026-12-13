@@ -67,6 +67,10 @@ private struct FirstMoveDetails<Controls: View>: View {
     }
 
     @State private var saved: Visit?
+    @State private var skipped: Set<UUID> = []
+    @State private var estimates: [UUID: Int] = [:]
+    @State private var estimating: PlayGoal?
+    @State private var duration = ""
     @State private var editing: PlayGoal?
     @State private var finished: (goal: PlayGoal, before: String, after: String)?
     @State private var updating = false
@@ -97,13 +101,29 @@ private struct FirstMoveDetails<Controls: View>: View {
         }
     }
 
+    private func tryEstimate(_ goal: PlayGoal) -> some View {
+        Button {
+            duration = ""
+            estimating = goal
+        } label: {
+            if let minutes = estimates[goal.id] {
+                Text("This visit only · \(minutes) min")
+            } else {
+                Text("Try a different time")
+            }
+        }
+        .accessibilityValue(goal.title)
+        .disabled(updating)
+    }
+
     private func suggestions(at now: Date) -> some View {
         Section("This visit") {
             if let saved {
                 if visitMinutes == "0" {
                     Text("That’s all the time planned. Enter more minutes to keep playing.")
                 } else if validMinutes(visitMinutes) {
-                    let agenda = saved.plan.agenda(availableMinutes: Int(visitMinutes))
+                    let visit = saved.plan.forVisit(estimates: estimates)
+                    let agenda = visit.agenda(availableMinutes: Int(visitMinutes), skipping: skipped)
                     let lead = shop?.watchLead(at: now, minutes: Int(visitMinutes) ?? saved.plan.minutes, agenda: agenda)
                     if let lead { priceTargets(saved, at: now, lead: lead) }
                     let advice = LocalPlanetSession.firstMoves(plan: saved.plan, agenda: agenda,
@@ -125,6 +145,11 @@ private struct FirstMoveDetails<Controls: View>: View {
                             .accessibilityIdentifier("finish-first-goal")
                             .disabled(updating)
                         }
+                        tryEstimate(agenda.selected[index])
+                        Button("Skip goal for now") { skipped.insert(agenda.selected[index].id) }
+                            .accessibilityValue(agenda.selected[index].title)
+                            .accessibilityHint("Leaves this goal open and frees its time and packed items for this visit.")
+                            .disabled(updating)
                     }
                     if let checklist = saved.plan.checklist {
                         ChecklistMove(journal: .device, scope: saved.scope, checklist: checklist, sample: false) {
@@ -141,14 +166,19 @@ private struct FirstMoveDetails<Controls: View>: View {
                     if saved.scope.role != nil, !saved.plan.cropBag.isEmpty {
                         if shopFailed { Text("Couldn’t open the shop. You can still check what to keep.") }
                         NavigationLink("Compare this visit’s surplus") {
-                            BagSaleView(plan: saved.plan, shop: shop, sample: false, availableMinutes: Int(visitMinutes))
+                            BagSaleView(plan: visit, shop: shop, sample: false, availableMinutes: Int(visitMinutes),
+                                        skipped: skipped)
                         }
+                    }
+                    ForEach(agenda.skipped) { goal in
+                        Button("Bring back · \(goal.title)") { skipped.remove(goal.id) }.disabled(updating)
                     }
                     ForEach(agenda.needsEstimate) { goal in
                         Button("Estimate · \(goal.title)") { editing = goal }.disabled(updating)
+                        tryEstimate(goal)
                     }
                     ForEach(agenda.outsideBudget) { goal in
-                        Button { editing = goal } label: {
+                        Button { editing = saved.plan.goals.first { $0.id == goal.id } } label: {
                             VStack(alignment: .leading) {
                                 Text("Edit · \(goal.title)")
                                 if let minutes = goal.minutes {
@@ -156,6 +186,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                                 }
                             }
                         }.disabled(updating)
+                        tryEstimate(goal)
                     }
                 } else {
                     Text("Enter a whole number from 1 to 1440 minutes.")
@@ -216,12 +247,27 @@ private struct FirstMoveDetails<Controls: View>: View {
                                journal: .device, scope: saved.scope, sample: false,
                                save: { edited in
                                    let plan = try await PlayGoalJournal.device.save(edited, in: saved.scope)
+                                   estimates[edited.id] = nil
                                    self.saved?.plan = plan
                                }, delete: {
                                    let plan = try await PlayGoalJournal.device.delete(goal.id, in: saved.scope)
+                                   estimates[goal.id] = nil
                                    self.saved?.plan = plan
                                })
             }
+        }
+        .alert("Time for this visit", isPresented: Binding(get: { estimating != nil }, set: {
+            if !$0 { estimating = nil }
+        }), presenting: estimating) { goal in
+            TextField("Minutes for this goal", text: $duration).keyboardType(.numberPad)
+            Button("Try estimate") { estimates[goal.id] = Int(duration) }
+                .disabled(!(1...1440).contains(Int(duration) ?? 0))
+            if estimates[goal.id] != nil {
+                Button("Use saved time") { estimates[goal.id] = nil }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { goal in
+            Text("Enter 1 to 1440 minutes for “\(goal.title)”. Your saved plan stays the same.")
         }
         .alert("Couldn’t update this goal", isPresented: $changeFailed) {
             Button("Reload plan") { attempt += 1 }
@@ -247,6 +293,12 @@ private struct FirstMoveDetails<Controls: View>: View {
                     shopFailed = false
                 }
                 try Task.checkCancellation()
+                if let previous = saved?.plan {
+                    estimates = estimates.filter { id, _ in
+                        let current = plan.goals.first { $0.id == id }
+                        return current != nil && current?.minutes == previous.goals.first { $0.id == id }?.minutes
+                    }
+                }
                 saved = Visit(scope: scope, readings: readings, progress: progress, plan: plan)
             } catch {
                 if !Task.isCancelled { saved = nil; failed = true }
