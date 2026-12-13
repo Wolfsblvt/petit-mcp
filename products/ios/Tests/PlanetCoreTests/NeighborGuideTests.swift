@@ -104,6 +104,45 @@ final class NeighborGuideTests: XCTestCase {
         await session.close()
     }
 
+    func testChooseACountedFavoriteBeforeSavingAGiftVisit() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [GiftCatalogue.self]
+        let guide = NeighborGuide(session: URLSession(configuration: config))
+        let visit = try await guide.visit("orchard-friend")
+        let role = PlanetReading.Role(uid: "7", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, neighbors: guide)
+        let tools = try await session.catalogue()
+        let tool = "plan_neighbor_gift_from_journal"
+        let args = #"{"slug":"orchard-friend"}"#
+        let empty = try await tools.perform(tool, argumentsJSON: args)
+        XCTAssertTrue(empty.contains("No count recorded."), empty)
+        XCTAssertFalse(empty.contains("Wooden Bench"), "A conflicting reaction must not become a favorite.")
+
+        let goal = try await journal.planGiftVisit(visit, giftID: "sample.1", in: scope)
+        let counted = Date(timeIntervalSince1970: 100)
+        try await journal.countIngredient(goalID: goal.id, itemID: "sample.1", quantity: 1, in: scope, now: counted)
+        try await journal.setCompleted(true, id: goal.id, in: scope)
+        let used = try await tools.perform(tool, argumentsJSON: args)
+        XCTAssertTrue(used.contains("Recount before packing."), used)
+        XCTAssertFalse(used.contains("Check Pear Lantern first."), used)
+
+        let next = try await journal.planGiftVisit(visit, giftID: "sample.3", in: scope)
+        try await journal.countIngredient(goalID: next.id, itemID: "sample.3", quantity: 2, in: scope)
+        let fallback = try await tools.perform(tool, argumentsJSON: args)
+        XCTAssertTrue(fallback.contains("Check sample.3 first."), fallback)
+        let plan = try await journal.countIngredient(goalID: goal.id, itemID: "sample.1", quantity: 1, in: scope)
+        let choice = try await tools.perform(tool, argumentsJSON: args)
+        XCTAssertTrue(choice.contains("Check Pear Lantern first."), choice)
+        let after = try await journal.read(scope)
+        XCTAssertEqual(after, plan)
+        let zero = try await journal.countIngredient(goalID: goal.id, itemID: "sample.1", quantity: 0, in: scope)
+        XCTAssertEqual(visit.favorites(in: zero).first?.count?.quantity, 0)
+        XCTAssertEqual(visit.favorites(in: zero).first(where: \.canSuggest)?.id, "sample.3")
+        await session.close()
+    }
+
     func testPlanGiftOverMCPAndReadItOfflineFromTheSamePlanet() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [GiftCatalogue.self]

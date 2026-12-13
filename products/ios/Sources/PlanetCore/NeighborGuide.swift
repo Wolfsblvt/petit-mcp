@@ -19,6 +19,25 @@ public struct NeighborGuide: Sendable {
         public let id, title: String
         public let reaction: Reaction
     }
+
+    /// One listed favorite compared to a single planet's dated player counts.
+    public struct Favorite: Identifiable, Sendable {
+        public let gift: Gift
+        public var id: String { gift.id }
+        public let count: BagCrop?
+        public let needsRecount: Bool
+        fileprivate let missingGrade: Bool
+
+        public var canSuggest: Bool { (count?.quantity ?? 0) > 0 && !needsRecount }
+        public func detail(localTime: Bool = false) -> String {
+            if missingGrade { return "Couldn’t match the market grade. Check in game." }
+            guard let count else { return "No count recorded." }
+            let prefix = needsRecount ? "Recount before packing. " : ""
+            let date = localTime ? count.observedAt.formatted() : count.observedAt.ISO8601Format()
+            return prefix + "\(count.quantity) counted · \(date) · \(count.sourceLabel)"
+        }
+    }
+
     public struct Visit: Sendable {
         public let neighbor: Neighbor
         public let birthday: String?
@@ -26,6 +45,20 @@ public struct NeighborGuide: Sendable {
         public let namesUnavailable: Bool
         let marketIDs: [String: String]?
         public var source: URL { URL(string: "https://miracleparade.com/neighbors/")!.appendingPathComponent(neighbor.slug) }
+
+        /// Preserve catalogue order within each reaction. Conflicting and disliked gifts stay in the guide only.
+        public func favorites(in plan: PlayGoals) -> [Favorite] {
+            let favorites = gifts.filter { $0.reaction == .loved } + gifts.filter { $0.reaction == .liked }
+            return favorites.map { gift in
+                let missingGrade = marketIDs == nil && (gift.id.hasPrefix("forage.") || gift.id.hasPrefix("crop."))
+                let item = RecipeIngredient(id: gift.id, name: gift.title)
+                let count = missingGrade ? nil : plan.count(for: item, marketID: marketIDs?[gift.id])
+                return Favorite(gift: gift, count: count,
+                                needsRecount: count.map { plan.needsRecount($0, ingredientID: gift.id) } ?? false,
+                                missingGrade: missingGrade)
+            }
+        }
+
         public var report: String {
             var lines = [neighbor.title]
             if let birthday { lines.append("Birthday: " + birthday) }

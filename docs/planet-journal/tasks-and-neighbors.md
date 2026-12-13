@@ -62,7 +62,9 @@ The round matches a displayed name to one open gift goal, ignoring letter case. 
 
 Open **Neighbor gift guide**, enter a Neighbor’s name and select a match to see their listed birthday and gift reactions. You can also ask on-device chat what to bring them. The app looks up public catalogue entries and resolves the listed gift IDs to names. Conflicting reactions appear together. A gift missing from the catalogue has an unknown reaction. Check your bag before setting out.
 
-Choose **Gift to bring** and **Save gift visit** to put that visit in the plan you opened. Changing the gift for an open visit preserves its priority and time estimate. Once you finish the visit, you can plan another. **What should I do first?** includes the selected gift when the visit fits. The gift, catalogue reaction, date saved and source remain available offline in the goal. The local assistant can also look up a gift, save the visit when asked, and read it back from this plan.
+When you open the guide from a planet, the phone compares loved and liked gifts with that planet’s dated counts. It offers a loved gift first if you counted one, then a liked one. A stack you may have used for a completed goal needs a recount before it can lead the suggestions. A zero count and a missing count appear separately. You can also ask the local assistant “Which of their favorites have I already counted?” Neither lookup reserves anything.
+
+Tap the suggestion or use **Gift to bring**, then **Save gift visit** to put that visit in the plan you opened. Changing the gift for an open visit preserves its priority and time estimate. Once you finish the visit, you can plan another. **What should I do first?** includes the selected gift when the visit fits. The gift, catalogue reaction, date saved and source remain available offline in the goal. The local assistant can also look up a gift, save the visit when asked, and read it back from this plan.
 
 [Check gifts against your bag](cooking-and-crafting.md#pack-gifts-and-several-recipes).
 

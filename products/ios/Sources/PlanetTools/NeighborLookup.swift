@@ -37,6 +37,32 @@ enum NeighborLookup {
         return lines.joined(separator: "\n")
     }
 
+    static let fromBag = Tool(name: "plan_neighbor_gift_from_journal", title: "Which favorites have I counted?",
+        description: "Use a public slug from lookup_neighbor_gifts. Compare listed favorites with this planet’s dated bag before choosing a gift. Does not reserve or save anything.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["slug"],
+                      "properties": ["slug": ["type": "string", "minLength": 1]]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static func bagReport(_ arguments: [String: Value], guide: NeighborGuide, plan: PlayGoals) async throws -> String {
+        guard arguments.count == 1, case .string(let slug) = arguments["slug"] else {
+            throw MCPError.invalidParams("Use a returned Neighbor slug.")
+        }
+        let visit = try await guide.visit(slug)
+        let favorites = visit.favorites(in: plan)
+        var lines = [visit.neighbor.title + " · " + visit.source.absoluteString]
+        if let match = favorites.first(where: \.canSuggest) {
+            lines.append("Check \(match.gift.title) first. Confirm your bag and today’s gift eligibility in game.")
+        } else {
+            lines.append(favorites.isEmpty ? "No unambiguous loved or liked gifts listed."
+                         : "Check your bag before choosing. The saved counts can’t confirm a favorite to bring.")
+        }
+        for choice in favorites {
+            lines.append("\(choice.gift.title) [\(choice.id)] · \(choice.gift.reaction.rawValue) · \(choice.detail())")
+        }
+        lines.append("Other plans may need these items. Nothing was set aside.")
+        return lines.joined(separator: "\n")
+    }
+
     static let plan = Tool(name: "plan_neighbor_gift", title: "Plan a Neighbor gift visit",
         description: "When asked, save a selected catalogue gift for a Neighbor in this plan. Replaces the gift on an open visit to that Neighbor. Use lookup_neighbor_gifts for the slug and gift ID.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["slug", "gift_id"],

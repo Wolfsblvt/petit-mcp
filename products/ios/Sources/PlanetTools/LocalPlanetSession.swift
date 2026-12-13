@@ -414,7 +414,7 @@ public struct LocalPlanetSession: Sendable {
                  description: "Read this planet’s dated Dough count. The current balance in game may differ.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
             CollectionTools.list, CollectionTools.record, CollectionTools.addNames, CreatureOutingTool.tool,
-            NeighborLookup.birthdays,
+            NeighborLookup.birthdays, NeighborLookup.fromBag,
             Tool(name: "plan_neighbor_round", title: "Who should I visit next?",
                  description: "Order listed Neighbors by recorded visits and check the remaining stops’ planned gifts against one bag. Today follows the device calendar. Visit marks do not confirm gifts.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
@@ -591,6 +591,11 @@ public struct LocalPlanetSession: Sendable {
                 let pricesSurplus = scope.role != nil && inputs["saved_goal_id"] != nil && inputs["price_surplus"] == .bool(true)
                 let metadata = pricesSurplus ? Self.replyMetadata(priceChange: nextChange()) : nil
                 return .init(content: [.text(text: answer, annotations: nil, _meta: metadata)])
+            }
+            if request.name == NeighborLookup.fromBag.name {
+                let plan = try await goals.read(scope)
+                let report = try await NeighborLookup.bagReport(request.arguments ?? [:], guide: neighbors, plan: plan)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == NeighborLookup.birthdays.name {
                 let plan = try await goals.read(scope)

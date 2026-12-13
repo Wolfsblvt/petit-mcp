@@ -166,6 +166,8 @@ private struct NeighborGiftView: View {
     @State private var saving = false
     @State private var saveNotice: String?
     @State private var visit: NeighborGuide.Visit?
+    @State private var favorites: [NeighborGuide.Favorite] = []
+    @State private var bagUnavailable = false
     @State private var failure: String?
     @State private var attempt = 0
 
@@ -175,6 +177,14 @@ private struct NeighborGiftView: View {
                 if let birthday = visit.birthday { LabeledContent("Birthday (month-day)", value: birthday) }
                 if !visit.gifts.isEmpty {
                     Section {
+                        if let choice = favorites.first(where: \.canSuggest) {
+                            Button("Choose \(choice.gift.title) · \(choice.gift.reaction.rawValue)") {
+                                selectedGift = choice.id
+                            }
+                            Text(choice.detail(localTime: true) + ". Other plans may need this stack.").font(.footnote)
+                        } else if bagUnavailable {
+                            Text("Couldn’t read this planet’s bag. Check your counts in game.").font(.footnote)
+                        }
                         Picker("Gift to bring", selection: $selectedGift) {
                             Text("Choose a gift").tag(nil as String?)
                             ForEach(visit.gifts) { gift in
@@ -207,7 +217,16 @@ private struct NeighborGiftView: View {
                 ForEach(NeighborGuide.Reaction.allCases, id: \.self) { reaction in
                     let gifts = visit.gifts.filter { $0.reaction == reaction }
                     if !gifts.isEmpty {
-                        Section(reaction.rawValue) { ForEach(gifts) { gift in Text(gift.title) } }
+                        Section(reaction.rawValue) {
+                            ForEach(gifts) { gift in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(gift.title)
+                                    if let choice = favorites.first(where: { $0.id == gift.id }) {
+                                        Text(choice.detail(localTime: true)).font(.footnote).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 if visit.namesUnavailable { Text("Some names are unavailable. Their catalogue IDs are shown.").font(.footnote) }
@@ -222,8 +241,18 @@ private struct NeighborGiftView: View {
         .navigationTitle(neighbor.title)
         .task(id: attempt) {
             failure = nil
-            do { visit = try await NeighborGuide.shared.visit(neighbor.slug) }
-            catch { if !Task.isCancelled { failure = error.localizedDescription } }
+            do {
+                if visit == nil { visit = try await NeighborGuide.shared.visit(neighbor.slug) }
+                if let visit, scope.role != nil {
+                    do {
+                        favorites = visit.favorites(in: try await journal.read(scope))
+                        bagUnavailable = false
+                    } catch {
+                        favorites = []
+                        bagUnavailable = true
+                    }
+                }
+            } catch { if !Task.isCancelled { failure = error.localizedDescription } }
         }
     }
 }
