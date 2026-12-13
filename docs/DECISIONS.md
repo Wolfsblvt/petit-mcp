@@ -47,3 +47,7 @@ The maintained genshin.py client already handles bound roles and Petit Planet Ch
 **Consequence:** tools and private storage stay local; selected prompt/history/tool results may go to the explicitly chosen model provider. OpenAI’s native ChatGPT-plan route needs the applicable authorization. Current Claude Linked Billing is not consumer subscription login and requires a backend, so it is not the selected native route.
 
 **Source:** Wolf’s 12 December correction and the current primary-source qualifications in [model providers](ios-companion.md#model-providers-and-access).
+
+### Give Planet Journal a face
+
+The first sunrise over an open journal caught the mood, but Wolf wanted a cuter connection to the planet. He chose Sprout with the wider orbit. The ring makes the smiling sunrise read as a little planet even at Home Screen size. The [drawing](../brand/bundle/planet-journal/assets/icon-application/universal.svg) is original to the companion and uses no game artwork.

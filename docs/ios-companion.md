@@ -165,6 +165,10 @@ Optional synchronization, shared plans or cross-device history may be added late
 
 ## Reference data, icons and images
 
+Planet Journal uses [Sprout](../brand/bundle/planet-journal/assets/icon-application/universal.svg) as its app icon. The orbit frames a smiling sprout above a landscape folded into an open journal. [Preview the icon at four sizes](../brand/bundle/planet-journal/qualification/icon-application/universal.png). The preview approximates the corner mask. The source PNG is opaque and square so iOS and iPadOS can apply their own masks.
+
+The [asset bundle](../brand/bundle/planet-journal/manifest.json) and the Xcode AppIcon set share the same 1024 × 1024 PNG. To reproduce them from the committed artwork, run `python brand/source/planet-journal/export.py` from the repository root. The exporter copies the approved render unchanged. When revising the drawing, update the SVG, full-size PNG and small-size preview together in `brand/source/planet-journal/` and commit them before exporting.
+
 Fetch selected community APIs directly from the phone and cache according to their terms, freshness and rate limits. Keep public catalogue caches distinct from private observations. Honor retry guidance, coalesce duplicate requests and avoid fetching an entire catalogue for every conversation.
 
 Miracle Parade is an existing integration source. Preserve origin URLs, entity identifiers, version/freshness and source-specific restrictions. API availability, repository software licensing and rights to game artwork are separate questions. Do not treat an API response as permission to relicense every included image. [Miracle Parade API terms](https://github.com/ptrlrd/miracle-parade/blob/main/API_TERMS.md)

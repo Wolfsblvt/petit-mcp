@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "brand": {
+    "id": "planet-journal",
+    "displayName": "Planet Journal"
+  },
+  "source": {
+    "repository": "Wolfsblvt/petit-mcp",
+    "commit": "e6a75ff43c4a5087332783aac31e137b693263b8",
+    "exporter": "brand/source/planet-journal/export.py"
+  },
+  "assets": [
+    {
+      "role": "icon.application",
+      "label": "Sprout",
+      "variants": [
+        {
+          "appearance": "universal",
+          "colorMode": "full-color",
+          "minimumWidthPx": 29,
+          "qualifiedBackgrounds": [
+            "light",
+            "dark"
+          ],
+          "qualificationEvidence": {
+            "bundleFile": {
+              "path": "qualification/icon-application/universal.png",
+              "byteCount": 55695,
+              "sha256": "de1443f236767e7e12e32b7548fcf977050389a3f5d3b5352e4bb54bbad72c28"
+            }
+          },
+          "representations": [
+            {
+              "format": "svg",
+              "motion": "static",
+              "file": {
+                "path": "assets/icon-application/universal.svg",
+                "byteCount": 4036,
+                "sha256": "2714dd3dbd7bbf92279d21569e249fa148a294c9b7a09312912380dc27717506"
+              }
+            },
+            {
+              "format": "png",
+              "motion": "static",
+              "file": {
+                "path": "assets/icon-application/universal-1024x1024.png",
+                "byteCount": 122714,
+                "sha256": "d07e19a4222d085f450929847287b97b9a28feb5c7deae469384db534f53ed4a"
+              },
+              "width": 1024,
+              "height": 1024,
+              "pixelDensity": 1
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "bundleSha256": "76329631b23be261024fd2b515cabb8b61af7cd106a1b20422c2151c31b1a5b6"
+}
