@@ -1299,13 +1299,14 @@ def print_islets(trip: dict) -> None:
         print("No islets listed for these wanted creatures and conditions.")
         return
     targets = {row["entry_id"]: plain(row["name"]) for row in trip["targets"]}
+    label = "Fits your report" if trip["has_window_filters"] else "Listed here"
     print("Possible islets for this page of wanted creatures. Confirm access and sightings in game.")
     for stop in directory["stops"]:
         print(plain(stop["name"] or stop["id"]))
         fits = stop["matching_conditions"]
         possible = [key for key in stop["targets"] if key not in fits]
         if fits:
-            print("  Fits your report: " + ", ".join(targets[key] for key in fits))
+            print(f"  {label}: " + ", ".join(targets[key] for key in fits))
         if possible:
             print("  Check conditions: " + ", ".join(targets[key] for key in possible))
         if stop["listed_unlock"]:

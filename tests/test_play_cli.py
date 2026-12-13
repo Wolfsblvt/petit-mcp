@@ -391,7 +391,8 @@ class TerminalPlan(unittest.TestCase):
             self.assertNotIn("my private clue", str(params))
             return {"status": "ok", "data": tables[path]}
 
-        commands = ["want koi", "1", "outing for my private clue", "outing rain 0 for koi", "outing stops", "outing dry rain", "outing 24", "10",
+        commands = ["want koi", "1", "outing starsea", "outing stops", "outing for my private clue",
+                    "outing rain 0 for koi", "outing stops", "outing dry rain", "outing 24", "10",
                     "outing rain 12", "outing off", "wanted", "caught koi", "1", "caught snail", "1", "want koi", "1", ""]
         with patch("builtins.input", side_effect=commands), patch("petit_mcp.catalogue.fetch", side_effect=public):
             output = self.run_plan("--interactive", "--uid", "42", "--server", "one")
@@ -399,6 +400,7 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("Check Lake for Rain Koi.", output)
         self.assertIn("Rain Koi · Inland river · Shadow size Large", output)
         self.assertIn("Type 'outing stops' to compare 2 islets.", output)
+        self.assertIn("Coral Cove\n  Listed here: Rain Koi\n  Access: Take the ferry", output)
         self.assertIn("Coral Cove\n  Fits your report: Rain Koi\n  Access: Take the ferry", output)
         self.assertIn("Access: Find the dock", output)
         self.assertIn("Try Rain Koi at 19:00 today in game if the other conditions hold.", output)

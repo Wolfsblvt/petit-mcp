@@ -268,6 +268,7 @@ async def outing(page: dict, biome: str | None, season: Season | None, hour: int
             "islet_stops": await islet_stops(distinct, biome, season, hour, language, weather, later),
             **({"next_check": later} if later else {}),
             "conditions": {"biome": biome, "season": season, "planet_hour": hour, "weather": weather},
+            "has_window_filters": season is not None or hour is not None or weather is not None,
             "next_offset": page["next_offset"],
             "coverage": "Islets list possible catches on this page of wanted targets. Condition matches apply to a creature's "
                         "published spawn rules. A next check is an in-game hour inside a listed window if the other "
@@ -338,7 +339,8 @@ async def include(suggestions: list[dict], page: dict, report: Outing, language:
         place = best["name"] or best["id"]
         action = f"Check {place} for {names}."
         reason = ("The listed islet rules fit your report. Confirm access and sightings in game."
-                  if confirmed_stop else "These catches are listed here. Check the conditions and access in game.")
+                  if confirmed_stop and trip["has_window_filters"] else
+                  "These catches are listed here. Check the conditions and access in game.")
         details["stop"] = {"name": place, "unlock": best["listed_unlock"],
                            "possible": [targets[key]["name"] for key in best["targets"] if key not in ids]}
     elif matched or possible:
@@ -347,6 +349,8 @@ async def include(suggestions: list[dict], page: dict, report: Outing, language:
         action = f"Look for {target['name']}." if matched else f"Check the conditions for {target['name']}."
         reason = ("The listed rules fit your report. Confirm the catch in game." if matched else
                   "Your wanted list names this creature. The catalogue could not confirm a matching window.")
+        if matched and not trip["has_window_filters"]:
+            reason = "This creature is listed here. Check the conditions in game."
         if target.get("name_match") == "ambiguous":
             reason = "Several creatures share this name. Choose a catalogue entry to check its conditions."
         elif target.get("name_match") == "no_match":
@@ -379,7 +383,7 @@ async def include(suggestions: list[dict], page: dict, report: Outing, language:
         reason += " " + advice
     reason += route
     move = {"action": action, "reason": reason, "source": source, "creature_outing": True}
-    if matched or confirmed_stop:
+    if trip["has_window_filters"] and (matched or confirmed_stop):
         suggestions.insert(0, move)
     else:
         suggestions.append(move)

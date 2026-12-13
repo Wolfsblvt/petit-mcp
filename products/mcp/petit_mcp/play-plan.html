@@ -239,7 +239,9 @@
       status.setAttribute("role", "status");
       const list = element("ol", "");
       list.hidden = true;
-      panel.append(button, status, list);
+      const controls = element("div", "", "options");
+      controls.append(button);
+      panel.append(controls, status, list);
       button.onclick = () => {
         if (list.childElementCount) {
           list.hidden = !list.hidden;
@@ -263,11 +265,12 @@
             status.textContent = "The list has changed. Check wanted creatures again.";
             return;
           }
+          const label = trip.has_window_filters ? "Fits your report" : "Listed here";
           for (const stop of stops) {
             const line = element("li", stop.name || stop.id);
             const fits = stop.targets.filter(id => stop.matching_conditions.includes(id));
             const possible = stop.targets.filter(id => !stop.matching_conditions.includes(id));
-            if (fits.length) line.append(element("p", "Fits your report · " + fits.map(id => names.get(id)).join(", ")));
+            if (fits.length) line.append(element("p", label + " · " + fits.map(id => names.get(id)).join(", ")));
             if (possible.length) line.append(element("p", "Check conditions · " + possible.map(id => names.get(id)).join(", ")));
             if (stop.listed_unlock) line.append(element("p", "Access · " + stop.listed_unlock, "source"));
             list.append(line);

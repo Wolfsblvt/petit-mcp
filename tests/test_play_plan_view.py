@@ -723,6 +723,7 @@ async def browser_specimen():
                     await frame.get_by_text("rain · 0:00").wait_for()
                     assert await frame.get_by_text("rain · 0:00").count() == 1
                     compare = frame.get_by_role("button", name="Compare 2 islets")
+                    assert (await compare.bounding_box())["height"] >= 44
                     for index, response in enumerate([{**directory, "role": planets[1]},
                                                        {**directory, "offset": 25}, directory], 4):
                         await compare.click()
