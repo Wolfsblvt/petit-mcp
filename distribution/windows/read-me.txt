@@ -24,6 +24,9 @@ Type estimate to try a time for one goal just for this visit. Pick its number
 and enter minutes. Type estimate off to use all your saved times again.
 Type first to try a goal before the others if it fits. Type first off to go
 back to your usual priorities.
+Type focus finish to work on your closest unfinished Omnidex category,
+focus explore for the least explored, or focus off to use your usual focus.
+When possible, the plan suggests a wanted item in that category.
 Press Enter to close. Your usual budget stays the same and all open goals
 are eligible again on your next visit.
 
@@ -64,14 +67,26 @@ example, if you have four apples, try these lines one at a time:
 The first line saves the total in your bag. The second checks dishes for
 Chef Level 2 and a Cooking Pot. Type dishes alone to skip the filters.
 Each dish is a separate option. A number shows how many batches your
-counts cover and which ingredients to check next. Type next for more.
+counts cover and which ingredients to check next. Use gather 1 to look up
+supplies for one more craft of dish 1. Type next for more dishes.
 Use bag to see dated counts and forget ITEM_ID to clear one.
 Press Enter to return to your visit.
+
+To cook several dishes, type pack 1 2 in the kitchen for two batches of
+dish 1. Pack other dishes the same way, then press Enter. If the combined
+list comes up short, type gather at the main prompt to look up stops for
+the whole list. These lookups send public item and place IDs to Miracle
+Parade. Check actual availability and your bag before travelling.
 
 To find a creature, type want koi and choose a result by number. Try
 outing rain 22 if it is raining at 22:00 in game. The plan can suggest
 a later time and an islet. Type caught koi to record a discovery or
 wanted to see what remains. The weather and hour last for this visit.
+
+For any saved collection target, type found Mint and choose the matching
+number. Type rewant Mint to put it back on the wanted list. Leave off the
+name to see all candidates on this planet. Check the category and ID
+before choosing. Your clues stay with the entry. Press Enter to cancel.
 
 A saved reward priority applies here too. To try it once for fifteen minutes, run:
 
