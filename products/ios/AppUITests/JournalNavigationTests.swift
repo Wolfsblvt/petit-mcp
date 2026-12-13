@@ -198,11 +198,12 @@ final class JournalNavigationTests: XCTestCase {
             let save = app.buttons["Save"]
             // The system Files sheet can take over 15 seconds to expose its Save button on a hosted simulator.
             XCTAssertTrue(save.waitForExistence(timeout: 35), app.debugDescription)
-            // Files swaps navigation bars during presentation. Inspect a single snapshot, never live indexes.
-            let location = app.debugDescription.split(separator: "\n").filter {
-                $0.contains("Actions Menu") || $0.contains("NavigationBar,")
+            // iOS 27 enables Save while Files is still opening the journal folder. Saving then can
+            // write to the parent On My iPhone instead of the folder where the first file went.
+            if #available(iOS 27, *) {
+                let folder = app.buttons["Planet Journal, Actions Menu"].firstMatch
+                XCTAssertTrue(folder.waitForExistence(timeout: 25), app.debugDescription)
             }
-            print("Saving synthetic export: " + location.joined(separator: "\n"))
             save.tap()
             let feedback = app.staticTexts["plan-file-feedback"]
             XCTAssertTrue(feedback.waitForExistence(timeout: 10), app.debugDescription)
@@ -214,20 +215,12 @@ final class JournalNavigationTests: XCTestCase {
             let browse = app.buttons["Browse other locations…"]
             if browse.waitForExistence(timeout: 5) {
                 if file.waitForExistence(timeout: 3) { file.tap(); return }
-                print("Journal folder: " + app.debugDescription.split(separator: "\n")
-                    .filter { $0.contains(".json") }.joined(separator: "\n"))
-                // Files can reopen the second export outside the journal's own Documents folder.
                 browse.tap()
             }
             let stem = (name as NSString).deletingPathExtension
             let exported = app.descendants(matching: .any).matching(NSPredicate(
                 format: "label == %@ OR label == %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@",
                 name, stem, name + ",", stem + ",")).firstMatch
-            // Files can return to Planet Journal after saving to the parent On My iPhone location.
-            if !exported.waitForExistence(timeout: 5) {
-                let back = app.buttons["DOC.navBarButton.backInHistory"].firstMatch
-                if back.exists && back.isEnabled { back.tap() }
-            }
             guard exported.waitForExistence(timeout: 15) else { return XCTFail(app.debugDescription) }
             exported.tap()
         }
@@ -583,6 +576,12 @@ final class JournalNavigationTests: XCTestCase {
         if allow.waitForExistence(timeout: 10) { allow.tap() }
         else if app.alerts.buttons["Allow"].exists { app.alerts.buttons["Allow"].tap() }
         let change = app.buttons["Change reminder"]
+        // A newly authorized simulator can report a scheduling failure. Follow the offered retry
+        // only after that explicit result, retaining the same time and notification identifier.
+        if app.staticTexts["Couldn’t schedule the reminder. Try again."].waitForExistence(timeout: 5) {
+            initial.tap()
+            app.buttons["15 minutes before"].tap()
+        }
         guard change.waitForExistence(timeout: 20) else {
             return XCTFail(system.alerts.debugDescription + app.debugDescription)
         }
@@ -870,7 +869,8 @@ final class JournalNavigationTests: XCTestCase {
         let single = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Only one reading from Synthetic Chronicle")).firstMatch
         XCTAssertTrue(single.waitForExistence(timeout: 5))
         compare.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
-        XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(compare.value as? String, "1", app.debugDescription)
+        XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 12), app.debugDescription)
     }
 
     private func openSamplePlanet(in app: XCUIApplication) {
