@@ -10,9 +10,10 @@ enum CollectionTools {
     private static let stateSchema: Value = ["type": "string", "enum": ["wanted", "discovered"]]
 
     static let list = Tool(name: "list_collection_entries", title: "What am I looking for?",
-        description: "List the latest wanted and discovered reports with dates and notes on this planet. Optionally filter by state, category and reports strictly after since. An edit does not establish a first discovery.",
+        description: "Find reports on this planet by part of a name, category or written clue. Use query for a literal phrase. Optionally filter by state, category and reports strictly after since. An edit does not establish a first discovery.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "since": ["type": "string", "format": "date-time"],
+            "query": ["type": "string", "minLength": 1],
             "state": stateSchema, "category": categorySchema]],
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 
@@ -70,6 +71,13 @@ enum CollectionTools {
             var options = arguments
             var state: CollectionNote.State?
             var category: CollectionNote.Category?
+            var query = ""
+            if let value = options.removeValue(forKey: "query") {
+                guard case .string(let text) = value, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    throw MCPError.invalidParams("Give part of a name, category or clue, or leave out query.")
+                }
+                query = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
             if let value = options.removeValue(forKey: "state") {
                 guard case .string(let key) = value, let match = CollectionNote.State(rawValue: key) else {
                     throw MCPError.invalidParams("Choose wanted or discovered.")
@@ -86,7 +94,7 @@ enum CollectionTools {
             let notes = try await journal.read(scope).collectionNotes
             if notes.isEmpty { return "No collection notes on this planet. Name something you want to find." }
             let matches = notes.reported(after: since?.instant).filter {
-                (state == nil || state == $0.state) && (category == nil || category == $0.category)
+                (state == nil || state == $0.state) && (category == nil || category == $0.category) && $0.matches(query)
             }
             let timing = since.map { " After \($0.stamp). Edits count as reports." } ?? ""
             if matches.isEmpty { return "No matching reports on this planet." + timing }

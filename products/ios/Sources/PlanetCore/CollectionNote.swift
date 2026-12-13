@@ -14,6 +14,12 @@ public struct CollectionNote: Codable, Equatable, Identifiable, Sendable {
     public let reportedAt: Date
     public var id: String { category.rawValue + "/" + name.lowercased() }
 
+    /// Use the same literal text search for the notes screen and the local assistant.
+    public func matches(_ query: String) -> Bool {
+        query.isEmpty || name.localizedCaseInsensitiveContains(query) ||
+            note.localizedCaseInsensitiveContains(query) || category.rawValue.localizedCaseInsensitiveContains(query)
+    }
+
     public var description: String {
         let detail = note.isEmpty ? "" : "\n" + note
         return "\(name) · \(category.rawValue.capitalized) · \(state.rawValue) · \(reportedAt.ISO8601Format())" + detail

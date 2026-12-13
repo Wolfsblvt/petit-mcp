@@ -98,8 +98,8 @@ struct CollectionNotesView: View {
                 Text("What do you want to find? Start with a name from your Omnidex.")
             } else {
                 Section { CollectionReportFilter(after: $after) }
-                let shown = entries.reported(after: after).filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) ||
-                    $0.note.localizedCaseInsensitiveContains(search) || $0.category.rawValue.localizedCaseInsensitiveContains(search) }
+                let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+                let shown = entries.reported(after: after).filter { $0.matches(query) }
                 if shown.isEmpty { Text("No matching notes.") }
                 ForEach(CollectionNote.State.allCases, id: \.self) { state in
                     let group = shown.filter { $0.state == state }

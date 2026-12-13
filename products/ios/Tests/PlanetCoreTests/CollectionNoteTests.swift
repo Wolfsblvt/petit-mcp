@@ -32,6 +32,15 @@ final class CollectionNoteTests: XCTestCase {
         let list = try await session.answer("list_collection_entries")
         XCTAssertTrue(list.contains("Pear tart · Dishes · discovered"))
         XCTAssertTrue(list.contains("Use the oven"))
+        for phrase in [" OVEN ", "tart", "dishes"] {
+            let result = try await tools.perform("list_collection_entries", argumentsJSON:
+                #"{"query":"\#(phrase)","since":"2000-01-01T04:00:00+04:00"}"#)
+            XCTAssertTrue(result.contains("Pear tart · Dishes · discovered"), result)
+            XCTAssertFalse(result.contains("Blue fin"), result)
+        }
+        let wanted = try await tools.perform("list_collection_entries", argumentsJSON:
+            #"{"query":"oven","state":"wanted"}"#)
+        XCTAssertTrue(wanted.contains("No matching reports"), wanted)
         let current = try await tools.perform("list_collection_entries", argumentsJSON:
             #"{"state":"discovered","category":"dishes","since":"2000-01-01T04:00:00+04:00"}"#)
         XCTAssertTrue(current.contains("Pear tart · Dishes · discovered"), current)
@@ -41,7 +50,8 @@ final class CollectionNoteTests: XCTestCase {
         XCTAssertTrue(former.contains("No matching reports"), former)
         let future = try await session.answer("list_collection_entries", since: "2100-01-01T00:00:00Z")
         XCTAssertTrue(future.contains("No matching reports"), future)
-        for invalid in [#"{"since":"tomorrow"}"#, #"{"state":"owned"}"#, #"{"category":"fish"}"#] {
+        for invalid in [#"{"since":"tomorrow"}"#, #"{"state":"owned"}"#, #"{"category":"fish"}"#,
+                        #"{"query":"  "}"#, #"{"query":7}"#] {
             do {
                 _ = try await tools.perform("list_collection_entries", argumentsJSON: invalid)
                 XCTFail("Accepted \(invalid)")

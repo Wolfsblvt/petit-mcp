@@ -16,6 +16,8 @@ On **First move**, a different suggestion appears only when the two approaches l
 
 ## Keep a wanted list
 
+Remember the spot but forgot the name? Search **My collection notes** for a word like “bridge” or ask “What was I looking for by the bridge?” The local assistant can use `list_collection_entries` with `query` set to “bridge” and `state` set to “wanted”. It checks names, categories and clues for that phrase on this planet. You can combine the search with a category or report date.
+
 Choose **My collection notes** from a planet’s play plan or Omnidex progress. Add a name and category, mark it **Wanted** and keep a clue about where to look. Mark it **Discovered** after finding it. You can reopen or remove an entry. The list travels with that planet’s plan. Restoring a plan replaces its notes, including when a file contains none.
 
 The planet overview and **First move** show a wanted entry from the recommended category when possible, then fall back to your most recent other request. Choose **Mark … discovered** to record a find and see the next suggestion. **Return … to wanted** records a correction to the most recent find on this screen. Both keep your clue and leave the dated Omnidex totals unchanged.
