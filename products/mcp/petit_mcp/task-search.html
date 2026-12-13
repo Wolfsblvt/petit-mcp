@@ -88,10 +88,8 @@
       if (!query) { taskQuery.focus(); return; }
       clearMatches();
       byId("task-feedback").textContent = "Searching the task guide…";
-      const id = nextId++;
-      setPending({id, onSearch: showMatches});
       const args = {query, language: toolArguments.language ?? "eng"};
-      send({id, method: "tools/call", params: {name: "search_daily_tasks", arguments: args}});
+      readCardTool("search_daily_tasks", args, showMatches);
     }
     taskQuery.addEventListener("input", clearMatches);
     taskQuery.addEventListener("keydown", event => { if (event.key === "Enter") findTasks(); });

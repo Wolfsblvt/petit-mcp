@@ -105,6 +105,8 @@ class PlayerCollection(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(server.list_collection_entries("42", "one", "wanted")["entries"], [])
             server.record_collection_entry("42", "one", "local.chair", "Chair", "discovered", "furniture", observed_at=after)
             page = server.list_collection_entries("42", "one", category="furniture", limit=1)
+            self.assertEqual(page["role"], {"uid": "42", "server": "one"})
+            self.assertEqual((page["category"], page["state"], page["offset"]), ("furniture", None, 0))
             self.assertEqual(page["entries"][0]["entry_id"], "local.chair")
             last = server.list_collection_entries("42", "one", "discovered", "furniture", 1, page["next_offset"])
             self.assertEqual(last["entries"][0]["note"], "Made one")

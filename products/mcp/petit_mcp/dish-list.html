@@ -22,16 +22,10 @@
     const leadLabels = {recipe_link: "Cooking link", ingredient_label: "Ingredient label only",
       listed_alternative: "Listed ingredient option", unconfirmed: "Check the ingredient in game"};
 
-    function readDishTool(name, args, onSearch) {
-      const id = nextId++;
-      setPending({id, onSearch});
-      send({id, method: "tools/call", params: {name, arguments: args}});
-    }
-
     function readDishMenu(role, menu, receive) {
       const {compare_bag, ...filters} = menu;
       const operation = compare_bag ? "find_dishes_from_my_bag" : "plan_dish_discoveries";
-      readDishTool(operation, {...role, ...filters}, data => {
+      readCardTool(operation, {...role, ...filters}, data => {
         if (!samePlanet(data?.role, role) || !data.menu || !["ok", "needs_bag_counts"].includes(data.status) ||
             Object.entries(menu).some(([key, value]) => data.menu[key] !== value)) {
           receive(null);
@@ -129,7 +123,7 @@
         const args = {...role, language, crafts_by_recipe: quantities()};
         if (findStops) args.find_stops = true;
         output.textContent = findStops ? "Finding gathering stops…" : "Sharing your stacks between dishes…";
-        readDishTool("plan_crafting_session", args, result => {
+        readCardTool("plan_crafting_session", args, result => {
           const stock = result?.stock_comparison;
           const dishes = result?.recipes ?? [];
           const remaining = new Map(recipes);
@@ -184,7 +178,7 @@
         const args = {...role, slug: dish.slug, language: menu.language, crafts};
         if (findStops) args.find_stops = true;
         output.textContent = findStops ? "Finding gathering stops…" : "Checking your stacks…";
-        readDishTool("plan_recipe_from_journal", args, result => {
+        readCardTool("plan_recipe_from_journal", args, result => {
           const stock = result?.stock_comparison;
           if (!stock || !samePlanet(stock.role, role) || result.recipe_id !== dish.recipe_id || result.crafts !== crafts) {
             output.textContent = "Couldn’t confirm the recipe and counts. Check this dish in game.";

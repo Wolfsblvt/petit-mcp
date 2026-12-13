@@ -325,6 +325,12 @@
         : "Each option keeps the other quantities the same.", "source"));
     }
 
+    function readCardTool(name, args, onSearch) {
+      const id = nextId++;
+      setPending({id, onSearch});
+      send({id, method: "tools/call", params: {name, arguments: args}});
+    }
+
     function choose(label, args) {
       const id = nextId++;
       setPending({id, args: {...toolArguments, ...args}, minutes: args.minutes});

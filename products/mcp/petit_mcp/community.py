@@ -954,9 +954,10 @@ def application(settings: CommunitySettings, keys=None):
     @app.tool(annotations=READ_LOCAL)
     async def list_collection_entries(uid: PlanetUid, server: Region, state: EntryState | None = None, category: Category | None = None,
                                       limit: Annotated[int, Field(ge=1, le=200)] = 50, offset: Annotated[int, Field(ge=0)] = 0,
-                                      since: AwareDatetime | None = None) -> dict:
+                                      since: AwareDatetime | None = None) -> dict[str, Any]:
         """List latest player reports with notes. Filter by state, category or reports strictly after since."""
-        return await journal.collection_entries(player_subject(), uid, server, state, category, limit, offset, since=since)
+        page = await journal.collection_entries(player_subject(), uid, server, state, category, limit, offset, since=since)
+        return {**page, "role": {"uid": uid, "server": server}, "category": category, "state": state, "offset": offset}
 
     @app.tool(title="Discover a dish", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
     async def plan_dish_discoveries(uid: PlanetUid, server: Region, chef_level: recipes.ChefLevel | None = None,

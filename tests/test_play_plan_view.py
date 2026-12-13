@@ -1237,11 +1237,17 @@ async def browser_specimen():
 
                     # The target is a player report. The choice of category comes from a dated card.
                     with TemporaryDirectory() as isolated, patch.dict(os.environ, {"PETIT_STATE_DIR": isolated}):
-                        from petit_mcp.server import record_collection_entry
+                        from petit_mcp.server import list_collection_entries, record_collection_entry
                         Journal(Path(isolated) / "companion.sqlite3").remember({
                             "role": planets[0], "source": "HoYoLAB Planet Card", "observed_at": "2026-03-01T10:00:00Z",
                             "facts": {"omnidex": {"categories": [{"type_id": 2, "collected": 4, "total": 5},
                                                                  {"type_id": 1, "collected": 2, "total": 30}]}}})
+                        for index in range(6):
+                            record_collection_entry(**planets[0], entry_id=f"local.herb{index}", name=f"Herb {index}",
+                                                    state="wanted", category="plants", note=f"Trail {index}",
+                                                    observed_at=datetime(2026, 2, index + 1, tzinfo=UTC))
+                        record_collection_entry(**planets[0], entry_id="local.rose", name="Rose",
+                                                state="discovered", category="plants", note="Beside the gate")
                         for name, category in [("Mint", "plants"), ("Koi", "creatures")]:
                             record_collection_entry(**planets[0], entry_id="local." + name.lower(), name=name,
                                                     state="wanted", category=category)
@@ -1251,6 +1257,31 @@ async def browser_specimen():
                         await deliver(method="ui/notifications/tool-result", params={
                             "structuredContent": await what_should_i_do_next(**initial)})
                         await frame.get_by_role("heading", name="Look for Mint.").wait_for()
+                        async def read_notes(label, state, offset, wrong_role=False):
+                            await frame.get_by_role("button", name=label, exact=True).click()
+                            await page.wait_for_function("requests.length === 1")
+                            request = await page.evaluate("requests.shift()")
+                            args = {**planets[0], "category": "plants", "state": state, "limit": 5, "offset": offset}
+                            assert request["params"] == {"name": "list_collection_entries", "arguments": args}
+                            result = list_collection_entries(**args)
+                            if wrong_role:
+                                result["role"] = planets[1]
+                            await deliver(id=request["id"], result={"structuredContent": result})
+
+                        await read_notes("My notes · plants", "wanted", 0)
+                        await frame.get_by_text("Trail 5", exact=True).wait_for()
+                        await frame.get_by_text("More wanted plants in your journal", exact=True).wait_for()
+                        assert not await frame.get_by_text("Mint", exact=True).count()
+                        await read_notes("Next notes", "wanted", 5)
+                        await frame.get_by_text("Trail 0", exact=True).wait_for()
+                        assert not await frame.get_by_text("Trail 5", exact=True).count()
+                        await read_notes("See discovered", "discovered", 0, wrong_role=True)
+                        await frame.get_by_text("Couldn’t confirm these notes for this planet. Try again.").wait_for()
+                        assert not await frame.get_by_text("Beside the gate", exact=True).count()
+                        await read_notes("See discovered", "discovered", 0)
+                        await frame.get_by_text("Beside the gate", exact=True).wait_for()
+                        await frame.get_by_role("button", name="Hide notes").click()
+                        assert not await frame.get_by_text("Beside the gate", exact=True).count()
                         await frame.locator("#rest-title").click()
                         await frame.get_by_role("button", name="Try least explored · creatures").click()
                         await page.wait_for_function("requests.length === 1")

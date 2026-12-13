@@ -59,7 +59,7 @@
       if (query && query === originalIngredient) return apply(menu.ingredient_id);
       if (!query || /^forage\.[0-9]{1,24}$/.test(query)) return apply(query || null);
       byId("menu-status").textContent = "Looking up the ingredient…";
-      readDishTool("match_catalogue_names", {kind: "forage", language: menu.language, names: [query]}, data => {
+      readCardTool("match_catalogue_names", {kind: "forage", language: menu.language, names: [query]}, data => {
         const match = data?.matched?.[query];
         if (match?.id) return apply(match.id);
         const candidates = data?.unresolved?.find(item => item.name === query)?.candidates ?? [];

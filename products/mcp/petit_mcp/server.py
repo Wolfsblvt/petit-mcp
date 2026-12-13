@@ -346,9 +346,10 @@ def record_collection_page(uid: PlanetUid, server: Region, category: Category, s
 @mcp.tool(annotations=READ_LOCAL)
 def list_collection_entries(uid: PlanetUid, server: Region, state: EntryState | None = None, category: Category | None = None,
                             limit: Annotated[int, Field(ge=1, le=200)] = 50, offset: Annotated[int, Field(ge=0)] = 0,
-                            since: AwareDatetime | None = None) -> dict:
+                            since: AwareDatetime | None = None) -> dict[str, Any]:
     """List latest player reports with notes. Filter by state, category or reports strictly after since."""
-    return journal().collection_entries(uid, server, state, category, limit, offset, since=since)
+    page = journal().collection_entries(uid, server, state, category, limit, offset, since=since)
+    return {**page, "role": {"uid": uid, "server": server}, "category": category, "state": state, "offset": offset}
 
 
 @mcp.tool(title="Discover a dish", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})

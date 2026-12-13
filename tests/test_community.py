@@ -704,6 +704,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue((await answer(bob, "forget_neighbor_visit", visit))["removed"])
                 self.assertFalse((await answer(bob, "forget_neighbor_visit", visit))["removed"])
                 remaining = await answer(bob, "list_collection_entries", {**role, "state": "discovered", "category": "creatures"})
+                self.assertEqual(remaining["role"], role)
+                self.assertEqual((remaining["state"], remaining["category"], remaining["offset"]), ("discovered", "creatures", 0))
                 self.assertEqual(remaining["entries"][0]["note"], "Found at dusk")
             finally:
                 await answer(bob, "delete_goal", {"id": "garden"})
