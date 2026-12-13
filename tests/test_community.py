@@ -880,6 +880,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(surplus["sale"]["home"]["total_proceeds"], 15)
                     limited = await answer(reader, "plan_recorded_harvest_sale", {**options, "target_dough": 30})
                     self.assertEqual(limited["sale"]["target_sale"]["short_by_dough"], 3)
+                    visit = await answer(reader, "what_should_i_do_next", {**bag, "shop_label": "garden",
+                                         "keep_in_bag": {"crop.8": 2}, "target_dough": 30})
+                    self.assertEqual(visit["recorded_harvest"]["sale"]["target_sale"], limited["sale"]["target_sale"])
+                    self.assertIn("3 Dough gap", visit["recommendations"][0]["action"])
                     self.assertEqual((await answer(other, "plan_recorded_harvest_sale", options))["status"],
                                      "no_positive_crop_or_forage_counts")
                 def bread(slug, crafts, language):

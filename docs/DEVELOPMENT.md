@@ -51,6 +51,10 @@ Update just the fields you want with `uv run --locked petit-plan goal edit garde
 
 With a saved Starmigo shop and crop board from the same visit, add the stacks you want to sell. For example, `uv run --locked petit-plan --sell Wheat 2 --sell Turnip 8` shows which stacks to sell at home, which to take to one listed buyer, and their proceeds in Dough. If several grades share a name, rerun with the item ID shown. A missing bid leaves that crop unpriced and the plan shows the subtotal for the other stacks.
 
+If you only need 50 Dough, add `--target-dough 50` to a harvest or recorded bag sale. In an interactive plan, type `raise 50` to change the amount or `raise off` to return to the full harvest. The planner uses the fewest priced units it can, preferring home on a tie. If the target is out of reach, it shows the shortfall.
+
+On the play card, choose **Raise a specific amount** and enter the Dough you want from the sale. **Find smallest sale** keeps this visit’s packing choices. Compare the full sale as an alternative. Both routes use the same stacks. With an assistant, give `what_should_i_do_next` a `target_dough` and your harvest or bag sale options. A seed order calculates its own target from the shortfall.
+
 If you already recorded your bag, ask “What should I sell first if I keep four of these for cooking?” Give the item’s catalogue ID or let the assistant look it up. In the terminal, use `uv run --locked petit-plan --sell-from-bag --keep crop.14 4`, replacing the example ID with yours. Omit `--keep` to price all eligible recorded surplus. Select a planet with `--uid` and `--server` when you have more than one. The plan shows its dated counts, reserves and unpriced crops. A sale estimate leaves the bag unchanged.
 
 To find out how many crafts your counted stacks cover, run `uv run --locked petit-plan recipe "Gingerbread Cookie"`. The answer includes the dated counts it used and what you would need for one more craft. Use a catalogue slug or supply a localized recipe name with `--language`, for example `--language deu`. If several planets have counts, put `--uid` and `--server` before `recipe` to select one.

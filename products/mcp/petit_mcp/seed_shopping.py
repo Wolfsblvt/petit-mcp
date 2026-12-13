@@ -5,6 +5,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from . import catalogue, farming, wallet
+from .harvest import target_move
 from .ingredients import ItemCount
 
 SeedName = Annotated[str, StringConstraints(min_length=1, max_length=100)]
@@ -226,22 +227,6 @@ def sale_projection(sale: dict) -> dict | None:
     return result
 
 
-def target_move(target: dict, reason: str) -> tuple[str, str]:
-    """Describe only the units needed for seeds, even if a different route maximizes the full sale."""
-    if target["short_by_dough"]:
-        return (f"Allow for a {target['short_by_dough']} Dough gap even after selling.",
-                reason + f" The most the confirmed bids could bring in on one trip is {target['proceeds_dough']} Dough.")
-    lines = target["lines"]
-    if len(lines) == 1:
-        line = lines[0]
-        where = f"at buyer {line['visit_code']}" if line["visit_code"] else "at home"
-        action = f"Check the bid for {line['quantity']} × {line['crop']} {where}."
-    else:
-        action = f"Check the bids for {target['units']} units before buying seeds."
-        reason += " Check " + ", ".join(f"{r['quantity']} × {r['crop']} at {r['visit_code'] or 'home'}" for r in lines) + "."
-    return action, reason + f" That sale could bring in {target['proceeds_dough']} Dough and cover the {target['target_dough']} Dough gap."
-
-
 def seed_move(shopping: dict) -> tuple[str, str]:
     """Explain the trip budget first, then distinguish a smaller sale from selling every priced stack."""
     total = shopping["estimated_total_dough"]
@@ -259,7 +244,7 @@ def seed_move(shopping: dict) -> tuple[str, str]:
         return ("Check seed stock and prices. Your budget covers the estimate.",
                 reason + f" That leaves about {budget['estimated_remaining_dough']} Dough without selling.")
     if target := shopping.get("to_cover_gap"):
-        return target_move(target, reason)
+        return target_move(target, reason, for_seeds=True)
     return f"Find {short} more Dough or trim the seed list.", reason
 
 

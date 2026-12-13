@@ -111,6 +111,18 @@ class PlayerWallet(unittest.IsolatedAsyncioTestCase):
             self.assertIn("buyer Garden", combined["recommendations"][0]["action"])
             self.assertEqual(combined["seed_plan"]["whole_harvest_alternative"]["visit_code"], "Hill")
             self.assertNotIn("Hill", str(combined["recommendations"]))
+            direct = await server.what_should_i_do_next(harvest=stacks, target_dough=16)
+            self.assertEqual(direct["harvest_comparison"]["target_sale"], target)
+            self.assertEqual(direct["harvest_comparison"]["whole_harvest_alternative"]["visit_code"], "Hill")
+            self.assertEqual(direct["recommendations"][0]["visit_code"], "Garden")
+            self.assertNotIn("Hill", str(direct["recommendations"]))
+            home = await server.what_should_i_do_next(crop="Wheat", quantity=5, target_dough=10)
+            self.assertIsNone(home["recommendations"][0]["visit_code"])
+            self.assertIn("2 × Wheat at home", home["recommendations"][0]["action"])
+            with self.assertRaises(ValueError):
+                await server.what_should_i_do_next(target_dough=10)
+            with self.assertRaises(ValueError):
+                await server.what_should_i_do_next(seed_order=order, harvest=stacks, target_dough=10)
             # A missing stack does not erase the confirmed units or invent a whole-harvest price.
             stacks.append(HarvestStack(crop="Mystery", quantity=1))
             partial = await server.what_should_i_do_next(seed_order=order, harvest=stacks)

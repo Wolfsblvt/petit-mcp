@@ -32,7 +32,7 @@ from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, Collection
                          Name, Note, ReportOffset, recent_reports, target_suggestion)
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetUid, Region, bag_receipt, observation_time, plan_from_records
 from .harvest import (ConflictingHarvest, DoughTarget, Harvest, harvest_sale, include_gift_check, include_harvest,
-                      include_recorded_harvest, planet_bag_sale, visit_crafts)
+                      include_recorded_harvest, planet_bag_sale, prioritize_target, check_sale_target, visit_crafts)
 from .market import include_price_watches
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedRoster, SubmittedSeedBoard, SubmittedShop, workspace_market_inputs, workspace_watch_results
 from .progress import CollectionFocus, ReadingSource, collection_progress, collection_suggestion, compare_readings, progress_timeline
@@ -1426,13 +1426,15 @@ def application(settings: CommunitySettings, keys=None):
                                     skip_goal_ids: list[GoalId] | None = None,
                                     visit_estimates: dict[GoalId, Minutes] | None = None,
                                     first_goal_id: GoalId | None = None,
-                                    seed_order: seed_shopping.Order | None = None) -> WorkspacePlayPlan:
+                                    seed_order: seed_shopping.Order | None = None,
+                                    target_dough: DoughTarget | None = None) -> WorkspacePlayPlan:
         """Choose a first move from goals, time and shared readings. Include a checklist, harvest, reward or invitation.
         Use skip_goal_ids to leave open goals out of this visit without completing or editing them.
         Pass visit_estimates by open goal ID to try player-supplied minutes without changing saved estimates.
         Use first_goal_id to try an open goal first this visit. Skips and the time budget still apply.
         Use crafts_by_goal for additional batches only if an open goal fits, e.g. {"bake": {"buns": 2}}.
         Give seed_order with crops and optional available_dough to compare seed costs with a harvest or recorded surplus.
+        Give target_dough with a harvest or recorded surplus for the fewest units to sell. Omit it for seed orders.
         Use crafts_before_sale for batches to reserve regardless of which goals fit. Counts add together.
         To sell recorded surplus, select a shop label and give keep_in_bag ({} for everything) or crafts_before_sale.
         Supply birthdays_on for the in-game date. Gifts for remaining birthdays are reserved before crafting and sale.
@@ -1444,6 +1446,7 @@ def application(settings: CommunitySettings, keys=None):
         pricing_bag = keep_in_bag is not None or crafts_before_sale is not None or bool(crafts_by_goal)
         if pricing_bag and harvest is not None:
             raise ConflictingHarvest("Choose either recorded bag surplus or explicitly supplied harvest quantities.")
+        check_sale_target(target_dough, selling=pricing_bag or harvest is not None, buying_seeds=seed_order is not None)
         priority = omnidex_rewards.session_priority(prioritize_reward, subgroup_counts)
         saved = await journal.preferences(player) if use_saved_preferences else {}
         settings = session_settings(saved, minutes, collection_focus, priority)
@@ -1504,7 +1507,7 @@ def application(settings: CommunitySettings, keys=None):
         shopping = None
         if seed_order is not None:
             shopping = await seed_plan(player, shop_label, seed_order.crops, language, seed_order.available_dough, records)
-        target = seed_shopping.funding_gap(shopping)
+        target = target_dough or seed_shopping.funding_gap(shopping)
         if harvest is not None:
             if shop_label is not None:
                 sale = await plan_harvest_sale(shop_label, harvest, 1, target_dough=target)
@@ -1542,6 +1545,8 @@ def application(settings: CommunitySettings, keys=None):
                         "price_range_lookup": "assess_home_crop_bids", "label": shop_label,
                         "source": shop["source"], "observed_at": shop["observed_at"], "bids": bids,
                         "expires_unix": shop["facts"]["crop_refresh_end_unix"]})
+        if target_dough is not None:
+            prioritize_target(suggestions, sale or (bag_sale or {}).get("sale"))
         include_gift_check(suggestions, bag_sale, shopping)
         reward_info = {}
         if prioritize_reward:
@@ -1570,6 +1575,7 @@ def application(settings: CommunitySettings, keys=None):
                       "Name a creature to find or a dish to cook. You can look these up before sharing a planet.")
         return {"recommendations": suggestions, **goals, "session_settings": settings,
                 **({"shop_label": shop_label} if shop_label is not None else {}),
+                **({"target_dough": target_dough} if target_dough is not None else {}),
                 **({"seed_plan": shopping} if shopping is not None else {}),
                 **({"birthday_plan": birthday_plan} if birthday_plan is not None else {}),
                 **({"neighbor_round": neighbor_round} if neighbor_round is not None else {}),

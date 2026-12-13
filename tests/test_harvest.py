@@ -53,7 +53,9 @@ class HarvestSales(unittest.TestCase):
         target = compare(43)["target_sale"]
         self.assertEqual((target["visit_code"], target["units"], target["proceeds_dough"]), ("Hill", 3, 45))
         self.assertEqual([line["crop"] for line in target["lines"]], ["Corn"])
+        self.assertEqual([(r["crop"], r["quantity"]) for r in target["unsold_priced_stacks"]], [("Wheat", 2)])
         mixed = compare(60)["target_sale"]
+        self.assertEqual([(r["crop"], r["quantity"]) for r in mixed["unsold_priced_stacks"]], [("Corn", 1)])
         self.assertEqual([(r["quantity"], r["visit_code"]) for r in mixed["lines"]], [(2, "Orchard"), (2, None)])
         self.assertEqual(compare(75)["target_sale"]["short_by_dough"], 3)
         stacks.append(HarvestStack(crop="Missing", quantity=4))

@@ -84,6 +84,55 @@ def harvest_suggestion(comparison: dict) -> dict:
             "known_proceeds": subtotal, "unpriced_crops": missing}
 
 
+def check_sale_target(target: int | None, *, selling: bool, buying_seeds: bool) -> None:
+    """Keep the visit's sale and its funding purpose unambiguous."""
+    if target is None:
+        return
+    if buying_seeds:
+        raise ConflictingHarvest("A seed order already calculates its own shortfall. Choose one sale target for this visit.")
+    if not selling:
+        raise ConflictingHarvest("Supply a harvest or select recorded bag surplus to raise Dough.")
+
+
+def target_move(target: dict, reason: str, *, for_seeds: bool = False) -> tuple[str, str]:
+    """Describe only the units needed for the target, even if a different route maximizes the full sale."""
+    if not target["lines"]:
+        return "Check the crop bids before selling.", reason + " No confirmed bid raises Dough from these stacks."
+    if target["short_by_dough"]:
+        return (f"Allow for a {target['short_by_dough']} Dough gap even after selling.",
+                reason + f" The most the confirmed bids could bring in on one trip is {target['proceeds_dough']} Dough.")
+    lines = target["lines"]
+    if len(lines) == 1:
+        line = lines[0]
+        where = f"at buyer {line['visit_code']}" if line["visit_code"] else "at home"
+        action = f"Check the bid for {line['quantity']} × {line['crop']} {where}."
+    else:
+        purpose = "before buying seeds" if for_seeds else "before selling"
+        action = f"Check the bids for {target['units']} units {purpose}."
+        reason += " Check " + ", ".join(f"{r['quantity']} × {r['crop']} at {r['visit_code'] or 'home'}" for r in lines) + "."
+    if not for_seeds:
+        return action, reason + f" No smaller sale meets it at the confirmed bids. This one could raise {target['proceeds_dough']} Dough."
+    return action, reason + f" That sale could bring in {target['proceeds_dough']} Dough and cover the {target['target_dough']} Dough gap."
+
+
+def prioritize_target(suggestions: list[dict], sale: dict | None) -> None:
+    """Replace the full sale with the requested amount. Both routes use the same crop stacks."""
+    if not sale or not (target := sale.get("target_sale")):
+        return
+    for index, row in enumerate(suggestions):
+        if row.get("market_status") != "compared":
+            continue
+        sale["whole_harvest_alternative"] = {k: v for k, v in row.items() if k != "action"}
+        reason = f"Your target is {target['target_dough']} Dough."
+        if "unpriced_item_ids" in row:
+            reason += " Only priced surplus from your dated bag counts is included."
+        action, reason = target_move(target, reason)
+        suggestions.pop(index)
+        row.update(action=action, reason=reason, visit_code=target["visit_code"])
+        suggestions.insert(0, row)
+        return
+
+
 def include_harvest(suggestions: list[dict], comparison: dict) -> list[dict]:
     """Lead with an identified buyer. Keep a price-check step behind the player's own goals."""
     move = harvest_suggestion(comparison)
@@ -177,11 +226,17 @@ def target_sale(routes: list[dict], target: int) -> dict:
         # The highest n bids give an upper bound on the proceeds of any n units on this route.
         proceeds = units = 0
         lines = []
+        unsold = []
         for line in sorted(route["lines"], key=lambda row: row["unit_bid"] or 0, reverse=True):
             bid = line["unit_bid"]
-            if not bid or proceeds >= target:
+            if not bid:
                 break
-            quantity = min(line["quantity"], (target - proceeds + bid - 1) // bid)
+            gap = max(0, target - proceeds)
+            quantity = min(line["quantity"], (gap + bid - 1) // bid)
+            if quantity < line["quantity"]:
+                unsold.append({"crop": line["display_name"], "item_id": line["item_id"], "quantity": line["quantity"] - quantity})
+            if not quantity:
+                continue
             proceeds += bid * quantity
             units += quantity
             lines.append({"crop": line["display_name"], "item_id": line["item_id"], "quantity": quantity,
@@ -189,6 +244,7 @@ def target_sale(routes: list[dict], target: int) -> dict:
                           "unit_bid": bid, "proceeds_dough": bid * quantity})
         code = route["visit_code"] if any(line["visit_code"] for line in lines) else None
         return {"target_dough": target, "visit_code": code, "lines": lines, "units": units,
+                "unsold_priced_stacks": unsold,
                 "proceeds_dough": proceeds, "short_by_dough": max(0, target - proceeds)}
 
     return min(map(price, routes), key=lambda row: (row["short_by_dough"], row["units"], row["visit_code"] or ""))

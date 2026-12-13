@@ -133,6 +133,11 @@ def display_changes(brief: dict, *, interactive: bool = False) -> str:
     return "\n".join(lines)
 
 
+def unsold_stacks(target: dict) -> str:
+    """Only these offered units have a price and remain after the proposed sale."""
+    return ", ".join(f"{r['quantity']} x {plain(r['crop'])}" for r in target["unsold_priced_stacks"])
+
+
 def harvest_lines(sale: dict) -> list[str]:
     """Show which stacks to carry on the single trip the planner selected."""
     if sale["status"] == "choose_crop_id":
@@ -143,6 +148,17 @@ def harvest_lines(sale: dict) -> list[str]:
     trips = sale["complete_trips"] or sale["partial_trips"]
     option = trips[0] if trips else sale["home"]
     lines = ["", "Your harvest"]
+    if target := sale.get("target_sale"):
+        lines.append(f"   Raise {target['target_dough']} Dough")
+        for item in target["lines"]:
+            where = plain(item["visit_code"] or "home")
+            lines.append(f"   {item['quantity']} x {plain(item['crop'])}: {where} at {item['unit_bid']} = {item['proceeds_dough']} Dough")
+        lines.append(f"   From this sale: {target['proceeds_dough']} Dough")
+        if left := unsold_stacks(target):
+            lines.append("   Left from the priced stacks: " + left)
+        if target["short_by_dough"]:
+            lines.append(f"   Still needed: {target['short_by_dough']} Dough")
+        lines.append("   Alternative: sell all priced stacks instead")
     for row in option["lines"]:
         stack = f"{row['quantity']} x {plain(row.get('display_name') or row['crop'])}"
         if row["proceeds"] is None:
@@ -1169,6 +1185,7 @@ def edit_packing(args: argparse.Namespace, page: dict, command: str, value: str)
     if command == "sell":
         if value.lower() == "off":
             args.keep_in_bag = args.crafts_before_sale = None
+            args.target_dough = None
             args.crafts_by_goal.clear()
         elif not value:
             args.keep_in_bag = args.keep_in_bag or {}
@@ -1377,6 +1394,8 @@ def session_seeds(args: argparse.Namespace, query: str, sale: dict | None) -> No
         return
     print("From this visit's harvest estimate | check quantities and bids before selling.")
     proceeds = target["proceeds_dough"]
+    if left := unsold_stacks(target):
+        print("Left from the priced stacks: " + left)
     lines = [f"{line['quantity']} x {plain(line['crop'])} at {plain(line['visit_code'] or 'home')}" for line in target["lines"]]
     if gap := target["short_by_dough"]:
         print(" + ".join(lines))
@@ -1599,6 +1618,7 @@ def session_help() -> None:
     print("Try 'changes today', 'changes yesterday' or 'changes 2026-03-01 09:00' in local time.")
     print("Use 'estimate' for a visit-only time or 'estimate off' to restore all saved estimates.")
     print("Use 'first' to try a goal first this visit or 'first off' to use the usual order.")
+    print("With a harvest or bag sale, use 'raise 50' for the fewest units or 'raise off' for all priced stacks.")
     print("Type 'tasks wheel' to find a task or 'tasks total 2' to set your First Bazaar count.")
     print("Type 'keepsake' for Neighbors, 'keepsake Heyu' for stages or 'keepsake / NAME' to find a reward.")
     print("Type 'plot wheat' to check a crop or 'prices' for home bids, history and price targets.")
@@ -1691,6 +1711,19 @@ def session_choice(args, first, remaining, reopen, skipped, sale, birthdays) -> 
                 if session_tasks(args, choice[5:].strip()):
                     return "refresh"
                 continue
+            if choice == "raise" or choice.startswith("raise "):
+                amount = choice[5:].strip()
+                if amount == "off":
+                    args.target_dough = None
+                elif not (args.sell or args.keep_in_bag is not None or args.crafts_before_sale or args.crafts_by_goal):
+                    print("Start a sale with 'sell' in the kitchen or open a plan with --sell.")
+                    continue
+                elif amount.isdecimal() and int(amount) > 0:
+                    args.target_dough = int(amount)
+                else:
+                    print("Use 'raise 50' for a positive Dough target or 'raise off' to clear it.")
+                    continue
+                return "refresh"
             if choice == "first":
                 if goal := choose_open_goal("try first"):
                     args.first_goal_id = goal["id"]
@@ -1762,8 +1795,10 @@ def play_session(args, harvest, keep, cooking) -> None:
                          creature_outing=args.creature_outing, harvest=harvest, birthdays_on=args.birthdays_on,
                          visits_since=args.visits_since, skip_goal_ids=args.skip_goal_ids, visit_estimates=args.visit_estimates,
                          first_goal_id=args.first_goal_id)
+            selling = harvest or args.keep_in_bag is not None or args.crafts_before_sale or args.crafts_by_goal
             try:
                 result = asyncio.run(what_should_i_do_next(**visit, keep_in_bag=args.keep_in_bag,
+                                                           target_dough=args.target_dough if selling else None,
                                                            crafts_before_sale=args.crafts_before_sale,
                                                            crafts_by_goal=args.crafts_by_goal))
             except ConflictingHarvest as error:
@@ -1837,6 +1872,7 @@ def main(argv=None):
     parser.add_argument("--sell", nargs=2, metavar=("CROP", "QUANTITY"), action="append",
                         help="Value a harvest stack using your saved shop and board. Repeat for more crops.")
     parser.add_argument("--sell-from-bag", action="store_true", help="Compare the sale of recorded crops on one planet")
+    parser.add_argument("--target-dough", type=int, help="Raise this amount from the fewest priced units")
     parser.add_argument("--cook-before-selling", nargs=2, metavar=("DISH", "CRAFTS"), action="append",
                         help="Set aside ingredients before pricing the surplus. Use an English recipe name or catalogue slug. Repeat for several dishes.")
     parser.add_argument("--keep", nargs=2, metavar=("ITEM_ID", "QUANTITY"), action="append",
@@ -1920,6 +1956,9 @@ def main(argv=None):
             args.subgroup = subgroup_counts(args.subgroup)
         except ValueError as error:
             parser.error(str(error))
+    if args.target_dough is not None and (args.target_dough <= 0 or args.command or not (
+            args.sell or args.keep or args.sell_from_bag or args.cook_before_selling)):
+        parser.error("--target-dough needs a positive amount and a harvest or recorded bag sale.")
     if (args.keep or args.sell_from_bag or args.cook_before_selling) and (args.sell or args.command):
         parser.error("Use recorded bag sale options when opening a plan without explicit --sell quantities.")
     keep = {} if args.sell_from_bag else None

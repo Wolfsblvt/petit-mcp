@@ -1005,6 +1005,41 @@ async def browser_specimen():
                     removed = await client.call_tool("forget_neighbor_visit", report)
                     assert not removed.isError
                     stacks = [{"crop": "Wheat", "quantity": 2}, {"crop": "Corn", "quantity": 6}]
+                    # A separate sale target can use a different buyer than the full harvest.
+                    direct = {**planets[0], "harvest": stacks}
+                    await page.evaluate("window.requests=[]")
+                    with patch.dict(os.environ, {"PETIT_STATE_DIR": state}), \
+                            patch("petit_mcp.server.get_market_observation", side_effect=lambda kind="shop": markets[kind]):
+                        priced_stacks = [HarvestStack(**s) for s in stacks]
+                        full_sale = await what_should_i_do_next(**planets[0], harvest=priced_stacks)
+                        await deliver(method="ui/notifications/tool-input", params={"arguments": direct})
+                        await deliver(method="ui/notifications/tool-result", params={"structuredContent": full_sale})
+                        await frame.get_by_text("Raise a specific amount", exact=True).click()
+                        amount = frame.get_by_role("spinbutton", name="Dough to raise")
+                        await amount.fill("16")
+                        await amount.press("Enter")
+                        await page.wait_for_function("requests.length === 1")
+                        request = await page.evaluate("requests[0]")
+                        assert request["params"]["arguments"] == {**direct, "target_dough": 16}
+                        smaller = await what_should_i_do_next(**planets[0], harvest=priced_stacks, target_dough=16)
+                        await deliver(id=request["id"], result={"structuredContent": smaller})
+                        await frame.get_by_text("18 Dough from the sale · 2 Dough above target").wait_for()
+                        await frame.get_by_text("Left from the priced stacks · 6 × Corn").wait_for()
+                        assert "Visit code: Garden" in await frame.locator("#first").inner_text()
+                        assert "Visit code: Hill" not in await frame.locator("#first").inner_text()
+                        await frame.get_by_text("Compare selling all available stacks instead", exact=True).click()
+                        await frame.get_by_text("6 × Corn — Hill · 7 Dough each = 42 Dough").wait_for()
+                        await page.wait_for_function("requests.length === 2")
+                        assert await page.evaluate("requests[1].params.structuredContent.target_dough") == 16
+                        await frame.get_by_text("Change sale target", exact=True).click()
+                        assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                        await frame.get_by_role("button", name="Use full harvest").click()
+                        await page.wait_for_function("requests.length === 3")
+                        reset = await page.evaluate("requests[2]")
+                        assert reset["params"]["arguments"] == {**direct, "target_dough": None}
+                        await deliver(id=reset["id"], result={"structuredContent": full_sale})
+                        await frame.get_by_text("Visit code: Hill", exact=True).wait_for()
+                        await page.wait_for_function("requests.length === 4")
                     trip = {**planets[0], "harvest": stacks, "seed_order": {"crops": {"Rice": 6}, "available_dough": 2}}
                     excessive = {**trip, "seed_order": {"crops": {"Rice": 8}, "available_dough": 2}}
                     await page.evaluate("window.requests=[]")

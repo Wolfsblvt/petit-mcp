@@ -756,9 +756,8 @@
       return button;
     }
 
-    function seedSale(plan, sale) {
+    function saleOptions(target, alternative, sale, forSeeds) {
       const area = element("div", "", "comparison");
-      const target = plan.to_cover_gap;
       if (target?.lines.length) {
         const stacks = element("ul", "");
         for (const line of target.lines) {
@@ -767,12 +766,17 @@
             line.unit_bid + " each = " + line.proceeds_dough + " Dough"));
         }
         const balance = target.short_by_dough ? target.short_by_dough + " Dough still needed"
-          : (target.proceeds_dough - target.target_dough) + " Dough left after seeds";
-        area.append(element("h2", "For this seed list"), stacks,
+          : (target.proceeds_dough - target.target_dough) + (forSeeds ? " Dough left after seeds" : " Dough above target");
+        const title = target.short_by_dough ? "Best available sale" : "Smallest sale";
+        area.append(element("h2", forSeeds ? "For this seed list" : title), stacks,
           element("p", target.proceeds_dough + " Dough from the sale · " + balance));
+        if (target.unsold_priced_stacks?.length) {
+          const left = target.unsold_priced_stacks.map(row => row.quantity + " × " + row.crop);
+          area.append(element("p", "Left from the priced stacks · " + left.join(", ")));
+        }
       }
-      if (plan.whole_harvest_alternative) {
-        const other = harvestDetails(plan.whole_harvest_alternative, sale, "Compare selling all available stacks instead");
+      if (alternative) {
+        const other = harvestDetails(alternative, sale, "Compare selling all available stacks instead");
         if (other) {
           // An over-limit order can still show a full-harvest alternative without a funding bid.
           if (!target && Number.isFinite(sale.period_ends_unix)) area.dataset.bidEnd = sale.period_ends_unix;
@@ -780,6 +784,37 @@
         }
       }
       return area;
+    }
+
+    function saleTargetEditor(target) {
+      const details = element("details", "", "comparison");
+      const field = element("fieldset", "");
+      const controls = element("div", "", "options");
+      const amount = document.createElement("input");
+      amount.type = "number";
+      amount.inputMode = "numeric";
+      amount.min = "1";
+      amount.max = String(Number.MAX_SAFE_INTEGER);
+      amount.required = true;
+      amount.value = target ?? "";
+      amount.setAttribute("aria-label", "Dough to raise");
+      const apply = element("button", "Find smallest sale");
+      apply.type = "button";
+      apply.onclick = () => {
+        if (amount.reportValidity()) choose("this sale", {target_dough: amount.valueAsNumber});
+      };
+      amount.addEventListener("keydown", event => { if (event.key === "Enter") apply.click(); });
+      controls.append(amount, apply);
+      if (target) {
+        const clear = element("button", "Use full harvest");
+        clear.type = "button";
+        clear.onclick = () => choose("this sale", {target_dough: null});
+        controls.append(clear);
+      }
+      field.append(element("legend", "Dough to raise"), controls,
+        element("p", "Compare the fewest units at home or with one buyer. Your counts stay the same.", "source"));
+      details.append(element("summary", target ? "Change sale target" : "Raise a specific amount"), field);
+      return details;
     }
 
     function seedTrip(plan) {
@@ -858,7 +893,9 @@
         block.append(options);
       }
       const seeds = row.seed_shopping && plan.seed_plan?.status === "planned" ? plan.seed_plan : null;
-      if (seeds?.to_cover_gap || seeds?.whole_harvest_alternative) block.append(seedSale(seeds, sale));
+      if (seeds?.to_cover_gap || seeds?.whole_harvest_alternative) {
+        block.append(saleOptions(seeds.to_cover_gap, seeds.whole_harvest_alternative, sale, true));
+      }
       if (row.creature_outing && outing) {
         const report = outing.report;
         const hour = report.planet_hour == null ? "" : report.planet_hour + ":00";
@@ -899,8 +936,14 @@
         if (row.coverage) details.append(element("p", row.coverage, "source"));
         block.append(details);
       }
-      const harvest = harvestDetails(row, sale);
-      if (harvest) block.append(harvest);
+      if (row.market_status === "compared" && sale?.status === "compared") {
+        const harvest = plan.target_dough ? saleOptions(sale.target_sale, sale.whole_harvest_alternative, sale, false)
+                                          : harvestDetails(row, sale);
+        if (harvest) block.append(harvest);
+        if (!plan.seed_plan && hostCapabilities.serverTools && toolArguments && !toolArguments.seed_order) {
+          block.append(saleTargetEditor(plan.target_dough));
+        }
+      }
       if (seeds) result.append(seedTrip(seeds));
       return result;
     }
