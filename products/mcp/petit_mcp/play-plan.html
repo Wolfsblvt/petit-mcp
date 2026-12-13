@@ -1,6 +1,8 @@
     <section id="card" hidden>
       <p class="label">First move</p>
       <div id="first"></div>
+      <p id="time" hidden></p>
+      <details id="rest" hidden><summary id="rest-title"></summary><ol id="later" start="2"></ol></details>
       <div id="plot-result"></div>
       <div id="checklist"></div>
       <!-- task search -->
@@ -9,7 +11,6 @@
       <p id="planet-status" class="source" role="status" hidden></p>
       <div id="skipped"></div>
       <div id="bag"></div>
-      <p id="time" hidden></p>
       <div id="longer-visit"></div>
       <fieldset id="duration" hidden>
         <legend>Minutes for this visit</legend>
@@ -110,7 +111,6 @@
         </div>
         <p class="source">Your assistant receives the counts you compare. Your journal stays unchanged.</p>
       </details>
-      <details id="rest" hidden><summary id="rest-title"></summary><ol id="later" start="2"></ol></details>
     </section>
     <script>
     const toolName = "what_should_i_do_next";
@@ -939,7 +939,9 @@
         later.append(li);
       }
       byId("rest").hidden = later.childElementCount === 0;
-      byId("rest-title").textContent = "More in this plan (" + later.childElementCount + ")";
+      byId("rest-title").textContent = rows[0].gift_matches?.length
+        ? "Check the sale and next steps"
+        : "More in this plan (" + later.childElementCount + ")";
       checkPrices();
       byId("status").hidden = true;
       byId("card").hidden = false;

@@ -916,6 +916,12 @@ async def browser_specimen():
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": checked})
                     await frame.get_by_role("heading", name="Recount Regular Wheat before selling.").wait_for()
                     assert "Gift reported" in await frame.locator("#first").inner_text()
+                    sale_summary = frame.get_by_text("Check the sale and next steps", exact=True)
+                    await iframe.evaluate("f => f.contentWindow.scrollTo(0,0)")
+                    assert await sale_summary.evaluate("e => e.getBoundingClientRect().top >= 0 && e.getBoundingClientRect().bottom <= innerHeight")
+                    await sale_summary.click()
+                    assert "18 Dough from the sale" in await frame.locator("#later").inner_text()
+                    await sale_summary.click()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     removed = await client.call_tool("forget_neighbor_visit", report)
                     assert not removed.isError
