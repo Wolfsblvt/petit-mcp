@@ -15,7 +15,7 @@ from . import account, catalogue, checkin, crop_prices, farming, gathering, hunt
 from .journal import Journal
 from . import arbor, bag_names, daily_tasks, memos, seed_shopping, snowfall, wallet
 from .connection_status import connection_status, saved_check_in
-from .harvest import (ConflictingHarvest, DoughTarget, Harvest, harvest_sale, include_gift_check, include_harvest,
+from .harvest import (ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
                       include_recorded_harvest, planet_bag_sale, visit_crafts)
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          Name, Note, ReportOffset, recent_reports, target_suggestion)
@@ -742,6 +742,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     Pass visit_estimates by open goal ID to try player-supplied minutes without changing saved estimates.
     Use crafts_by_goal for additional batches only if an open goal fits, e.g. {"bake": {"buns": 2}}.
     Give seed_order with crops and optional available_dough to compare seed costs with a harvest or recorded surplus.
+    For a single stack to fund seeds, crop and quantity work like a one-item harvest.
     Use crafts_before_sale for batches to reserve regardless of which goals fit. Counts add together.
     Pass reported subgroup_counts to prioritize nearby Omnidex rewards for this visit, even without a card.
     Give plot for one growing crop. Only report watering and pests actually checked this stage.
@@ -751,6 +752,9 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     pricing_bag = keep_in_bag is not None or crafts_before_sale is not None or bool(crafts_by_goal)
     if pricing_bag and (crop is not None or harvest is not None):
         raise ConflictingHarvest("Choose either recorded bag surplus or explicitly supplied harvest quantities.")
+    if seed_order is not None and crop is not None:
+        harvest = [HarvestStack(crop=crop, quantity=quantity)]
+        crop = None
     book = journal()
     settings = session_settings(book.play_preferences() if use_saved_preferences else {}, minutes, collection_focus,
                                 omnidex_rewards.session_priority(prioritize_reward, subgroup_counts))

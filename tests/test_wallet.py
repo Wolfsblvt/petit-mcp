@@ -91,6 +91,14 @@ class PlayerWallet(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("after_sale", excessive["seed_plan"])
             self.assertIn("whole_harvest_alternative", excessive["seed_plan"])
             self.assertFalse(any(row.get("market_status") == "compared" for row in excessive["recommendations"]))
+            # One stack can be named either way in a private assistant conversation.
+            for rice in (3, 4, 7):
+                seeds = Order(crops={"Rice": rice}, available_dough=2)
+                one = await server.what_should_i_do_next(seed_order=seeds, crop="Wheat", quantity=5)
+                stack = await server.what_should_i_do_next(seed_order=seeds, harvest=[HarvestStack(crop="Wheat", quantity=5)])
+                self.assertEqual(one["recommendations"], stack["recommendations"])
+                self.assertEqual(one["seed_plan"], stack["seed_plan"])
+                self.assertEqual(one["harvest_comparison"], stack["harvest_comparison"])
             shop["facts"]["crops"].append({"id": 2, "name": "Corn", "unit_price": 3})
             board["facts"]["entries"].append({"id": 2, "name": "Corn", "unit_price": 7,
                                               "stale_period": False, "visit_code": "Hill"})
