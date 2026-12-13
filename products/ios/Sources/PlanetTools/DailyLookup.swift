@@ -36,10 +36,22 @@ enum DailyLookup {
         return lines.joined(separator: "\n")
     }
 
-    static let openTasks: Value = ["type": "array", "items": ["type": "object", "additionalProperties": false,
+    static let taskSchema: Value = ["type": "object", "additionalProperties": false,
         "required": ["board", "title"], "properties": [
             "board": boardSchema,
-            "title": ["type": "string", "minLength": 1], "set": ["type": "integer", "minimum": 1]]]]
+            "title": ["type": "string", "minLength": 1], "set": ["type": "integer", "minimum": 1]]]
+    static let openTasks: Value = ["type": "array", "items": taskSchema]
+
+    static func parseTask(_ task: Value) throws -> (DailyGuide.Board, String, Int?) {
+        guard case .object(let fields) = task, fields.keys.allSatisfy({ ["board", "title", "set"].contains($0) }),
+              case .string(let name) = fields["board"], let board = DailyGuide.Board(rawValue: name),
+              case .string(let title) = fields["title"], !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw MCPError.invalidParams("Each open task needs its board and title.")
+        }
+        guard let value = fields["set"] else { return (board, title, nil) }
+        guard case .int(let number) = value, number > 0 else { throw MCPError.invalidParams("Use a positive set number.") }
+        return (board, title, number)
+    }
 
     static let tool = Tool(name: "plan_daily_tasks", title: "Which open tasks share an objective?",
         description: "Supply only the player's open tasks. Match exact English titles or objectives on the indicated board. Give the set if known. Optionally supply the number of first Bazaar tasks already completed.",
@@ -79,18 +91,11 @@ enum DailyLookup {
         var openIDs: [Int] = []
         var lines: [String] = []
         for task in tasks {
-            guard case .object(let fields) = task, fields.keys.allSatisfy({ ["board", "title", "set"].contains($0) }),
-                  case .string(let name) = fields["board"], let board = DailyGuide.Board(rawValue: name),
-                  case .string(let title) = fields["title"], !title.isEmpty else {
-                throw MCPError.invalidParams("Each open task needs its board and title.")
-            }
+            let (board, title, number) = try parseTask(task)
             var matches = guide.entries.filter { item in
                 item.board == board && [item.title, item.action].contains { $0.localizedCaseInsensitiveCompare(title) == .orderedSame }
             }
-            if let value = fields["set"] {
-                guard case .int(let number) = value, number > 0 else { throw MCPError.invalidParams("Use a positive set number.") }
-                matches.removeAll { !$0.sets.contains(number) }
-            }
+            if let number { matches.removeAll { !$0.sets.contains(number) } }
             if matches.count == 1, let match = matches.first {
                 openIDs.append(match.id)
             } else if matches.isEmpty {

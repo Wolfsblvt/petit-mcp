@@ -123,6 +123,15 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Saved checklist"].tap()
         XCTAssertTrue(app.buttons["Mark done Footprints · Garden day · Set 1"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Mark done Mingle · Water the pear trees"].exists)
+        app.buttons["Add by name"].tap()
+        let title = app.textFields["Task title in game"]
+        guard title.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        title.tap()
+        title.typeText("Orchard")
+        app.buttons["Add task"].tap()
+        let added = app.buttons["Mark done Footprints · Orchard"]
+        if !added.waitForExistence(timeout: 5) { list.swipeUp() }
+        XCTAssertTrue(added.waitForExistence(timeout: 5), app.debugDescription)
     }
 
     func testCheckAPlotAndPlanAnotherVisit() {

@@ -337,6 +337,10 @@ Open **Web check-in rewards → Read this month’s rewards** for the public [Ho
 
 Open **Daily tasks** from the journal for a device checklist or from a planet for that planet’s checklist. With no open goals or saved checklist, **What should I do first? → Match daily tasks** opens the guide with **Shared objectives only** on.
 
+To enter a task without a guide, choose **Add by name** in **Daily tasks** before selecting guide results, or in **Saved checklist**. Pick a board, type the title and add a set number if you see one. **Add task** keeps earlier checkmarks and the original checklist date. Swipe left on a saved counter and choose **Remove** to drop just that counter. Removing the last one clears the list.
+
+The local assistant can use `add_saved_task` with `board`, `title` and an optional `set` in an open plan. Tasks entered by name stay separate from guide entries. Check the objective in game. The Keepsake budget counts only rewards from the guide.
+
 Search for a title, set or board. A matching objective brings in its other counters, even under a different title. Turn off the filter to browse every task. Select only tasks open in your game. Check the objective and set when titles repeat.
 
 **Selected** puts shared activities first. To budget time for one, save it as a goal with your own estimate. For the next one-time Bazaar reward, choose **First Bazaar tasks** and enter your completed count.

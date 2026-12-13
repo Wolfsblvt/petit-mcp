@@ -27,6 +27,8 @@ struct DailyGuideView: View {
                     Button("Selected (\(openIDs.count))") {
                         proxy.scrollTo("selection", anchor: .top)
                     }
+                } else {
+                    TaskByNameButton(journal: journal, scope: scope, checklist: checklist) { checklist = $0 }
                 }
             }
         }
@@ -92,6 +94,7 @@ struct DailyGuideView: View {
                 if !sample { Link("Miracle Parade · Tasks", destination: DailyGuide.source) }
             } else if let failure {
                 Text(failure)
+                Text("Use Add by name to keep a checklist without the guide.").font(.footnote)
                 Button("Try again") { attempt += 1 }
             } else { ProgressView("Opening task boards…") }
         }
@@ -183,6 +186,85 @@ struct DailyGuideView: View {
                 checklist = selection
             } catch {
                 saveError = "Couldn’t save this checklist. Reopen Daily tasks to check the current plan."
+            }
+        }
+    }
+}
+
+/// The saved list stays usable before a public guide has ever loaded.
+private struct TaskByNameButton: View {
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let checklist: DailyGuide.Checklist?
+    let updated: (DailyGuide.Checklist) -> Void
+    @State private var adding = false
+
+    var body: some View {
+        Button("Add by name") { adding = true }
+            .sheet(isPresented: $adding) {
+                TaskByNameForm(journal: journal, scope: scope, checklist: checklist, updated: updated)
+            }
+    }
+}
+
+private struct TaskByNameForm: View {
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let checklist: DailyGuide.Checklist?
+    let updated: (DailyGuide.Checklist) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var board = DailyGuide.Board.footprints
+    @State private var title = ""
+    @State private var number = ""
+    @State private var failure: String?
+    @State private var saving = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Board", selection: $board) {
+                        ForEach(DailyGuide.Board.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }
+                    TextField("Task title in game", text: $title).autocorrectionDisabled()
+                    TextField("Set number (optional)", text: $number).keyboardType(.numberPad)
+                } footer: {
+                    Text("This adds an open task to your saved checklist. Check objectives and rewards in game.")
+                }
+                if let checklist, !Calendar.current.isDateInToday(checklist.savedAt) {
+                    Text("Your checklist started \(checklist.savedAt.formatted()). Check which tasks are still open.")
+                }
+                if let failure { Text(failure).foregroundStyle(.red) }
+            }
+            .navigationTitle("Add a task")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Add task") { save() }
+                        .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .disabled(saving)
+            .interactiveDismissDisabled(saving)
+        }
+    }
+
+    private func save() {
+        saving = true
+        Task { @MainActor in
+            defer { saving = false }
+            do {
+                let setNumber = Int(number)
+                if !number.isEmpty && setNumber == nil { throw DailyGuide.Checklist.ReportError.invalid }
+                let next = try DailyGuide.Checklist(adding: title, on: board, setNumber: setNumber, to: checklist)
+                try await journal.saveChecklist(next, replacing: checklist, in: scope)
+                updated(next)
+                dismiss()
+            } catch let error as DailyGuide.Checklist.ReportError {
+                failure = error.localizedDescription
+            } catch {
+                failure = "Couldn’t add this task. Reopen the checklist to see your latest changes."
             }
         }
     }
@@ -299,6 +381,10 @@ struct SavedChecklistView: View {
         }
         .disabled(saving)
         .navigationTitle("Saved checklist")
+        .toolbar {
+            TaskByNameButton(journal: journal, scope: scope, checklist: checklist) { checklist = $0 }
+                .disabled(saving)
+        }
         .alert("Couldn’t update these tasks", isPresented: $failed) {
             Button("Back to plan") { dismiss() }
         } message: { Text("Reopen the checklist to see the latest saved selection.") }
@@ -307,11 +393,15 @@ struct SavedChecklistView: View {
     private func row(_ entry: DailyGuide.Entry, done: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(entry.label)
+            if !entry.note.isEmpty { Text(entry.note).font(.footnote).foregroundStyle(.secondary) }
             if !entry.prizes.isEmpty { Text(entry.prizes).font(.footnote).foregroundStyle(.secondary) }
             if done { Text(entry.action).foregroundStyle(.secondary) }
             Button(done ? "Reopen" : "Mark done") { apply(checklist.changing(entry.id, done: !done)) }
                 .buttonStyle(.borderless)
                 .accessibilityLabel((done ? "Reopen " : "Mark done ") + entry.label)
+        }
+        .swipeActions(allowsFullSwipe: false) {
+            Button("Remove", role: .destructive) { apply(checklist.removing(entry.id)) }
         }
     }
 

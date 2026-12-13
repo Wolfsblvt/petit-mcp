@@ -9,6 +9,11 @@ enum PlayGoalTools {
                             inputSchema: ["type": "object", "properties": .object([:]), "additionalProperties": false],
                             annotations: .init(readOnlyHint: true, openWorldHint: false))
 
+    static let addTask = Tool(name: "add_saved_task", title: "Add a task by name",
+                              description: "When asked, add one open task to this plan’s saved checklist using the player’s board, title and optional set. Works offline. Never infer rewards or completion.",
+                              inputSchema: DailyLookup.taskSchema,
+                              annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false))
+
     static let setTask = Tool(name: "set_saved_task_done", title: "Check or reopen a saved task",
                               description: "When asked, set one local checkmark by task_id from list_saved_tasks. Ask which board if unclear. Shared objectives can have separate counters. Never changes the game or claims rewards.",
                               inputSchema: ["type": "object", "additionalProperties": false, "required": ["task_id", "done"],
@@ -30,6 +35,20 @@ enum PlayGoalTools {
                                 "priority": ["type": "integer", "minimum": 1, "maximum": 5],
                                 "estimated_minutes": ["type": "integer", "minimum": 1, "maximum": 1440]]],
                              annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: true))
+
+    static func addCounter(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
+        let (board, title, number) = try DailyLookup.parseTask(.object(arguments))
+        let plan = try await journal.read(scope)
+        do {
+            let next = try DailyGuide.Checklist(adding: title, on: board, setNumber: number, to: plan.checklist)
+            try await journal.saveChecklist(next, replacing: plan.checklist, in: scope)
+            return "Added to this plan. Nothing changed in game.\n" + next.report
+        } catch DailyGuide.Checklist.ReportError.duplicate {
+            return "Already on this checklist. Checkmarks unchanged.\n" + (plan.checklist?.report ?? "")
+        } catch PlayGoalJournal.InputError.changedChecklist {
+            throw MCPError.invalidParams("The checklist changed. Read list_saved_tasks again before updating it.")
+        }
+    }
 
     static func setCheckmark(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope) async throws -> String {
         guard arguments.count == 2, case .string(let id) = arguments["task_id"],

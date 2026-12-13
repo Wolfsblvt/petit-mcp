@@ -829,7 +829,8 @@ struct JournalAnswerLinks: View {
         if used.contains("get_web_check_in_calendar") {
             NavigationLink("Open web check-in rewards") { WebCheckInView() }
         }
-        if !used.isDisjoint(with: ["get_recorded_wallet", "plan_play_session", "list_play_goals", "list_saved_tasks", "set_saved_task_done", "change_play_goal", "plan_neighbor_gift"]) {
+        if !used.isDisjoint(with: ["get_recorded_wallet", "plan_play_session", "list_play_goals", "list_saved_tasks",
+                                   "add_saved_task", "set_saved_task_done", "change_play_goal", "plan_neighbor_gift"]) {
             NavigationLink("Open this play plan") {
                 PlayPlanView(journal: goals, scope: scope, sample: sample, readings: cards, openedFromAnswer: true)
             }

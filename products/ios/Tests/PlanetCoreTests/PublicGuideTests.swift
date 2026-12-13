@@ -302,7 +302,7 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(catalogue.contains("lookup_cooking_recipe"))
         XCTAssertTrue(catalogue.contains("search_daily_tasks"))
         for id in ["list_play_goals", "change_play_goal", "plan_neighbor_gift", "get_home_crop_bids",
-                   "plan_play_session", "latest_planet_reading", "list_saved_tasks", "set_saved_task_done",
+                   "plan_play_session", "latest_planet_reading", "list_saved_tasks", "add_saved_task", "set_saved_task_done",
                    "list_collection_entries", "record_collection_entry", "find_dishes_from_my_bag", "plan_dish_discoveries",
                    "plan_creature_outing", "get_crop_price_history", "change_crop_bag", "get_resident_roster"] {
             XCTAssertFalse(catalogue.contains(id), id)
@@ -399,6 +399,43 @@ final class PublicGuideTests: XCTestCase {
         try await journal.saveChecklist(nil, replacing: marked, in: scope)
         let cleared = try await session.answer("list_saved_tasks")
         XCTAssertEqual(cleared, empty)
+        await session.close()
+    }
+
+    func testAddTasksOfflineAndKeepSeparateCheckmarksWhenANameRepeats() async throws {
+        let journal = PlayGoalJournal()
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal, gradeReader: fixtureReader())
+        let tools = try await session.catalogue()
+        let first = #"{"board":"footprints","title":" Wheel ","set":1}"#
+        let result = try await tools.perform("add_saved_task", argumentsJSON: first)
+        XCTAssertTrue(result.contains("Entered by you"))
+        let initial = try await journal.read(.personal)
+        let list = try XCTUnwrap(initial.checklist)
+        let entry = try XCTUnwrap(list.entries.first)
+        let id = list.taskID(for: entry)
+        let check = #"{"task_id":"\#(id)","done":true}"#
+        _ = try await tools.perform("set_saved_task_done", argumentsJSON: check)
+        let retry = try await tools.perform("add_saved_task", argumentsJSON: first)
+        XCTAssertTrue(retry.contains("1 of 1 checked off"))
+        let second = #"{"board":"footprints","title":"Wheel","set":3}"#
+        let added = try await tools.perform("add_saved_task", argumentsJSON: second)
+        XCTAssertTrue(added.contains("Checked off · Footprints · Wheel · Set 1"))
+        XCTAssertTrue(added.contains("Footprints · Wheel · Set 3"))
+        let saved = try await journal.read(.personal)
+        let both = try XCTUnwrap(saved.checklist)
+        XCTAssertEqual(both.savedAt, list.savedAt)
+        XCTAssertEqual(both.open.first?.tasks.first?.sets, [3])
+        XCTAssertNil(Snowfall.Footprints(both.open))
+        let remaining = try XCTUnwrap(both.removing(entry.id))
+        XCTAssertTrue(remaining.completed.isEmpty)
+        try await journal.saveChecklist(remaining, replacing: both, in: .personal)
+        _ = try await tools.perform("add_saved_task", argumentsJSON: first)
+        do {
+            _ = try await tools.perform("set_saved_task_done", argumentsJSON: check)
+            XCTFail("An old task ID checked a newly added counter")
+        } catch { }
+        let reread = try await journal.read(.personal)
+        XCTAssertEqual(reread.checklist?.completed.count, 0)
         await session.close()
     }
 

@@ -50,6 +50,8 @@ public struct DailyGuide: Decodable, Sendable {
         public let title, action, note, prizes: String
         public let archiboos: Int?
         public fileprivate(set) var sets: [Int]
+        // A handwritten task can reuse a removed row number, never its assistant-facing ID.
+        fileprivate var reportID: UUID?
 
         public var label: String {
             let suffix = sets.isEmpty ? "" : " · Set " + sets.map(String.init).joined(separator: ", ")
@@ -181,7 +183,7 @@ public struct DailyGuide: Decodable, Sendable {
         public let savedAt: Date
         private let referenceDate: Date?
         public var offlineNotice: String? { DailyGuide.notice(referenceDate) }
-        public let entries: [Entry]
+        public private(set) var entries: [Entry]
         public private(set) var completed: Set<Int> = []
 
         public init(guide: DailyGuide, openIDs: [Int], at date: Date = .now) {
@@ -190,11 +192,52 @@ public struct DailyGuide: Decodable, Sendable {
             entries = guide.selection(openIDs)
         }
 
+        public enum ReportError: LocalizedError {
+            case invalid, duplicate
+
+            public var errorDescription: String? {
+                switch self {
+                case .invalid: return "Enter the task title and leave the set blank or use a positive whole number."
+                case .duplicate: return "That task is already on this board. Check its set number or reopen the saved counter."
+                }
+            }
+        }
+
+        /// Preserve the age and checkmarks of an existing list. A player title supplies no guide rewards.
+        public init(adding title: String, on board: Board, setNumber: Int?, to previous: Self?, at date: Date = .now) throws {
+            let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty, (setNumber ?? 1) > 0 else { throw ReportError.invalid }
+            let existing = previous?.entries ?? []
+            guard !existing.contains(where: { entry in
+                entry.board == board && entry.title.caseInsensitiveCompare(name) == .orderedSame
+                    && (setNumber.map { entry.sets.contains($0) } ?? true)
+            }) else { throw ReportError.duplicate }
+            let used = Set(existing.map(\.id))
+            var id = 0
+            while used.contains(id) { id += 1 }
+            let entry = Entry(id: id, board: board, title: name, action: "Check “\(name)” in game.",
+                              note: "Entered by you. Check the objective and rewards in game.", prizes: "",
+                              archiboos: nil, sets: setNumber.map { [$0] } ?? [], reportID: UUID())
+            savedAt = previous?.savedAt ?? date
+            referenceDate = previous?.referenceDate
+            entries = existing + [entry]
+            completed = previous?.completed ?? []
+        }
+
+        /// Removing the last counter clears this plan’s checklist.
+        public func removing(_ id: Int) -> Self? {
+            var changed = self
+            changed.entries.removeAll { $0.id == id }
+            changed.completed.remove(id)
+            return changed.entries.isEmpty ? nil : changed
+        }
+
         public var open: [Activity] { DailyGuide.group(entries.filter { !completed.contains($0.id) }) }
 
         /// The row number alone can refer to an unrelated counter after the player replaces the list.
         public func taskID(for entry: Entry) -> String {
-            String(savedAt.timeIntervalSinceReferenceDate.bitPattern, radix: 36) + "-\(entry.id)"
+            if let reportID = entry.reportID { return reportID.uuidString }
+            return String(savedAt.timeIntervalSinceReferenceDate.bitPattern, radix: 36) + "-\(entry.id)"
         }
 
         /// Describe the saved snapshot even if today's catalogue or the player's boards have changed.
@@ -227,6 +270,7 @@ public struct DailyGuide: Decodable, Sendable {
         var valid: Bool {
             let ids = Set(entries.map(\.id))
             return !entries.isEmpty && ids.count == entries.count && completed.isSubset(of: ids)
+                && Set(entries.map { taskID(for: $0) }).count == entries.count
                 && entries.allSatisfy { !$0.title.isEmpty && !$0.action.isEmpty }
         }
 
