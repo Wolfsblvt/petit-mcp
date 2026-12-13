@@ -182,6 +182,11 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             stops = {stop["name"]: stop for stop in both["suggestions"]}
             self.assertEqual(stops["Brook"]["gift"]["id"], "item.2")
             self.assertEqual(stops["Vale"]["gift_status"], "recount_before_packing")
+            ordered = await server.plan_neighbor_gift_round("42", "one", ["Cove", "Vale", "Brook"], since=at,
+                                                           keep_order=True, limit=1)
+            self.assertEqual(ordered["suggestions"][0]["name"], "Vale")
+            self.assertEqual(ordered["already_visited_since"][0]["name"], "Cove")
+            self.assertEqual(ordered["packing_list"][0]["id"], "item.2")
             server.record_ingredient_count("42", "one", "item.1", 1, at.replace(hour=12))
             refreshed = await server.plan_neighbor_gift_round("42", "one", ["Vale"])
             self.assertEqual(refreshed["packing_list"][0]["id"], "item.1")

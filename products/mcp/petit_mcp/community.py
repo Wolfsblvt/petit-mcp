@@ -980,19 +980,20 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_LOCAL)
     async def plan_neighbor_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
-                                  since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] = 10) -> dict:
-        """Plan visits among selected names, the last shared roster or journaled Neighbors. Give since for this round."""
+                                  since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] = 10,
+                                  keep_order: bool = False) -> dict:
+        """Plan from names, a shared roster or journaled Neighbors. Give since to skip visits and keep_order to follow the supplied candidates in order."""
         player = player_subject()
         latest = await journal.latest_visits(player, uid, server)
         roster = await journal.roster(player, uid, server) if candidates is None else {}
-        return visits.plan(latest, roster, candidates, since, limit)
+        return visits.plan(latest, roster, candidates, since, limit, keep_order=keep_order)
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
                                        since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] = 10,
-                                       language: Language = "eng") -> dict:
-        """Plan whom to visit and allocate one recorded favorite per stop. Give since for the start of this round."""
-        itinerary = await plan_neighbor_round(uid, server, candidates, since, limit)
+                                       language: Language = "eng", keep_order: bool = False) -> dict:
+        """Pack favorites from the recorded bag. Give since to skip reported visits and keep_order to follow the supplied candidates in order."""
+        itinerary = await plan_neighbor_round(uid, server, candidates, since, limit, keep_order)
         player = player_subject()
         records = await journal.ingredient_counts(player, uid, server)
         return await neighbors.pack_round(itinerary, records, language, await journal.gift_times(player, uid, server))

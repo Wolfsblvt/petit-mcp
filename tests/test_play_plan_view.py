@@ -915,6 +915,41 @@ async def browser_specimen():
                     assert "2 left · 1 reported" in await panel.locator("summary").text_content()
                     assert "Vale · Bring one Wheat · loved" in await birthday.inner_text()
                     assert "Unnamed residents · 1" in await birthday.inner_text()
+                    await panel.locator("summary").click()
+                    check = panel.get_by_role("button", name="Check gifts for this round")
+                    assert await check.evaluate("button => button.getBoundingClientRect().height >= 44")
+                    await check.click()
+                    await page.wait_for_function("requests.length === 5")
+                    request = await page.evaluate("requests[4]")
+                    assert request["params"] == {"name": "plan_neighbor_gift_round", "arguments": {
+                        **planets[0], "since": since, "candidates": ["Vale", "Rue"], "limit": 2,
+                        "keep_order": True, "language": "eng"}}
+                    assert await check.is_disabled()
+                    await deliver(id=request["id"], result={"structuredContent": {
+                        "gift_status": "planned", "suggestions": [
+                            {"name": "Vale", "gift": {"name": "Wheat", "reaction": "loved", "counted_quantity": 1,
+                             "counted_at": "2026-03-01T07:42:00Z"}, "last_reported_visit": {"note": "Private clue"}},
+                            {"name": "Rue", "gift_status": "recorded_stock_allocated_to_other_visits",
+                             "check_bag_for": [{"name": "Pear"}]}]}})
+                    await panel.get_by_text("Other stops need the counted favorites. Check your bag for Pear.").wait_for()
+                    assert "Bring one Wheat (loved)." in await panel.inner_text()
+                    assert "1 counted" in await panel.inner_text()
+                    assert "Private clue" not in await panel.inner_text()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await check.click()
+                    await page.wait_for_function("requests.length === 6")
+                    await deliver(id=await page.evaluate("requests[5].id"), result={"structuredContent": {
+                        "gift_status": "planned", "suggestions": [{"name": "Rue"}]}})
+                    await panel.get_by_text("The open stops changed. Update the round to check gifts.").wait_for()
+                    assert "1 counted" not in await panel.inner_text()
+                    assert await panel.locator("li").all_text_contents() == ["Vale · Birthday", "Rue"]
+                    await check.click()
+                    await page.wait_for_function("requests.length === 7")
+                    await deliver(id=await page.evaluate("requests[6].id"), error={"code": -32603, "message": "offline"})
+                    await panel.get_by_text("Couldn’t check gifts. Try again.").wait_for()
+                    assert await page.evaluate("requests.slice(4).map(r => r.method)") == ["tools/call"] * 3
+                    await page.evaluate("requests.splice(4)")
+                    await panel.locator("summary").click()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     await frame.get_by_role("button", name="42 · hill").click()
                     await page.wait_for_function("requests.length === 5")

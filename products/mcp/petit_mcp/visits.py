@@ -71,8 +71,9 @@ def compare_rosters(earlier: dict, latest: dict) -> dict:
             "coverage": "Changes in displayed names on two Planet Cards. Actual move-in and move-out dates are unknown."}
 
 
-def plan(latest: list[dict], roster: dict, candidates: list[str] | None, since: datetime | None, limit: int | None) -> dict:
-    """Unrecorded visits come first, then the least recently visited of the named candidates."""
+def plan(latest: list[dict], roster: dict, candidates: list[str] | None, since: datetime | None,
+         limit: int | None, *, keep_order: bool = False) -> dict:
+    """Prefer the least recently visited unless the player supplied an ordered route."""
     records = {row["name"].casefold(): row for row in latest}
     if candidates is not None:
         names, source = candidates, "player-selected names"
@@ -94,7 +95,8 @@ def plan(latest: list[dict], roster: dict, candidates: list[str] | None, since: 
             already_visited.append(row)
         else:
             options.append(row)
-    options.sort(key=lambda row: ((row["last_reported_visit"] or {}).get("visited_at", ""), row["name"].casefold()))
+    if candidates is None or not keep_order:
+        options.sort(key=lambda row: ((row["last_reported_visit"] or {}).get("visited_at", ""), row["name"].casefold()))
     already_visited.sort(key=lambda row: row["name"].casefold())
     return {"status": "planned" if by_name else "no_named_candidates", "candidate_source": source,
             "roster_observed_at": roster.get("observed_at") if candidates is None and roster.get("status") == "observed" else None,

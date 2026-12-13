@@ -284,19 +284,20 @@ def forget_neighbor_visit(uid: PlanetUid, server: Region, name: Name, visited_at
 
 @mcp.tool(annotations=READ_LOCAL)
 def plan_neighbor_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
-                        since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] = 10) -> dict:
-    """Choose whom to visit using named candidates or a dated roster and the player's visit journal. Give since for this round."""
+                        since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] = 10,
+                        keep_order: bool = False) -> dict:
+    """Plan a round from named candidates, roster or visit reports. Give since to skip visits and keep_order to follow the supplied candidates in order."""
     book = journal()
     roster = book.observed_neighbors(uid, server) if candidates is None else {}
-    return visits.plan(book.latest_visits(uid, server), roster, candidates, since, limit)
+    return visits.plan(book.latest_visits(uid, server), roster, candidates, since, limit, keep_order=keep_order)
 
 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
                                    since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] = 10,
-                                   language: Language = "eng") -> dict:
-    """Plan whom to visit and what to bring from your dated bag. Give since to exclude visits already made this round."""
-    itinerary = plan_neighbor_round(uid, server, candidates, since, limit)
+                                   language: Language = "eng", keep_order: bool = False) -> dict:
+    """Pack favorites from your dated bag. Give since to skip reported visits and keep_order to follow the supplied candidates in order."""
+    itinerary = plan_neighbor_round(uid, server, candidates, since, limit, keep_order)
     book = journal()
     return await neighbors.pack_round(itinerary, book.ingredient_counts(uid, server), language, book.gift_times(uid, server))
 

@@ -460,6 +460,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 packed = await answer(reader, "plan_neighbor_gift_round", role)
                 self.assertEqual(packed["packing_list"][0]["pack_quantity"], 1)
                 self.assertEqual(packed["suggestions"][0]["gift"]["id"], "forage.1")
+                ordered = await answer(reader, "plan_neighbor_gift_round", {
+                    **role, "candidates": ["Vale", "Brook"], "keep_order": True, "limit": 1})
+                self.assertEqual(ordered["suggestions"][0]["name"], "Vale")
                 other_bag = await answer(other, "plan_neighbor_gift_round", {**role, "candidates": ["Vale"]})
                 self.assertEqual(other_bag["packing_list"], [])
                 self.assertEqual(other_bag["suggestions"][0]["gift_status"], "check_unrecorded_favorites")

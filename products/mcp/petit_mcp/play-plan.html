@@ -130,7 +130,52 @@
     document.getElementById("clear-round").addEventListener("click", () => {
       choose("all Neighbors", {visits_since: null});
     });
-    function showRound(plan, editable) {
+    function giftHint(stop) {
+      const gift = stop.gift;
+      if (gift) {
+        const label = (gift.name || gift.id) + " (" + gift.reaction + ")";
+        const count = gift.counted_quantity + " counted " + seenAt(gift.counted_at);
+        return (gift.recount || "Bring one " + label + ".") + " " + count + ".";
+      }
+      const check = stop.check_bag_for?.[0];
+      const alternative = check ? "Check your bag for " + (check.name || check.id) + "." : "";
+      if (stop.gift_status === "recorded_stock_allocated_to_other_visits") {
+        return "Other stops need the counted favorites." + (alternative ? " " + alternative : "");
+      }
+      if (stop.gift_status === "recorded_favorites_empty") return "The last counts for these favorites were zero.";
+      return alternative || "Check preferences in game.";
+    }
+
+    function giftPreview(role, names, since, list) {
+      const panel = element("fieldset", "");
+      const button = element("button", "Check gifts for this round");
+      button.type = "button";
+      const actions = element("div", "", "options");
+      actions.append(button);
+      const note = element("p", "Compare Miracle Parade favorites with the full recorded bag. This preview leaves cooking and sale plans unchanged.", "source");
+      const feedback = element("p", "", "source");
+      feedback.setAttribute("role", "status");
+      panel.append(actions, note, feedback);
+      button.addEventListener("click", () => {
+        feedback.textContent = "Checking gifts…";
+        const args = {...role, candidates: names, since, keep_order: true, limit: names.length, language: toolArguments.language ?? "eng"};
+        readCardTool("plan_neighbor_gift_round", args, data => {
+          for (const hint of list.querySelectorAll(".gift-hint")) hint.remove();
+          if (!data || !Array.isArray(data.suggestions)) {
+            feedback.textContent = "Couldn’t check gifts. Try again.";
+          } else if (data.suggestions.length !== names.length || data.suggestions.some((stop, i) => stop.name !== names[i])) {
+            feedback.textContent = "The open stops changed. Update the round to check gifts.";
+          } else if (data.gift_status !== "planned") {
+            feedback.textContent = "The gift guide is unavailable. Try again later.";
+          } else {
+            data.suggestions.forEach((stop, i) => list.children[i].append(element("p", giftHint(stop), "gift-hint source")));
+            feedback.textContent = "Check your counts and today’s gift eligibility in game.";
+          }
+        });
+      });
+      return panel;
+    }
+    function showRound(plan, editable, role) {
       const panel = byId("round");
       const stops = byId("round-stops");
       stops.replaceChildren();
@@ -153,6 +198,10 @@
         }
         if (list.childElementCount) stops.append(list);
         else stops.append(element("p", plan.reported.length ? "Every named stop has a visit report." : "No named stops yet."));
+        if (editable && role && since && plan.remaining.length) {
+          if (plan.remaining.length <= 100) stops.append(giftPreview(role, plan.remaining, since, list));
+          else stops.append(element("p", "Ask your assistant to check gifts for up to 100 stops at a time.", "source"));
+        }
         if (plan.reported.length) stops.append(element("p", "Recorded this round · " + plan.reported.join(", ")));
         if (plan.unnamed_rows) stops.append(element("p", "Unnamed residents · " + plan.unnamed_rows));
         const date = plan.roster_observed_at ? " · " + new Date(plan.roster_observed_at).toLocaleString() : "";
@@ -1459,7 +1508,7 @@
       browser.replaceChildren();
       if (planet) browser.append(collectionNotes(null, planet));
       showPlot(plan.plot_plan, editable, rows[0]);
-      showRound(plan.neighbor_round, editable && roles.length === 1);
+      showRound(plan.neighbor_round, editable && roles.length === 1, planet);
       showBirthdays(plan.birthday_plan, editable && roles.length === 1);
       showOuting(plan.outing_plan, editable && roles.length === 1);
       const daily = plan.daily_plan;
