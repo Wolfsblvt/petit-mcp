@@ -108,7 +108,8 @@ For several names in one category, type collect list and choose the
 category first. Enter one name per line, then a blank line to review.
 Choose Wanted or Discovered for all new names. Repeats count once.
 Names already saved in that category keep their status, date and clue.
-Use collection to read your notes, or collection Mint to filter by name.
+Use collection to read your notes. Search by name, category or clue.
+For example, collection bridge finds entries with bridge in your notes.
 These notes work offline and leave the game's Omnidex totals alone.
 For a wanted creature, try the full English name, such as Calico Koi.
 When you ask for an outing, the companion checks for a unique match

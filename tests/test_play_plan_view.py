@@ -1394,13 +1394,15 @@ async def browser_specimen():
                         await deliver(method="ui/notifications/tool-result", params={
                             "structuredContent": await what_should_i_do_next(**initial)})
                         await frame.get_by_role("heading", name="Look for Mint.").wait_for()
-                        async def read_notes(label, state, offset, wrong_role=False, category="plants"):
+                        async def read_notes(label, state, offset, wrong_role=False, category="plants", query=None):
                             await frame.get_by_role("button", name=label, exact=True).click()
                             await page.wait_for_function("requests.length === 1")
                             request = await page.evaluate("requests.shift()")
                             args = {**planets[0], "state": state, "limit": 5, "offset": offset}
                             if category:
                                 args["category"] = category
+                            if query:
+                                args["query"] = query
                             assert request["params"] == {"name": "list_collection_entries", "arguments": args}
                             result = list_collection_entries(**args)
                             if wrong_role:
@@ -1426,6 +1428,14 @@ async def browser_specimen():
                         await read_notes("Show discovered", "discovered", 0, category=None)
                         await browser.get_by_text("Beside the gate", exact=True).wait_for()
                         await browser.locator("li").get_by_text("Plants", exact=True).wait_for()
+                        phrase = browser.get_by_role("searchbox", name="Name or clue")
+                        await phrase.fill(" Trail 0 ")
+                        assert not await browser.locator("li").count()
+                        assert await page.evaluate("requests.length") == 0
+                        await read_notes("Show wanted", "wanted", 0, category=None, query="Trail 0")
+                        await browser.get_by_text("Trail 0", exact=True).wait_for()
+                        assert await browser.locator("li").count() == 1
+                        await phrase.fill("")
                         await browser.get_by_label("Omnidex category").select_option("creatures")
                         assert not await browser.get_by_text("Beside the gate", exact=True).count()
                         await read_notes("Show wanted", "wanted", 0, category="creatures")

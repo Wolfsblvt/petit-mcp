@@ -122,6 +122,8 @@ Ask “Which Omnidex reward am I closest to?” to compare your shared card with
 
 When you know the names on an Omnidex page, ask to add them together as discovered or wanted. Use `add_collection_names` with one category and up to 500 names. The first spelling of a new name wins. Existing names in that category keep their state, date and clue. The result lists new local IDs and which names it left alone. Account totals stay the same.
 
+Remember the bridge but forgot the fish? Ask “Which wanted entries did I mark near the bridge?” The assistant can use `list_collection_entries` with `query="bridge"` and `state="wanted"`. It checks names, categories and your clues on the selected planet before paging through matches.
+
 To update known entries by ID, `record_collection_page` can change their names and states while preserving notes and newer reports. Listings you leave out keep their previous state.
 
 For dishes, tell the assistant your Chef Level and the cookware you want to use. `plan_dish_discoveries` checks the cooking catalogue, puts wanted recipes first among matches and excludes dishes you marked discovered on this planet. When you choose one, the assistant can check its ingredient slots against your recorded bag. Your Omnidex dish total alone cannot identify a recipe you already know.

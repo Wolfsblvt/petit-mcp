@@ -701,6 +701,11 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 rows = (await answer(reader, "list_collection_entries", {**role, "state": "discovered"}))["entries"]
                 self.assertEqual({row["entry_id"]: row["note"] for row in rows},
                                  {"local.pond-fish": "Try my pond", "local.river-fish": ""})
+                search = {**role, "query": "MY POND", "state": "discovered", "limit": 1}
+                found = await answer(reader, "list_collection_entries", search)
+                self.assertEqual(found["query"], "MY POND")
+                self.assertEqual([row["name"] for row in found["entries"]], ["Pond fish"])
+                self.assertEqual((await answer(bob, "list_collection_entries", search))["entries"], [])
                 other_rows = (await answer(bob, "list_collection_entries", role))["entries"]
                 self.assertEqual([row["note"] for row in other_rows], ["Found at dusk"])
                 await answer(alice, "forget_collection_entry", {**role, "entry_id": "local.river-fish"})

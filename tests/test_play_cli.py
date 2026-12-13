@@ -321,6 +321,10 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("Kept existing report | Koi", output)
         self.assertIn("By the pond", output)
         self.assertIn("Look for Moth.", output)
+        with patch("builtins.input", side_effect=["collection POND", ""]):
+            filtered = self.run_plan("--interactive", "--uid", "42", "--server", "one")
+        self.assertIn("By the pond", filtered)
+        self.assertNotIn("Beetle", filtered)
         rows = play.journal().collection_entries("42", "one", None, None, 25, 0)["entries"]
         self.assertEqual([(r["name"], r["state"]) for r in rows],
                          [("Moth", "wanted"), ("Beetle", "wanted"), ("Koi", "discovered")])

@@ -1230,7 +1230,8 @@ def session_collection(args: argparse.Namespace, command: str, query: str) -> bo
                 choices.append((row["id"], name))
     else:
         choices = [(key, row["name"]) for key, row in records.items()
-                   if term in catalogue.name_key(row["name"])]
+                   if term in catalogue.name_key(row["name"]) or
+                   (command == "collection" and (term in catalogue.name_key(row["note"]) or term in (row["category"] or "")))]
     if not choices:
         if command == "collection":
             print("No matching collection notes. Type 'collect' to add one.")
@@ -2039,7 +2040,8 @@ def session_help() -> None:
     print("Type 'kitchen' to count ingredients, plan dishes and price your surplus.")
     print("Type 'round' for Neighbor visits or 'birthdays YYYY-MM-DD' for the date shown in game.")
     print("Use 'want koi', 'wanted' or 'caught' for creatures. Try 'outing rain 22' or 'outing off'.")
-    print("Type 'collect' for one entry, 'collect list' for several, 'collection' or 'collection mint' to read your notes.")
+    print("Type 'collect' for one entry, 'collect list' for several or 'collection' to read your notes.")
+    print("Try 'collection pond' to search names, categories and clues.")
     print("For any collection, type 'found mint' to mark a discovery or 'rewant mint' to put it back.")
     print("Type 'rewards' to compare Omnidex counts or 'rewards off' to skip rewards.")
 

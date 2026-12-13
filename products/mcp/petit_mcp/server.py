@@ -359,9 +359,11 @@ def add_collection_names(uid: PlanetUid, server: Region, category: Category, sta
 @mcp.tool(annotations=READ_LOCAL)
 def list_collection_entries(uid: PlanetUid, server: Region, state: EntryState | None = None, category: Category | None = None,
                             limit: Annotated[int, Field(ge=1, le=200)] = 50, offset: Annotated[int, Field(ge=0)] = 0,
-                            since: AwareDatetime | None = None) -> dict[str, Any]:
-    """List latest player reports with notes. Filter by state, category or reports strictly after since."""
-    page = journal().collection_entries(uid, server, state, category, limit, offset, since=since)
+                            since: AwareDatetime | None = None, query: Name | None = None) -> dict[str, Any]:
+    """Find latest reports by part of a name, category or clue. Filter by state, category or reports strictly after since."""
+    page = journal().collection_entries(uid, server, state, category, limit, offset, since=since, query=query)
+    if query:
+        page["query"] = query
     return {**page, "role": {"uid": uid, "server": server}, "category": category, "state": state, "offset": offset}
 
 

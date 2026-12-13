@@ -26,7 +26,7 @@
       border: 1px solid var(--rule); border-radius: .5rem; background: var(--paper); cursor: pointer; }
     .options button[aria-pressed="true"] { border-color: var(--leaf); font-weight: 650; }
     #checklist .options, #plot-result .options { margin-block: .35rem .65rem; }
-    #price-history input, #duration input, #estimates input, #bag input, #counts input, #checklist input, #progress input, .seed-fields input, #harvest input, #task-query, #task-entry input, #plot input, #outing input, #round-start, #birthday-date, select { width: 6rem; padding: .4rem; border: 1px solid var(--rule); border-radius: .5rem;
+    #price-history input, #duration input, #estimates input, #bag input, #counts input, #checklist input, #progress input, .seed-fields input, #harvest input, #task-query, #task-entry input, #plot input, #outing input, #round-start, #birthday-date, #note-query, select { width: 6rem; padding: .4rem; border: 1px solid var(--rule); border-radius: .5rem;
       color: var(--ink); background: var(--paper); font: inherit; }
     #price-history label, #counts label, #progress label, .seed-fields label { display: flex; justify-content: space-between; gap: .5rem; align-items: center; margin: .4rem 0; }
     #price-history input, #bag input, #counts input, #checklist input, #progress input, .seed-fields input, #estimates input { min-height: 44px; text-align: right; }
@@ -40,7 +40,7 @@
     #footprints li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; justify-content: space-between; }
     #footprints ul { padding-left: 0; }
     #add-tasks { color: var(--paper); background: var(--leaf); }
-    select { width: 100%; min-height: 44px; margin-block: .35rem .7rem; }
+    select, #note-query { width: 100%; min-height: 44px; margin-block: .35rem .7rem; }
     #task-entry input, #plot input, #outing input, #round-start, #birthday-date { width: 100%; min-height: 44px; margin-block: .35rem .7rem; }
     .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 0 .75rem; }
     .harvest-stack { display: grid; grid-template-columns: minmax(0, 1fr) 5rem; gap: .6rem; margin-block: .5rem; }

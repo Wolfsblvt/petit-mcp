@@ -12,6 +12,24 @@ from petit_mcp.transfer import export_player, ingest_readings, restore_player
 
 
 class PlayerCollection(unittest.IsolatedAsyncioTestCase):
+    def test_find_clues_before_paging_and_keep_wildcards_literal(self):
+        with tempfile.TemporaryDirectory() as work, patch.dict("os.environ", {"PETIT_STATE_DIR": work}):
+            role = {"uid": "42", "server": "garden"}
+            start = datetime(2026, 3, 1, tzinfo=UTC)
+            for i, clue in enumerate(["Brücke 20%", "Upstream", "Bei der Brücke", "Downstream"]):
+                server.record_collection_entry(**role, entry_id=f"local.{i}", name=f"Flower {i}", note=clue,
+                    category="plants", state="wanted", observed_at=start + timedelta(hours=i))
+            args = dict(**role, state="wanted", query="BRÜCKE", limit=1)
+            first = server.list_collection_entries(**args)
+            self.assertEqual((first["query"], first["entries"][0]["name"], first["next_offset"]), ("BRÜCKE", "Flower 2", 1))
+            second = server.list_collection_entries(**args, offset=first["next_offset"])
+            self.assertEqual(second["entries"][0]["name"], "Flower 0")
+            self.assertIsNone(second["next_offset"])
+            self.assertEqual(server.list_collection_entries(**role, query="%")["entries"], second["entries"])
+            self.assertEqual(server.list_collection_entries(**args, since=start)["entries"], first["entries"])
+            self.assertEqual(server.list_collection_entries(**args, category="dishes")["entries"], [])
+            self.assertEqual(len(server.list_collection_entries(**role, query="Plants")["entries"]), 4)
+
     async def test_names_without_ids_keep_clues_and_lead_with_the_first_new_target(self):
         with tempfile.TemporaryDirectory() as work, patch.dict("os.environ", {"PETIT_STATE_DIR": work}):
             role = {"uid": "42", "server": "garden"}

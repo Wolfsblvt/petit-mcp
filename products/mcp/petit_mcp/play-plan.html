@@ -1119,6 +1119,7 @@
 
     function collectionNotes(move, role, outing) {
       let category = move?.category ?? null;
+      let phrase = "";
       const panel = element("div", "");
       const controls = element("div", "", "options");
       const status = element("p", "", "source");
@@ -1135,7 +1136,19 @@
           close();
         };
         label.append(picker);
-        panel.append(element("p", "Your reports for " + role.uid + " · " + role.server, "source"), label);
+        const searchLabel = element("label", "Name or clue");
+        const search = element("input", "", "goal-choice");
+        search.id = "note-query";
+        search.type = "search";
+        search.maxLength = 300;
+        search.placeholder = "Try “bridge”";
+        search.oninput = () => {
+          phrase = search.value.trim();
+          close();
+        };
+        searchLabel.append(search);
+        panel.append(element("p", "Your reports for " + role.uid + " · " + role.server, "source"), label, searchLabel,
+          element("p", "Choose a list to search through your assistant.", "source"));
       }
       function button(title, click) {
         const action = element("button", title, "goal-choice");
@@ -1163,9 +1176,10 @@
         status.textContent = "Reading your journal…";
         const args = {...role, state, offset, limit};
         if (category) args.category = category;
+        if (phrase) args.query = phrase;
         readCardTool("list_collection_entries", args, page => {
           if (!samePlanet(page?.role, role) || page.category !== category || page.state !== state ||
-              page.offset !== offset || !Array.isArray(page.entries) ||
+              (page.query ?? "") !== phrase || page.offset !== offset || !Array.isArray(page.entries) ||
               page.entries.some(item => item?.state !== state || (category && item.category !== category))) {
             status.textContent = "Couldn’t confirm these notes for this planet. Try again.";
             return;
@@ -1182,9 +1196,10 @@
           const more = entries.length < page.entries.length || offset > 0;
           const label = wanted ? "Wanted" : "Discovered";
           const group = category ?? "entries";
+          const scope = phrase ? " matching “" + phrase + "”" : " in your journal";
           status.textContent = entries.length
-            ? (more ? "More " + state : label) + " " + group + " in your journal"
-            : "No " + (more ? "other " : "") + group + " marked " + state + " here.";
+            ? (more ? "More " + state : label) + " " + group + scope
+            : "No " + (more ? "other " : "") + group + " marked " + state + (phrase ? scope : " here") + ".";
           list.hidden = !entries.length;
           list.replaceChildren(...entries.map(entry => {
             const line = element("li", "");
