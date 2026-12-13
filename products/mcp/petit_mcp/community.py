@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
 import json
 import os
-from typing import Annotated, Literal, NotRequired, TypedDict
+from typing import Annotated, Any, Literal, NotRequired, TypedDict
 from urllib.parse import urlsplit
 
 import jwt
@@ -1267,7 +1267,7 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_LOCAL)
     async def get_crop_price_history(label: ShopLabel, crop: Annotated[str, Field(min_length=1, max_length=100)],
-                                     limit: Annotated[int, Field(ge=1, le=100)] = 14, before: AwareDatetime | None = None) -> dict:
+                                     limit: Annotated[int, Field(ge=1, le=100)] = 14, before: AwareDatetime | None = None) -> dict[str, Any]:
         """Compare one grade’s home bids under one shop label. The observed range and newest comparison cover only
         this page. Use before to page back. These prices cannot predict the next bid."""
         rows = await journal.shop_readings(player_subject(), label, limit, crops_only=True, before=before)

@@ -723,7 +723,11 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     await answer(token, "share_home_shop", {"shop": display(day, value, 4102444800), "expected_workspace": workspace})
                 conflict = await answer(alice, "share_home_shop", {"shop": display(2, 20, 4102444800), "expected_workspace": mine})
                 self.assertEqual(conflict["status"], "conflicting_observation")
-                timeline = await answer(reader, "get_crop_price_history", {"label": "garden", "crop": "9"})
+                response = await self.call(reader, "get_crop_price_history", {"label": "garden", "crop": "9"})
+                self.assertFalse(response["isError"], response["content"])
+                timeline = response["structuredContent"]
+                self.assertEqual(timeline, json.loads(response["content"][0]["text"]))
+                self.assertEqual(timeline["label"], "garden")
                 self.assertEqual([p["unit_bid"] for p in timeline["timeline"]], [5, 8])
                 self.assertEqual(timeline["observed_range"]["lowest_unit_bid"], 5)
                 self.assertEqual(timeline["observed_range"]["newest_vs_earlier"]["earlier_lower"], 1)

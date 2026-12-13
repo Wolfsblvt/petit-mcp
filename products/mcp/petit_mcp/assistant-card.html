@@ -42,7 +42,7 @@
     select { width: 100%; min-height: 44px; margin-block: .35rem .7rem; }
     #plot input, #outing input, #round-start, #birthday-date { width: 100%; min-height: 44px; margin-block: .35rem .7rem; }
     .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 0 .75rem; }
-    #duration button, #compare-rewards, #progress button, #apply-plot, #apply-outing, #apply-round, #check-birthdays { background: var(--leaf); color: var(--paper); }
+    #duration button, #compare-rewards, #progress button, #apply-plot, #apply-outing, #apply-round, #check-birthdays, #price-history button { background: var(--leaf); color: var(--paper); }
     ol { margin: .5rem 0 0; padding-left: 1.5rem; }
     ul { margin: .5rem 0; padding-left: 1.5rem; }
     li { padding-left: .2rem; }
@@ -106,8 +106,11 @@
     }
     function setPending(request) {
       pending = request;
-      const controls = "#checklist button, #checklist input, #task-search fieldset, #plot fieldset, #plot-result button, #outing fieldset, #round fieldset, #birthdays fieldset, #progress fieldset, #footprints button, #reward, #neighbor-picker";
+      const controls = "#checklist button, #checklist input, #task-search fieldset, #plot fieldset, #plot-result button, #outing fieldset, #round fieldset, #birthdays fieldset, #progress fieldset, #footprints button, #reward, #neighbor-picker, #price-history fieldset";
       for (const control of document.querySelectorAll(controls)) control.disabled = Boolean(request);
+      if (byId("price-history")) {
+        for (const picker of document.querySelectorAll("#planet-picker, #source-picker, #shop-picker")) picker.disabled = Boolean(request);
+      }
     }
     function choose(label, args) {
       const id = nextId++;

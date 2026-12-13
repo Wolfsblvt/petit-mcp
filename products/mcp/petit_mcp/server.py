@@ -477,7 +477,7 @@ def get_market_observation(kind: Literal["shop", "crop_list", "seed_list"] = "sh
 
 @mcp.tool(annotations=READ_LOCAL)
 def get_crop_price_history(crop: Annotated[str, Field(min_length=1, max_length=100)],
-                           limit: Annotated[int, Field(ge=1, le=100)] = 14, before: datetime | None = None) -> dict:
+                           limit: Annotated[int, Field(ge=1, le=100)] = 14, before: datetime | None = None) -> dict[str, Any]:
     """Compare one grade’s home bids, oldest first. The observed range and newest comparison cover only this page.
     Pass the oldest timestamp as before to see earlier readings. These prices cannot predict the next bid."""
     if before is not None and before.utcoffset() is None:

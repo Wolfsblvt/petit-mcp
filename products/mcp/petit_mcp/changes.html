@@ -91,6 +91,65 @@
       }
       return section;
     }
+    function showHistory(report, crop, label, result) {
+      result.replaceChildren();
+      if (report?.status !== "ok" || report.item_id !== crop || report.label !== label ||
+          !report.observed_range || !report.timeline?.length) {
+        result.append(element("p", "Couldn’t compare this grade. Check the shop and try again."));
+        return;
+      }
+      const range = report.observed_range;
+      const count = range.confirmed_readings;
+      result.append(element("p", "Displays with a confirmed price · " + count + " of " + report.timeline.length, "source"));
+      if (count > 1) {
+        result.append(element("p", "Observed low " + range.lowest_unit_bid + " · high " + range.highest_unit_bid + " Dough per unit"));
+      }
+      const earlier = range.newest_vs_earlier;
+      if (earlier) {
+        result.append(element("p", "Earlier bids compared with the newest · " + earlier.earlier_lower +
+          " lower · " + earlier.earlier_equal + " equal · " + earlier.earlier_higher + " higher"));
+      }
+      const gaps = {not_listed: "Not listed", unidentified_rows: "Unidentified crops",
+                    conflicting_observed_bids: "Conflicting bids", bid_unknown: "Price unknown"};
+      const list = document.createElement("ul");
+      for (const point of [...report.timeline].reverse()) {
+        const price = point.unit_bid == null ? gaps[point.status] ?? "Price unknown" : point.unit_bid + " Dough each";
+        list.append(element("li", when(point.observed_at) + " · " + price));
+      }
+      result.append(list);
+    }
+    function priceHistory(bids, label) {
+      const grades = new Map();
+      for (const row of [...(bids.listed_bids ?? []), ...(bids.previously_listed_bids ?? [])]) {
+        if (row.id && !grades.has(row.id)) grades.set(row.id, (row.name || "Crop") + " · " + row.id);
+      }
+      if (!grades.size || !hostCapabilities.serverTools || toolArguments === null) return null;
+      const panel = document.createElement("details");
+      panel.id = "price-history";
+      const field = document.createElement("fieldset");
+      const grade = document.createElement("select");
+      grade.setAttribute("aria-label", "Crop grade");
+      for (const [id, name] of grades) grade.add(new Option(name, id));
+      const actions = element("div", "", "options");
+      const compare = element("button", "Compare prices");
+      compare.type = "button";
+      const result = document.createElement("div");
+      result.setAttribute("role", "status");
+      grade.addEventListener("change", () => result.replaceChildren());
+      compare.addEventListener("click", () => {
+        const crop = grade.value;
+        const args = label ? {crop, label} : {crop};
+        const id = nextId++;
+        result.textContent = "Reading saved home bids…";
+        setPending({id, onSearch: data => showHistory(data, crop, label, result)});
+        send({id, method: "tools/call", params: {name: "get_crop_price_history", arguments: args}});
+      });
+      actions.append(compare);
+      field.append(grade, actions);
+      panel.append(element("summary", "Home price history"), field,
+        element("p", "Last 14 home displays, newest first. This history is independent of your comparison date.", "source"), result);
+      return panel;
+    }
     function render(result) {
       const brief = result?.structuredContent;
       const progress = brief?.planet_progress;
@@ -123,7 +182,10 @@
         planet.replaceChildren(element("p", prompt));
       }
       if (compareShop) {
-        byId("shop").replaceChildren(comparison("Crop bids", brief.home_crop_bids),
+        const bids = comparison("Crop bids", brief.home_crop_bids);
+        const history = priceHistory(brief.home_crop_bids, shared ? brief.shop_label : undefined);
+        if (history) bids.append(history);
+        byId("shop").replaceChildren(bids,
           comparison("Seeds", brief.home_shelves.seeds), comparison("Goods", brief.home_shelves.goods));
       } else {
         byId("shop").replaceChildren(element("p", labels.length

@@ -763,6 +763,24 @@ async def browser_specimen():
                     await page.wait_for_function("requests.length === 4")
                     await page.evaluate("window.requests=[]")
 
+                    # The grade lookup has its own date window and stays independent of planet and source.
+                    await frame.get_by_text("Home price history").click()
+                    history = frame.locator("#price-history")
+                    assert await history.get_by_label("Crop grade").input_value() == "1"
+                    await history.get_by_role("button", name="Compare prices").click()
+                    await page.wait_for_function("requests.length === 1")
+                    lookup = await page.evaluate("requests[0]")
+                    assert lookup["params"] == {"name": "get_crop_price_history", "arguments": {"crop": "1"}}
+                    report = await client.call_tool(**lookup["params"])
+                    assert not report.isError and report.structuredContent
+                    await deliver(id=lookup["id"], result={"structuredContent": report.structuredContent})
+                    await history.get_by_text("Observed low 11 · high 13 Dough per unit").wait_for()
+                    await history.get_by_text("1 lower · 0 equal · 0 higher", exact=False).wait_for()
+                    assert "13 Dough each" in await history.locator("li").first.inner_text()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    assert await page.evaluate("requests.length") == 1
+                    await page.evaluate("window.requests=[]")
+
                     # Shared shops have labels but no role. Choosing one must preserve the other.
                     shared = {"requested_since": since["since"], "shop_status": "choose_shop",
                               "shops": [{"label": "orchard"}, {"label": "garden"}],
@@ -770,6 +788,7 @@ async def browser_specimen():
                     await deliver(method="ui/notifications/tool-input", params={"arguments": since})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": shared})
                     await frame.get_by_text("Choose a shared shop to compare its bids and shelves.").wait_for()
+                    assert not await history.count()
                     assert "Wheat" not in await frame.locator("#shop").inner_text()
                     await frame.get_by_role("button", name="42 · garden").click()
                     await page.wait_for_function("requests.length === 1")
@@ -797,6 +816,21 @@ async def browser_specimen():
                     await frame.get_by_text("Choose again or ask your assistant.", exact=False).wait_for()
                     assert await frame.get_by_role("button", name="42 · garden").get_attribute("aria-pressed") == "true"
                     assert await frame.get_by_role("button", name="orchard").get_attribute("aria-pressed") == "true"
+                    await frame.get_by_text("Home price history").click()
+                    await history.get_by_role("button", name="Compare prices").click()
+                    await page.wait_for_function("requests.length === 6")
+                    lookup = await page.evaluate("requests[5]")
+                    assert lookup["params"] == {"name": "get_crop_price_history",
+                                                "arguments": {"crop": "1", "label": "orchard"}}
+                    assert await frame.get_by_role("button", name="orchard").is_disabled()
+                    await deliver(id=lookup["id"], result={"structuredContent": {**report.structuredContent, "label": "garden"}})
+                    await history.get_by_text("Couldn’t compare this grade.", exact=False).wait_for()
+                    assert "Observed low" not in await history.inner_text()
+                    await history.get_by_role("button", name="Compare prices").click()
+                    await page.wait_for_function("requests.length === 7")
+                    await deliver(id=await page.evaluate("requests[6].id"),
+                                  result={"structuredContent": {**report.structuredContent, "label": "orchard"}})
+                    await history.get_by_text("Observed low 11 · high 13 Dough per unit").wait_for()
                 finally:
                     await context.close()
 
