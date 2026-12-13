@@ -313,9 +313,10 @@ public struct LocalPlanetSession: Sendable {
                                    "minimum": ["type": "integer", "minimum": 1]]],
                  annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false)),
             Tool(name: "get_crop_price_history", title: "Compare saved home prices",
-                 description: "Compare dated home bids and distinct price periods for a crop name or exact grade ID, oldest first. Defaults to 14 displays. Use the first timestamp as before for an earlier page.",
+                 description: "Compare dated home bids by grade. Try minimum_unit_bid against confirmed periods on this page without saving a watch. Defaults to 14 displays, oldest first. Use the first timestamp as before for an earlier page.",
                  inputSchema: ["type": "object", "additionalProperties": false, "required": ["crop"],
                     "properties": ["crop": ["type": "string", "minLength": 1],
+                                   "minimum_unit_bid": ["type": "integer", "minimum": 1],
                                    "before": ["type": "string", "format": "date-time"],
                                    "limit": ["type": "integer", "minimum": 1, "maximum": 100]]],
                  annotations: .init(readOnlyHint: true, openWorldHint: false)),
@@ -439,7 +440,7 @@ public struct LocalPlanetSession: Sendable {
             if request.name == "get_crop_price_history" {
                 let arguments = request.arguments ?? [:]
                 guard scope == .personal, let homeShop,
-                      arguments.keys.allSatisfy({ ["crop", "before", "limit"].contains($0) }),
+                      arguments.keys.allSatisfy({ ["crop", "before", "limit", "minimum_unit_bid"].contains($0) }),
                       case .string(let crop) = arguments["crop"], !crop.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                       case .int(let limit) = arguments["limit"] ?? .int(14), (1...100).contains(limit) else {
                     throw MCPError.invalidParams("Use a crop name or grade ID and an optional limit of 1 to 100 displays.")
@@ -452,7 +453,14 @@ public struct LocalPlanetSession: Sendable {
                     before = date
                 }
                 let prefix = sampleDate == nil ? "" : "Sample prices.\n"
-                let report = homeShop.priceHistoryReport(crop: crop, limit: limit, before: before)
+                var minimum: Int?
+                if let value = arguments["minimum_unit_bid"] {
+                    guard case .int(let amount) = value, amount > 0 else {
+                        throw MCPError.invalidParams("Use a positive whole number of Dough per unit.")
+                    }
+                    minimum = amount
+                }
+                let report = homeShop.priceHistoryReport(crop: crop, limit: limit, before: before, minimumUnitBid: minimum)
                 return .init(content: [.text(text: prefix + report, annotations: nil, _meta: nil)])
             }
             if bagTools.contains(where: { $0.name == request.name }) {

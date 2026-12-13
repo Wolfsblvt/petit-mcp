@@ -434,7 +434,9 @@ Only the selected display keeps buyer listings. Use **Clear price history** to k
 
 If your own shop reading includes a future price deadline, choose **Remind me before bids expire** and select how early to be reminded. The first reminder asks for iOS notification permission. Reopen **Home crop bids** to see, change or cancel it. Choosing a new reminder replaces the previous one. The notification uses the deadline saved in your reading and works offline.
 
-Open **Home crop bids → Price watches** to choose an exact crop grade and the minimum Dough per unit. In the sample shop, watch wheat at 20 to see Sample Garden’s bid of 21. Sample targets stay separate. Personal targets travel with the device plan and appear on **What should I do first? → My device plan** when a confirmed price meets them. The shop has no planet ID. Personal chat can check, change and remove these targets too.
+Open **Home crop bids → Price watches** to choose an exact crop grade and the minimum Dough per unit. As you type, check how often the home bid reached that price and when you last saw it. The preview leaves your watches unchanged. Personal chat can try the same threshold with `minimum_unit_bid` in `get_crop_price_history` for the page it returns.
+
+Try 20 for wheat in the sample shop. Neither of the two home prices reached 20. Tap **Watch this price** and you’ll see Sample Garden’s bid of 21, because a watch also checks listed buyers. Sample targets stay separate. Personal targets travel with the device plan and appear on **What should I do first? → My device plan** when a confirmed price meets them. The shop has no planet ID. Personal chat can check, change and remove these targets too.
 
 When a matching bid’s price period ends within your visit, the device plan and local assistant suggest checking it before your goals. A match also comes first when no goal fits. Try changing the visit length to compare the order. The watch leaves your goals and remaining minutes untouched. Check the bid in game before traveling.
 
