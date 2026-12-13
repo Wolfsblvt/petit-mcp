@@ -444,6 +444,8 @@ final class RecipeGuideTests: XCTestCase {
                                                  visitEstimates: times, firstGoalID: first)
             XCTAssertTrue(moves.contains("1. " + choice.title), moves)
             XCTAssertTrue(moves.contains("\(free) min left"), moves)
+            let other = choice.id == food.id ? gift : food
+            XCTAssertTrue(moves.contains("“\(other.title)” would replace “\(choice.title)”"), moves)
             let surplus = try await session.answer("plan_bag_sale", availableMinutes: 15,
                                                    visitEstimates: times, firstGoalID: first)
             XCTAssertTrue(surplus.contains("keep \(kept) · \(6 - kept) available"), surplus)

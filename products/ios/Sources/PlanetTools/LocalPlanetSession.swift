@@ -763,6 +763,13 @@ public struct LocalPlanetSession: Sendable {
                 if !agenda.skipped.isEmpty { moves.append("Skipped this visit: " + agenda.skipped.map(\.title).joined(separator: ", ")) }
                 if !agenda.needsEstimate.isEmpty { moves.append("Needs an estimate: " + agenda.needsEstimate.map(\.title).joined(separator: ", ")) }
                 if !agenda.outsideBudget.isEmpty { moves.append("Outside this budget: " + agenda.outsideBudget.map(\.title).joined(separator: ", ")) }
+                if let budget = minutes ?? plan.minutes {
+                    for goal in agenda.outsideBudget where (goal.minutes ?? .max) <= budget {
+                        if let preview = plan.firstChoicePreview(goal.id, in: agenda) {
+                            moves.append("Start with “\(goal.title)”? " + preview)
+                        }
+                    }
+                }
                 for option in agenda.otherVisits {
                     let keep = agenda.selected.isEmpty ? "" : " and keep scheduled goals"
                     moves.append("“\(option.goal.title)” needs \(option.minutes) minutes total to fit\(keep).")

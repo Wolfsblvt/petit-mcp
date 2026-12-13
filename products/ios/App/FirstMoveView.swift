@@ -178,10 +178,20 @@ private struct FirstMoveDetails<Controls: View>: View {
                     }
                 }
                 ForEach(open) { goal in
-                    Button(goal.title + (goal.minutes.map { " · \($0) min" } ?? "")) {
+                    let label = goal.title + (goal.minutes.map { " · \($0) min" } ?? "")
+                    let preview = visit.firstChoicePreview(goal.id, in: agenda)
+                    Button {
                         firstGoalID = goal.id
                         choosingFirst = false
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(label)
+                            if let preview { Text(preview).font(.footnote).foregroundStyle(.secondary) }
+                        }
+                        .multilineTextAlignment(.leading)
                     }
+                    .accessibilityLabel(label)
+                    .accessibilityValue(preview ?? "")
                     .disabled(skipped.contains(goal.id))
                 }
             } label: {

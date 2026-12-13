@@ -986,7 +986,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(remaining.exists)
     }
 
-    func testTryFirstGoalWithoutChangingSavedPriorities() {
+    func testTryFirstGoalWithoutChangingSavedPriorities() throws {
         let app = XCUIApplication()
         app.launch()
         app.buttons["What should I do first?"].tap()
@@ -1014,6 +1014,12 @@ final class JournalNavigationTests: XCTestCase {
         guard first.isHittable else { return XCTFail(app.debugDescription) }
         XCTAssertEqual(finish.label, "Finish and plan for 8 min")
         first.tap()
+        let alternative = app.buttons["Plant seedlings · 10 min"]
+        guard alternative.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        let preview = try XCTUnwrap(alternative.value as? String)
+        XCTAssertTrue(preview.contains("would replace “Pick fruit”"), preview)
+        XCTAssertTrue(preview.contains("2 min free instead of 8"), preview)
+        XCTAssertTrue(first.exists)
         openJournalRow("Plant seedlings · 10 min", in: app)
         XCTAssertTrue(app.staticTexts["2 min left after planned goals."].waitForExistence(timeout: 5))
         XCTAssertEqual(finish.label, "Finish and plan for 2 min")

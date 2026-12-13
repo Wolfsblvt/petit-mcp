@@ -151,6 +151,17 @@ final class PlayGoalTests: XCTestCase {
         XCTAssertEqual(changed.selected, [long, short])
         XCTAssertEqual(changed.firstChoiceNotice(long.id),
                        "For this visit, “Visit friends” takes the place of “Harvest”. That leaves 2 fewer minutes free.")
+        XCTAssertEqual(plan.firstChoicePreview(long.id, in: agenda),
+                       "For this visit, “Visit friends” would replace “Harvest”. You’d have 0 min free instead of 2.")
+        XCTAssertEqual(plan.firstChoicePreview(first.id, in: changed),
+                       "For this visit, “Harvest” would replace “Visit friends”. You’d have 2 min free instead of 0.")
+        XCTAssertEqual(plan.firstChoicePreview(long.id, in: preferred), preferred.firstChoiceNotice(long.id))
+        XCTAssertTrue(plan.firstChoicePreview(unknown.id, in: agenda)?.contains("needs a time estimate") == true)
+        let temporary = plan.forVisit(estimates: [long.id: 6])
+        let limited = temporary.agenda(availableMinutes: 9, skipping: [short.id])
+        XCTAssertEqual(temporary.firstChoicePreview(first.id, in: limited),
+                       "For this visit, “Harvest” would replace “Visit friends”. You’d have 1 min free instead of 3.")
+        XCTAssertTrue(temporary.firstChoicePreview(short.id, in: limited)?.contains("is skipped") == true)
         let shorter = plan.forVisit(estimates: [long.id: 6]).agenda(skipping: [short.id], firstGoalID: long.id)
         XCTAssertEqual(shorter.firstChoiceNotice(long.id), "Already first in your usual order.")
         XCTAssertNil(agenda.firstChoiceNotice(nil))
