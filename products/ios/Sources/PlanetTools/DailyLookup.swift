@@ -78,7 +78,7 @@ enum DailyLookup {
 
         let guide = try await DailyGuide.load(using: reader)
         let selection = try select(tasks, in: guide)
-        let activities = selection.activities.map { activity in
+        let activities = guide.activities(openIDs: selection.ids).map { activity in
             activity.action + "\n" + activity.tasks.map(\.details).joined(separator: "\n")
         }
         var lines = selection.questions
@@ -87,7 +87,39 @@ enum DailyLookup {
         return ([guide.offlineNotice].compactMap { $0 } + activities + lines).joined(separator: "\n\n")
     }
 
-    static func select(_ tasks: [Value], in guide: DailyGuide) throws -> (activities: [DailyGuide.Activity], questions: [String]) {
+    static let save = Tool(name: "save_daily_tasks", title: "Add guide tasks to this checklist",
+        description: "When asked to save confirmed open tasks from the daily guide, give each board, exact English title or objective and set if known. Adds missing counters with listed rewards. Keeps earlier tasks and checkmarks. If any match is unclear, nothing is saved. Never changes the game.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["open"],
+                      "properties": ["open": ["type": "array", "minItems": 1, "items": taskSchema]]],
+        annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: true))
+
+    static func saveTasks(_ args: [String: Value], reader: CatalogueReader, journal: PlayGoalJournal,
+                          scope: PlayGoalScope) async throws -> String {
+        guard args.count == 1, case .array(let tasks) = args["open"], !tasks.isEmpty else {
+            throw MCPError.invalidParams("Give the open tasks to add by board and title.")
+        }
+        let guide = try await DailyGuide.load(using: reader)
+        let selection = try select(tasks, in: guide)
+        let source = "Miracle Parade · \(DailyGuide.source.absoluteString)"
+        guard selection.questions.isEmpty else {
+            return (["Nothing saved. Check these tasks first."] + selection.questions +
+                    [guide.offlineNotice, source].compactMap { $0 }).joined(separator: "\n")
+        }
+        let previous = try await journal.read(scope).checklist
+        let next = previous?.addingMissing(from: guide, openIDs: selection.ids)
+            ?? DailyGuide.Checklist(guide: guide, openIDs: selection.ids)
+        let added = next.entries.count - (previous?.entries.count ?? 0)
+        if added > 0 {
+            do {
+                try await journal.saveChecklist(next, replacing: previous, in: scope)
+            } catch PlayGoalJournal.InputError.changedChecklist {
+                throw MCPError.invalidParams("The checklist changed. Read list_saved_tasks before trying again.")
+            }
+        }
+        return "New counters added: \(added). Matching tasks and checkmarks kept. Nothing changed in game.\n\(next.report)\n\(source)"
+    }
+
+    static func select(_ tasks: [Value], in guide: DailyGuide) throws -> (ids: [Int], questions: [String]) {
         var openIDs: [Int] = []
         var lines: [String] = []
         for task in tasks {
@@ -107,6 +139,6 @@ enum DailyLookup {
                 lines.append(question + "\n" + matches.map { "\($0.label) · \($0.action)" }.joined(separator: "\n"))
             }
         }
-        return (guide.activities(openIDs: openIDs), lines)
+        return (openIDs, lines)
     }
 }

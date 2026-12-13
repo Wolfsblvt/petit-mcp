@@ -89,7 +89,7 @@ enum SnowfallLookup {
             let selection = try DailyLookup.select(tasks, in: daily)
             evidence = selection.questions
             if let notice = daily.offlineNotice { evidence.append(notice) }
-            footprints = Snowfall.Footprints(selection.activities)
+            footprints = Snowfall.Footprints(daily.activities(openIDs: selection.ids))
             if footprints == nil {
                 evidence.append("No confirmed Archiboo amounts for the selected tasks.")
             }

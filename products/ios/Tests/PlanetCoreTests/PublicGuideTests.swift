@@ -302,7 +302,7 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(catalogue.contains("lookup_cooking_recipe"))
         XCTAssertTrue(catalogue.contains("search_daily_tasks"))
         for id in ["list_play_goals", "change_play_goal", "plan_neighbor_gift", "get_home_crop_bids",
-                   "plan_play_session", "latest_planet_reading", "list_saved_tasks", "add_saved_task", "set_saved_task_done",
+                   "plan_play_session", "latest_planet_reading", "list_saved_tasks", "add_saved_task", "save_daily_tasks", "set_saved_task_done",
                    "list_collection_entries", "record_collection_entry", "find_dishes_from_my_bag", "plan_dish_discoveries",
                    "plan_creature_outing", "get_crop_price_history", "change_crop_bag", "get_resident_roster"] {
             XCTAssertFalse(catalogue.contains(id), id)
@@ -437,6 +437,39 @@ final class PublicGuideTests: XCTestCase {
         } catch { }
         let reread = try await journal.read(.personal)
         XCTAssertEqual(reread.checklist?.completed.count, 0)
+        await session.close()
+    }
+
+    func testSaveConfirmedGuideTasksFromChatPreservesCheckmarksOnRetry() async throws {
+        let journal = PlayGoalJournal()
+        let planet = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "fixture"))
+        let session = try await LocalPlanetSession.open(in: planet, readings: [], goals: journal, gradeReader: fixtureReader())
+        let tools = try await session.catalogue()
+        let unclear = try await tools.perform("save_daily_tasks", argumentsJSON:
+            #"{"open":[{"board":"mingle","title":"Water the pear trees"},{"board":"footprints","title":"Gather pears"}]}"#)
+        XCTAssertTrue(unclear.contains("Which set for Gather pears?"))
+        let before = try await journal.read(planet)
+        XCTAssertNil(before.checklist)
+
+        let answer = try await tools.perform("save_daily_tasks", argumentsJSON:
+            #"{"open":[{"board":"footprints","title":"Garden day","set":1},{"board":"footprints","title":"Water the pear trees"}]}"#)
+        XCTAssertTrue(answer.contains("New counters added: 1"))
+        XCTAssertTrue(answer.contains("Unchecked Footprints list 2 Archiboos."))
+        let saved = try await journal.read(planet)
+        let board = try XCTUnwrap(saved.checklist)
+        let entry = try XCTUnwrap(board.entries.first)
+        let checked = board.changing(entry.id, done: true)
+        try await journal.saveChecklist(checked, replacing: board, in: planet)
+        let both = #"{"open":[{"board":"footprints","title":"Garden day","set":1},{"board":"mingle","title":"Water the pear trees"}]}"#
+        let extended = try await tools.perform("save_daily_tasks", argumentsJSON: both)
+        XCTAssertTrue(extended.contains("New counters added: 1"))
+        XCTAssertTrue(extended.contains("1 of 2 checked off"))
+        let retry = try await tools.perform("save_daily_tasks", argumentsJSON: both)
+        XCTAssertTrue(retry.contains("New counters added: 0"))
+        XCTAssertTrue(retry.contains("Checked off · Footprints · Garden day · Set 1"))
+        XCTAssertFalse(retry.contains("Unchecked Footprints"))
+        let personal = try await journal.read(.personal)
+        XCTAssertNil(personal.checklist)
         await session.close()
     }
 

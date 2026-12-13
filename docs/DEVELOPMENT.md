@@ -341,6 +341,8 @@ To enter a task without a guide, choose **Add by name** in **Daily tasks** befor
 
 The local assistant can use `add_saved_task` with `board`, `title` and an optional `set` in an open plan. Tasks entered by name stay separate from guide entries. Check the objective in game. The Keepsake budget counts only rewards from the guide.
 
+To keep guide rewards, ask the assistant to save the matching tasks once you’ve confirmed which ones are open. `save_daily_tasks` takes an `open` list using the same board, title and set fields as `plan_daily_tasks`. If any task is missing or ambiguous, the whole request waits for clarification. Retrying a confirmed selection keeps earlier checkmarks. Public guide chat has no access to the saved list.
+
 Search for a title, set or board. With the shared filter on, a match includes the other boards with the same objective, even under a different title. Turn off the filter to browse every task. When a task repeats across sets, select each open set separately. For example, checking off Set 3 leaves Set 4 open. The local assistant asks which set you mean if several match the same objective.
 
 **Selected** puts shared activities first. To budget time for one, save it as a goal with your own estimate. For the next one-time Bazaar reward, choose **First Bazaar tasks** and enter your completed count.
