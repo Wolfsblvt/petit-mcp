@@ -31,7 +31,8 @@ from .community_setup import setup_page
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          Name, Note, ReportOffset, recent_reports, target_suggestion)
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetUid, Region, bag_receipt, observation_time, plan_from_records
-from .harvest import ConflictingHarvest, DoughTarget, Harvest, harvest_sale, include_harvest, include_recorded_harvest, planet_bag_sale, visit_crafts
+from .harvest import (ConflictingHarvest, DoughTarget, Harvest, harvest_sale, include_gift_check, include_harvest,
+                      include_recorded_harvest, planet_bag_sale, visit_crafts)
 from .market import include_price_watches
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedRoster, SubmittedSeedBoard, SubmittedShop, workspace_market_inputs, workspace_watch_results
 from .progress import CollectionFocus, ReadingSource, collection_progress, collection_suggestion, compare_readings, progress_timeline
@@ -332,6 +333,14 @@ class CommunityJournal:
             rows = await result.fetchall()
             return {"source": "player visit journal", "visits": self.visit_rows(rows[:limit]),
                     "next_offset": offset + limit if len(rows) > limit else None}
+
+    async def gift_times(self, player, uid, server):
+        """Read only the latest time per reported gift in the selected workspace and planet."""
+        async with self.connect() as conn:
+            result = await conn.execute("""SELECT gift, MAX(visited_at) AS gifted_at FROM petit_neighbor_visits
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND gift IS NOT NULL GROUP BY gift""",
+                (self.settings.issuer, player, uid, server))
+            return {row["gift"]: row["gifted_at"] for row in await result.fetchall()}
 
     async def latest_visits(self, player, uid, server):
         async with self.connect() as conn:
@@ -1186,6 +1195,7 @@ def application(settings: CommunitySettings, keys=None):
             shop["facts"]["crops"] = [*paired_rows, *(r for r in (facts.get("crops") or [])
                                                       if r.get("id") is not None and str(r["id"]) in paired_ids)]
         result = await planet_bag_sale(records, role, shop, board, keep, crafts_by_recipe, language, limit,
+                                       gift_times=await journal.gift_times(player, **role),
                                        birthday_gifts=birthday_gifts, target_dough=target_dough)
         if result["status"] != "check_recipe_before_sale":
             result["source"] = "player-recorded bag and player-shared Starmigo market"
@@ -1530,6 +1540,7 @@ def application(settings: CommunitySettings, keys=None):
                         "price_range_lookup": "assess_home_crop_bids", "label": shop_label,
                         "source": shop["source"], "observed_at": shop["observed_at"], "bids": bids,
                         "expires_unix": shop["facts"]["crop_refresh_end_unix"]})
+        include_gift_check(suggestions, bag_sale, shopping)
         reward_info = {}
         if prioritize_reward:
             if len(roles) == 1:

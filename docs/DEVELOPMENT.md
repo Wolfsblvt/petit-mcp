@@ -59,6 +59,8 @@ If you’ve already visited some Neighbors, tell the assistant when your round b
 
 Record a visit with `uv run --locked petit-plan visit record "Neighbor name" --gift "Gift name"`. Omit the gift when you only want to record the visit. Use `visit list` to see reports, then `visit undo "Neighbor name" TIMESTAMP` to remove one by the exact time shown. With several planets, put `--uid UID --server SERVER` before `visit`. The assistant reads the same reports.
 
+When pricing your recorded bag, the planner asks for a recount if you reported a matching gift after counting a stack of surplus crops. It compares the gift with the exact catalogue ID or the crop name in your selected language, ignoring case. A name can match several grades. The sale and seed estimates still use the recorded quantities. Check the listed stacks in game and record fresh counts to update the estimates. A visit never deducts items automatically.
+
 The estimate is your own. The plan fits open goals into the time you give it. Reusing an ID with `goal set` replaces its title, estimate and priority and reopens it. An assistant connected to this journal can use the same goals. If the journal contains several planets, the terminal shows the saved UID and server choices. Pass both with `--uid` and `--server` to see one planet's collection and Neighbor suggestions.
 
 ### Choose the player folder

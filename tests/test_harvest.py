@@ -1,8 +1,11 @@
 """Use prices from one visit to price several stacks without inventing a buyer."""
 
+from datetime import datetime
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+from petit_mcp import play, server
 from petit_mcp.harvest import HarvestStack, harvest_sale, recorded_sale
 from petit_mcp.market import watch_result
 
@@ -109,6 +112,43 @@ class HarvestSales(unittest.TestCase):
 
 
 class RecordedHarvest(unittest.IsolatedAsyncioTestCase):
+    async def test_gift_after_count_prompts_recount_until_corrected_or_counted_again(self):
+        role = {"uid": "42", "server": "garden"}
+        counted = datetime.fromisoformat("2026-03-01T10:00:00Z")
+        gifted = datetime.fromisoformat("2026-03-01T12:15:00+02:00")
+        later = datetime.fromisoformat("2026-03-01T10:20:00Z")
+        shop = {"status": "ok", "visit": "fixture", "observed_at": counted.isoformat(), "crop_period_expired": False,
+                "facts": {"crop_refresh_end_unix": 4102444800, "crops": [
+                    {"id": 1, "name": "Wheat", "unit_price": 5}, {"id": 2, "name": "Wheat", "unit_price": 7}]}}
+        board = {"visit": "fixture", "observed_at": counted.isoformat(), "facts": {"entries": []}}
+        rows = [{"item": [{"ref": key, "name": {"eng": "Wheat"}}], "grade": {"eng": grade}}
+                for key, grade in [("crop.1", "Regular"), ("crop.2", "Plump")]]
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.server.get_market_observation", side_effect=lambda kind="shop": shop if kind == "shop" else board), \
+                patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": {"sections": [{"rows": rows}]}}):
+            server.record_bag_counts(**role, counts={"crop.1": 4, "crop.2": 1}, observed_at=counted)
+            server.record_neighbor_visit("42", "hill", "Rose", later, gift="Wheat")
+            server.record_neighbor_visit(**role, name="Rose", visited_at=counted, gift="Wheat")
+            self.assertNotIn("recount_before_sale", await server.plan_recorded_harvest_sale(**role))
+            visit = {**role, "name": "Rose", "visited_at": gifted}
+            server.record_neighbor_visit(**visit, gift="wHEat", note="private note")
+            server.record_neighbor_visit(**role, name="Rose", visited_at=later)
+            sale = await server.plan_recorded_harvest_sale(**role)
+            self.assertEqual(sale["sale"]["home"]["total_proceeds"], 27)
+            matches = sale["recount_before_sale"]["gift_matches"]
+            self.assertEqual([row["grade"] for row in matches], ["Regular", "Plump"])
+            self.assertNotIn("private note", str(sale))
+            plan = await server.what_should_i_do_next(**role, keep_in_bag={"crop.2": 1})
+            self.assertIn("Recount Regular Wheat", plan["recommendations"][0]["action"])
+            self.assertIn("gift reported", play.display(plan))
+            server.record_neighbor_visit(**visit, gift="Wheat Cake")
+            self.assertNotIn("recount_before_sale", await server.plan_recorded_harvest_sale(**role))
+            server.record_neighbor_visit(**visit, gift="crop.1")
+            check = (await server.plan_recorded_harvest_sale(**role))["recount_before_sale"]
+            self.assertEqual([row["item_id"] for row in check["gift_matches"]], ["crop.1"])
+            server.record_bag_counts(**role, counts={"crop.1": 3}, observed_at=later)
+            self.assertNotIn("recount_before_sale", await server.plan_recorded_harvest_sale(**role))
+
     async def test_reserve_and_grade_filter_survive_a_shared_display_name(self):
         ids = ["crop.1", "crop.2", "crop.3", "forage.3"]
         rows = [{"item": [{"ref": key, "name": {"eng": "Wheat"}}],

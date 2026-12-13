@@ -863,7 +863,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 target = {**search, "target_dough": 9}
                 for who, units in ((reader, 1), (other, 2)):
                     self.assertEqual((await answer(who, "plan_harvest_sale", target))["target_sale"]["units"], units)
-                await answer(writer, "record_bag_counts", {**bag, "counts": {"crop.8": 5}})
+                await answer(writer, "record_bag_counts", {**bag, "counts": {"crop.8": 5}, "observed_at": pair["home_observed_at"]})
                 grade_table = {"sections": [{"id": "crops", "rows": [{"crop": {"eng": "Rice"}, "seed_price": 8},
                                                       {"item": [{"ref": "crop.8", "name": {"eng": "Wheat"}}],
                                                       "grade": {"eng": "Regular"}}]}]}
@@ -901,6 +901,16 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     combined = await self.http.post("/mcp/v1/play-plan", headers=headers, json=order)
                     self.assertEqual(combined.json()["seed_plan"], seeds)
                     self.assertNotIn("after_sale", (await answer(other, "what_should_i_do_next", order))["seed_plan"])
+                    gift = {**bag, "name": "Vale", "visited_at": pair["board_observed_at"]}
+                    await answer(other, "record_neighbor_visit", {**gift, "gift": "Wheat"})
+                    self.assertNotIn("recount_before_sale", await answer(reader, "plan_recorded_harvest_sale", options))
+                    await answer(writer, "record_neighbor_visit", {**gift, "gift": "Wheat"})
+                    after = await answer(reader, "what_should_i_do_next", order)
+                    self.assertEqual(after["recommendations"][0]["gift_matches"][0]["item_id"], "crop.8")
+                    self.assertTrue(after["recommendations"][1]["seed_shopping"])
+                    for token in (writer, other):
+                        await answer(token, "forget_neighbor_visit", gift)
+                    self.assertNotIn("recount_before_sale", await answer(reader, "plan_recorded_harvest_sale", options))
                     await answer(writer, "save_goal", {"id": "bake", "title": "Bake bread", "minutes": 20})
                     visit = {**bag, "shop_label": "garden", "minutes": 15, "crafts_by_goal": {"bake": {"bread": 2}}}
                     later = await answer(reader, "what_should_i_do_next", visit)

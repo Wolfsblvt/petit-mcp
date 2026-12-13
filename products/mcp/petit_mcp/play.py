@@ -34,13 +34,14 @@ def minutes_text(count: int) -> str:
     return f"{count} minute" if count == 1 else f"{count} minutes"
 
 
-def observation_time(value: str) -> str:
+def observation_time(value: str, *, seconds: bool = False) -> str:
     """Display an observation in this computer's timezone when the reading specifies an offset."""
     try:
         stamp = datetime.fromisoformat(value)
     except ValueError:
         return plain(value)
-    return stamp.astimezone().strftime("%Y-%m-%d %H:%M %z") if stamp.utcoffset() is not None else plain(value)
+    pattern = "%Y-%m-%d %H:%M:%S %z" if seconds else "%Y-%m-%d %H:%M %z"
+    return stamp.astimezone().strftime(pattern) if stamp.utcoffset() is not None else plain(value)
 
 
 def display_changes(brief: dict, *, interactive: bool = False) -> str:
@@ -272,6 +273,11 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
             except (OSError, OverflowError, ValueError):
                 evidence += " | check the price deadline in game"
         lines.append("   " + evidence)
+        for stack in rec.get("gift_matches", []):
+            label = " · ".join(plain(value) for value in (stack["grade"], stack["name"], stack["item_id"]) if value)
+            counted = observation_time(stack["counted_at"], seconds=True)
+            gifted = observation_time(stack["gifted_at"], seconds=True)
+            lines.append(f"   {label} | counted {counted} | gift reported {gifted}")
         if rec.get("visit_code"):
             lines.append("   Visit code: " + plain(rec["visit_code"]))
         if rec.get("creature_outing"):

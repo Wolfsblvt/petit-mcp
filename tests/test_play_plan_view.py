@@ -845,9 +845,10 @@ async def browser_specimen():
                     async def seed_visit(args):
                         prices = {"sections": [{"id": "crops", "rows": [
                             {"crop": {"eng": "Rice"}, "seed": [{"name": {"eng": "Rice Seeds"}}], "seed_price": 3, "limit": 6},
-                            {"crop": {"eng": "Wheat"}, "seed": [{"name": {"eng": "Wheat Seeds"}}], "seed_price": 2, "limit": 4}]}]}
+                            {"crop": {"eng": "Wheat"}, "seed": [{"name": {"eng": "Wheat Seeds"}}], "seed_price": 2, "limit": 4},
+                            {"item": [{"ref": "crop.1", "name": {"eng": "Wheat"}}], "grade": {"eng": "Regular"}}]}]}
                         with patch.dict(os.environ, {"PETIT_STATE_DIR": state}), patch("petit_mcp.recipes.plan", side_effect=buns), \
-                                patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": prices}):
+                                patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": prices}):
                             return await what_should_i_do_next(**{**args, "seed_order": seed_shopping.Order(**args["seed_order"])})
 
                     await deliver(method="ui/notifications/tool-input", params={"arguments": trip})
@@ -904,6 +905,20 @@ async def browser_specimen():
                         {"id": 1, "name": "Wheat", "unit_price": 9, "stale_period": False, "visit_code": "Garden"},
                         {"id": 2, "name": "Corn", "unit_price": 7, "stale_period": False, "visit_code": "Hill"}]}}
                     markets = {"shop": shop, "crop_list": board, "seed_list": {}}
+                    report = {**planets[0], "name": "Rue", "visited_at": datetime.now().astimezone().isoformat()}
+                    saved = await client.call_tool("record_neighbor_visit", {**report, "gift": "Wheat"})
+                    assert not saved.isError
+                    from_bag = {**planets[0], "keep_in_bag": {}, "seed_order": {"crops": {"Rice": 6}, "available_dough": 2}}
+                    with patch("petit_mcp.server.get_market_observation", side_effect=lambda kind="shop": markets[kind]):
+                        checked = await seed_visit(from_bag)
+                    assert checked["recommendations"][0]["gift_matches"][0]["item_id"] == "crop.1"
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": from_bag})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": checked})
+                    await frame.get_by_role("heading", name="Recount Regular Wheat before selling.").wait_for()
+                    assert "Gift reported" in await frame.locator("#first").inner_text()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    removed = await client.call_tool("forget_neighbor_visit", report)
+                    assert not removed.isError
                     stacks = [{"crop": "Wheat", "quantity": 2}, {"crop": "Corn", "quantity": 6}]
                     trip = {**planets[0], "harvest": stacks, "seed_order": {"crops": {"Rice": 6}, "available_dough": 2}}
                     excessive = {**trip, "seed_order": {"crops": {"Rice": 8}, "available_dough": 2}}

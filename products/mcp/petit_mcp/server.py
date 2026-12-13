@@ -15,7 +15,8 @@ from . import account, catalogue, checkin, crop_prices, farming, gathering, hunt
 from .journal import Journal
 from . import arbor, bag_names, daily_tasks, memos, seed_shopping, snowfall, wallet
 from .connection_status import connection_status, saved_check_in
-from .harvest import ConflictingHarvest, DoughTarget, Harvest, harvest_sale, include_harvest, include_recorded_harvest, planet_bag_sale, visit_crafts
+from .harvest import (ConflictingHarvest, DoughTarget, Harvest, harvest_sale, include_gift_check, include_harvest,
+                      include_recorded_harvest, planet_bag_sale, visit_crafts)
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          Name, Note, ReportOffset, recent_reports, target_suggestion)
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, compare_stock, observation_time, plan_from_records
@@ -657,8 +658,10 @@ async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, keep: BagCo
     If the recorded bag cannot cover a recipe, return the ingredient checks before suggesting any sale.
     """
     role = {"uid": uid, "server": server}
-    return await planet_bag_sale(journal().ingredient_counts(**role), role, get_market_observation("shop"),
-                                  get_market_observation("crop_list"), keep, crafts_by_recipe, language, limit, target_dough=target_dough)
+    book = journal()
+    return await planet_bag_sale(book.ingredient_counts(**role), role, get_market_observation("shop"),
+                                  get_market_observation("crop_list"), keep, crafts_by_recipe, language, limit,
+                                  gift_times=book.gift_times(**role), target_dough=target_dough)
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -789,6 +792,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
         if len(roles) == 1:
             role = roles[0]
             bag_sale = await planet_bag_sale(records, role, shop, board, keep_in_bag, batches, language, 1,
+                                              gift_times=book.gift_times(**role),
                                               birthday_gifts=(birthday_plan or {}).get("packing_list", []), target_dough=target)
             suggestions = include_recorded_harvest(suggestions, bag_sale)
         else:
@@ -831,6 +835,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                             "observed_at": shop["observed_at"], "expires_unix": shop["facts"]["crop_refresh_end_unix"]})
     if shopping is not None:
         seed_shopping.include(suggestions, shopping, sale or (bag_sale or {}).get("sale"))
+    include_gift_check(suggestions, bag_sale, shopping)
     birthday_visits = neighbors.birthday_moves(birthday_plan) if birthday_plan else []
     outing_plan = None
     if len(roles) == 1:

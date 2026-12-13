@@ -1,5 +1,6 @@
 """Compare keeping a harvest at home with adding one visit to a listed buyer."""
 
+from datetime import datetime
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
@@ -244,9 +245,47 @@ def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: in
                         "A partial trip leaves crops unpriced. Confirm the visit code and bids before selling."}
 
 
+def gift_recount(stacks: list[dict], gift_times: dict[str, datetime]) -> dict | None:
+    """A gift label can match several grades. Ask for a recount without guessing which was given."""
+    latest = {}
+    for label, at in gift_times.items():
+        key = label.strip().casefold()
+        if key not in latest or at > latest[key]:
+            latest[key] = at
+    checks = []
+    for stack in stacks:
+        if stack["status"] != "priced":
+            continue
+        item = stack["item_id"]
+        keys = [item.casefold(), (stack.get("name") or "").strip().casefold()]
+        gifted = max((latest[key] for key in keys if key in latest), default=None)
+        if gifted and gifted > datetime.fromisoformat(stack["observed_at"]):
+            checks.append({"item_id": item, "name": stack.get("name"), "grade": stack.get("grade"),
+                           "counted_at": stack["observed_at"], "gifted_at": gifted.isoformat()})
+    if not checks:
+        return None
+    first = checks[0]
+    label = " ".join(filter(None, [first["grade"], first["name"] or first["item_id"]]))
+    action = f"Recount {label} before selling." if len(checks) == 1 else f"Recount {len(checks)} stacks before selling."
+    return {"action": action,
+            "reason": "A later gift report matches the item name or ID. The estimate still uses the earlier bag count.",
+            "source": "player bag and visit journals", "gift_matches": checks}
+
+
+def include_gift_check(suggestions: list[dict], bag_sale: dict | None, shopping: dict | None) -> None:
+    """Put the count check just before the sale, including a sale folded into seed shopping."""
+    if not (check := (bag_sale or {}).get("recount_before_sale")):
+        return
+    folded_into_seeds = "whole_harvest_alternative" in (shopping or {})
+    for index, move in enumerate(suggestions):
+        if move.get("market_status") == "compared" or (folded_into_seeds and move.get("seed_shopping")):
+            suggestions.insert(index, check)
+            return
+
+
 async def planet_bag_sale(records: list[dict], role: dict, shop: dict, board: dict, keep: dict | None,
                           crafts_by_recipe: recipes.CraftingList | None, language: str, limit: int, *,
-                          birthday_gifts=(), target_dough: int | None = None) -> dict:
+                          gift_times: dict[str, datetime], birthday_gifts=(), target_dough: int | None = None) -> dict:
     """Reserve from the same bag snapshot used to price this planet’s remaining stacks."""
     context = {"role": role}
     reserves = dict(keep or {})
@@ -267,6 +306,8 @@ async def planet_bag_sale(records: list[dict], role: dict, shop: dict, board: di
         for item, amount in ingredients.items():
             reserves[item] = max(reserves.get(item, 0), gifts.get(item, 0) + amount)
     result = await recorded_sale(records, shop, board, reserves, language, limit, target_dough=target_dough)
+    if result.get("sale") and (check := gift_recount(result["stacks"], gift_times)):
+        context["recount_before_sale"] = check
     return {**result, **context}
 
 

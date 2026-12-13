@@ -329,6 +329,13 @@ class Journal:
         return {"source": "player visit journal", "visits": [dict(row) for row in rows[:limit]],
                 "next_offset": offset + limit if len(rows) > limit else None}
 
+    def gift_times(self, uid, server):
+        """A later visit without a gift must not hide an earlier gift report."""
+        with self.open() as db:
+            rows = db.execute("""SELECT gift, MAX(utc_instant(visited_at)) FROM neighbor_visits
+                WHERE uid=? AND server=? AND gift IS NOT NULL GROUP BY gift""", (uid, server))
+            return {gift: datetime.fromisoformat(at) for gift, at in rows}
+
     def latest_visits(self, uid, server):
         with self.open() as db:
             return [dict(row) for row in db.execute("""SELECT name,visited_at,gift,note FROM (

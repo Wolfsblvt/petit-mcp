@@ -796,6 +796,18 @@
       const block = Number.isFinite(row.expires_unix) ? element("div", "") : result;
       block.append(element(heading, row.action));
       if (row.reason) block.append(element("p", row.reason));
+      if (row.gift_matches?.length) {
+        const checks = document.createElement("ul");
+        const local = time => new Date(time).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "medium"});
+        for (const match of row.gift_matches) {
+          const label = [match.grade, match.name, match.item_id].filter(Boolean).join(" · ");
+          const item = element("li", label);
+          item.append(element("div", "Counted " + local(match.counted_at), "source"),
+            element("div", "Gift reported " + local(match.gifted_at), "source"));
+          checks.append(item);
+        }
+        block.append(checks);
+      }
       if (row.note) block.append(element("p", row.note));
       if (row.visit_code) block.append(element("p", "Visit code: " + row.visit_code));
       appendMoveFacts(block, row);
