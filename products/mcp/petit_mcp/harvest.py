@@ -16,6 +16,7 @@ class HarvestStack(BaseModel):
     quantity: Annotated[int, Field(gt=0)]
 
 
+DoughTarget = Annotated[int, Field(gt=0, strict=True)]
 Harvest = Annotated[list[HarvestStack], Field(min_length=1, max_length=100)]
 
 
@@ -169,7 +170,30 @@ def sale_option(stacks: list[dict], visit_code: str | None, bids: dict) -> dict:
             "total_proceeds": subtotal if not unpriced else None, "unpriced_stacks": unpriced}
 
 
-def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: int) -> dict:
+def target_sale(routes: list[dict], target: int) -> dict:
+    """Choose the fewest confirmed units across home and each single-buyer route."""
+    def price(route: dict) -> dict:
+        # The highest n bids give an upper bound on the proceeds of any n units on this route.
+        proceeds = units = 0
+        lines = []
+        for line in sorted(route["lines"], key=lambda row: row["unit_bid"] or 0, reverse=True):
+            bid = line["unit_bid"]
+            if not bid or proceeds >= target:
+                break
+            quantity = min(line["quantity"], (target - proceeds + bid - 1) // bid)
+            proceeds += bid * quantity
+            units += quantity
+            lines.append({"crop": line["display_name"], "item_id": line["item_id"], "quantity": quantity,
+                          "visit_code": route["visit_code"] if line["sell_at"] == "visit" else None,
+                          "unit_bid": bid, "proceeds_dough": bid * quantity})
+        code = route["visit_code"] if any(line["visit_code"] for line in lines) else None
+        return {"target_dough": target, "visit_code": code, "lines": lines, "units": units,
+                "proceeds_dough": proceeds, "short_by_dough": max(0, target - proceeds)}
+
+    return min(map(price, routes), key=lambda row: (row["short_by_dough"], row["units"], row["visit_code"] or ""))
+
+
+def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: int, *, target_dough: int | None = None) -> dict:
     """Price a supplied harvest using only one fresh shop and its matching board visit."""
     if not shop.get("visit") or shop["visit"] != board.get("visit"):
         return {"status": "needs_joint_refresh", "action": "Refresh the shop and crop board in one connector session."}
@@ -209,7 +233,9 @@ def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: in
             complete.append(option)
     complete.sort(key=lambda o: (-o["total_proceeds"], o["visit_code"]))
     partial.sort(key=lambda o: (o["unpriced_stacks"], -o["known_proceeds"], o["visit_code"]))
-    return {"status": "compared", "home": home, "complete_trips": complete[:limit], "partial_trips": partial[:limit],
+    target = target_sale([home, *complete, *partial], target_dough) if target_dough else None
+    return {"status": "compared", **({"target_sale": target} if target else {}),
+            "home": home, "complete_trips": complete[:limit], "partial_trips": partial[:limit],
             "complete_trip_count": len(complete), "partial_trip_count": len(partial),
             "source": "Starmigo Greenmarket", "home_observed_at": shop["observed_at"], "board_observed_at": board["observed_at"],
             "period_ends_unix": unix_seconds(shop["facts"]["crop_refresh_end_unix"]),
@@ -219,7 +245,8 @@ def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: in
 
 
 async def planet_bag_sale(records: list[dict], role: dict, shop: dict, board: dict, keep: dict | None,
-                          crafts_by_recipe: recipes.CraftingList | None, language: str, limit: int, *, birthday_gifts=()) -> dict:
+                          crafts_by_recipe: recipes.CraftingList | None, language: str, limit: int, *,
+                          birthday_gifts=(), target_dough: int | None = None) -> dict:
     """Reserve from the same bag snapshot used to price this planet’s remaining stacks."""
     context = {"role": role}
     reserves = dict(keep or {})
@@ -239,11 +266,12 @@ async def planet_bag_sale(records: list[dict], role: dict, shop: dict, board: di
                                      "source": crafting["source"], "records_used": stock["records_used"]}
         for item, amount in ingredients.items():
             reserves[item] = max(reserves.get(item, 0), gifts.get(item, 0) + amount)
-    result = await recorded_sale(records, shop, board, reserves, language, limit)
+    result = await recorded_sale(records, shop, board, reserves, language, limit, target_dough=target_dough)
     return {**result, **context}
 
 
-async def recorded_sale(records: list[dict], shop: dict, board: dict, keep: dict, language: str, limit: int) -> dict:
+async def recorded_sale(records: list[dict], shop: dict, board: dict, keep: dict, language: str, limit: int, *,
+                        target_dough: int | None = None) -> dict:
     """Match recorded quantities to the exact published harvest grade before pricing the surplus."""
     candidates = [r for r in records if r["item_id"].startswith(("crop.", "forage.")) and r["quantity"] > 0]
     result = {"source": "player-recorded bag and Starmigo Greenmarket", "stacks": [], "currency": "Dough",
@@ -293,4 +321,4 @@ async def recorded_sale(records: list[dict], shop: dict, board: dict, keep: dict
         offered.append(HarvestStack(crop=item_id, quantity=quantity))
     if not offered:
         return {**result, "status": "no_priced_surplus"}
-    return {**result, "status": "priced_surplus", "sale": harvest_sale(shop, board, offered, limit)}
+    return {**result, "status": "priced_surplus", "sale": harvest_sale(shop, board, offered, limit, target_dough=target_dough)}

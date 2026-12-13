@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from petit_mcp import server, wallet
+from petit_mcp.harvest import HarvestStack
 from petit_mcp.ingredients import PlanetRole
 from petit_mcp.seed_shopping import Order
 
@@ -83,6 +84,21 @@ class PlayerWallet(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("after_sale", (await visit({"Rice": 3, "Mystery": 1}))["seed_plan"])
             self.assertNotIn("after_sale", (await visit({"Rice": 4}, 16))["seed_plan"])
             self.assertIn("purchase limits", (await visit({"Rice": 7}))["recommendations"][0]["action"])
+            shop["facts"]["crops"].append({"id": 2, "name": "Corn", "unit_price": 3})
+            board["facts"]["entries"].append({"id": 2, "name": "Corn", "unit_price": 7,
+                                              "stale_period": False, "visit_code": "Hill"})
+            stacks = [HarvestStack(crop="Wheat", quantity=2), HarvestStack(crop="Corn", quantity=6)]
+            order = Order(crops={"Rice": 4}, available_dough=0)
+            combined = await server.what_should_i_do_next(seed_order=order, harvest=stacks)
+            self.assertEqual(combined["seed_plan"]["after_sale"]["visit_code"], "Hill")
+            target = combined["seed_plan"]["to_cover_gap"]
+            self.assertEqual((target["visit_code"], target["units"]), ("Garden", 2))
+            self.assertIn("buyer Garden", combined["recommendations"][0]["action"])
+            # A missing stack does not erase the confirmed units or invent a whole-harvest price.
+            stacks.append(HarvestStack(crop="Mystery", quantity=1))
+            partial = await server.what_should_i_do_next(seed_order=order, harvest=stacks)
+            self.assertNotIn("after_sale", partial["seed_plan"])
+            self.assertEqual(partial["seed_plan"]["to_cover_gap"], target)
             shop["crop_period_expired"] = True
             stale = (await visit({"Rice": 3}))["seed_plan"]
             self.assertNotIn("after_sale", stale)

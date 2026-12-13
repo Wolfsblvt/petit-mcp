@@ -856,6 +856,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 trip, = (await answer(reader, "plan_harvest_sale", search))["complete_trips"]
                 self.assertEqual((trip["visit_code"], trip["total_proceeds"], trip["gain_over_home"]), ("alice-fixture", 27, 12))
                 self.assertEqual((await answer(other, "plan_harvest_sale", search))["complete_trips"], [])
+                target = {**search, "target_dough": 9}
+                for who, units in ((reader, 1), (other, 2)):
+                    self.assertEqual((await answer(who, "plan_harvest_sale", target))["target_sale"]["units"], units)
                 await answer(writer, "record_bag_counts", {**bag, "counts": {"crop.8": 5}})
                 grade_table = {"sections": [{"id": "crops", "rows": [{"crop": {"eng": "Rice"}, "seed_price": 8},
                                                       {"item": [{"ref": "crop.8", "name": {"eng": "Wheat"}}],
@@ -867,6 +870,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     surplus = await answer(reader, "plan_recorded_harvest_sale", options)
                     self.assertEqual(surplus["sale"]["complete_trips"][0]["total_proceeds"], 27)
                     self.assertEqual(surplus["sale"]["home"]["total_proceeds"], 15)
+                    limited = await answer(reader, "plan_recorded_harvest_sale", {**options, "target_dough": 30})
+                    self.assertEqual(limited["sale"]["target_sale"]["short_by_dough"], 3)
                     self.assertEqual((await answer(other, "plan_recorded_harvest_sale", options))["status"],
                                      "no_positive_crop_or_forage_counts")
                 def bread(slug, crafts, language):

@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from . import catalogue, farming, wallet
 from .ingredients import ItemCount
+from .harvest import target_sale
 
 SeedName = Annotated[str, StringConstraints(min_length=1, max_length=100)]
 ShoppingList = Annotated[dict[SeedName, Annotated[int, Field(gt=0, strict=True)]], Field(min_length=1, max_length=100)]
@@ -162,6 +163,13 @@ async def plan(requests: dict[str, int], shop: dict, board: dict, language: str,
                         "Confirm stock, price, remaining purchase allowance and access in game."}
 
 
+def funding_gap(shopping: dict | None) -> int | None:
+    """Only ask for a sale target when both the full cost and the budget are known."""
+    if not shopping or shopping.get("estimated_total_dough") is None:
+        return None
+    return shopping["budget"].get("short_by_at_least_dough") or None
+
+
 def sale_projection(sale: dict, short: int) -> dict | None:
     """Compare the priced stacks on one route. Keep any smaller sale separate from its full proceeds."""
     if sale.get("status") != "compared":
@@ -174,21 +182,26 @@ def sale_projection(sale: dict, short: int) -> dict | None:
               "estimated_remaining_dough": proceeds - short if proceeds >= short else None,
               "short_by_dough": max(0, short - proceeds), "period_ends_unix": sale["period_ends_unix"],
               "home_observed_at": sale["home_observed_at"], "board_observed_at": sale["board_observed_at"]}
-    # A home bid may cover the gap without travelling, even when the whole harvest earns more away.
-    choices = []
-    for line in trip["lines"]:
-        bids = [(None, line["home_unit_bid"])]
-        if line["sell_at"] == "visit":
-            bids.append((trip["visit_code"], line["unit_bid"]))
-        for code, bid in bids:
-            if not bid or bid * line["quantity"] < short:
-                continue
-            count = (short + bid - 1) // bid
-            choices.append({"crop": line["display_name"], "item_id": line["item_id"], "quantity": count,
-                            "visit_code": code, "unit_bid": bid, "proceeds_dough": count * bid})
-    if choices:
-        result["one_stack_option"] = min(choices, key=lambda row: (row["quantity"], bool(row["visit_code"])))
+    target = sale.get("target_sale") or target_sale([sale["home"], trip], short)
+    if not target["short_by_dough"] and len(target["lines"]) == 1:
+        result["one_stack_option"] = target["lines"][0]
     return result
+
+
+def target_move(target: dict, reason: str) -> tuple[str, str]:
+    """Describe only the units needed for seeds, even if a different route maximizes the full sale."""
+    if target["short_by_dough"]:
+        return (f"Allow for a {target['short_by_dough']} Dough gap even after selling.",
+                reason + f" The most the confirmed bids could bring in on one trip is {target['proceeds_dough']} Dough.")
+    lines = target["lines"]
+    if len(lines) == 1:
+        line = lines[0]
+        where = f"at buyer {line['visit_code']}" if line["visit_code"] else "at home"
+        action = f"Check the bid for {line['quantity']} × {line['crop']} {where}."
+    else:
+        action = f"Check the bids for {target['units']} units before buying seeds."
+        reason += " Check " + ", ".join(f"{r['quantity']} × {r['crop']} at {r['visit_code'] or 'home'}" for r in lines) + "."
+    return action, reason + f" That sale could bring in {target['proceeds_dough']} Dough and cover the {target['target_dough']} Dough gap."
 
 
 def seed_move(shopping: dict) -> tuple[str, str]:
@@ -207,18 +220,9 @@ def seed_move(shopping: dict) -> tuple[str, str]:
     if not short:
         return ("Check seed stock and prices. Your budget covers the estimate.",
                 reason + f" That leaves about {budget['estimated_remaining_dough']} Dough without selling.")
-    projection = shopping.get("after_sale")
-    if not projection:
-        return f"Find {short} more Dough or trim the seed list.", reason
-    if option := projection.get("one_stack_option"):
-        where = f"at buyer {option['visit_code']}" if option["visit_code"] else "at home"
-        return (f"Check the bid for {option['quantity']} × {option['crop']} {where}.",
-                reason + f" That sale alone could bring in {option['proceeds_dough']} Dough and cover the {short} Dough gap.")
-    reason += f" Selling the priced stacks could bring in {projection['projected_proceeds_dough']} Dough."
-    if gap := projection["short_by_dough"]:
-        return f"Allow for a {gap} Dough gap even after that sale.", reason
-    return ("Check the harvest bids before buying seeds.",
-            reason + f" After that sale and the seeds, about {projection['estimated_remaining_dough']} Dough would remain.")
+    if target := shopping.get("to_cover_gap"):
+        return target_move(target, reason)
+    return f"Find {short} more Dough or trim the seed list.", reason
 
 
 def include(suggestions: list[dict], shopping: dict, sale: dict | None) -> None:
@@ -231,12 +235,12 @@ def include(suggestions: list[dict], shopping: dict, sale: dict | None) -> None:
         if "source" in budget:
             move["source"] += " · " + budget["source"]
             move["observed_at"] = budget["observed_at"]
-        short = budget.get("short_by_at_least_dough")
-        if short and shopping["estimated_total_dough"] is not None and sale:
-            if projection := sale_projection(sale, short):
+        if sale and (target := sale.get("target_sale")):
+            shopping["to_cover_gap"] = target
+            move["source"] += " · Starmigo bids"
+            move["expires_unix"] = sale["period_ends_unix"]
+            if projection := sale_projection(sale, target["target_dough"]):
                 shopping["after_sale"] = projection
-                move["source"] += " · Starmigo bids"
-                move["expires_unix"] = projection["period_ends_unix"]
         action, reason = seed_move(shopping)
         if any(line.get("exceeds_listed_limit") for line in shopping["seeds"]):
             action = "Reduce quantities above the listed seed purchase limits."

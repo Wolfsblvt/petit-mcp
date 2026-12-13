@@ -35,6 +35,29 @@ class HarvestSales(unittest.TestCase):
         self.assertEqual((garden["total_proceeds"], garden["lines"][1]["sell_at"]), (46, "home"))
         self.assertEqual(plan["partial_trips"], [])
 
+    def test_target_uses_the_fewest_units_even_outside_the_top_full_trip(self):
+        stacks = [HarvestStack(crop="Wheat", quantity=2), HarvestStack(crop="Corn", quantity=3)]
+        self.offer("Orchard", 1, 21)
+
+        def compare(target):
+            return harvest_sale(self.shop, self.board, stacks, limit=1, target_dough=target)
+
+        sale = compare(21)
+        self.assertEqual(sale["complete_trips"][0]["visit_code"], "Orchard")
+        self.assertEqual(sale["target_sale"]["units"], 1)
+        self.assertIsNone(compare(10)["target_sale"]["visit_code"])
+        # Hill pays 15 for Corn against 10 at home, while Orchard pays more for the whole lot.
+        target = compare(43)["target_sale"]
+        self.assertEqual((target["visit_code"], target["units"], target["proceeds_dough"]), ("Hill", 3, 45))
+        self.assertEqual([line["crop"] for line in target["lines"]], ["Corn"])
+        mixed = compare(60)["target_sale"]
+        self.assertEqual([(r["quantity"], r["visit_code"]) for r in mixed["lines"]], [(2, "Orchard"), (2, None)])
+        self.assertEqual(compare(75)["target_sale"]["short_by_dough"], 3)
+        stacks.append(HarvestStack(crop="Missing", quantity=4))
+        partial = compare(40)
+        self.assertFalse(partial["complete_trips"])
+        self.assertEqual(partial["target_sale"]["units"], 2)
+
     def test_board_only_or_unobserved_stacks_make_unknowns_visible(self):
         self.offer("Garden", 3, 11, name="Turnip")
         known = self.plan(("Turnip", 3), ("Wheat", 2))

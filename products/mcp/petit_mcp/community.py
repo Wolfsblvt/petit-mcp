@@ -30,7 +30,7 @@ from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetUid, Region, bag_receipt, observation_time, plan_from_records
-from .harvest import ConflictingHarvest, Harvest, harvest_sale, include_harvest, include_recorded_harvest, planet_bag_sale, visit_crafts
+from .harvest import ConflictingHarvest, DoughTarget, Harvest, harvest_sale, include_harvest, include_recorded_harvest, planet_bag_sale, visit_crafts
 from .market import include_price_watches
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedRoster, SubmittedSeedBoard, SubmittedShop, workspace_market_inputs, workspace_watch_results
 from .progress import CollectionFocus, ReadingSource, collection_progress, collection_suggestion, compare_readings, progress_timeline
@@ -1142,26 +1142,29 @@ def application(settings: CommunitySettings, keys=None):
         return await journal.share_board(player, board)
 
     @app.tool(annotations=READ_LOCAL)
-    async def plan_harvest_sale(label: ShopLabel, harvest: Harvest,
-                                limit: Annotated[int, Field(ge=1, le=20)] = 5) -> dict:
-        """Compare home with one listed destination for the selected harvest in your own shared market visit."""
+    async def plan_harvest_sale(label: ShopLabel, harvest: Harvest, limit: Annotated[int, Field(ge=1, le=20)] = 5,
+                                target_dough: DoughTarget | None = None) -> dict:
+        """Compare home with one listed destination for the selected harvest. Give target_dough for the fewest units to raise that amount."""
         board = await journal.board(player_subject(), label)
         if board is None:
             return {"status": "no_shared_board", "label": label, "action": "Share a paired visit with petit-share --crop-board LABEL."}
         shop, listings = board.sale_inputs()
-        return {**harvest_sale(shop, listings, harvest, limit), "label": label, "source": "player-shared Starmigo Greenmarket"}
+        return {**harvest_sale(shop, listings, harvest, limit, target_dough=target_dough), "label": label, "source": "player-shared Starmigo Greenmarket"}
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, label: ShopLabel, keep: BagCounts | None = None,
                                          language: Language = "eng", limit: Annotated[int, Field(ge=1, le=20)] = 5,
-                                         crafts_by_recipe: recipes.CraftingList | None = None) -> dict:
+                                         crafts_by_recipe: recipes.CraftingList | None = None,
+                                         target_dough: DoughTarget | None = None) -> dict:
         """Value this planet's surplus at a shared shop. Supply recipe slugs and craft counts to set aside ingredients.
-        Optional keep quantities are total minimums by catalogue ID."""
+        Optional keep quantities are total minimums by catalogue ID. Give target_dough for the fewest units needed."""
         player = player_subject()
         records = await journal.ingredient_counts(player, uid, server)
-        return await price_bag(player, {"uid": uid, "server": server}, records, label, keep, crafts_by_recipe, language, limit)
+        return await price_bag(player, {"uid": uid, "server": server}, records, label, keep, crafts_by_recipe, language, limit,
+                               target_dough=target_dough)
 
-    async def price_bag(player, role, records, label, keep, crafts_by_recipe, language, limit, *, birthday_gifts=()):
+    async def price_bag(player, role, records, label, keep, crafts_by_recipe, language, limit, *,
+                        birthday_gifts=(), target_dough=None):
         """Value the same stack counts that supplied any birthday and crafting reservations."""
         pair = await journal.board(player, label)
         homes = await journal.shop_readings(player, label, 1, crops_only=True)
@@ -1178,7 +1181,7 @@ def application(settings: CommunitySettings, keys=None):
             shop["facts"]["crops"] = [*paired_rows, *(r for r in (facts.get("crops") or [])
                                                       if r.get("id") is not None and str(r["id"]) in paired_ids)]
         result = await planet_bag_sale(records, role, shop, board, keep, crafts_by_recipe, language, limit,
-                                       birthday_gifts=birthday_gifts)
+                                       birthday_gifts=birthday_gifts, target_dough=target_dough)
         if result["status"] != "check_recipe_before_sale":
             result["source"] = "player-recorded bag and player-shared Starmigo market"
         return {**result, "label": label}
@@ -1474,8 +1477,17 @@ def application(settings: CommunitySettings, keys=None):
                             "action": "Choose a shared board by label. The market does not identify a planet."}
                 else:
                     sale = {"status": "no_shared_board", "action": "Share a paired shop and crop board for this harvest."}
+        elif not pricing_bag and shop_label is None and uid is None and server is None:
+            shops = await journal.shops(player)
+            if len(shops) == 1:
+                shop_label = shops[0]["label"]
+        shopping = None
+        if seed_order is not None:
+            shopping = await seed_plan(player, shop_label, seed_order.crops, language, seed_order.available_dough, records)
+        target = seed_shopping.funding_gap(shopping)
+        if harvest is not None:
             if shop_label is not None:
-                sale = await plan_harvest_sale(shop_label, harvest, 1)
+                sale = await plan_harvest_sale(shop_label, harvest, 1, target_dough=target)
             suggestions = include_harvest(suggestions, sale)
         elif pricing_bag:
             if len(roles) != 1:
@@ -1490,20 +1502,14 @@ def application(settings: CommunitySettings, keys=None):
             else:
                 role = {"uid": roles[0]["uid"], "server": roles[0]["server"]}
                 bag_sale = await price_bag(player, role, records, shop_label, keep_in_bag, batches, language, 1,
-                                            birthday_gifts=(birthday_plan or {}).get("packing_list", []))
+                                            birthday_gifts=(birthday_plan or {}).get("packing_list", []), target_dough=target)
             if action := bag_sale.get("action"):
                 suggestions.append({"action": action, "source": "player workspace", "reason": "Needed for this bag sale."})
             else:
                 suggestions = include_recorded_harvest(suggestions, bag_sale)
             if goal_crafts:
                 bag_sale["goal_crafts"] = goal_crafts
-        elif shop_label is None and uid is None and server is None:
-            shops = await journal.shops(player)
-            if len(shops) == 1:
-                shop_label = shops[0]["label"]
-        shopping = None
-        if seed_order is not None:
-            shopping = await seed_plan(player, shop_label, seed_order.crops, language, seed_order.available_dough, records)
+        if shopping is not None:
             seed_shopping.include(suggestions, shopping, sale or (bag_sale or {}).get("sale"))
         elif harvest is None and not pricing_bag and shop_label is not None:
             shop = await get_shared_shop(shop_label)
