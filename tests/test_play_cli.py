@@ -841,6 +841,10 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("1. Plant fruit", short)
         self.assertIn("2. Check your price watch for Wheat", short)
         self.assertNotIn("ends during your visit", short)
+        self.run_plan("goal", "set", "lake", "Go fishing", "--estimate", "10")
+        with_fishing = self.run_plan("--minutes", "15")
+        self.assertIn("Check before “Go fishing”", with_fishing)
+        self.assertIn("Unallocated: 2 minutes", with_fishing)
 
     def test_try_first_for_one_visit_and_restore_priority(self):
         self.run_plan("goal", "set", "orchard", "Plant fruit", "--estimate", "10", "--priority", "5")

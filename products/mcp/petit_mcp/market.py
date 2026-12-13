@@ -103,6 +103,16 @@ def watch_result(watch: dict, shop: dict, board: dict) -> dict:
 def include_price_watches(suggestions: list[dict], matches: Iterable[dict], minutes: int | None) -> None:
     """Put expiring matches ahead of routine goals without assigning a travel time."""
     now = datetime.now(UTC).timestamp()
+    goal_ends = []
+    finish = now
+    for goal in suggestions:
+        if "goal_id" not in goal:
+            continue
+        # Without a visit budget, the plan can include goals with no estimate.
+        if goal.get("estimated_minutes") is None:
+            break
+        finish += goal["estimated_minutes"] * 60
+        goal_ends.append((finish, goal))
     urgent = []
     for match in matches:
         if match["status"] != "target_met":
@@ -118,14 +128,20 @@ def include_price_watches(suggestions: list[dict], matches: Iterable[dict], minu
         if match["location"] == "board" and not code:
             reason += " Check the board for a visit code."
         expires_during_visit = minutes is not None and deadline <= now + minutes * 60
+        crossing = next((goal for end, goal in goal_ends if deadline <= end), None)
         if expires_during_visit:
             reason += " This price period ends during your visit."
+        if crossing:
+            reason += (f" Check before “{crossing['action']}”. Based on your estimates, "
+                       "the bid would expire by the time you finish that goal.")
         move = {"action": f"Check your price watch for {match['crop']}{shop}.", "reason": reason,
                 "source": match.get("source", "player watch and Starmigo"), "observed_at": match["observed_at"],
                 "expires_unix": deadline, "watch": match}
         if code:
             move["visit_code"] = code
-        if expires_during_visit:
+        if crossing:
+            move["check_before_goal_id"] = crossing["goal_id"]
+        if expires_during_visit or crossing:
             urgent.append(move)
         else:
             suggestions.append(move)

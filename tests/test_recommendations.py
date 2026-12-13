@@ -397,6 +397,30 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(answer["board_compared"])
         self.assertEqual(answer["alternatives"], [])
 
+    async def test_price_watch_names_the_goal_that_would_run_past_the_deadline(self):
+        self.market(end=int(datetime.now().timestamp()) + 600)
+        watch_crop_price("Test Crop", 18)
+        server.save_goal("water", "Water the garden", priority=5, minutes=3)
+        server.save_goal("fish", "Go fishing", minutes=10)
+        timed = await what_should_i_do_next(minutes=15)
+        watch = timed["recommendations"][0]
+        self.assertEqual(watch["check_before_goal_id"], "fish")
+        self.assertIn("Check before “Go fishing”", watch["reason"])
+        self.assertEqual(timed["session_plan"]["ordered_goal_ids"], ["water", "fish"])
+        self.assertEqual(timed["session_plan"]["remaining_minutes"], 2)
+        swapped = await what_should_i_do_next(minutes=15, first_goal_id="fish", visit_estimates={"fish": 8})
+        self.assertEqual(swapped["recommendations"][0]["check_before_goal_id"], "water")
+        shorter = await what_should_i_do_next(minutes=15, visit_estimates={"fish": 4})
+        self.assertNotIn("check_before_goal_id", shorter["recommendations"][0])
+        skipped = await what_should_i_do_next(minutes=15, skip_goal_ids=["fish"])
+        self.assertNotIn("check_before_goal_id", skipped["recommendations"][0])
+        untimed = await what_should_i_do_next()
+        self.assertEqual(untimed["recommendations"][0]["check_before_goal_id"], "fish")
+        server.save_goal("water", "Water the garden", priority=5)
+        unknown = await what_should_i_do_next()
+        self.assertEqual(unknown["recommendations"][0]["goal_id"], "water")
+        self.assertNotIn("check_before_goal_id", next(r for r in unknown["recommendations"] if "watch" in r))
+
     async def test_watch_matches_current_board_or_home_and_expires(self):
         self.market()
         watch_crop_price("Test Crop", 20)
