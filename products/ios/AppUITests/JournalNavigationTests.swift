@@ -913,10 +913,16 @@ final class JournalNavigationTests: XCTestCase {
         progress.tap()
         let compare = app.switches["Compare from a date"]
         XCTAssertTrue(compare.waitForExistence(timeout: 5))
+        let mixed = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "These sources may count differently")).firstMatch
+        guard mixed.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         let source = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Reading source")).firstMatch
-        XCTAssertTrue(source.waitForExistence(timeout: 5))
+        let canSelect = NSPredicate { _, _ in source.exists && source.isHittable }
+        let ready = XCTNSPredicateExpectation(predicate: canSelect, object: nil)
+        guard XCTWaiter.wait(for: [ready], timeout: 5) == .completed else { return XCTFail(app.debugDescription) }
         source.tap()
-        app.buttons["Synthetic Chronicle"].tap()
+        let chronicle = app.buttons["Synthetic Chronicle"]
+        guard chronicle.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        chronicle.tap()
         let single = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Only one reading from Synthetic Chronicle")).firstMatch
         XCTAssertTrue(single.waitForExistence(timeout: 5))
         compare.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
