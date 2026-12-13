@@ -688,6 +688,9 @@ final class JournalNavigationTests: XCTestCase {
         count.tap()
         count.typeText("1")
         XCTAssertTrue(app.staticTexts["Next in sequence · Claim 2 · 1 × Sample tea"].waitForExistence(timeout: 5))
+        app.buttons["web-reward"].tap()
+        app.buttons["Sample pear"].tap()
+        XCTAssertTrue(app.staticTexts["3 more check-ins · Claim 4 · 3 × Sample pear"].waitForExistence(timeout: 5))
     }
 
     func testPlayerCanFindNeighborGuideBeforeSigningIn() {

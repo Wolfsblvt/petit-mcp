@@ -40,7 +40,7 @@ The [local MCP session](../products/ios/Sources/PlanetTools/LocalPlanetSession.s
 
 On compatible devices, native chat uses Apple’s Foundation Models framework. It discovers local journal questions over MCP, can look up a public recipe and can change a play goal at the player’s request. The on-device model is the default. Xcode 27 builds on iOS 27 also offer [Private Cloud Compute](https://developer.apple.com/documentation/foundationmodels/adding-server-side-intelligence-with-private-cloud-compute) in a separate conversation. Tool selection starts locally. The chosen answering model can discover more operations and receive their results. Each conversation owns its transcript and interrupted tool results. The journal and MCP operations stay on the phone.
 
-The [web check-in guide](../products/ios/Sources/PlanetCore/WebCheckIn.swift) reads HoYoLAB’s public monthly sequence without cookies. It preserves repeated rewards and compares an optional player count locally. This request is independent of the Planet Card and cannot read personal status or claim a reward.
+The [web check-in guide](../products/ios/Sources/PlanetCore/WebCheckIn.swift) reads HoYoLAB’s public monthly sequence without cookies. It preserves repeated rewards and uses an optional player count locally to find the next occurrence of a chosen reward. This request is independent of the Planet Card and cannot read personal status or claim a reward.
 
 The simulator exercises chat availability. Physical device answers, the Apple cloud entitlement and distribution eligibility remain to be verified. OpenAI and Claude are planned provider choices.
 

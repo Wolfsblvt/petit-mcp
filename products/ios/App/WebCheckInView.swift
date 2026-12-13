@@ -5,6 +5,7 @@ import SwiftUI
 struct WebCheckInView: View {
     @State private var calendar: WebCheckIn?
     @State private var count = ""
+    @State private var reward = ""
     @State private var loading = false
     @State private var failed = false
     @State private var sample = false
@@ -20,6 +21,7 @@ struct WebCheckInView: View {
                     calendar = .sample
                     failed = false
                     count = ""
+                    reward = ""
                 }
                 if failed { Text("Couldn’t load the public calendar. Try again or check HoYoLAB directly.") }
             } footer: {
@@ -30,8 +32,15 @@ struct WebCheckInView: View {
                 Section {
                     TextField("Rewards claimed this month", text: $count)
                         .keyboardType(.numberPad)
-                    if !count.isEmpty {
-                        Text(calendar.next(after: Int(count) ?? -1))
+                    Picker("Find a reward", selection: $reward) {
+                        Text("Next in sequence").tag("")
+                        ForEach(calendar.rewardNames, id: \.self) { name in Text(name).tag(name) }
+                    }
+                    .pickerStyle(.menu)
+                    .accessibilityIdentifier("web-reward")
+                    if !count.isEmpty || !reward.isEmpty {
+                        Text(calendar.next(after: count.isEmpty ? nil : (Int(count) ?? -1),
+                                           reward: reward.isEmpty ? nil : reward))
                             .font(.headline)
                     }
                 } header: {
@@ -55,7 +64,12 @@ struct WebCheckInView: View {
             do {
                 let latest = try await WebCheckIn.load()
                 try Task.checkCancellation()
-                if sample || calendar?.month != latest.month { count = "" }
+                if sample || calendar?.month != latest.month {
+                    count = ""
+                    reward = ""
+                } else if !latest.rewardNames.contains(reward) {
+                    reward = ""
+                }
                 sample = false
                 calendar = latest
             } catch {

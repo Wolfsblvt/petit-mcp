@@ -292,8 +292,9 @@ public struct LocalPlanetSession: Sendable {
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         ]
         let calendar = Tool(name: "get_web_check_in_calendar", title: "What are this month’s web rewards?",
-            description: "Read HoYoLAB’s public monthly web check-in sequence. Supply days_claimed only from the player to find the next reward. Does not read claim status or claim anything.",
+            description: "Read HoYoLAB’s public web check-in sequence. Use reward for an item by English name and days_claimed from the player for the number of check-ins left. Cannot check personal status or claim anything.",
             inputSchema: ["type": "object", "additionalProperties": false, "properties": [
+                "reward": ["type": "string", "minLength": 1],
                 "days_claimed": ["type": "integer", "minimum": 0]]],
             annotations: .init(readOnlyHint: true, openWorldHint: true))
         let guides = [calendar, DailyLookup.search, DailyLookup.tool, SnowfallLookup.keepsake, SnowfallLookup.invitation, MemoLookup.tool,
@@ -337,15 +338,26 @@ public struct LocalPlanetSession: Sendable {
             guard tools.contains(where: { $0.name == request.name }) else { throw MCPError.invalidParams("Unknown operation for this plan.") }
             if request.name == calendar.name {
                 let arguments = request.arguments ?? [:]
+                guard arguments.keys.allSatisfy({ ["days_claimed", "reward"].contains($0) }) else {
+                    throw MCPError.invalidParams("Use days_claimed and an optional reward name.")
+                }
                 var count: Int?
-                if !arguments.isEmpty {
-                    guard arguments.count == 1, case .int(let days) = arguments["days_claimed"], days >= 0 else {
+                if let value = arguments["days_claimed"] {
+                    guard case .int(let days) = value, days >= 0 else {
                         throw MCPError.invalidParams("Use the number of rewards already claimed this month.")
                     }
                     count = days
                 }
+                var reward: String?
+                if let value = arguments["reward"] {
+                    guard case .string(let name) = value, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                        throw MCPError.invalidParams("Give the reward’s English name.")
+                    }
+                    reward = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                }
                 let rewards = try await WebCheckIn.load(session: webSession)
-                return .init(content: [.text(text: rewards.report(daysClaimed: count), annotations: nil, _meta: nil)])
+                let report = rewards.report(daysClaimed: count, reward: reward)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == DailyLookup.search.name {
                 let report = try await DailyLookup.find(request.arguments ?? [:], reader: gradeReader)

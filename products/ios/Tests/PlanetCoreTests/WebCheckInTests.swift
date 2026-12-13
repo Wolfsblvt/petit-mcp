@@ -36,6 +36,12 @@ final class WebCheckInTests: XCTestCase {
         XCTAssertTrue(calendar.next(after: 3).contains("covers all 3"))
         XCTAssertTrue(calendar.next(after: 4).contains("0 to 3"))
         XCTAssertFalse(calendar.report(daysClaimed: nil).contains("Next in sequence"))
+        XCTAssertEqual(calendar.rewardNames, ["Pear", "Tea"])
+        XCTAssertEqual(calendar.next(after: nil, reward: "Pear"), "First appearance · Claim 1 · 2 × Pear")
+        XCTAssertEqual(calendar.next(after: 1, reward: "pear"), "2 more check-ins · Claim 3 · 2 × Pear")
+        XCTAssertEqual(calendar.next(after: 2, reward: "Pear"), "Next in sequence · Claim 3 · 2 × Pear")
+        XCTAssertEqual(calendar.next(after: 2, reward: "Tea"), "No more Tea in this sequence.")
+        XCTAssertEqual(calendar.next(after: 0, reward: "Rice"), "No match for Rice in this sequence.")
     }
 
     func testInvalidRewardCannotShiftLaterClaimNumbers() {
@@ -56,8 +62,12 @@ final class WebCheckInTests: XCTestCase {
         XCTAssertFalse(tools.questions.contains { $0.id == id })
         let list = try await tools.perform(id, argumentsJSON: "{}")
         let answer = try await tools.perform(id, argumentsJSON: #"{"days_claimed":1}"#)
+        let pear = try await tools.perform(id, argumentsJSON: #"{"days_claimed":1,"reward":"Pear"}"#)
+        let empty = try? await tools.perform(id, argumentsJSON: #"{"reward":" "}"#)
         let invalid = try? await tools.perform(id, argumentsJSON: #"{"days_claimed":-1}"#)
         await session.close()
+        XCTAssertTrue(pear.contains("2 more check-ins · Claim 3 · 2 × Pear"), pear)
+        XCTAssertNil(empty)
         XCTAssertNil(invalid)
         XCTAssertFalse(list.contains("Next in sequence"))
         XCTAssertTrue(answer.contains("Next in sequence · Claim 2 · 1 × Tea"), answer)
