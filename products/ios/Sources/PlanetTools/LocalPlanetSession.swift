@@ -215,6 +215,9 @@ public struct LocalPlanetSession: Sendable {
                  description: "Fit the current plan’s open player goals into the available minutes. A planet with a saved collection reading can also suggest a visit. Use available_minutes for a one-time budget.",
                  inputSchema: planSchema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         let planetTools = [
+            Tool(name: "get_recorded_wallet", title: "How much Dough did I count?",
+                 description: "Read this planet’s dated Dough count. The current balance in game may differ.",
+                 inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
             CollectionTools.list, CollectionTools.record, CreatureOutingTool.tool,
             NeighborLookup.birthdays,
             Tool(name: "plan_neighbor_round", title: "Who should I visit next?",
@@ -306,7 +309,12 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == FarmingLookup.shopping.name {
-                let report = try await FarmingLookup.shoppingReport(request.arguments ?? [:], reader: gradeReader)
+                let args = request.arguments ?? [:]
+                var saved: BagCrop?
+                if scope.role != nil && args["available_dough"] == nil {
+                    saved = try await goals.read(scope).dough
+                }
+                let report = try await FarmingLookup.shoppingReport(args, reader: gradeReader, saved: saved)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == FarmingLookup.tool.name {
@@ -382,6 +390,11 @@ public struct LocalPlanetSession: Sendable {
             }
             let answer: String
             switch request.name {
+            case "get_recorded_wallet":
+                guard scope.role != nil else { throw MCPError.invalidParams("Open a planet first.") }
+                let plan = try await goals.read(scope)
+                answer = plan.dough.map(FarmingLookup.balanceReport)
+                    ?? "No Dough count recorded for this planet. Open Play plan to add one."
             case "check_price_watches":
                 guard let homeShop else { throw MCPError.invalidParams("Open a home shop reading first.") }
                 let plan = try await goals.read(scope)

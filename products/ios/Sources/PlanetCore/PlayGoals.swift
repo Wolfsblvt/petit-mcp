@@ -57,6 +57,9 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     public var cropBag: [BagCrop] { reportedCrops ?? [] }
     fileprivate var reportedIngredients: [BagCrop]?
     public var ingredientBag: [BagCrop] { reportedIngredients ?? [] }
+    fileprivate static let doughID = "currency.200002"
+    /// The same dated count used for this currency in the player's bag. Missing means unknown.
+    public var dough: BagCrop? { ingredientBag.first { $0.itemID == Self.doughID } }
     fileprivate var savedWatches: [PriceWatch]?
     public var watches: [PriceWatch] { savedWatches ?? [] }
 
@@ -164,6 +167,21 @@ public actor PlayGoalJournal {
         if current == preview.incoming { return current }
         guard current == preview.current else { throw PlayPlanFileError.planChanged }
         return try update(preview.scope) { $0 = preview.incoming }
+    }
+
+    /// Replace the count the player saw, without overwriting a newer edit in another window.
+    @discardableResult
+    public func recordDough(_ amount: Int?, replacing previous: BagCrop?, in scope: PlayGoalScope,
+                            now: Date = .now) throws -> PlayGoals {
+        guard scope.role != nil, amount.map({ $0 >= 0 }) != false else { throw InputError.invalidBagCount }
+        return try update(scope) { plan in
+            guard plan.dough == previous else { throw InputError.supersededCount }
+            var bag = plan.ingredientBag.filter { $0.itemID != PlayGoals.doughID }
+            if let amount {
+                bag.append(BagCrop(itemID: PlayGoals.doughID, name: "Dough", quantity: amount, observedAt: now))
+            }
+            plan.reportedIngredients = bag
+        }
     }
 
     /// Store an absolute count for a saved gift or recipe option. Nil returns it to unknown.

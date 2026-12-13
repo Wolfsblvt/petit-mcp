@@ -21,6 +21,9 @@ struct PlayPlanView: View {
                     Button { editingBudget = true } label: {
                         LabeledContent("Time available", value: plan.minutes.map { "\($0) min" } ?? "No budget")
                     }.accessibilityIdentifier("play-budget")
+                    if scope.role != nil {
+                        DoughBalanceRow(journal: journal, scope: scope, count: plan.dough) { self.plan = $0 }
+                    }
                     if let remaining = agenda.remainingMinutes, let minutes = plan.minutes {
                         Text("\(minutes - remaining) min planned · \(remaining) min free").foregroundStyle(.secondary)
                     }
@@ -253,6 +256,7 @@ private struct PlayPlanFiles: View {
 
     private func summary(_ plan: PlayGoals) -> String {
         "\(plan.goals.count) goals · \(plan.checklist?.entries.count ?? 0) tasks · \(plan.cropBag.count + plan.ingredientBag.count) counted stacks · \(plan.visits.count) visit reports"
+            + (plan.dough.map { " · \($0.quantity) Dough counted \($0.observedAt.formatted())" } ?? "")
     }
 }
 
@@ -354,6 +358,83 @@ struct PlayGoalEditor: View {
                     }.disabled(saving || goal.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !validMinutes(estimate))
                 }
             }
+        }
+    }
+}
+
+/// One planet's last in-game count. A shopping budget never writes to the journal.
+struct DoughBalanceRow: View {
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let count: BagCrop?
+    let updated: (PlayGoals) -> Void
+    @State private var editing = false
+    @State private var amount = ""
+    @State private var saving = false
+    @State private var failure: String?
+    @State private var forgetting = false
+
+    var body: some View {
+        Button {
+            amount = ""
+            failure = nil
+            editing = true
+        } label: {
+            VStack(alignment: .leading) {
+                LabeledContent("Dough balance", value: count.map { String($0.quantity) } ?? "Unknown")
+                if let count {
+                    Text("Counted \(count.observedAt.formatted())").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .accessibilityIdentifier("planet-dough")
+        .sheet(isPresented: $editing) {
+            NavigationStack {
+                Form {
+                    Section {
+                        if let count {
+                            Text("\(count.quantity) Dough · \(count.observedAt.formatted())")
+                        }
+                        TextField("Dough counted in game", text: $amount).keyboardType(.numberPad)
+                    } footer: {
+                        Text("Enter the amount you see in game, including zero. Only this planet’s count will change.")
+                    }
+                    if count != nil {
+                        Button("Forget this count", role: .destructive) { forgetting = true }
+                            .alert("Forget this planet’s Dough count?", isPresented: $forgetting) {
+                                Button("Forget", role: .destructive) { save(nil) }
+                                Button("Cancel", role: .cancel) {}
+                            }
+                    }
+                    if let failure { Text(failure) }
+                }
+                .navigationTitle("Dough balance").navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { editing = false } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save count") { if let value = Int(amount) { save(value) } }
+                            .disabled((Int(amount) ?? -1) < 0)
+                    }
+                }
+                .disabled(saving)
+                .interactiveDismissDisabled(saving)
+            }
+        }
+    }
+
+    private func save(_ value: Int?) {
+        saving = true
+        Task { @MainActor in
+            defer { saving = false }
+            do {
+                updated(try await journal.recordDough(value, replacing: count, in: scope))
+                editing = false
+            } catch PlayGoalJournal.InputError.supersededCount {
+                do {
+                    updated(try await journal.read(scope))
+                    failure = "The saved count changed. Check the latest balance before trying again."
+                } catch { failure = "Couldn’t reload your balance. Reopen this plan and try again." }
+            } catch { failure = "Couldn’t save your balance. Try again." }
         }
     }
 }

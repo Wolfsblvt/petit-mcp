@@ -136,14 +136,33 @@ final class JournalNavigationTests: XCTestCase {
         shopping.tap()
         let budget = app.textFields["Dough available (optional)"]
         XCTAssertTrue(budget.waitForExistence(timeout: 5))
-        budget.tap()
-        budget.typeText("12")
-        app.buttons["Done"].tap()
+        let wallet = app.buttons["planet-dough"]
+        XCTAssertTrue(wallet.waitForExistence(timeout: 5))
+        wallet.tap()
+        let amount = app.textFields["Dough counted in game"]
+        XCTAssertTrue(amount.waitForExistence(timeout: 5))
+        amount.tap()
+        amount.typeText("0")
+        app.buttons["Save count"].tap()
+        XCTAssertTrue(amount.waitForNonExistence(timeout: 5))
         let seeds = app.textFields["Seeds for Sunbean"]
         seeds.tap()
         seeds.typeText("2")
         app.buttons["Done"].tap()
+        let counted = app.staticTexts["Reference total · 14 Dough · short by 14"]
+        XCTAssertTrue(counted.waitForExistence(timeout: 5))
+        budget.tap()
+        budget.typeText("12")
+        app.buttons["Done"].tap()
         XCTAssertTrue(app.staticTexts["Reference total · 14 Dough · short by 2"].waitForExistence(timeout: 5))
+        let smaller = app.buttons["Keep 1 × Sunbean · 7 Dough total · 5 left"]
+        XCTAssertTrue(smaller.waitForExistence(timeout: 5))
+        smaller.tap()
+        XCTAssertTrue(app.staticTexts["Reference total · 7 Dough · 5 left"].waitForExistence(timeout: 5))
+        budget.tap()
+        budget.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2))
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.staticTexts["Reference total · 7 Dough · short by 7"].waitForExistence(timeout: 5))
     }
 
     func testSnowfallBudgetBecomesAnEditableGoal() {
