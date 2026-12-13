@@ -207,6 +207,13 @@ public struct LocalPlanetSession: Sendable {
                                    "item_id": ["type": "string", "minLength": 1],
                                    "minimum": ["type": "integer", "minimum": 1]]],
                  annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false)),
+            Tool(name: "get_crop_price_history", title: "Compare saved home prices",
+                 description: "Compare dated home bids for a crop name or exact grade ID, oldest first. Defaults to 14 displays. Use the first timestamp as before for an earlier page.",
+                 inputSchema: ["type": "object", "additionalProperties": false, "required": ["crop"],
+                    "properties": ["crop": ["type": "string", "minLength": 1],
+                                   "before": ["type": "string", "format": "date-time"],
+                                   "limit": ["type": "integer", "minimum": 1, "maximum": 100]]],
+                 annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "get_home_crop_bids", title: "What did my home shop offer?",
                  description: "Read home and board bids. Supply harvest with the player's crop names or exact grade IDs and quantities to choose what to sell at home and at one buyer. Alternatively use crop_units to estimate each crop separately.",
                  inputSchema: ["type": "object", "additionalProperties": false, "properties": [
@@ -287,6 +294,25 @@ public struct LocalPlanetSession: Sendable {
                 let plan = try await goals.read(scope)
                 let report = try await PantryLookup.report(request.arguments ?? [:], guide: recipes, plan: plan)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == "get_crop_price_history" {
+                let arguments = request.arguments ?? [:]
+                guard scope == .personal, let homeShop,
+                      arguments.keys.allSatisfy({ ["crop", "before", "limit"].contains($0) }),
+                      case .string(let crop) = arguments["crop"], !crop.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                      case .int(let limit) = arguments["limit"] ?? .int(14), (1...100).contains(limit) else {
+                    throw MCPError.invalidParams("Use a crop name or grade ID and an optional limit of 1 to 100 displays.")
+                }
+                var before: Date?
+                if let value = arguments["before"] {
+                    guard case .string(let stamp) = value, let date = PlanetReading.instant(stamp) else {
+                        throw MCPError.invalidParams("Supply an ISO date and time with a time zone for before.")
+                    }
+                    before = date
+                }
+                let prefix = sampleDate == nil ? "" : "Sample prices.\n"
+                let report = homeShop.priceHistoryReport(crop: crop, limit: limit, before: before)
+                return .init(content: [.text(text: prefix + report, annotations: nil, _meta: nil)])
             }
             if bagTools.contains(where: { $0.name == request.name }) {
                 let report = try await CropBagTools.report(request.name, arguments: request.arguments ?? [:], journal: goals, scope: scope, shop: homeShop, sampleDate: sampleDate)

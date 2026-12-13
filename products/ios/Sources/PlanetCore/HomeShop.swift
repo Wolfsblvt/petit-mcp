@@ -13,6 +13,8 @@ public struct HomeShopReading: Codable, Equatable, Sendable {
     public let endsAt: Date?
     public let bids: [Bid]
     public internal(set) var board: CropBoard?
+    // Older single-display journals decode with no history.
+    var otherPrices: [HomePrices]?
 
     public func price(for bid: Bid, units: Int? = nil) -> String {
         guard let value = bid.unitPrice else { return "Price unknown" }
@@ -76,15 +78,47 @@ public actor HomeShopJournal {
     }
 
     public func importReading(_ data: Data) throws -> HomeShopReading {
-        let latest = try Self.latestDisplay(in: data)
-        try save(latest)
-        return latest
+        try save(Self.latestDisplay(in: data))
     }
 
     /// Replace the saved display only after a player selects a file or confirms a live reading.
-    public func save(_ reading: HomeShopReading) throws {
+    @discardableResult
+    public func save(_ reading: HomeShopReading) throws -> HomeShopReading {
+        var selected = reading
+        let previous = try read()
+        var prices = previous?.otherPrices ?? []
+        if let previous { prices.append(HomePrices(previous)) }
+        prices.append(contentsOf: reading.otherPrices ?? [])
+        selected.otherPrices = try Self.history(prices, excluding: reading.observedAt)
+        try write(selected)
+        return selected
+    }
+
+    /// Only clear the version shown when the player confirmed the change.
+    public func clearHistory(of reading: HomeShopReading, keepSelected: Bool) throws -> HomeShopReading? {
+        guard try read() == reading else { throw ImportError.conflictingReadings }
+        guard keepSelected else {
+            try FileManager.default.removeItem(at: file)
+            return nil
+        }
+        var selected = reading
+        selected.otherPrices = nil
+        try write(selected)
+        return selected
+    }
+
+    private func write(_ reading: HomeShopReading) throws {
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONEncoder().encode(reading).write(to: file, options: .atomic)
+    }
+
+    private static func history(_ prices: [HomePrices], excluding date: Date) throws -> [HomePrices]? {
+        var unique: [Date: HomePrices] = [:]
+        for price in prices where price.observedAt != date {
+            if let existing = unique[price.observedAt], existing != price { throw ImportError.conflictingReadings }
+            unique[price.observedAt] = price
+        }
+        return unique.isEmpty ? nil : unique.values.sorted { $0.observedAt < $1.observedAt }
     }
 
     /// Decode the most recent readable shop in a collector export without saving it.
@@ -100,6 +134,7 @@ public actor HomeShopJournal {
            let visit = shop.visit, !visit.isEmpty, let board = packet.markets?.crop_list, board.visit == visit {
             latest.board = board.display()
         }
+        latest.otherPrices = try history(displays.map(HomePrices.init), excluding: latest.observedAt)
         return latest
     }
 }

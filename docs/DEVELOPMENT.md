@@ -326,6 +326,10 @@ For your own prices, open **Home crop bids → Open Starmigo shop** and sign in 
 
 You can also open a readings export from Files. The app takes its newest readable crop display. Both routes keep item IDs, labels, unit bids, observation time and price-period end. Open **My play plan → Chat about this plan** and ask “What would eight of my wheat have sold for?” to use that reading. Starmigo supplies no planet ID for a shop display.
 
+Choose **Home crop bids → Home price history** to compare one grade across saved home displays, including earlier observations in the file. The sample shop shows wheat at 13 and then 17 Dough per unit. A gap or conflicting quote breaks the comparison. The selected display still drives sale estimates and price watches, even when you deliberately open an older file. In personal chat, ask “How has my wheat price changed?” and choose an item ID if more than one grade matches.
+
+Only the selected display keeps buyer listings. Use **Clear price history** to keep just that display or forget all displays before switching accounts. Forgetting them all cancels the device shop reminder. Price targets, bag counts, existing answers and original files are separate.
+
 If your own shop reading includes a future price deadline, choose **Remind me before bids expire** and select how early to be reminded. The first reminder asks for iOS notification permission. Reopen **Home crop bids** to see, change or cancel it. Choosing a new reminder replaces the previous one. The notification uses the deadline saved in your reading and works offline.
 
 Open **Home crop bids → Price watches** to choose an exact crop grade and the minimum Dough per unit. In the sample shop, watch wheat at 20 to see Sample Garden’s bid of 21. Sample targets stay separate. Personal targets travel with the device plan and appear on **What should I do first? → My device plan** when a confirmed price meets them. The shop has no planet ID. Personal chat can check, change and remove these targets too.

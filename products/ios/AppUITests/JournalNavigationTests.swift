@@ -343,6 +343,18 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Save"].tap()
     }
 
+    func testCompareSampleHomeBidsWithoutBuyerListings() {
+        let app = XCUIApplication()
+        app.launch()
+        openJournalRow("Home crop bids", in: app)
+        app.buttons["Explore a sample shop"].tap()
+        app.buttons["Home price history"].tap()
+        XCTAssertTrue(app.navigationBars["Home price history"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["+4 Dough per unit since the preceding display"].exists)
+        XCTAssertTrue(app.staticTexts["13 Dough per unit"].exists)
+        XCTAssertFalse(app.buttons["Copy Star Code"].exists)
+    }
+
     func testCompareTwoStacksAtOneBuyer() {
         let app = XCUIApplication()
         app.launch()

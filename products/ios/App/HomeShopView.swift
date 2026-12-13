@@ -53,6 +53,7 @@ struct HomeShopView: View {
     @State private var quantity = ""
     @State private var sample: HomeShopReading?
     @State private var practice = PlayGoalJournal()
+    @State private var clearingHistory = false
 
     var body: some View {
         List {
@@ -64,6 +65,9 @@ struct HomeShopView: View {
                     }
                     NavigationLink("Price watches") {
                         PriceWatchesView(reading: reading, journal: sample == nil ? .device : practice, sample: sample != nil)
+                    }
+                    NavigationLink("Home price history") {
+                        HomePriceHistoryView(reading: reading, sample: sample != nil)
                     }
                     LabeledContent("Observed", value: reading.observedAt.formatted())
                     if sample != nil {
@@ -119,6 +123,18 @@ struct HomeShopView: View {
                     .disabled(opening)
                 Button(reading == nil ? "Open shop reading from Files" : "Choose another shop reading") { picking = true }
                     .disabled(opening)
+                if let saved = reading {
+                    Button("Clear price history", role: .destructive) { clearingHistory = true }
+                        .disabled(opening)
+                        .confirmationDialog("Clear home bids on this device?", isPresented: $clearingHistory) {
+                            if saved.hasOtherPrices {
+                                Button("Keep only the selected display", role: .destructive) { clear(saved, keepSelected: true) }
+                            }
+                            Button("Forget all displays and buyer listings", role: .destructive) { clear(saved, keepSelected: false) }
+                        } message: {
+                            Text("Forgetting all displays also cancels the shop reminder. Your price targets and crop counts stay saved.")
+                        }
+                }
                 if reading == nil && sample == nil {
                     Button("Explore a sample shop") {
                         do {
@@ -129,14 +145,13 @@ struct HomeShopView: View {
                 if opening { ProgressView("Opening reading…") }
                 if let failure { Text(failure).foregroundStyle(.secondary) }
             } footer: {
-                Text("Review the official home shop or open a readings file. Include the crop board to compare buyers from the same visit. Saving replaces the previous display and buyer list. Check availability before traveling. This shop has no planet ID.")
+                Text("Save a display or import a readings file to keep dated home bids on this device. Only the selected display keeps its buyer list. The shop has no planet ID. Clear history when switching accounts. Check availability before traveling.")
             }
         }
         .navigationTitle("Home crop bids")
         .sheet(isPresented: $connecting) {
             StarmigoShopSheet { display in
-                try await journal.save(display)
-                reading = display
+                reading = try await journal.save(display)
                 sample = nil
                 quantity = ""
                 failure = nil
@@ -167,11 +182,28 @@ struct HomeShopView: View {
                         sample = nil
                         quantity = ""
                     }
-                    catch HomeShopJournal.ImportError.conflictingReadings { failure = "Two displays in the file disagree at the same time. Choose another export." }
+                    catch HomeShopJournal.ImportError.conflictingReadings { failure = "Home bids disagree at the same time. Check your saved dates and the selected file." }
                     catch { failure = "Choose a Petit Planet readings export with a dated home crop display." }
                 }
             case .failure(let error):
                 if (error as NSError).code != NSUserCancelledError { failure = "Couldn’t open the selected file." }
+            }
+        }
+    }
+
+    private func clear(_ saved: HomeShopReading, keepSelected: Bool) {
+        opening = true
+        Task {
+            defer { opening = false }
+            do {
+                reading = try await journal.clearHistory(of: saved, keepSelected: keepSelected)
+                if !keepSelected {
+                    ShopPeriodReminderView.cancelReminder()
+                    quantity = ""
+                }
+                failure = nil
+            } catch {
+                failure = "Couldn’t clear history. Reopen home bids and check the selected display."
             }
         }
     }
@@ -186,6 +218,45 @@ struct HomeShopView: View {
                 }
             }
         }
+    }
+}
+
+private struct HomePriceHistoryView: View {
+    let reading: HomeShopReading
+    let sample: Bool
+    @State private var selected = ""
+
+    var body: some View {
+        let crops = reading.historicalCrops
+        let grade = selected.isEmpty ? crops.first?.itemID ?? "" : selected
+        List {
+            if crops.isEmpty {
+                Text("No home bids with a grade ID were saved.")
+            } else {
+                Section {
+                    Picker("Crop grade", selection: Binding(get: { grade }, set: { selected = $0 })) {
+                        ForEach(crops, id: \.itemID) { crop in
+                            if let id = crop.itemID { Text("\(crop.label) · \(id)").tag(id) }
+                        }
+                    }
+                } footer: {
+                    Text(sample ? "Synthetic home bids." : "These readings belong to this device. Starmigo supplies no planet ID. Changes between visits are unknown.")
+                }
+                Section("Newest first") {
+                    ForEach(reading.priceHistory(itemID: grade).reversed()) { point in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(point.price).font(.headline)
+                            if let delta = point.comparison { Text(delta + " since the preceding display") }
+                            Text(point.id.formatted()).foregroundStyle(.secondary)
+                            if point.id == reading.observedAt { Text("Selected display").font(.caption) }
+                            if let end = point.endsAt { Text("Period end \(end.formatted())").font(.caption) }
+                        }
+                    }
+                    if !reading.hasOtherPrices { Text("Save another display to compare prices.") }
+                }
+            }
+        }
+        .navigationTitle("Home price history")
     }
 }
 
