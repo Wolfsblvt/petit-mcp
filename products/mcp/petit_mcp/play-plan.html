@@ -574,23 +574,7 @@
       const guide = plan?.gathering;
       if (guide) {
         details.open = true;
-        const titles = new Map(plan.recipes.map(dish => [dish.slug, dish.name || dish.slug]));
-        details.append(element("h3", "Gathering stops"), element("p", guide.coverage, "source"));
-        if (guide.status === "locations_unavailable") {
-          details.append(element("p", "Some locations couldn’t be checked. Try again later."));
-        }
-        function group(title, slots) {
-          if (!slots.length) return;
-          const list = document.createElement("ul");
-          for (const slot of slots) {
-            const label = titles.get(slot.recipe) + " · " + slot.unfilled + " × " + (slot.label || "ingredient");
-            const options = slot.option_summary;
-            list.append(element("li", options === slot.label ? label : label + " — " + options));
-          }
-          details.append(element("strong", title), list);
-        }
-        for (const place of guide.places) group(place.name || place.id, place.slots);
-        group("Other sources and items to check", guide.without_location);
+        appendGatheringStops(details, guide, plan.recipes);
       }
       if (!role || !plan?.recipes?.some(dish =>
           dish.requirements.some(slot => slot.stock.unfilled > 0 && slot.alternatives.length))) return;

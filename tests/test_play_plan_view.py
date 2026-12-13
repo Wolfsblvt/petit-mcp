@@ -1907,7 +1907,8 @@ async def browser_specimen():
                     assert args == {**role, "slug": "pear-tart", "crafts": 2, "language": "eng"}
                     stock = {"role": role, "status": "need_more_ingredients", "batch_capacity": {"crafts_from_counted_stacks": 1},
                              "records_used": [{"item_id": "forage.7", "name": "Pear", "observed_at": observed}],
-                             "slots": [{"label": "Fruit", "needed": 4, "use": {"forage.7": 3}, "unfilled": 1}]}
+                             "slots": [{"label": "Fruit", "needed": 4, "use": {"forage.7": 3}, "unfilled": 1,
+                                        "minimum_short_from_recorded_counts": 1}]}
                     batch = {"recipe_id": "recipe.9", "crafts": 2, "requirements": [{"alternatives": [pear]}]}
                     await deliver(id=request_id, result={"structuredContent": {**batch,
                         "stock_comparison": {**stock, "role": {**role, "server": "other"}}}})
@@ -1920,14 +1921,34 @@ async def browser_specimen():
                     assert "Use 3 × Pear" in await frame.locator("#card").inner_text()
                     assert "1 more needed" in await frame.locator("#card").inner_text()
                     assert "Ingredient label only" not in await frame.locator("#card").inner_text()
+                    await frame.get_by_role("button", name="Find gathering stops").click()
+                    request_id, args = await dish_request(6, "plan_recipe_from_journal")
+                    assert args == {**role, "slug": "pear-tart", "crafts": 2, "language": "eng", "find_stops": True}
+                    gap = {"recipe": "pear-tart", "label": "Fruit", "unfilled": 1}
+                    guide = {"status": "planned", "coverage": "Choose one option for each gap.",
+                             "places": [{"name": "Orchard", "slots": [{**gap, "option_summary": "Pear or Apple"}]}],
+                             "without_location": [{**gap, "option_summary": "Plum (Grow from seed)"}]}
+                    updated = {**stock, "slots": [{**stock["slots"][0], "minimum_short_from_recorded_counts": None,
+                                                  "unrecorded_options": ["forage.8"]}],
+                               "status": "check_unrecorded_counts"}
+                    await deliver(id=request_id, result={"structuredContent": {**batch, "stock_comparison": updated,
+                                                                                "gathering": guide}})
+                    await frame.get_by_text("Orchard", exact=True).wait_for()
+                    await frame.get_by_text("1 unaccounted for · Check your bag", exact=True).wait_for()
+                    assert "1 more needed" not in await frame.locator("#card").inner_text()
+                    await frame.get_by_text("1 × Fruit — Pear or Apple", exact=True).wait_for()
+                    await frame.get_by_text("1 × Fruit — Plum (Grow from seed)", exact=True).wait_for()
+                    assert "undefined" not in await frame.locator("#card").inner_text()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     await frame.get_by_role("button", name="Compare with my bag").click()
-                    request_id, args = await dish_request(6, "find_dishes_from_my_bag")
+                    request_id, args = await dish_request(7, "find_dishes_from_my_bag")
                     assert args["limit"] == 6 and args["ingredient_id"] == pear["id"]
                     await deliver(id=request_id, result={"structuredContent": ideas})
                     await frame.get_by_text("Couldn’t confirm this menu.", exact=False).wait_for()
                     await frame.get_by_text("Crafts from counted stacks · 1").wait_for()
-                    assert await page.evaluate("requests.length") == 6
+                    await frame.get_by_label("Crafts for Pear Tart", exact=True).fill("1")
+                    assert "Orchard" not in await frame.locator("#card").inner_text()
+                    assert await page.evaluate("requests.length") == 7
                 finally:
                     await context.close()
 

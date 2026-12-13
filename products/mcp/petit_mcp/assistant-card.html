@@ -189,6 +189,26 @@
         ? new Date(stamp).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}) : "date unknown";
     }
 
+    function appendGatheringStops(details, guide, recipes = []) {
+      const titles = new Map(recipes.map(dish => [dish.slug, dish.name || dish.slug]));
+      details.append(element("h3", "Gathering stops"), element("p", guide.coverage, "source"));
+      if (guide.status === "locations_unavailable") {
+        details.append(element("p", "Some locations couldn’t be checked. Try again later."));
+      }
+      function group(title, slots) {
+        if (!slots.length) return;
+        const list = document.createElement("ul");
+        for (const slot of slots) {
+          const recipe = titles.get(slot.recipe);
+          const label = (recipe ? recipe + " · " : "") + slot.unfilled + " × " + (slot.label || "ingredient");
+          const options = slot.option_summary;
+          list.append(element("li", options === slot.label ? label : label + " — " + options));
+        }
+        details.append(element("strong", title), list);
+      }
+      for (const place of guide.places) group(place.name || place.id, place.slots);
+      group("Other sources and items to check", guide.without_location);
+    }
     function appendSeedRoute(area, plan) {
       const route = plan.suggested_route;
       if (!route) return;

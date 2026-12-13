@@ -114,9 +114,14 @@
       count.oninput = () => output.replaceChildren();
       form.onsubmit = event => {
         event.preventDefault();
+        compareBatch(false);
+      };
+      function compareBatch(findStops) {
         const crafts = count.valueAsNumber;
-        output.textContent = "Checking your stacks…";
-        readDishTool("plan_recipe_from_journal", {...role, slug: dish.slug, language: menu.language, crafts}, result => {
+        const args = {...role, slug: dish.slug, language: menu.language, crafts};
+        if (findStops) args.find_stops = true;
+        output.textContent = findStops ? "Finding gathering stops…" : "Checking your stacks…";
+        readDishTool("plan_recipe_from_journal", args, result => {
           const stock = result?.stock_comparison;
           if (!stock || !samePlanet(stock.role, role) || result.recipe_id !== dish.recipe_id || result.crafts !== crafts) {
             output.textContent = "Couldn’t confirm the recipe and counts. Check this dish in game.";
@@ -137,16 +142,28 @@
               line.append(element("p", "Use " + quantity + " × " + (item?.name || id) + " · " + seenAt(item?.observed_at), "source"));
             }
             if (slot.unfilled == null) line.append(element("p", "Check quantity in game."));
-            else if (slot.unfilled) line.append(element("p", slot.unfilled + " more needed" +
-              (slot.options_partial || slot.unrecorded_options?.length ? " · Check other options" : "")));
+            else if (slot.unfilled) {
+              const short = slot.minimum_short_from_recorded_counts === slot.unfilled;
+              line.append(element("p", slot.unfilled + (short ? " more needed" : " unaccounted for · Check your bag")));
+            }
             list.append(line);
           }
           output.append(list);
           const capacity = stock.batch_capacity;
           if (capacity) output.append(element("p", "Crafts from counted stacks · " + capacity.crafts_from_counted_stacks));
           output.append(element("p", "Check grades and unlocks in game. Your saved counts haven’t changed.", "source"));
+          if (result.gathering) appendGatheringStops(output, result.gathering);
+          if (!result.gathering && stock.slots.some((slot, i) =>
+              slot.unfilled > 0 && result.requirements[i]?.alternatives.length)) {
+            const controls = element("div", "", "options");
+            const find = element("button", "Find gathering stops", "goal-choice");
+            find.type = "button";
+            find.onclick = () => compareBatch(true);
+            controls.append(find);
+            output.append(controls, element("p", "Look up missing ingredients by public item ID on Miracle Parade.", "source"));
+          }
         });
-      };
+      }
       return form;
     }
 
