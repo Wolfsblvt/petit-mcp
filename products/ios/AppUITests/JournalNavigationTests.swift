@@ -599,6 +599,13 @@ final class JournalNavigationTests: XCTestCase {
             screenshot.name = "Sample harvest on iPad"
             screenshot.lifetime = .keepAlways
             add(screenshot)
+            let target = app.textFields["Dough to raise (optional)"]
+            target.tap()
+            target.typeText("50")
+            app.buttons["Done"].tap()
+            XCTAssertTrue(app.staticTexts["Total: 58 Dough"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.staticTexts["Target 50 Dough · 4 units · 8 Dough over."].exists)
+            XCTAssertEqual(turnip.value as? String, "8")
         }
         copy.tap()
         XCTAssertTrue(app.buttons["Star Code copied"].waitForExistence(timeout: 5))
@@ -616,7 +623,7 @@ final class JournalNavigationTests: XCTestCase {
         guard compare.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         compare.tap()
         let local = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
-            "Sample Hill", "Total: 130 Dough")).firstMatch
+            "Sample Hill", UIDevice.current.userInterfaceIdiom == .pad ? "Total: 58 Dough" : "Total: 130 Dough")).firstMatch
         XCTAssertTrue(local.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(app.staticTexts[stacks].exists)
         XCTAssertFalse(app.textFields["Units to price per crop"].exists)

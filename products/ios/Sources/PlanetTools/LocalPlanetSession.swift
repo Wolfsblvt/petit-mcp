@@ -69,7 +69,8 @@ public struct LocalPlanetSession: Sendable {
 
     /// Read the text answer for one of this journal's local operations.
     public func answer(_ name: String, availableMinutes: Int? = nil, collectionFocus: String? = nil,
-                       cropUnits: Int? = nil, harvest: [HarvestStack]? = nil, keep: [String: Int]? = nil,
+                       cropUnits: Int? = nil, harvest: [HarvestStack]? = nil, targetDough: Int? = nil,
+                       keep: [String: Int]? = nil,
                        reserveVisit: Bool? = nil, since: String? = nil, source: String? = nil,
                        skipGoalIDs: [String]? = nil, visitEstimates: [String: Int]? = nil) async throws -> String {
         var arguments: [String: Value] = [:]
@@ -77,6 +78,7 @@ public struct LocalPlanetSession: Sendable {
         arguments["collection_focus"] = collectionFocus.map(Value.string)
         arguments["since"] = since.map(Value.string)
         arguments["source"] = source.map(Value.string)
+        arguments["target_dough"] = targetDough.map(Value.int)
         arguments["crop_units"] = cropUnits.map(Value.int)
         arguments["keep"] = keep.map { .object($0.mapValues(Value.int)) }
         arguments["reserve_visit"] = reserveVisit.map(Value.bool)
@@ -288,9 +290,10 @@ public struct LocalPlanetSession: Sendable {
                                    "limit": ["type": "integer", "minimum": 1, "maximum": 100]]],
                  annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "get_home_crop_bids", title: "What did my home shop offer?",
-                 description: "Read home and board bids. Supply harvest with the player's crop names or exact grade IDs and quantities to choose what to sell at home and at one buyer. Alternatively use crop_units to estimate each crop separately.",
+                 description: "Read home and board bids. Supply harvest with the player's crop names or exact grade IDs and quantities to choose what to sell at home and at one buyer. With harvest, set target_dough to raise a positive amount with the fewest units at confirmed bids. Alternatively use crop_units to estimate each crop separately.",
                  inputSchema: ["type": "object", "additionalProperties": false, "properties": [
                     "crop_units": ["type": "integer", "minimum": 1],
+                    "target_dough": ["type": "integer", "minimum": 1],
                     "harvest": ["type": "array", "minItems": 1, "maxItems": 100, "items": [
                         "type": "object", "additionalProperties": false, "required": ["crop", "quantity"],
                         "properties": ["crop": ["type": "string", "minLength": 1], "quantity": ["type": "integer", "minimum": 1]]]]
@@ -436,8 +439,15 @@ public struct LocalPlanetSession: Sendable {
                 let prefix = sampleDate == nil ? "" : "Sample prices at the time of the reading.\n"
                 if arguments.isEmpty { answer = prefix + homeShop.report(at: sampleDate ?? .now) }
                 else if case .array(let rows) = arguments["harvest"] {
-                    guard arguments.count == 1, (1...100).contains(rows.count) else {
-                        throw MCPError.invalidParams("Supply only harvest with 1 to 100 crop stacks.")
+                    guard Set(arguments.keys).isSubset(of: ["harvest", "target_dough"]), (1...100).contains(rows.count) else {
+                        throw MCPError.invalidParams("Supply 1 to 100 harvest stacks and an optional Dough target.")
+                    }
+                    var target: Int?
+                    if let supplied = arguments["target_dough"] {
+                        guard case .int(let amount) = supplied, amount > 0 else {
+                            throw MCPError.invalidParams("Give a positive whole Dough target.")
+                        }
+                        target = amount
                     }
                     let stacks = try rows.map { row -> HarvestStack in
                         guard case .object(let fields) = row, fields.count == 2, case .string(let crop) = fields["crop"],
@@ -447,7 +457,7 @@ public struct LocalPlanetSession: Sendable {
                         }
                         return HarvestStack(crop: crop, quantity: quantity)
                     }
-                    answer = prefix + homeShop.harvestReport(stacks, at: sampleDate ?? .now)
+                    answer = prefix + homeShop.harvestReport(stacks, at: sampleDate ?? .now, targetDough: target)
                 }
                 else {
                     guard arguments.count == 1, case .int(let units) = arguments["crop_units"], units > 0 else {

@@ -18,12 +18,16 @@ struct PlanetChat: View {
     var sample = false
     var visit: VisitQuestion?
     var harvest: [HarvestStack]?
+    var targetDough: Int?
     @State private var showingQuestions = false
 
     private var openingQuestion: String {
         if let visit { return visit.draft }
         guard let harvest else { return "" }
         let source = sample ? "the sample shop" : "my saved shop"
+        if let targetDough {
+            return "Using \(source), what are the fewest units I could sell for at least \(targetDough) Dough? Compare \(harvest.harvestSummary)."
+        }
         return "Using \(source), what should I sell at home and at most one buyer? Compare \(harvest.harvestSummary)."
     }
 
@@ -54,7 +58,7 @@ struct PlanetChat: View {
         .toolbar { Button("Ask the journal") { showingQuestions = true } }
         .sheet(isPresented: $showingQuestions) {
             NavigationStack {
-                PlanetQuestions(scope: scope, cards: cards, goals: goals, sample: sample, visit: visit, harvest: harvest)
+                PlanetQuestions(scope: scope, cards: cards, goals: goals, sample: sample, visit: visit, harvest: harvest, targetDough: targetDough)
                     .toolbar { Button("Done") { showingQuestions = false } }
             }
         }
@@ -159,6 +163,8 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
         var cropUnits: Int?
         @Guide(description: "For get_home_crop_bids only: the player's harvest stacks for a single buyer trip. Omit cropUnits when using harvest.")
         var harvest: [CropStack]?
+        @Guide(description: "For get_home_crop_bids with harvest only, a positive Dough amount the player wants to raise. Omit for a whole harvest comparison.")
+        var targetDough: Int?
         @Guide(description: "For plan_bag_sale only, use the exact market item ID in crop and minimum total to keep in quantity. This includes units packed for this visit.")
         var reserves: [CropStack]?
         @Guide(description: "For plan_bag_sale only, set false only if the player asks to ignore this visit’s recipes and gifts. Otherwise omit.")
@@ -188,7 +194,8 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
         }
         let answer = try await session.answer(arguments.operation, availableMinutes: arguments.availableMinutes,
                                                collectionFocus: arguments.collectionFocus, cropUnits: arguments.cropUnits,
-                                               harvest: arguments.harvest?.map { HarvestStack(crop: $0.crop, quantity: $0.quantity) }, keep: keep,
+                                               harvest: arguments.harvest?.map { HarvestStack(crop: $0.crop, quantity: $0.quantity) },
+                                               targetDough: arguments.targetDough, keep: keep,
                                                reserveVisit: arguments.reserveVisit, since: arguments.since, source: arguments.source,
                                                skipGoalIDs: arguments.skipGoalIDs,
                                                visitEstimates: estimates.isEmpty ? nil : estimates)
