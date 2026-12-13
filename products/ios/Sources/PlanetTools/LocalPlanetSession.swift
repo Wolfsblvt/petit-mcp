@@ -8,6 +8,10 @@ public struct LocalPlanetSession: Sendable {
     private let server: Server
     private static let collectionKey = "planet-journal/collection"
 
+    private static func collectionMetadata(_ category: String?) -> Metadata? {
+        category.map { Metadata(additionalFields: [collectionKey: .string($0)]) }
+    }
+
     /// Only the local operation selects a destination. Text from players and models stays text.
     public struct Reply: Sendable {
         public let text: String
@@ -293,7 +297,7 @@ public struct LocalPlanetSession: Sendable {
             Tool(name: "get_recorded_wallet", title: "How much Dough did I count?",
                  description: "Read this planet’s dated Dough count. The current balance in game may differ.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
-            CollectionTools.list, CollectionTools.record, CreatureOutingTool.tool,
+            CollectionTools.list, CollectionTools.record, CollectionTools.addNames, CreatureOutingTool.tool,
             NeighborLookup.birthdays,
             Tool(name: "plan_neighbor_round", title: "Who should I visit next?",
                  description: "Order listed Neighbors by your recorded visits. Today's round uses the device calendar day.",
@@ -469,6 +473,11 @@ public struct LocalPlanetSession: Sendable {
                 let plan = try await goals.read(scope)
                 let report = try await CreatureOutingTool.report(request.arguments ?? [:], plan: plan, reader: gradeReader)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == CollectionTools.addNames.name {
+                let reply = try await CollectionTools.add(request.arguments ?? [:], journal: goals, scope: scope)
+                let metadata = Self.collectionMetadata(reply.collection?.rawValue)
+                return .init(content: [.text(text: reply.text, annotations: nil, _meta: metadata)])
             }
             if request.name == CollectionTools.list.name || request.name == CollectionTools.record.name {
                 let report = try await CollectionTools.report(request.name, arguments: request.arguments ?? [:], journal: goals, scope: scope)
@@ -679,7 +688,7 @@ public struct LocalPlanetSession: Sendable {
             default:
                 throw MCPError.invalidParams("Unknown planet operation.")
             }
-            let metadata = collection.map { Metadata(additionalFields: [Self.collectionKey: .string($0.category)]) }
+            let metadata = Self.collectionMetadata(collection?.category)
             return .init(content: [.text(text: answer, annotations: nil, _meta: metadata)])
         }
         let client = Client(name: "Planet Journal", version: "0.1")

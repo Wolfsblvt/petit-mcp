@@ -4,22 +4,65 @@ import PlanetCore
 
 /// Personal entries are available only in the selected planet's session.
 enum CollectionTools {
+    private static let categorySchema: Value = [
+        "type": "string", "enum": .array(CollectionNote.Category.allCases.map { .string($0.rawValue) })
+    ]
+    private static let stateSchema: Value = ["type": "string", "enum": ["wanted", "discovered"]]
+
     static let list = Tool(name: "list_collection_entries", title: "What am I looking for?",
         description: "List the latest wanted and discovered reports with dates and notes on this planet. Optionally filter by state, category and reports strictly after since. An edit does not establish a first discovery.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "since": ["type": "string", "format": "date-time"],
-            "state": ["type": "string", "enum": ["wanted", "discovered"]],
-            "category": ["type": "string", "enum": .array(CollectionNote.Category.allCases.map { .string($0.rawValue) })]]],
+            "state": stateSchema, "category": categorySchema]],
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 
     static let record = Tool(name: "record_collection_entry", title: "Update a collection note",
         description: "Only when the player names a wanted or discovered item. Use category and name to update that entry. Omit note to keep it, or use empty text to clear. Never infer a discovery from totals.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["category", "name", "state"],
-                      "properties": ["category": ["type": "string", "enum": .array(CollectionNote.Category.allCases.map { .string($0.rawValue) })],
+                      "properties": ["category": categorySchema,
                                      "name": ["type": "string", "minLength": 1],
-                                     "state": ["type": "string", "enum": ["wanted", "discovered"]],
+                                     "state": stateSchema,
                                      "note": ["type": "string"]]],
         annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false))
+
+    static let addNames = Tool(name: "add_collection_names", title: "Add several collection names",
+        description: "Add new names the player explicitly reports together in one category and state. One name per array item. Keep existing entries unchanged. Never infer names or discoveries from counts or an image.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["category", "names", "state"],
+                      "properties": ["category": categorySchema,
+                                     "names": ["type": "array", "minItems": 1, "items": ["type": "string", "minLength": 1]],
+                                     "state": stateSchema]],
+        annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false))
+
+    static func add(_ arguments: [String: Value], journal: PlayGoalJournal,
+                    scope: PlayGoalScope) async throws -> LocalPlanetSession.Reply {
+        guard arguments.count == 3, case .array(let names) = arguments["names"], !names.isEmpty,
+              case .string(let group) = arguments["category"], let category = CollectionNote.Category(rawValue: group),
+              case .string(let status) = arguments["state"], let state = CollectionNote.State(rawValue: status) else {
+            throw MCPError.invalidParams("Supply names, one Omnidex category and wanted or discovered state.")
+        }
+        let titles = try names.map { value -> String in
+            guard case .string(let name) = value, !name.contains(where: \.isNewline),
+                  !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw MCPError.invalidParams("Give one nonempty name in each list item. Nothing saved.")
+            }
+            return name
+        }
+        let plan = try await journal.read(scope)
+        let page = CollectionPage(text: titles.joined(separator: "\n"), category: category, entries: plan.collectionNotes)
+        var lines = ["Your \(group) notes · Official counts are unchanged."]
+        if !page.names.isEmpty {
+            do {
+                try await journal.addCollectionPage(page, state: state, in: scope)
+            } catch PlayGoalJournal.InputError.invalidCollectionNote {
+                throw MCPError.invalidParams("A name was added elsewhere. Nothing saved. Check the latest notes first.")
+            }
+            lines.append("Added as \(status) · " + page.names.joined(separator: ", "))
+        }
+        for entry in page.existing {
+            lines.append("Kept \(entry.state.rawValue) · \(entry.name)")
+        }
+        return .init(text: lines.joined(separator: "\n"), collection: category)
+    }
 
     static func report(_ operation: String, arguments: [String: Value], journal: PlayGoalJournal,
                        scope: PlayGoalScope) async throws -> String {

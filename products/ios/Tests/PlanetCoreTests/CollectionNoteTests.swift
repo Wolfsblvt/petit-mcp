@@ -55,6 +55,7 @@ final class CollectionNoteTests: XCTestCase {
         let personal = try await device.catalogue()
         XCTAssertFalse(personal.contains("list_collection_entries"))
         XCTAssertFalse(personal.contains("record_collection_entry"))
+        XCTAssertFalse(personal.contains("add_collection_names"))
         await device.close()
     }
 
@@ -85,6 +86,37 @@ final class CollectionNoteTests: XCTestCase {
         } catch PlayGoalJournal.InputError.invalidCollectionNote {}
         let current = try await journal.read(scope)
         XCTAssertEqual(current.collectionEntry(named: plant.name, category: plant.category), newer)
+    }
+
+    func testChatAddsOnlyNewNamesAndReturnsTheCategoryForTheNextVisit() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "3", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let fish = try await journal.recordCollection("Blue fin", category: .creatures, state: .discovered,
+                                                      note: "At the bridge", replacing: nil, in: scope)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal)
+        let tools = try await session.catalogue()
+        let name = "add_collection_names"
+        XCTAssertTrue(tools.contains(name))
+        let input = #"{"category":"creatures","names":["Gold beetle","Blue fin","gold beetle","Pond snail"],"state":"wanted"}"#
+        let reply = try await tools.reply(name, argumentsJSON: input)
+        XCTAssertEqual(reply.collection, .creatures)
+        XCTAssertTrue(reply.text.contains("Added as wanted · Gold beetle, Pond snail"), reply.text)
+        XCTAssertTrue(reply.text.contains("Kept discovered · Blue fin"), reply.text)
+        let before = try await journal.read(scope)
+        XCTAssertEqual(before.collectionNotes.last, fish)
+        XCTAssertEqual(before.nextWanted(for: nil)?.name, "Gold beetle")
+        let retry = try await tools.perform(name, argumentsJSON: input)
+        XCTAssertFalse(retry.contains("Added as"))
+        for invalid in [#"["Pear","   "]"#, #"["Pear",3]"#, #"["Pear\nMint"]"#, #"[]"#] {
+            let args = #"{"category":"plants","names":\#(invalid),"state":"discovered"}"#
+            do {
+                _ = try await tools.perform(name, argumentsJSON: args)
+                XCTFail("Accepted invalid collection names")
+            } catch {}
+        }
+        let after = try await journal.read(scope)
+        XCTAssertEqual(after.collectionNotes, before.collectionNotes)
+        await session.close()
     }
 
     func testReviewedPageKeepsExistingCluesAndAddsNewNamesOnceInOrder() async throws {

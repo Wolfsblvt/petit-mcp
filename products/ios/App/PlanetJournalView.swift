@@ -890,7 +890,8 @@ struct JournalAnswerLinks: View {
             }
         }
         if let role = scope.role {
-            if !used.isDisjoint(with: ["list_collection_entries", "record_collection_entry", "next_collection_visit", "plan_play_session"]) {
+            if !used.isDisjoint(with: ["list_collection_entries", "record_collection_entry", "add_collection_names",
+                                       "next_collection_visit", "plan_play_session"]) {
                 NavigationLink("My collection notes") { CollectionNotesView(journal: goals, scope: scope, sample: sample) }
             }
             if used.contains("plan_creature_outing") && !collections.contains(.creatures) {

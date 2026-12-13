@@ -34,6 +34,8 @@ Review the new names before saving. Repeated lines count once, and names already
 
 For example, enter Blue fin and Gold beetle on separate lines under **Creatures**, keep **Wanted**, and tap **Save 2 as wanted**. You can now plan an outing for both. The first new name is first among equally relevant wants.
 
+In Planet chat, try “Add Blue fin and Gold beetle to my wanted creatures.” The local MCP tool `add_collection_names` takes one category, one state and a list of names. The result tells you which names it added and which reports it kept. For a discovery you’ve already marked wanted, ask to update that entry individually.
+
 ## Plan a creature outing
 
 Choose **My collection notes → Plan a creature outing** to search English names and add a creature. **Listed here** shows where it can appear. Choose the season, weather and hour you see in the game. Stops with more catches that fit your report appear first. **Check conditions** marks catches with missing rules or an exact changeover hour. These break ties between stops with the same number of matches.
