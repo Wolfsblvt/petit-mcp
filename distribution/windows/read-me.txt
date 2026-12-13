@@ -104,6 +104,10 @@ conditions. Each stop separates catches that fit from those to check.
 On one saved planet, type collect to add a personal target or discovery.
 Enter its name, choose a category and add a clue if you like. Pick Wanted
 or Discovered to save it. Press Enter at that last step to cancel.
+For several names in one category, type collect list and choose the
+category first. Enter one name per line, then a blank line to review.
+Choose Wanted or Discovered for all new names. Repeats count once.
+Names already saved in that category keep their status, date and clue.
 Use collection to read your notes, or collection Mint to filter by name.
 These notes work offline and leave the game's Omnidex totals alone.
 For a wanted creature, try the full English name, such as Calico Koi.
