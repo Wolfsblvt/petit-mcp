@@ -83,6 +83,8 @@ async def gift_from_records(slug: str, language: str, records: list[dict], gift_
                 available.append(gift)
             else:
                 counted_zero.append(gift)
+    # Keep loved before liked within each group, but try a count clear of later gifts first.
+    available.sort(key=lambda gift: "recount" in gift)
     return {"status": "ok", "source": plan["source"], "observed_at": plan["observed_at"],
             "neighbor": plan["neighbor"], "birthday": plan["birthday"], "stock_source": "player-recorded bag counts",
             "suggestion": available[0] if available else None, "recorded_choices": available,
@@ -268,6 +270,13 @@ def allocate_gifts(options, bag, descriptions, reports: visits.GiftReports):
     for slot in allocation["slots"]:
         for item, amount in slot["use"].items():
             remaining[item] -= amount
+    choices = {}
+    for item in {key for _, eligible in options for key in eligible if quantities.get(key, 0) > 0}:
+        record = bag[item]
+        gift = {**descriptions.get(item, {"id": item}), "counted_quantity": record["quantity"],
+                "counted_at": record["observed_at"], "count_source": record.get("source", "player_report")}
+        check_gift_count(gift, reports)
+        choices[item] = gift
     packed = {}
     for (stop, eligible), slot in zip(options, allocation["slots"]):
         if not slot["use"]:
@@ -278,17 +287,12 @@ def allocate_gifts(options, bag, descriptions, reports: visits.GiftReports):
             else:
                 stop["gift_status"] = "recorded_favorites_empty" if eligible else "no_listed_favorites"
             continue
-        item = next(iter(slot["use"]))
-        if eligible[item] == "liked":
-            upgrade = next((key for key, reaction in eligible.items() if reaction == "loved" and remaining.get(key, 0) > 0), None)
-            if upgrade:
-                remaining[item] += 1
-                remaining[upgrade] -= 1
-                item = upgrade
-        record = bag[item]
-        gift = {**descriptions.get(item, {"id": item}), "counted_quantity": record["quantity"],
-                "counted_at": record["observed_at"], "count_source": record.get("source", "player_report")}
-        check_gift_count(gift, reports)
+        # Reconsider this stop's stack and any spare favorites without taking another stop's gift.
+        remaining[next(iter(slot["use"]))] += 1
+        item = min((key for key in eligible if remaining.get(key, 0) > 0),
+                   key=lambda key: ("recount" in choices[key], eligible[key] != "loved"))
+        remaining[item] -= 1
+        gift = choices[item]
         stop.update(gift_status="recount_before_packing" if "recount" in gift else "packed_from_recorded_bag",
                     gift={**gift, "reaction": eligible[item]})
         if item not in packed:

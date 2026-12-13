@@ -159,6 +159,33 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(sum(r["pack_quantity"] for r in limited["packing_list"]), 2)
             self.assertIn("recorded_stock_allocated_to_other_visits", [s["gift_status"] for s in limited["suggestions"]])
 
+    async def test_use_a_spare_liked_gift_before_a_loved_one_that_needs_recounting(self):
+        vale = {"id": "neighbor.1", "kind": "neighbor", "name": {"eng": "Vale"}, "slug": "vale",
+                "lovedGifts": [{"id": "item.1"}], "likedGifts": [{"id": "item.2"}]}
+        brook = {**vale, "id": "neighbor.2", "name": {"eng": "Brook"}, "slug": "brook",
+                 "lovedGifts": [{"id": "item.2"}], "likedGifts": []}
+        at = datetime.fromisoformat("2026-03-01T10:00:00+00:00")
+        with TemporaryDirectory() as tmp, patch.dict("os.environ", {"PETIT_STATE_DIR": tmp}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": [vale, brook]}), \
+                patch("petit_mcp.catalogue.detail", side_effect=lambda *_: {
+                    "status": "ok", "source": "fixture", "observed_at": at.isoformat(), "data": vale}), \
+                patch("petit_mcp.catalogue.describe_items", return_value={}):
+            server.record_ingredient_count("42", "one", "item.1", 1, at)
+            server.record_ingredient_count("42", "one", "item.2", 1, at)
+            server.record_neighbor_visit("42", "one", "Cove", at.replace(hour=11), gift="item.1")
+            single = await server.plan_neighbor_gift_from_journal("42", "one", "vale")
+            self.assertEqual(single["suggestion"]["id"], "item.2")
+            self.assertIn("recount", single["recorded_choices"][1])
+            solo = await server.plan_neighbor_gift_round("42", "one", ["Vale"])
+            self.assertEqual(solo["packing_list"][0]["id"], "item.2")
+            both = await server.plan_neighbor_gift_round("42", "one", ["Vale", "Brook"])
+            stops = {stop["name"]: stop for stop in both["suggestions"]}
+            self.assertEqual(stops["Brook"]["gift"]["id"], "item.2")
+            self.assertEqual(stops["Vale"]["gift_status"], "recount_before_packing")
+            server.record_ingredient_count("42", "one", "item.1", 1, at.replace(hour=12))
+            refreshed = await server.plan_neighbor_gift_round("42", "one", ["Vale"])
+            self.assertEqual(refreshed["packing_list"][0]["id"], "item.1")
+
     async def test_unavailable_catalogue_keeps_the_visit_plan(self):
         itinerary = {"suggestions": [{"name": "Vale"}], "status": "planned"}
         with patch("petit_mcp.catalogue.fetch", return_value={"status": "rate_limited", "retry_after": "7"}):
