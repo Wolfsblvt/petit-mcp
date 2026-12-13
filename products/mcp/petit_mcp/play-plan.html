@@ -2,6 +2,7 @@
       <p class="label">First move</p>
       <div id="first"></div>
       <p id="time" hidden></p>
+      <div id="first-choice"></div>
       <details id="rest" hidden><summary id="rest-title"></summary><ol id="later" start="2"></ol></details>
       <div id="plot-result"></div>
       <div id="checklist"></div>
@@ -663,6 +664,51 @@
       details.append(element("p", "Check progress and seasonal rewards in game. Tasks have no time estimate.", "source"));
       return [details];
     }
+    function showFirstChoice(plan, rows) {
+      const area = byId("first-choice");
+      area.replaceChildren();
+      const choice = plan.first_choice;
+      if (choice && choice.status !== "scheduled") {
+        const reason = {
+          skipped: "is skipped. Bring it back to try it first.",
+          needs_estimate: "needs a time estimate for this visit.",
+          outside_budget: "needs more time than this visit allows.",
+          not_open: "is no longer open."
+        }[choice.status];
+        area.append(element("p", (choice.title || "Your first choice") + " " + reason));
+      }
+      if (!hostCapabilities.serverTools || !toolArguments) return;
+      const budget = plan.session_plan;
+      const goals = [...rows.filter(row => row.goal_id), ...(budget?.goals_that_did_not_fit ?? []),
+        ...(budget?.goals_without_estimates ?? [])];
+      if (goals.length > 1) {
+        const change = element("details", "");
+        const field = element("fieldset", "", "goal-choice");
+        const picker = document.createElement("select");
+        picker.setAttribute("aria-label", "First goal for this visit");
+        for (const goal of goals) {
+          const time = goal.estimated_minutes ? " · " + goal.estimated_minutes + " min" : " · no estimate";
+          picker.add(new Option((goal.title ?? goal.action) + time, goal.goal_id));
+        }
+        const preferred = goals.find(goal => goal.goal_id === choice?.goal_id);
+        picker.value = (preferred || goals[1]).goal_id;
+        const actions = element("div", "", "options");
+        const tryFirst = element("button", "Try this goal first");
+        tryFirst.onclick = () => choose("this visit", {first_goal_id: picker.value});
+        actions.append(tryFirst);
+        field.append(picker, actions, element("p", "Replan with your assistant. Your time limit and skips still apply. Saved priorities stay the same.", "source"));
+        change.append(element("summary", "Choose a first goal"), field);
+        area.append(change);
+      }
+      if (choice) {
+        const actions = element("div", "", "options");
+        const reset = element("button", "Use usual goal order", "goal-choice");
+        reset.onclick = () => choose("this visit", {first_goal_id: null});
+        actions.append(reset);
+        area.append(actions);
+      }
+    }
+
     function showEstimates(plan, rows, deferred) {
       const budget = plan.session_plan;
       const goals = [...(budget?.goals_without_estimates ?? []), ...(budget?.goals_that_did_not_fit ?? []),
@@ -918,6 +964,7 @@
       for (const goal of budget?.goals_without_estimates ?? []) {
         deferred.append(element("li", goal.title + " · no estimate yet"));
       }
+      showFirstChoice(plan, rows);
       showEstimates(plan, rows, deferred);
       const later = byId("later");
       later.replaceChildren();

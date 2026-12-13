@@ -562,6 +562,19 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("2. Check your price watch for Wheat", short)
         self.assertNotIn("ends during your visit", short)
 
+    def test_try_first_for_one_visit_and_restore_priority(self):
+        self.run_plan("goal", "set", "orchard", "Plant fruit", "--estimate", "10", "--priority", "5")
+        self.run_plan("goal", "set", "hill", "Visit Hill", "--estimate", "4")
+        saved = self.run_plan("goal", "list")
+        self.assertIn("1. Visit Hill", self.run_plan("--minutes", "12", "--first-goal", "hill"))
+        short = self.run_plan("--minutes", "5", "--first-goal", "orchard")
+        self.assertIn("Plant fruit needs more time", short)
+        with patch("builtins.input", side_effect=["first", "2", "first off", ""]):
+            output = self.run_plan("--minutes", "12", "--interactive")
+        self.assertEqual(output.count("1. Plant fruit"), 2)
+        self.assertIn("1. Visit Hill", output)
+        self.assertEqual(self.run_plan("goal", "list"), saved)
+
     def test_skip_releases_time_without_finishing_or_overwriting_undo(self):
         self.run_plan("goal", "set", "orchard", "Plant fruit", "--estimate", "10", "--priority", "5")
         self.run_plan("goal", "set", "hill", "Visit Hill", "--estimate", "4")

@@ -142,6 +142,31 @@ async def browser_specimen():
                     await frame.get_by_role("heading", name="Plant fruit").wait_for()
                     # Return to the same plan after trying a different first move with no journal edits.
                     await page.evaluate("window.beforeSkip=requests; window.requests=[]")
+                    await frame.get_by_text("Choose a first goal", exact=True).click()
+                    picker = frame.get_by_role("combobox", name="First goal for this visit")
+                    await picker.select_option("water")
+                    await frame.get_by_role("button", name="Try this goal first").click()
+                    await page.wait_for_function("requests.length === 1")
+                    preference = await page.evaluate("requests[0]")
+                    assert preference["params"]["arguments"] == {**options, "first_goal_id": "water"}
+                    preferred = await client.call_tool(**preference["params"])
+                    await deliver(id=preference["id"], result={"structuredContent": preferred.structuredContent})
+                    await frame.get_by_role("heading", name="Water seedlings").wait_for()
+                    assert "4 of 15 min" in await frame.locator("#time").inner_text()
+                    await page.wait_for_function("requests.length === 2")
+                    assert await page.evaluate("requests[1].params.structuredContent.first_goal_status") == "scheduled"
+                    await frame.get_by_role("button", name="Use usual goal order").click()
+                    await page.wait_for_function("requests.length === 3")
+                    usual = await page.evaluate("requests[2]")
+                    assert usual["params"]["arguments"] == {**options, "first_goal_id": None}
+                    restored = await client.call_tool(**usual["params"])
+                    assert restored.structuredContent == full.structuredContent
+                    await deliver(id=usual["id"], result={"structuredContent": restored.structuredContent})
+                    await frame.get_by_role("heading", name="Plant fruit").wait_for()
+                    await page.wait_for_function("requests.length === 4")
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": options})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": full.structuredContent})
+                    await page.evaluate("window.requests=[]")
                     skip = frame.get_by_role("button", name="Skip goal for now")
                     await skip.click()
                     await page.wait_for_function("requests.length === 1")

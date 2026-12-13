@@ -1,6 +1,6 @@
 """Use the player's priorities and estimates to fit goals into one play session."""
 
-from typing import Annotated, Any, NotRequired, TypedDict
+from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, with_config
 
@@ -68,15 +68,29 @@ class SessionSettings(TypedDict):
     prioritize_reward_source: str
 
 
-class PlayPlan(TypedDict):
-    """Common first-move result for an MCP client."""
+class FirstChoice(TypedDict):
+    """How the player's preferred first goal fits this visit."""
 
-    recommendations: list[Recommendation]
+    goal_id: str
+    title: NotRequired[str]
+    status: Literal["scheduled", "skipped", "needs_estimate", "outside_budget", "not_open"]
+
+
+class GoalPlan(TypedDict):
+    """One visit's goal choices and time budget, shared by both servers."""
+
     session_plan: SessionBudget | None
-    session_settings: SessionSettings
     open_goals: int
     skipped_goals: list[dict[str, str]]
     visit_estimates: dict[str, int]
+    first_choice: NotRequired[FirstChoice | None]
+
+
+class PlayPlan(GoalPlan):
+    """Common first-move result for an MCP client."""
+
+    recommendations: list[Recommendation]
+    session_settings: SessionSettings
     matching_planets: list[dict[str, Any]]
     coverage: str
     reward_status: NotRequired[str | None]
@@ -149,24 +163,27 @@ def _next_added_goal(ranked: list[dict], scheduled: set[str]) -> AddedGoal | Non
 
 
 def plan_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str] | None = None,
-               visit_estimates: dict[str, int] | None = None
-               ) -> tuple[list[dict], dict | None, list[dict[str, str]], dict[str, int]]:
+               visit_estimates: dict[str, int] | None = None, first_goal_id: str | None = None
+               ) -> tuple[list[dict], GoalPlan]:
     """Return recommended goals in play order and account for the shared time budget."""
     excluded = set(skip_goal_ids or ())
     # Keep estimates for a skipped goal so bringing it back restores the same visit.
     estimates = {g["id"]: visit_estimates[g["id"]] for g in active if visit_estimates and g["id"] in visit_estimates}
     skipped = [{"goal_id": g["id"], "title": g["title"]} for g in active if g["id"] in excluded]
     eligible = [{**g, "minutes": estimates.get(g["id"], g["minutes"])} for g in active if g["id"] not in excluded]
+    details: GoalPlan = {"session_plan": None, "open_goals": len(active), "skipped_goals": skipped,
+                         "visit_estimates": estimates}
     remaining = minutes
     unknown = []
     outside_budget = []
     next_first = None
     selected = []
     if minutes is None:
-        ranked = sorted(eligible, key=lambda g: (-g["priority"], g["id"]))[:3]
+        ranked = sorted(eligible, key=lambda g: (g["id"] != first_goal_id, -g["priority"], g["id"]))[:3]
     else:
         # Within a priority, shorter tasks leave room for another goal.
-        ranked = sorted(eligible, key=lambda g: (-g["priority"], g["minutes"] is None, g["minutes"] or 0, g["id"]))
+        ranked = sorted(eligible, key=lambda g: (g["id"] != first_goal_id, -g["priority"],
+                                                 g["minutes"] is None, g["minutes"] or 0, g["id"]))
     for goal in ranked:
         duration = goal["minutes"]
         if remaining is not None:
@@ -183,19 +200,35 @@ def plan_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str]
             remaining -= duration
         move = {"action": goal["title"], "source": "player goal", "goal_id": goal["id"],
                 "reason": f"Player priority {goal['priority']}/5.", "estimated_minutes": duration}
+        if goal["id"] == first_goal_id:
+            move["reason"] = "Your first choice for this visit. " + move["reason"]
         if goal["id"] in estimates:
             move["reason"] += " Using your estimate for this visit."
         if goal.get("note"):
             move["note"] = goal["note"]
         selected.append(move)
+    if first_goal_id is not None:
+        # A requested goal goes to the front of its group, even when it did not fit.
+        choice: FirstChoice = {"goal_id": first_goal_id, "status": "not_open"}
+        if selected and selected[0]["goal_id"] == first_goal_id:
+            choice.update(title=selected[0]["action"], status="scheduled")
+        elif outside_budget and outside_budget[0]["goal_id"] == first_goal_id:
+            choice.update(title=outside_budget[0]["title"], status="outside_budget")
+        elif unknown and unknown[0]["goal_id"] == first_goal_id:
+            choice.update(title=unknown[0]["title"], status="needs_estimate")
+        elif preferred := next((g for g in skipped if g["goal_id"] == first_goal_id), None):
+            choice.update(title=preferred["title"], status="skipped")
+        details["first_choice"] = choice
     if minutes is None:
-        return selected, None, skipped, estimates
+        return selected, details
     ordered = [s["goal_id"] for s in selected]
     addition = _next_added_goal(ranked, set(ordered)) if ordered and outside_budget else None
-    return selected, {"available_minutes": minutes, "planned_minutes": minutes - remaining,
-                      "remaining_minutes": remaining, "ordered_goal_ids": ordered,
-                      "goals_without_estimates": unknown, "goals_outside_budget": len(outside_budget),
-                      "goals_that_did_not_fit": outside_budget,
-                      **({"next_first_goal": next_first} if next_first else {}),
-                      **({"next_added_goal": addition} if addition else {}),
-                      "coverage": "Player-estimated goal time. Market visits, collection suggestions and travel have no time allocated."}, skipped, estimates
+    details["session_plan"] = {
+        "available_minutes": minutes, "planned_minutes": minutes - remaining,
+        "remaining_minutes": remaining, "ordered_goal_ids": ordered,
+        "goals_without_estimates": unknown, "goals_outside_budget": len(outside_budget),
+        "goals_that_did_not_fit": outside_budget,
+        **({"next_first_goal": next_first} if next_first else {}),
+        **({"next_added_goal": addition} if addition else {}),
+        "coverage": "Player-estimated goal time. Market visits, collection suggestions and travel have no time allocated."}
+    return selected, details

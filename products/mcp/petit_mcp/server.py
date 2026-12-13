@@ -731,6 +731,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                creature_outing: hunting.Outing | None = None,
                                skip_goal_ids: list[GoalId] | None = None,
                                visit_estimates: dict[GoalId, Minutes] | None = None,
+                               first_goal_id: GoalId | None = None,
                                seed_order: seed_shopping.Order | None = None) -> PrivatePlayPlan:
     """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, reward priority or
     seasonal invitation target. Give birthdays_on for the in-game birthday date.
@@ -740,6 +741,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     Give visits_since with a time zone to see the remaining Neighbor round and visits reported since that time.
     Use skip_goal_ids to leave open goals out of this visit without completing or editing them.
     Pass visit_estimates by open goal ID to try player-supplied minutes without changing saved estimates.
+    Use first_goal_id to try an open goal first this visit. Skips and the time budget still apply.
     Use crafts_by_goal for additional batches only if an open goal fits, e.g. {"bake": {"buns": 2}}.
     Give seed_order with crops and optional available_dough to compare seed costs with a harvest or recorded surplus.
     For a single stack to fund seeds, crop and quantity work like a one-item harvest.
@@ -761,7 +763,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     prioritize_reward = settings["prioritize_reward"]
     minutes, collection_focus = settings["minutes"], settings["collection_focus"]
     active = [g for g in book.list_goals() if not g["done"]]
-    suggestions, session_plan, skipped, estimates = plan_goals(active, minutes, skip_goal_ids, visit_estimates)
+    suggestions, goals = plan_goals(active, minutes, skip_goal_ids, visit_estimates, first_goal_id)
     batches, goal_crafts = visit_crafts(active, suggestions, crafts_before_sale, crafts_by_goal)
     shop = get_market_observation()
     watches = book.crop_watches()
@@ -873,7 +875,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     plot_plan = await farming.include(suggestions, plot, language) if plot is not None else None
     if snowfall_invitation is not None:
         suggestions.insert(0, snowfall.invitation_move(snowfall_invitation, datetime.now(UTC)))
-    if not suggestions and skipped and len(skipped) == len(active):
+    if not suggestions and active and len(goals["skipped_goals"]) == len(active):
         suggestions.append({"action": "Bring a goal back or choose a new activity.",
                             "source": "player goals", "reason": "You skipped every open goal for this visit."})
     if not suggestions:
@@ -881,8 +883,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                   if not active else "Choose a goal to split into a shorter step or give it a time estimate.")
         suggestions.append({"action": action, "source": "planning suggestion",
                             "reason": "No recorded goal fits the supplied time." if active else "Your journal has no open goals yet."})
-    return {"recommendations": suggestions, "session_plan": session_plan, "session_settings": settings,
-            "open_goals": len(active), "skipped_goals": skipped, "visit_estimates": estimates, "market_status": shop["status"],
+    return {"recommendations": suggestions, **goals, "session_settings": settings, "market_status": shop["status"],
             **({"seed_plan": shopping} if shopping is not None else {}),
             **({"birthday_plan": birthday_plan} if birthday_plan is not None else {}),
             **({"neighbor_round": neighbor_round} if neighbor_round is not None else {}),

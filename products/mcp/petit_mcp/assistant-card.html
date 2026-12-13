@@ -370,6 +370,7 @@
             (toolName === "get_returning_player_brief" && data.planet_progress?.role &&
               (args.source ?? null) !== (data.planet_progress.source_filter ?? null)) ||
             (minutes && data.session_plan?.available_minutes !== minutes) ||
+            (toolName === "what_should_i_do_next" && (data.first_choice?.goal_id ?? null) !== (args.first_goal_id ?? null)) ||
             (args.visit_estimates && (!data.visit_estimates ||
               Object.keys(args.visit_estimates).length !== Object.keys(data.visit_estimates).length ||
               Object.entries(args.visit_estimates).some(([id, value]) => data.visit_estimates[id] !== value))) ||
@@ -401,6 +402,12 @@
           selection.included_cooking_goals = data.recorded_harvest.goal_crafts.filter(goal => goal.included).map(goal => goal.goal_id);
           labels.push(selection.included_cooking_goals.length
             ? "cook for these goals " + selection.included_cooking_goals.join(", ") : "no batches from linked goals");
+        }
+        if (Object.hasOwn(args, "first_goal_id")) {
+          selection.first_goal_id = args.first_goal_id;
+          if (data.first_choice) selection.first_goal_status = data.first_choice.status;
+          labels.push(data.first_choice
+            ? "first choice " + args.first_goal_id + " (" + data.first_choice.status + ")" : "usual goal order");
         }
         if (args.visit_estimates) {
           selection.visit_estimates = data.visit_estimates;

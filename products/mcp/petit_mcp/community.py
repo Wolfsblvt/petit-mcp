@@ -1425,10 +1425,12 @@ def application(settings: CommunitySettings, keys=None):
                                     creature_outing: hunting.Outing | None = None,
                                     skip_goal_ids: list[GoalId] | None = None,
                                     visit_estimates: dict[GoalId, Minutes] | None = None,
+                                    first_goal_id: GoalId | None = None,
                                     seed_order: seed_shopping.Order | None = None) -> WorkspacePlayPlan:
         """Choose a first move from goals, time and shared readings. Include a checklist, harvest, reward or invitation.
         Use skip_goal_ids to leave open goals out of this visit without completing or editing them.
         Pass visit_estimates by open goal ID to try player-supplied minutes without changing saved estimates.
+        Use first_goal_id to try an open goal first this visit. Skips and the time budget still apply.
         Use crafts_by_goal for additional batches only if an open goal fits, e.g. {"bake": {"buns": 2}}.
         Give seed_order with crops and optional available_dough to compare seed costs with a harvest or recorded surplus.
         Use crafts_before_sale for batches to reserve regardless of which goals fit. Counts add together.
@@ -1448,7 +1450,7 @@ def application(settings: CommunitySettings, keys=None):
         prioritize_reward = settings["prioritize_reward"]
         minutes, collection_focus = settings["minutes"], settings["collection_focus"]
         active = [g for g in await journal.list(player) if not g["done"]]
-        suggestions, session_plan, skipped, estimates = plan_goals(active, minutes, skip_goal_ids, visit_estimates)
+        suggestions, goals = plan_goals(active, minutes, skip_goal_ids, visit_estimates, first_goal_id)
         batches, goal_crafts = visit_crafts(active, suggestions, crafts_before_sale, crafts_by_goal)
         if shop_label is not None or (uid is None and server is None):
             include_price_watches(suggestions, await journal.watch_results(player, shop_label), minutes)
@@ -1561,13 +1563,12 @@ def application(settings: CommunitySettings, keys=None):
         if snowfall_invitation is not None:
             suggestions.insert(0, snowfall.invitation_move(snowfall_invitation, datetime.now(UTC)))
         action = None
-        if not suggestions and skipped and len(skipped) == len(active):
+        if not suggestions and active and len(goals["skipped_goals"]) == len(active):
             action = "You skipped every open goal for this visit. Bring a goal back or choose a new activity."
         elif not suggestions:
             action = ("Choose a goal to split into a shorter step or give it a time estimate." if active else
                       "Name a creature to find or a dish to cook. You can look these up before sharing a planet.")
-        return {"recommendations": suggestions, "session_plan": session_plan, "session_settings": settings, "open_goals": len(active),
-                "skipped_goals": skipped, "visit_estimates": estimates,
+        return {"recommendations": suggestions, **goals, "session_settings": settings,
                 **({"shop_label": shop_label} if shop_label is not None else {}),
                 **({"seed_plan": shopping} if shopping is not None else {}),
                 **({"birthday_plan": birthday_plan} if birthday_plan is not None else {}),

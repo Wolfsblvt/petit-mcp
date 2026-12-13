@@ -268,6 +268,31 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(book.update_preferences(PlayPreferences(collection_focus=None)), {})
         self.assertIsNone((await what_should_i_do_next())["session_plan"])
 
+    async def test_try_a_different_goal_first_keeps_budget_and_saved_priorities(self):
+        book = Journal(self.root / "companion.sqlite3")
+        for key, priority, duration in [("garden", 5, 10), ("fish", 4, 8), ("gift", 3, 4), ("learn", 1, None)]:
+            book.save_goal(key, key.title(), priority, duration, False)
+        book.save_goal("done", "Completed goal", 5, 3, True)
+        original = book.list_goals()
+        plan = await what_should_i_do_next(minutes=15, first_goal_id="fish")
+        self.assertEqual(plan["first_choice"], {"goal_id": "fish", "title": "Fish", "status": "scheduled"})
+        self.assertEqual(plan["session_plan"]["ordered_goal_ids"], ["fish", "gift"])
+        self.assertEqual(plan["session_plan"]["remaining_minutes"], 3)
+        self.assertNotIn("next_first_goal", plan["session_plan"])
+        self.assertEqual(plan["session_plan"]["next_added_goal"]["visit_minutes"], 22)
+        for goal, status in [("learn", "needs_estimate"), ("done", "not_open"), ("fish", "outside_budget")]:
+            short = await what_should_i_do_next(minutes=5, first_goal_id=goal)
+            self.assertEqual(short["first_choice"]["status"], status)
+            self.assertEqual(short["session_plan"]["ordered_goal_ids"], ["gift"])
+        trial = await what_should_i_do_next(minutes=5, first_goal_id="learn", visit_estimates={"learn": 3})
+        self.assertEqual(trial["session_plan"]["ordered_goal_ids"], ["learn"])
+        skipped = await what_should_i_do_next(minutes=15, first_goal_id="fish", skip_goal_ids=["fish"])
+        self.assertEqual(skipped["first_choice"]["status"], "skipped")
+        untimed = await what_should_i_do_next(first_goal_id="learn")
+        self.assertEqual(untimed["recommendations"][0]["goal_id"], "learn")
+        self.assertEqual((await what_should_i_do_next(minutes=15))["session_plan"]["ordered_goal_ids"], ["garden", "gift"])
+        self.assertEqual(book.list_goals(), original)
+
     async def test_shortest_longer_visit_that_changes_the_first_goal(self):
         book = Journal(self.root / "companion.sqlite3")
         for key, priority, duration in [("garden", 5, 15), ("bake", 4, 9), ("visit", 3, 8),

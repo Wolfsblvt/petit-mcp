@@ -234,6 +234,10 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
             checklist: daily_tasks.Checklist | None = None) -> str:
     """Render the recommended actions with their evidence and any player-estimated budget."""
     lines = ["Your Petit Planet play plan"]
+    if (choice := plan.get("first_choice")) and choice["status"] != "scheduled":
+        reason = {"not_open": "is no longer open.", "skipped": "is skipped for this visit.",
+                  "needs_estimate": "needs a time estimate.", "outside_budget": "needs more time than this visit allows."}
+        lines.append(f"First choice: {plain(choice.get('title', choice['goal_id']))} {reason[choice['status']]}")
     budget = plan["session_plan"]
     if budget:
         lines.append(f"Your session: {minutes_text(budget['available_minutes'])}. "
@@ -1594,6 +1598,7 @@ def session_help() -> None:
     """Show command examples on demand so the next move stays in view."""
     print("Try 'changes today', 'changes yesterday' or 'changes 2026-03-01 09:00' in local time.")
     print("Use 'estimate' for a visit-only time or 'estimate off' to restore all saved estimates.")
+    print("Use 'first' to try a goal first this visit or 'first off' to use the usual order.")
     print("Type 'tasks wheel' to find a task or 'tasks total 2' to set your First Bazaar count.")
     print("Type 'keepsake' for Neighbors, 'keepsake Heyu' for stages or 'keepsake / NAME' to find a reward.")
     print("Type 'plot wheat' to check a crop or 'prices' for home bids, history and price targets.")
@@ -1686,6 +1691,14 @@ def session_choice(args, first, remaining, reopen, skipped, sale, birthdays) -> 
                 if session_tasks(args, choice[5:].strip()):
                     return "refresh"
                 continue
+            if choice == "first":
+                if goal := choose_open_goal("try first"):
+                    args.first_goal_id = goal["id"]
+                    return "refresh"
+                continue
+            if choice == "first off":
+                args.first_goal_id = None
+                return "refresh"
             if choice == "estimate":
                 if session_estimate(args.visit_estimates):
                     return "refresh"
@@ -1747,7 +1760,8 @@ def play_session(args, harvest, keep, cooking) -> None:
             visit = dict(minutes=minutes, prioritize_reward=args.reward, uid=args.uid, server=args.server,
                          subgroup_counts=args.subgroup, checklist=args.checklist, plot=args.plot,
                          creature_outing=args.creature_outing, harvest=harvest, birthdays_on=args.birthdays_on,
-                         visits_since=args.visits_since, skip_goal_ids=args.skip_goal_ids, visit_estimates=args.visit_estimates)
+                         visits_since=args.visits_since, skip_goal_ids=args.skip_goal_ids, visit_estimates=args.visit_estimates,
+                         first_goal_id=args.first_goal_id)
             try:
                 result = asyncio.run(what_should_i_do_next(**visit, keep_in_bag=args.keep_in_bag,
                                                            crafts_before_sale=args.crafts_before_sale,
@@ -1814,6 +1828,8 @@ def main(argv=None):
     parser.add_argument("--interactive", action="store_true", help="Keep a plan open to adjust time, compare visits or finish a goal")
     parser.add_argument("--skip-goal", dest="skip_goal_ids", action="append", metavar="ID", default=[],
                         help="Leave an open goal out of this visit only. Repeat for more goals.")
+    parser.add_argument("--first-goal", dest="first_goal_id", metavar="ID",
+                        help="Try this open goal first without changing its saved priority.")
     parser.add_argument("--birthdays-on", type=date.fromisoformat, metavar="YYYY-MM-DD",
                         help="Check resident birthdays for the date shown in game")
     parser.add_argument("--visits-since", type=datetime.fromisoformat, metavar="TIMESTAMP",
@@ -1889,13 +1905,14 @@ def main(argv=None):
         parser.error("--choose-planet is for opening a session plan.")
     if args.interactive and args.command:
         parser.error("--interactive is for opening a session plan.")
-    if args.skip_goal_ids:
-        if args.command:
-            parser.error("--skip-goal is for opening a session plan.")
-        try:
-            TypeAdapter(list[GoalId]).validate_python(args.skip_goal_ids)
-        except ValidationError:
-            parser.error("--skip-goal needs an ID from goal list.")
+    for option, ids in [("--skip-goal", args.skip_goal_ids), ("--first-goal", [args.first_goal_id] if args.first_goal_id is not None else [])]:
+        if ids:
+            if args.command:
+                parser.error(f"{option} is for opening a session plan.")
+            try:
+                TypeAdapter(list[GoalId]).validate_python(ids)
+            except ValidationError:
+                parser.error(f"{option} needs an ID from goal list.")
     if args.subgroup:
         if args.command or args.reward is False:
             parser.error("Use --subgroup when opening a plan with reward advice.")

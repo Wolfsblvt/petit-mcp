@@ -86,6 +86,13 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             later = await server.what_should_i_do_next(**choices, visit_estimates={"bake": 10}, skip_goal_ids=["bake"])
             self.assertEqual(later["recorded_harvest"], bag)
             self.assertEqual(server.list_goals()["goals"][0]["minutes"], 20)
+            server.save_goal("garden", "Check orchard", priority=5, minutes=8)
+            timed = {**choices, "visit_estimates": {"bake": 10}}
+            ordinary = await server.what_should_i_do_next(**timed)
+            self.assertEqual(ordinary["recorded_harvest"]["recipe_reserve"]["quantities"], {wheat: 1})
+            breakfast = await server.what_should_i_do_next(**timed, first_goal_id="bake")
+            self.assertEqual(breakfast["session_plan"]["ordered_goal_ids"], ["bake"])
+            self.assertEqual(breakfast["recorded_harvest"]["recipe_reserve"]["quantities"], {wheat: 3})
             server.finish_goal("bake")
             with self.assertRaisesRegex(ValueError, "open goal"):
                 await server.what_should_i_do_next(**choices)
