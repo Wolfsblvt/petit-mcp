@@ -44,7 +44,21 @@ public actor RecipeGuide {
                 private let label: LocalText
                 public let qty: Int?
                 private let options: [Option]?
-                public var title: String { label.eng ?? "Ingredient" }
+                private let grade: Grade?
+                public var title: String {
+                    let name = label.eng ?? "Ingredient"
+                    guard let grade else { return name }
+                    return name + (grade.name.map { " · \($0) grade" } ?? " · check grade")
+                }
+
+                // An unfamiliar grade still rules out an unqualified purchase suggestion.
+                private struct Grade: Decodable, Sendable {
+                    let name: String?
+                    init(from decoder: Decoder) throws {
+                        let value = try decoder.singleValueContainer()
+                        name = try? value.decode(String.self)
+                    }
+                }
                 public var examples: [String] {
                     var seen = Set<String>()
                     return (options ?? []).flatMap { $0.fits ?? [] }.compactMap { $0.name.eng }.filter { seen.insert($0).inserted }
@@ -58,7 +72,8 @@ public actor RecipeGuide {
                     }
                     return RecipeRequirement(label: title, quantity: qty, choices: choices,
                                              partial: options?.contains { $0.partial == true || $0.fits == nil } != false
-                                                 || items.contains { $0.id?.isEmpty != false })
+                                                 || items.contains { $0.id?.isEmpty != false },
+                                             requiresGradeCheck: grade == nil ? nil : true)
                 }
                 private struct Option: Decodable, Sendable {
                     let partial: Bool?

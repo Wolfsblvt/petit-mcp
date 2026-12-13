@@ -64,6 +64,15 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
         } else if url.path == "/v1/entities", fields == ["langs": "eng", "ids": "planetoid.lake,planetoid.orchard"] {
             body = #"[{"id":"planetoid.lake","name":{"eng":"Lake"}},{"id":"planetoid.orchard","name":{"eng":"Orchard"}}]"#
             status = 200
+        } else if url.path == "/v1/entities", fields == ["langs": "eng", "ids": "forage.31,forage.32"] {
+            body = """
+            [{"id":"forage.31","name":{"eng":"Egg"},"sellPrice":90,"extra":[
+              {"label":{"eng":"How to get"},"value":{"eng":"Glenn's Goods: 10 Dough"}}]},
+             {"id":"forage.32","name":{"eng":"Milk"},"extra":[
+              {"label":{"eng":"How to get"},"value":{"eng":"Glenn's Goods: 10 Dough"}},
+              {"label":{"eng":"How to get"},"value":{"eng":"Glenn's Goods: 8 Dough"}}]}]
+            """
+            status = 200
         } else if url.path == "/v1/entities", fields == ["langs": "eng", "ids": "forage.77"] {
             body = """
             [{"id":"forage.77","extra":[{"label":{"eng":"Picked from"},"value":{"eng":"Berry bush"}},
@@ -105,6 +114,32 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
 }
 
 final class RecipeGuideTests: XCTestCase {
+    func testShoppingCombinesOnlyExactGapsAfterSavingAndPacking() async throws {
+        let egg = #"{"id":"forage.31","name":{"eng":"Egg"}}"#
+        let milk = #"{"id":"forage.32","name":{"eng":"Milk"}}"#
+        let recipe = try JSONDecoder().decode(RecipeGuide.Recipe.self, from: Data("""
+            {"id":"recipe.25","slug":"cake","name":{"eng":"Cake"},"dish":{"slots":[
+              {"label":{"eng":"Batter"},"qty":2,"options":[{"fits":[\(egg)]}]},
+              {"label":{"eng":"Topping"},"qty":1,"options":[{"fits":[\(egg)]}]},
+              {"label":{"eng":"Glaze"},"grade":"Rare","qty":1,"options":[{"fits":[\(egg)]}]},
+              {"label":{"eng":"Either"},"qty":1,"options":[{"fits":[\(egg),\(milk)]}]},
+              {"label":{"eng":"Other"},"qty":1,"options":[{"partial":true,"fits":[\(egg)]}]},
+              {"label":{"eng":"Milk"},"qty":1,"options":[{"fits":[\(milk)]}]}
+            ]}}
+            """.utf8))
+        let saved = try JSONDecoder().decode(SavedRecipe.self, from: JSONEncoder().encode(SavedRecipe(recipe)))
+        let empty = try await PlayGoalJournal().read(.personal)
+        let packing = saved.packing(in: empty, crafts: 2)
+        XCTAssertTrue(packing.report.contains("Check the required grades"), packing.report)
+        let places = try await guide().gathering(for: packing)
+        XCTAssertEqual(places.shopping?.subtotal, 60)
+        XCTAssertEqual(places.shopping?.lines, ["6 × Egg at 10 Dough each · 60 Dough"])
+        XCTAssertEqual(places.otherClues.count, 4)
+        XCTAssertTrue(places.report.contains("Glaze · Rare grade"), places.report)
+        XCTAssertTrue(places.report.contains("Glenn’s Goods · 60 Dough estimate"), places.report)
+        XCTAssertFalse(places.report.contains("Batter"))
+    }
+
     func testGatheringUsesUnfilledSlotsAndCountsAlternativeItemsOnlyOncePerPlace() async throws {
         let guide = guide()
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))

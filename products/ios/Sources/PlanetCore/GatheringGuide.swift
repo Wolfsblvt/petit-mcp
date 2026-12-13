@@ -9,18 +9,58 @@ public struct GatheringGuide: Sendable {
     }
 
     public let stops: [Stop]
+    public let shopping: Shopping?
     public let otherClues: [String]
     public let source: String
     public let reminder = "Check your bag first. Each line is a gap in the recorded counts. Choose among alternatives for the same slot. Check access and availability in game."
 
     public var report: String {
         var lines = [source, reminder]
+        if let shopping { lines += [shopping.title] + shopping.lines + [shopping.reminder] }
         for stop in stops {
             lines.append(stop.name)
             lines += stop.options
         }
         if !otherClues.isEmpty { lines += ["Other sources and items to check"] + otherClues }
         return lines.joined(separator: "\n")
+    }
+
+    /// One subtotal across the packed goals, independent of how many places offer each item.
+    public struct Shopping: Sendable {
+        public let lines: [String]
+        public let subtotal: Int
+        public var title: String { "Glenn’s Goods · \(subtotal) Dough estimate" }
+        public let reminder = "Only the items listed here are priced. Confirm grades, prices and stock in game."
+        fileprivate let included: Set<Int>
+
+        fileprivate init?(gaps: [RecipePacking.Gap], items: [String: PlaceEntry]) {
+            var quantities: [String: Int] = [:]
+            var included = Set<Int>()
+            for (index, gap) in gaps.enumerated() {
+                let slot = gap.slot
+                guard !slot.partial, slot.requiresGradeCheck != true, slot.choices.count == 1,
+                      let id = slot.choices.first?.id, items[id]?.purchasePrice != nil else { continue }
+                let (count, overflow) = quantities[id, default: 0].addingReportingOverflow(gap.remaining)
+                guard !overflow else { return nil }
+                quantities[id] = count
+                included.insert(index)
+            }
+            guard !quantities.isEmpty else { return nil }
+            var lines: [String] = []
+            var total = 0
+            for (id, count) in quantities.sorted(by: { $0.key < $1.key }) {
+                guard let item = items[id], let price = item.purchasePrice else { return nil }
+                let (cost, overflow) = count.multipliedReportingOverflow(by: price)
+                let (sum, sumOverflow) = total.addingReportingOverflow(cost)
+                guard !overflow, !sumOverflow else { return nil }
+                total = sum
+                let unit = count > 1 ? " at \(price) Dough each" : ""
+                lines.append("\(count) × \(item.name?.eng ?? id)\(unit) · \(cost) Dough")
+            }
+            self.lines = lines
+            self.subtotal = total
+            self.included = included
+        }
     }
 }
 
@@ -33,6 +73,15 @@ private struct PlaceEntry: Decodable, Sendable {
     let name: Text?
     let locations: [Location]?
     let extra: [Fact]?
+
+    var purchasePrice: Int? {
+        let prices = Set((extra ?? []).compactMap { fact -> Int? in
+            guard fact.label.eng == "How to get", let clue = fact.value.eng,
+                  let price = clue.wholeMatch(of: /Glenn's Goods: ([1-9][0-9]*) Dough/) else { return nil }
+            return Int(price.1)
+        })
+        return prices.count == 1 ? prices.first : nil
+    }
 
     var methods: [String] {
         (extra ?? []).compactMap { fact in
@@ -84,7 +133,8 @@ extension RecipeGuide {
         }
         var options: [String: [String]] = [:]
         var other: [String] = []
-        for gap in packing.gaps {
+        let shopping = GatheringGuide.Shopping(gaps: packing.gaps, items: items)
+        for (index, gap) in packing.gaps.enumerated() {
             let label = "\(gap.goal) · \(gap.remaining) × \(gap.slot.label)"
             var byPlace: [String: [RecipeIngredient]] = [:]
             var unplaced: [RecipeIngredient] = []
@@ -98,7 +148,9 @@ extension RecipeGuide {
                 let description = summary(clues)
                 options[id, default: []].append(description == gap.slot.label ? label : label + " — " + description)
             }
-            if !unplaced.isEmpty { other.append(label + " — " + summary(unplaced)) }
+            if !unplaced.isEmpty, shopping?.included.contains(index) != true {
+                other.append(label + " — " + summary(unplaced))
+            }
         }
         var names: [String: String] = [:]
         if sample {
@@ -122,7 +174,7 @@ extension RecipeGuide {
             if a.options.count != b.options.count { return a.options.count > b.options.count }
             return a.id < b.id
         }
-        return GatheringGuide(stops: stops, otherClues: other,
+        return GatheringGuide(stops: stops, shopping: shopping, otherClues: other,
                               source: sample ? "Sample gathering places" : "Miracle Parade · possible locations")
     }
 }

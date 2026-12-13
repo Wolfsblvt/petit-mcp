@@ -368,6 +368,8 @@ When a cooking goal fits this visit, **First move**, the planet journal and loca
 
 If a recipe or gift still needs items, choose **Find gathering stops**. The phone compares public locations for the unfilled slots after sharing your bag across the selected goals. A place with two ways to fill the same slot gets credit for one slot. Other items can have a picking or growing clue without a listed stop. Check uncounted stacks before travelling. Only public item and place IDs go to Miracle Parade. The sample cooking goal uses a fictional wheat field.
 
+When Miracle Parade lists a single purchase price at Glenn’s Goods, **Gathering stops** and local assistant answers include a Dough estimate. Repeated ingredients share one line. The estimate skips substitutes, incomplete choices and known grade requirements. Re-save recipes kept before grade support to pick up their requirements. A price does not confirm stock.
+
 For a saved recipe, ask chat “Where could I find the ingredients I’m missing?” The local `lookup_cooking_recipe` tool accepts `find_stops: true` alongside the craft counts and gift goals. With that option off, packing a saved recipe still works offline.
 
 In a planet’s play plan, open the saved cooking goal and choose **Check ingredients in my bag**. Enter the number of crafts and tap a named ingredient to record how many you actually have. Zero means you counted none. Forgetting a count returns it to unknown. A crop matched through the public grade table shares its count with this planet’s crop bag. Other ingredients are kept by catalogue ID. Recipe searches and the grade table come from Miracle Parade. Your counts and the comparison stay on your device.
