@@ -21,6 +21,7 @@ struct PlanetChat: View {
     var targetDough: Int?
     @State private var showingQuestions = false
     @State private var showingAnswer = false
+    @State private var showingAPI = false
 
     private var offlineAnswer: Button<Text> {
         let label: String
@@ -65,7 +66,13 @@ struct PlanetChat: View {
             unavailable("Build with the Foundation Models SDK to use Apple Intelligence. Planet questions are available in this build.")
             #endif
         }.navigationTitle("Planet chat").navigationBarTitleDisplayMode(.inline)
-        .toolbar { Button("Ask the journal") { showingQuestions = true } }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) { Button("Ask the journal") { showingQuestions = true } }
+            ToolbarItem(placement: .bottomBar) { Button("API chat") { showingAPI = true } }
+        }
+        .sheet(isPresented: $showingAPI) {
+            APIChatSetup(scope: scope, cards: cards, goals: goals, sample: sample)
+        }
         .sheet(isPresented: $showingAnswer) {
             PlanetQuestions(scope: scope, cards: cards, goals: goals, sample: sample, visit: visit,
                             harvest: harvest, targetDough: targetDough, directAnswer: true)
@@ -76,6 +83,123 @@ struct PlanetChat: View {
                     .toolbar { Button("Done") { showingQuestions = false } }
             }
         }
+    }
+}
+
+private struct JournalPriceAdvice: View {
+    let checks: [LocalPlanetSession.PriceCheck]
+    let catalogue: LocalPlanetSession.Catalogue?
+    @State private var refreshed: [LocalPlanetSession.Reply] = []
+    @State private var request: UUID?
+    @State private var failed = false
+
+    var body: some View {
+        let next = refreshed.isEmpty ? checks.map(\.date).min() : refreshed.compactMap(\.nextPriceChange).min()
+        TimelineView(.explicit(([Date.now] + [next].compactMap { $0 }).sorted())) { clock in
+            VStack(alignment: .leading, spacing: 6) {
+                if let next, clock.date >= next {
+                    Text("Timing has changed. Check again before using a buyer code or selling.").bold()
+                } else if let next {
+                    Text("Check prices again at \(next.formatted(date: .abbreviated, time: .standard)).")
+                }
+                if failed {
+                    Text("Couldn’t repeat the check. Open the plan to review your goals and saved shop.")
+                }
+                Button(request == nil ? "Recheck saved prices" : "Checking…") { request = UUID() }
+                    .disabled(catalogue == nil || request != nil)
+                if !refreshed.isEmpty {
+                    Text("From the saved shop · checked on this device").bold()
+                    ForEach(refreshed.indices, id: \.self) { i in
+                        Text(refreshed[i].text).textSelection(.enabled)
+                    }
+                    Divider()
+                    Text("Original answer").bold()
+                }
+            }
+            .font(.footnote)
+        }
+        .task(id: request) {
+            guard let request, let catalogue else { return }
+            defer { if self.request == request { self.request = nil } }
+            failed = false
+            do {
+                var results: [LocalPlanetSession.Reply] = []
+                for check in checks {
+                    results.append(try await catalogue.recheck(check))
+                }
+                try Task.checkCancellation()
+                refreshed = results
+            } catch {
+                if !Task.isCancelled {
+                    refreshed = []
+                    failed = true
+                }
+            }
+        }
+    }
+}
+
+struct JournalMessage: Identifiable {
+    let id = UUID()
+    let speaker: String
+    let text: String
+    var readings: [LocalPlanetSession.Reply] = []
+
+    var priceChecks: [LocalPlanetSession.PriceCheck] {
+        var seen = Set<LocalPlanetSession.PriceCheck>()
+        return readings.compactMap(\.priceCheck).filter { seen.insert($0).inserted }
+    }
+
+    var observations: [LocalPlanetSession.ReadingEvidence] {
+        var seen = Set<LocalPlanetSession.ReadingEvidence>()
+        return readings.flatMap(\.observations).filter { seen.insert($0).inserted }
+    }
+
+    var searches: [CollectionSearch] {
+        var seen = Set<CollectionSearch>()
+        return readings.compactMap(\.search).filter { seen.insert($0).inserted }
+    }
+
+    var outings: [CreatureOutingSelection] {
+        var seen = Set<CreatureOutingSelection>()
+        return readings.compactMap(\.outing).filter { seen.insert($0).inserted }
+    }
+}
+
+struct JournalMessageRow: View {
+    let message: JournalMessage
+    let catalogue: LocalPlanetSession.Catalogue?
+    let busy: Bool
+    let guidesOnly: Bool
+    let scope: PlayGoalScope
+    let cards: [PlanetReading]
+    let goals: PlayGoalJournal
+    let sample: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(message.speaker).font(.caption).foregroundStyle(.secondary)
+            if !message.priceChecks.isEmpty {
+                JournalPriceAdvice(checks: message.priceChecks, catalogue: catalogue)
+                    .disabled(busy)
+            }
+            Text(message.text).textSelection(.enabled)
+            if !message.readings.isEmpty {
+                if message.speaker != "Journal" {
+                    DisclosureGroup("Journal evidence") {
+                        ForEach(message.readings, id: \.self) { Text($0.text).font(.footnote).textSelection(.enabled) }
+                    }
+                }
+                if !guidesOnly {
+                    JournalAnswerLinks(operations: message.readings.map(\.operation), scope: scope,
+                                       cards: cards, goals: goals, sample: sample,
+                                       collections: Set(message.readings.flatMap(\.collections)),
+                                       outings: message.outings, searches: message.searches,
+                                       observations: message.observations)
+                        .disabled(busy)
+                }
+            }
+        }.id(message.id)
     }
 }
 
@@ -491,60 +615,6 @@ private struct CloudConversation: View {
 #endif
 
 @available(iOS 26, *)
-private struct JournalPriceAdvice: View {
-    let checks: [LocalPlanetSession.PriceCheck]
-    let catalogue: LocalPlanetSession.Catalogue?
-    @State private var refreshed: [LocalPlanetSession.Reply] = []
-    @State private var request: UUID?
-    @State private var failed = false
-
-    var body: some View {
-        let next = refreshed.isEmpty ? checks.map(\.date).min() : refreshed.compactMap(\.nextPriceChange).min()
-        TimelineView(.explicit(([Date.now] + [next].compactMap { $0 }).sorted())) { clock in
-            VStack(alignment: .leading, spacing: 6) {
-                if let next, clock.date >= next {
-                    Text("Timing has changed. Check again before using a buyer code or selling.").bold()
-                } else if let next {
-                    Text("Check prices again at \(next.formatted(date: .abbreviated, time: .standard)).")
-                }
-                if failed {
-                    Text("Couldn’t repeat the check. Open the plan to review your goals and saved shop.")
-                }
-                Button(request == nil ? "Recheck saved prices" : "Checking…") { request = UUID() }
-                    .disabled(catalogue == nil || request != nil)
-                if !refreshed.isEmpty {
-                    Text("From the saved shop · checked on this device").bold()
-                    ForEach(refreshed.indices, id: \.self) { i in
-                        Text(refreshed[i].text).textSelection(.enabled)
-                    }
-                    Divider()
-                    Text("Original answer").bold()
-                }
-            }
-            .font(.footnote)
-        }
-        .task(id: request) {
-            guard let request, let catalogue else { return }
-            defer { if self.request == request { self.request = nil } }
-            failed = false
-            do {
-                var results: [LocalPlanetSession.Reply] = []
-                for check in checks {
-                    results.append(try await catalogue.recheck(check))
-                }
-                try Task.checkCancellation()
-                refreshed = results
-            } catch {
-                if !Task.isCancelled {
-                    refreshed = []
-                    failed = true
-                }
-            }
-        }
-    }
-}
-
-@available(iOS 26, *)
 private struct ApplePlanetChat: View {
     let scope: PlayGoalScope
     let cards: [PlanetReading]
@@ -566,32 +636,7 @@ private struct ApplePlanetChat: View {
     @State private var notice: String?
     @State private var attempt = 0
 
-    private struct Message: Identifiable {
-        let id = UUID()
-        let speaker: String
-        let text: String
-        var readings: [LocalPlanetSession.Reply] = []
-
-        var priceChecks: [LocalPlanetSession.PriceCheck] {
-            var seen = Set<LocalPlanetSession.PriceCheck>()
-            return readings.compactMap(\.priceCheck).filter { seen.insert($0).inserted }
-        }
-
-        var observations: [LocalPlanetSession.ReadingEvidence] {
-            var seen = Set<LocalPlanetSession.ReadingEvidence>()
-            return readings.flatMap(\.observations).filter { seen.insert($0).inserted }
-        }
-
-        var searches: [CollectionSearch] {
-            var seen = Set<CollectionSearch>()
-            return readings.compactMap(\.search).filter { seen.insert($0).inserted }
-        }
-
-        var outings: [CreatureOutingSelection] {
-            var seen = Set<CreatureOutingSelection>()
-            return readings.compactMap(\.outing).filter { seen.insert($0).inserted }
-        }
-    }
+    private typealias Message = JournalMessage
 
     var body: some View {
         VStack(spacing: 0) {
@@ -599,29 +644,8 @@ private struct ApplePlanetChat: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 16) {
                         ForEach(messages) { message in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(message.speaker).font(.caption).foregroundStyle(.secondary)
-                                if !message.priceChecks.isEmpty {
-                                    JournalPriceAdvice(checks: message.priceChecks, catalogue: catalogue)
-                                        .disabled(response != nil)
-                                }
-                                Text(message.text).textSelection(.enabled)
-                                if !message.readings.isEmpty {
-                                    if message.speaker != "Journal" {
-                                        DisclosureGroup("Journal evidence") {
-                                            ForEach(message.readings, id: \.self) { Text($0.text).font(.footnote).textSelection(.enabled) }
-                                        }
-                                    }
-                                    if !guidesOnly {
-                                        JournalAnswerLinks(operations: message.readings.map(\.operation), scope: scope,
-                                                           cards: cards, goals: goals, sample: sample,
-                                                           collections: Set(message.readings.flatMap(\.collections)),
-                                                           outings: message.outings, searches: message.searches,
-                                                           observations: message.observations)
-                                            .disabled(response != nil)
-                                    }
-                                }
-                            }.id(message.id)
+                            JournalMessageRow(message: message, catalogue: catalogue, busy: response != nil,
+                                              guidesOnly: guidesOnly, scope: scope, cards: cards, goals: goals, sample: sample)
                         }
                         if catalogue == nil && !draft.isEmpty {
                             Text("Unsent question").font(.caption).foregroundStyle(.secondary)

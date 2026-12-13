@@ -1,0 +1,349 @@
+import PlanetCore
+import PlanetTools
+import Security
+import SwiftUI
+
+private enum APIProvider: String, CaseIterable {
+    case openAI = "OpenAI"
+    case claude = "Claude"
+
+    func route(modelLimit: Int? = nil) -> ModelTurn.Provider {
+        switch self {
+        case .openAI: return .responses
+        case .claude: return .claude(maxTokens: min(4096, modelLimit ?? 4096))
+        }
+    }
+}
+
+/// Keys are separate from the journal, exports and chat transcript.
+private actor ModelKeys {
+    static let shared = ModelKeys()
+    enum Failure: Error { case unavailable }
+
+    private func query(_ provider: APIProvider) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: "com.wolfsblvt.petitplanet.journal.model",
+         kSecAttrAccount as String: provider.rawValue]
+    }
+
+    func read(_ provider: APIProvider) throws -> String? {
+        var search = query(provider)
+        search[kSecReturnData as String] = true
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(search as CFDictionary, &item)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = item as? Data, let key = String(data: data, encoding: .utf8) else {
+            throw Failure.unavailable
+        }
+        return key
+    }
+
+    func save(_ key: String, for provider: APIProvider) throws {
+        var item = query(provider)
+        item[kSecValueData as String] = Data(key.utf8)
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else { throw Failure.unavailable }
+    }
+
+    func remove(_ provider: APIProvider) throws {
+        let status = SecItemDelete(query(provider) as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw Failure.unavailable }
+    }
+}
+
+struct APIChatSetup: View {
+    let scope: PlayGoalScope
+    let cards: [PlanetReading]
+    let goals: PlayGoalJournal
+    let sample: Bool
+    @Environment(\.dismiss) private var dismiss
+    @State private var provider = APIProvider.openAI
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                Picker("Provider", selection: $provider) {
+                    ForEach(APIProvider.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }.pickerStyle(.segmented).padding(.horizontal)
+                ProviderSetup(provider: provider, scope: scope, cards: cards, goals: goals, sample: sample)
+                    .id(provider)
+            }
+            .navigationTitle("API chat").navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Done") { dismiss() } }
+        }
+    }
+}
+
+private struct ProviderSetup: View {
+    let provider: APIProvider
+    let scope: PlayGoalScope
+    let cards: [PlanetReading]
+    let goals: PlayGoalJournal
+    let sample: Bool
+    @State private var includeJournal = false
+    @State private var chatting = false
+    @State private var key = ""
+    @State private var saved = false
+    @State private var remember = false
+    @State private var ready = false
+    @State private var models: [ProviderModel] = []
+    @State private var modelID = ""
+    @State private var lookup: Task<Void, Never>?
+    @State private var notice: String?
+
+    var body: some View {
+        Form {
+            Section("New conversation") {
+                Text("\(provider.rawValue) receives what you type here, this conversation’s history, tool descriptions and results. Earlier chats and drafts stay separate. Each request can incur API charges, including follow-ups after a tool runs.")
+                Toggle("Include this journal", isOn: $includeJournal)
+                if includeJournal {
+                    Text("Results can include planet IDs, login times, notes, counts and buyer codes. Changes you request are saved in this plan.")
+                } else {
+                    Text("Public guides only. The model can’t read or change your saved journal.")
+                }
+                Text("Public lookups can send names and item IDs to Miracle Parade or request HoYoLAB’s reward calendar.").font(.footnote)
+            }
+            Section("\(provider.rawValue) API access") {
+                if saved {
+                    Text("Using the \(provider.rawValue) key saved on this device.")
+                    Button("Forget saved key", role: .destructive, action: forget)
+                    Text("Forgetting removes the local copy. You can revoke the key with the provider.").font(.footnote)
+                } else {
+                    SecureField("\(provider.rawValue) API key", text: $key)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .onChange(of: key) { _ in clearModels() }
+                    Toggle("Save in Keychain on this device", isOn: $remember)
+                        .onChange(of: remember) { _ in clearModels() }
+                }
+                Button("List models", action: listModels)
+                    .disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Text("Only the selected provider receives your key. Listing models sends no journal content. Use your own API account. A chat subscription is separate.").font(.footnote)
+            }
+            .disabled(!ready || lookup != nil)
+            if lookup != nil { ProgressView("Checking access…") }
+            if let notice { Text(notice) }
+            if !models.isEmpty {
+                Section("Model") {
+                    Picker("Choose a model", selection: $modelID) {
+                        Text("Choose").tag("")
+                        ForEach(models) { model in Text(model.displayName ?? model.id).tag(model.id) }
+                    }.pickerStyle(.navigationLink)
+                    Text("Choose a model that supports tools. The provider may also list other models.").font(.footnote)
+                    if !modelID.isEmpty {
+                        Button("Start \(provider.rawValue) chat") { chatting = true }
+                    }
+                }
+            }
+        }
+        .navigationDestination(isPresented: $chatting) {
+            if let model = models.first(where: { $0.id == modelID }) {
+                APIConversation(provider: provider, model: model, key: key, includeJournal: includeJournal,
+                                scope: scope, cards: cards, goals: goals, sample: sample)
+            }
+        }
+        .onChange(of: chatting) { active in
+            if !active { includeJournal = false }
+        }
+        .task {
+            guard !ready else { return }
+            do {
+                if let stored = try await ModelKeys.shared.read(provider) {
+                    key = stored
+                    saved = true
+                }
+            } catch { notice = "Couldn’t open Keychain. You can use a key for this conversation." }
+            ready = true
+        }
+        .onDisappear { lookup?.cancel() }
+    }
+
+    private func clearModels() {
+        models = []
+        modelID = ""
+        notice = nil
+    }
+
+    private func forget() {
+        lookup = Task { @MainActor in
+            defer { lookup = nil }
+            do {
+                try await ModelKeys.shared.remove(provider)
+                saved = false
+                remember = false
+                key = ""
+                clearModels()
+            } catch { notice = "Couldn’t remove the saved key. Try again with the device unlocked." }
+        }
+    }
+
+    private func listModels() {
+        clearModels()
+        lookup = Task { @MainActor in
+            defer { lookup = nil }
+            do {
+                let choices = try await provider.route().models(apiKey: key)
+                try Task.checkCancellation()
+                guard !choices.isEmpty else { notice = "This account returned no models."; return }
+                models = choices.sorted { $0.id < $1.id }
+                if remember && !saved {
+                    try await ModelKeys.shared.save(key, for: provider)
+                    saved = true
+                }
+            } catch let error as ModelRequestError { notice = error.localizedDescription }
+            catch { if !Task.isCancelled { notice = "Couldn’t save the key. It is still available for this conversation." } }
+        }
+    }
+}
+
+/// A trip into a linked journal view keeps the same MCP session for follow-up questions.
+private final class ConversationJournal: ObservableObject {
+    var session: LocalPlanetSession?
+
+    deinit {
+        if let session { Task { await session.close() } }
+    }
+}
+
+private struct APIConversation: View {
+    let provider: APIProvider
+    let model: ProviderModel
+    let key: String
+    let includeJournal: Bool
+    let scope: PlayGoalScope
+    let cards: [PlanetReading]
+    let goals: PlayGoalJournal
+    let sample: Bool
+    @StateObject private var journal = ConversationJournal()
+    @State private var catalogue: LocalPlanetSession.Catalogue?
+    @State private var previous: ModelTurn?
+    @State private var pending: ModelTurn?
+    @State private var messages: [JournalMessage] = []
+    @State private var draft = ""
+    @State private var notice: String?
+    @State private var response: Task<Void, Never>?
+    @State private var attempt = 0
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollViewReader { scroll in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 16) {
+                        ForEach(messages) { message in
+                            JournalMessageRow(message: message, catalogue: catalogue, busy: response != nil,
+                                              guidesOnly: !includeJournal, scope: scope, cards: cards, goals: goals, sample: sample)
+                        }
+                        if let notice { Text(notice).foregroundStyle(.secondary) }
+                        if catalogue == nil {
+                            if notice == nil { ProgressView("Opening local tools…") }
+                            else { Button("Try opening again") { attempt += 1 } }
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding()
+                }
+                .onChange(of: messages.last?.id) { latest in
+                    if let latest { scroll.scrollTo(latest, anchor: .bottom) }
+                }
+            }
+            if let catalogue {
+                Divider()
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(model.id + (includeJournal ? " · Journal included" : " · Public guides only"))
+                        .font(.caption).foregroundStyle(.secondary)
+                    if let response {
+                        ProgressView("Waiting for \(provider.rawValue)…")
+                        Button("Stop response") { response.cancel() }
+                    } else if let pending {
+                        Button("Continue this question") { run(pending) }
+                        Button("Start a new question") {
+                            self.pending = nil
+                            notice = nil
+                            messages.append(JournalMessage(speaker: "Journal", text: "Earlier messages stay here for reference."))
+                        }
+                    } else {
+                        TextField(includeJournal ? "Ask about this planet" : "Ask about a public guide", text: $draft, axis: .vertical)
+                            .textFieldStyle(.roundedBorder).lineLimit(1...4)
+                        Button("Send to \(provider.rawValue)") { send(catalogue) }
+                            .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }.padding()
+            }
+        }
+        .navigationTitle(provider.rawValue).navigationBarTitleDisplayMode(.inline)
+        .task(id: attempt) {
+            guard catalogue == nil else { return }
+            notice = nil
+            do {
+                let opened: LocalPlanetSession
+                if includeJournal {
+                    var shop: HomeShopReading?
+                    do { shop = try await HomeShopReading.forJournal(sample: sample) }
+                    catch {
+                        try Task.checkCancellation()
+                        notice = "Couldn’t read the saved shop. You can still ask about this plan."
+                    }
+                    opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals,
+                                                               homeShop: shop, samplePrices: sample)
+                } else {
+                    opened = try await LocalPlanetSession.openGuides()
+                }
+                do {
+                    let tools = try await opened.catalogue()
+                    try Task.checkCancellation()
+                    journal.session = opened
+                    catalogue = tools
+                } catch { await opened.close(); throw error }
+            } catch { if !Task.isCancelled { notice = "Couldn’t open local journal tools." } }
+        }
+        .onDisappear { response?.cancel() }
+    }
+
+    private func send(_ catalogue: LocalPlanetSession.Catalogue) {
+        let prompt = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !prompt.isEmpty, response == nil else { return }
+        draft = ""
+        messages.append(JournalMessage(speaker: "You", text: prompt))
+        if let previous {
+            response = Task { @MainActor in
+                do {
+                    let next = try await previous.followUp(prompt)
+                    try Task.checkCancellation()
+                    run(next)
+                } catch {
+                    response = nil
+                    draft = prompt
+                    notice = "Couldn’t start a follow-up. Your question is still here."
+                }
+            }
+        } else {
+            run(ModelTurn(provider: provider.route(modelLimit: model.maxTokens), model: model.id, prompt: prompt, catalogue: catalogue))
+        }
+    }
+
+    private func run(_ turn: ModelTurn) {
+        notice = nil
+        pending = nil
+        previous = nil
+        response = Task { @MainActor in
+            defer { response = nil }
+            let initial = await turn.receipts.count
+            do {
+                let answer = try await turn.run(apiKey: key)
+                let readings = await turn.receipts
+                messages.append(JournalMessage(speaker: provider.rawValue, text: answer, readings: readings))
+                previous = turn
+            } catch {
+                let readings = Array((await turn.receipts).dropFirst(initial))
+                if !readings.isEmpty {
+                    messages.append(JournalMessage(speaker: "Journal", text: readings.map(\.text).joined(separator: "\n"), readings: readings))
+                }
+                if await turn.canResume {
+                    pending = turn
+                    let reason = Task.isCancelled ? "Response stopped." :
+                        ((error as? ModelRequestError)?.localizedDescription ?? "The provider didn’t finish this answer.")
+                    notice = reason + " Continuing uses the same conversation and any completed results. Another request may be billed."
+                } else {
+                    notice = "A tool stopped partway through. Check the journal before repeating a change. Your next question starts a new conversation."
+                }
+            }
+        }
+    }
+}

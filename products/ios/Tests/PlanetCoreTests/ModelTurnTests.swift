@@ -46,6 +46,24 @@ final class ModelTurnTests: XCTestCase {
         await session.close()
     }
 
+    func testNewGuideOnlyConversationCannotCallAPlanOperation() async throws {
+        let session = try await LocalPlanetSession.openGuides()
+        let turn = ModelTurn(provider: .responses, model: "fixture", prompt: "What do I plant?",
+                             catalogue: try await session.catalogue())
+        let request = try await body(turn)
+        XCTAssertTrue((request["instructions"] as? String)?.contains("Public guides only") == true)
+        let tools = try XCTUnwrap(request["tools"] as? [[String: Any]])
+        XCTAssertFalse(tools.contains { $0["name"] as? String == "list_play_goals" })
+        let reply = #"{"type":"response.completed","response":{"status":"completed","output":[{"type":"function_call","call_id":"c","name":"list_play_goals","arguments":"{}"}]}}"#
+        do {
+            try await turn.receive(Data(reply.utf8))
+            XCTFail("No access to a private play plan")
+        } catch ModelTurn.Failure.invalidCall { }
+        let receipts = await turn.receipts
+        XCTAssertTrue(receipts.isEmpty)
+        await session.close()
+    }
+
     func testResponsesStreamStopsBeforeAnUnfinishedWriteAndResumesAfterALostFollowUp() async throws {
         let journal = PlayGoalJournal()
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
@@ -74,6 +92,8 @@ final class ModelTurnTests: XCTestCase {
             }
             XCTFail("Expected a lost reply")
         } catch let error as URLError { XCTAssertEqual(error.code, .networkConnectionLost) }
+        let resumable = await turn.canResume
+        XCTAssertTrue(resumable)
         let saved = try await journal.read(.personal)
         XCTAssertEqual(saved.goals.map(\.title), ["Harvest pears"])
         let answer = try await turn.run { data in
@@ -248,6 +268,8 @@ final class ModelTurnTests: XCTestCase {
         let receipts = await turn.receipts
         XCTAssertEqual(receipts.map(\.operation), ["change_play_goal"])
         XCTAssertTrue(receipts.first?.text.contains("Go fishing") == true)
+        let resumable = await turn.canResume
+        XCTAssertFalse(resumable)
         do {
             try await turn.receive(batch)
             XCTFail("An interrupted batch must not start over")

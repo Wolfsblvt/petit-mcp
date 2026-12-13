@@ -92,4 +92,14 @@ The initial choice offers public guides and information you type. Enable **Inclu
 
 The simulator can exercise the choice and disclosure. A cloud answer needs a compatible device, available quota and an eligible build. Check [Apple’s access requirements](https://developer.apple.com/private-cloud-compute/) before distribution. The project does not configure a signing entitlement or purchase additional quota. A denied or interrupted request stays with the selected provider.
 
+### OpenAI or Claude API chat
+
+**Development preview.** Live provider access, Keychain behavior on a phone and distribution readiness are still unverified. These conversations use API billing. A personal ChatGPT or Claude subscription does not set up API access here.
+
+Open **API chat** and choose a provider. The new conversation starts with public guides. Earlier chats and unsent drafts stay separate. **Include this journal** also lets the model use your saved plan and make changes you request. The provider receives your messages, the conversation history, tool descriptions and results. These can contain private notes, planet IDs, activity times and buyer codes.
+
+The API key field is separate from the conversation. Never put a key into a message. **List models** contacts the chosen provider without sharing your journal. **Save in Keychain on this device** is optional. **Forget saved key** removes the local copy. To revoke access at the provider, use your API account settings.
+
+Choose a model that supports tools. The list can also include models for other tasks. Starting the chat opens the local tools. **Send** starts the provider request. A single answer can make several billable calls. After an interrupted reply, check any journal results before you continue. **Continue this question** uses the saved results. If a change stopped partway through, check the plan before asking for it again.
+
 [Build and run in Xcode](../DEVELOPMENT.md#native-game-operations) · [Native app design](../ios-companion.md)

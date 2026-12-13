@@ -1163,6 +1163,33 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Save"].tap()
     }
 
+    func testAPIChatStartsWithOnlyGuidesOnEachProvider() {
+        let app = XCUIApplication()
+        app.launch()
+        openJournalRow("Explore a sample planet", in: app)
+        let chat = app.buttons["Chat on this device"]
+        if !chat.isHittable { app.swipeUp() }
+        chat.tap()
+        let api = app.buttons["API chat"]
+        guard api.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        api.tap()
+        let include = app.switches["Include this journal"]
+        guard include.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        XCTAssertEqual(include.value as? String, "0")
+        XCTAssertTrue(app.segmentedControls.buttons["OpenAI"].isSelected)
+        changeSwitch(include, to: "1")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "buyer codes")).firstMatch.exists)
+        app.segmentedControls.buttons["Claude"].tap()
+        let guides = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Public guides only")).firstMatch
+        XCTAssertTrue(guides.waitForExistence(timeout: 5))
+        XCTAssertEqual(include.value as? String, "0")
+        XCTAssertFalse(app.buttons["Start Claude chat"].exists)
+        app.segmentedControls.buttons["OpenAI"].tap()
+        XCTAssertEqual(include.value as? String, "0")
+        app.navigationBars["API chat"].buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["Plan my next move offline"].waitForExistence(timeout: 10))
+    }
+
     func testOpenOnDeviceChatAndSeeItsAvailability() {
         let app = XCUIApplication()
         app.launch()
