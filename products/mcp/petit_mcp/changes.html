@@ -310,24 +310,10 @@
             return;
           }
           const answer = element("div", "");
-          answer.append(element("h2", first.action));
-          if (first.reason) answer.append(element("p", first.watch_summary ?? first.reason));
-          appendMoveFacts(answer, first);
-          if (!Number.isInteger(first.estimated_minutes)) {
-            answer.append(element("p", "No time estimate for this suggestion.", "source"));
-          }
           excluded = omitted.map(goal => goal.goal_id);
           estimates = trial;
           showGoalTimes(plan, plan.recommendations ?? [], "Try a different time in this preview. Saved goals stay the same.",
             updated => planVisit(excluded, updated));
-          if (first.goal_id) {
-            const skip = element("button", "Skip goal for now");
-            skip.type = "button";
-            skip.onclick = () => planVisit([...excluded, first.goal_id]);
-            const options = element("div", "", "options");
-            options.append(skip);
-            answer.append(options);
-          }
           skipped.replaceChildren();
           if (omitted.length) skipped.append(element("h2", "Skipped for this visit"));
           for (const goal of omitted) {
@@ -343,7 +329,30 @@
             input.value = total;
             button.click();
           }));
-          appendVisitTiming(move, plan);
+          const rows = plan.recommendations?.length ? plan.recommendations : [first];
+          appendVisitTiming(move, rows, minutes, (lead, live) => {
+            answer.replaceChildren();
+            delete answer.dataset.bidEnd;
+            if (live.length !== rows.length) {
+              const label = live.some(row => Number.isFinite(row.expires_unix)) ? "An earlier offer expired." : "Bid period ended";
+              answer.append(element("p", label, "source"));
+            }
+            if (!lead) return;
+            answer.append(element("h2", lead.action));
+            if (lead.reason) answer.append(element("p", lead.watch_summary ?? lead.reason));
+            appendMoveFacts(answer, lead);
+            if (!Number.isInteger(lead.estimated_minutes)) {
+              answer.append(element("p", "No time estimate for this suggestion.", "source"));
+            }
+            if (lead.goal_id) {
+              const skip = element("button", "Skip goal for now");
+              skip.type = "button";
+              skip.onclick = () => planVisit([...excluded, lead.goal_id]);
+              const options = element("div", "", "options");
+              options.append(skip);
+              answer.append(options);
+            }
+          });
           checkPrices();
         }});
         send({id, method: "tools/call", params: {name: "what_should_i_do_next", arguments: args}});

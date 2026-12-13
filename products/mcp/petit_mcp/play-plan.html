@@ -1060,14 +1060,21 @@
     }
 
     function expireBid(bid) {
-      const title = bid.querySelector("h1, h2");
-      if (!title) {
-        bid.remove();
-        return;
+      // An over-limit seed order can carry a timed comparison inside an untimed recommendation.
+      bid.remove();
+    }
+
+    function closedPrices(lead, live) {
+      const bid = element("div", "", "comparison");
+      if (live.some(row => Number.isFinite(row.expires_unix))) {
+        const remaining = Number.isFinite(lead.expires_unix)
+          ? "The bid above is still within its price window."
+          : "Another offer in this plan is still open.";
+        bid.append(element("p", "An earlier offer expired. " + remaining, "source"));
+      } else {
+        bid.append(element(lead ? "h2" : "h1", "The crop price window has closed."),
+          element("p", "Get a current shop reading before selling or visiting a buyer."));
       }
-      title.textContent = "The crop price window has closed.";
-      bid.replaceChildren(title,
-        element("p", "Get a current shop reading before selling or visiting a buyer."));
       if (hostCapabilities.serverTools && toolArguments !== null) {
         const options = element("div", "", "options comparison");
         const check = element("button", "Recheck saved bids");
@@ -1077,6 +1084,7 @@
         options.append(check);
         bid.append(options);
       }
+      return bid;
     }
 
     function offerCookingReserve(cooking, role) {
@@ -1258,11 +1266,11 @@
       block.append(controls, note, list);
     }
 
-    function recommendation(row, heading, sale, plan, skipped) {
+    function recommendation(row, sale, plan, skipped, drafts) {
       const outing = plan.outing_plan;
-      const result = document.createDocumentFragment();
+      const result = element("div", "");
       const block = Number.isFinite(row.expires_unix) ? element("div", "") : result;
-      block.append(element(heading, row.action));
+      block.append(element("h2", row.action));
       if (row.reason) block.append(element("p", row.watch_summary ?? row.reason));
       if (row.gift_matches?.length) {
         const checks = document.createElement("ul");
@@ -1355,12 +1363,64 @@
                                           : harvestDetails(row, sale);
         if (harvest) block.append(harvest);
         if (!plan.seed_plan && hostCapabilities.serverTools && toolArguments && !toolArguments.seed_order) {
-          block.append(saleTargetEditor(plan.target_dough));
+          (drafts ?? result).append(saleTargetEditor(plan.target_dough));
         }
       }
-      if (seeds) result.append(seedTrip(seeds));
+      if (seeds) (drafts ?? result).append(seedTrip(seeds));
       return result;
     }
+
+    function showMoves(plan, rows, sale, skipped) {
+      const first = byId("first");
+      const primary = element("div", "");
+      primary.setAttribute("aria-live", "polite");
+      const ended = element("div", "");
+      const drafts = element("div", "");
+      first.replaceChildren(primary);
+      const later = byId("later");
+      const outing = byId("outing-result");
+      later.replaceChildren();
+      outing.replaceChildren();
+      const cards = new Map();
+      for (const row of rows) {
+        // Keep the active field mounted even as the leading quote disappears.
+        const keepDraft = row === rows[0] && Number.isFinite(row.expires_unix);
+        const card = recommendation(row, sale, plan, skipped, keepDraft ? drafts : null);
+        const slot = row.creature_outing ? outing : element("li", "");
+        if (slot !== outing) later.append(slot);
+        cards.set(row, {card, slot});
+      }
+      appendVisitTiming(first, rows, plan.session_plan?.available_minutes, (lead, live) => {
+        // Reuse the original controls so a change of buyer never resets a draft.
+        const active = new Set(live);
+        let count = 0;
+        for (const [row, {card, slot}] of cards) {
+          if (!active.has(row)) {
+            card.querySelector("[data-bid-end]")?.remove();
+            if (card.childElementCount) drafts.append(card);
+            if (slot !== outing) slot.remove();
+            cards.delete(row);
+            continue;
+          }
+          const heading = card.querySelector("h1, h2");
+          const level = row === lead ? "h1" : "h2";
+          if (heading.localName !== level) heading.replaceWith(element(level, row.action));
+          const target = row === lead ? primary : slot;
+          if (card.parentNode !== target) target.replaceChildren(card);
+          if (slot !== outing) {
+            slot.hidden = row === lead;
+            if (!slot.hidden) count++;
+          }
+        }
+        if (!lead) primary.replaceChildren();
+        if (live.length !== rows.length) ended.replaceChildren(closedPrices(lead, live));
+        byId("rest").hidden = !count;
+        byId("rest-title").textContent = lead?.gift_matches?.length
+          ? "Check the sale and next steps" : "More in this plan (" + count + ")";
+      });
+      first.append(ended, drafts);
+    }
+
     function render(result, selected) {
       const plan = result?.structuredContent;
       if (result?.isError || !Array.isArray(plan?.recommendations)) {
@@ -1385,8 +1445,7 @@
           skippedList.append(row);
         }
       }
-      byId("first").replaceChildren(recommendation(rows[0], "h1", sale, plan, skipped));
-      appendVisitTiming(byId("first"), plan);
+      showMoves(plan, rows, sale, skipped);
       if (plan.reward_message) byId("first").append(element("p", plan.reward_message, "source"));
       if (plan.birthday_plan?.message) byId("first").append(element("p", plan.birthday_plan.message, "source"));
       const roles = plan.matching_planets ?? [];
@@ -1427,23 +1486,6 @@
       showFirstChoice(plan, rows);
       showGoalTimes(plan, rows, "Your assistant receives the new time for this visit. Saved goals stay the same.",
         estimates => choose("this visit", {visit_estimates: estimates}));
-      const later = byId("later");
-      later.replaceChildren();
-      const outingResult = byId("outing-result");
-      outingResult.replaceChildren();
-      for (const row of rows.slice(1)) {
-        if (row.creature_outing) {
-          outingResult.append(recommendation(row, "h2", sale, plan, skipped));
-          continue;
-        }
-        const li = document.createElement("li");
-        li.append(recommendation(row, "h2", sale, plan, skipped));
-        later.append(li);
-      }
-      byId("rest").hidden = later.childElementCount === 0;
-      byId("rest-title").textContent = rows[0].gift_matches?.length
-        ? "Check the sale and next steps"
-        : "More in this plan (" + later.childElementCount + ")";
       checkPrices();
       byId("status").hidden = true;
       byId("card").hidden = false;

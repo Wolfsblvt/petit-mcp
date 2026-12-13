@@ -1454,6 +1454,7 @@ async def browser_specimen():
                     closed = frame.get_by_text("The crop price window has closed.", exact=True)
                     await closed.wait_for(timeout=3000)
                     assert await quantity.input_value() == "5"
+                    assert await quantity.evaluate("e => document.activeElement === e")
                     assert not await other.count()
                     assert not await stay.count()
                     assert not await backup.count()
@@ -1468,7 +1469,8 @@ async def browser_specimen():
                     await page.evaluate("window.requests=[]")
                     await deliver(method="ui/notifications/tool-input", params={"arguments": planets[0]})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": expired})
-                    await frame.locator("#later").get_by_text("Visit Rue.").wait_for(state="attached")
+                    await frame.get_by_role("heading", level=1, name="Visit Rue.").wait_for()
+                    assert not await frame.locator("#rest").is_visible()
                     assert await closed.is_visible()
                     assert "Old Hill" not in await frame.locator("#card").text_content()
                     assert await page.evaluate("requests.length === 0")
@@ -1513,9 +1515,44 @@ async def browser_specimen():
                     assert await water.is_visible()
                     assert "Check before “Go fishing”" not in await first_move.inner_text()
                     await page.clock.fast_forward(120_000)
-                    await closed.wait_for(timeout=3000)
+                    await first_move.get_by_text("An earlier offer expired.", exact=False).wait_for(timeout=3000)
+                    assert not await closed.count()
                     assert not await water.count()
                     assert await first_goal.is_visible()
+                    await first_move.get_by_role("heading", level=1, name="Check your price watch for Mint.").wait_for()
+                    assert "Wheat" not in await frame.locator("#card").text_content()
+                    assert await frame.locator("#rest-title").inner_text() == "More in this plan (2)"
+                    await frame.locator("#minutes").fill("24")
+                    await page.clock.fast_forward(480_000)
+                    await first_move.get_by_role("heading", level=1, name="Water", exact=True).wait_for(timeout=3000)
+                    assert await closed.is_visible()
+                    assert not await first_goal.count()
+                    assert await frame.locator("#minutes").input_value() == "24"
+                    assert await frame.locator("#rest-title").inner_text() == "More in this plan (1)"
+                    assert await frame.get_by_role("button", name="Recheck saved bids").count() == 1
+                    assert await first_move.get_by_role("button", name="Skip goal for now").is_visible()
+                    assert await page.evaluate("requests.length === 0")
+
+                    # A watch originally below both goals becomes urgent on a still-open card.
+                    start = await page.evaluate("Math.floor(Date.now() / 1000)")
+                    late = {**goals[-1], "expires_unix": start + 900}
+                    delayed = {"recommendations": [goals[0], goals[1], goals[2], late], "matching_planets": [planets[0]]}
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": delayed})
+                    await page.wait_for_function("!document.querySelector('iframe').contentDocument.querySelector('#minutes').value")
+                    assert await first_move.get_by_role("heading", level=1, name="Water", exact=True).is_visible()
+                    assert "Another offer in this plan is still open" in await first_move.inner_text()
+                    assert not await closed.count()
+                    await frame.locator("#rest-title").click()
+                    fishing = frame.locator("#later li").filter(has_text="Go fishing").get_by_role("button", name="Skip goal for now")
+                    await fishing.focus()
+                    await page.clock.fast_forward(120_000)
+                    await first_move.get_by_role("heading", level=1, name=late["action"]).wait_for(timeout=3000)
+                    assert await first_goal.is_visible()
+                    assert await fishing.evaluate("e => document.activeElement === e")
+                    await page.clock.fast_forward(780_000)
+                    await first_move.get_by_role("heading", level=1, name="Water", exact=True).wait_for(timeout=3000)
+                    assert await fishing.evaluate("e => document.activeElement === e")
+                    await frame.locator("#rest-title").click()
                     assert await page.evaluate("requests.length === 0")
 
                     # The target is a player report. The choice of category comes from a dated card.
@@ -2283,7 +2320,9 @@ async def browser_specimen():
                     await page.clock.fast_forward(420_000)
                     await preview.get_by_text("Bid period ended", exact=True).wait_for(timeout=3000)
                     assert "during your visit" not in await preview.inner_text()
-                    assert await preview.get_by_text("First planned goal · Water · 5 min", exact=True).is_visible()
+                    assert await preview.get_by_role("heading", name="Water", exact=True).is_visible()
+                    assert await preview.get_by_role("button", name="Skip goal for now").is_visible()
+                    assert "PRIVATE" not in await preview.inner_text()
                     assert "Check wheat" not in await preview.inner_text()
                     assert await history.locator("li").first.is_visible()
                     assert await page.evaluate("requests.length") == 1
