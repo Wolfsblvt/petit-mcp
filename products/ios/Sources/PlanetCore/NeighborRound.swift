@@ -35,12 +35,16 @@ public struct NeighborRound: Sendable {
     public init?(card: PlanetReading?, reports: [ReportedVisit], now: Date = .now, calendar: Calendar = .current) {
         guard let card, let roster = card.roster else { return nil }
         self.card = card
+        stops = Self.orderedStops(roster, reports: reports, now: now, calendar: calendar)
+    }
+
+    static func orderedStops(_ roster: ResidentRoster, reports: [ReportedVisit], now: Date, calendar: Calendar) -> [Stop] {
         var latest: [String: Date] = [:]
         for report in reports {
             let key = ReportedVisit.nameKey(report.name)
             latest[key] = max(latest[key] ?? report.reportedAt, report.reportedAt)
         }
-        stops = roster.names.map { name in
+        return roster.names.map { name in
             let date = latest[ReportedVisit.nameKey(name)]
             return Stop(name: name, lastReport: date, visitedToday: date.map { calendar.isDate($0, inSameDayAs: now) } ?? false)
         }.sorted { lhs, rhs in

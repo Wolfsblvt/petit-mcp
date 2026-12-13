@@ -216,6 +216,11 @@ private struct FirstMoveDetails<Controls: View>: View {
                     NavigationLink("Check price watches") { HomeShopView() }
                 }
                 if let card = saved.rosterCard {
+                    NavigationLink("Resident birthdays") {
+                        ResidentBirthdayView(card: card, journal: .device, scope: saved.scope, sample: false) { updated in
+                            self.saved?.plan = updated
+                        }
+                    }
                     NavigationLink("Plan Neighbor visits") {
                         NeighborRoundView(card: card, journal: .device, scope: saved.scope) { updated in
                             self.saved?.plan = updated

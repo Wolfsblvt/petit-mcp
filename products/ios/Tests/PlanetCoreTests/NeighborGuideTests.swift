@@ -86,6 +86,18 @@ final class NeighborGuideTests: XCTestCase {
                          "Shore · birthday unknown", "Lost · no English match", "1 entry had no name."] {
             XCTAssertTrue(result.contains(expected), result)
         }
+        XCTAssertFalse(result.contains("Birthday stop"))
+        let today = #"{"starting":"2027-01-02"}"#
+        let first = try await tools.perform("plan_resident_birthdays", argumentsJSON: today)
+        XCTAssertTrue(first.contains("Birthday stop for 2027-01-02: Orchard Friend"), first)
+        try await journal.setVisited(true, name: "Orchard Friend", in: scope)
+        let visited = try await tools.perform("plan_resident_birthdays", argumentsJSON: today)
+        XCTAssertFalse(visited.contains("Birthday stop"))
+        XCTAssertTrue(visited.contains("Visited today by the device calendar"), visited)
+        XCTAssertTrue(visited.contains("Bring Pear Lantern"), visited)
+        try await journal.setVisited(false, name: "Orchard Friend", in: scope)
+        let reversed = try await tools.perform("plan_resident_birthdays", argumentsJSON: today)
+        XCTAssertEqual(first, reversed)
         _ = try await journal.setCompleted(true, id: goal.id, in: scope)
         let refreshed = try await tools.perform("plan_resident_birthdays", argumentsJSON: args)
         XCTAssertFalse(refreshed.contains("Bring Pear Lantern"))
