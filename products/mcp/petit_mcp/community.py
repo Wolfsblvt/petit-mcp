@@ -1262,7 +1262,7 @@ def application(settings: CommunitySettings, keys=None):
     @app.tool(annotations=READ_LOCAL)
     async def plan_harvest_sale(label: ShopLabel, harvest: Harvest, limit: Annotated[int, Field(ge=1, le=20)] = 5,
                                 target_dough: DoughTarget | None = None) -> dict:
-        """Compare home with one trip. Give target_dough for the fewest units and a home alternative if a buyer wins."""
+        """Compare home with one trip. Give target_dough for the fewest units, with home and backup bids when useful."""
         board = await journal.board(player_subject(), label)
         if board is None:
             return {"status": "no_shared_board", "label": label, "action": "Share a paired visit with petit-share --crop-board LABEL."}

@@ -189,6 +189,8 @@ Ask “I have two Wheat and three Corn. How much could I earn at home, and is on
 
 If you’re raising Dough and the suggested buyer is unavailable, ask “Can I cover that at home?” or expand **Stay home**. When the best sale needs a visit, `target_sale.home_alternative` gives the fewest units needed at home or the remaining shortfall on confirmed bids. For a seed order, look under `seed_plan.to_cover_gap.home_alternative`. Check the bid window before using either route.
 
+Ask “Who else could cover it?” or expand **Try … instead**. The planner includes `backup_buyer` beside `home_alternative` when a different buyer can reduce the shortfall or reach the target with fewer units than at home. It considers the whole observed board before shortening the displayed list. Pick one route. Each estimate starts from the same crops.
+
 You can also give the same harvest when asking “What should I do first?” A confirmed buyer can lead your list alongside the goals that fit your session. The assistant uses your sole shared board automatically when you ask without naming a planet. If you name a planet or have multiple boards, choose the shop label you mean.
 
 Open the home shop and Greenmarket Board in one collector visit. Preview the bids and listed visit codes on your device before choosing whether to send them to your own workspace.

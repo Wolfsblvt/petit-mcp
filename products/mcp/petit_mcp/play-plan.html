@@ -965,6 +965,15 @@
         const title = target.short_by_dough ? "Best available sale" : "Smallest sale";
         area.append(element("h2", forSeeds ? "For this seed list" : title));
         appendTargetSale(area, target, forSeeds);
+        const backup = target.backup_buyer;
+        if (backup) {
+          const option = element("details", "");
+          const amount = backup.short_by_dough ? backup.short_by_dough + " Dough short"
+            : backup.units + (backup.units === 1 ? " unit" : " units");
+          option.append(element("summary", "Try " + backup.visit_code + " instead · " + amount));
+          appendTargetSale(option, backup, forSeeds);
+          area.append(option);
+        }
         const home = target.home_alternative;
         if (home) {
           const option = element("details", "");
@@ -978,6 +987,10 @@
       if (alternative) {
         const other = harvestDetails(alternative, sale, "Compare selling all available stacks instead");
         if (other) {
+          if (target && alternative.visit_code && alternative.visit_code !== target.visit_code) {
+            other.querySelector("summary").after(element("p", "For all priced stacks, check " +
+              alternative.visit_code + ". Choose one plan for these crops."));
+          }
           // An over-limit order can still show a full-harvest alternative without a funding bid.
           if (!target && Number.isFinite(sale.period_ends_unix)) area.dataset.bidEnd = sale.period_ends_unix;
           area.append(other);

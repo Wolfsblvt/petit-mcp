@@ -259,12 +259,17 @@ def target_sale(home: dict, trips: list[dict], target: int) -> dict:
         return row["short_by_dough"], row["units"], row["visit_code"] or ""
 
     at_home = price(home)
-    best = at_home
+    best = backup = at_home
     for trip in trips:
         candidate = price(trip)
         if rank(candidate) < rank(best):
-            best = candidate
+            best, backup = candidate, best
+        elif rank(candidate) < rank(backup):
+            backup = candidate
     if best["visit_code"]:
+        # If home ranks second, another trip would save neither crops nor a shortfall.
+        if backup["visit_code"]:
+            best["backup_buyer"] = backup
         # A buyer code may stop working. Reuse the same post-packing quantities and price window.
         missing = [line["display_name"] for line in home["lines"] if line["unit_bid"] is None]
         best["home_alternative"] = {**at_home, "unpriced_crops": missing}

@@ -69,6 +69,26 @@ class HarvestSales(unittest.TestCase):
         self.assertEqual(partial["target_sale"]["units"], 2)
         self.assertEqual(partial["target_sale"]["home_alternative"]["unpriced_crops"], ["Missing"])
 
+    def test_backup_is_the_best_sale_without_the_chosen_buyer_before_limiting_trips(self):
+        wheat = [HarvestStack(crop="Wheat", quantity=3)]
+
+        def compare(amount):
+            return harvest_sale(self.shop, self.board, wheat, 1, target_dough=amount)["target_sale"]
+
+        self.assertNotIn("backup_buyer", compare(5))  # home wins
+        self.assertNotIn("backup_buyer", compare(8))  # Hill ties home on units
+        self.assertNotIn("backup_buyer", compare(15))  # Hill still needs three
+        self.assertEqual(compare(14)["backup_buyer"]["visit_code"], "Hill")
+        # A late, better offer displaces the old winner. None of the three plans share proceeds.
+        self.offer("Orchard", 1, 25)
+        best = compare(25)
+        self.assertEqual((best["visit_code"], best["units"]), ("Orchard", 1))
+        backup = best["backup_buyer"]
+        self.assertEqual((backup["visit_code"], backup["units"], backup["short_by_dough"]), ("Garden", 3, 1))
+        self.assertEqual(best["home_alternative"]["short_by_dough"], 10)
+        self.offer("Garden", 1, 40)
+        self.assertEqual(compare(25)["backup_buyer"]["visit_code"], "Hill")
+
     def test_buyer_only_crop_does_not_invent_a_home_bid(self):
         self.offer("Garden", 3, 11, name="Turnip")
         sale = harvest_sale(self.shop, self.board, [HarvestStack(crop="Turnip", quantity=2)], 1, target_dough=10)

@@ -108,6 +108,9 @@ class PlayerWallet(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(combined["seed_plan"]["after_sale"]["visit_code"], "Hill")
             target = combined["seed_plan"]["to_cover_gap"]
             self.assertEqual((target["visit_code"], target["units"]), ("Garden", 2))
+            backup = target["backup_buyer"]
+            self.assertEqual((backup["visit_code"], backup["units"], backup["proceeds_dough"]), ("Hill", 3, 21))
+            self.assertEqual([(line["crop"], line["quantity"]) for line in backup["lines"]], [("Corn", 3)])
             self.assertIn("buyer Garden", combined["recommendations"][0]["action"])
             self.assertEqual(combined["seed_plan"]["whole_harvest_alternative"]["visit_code"], "Hill")
             self.assertNotIn("Hill", str(combined["recommendations"]))

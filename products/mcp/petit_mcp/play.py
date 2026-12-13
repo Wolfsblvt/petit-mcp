@@ -142,17 +142,25 @@ def unsold_stacks(target: dict) -> str:
     return ", ".join(f"{r['quantity']} x {plain(r['crop'])}" for r in target["unsold_priced_stacks"])
 
 
-def home_target_lines(target: dict) -> list[str]:
-    """Price the same sale target without relying on the listed buyer."""
+def target_alternatives(target: dict) -> list[str]:
+    """Keep fallback bids separate from the sale of all priced stacks."""
+    lines = []
+    if backup := target.get("backup_buyer"):
+        stacks = " + ".join(f"{r['quantity']} x {plain(r['crop'])} at {plain(r['visit_code'] or 'home')}"
+                            for r in backup["lines"])
+        lines.append(f"If {plain(target['visit_code'])} is unavailable: {stacks} = {backup['proceeds_dough']} Dough.")
+        if gap := backup["short_by_dough"]:
+            lines.append(f"Still needed with this buyer: {gap} Dough on confirmed bids.")
     home = target.get("home_alternative")
     if not home:
-        return []
+        return lines
     if not home["lines"]:
-        return ["Staying home? No confirmed positive home bids for these stacks."]
-    stacks = " + ".join(f"{r['quantity']} x {plain(r['crop'])} at {r['unit_bid']}" for r in home["lines"])
-    lines = [f"Staying home? {stacks} = {home['proceeds_dough']} Dough."]
-    if gap := home["short_by_dough"]:
-        lines.append(f"Still needed at home: {gap} Dough on confirmed bids.")
+        lines.append("Staying home? No confirmed positive home bids for these stacks.")
+    else:
+        stacks = " + ".join(f"{r['quantity']} x {plain(r['crop'])} at {r['unit_bid']}" for r in home["lines"])
+        lines.append(f"Staying home? {stacks} = {home['proceeds_dough']} Dough.")
+        if gap := home["short_by_dough"]:
+            lines.append(f"Still needed at home: {gap} Dough on confirmed bids.")
     if missing := home["unpriced_crops"]:
         lines.append("Check missing home bids for " + ", ".join(map(plain, missing)) + ".")
     return lines
@@ -178,8 +186,10 @@ def harvest_lines(sale: dict) -> list[str]:
             lines.append("   Left from the priced stacks: " + left)
         if target["short_by_dough"]:
             lines.append(f"   Still needed: {target['short_by_dough']} Dough")
-        lines.extend("   " + text for text in home_target_lines(target))
+        lines.extend("   " + text for text in target_alternatives(target))
         lines.append("   Alternative: sell all priced stacks instead")
+        if option["visit_code"] and option["visit_code"] != target["visit_code"]:
+            lines.append(f"   For all priced stacks, check {plain(option['visit_code'])}. Choose one plan for these crops.")
     for row in option["lines"]:
         stack = f"{row['quantity']} x {plain(row.get('display_name') or row['crop'])}"
         if row["proceeds"] is None:
@@ -1824,7 +1834,7 @@ def session_seeds(args: argparse.Namespace, query: str, sale: dict | None) -> No
         print(f"Even with {proceeds} Dough from priced stacks, still short by {gap} Dough.")
     else:
         print(f"{' + '.join(lines)} could cover the gap ({proceeds} Dough, {proceeds - short} left after seeds).")
-    for text in home_target_lines(target):
+    for text in target_alternatives(target):
         print(text)
 
 

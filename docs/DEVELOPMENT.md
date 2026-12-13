@@ -71,6 +71,8 @@ Choose **Raise a specific amount** and enter the Dough you want from the sale. *
 
 If a visit wins, open **Stay home** to see how to raise the same amount without a trip. A buyer might pay 18 Dough for two Wheat. At home, two Wheat at 5 and two Corn at 3 would cover a 16 Dough target exactly. The comparison uses the same quantities after packing. If confirmed home bids fall short, it shows the gap and flags any missing bids. These sales are alternatives. Choose one before selling.
 
+If that buyer is unavailable, look for **Try … instead**. With six Corn in your bag and another buyer offering 7 each, three Corn would raise 21 Dough. That leaves three Corn and both Wheat. Selling the whole harvest to maximize proceeds is a separate choice. The buyer for that sale can differ from the one who gets you to your target with the fewest units.
+
 If you already recorded your bag, ask “What should I sell first if I keep four of these for cooking?” Give the item’s catalogue ID or let the assistant look it up. In the terminal, use `uv run --locked petit-plan --sell-from-bag --keep crop.14 4`, replacing the example ID with yours. Omit `--keep` to price all eligible recorded surplus. Select a planet with `--uid` and `--server` when you have more than one. The plan shows its dated counts, reserves and unpriced crops. A sale estimate leaves the bag unchanged.
 
 To find out how many crafts your counted stacks cover, run `uv run --locked petit-plan recipe "Gingerbread Cookie"`. The answer includes the dated counts it used and what you would need for one more craft. Use a catalogue slug or supply a localized recipe name with `--language`, for example `--language deu`. If several planets have counts, put `--uid` and `--server` before `recipe` to select one.
