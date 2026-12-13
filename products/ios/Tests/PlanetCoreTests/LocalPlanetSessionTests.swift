@@ -154,6 +154,26 @@ final class LocalPlanetSessionTests: XCTestCase {
         await other.close()
     }
 
+    func testFreshVisitSuggestsCheckingBoardsWithoutSpendingTimeOrOverridingGoals() async throws {
+        let journal = PlayGoalJournal()
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
+        let empty = try await session.answer("plan_play_session", availableMinutes: 10)
+        XCTAssertTrue(empty.hasPrefix("Check Footprints and Mingle"))
+        XCTAssertTrue(empty.contains("10 min left"))
+        let untouched = try await journal.read(.personal)
+        XCTAssertNil(untouched.checklist)
+        XCTAssertTrue(untouched.goals.isEmpty)
+
+        let goal = PlayGoal(title: "Visit the orchard", minutes: 5)
+        _ = try await journal.save(goal, in: .personal)
+        let planned = try await session.answer("plan_play_session", availableMinutes: 10)
+        XCTAssertTrue(planned.hasPrefix("1. Visit the orchard"))
+        XCTAssertFalse(planned.contains("Footprints"))
+        let skipped = try await session.answer("plan_play_session", skipGoalIDs: [goal.id.uuidString])
+        XCTAssertTrue(skipped.hasPrefix("You skipped every open goal"))
+        await session.close()
+    }
+
     func testOneTimeBudgetUsesOnlyGoalsFromThisJournalAndPlanet() async throws {
         let journal = PlayGoalJournal()
         let role = PlanetReading.Role(uid: "1", server: "fixture")

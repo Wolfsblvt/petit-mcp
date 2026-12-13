@@ -685,8 +685,13 @@ public struct LocalPlanetSession: Sendable {
             if let goal = agenda.needsEstimate.first {
                 lines.append("Estimate how long “\(goal.title)” will take to see if it fits.")
             } else if agenda.outsideBudget.isEmpty {
-                lines.append(agenda.skipped.isEmpty ? "Add a goal to your play plan to choose a first activity."
-                             : "You skipped every open goal for this visit. Bring one back or add another.")
+                if !agenda.skipped.isEmpty {
+                    lines.append("You skipped every open goal for this visit. Bring one back or add another.")
+                } else if plan.checklist == nil {
+                    lines.append("Check Footprints and Mingle for a shared objective. One activity may count on both boards. Check each counter in game.")
+                } else {
+                    lines.append("Add a goal to your play plan to choose a first activity.")
+                }
             }
         }
         if let longer = agenda.longerVisit {

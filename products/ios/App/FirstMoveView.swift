@@ -268,6 +268,11 @@ private struct FirstMoveDetails<Controls: View>: View {
                             .textSelection(.enabled)
                     }
                     collectionChoice(in: saved)
+                    if saved.plan.checklist == nil && saved.plan.goals.allSatisfy(\.completed) {
+                        NavigationLink("Match daily tasks") {
+                            DailyGuideView(journal: .device, scope: saved.scope, sample: false)
+                        }
+                    }
                     if let longer = agenda.longerVisit {
                         Button("Try \(longer.minutes) minutes") { visitMinutes = String(longer.minutes) }
                             .accessibilityHint("Replan this visit. Your usual budget stays the same.")
