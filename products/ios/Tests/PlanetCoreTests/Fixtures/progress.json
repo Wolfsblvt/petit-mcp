@@ -18,5 +18,14 @@
       "record_card": {"residents": "0"},
       "omnidex": {"collected": 16, "categories": [{"type": "plants", "collected": 4, "total": null}, {"type_id": 3, "collected": 7, "total": 8}]}
     }
+  },
+  {
+    "role": {"uid": "1", "server": "fixture"},
+    "source": "Synthetic Planet Card",
+    "observed_at": "2026-01-02T10:00:00Z",
+    "facts": {
+      "profile": {"level": 5, "active_days": 0},
+      "omnidex": {"collected": 16, "categories": [{"type_id": 2, "collected": 3, "total": 8}, {"type_id": 3, "collected": 6, "total": 8}]}
+    }
   }
 ]
