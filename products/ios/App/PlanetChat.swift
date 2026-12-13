@@ -115,7 +115,7 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
     struct Arguments {
         @Guide(description: "The exact operation ID from the tool description.")
         var operation: String
-        @Guide(description: "For plan_play_session only: the player's available minutes for this visit, if specified.")
+        @Guide(description: "For plan_play_session or plan_bag_sale: available minutes for this visit, if specified.")
         var availableMinutes: Int?
         @Guide(description: "For plan_play_session on a planet only. If requested, use nearest_finish for fewest discoveries left or least_complete for lowest fraction collected.")
         var collectionFocus: String?

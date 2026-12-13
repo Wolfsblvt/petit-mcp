@@ -206,6 +206,11 @@ final class RecipeGuideTests: XCTestCase {
         let outside = noEstimate.bagSale(using: shop)
         XCTAssertTrue(outside.contains("excluded from this estimate: 1"), outside)
         XCTAssertTrue(outside.contains("keep 0 · 6 available"), outside)
+        _ = try await book.change(.save, title: food.title, id: food.id, minutes: 20, in: scope)
+        let extended = try await session.answer("plan_bag_sale", availableMinutes: 20)
+        XCTAssertTrue(extended.contains("keep 4 · 2 available"), extended)
+        let usual = try await session.answer("plan_bag_sale")
+        XCTAssertTrue(usual.contains("keep 0 · 6 available"), usual)
         await session.close()
     }
 

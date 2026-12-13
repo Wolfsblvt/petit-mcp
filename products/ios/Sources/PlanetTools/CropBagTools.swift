@@ -12,6 +12,7 @@ enum CropBagTools {
         description: "Compare this planet’s counts against the device shop and board (no planet ID). Pack one craft or gift per goal in Next up. Pass keep as minimum totals by exact market ID, including packed units. Set reserve_visit false only to ignore planned goals on request.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "reserve_visit": ["type": "boolean", "default": true],
+            "available_minutes": LocalPlanetSession.visitMinutesSchema,
             "keep": ["type": "object", "additionalProperties": ["type": "integer", "minimum": 0]]]],
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 
@@ -31,7 +32,7 @@ enum CropBagTools {
             return try await journal.read(scope).bagReport
         case sale.name:
             var keep: [String: Int] = [:]
-            guard arguments.keys.allSatisfy({ ["keep", "reserve_visit"].contains($0) }),
+            guard arguments.keys.allSatisfy({ ["keep", "reserve_visit", "available_minutes"].contains($0) }),
                   case .bool(let reserve) = arguments["reserve_visit"] ?? .bool(true),
                   case .object(let values) = arguments["keep"] ?? .object([:]) else {
                 throw MCPError.invalidParams("Use true or false for reserve_visit and keep quantities by exact market ID.")
@@ -40,9 +41,11 @@ enum CropBagTools {
                 guard case .int(let count) = value, count >= 0 else { throw MCPError.invalidParams("Use nonnegative whole quantities.") }
                 keep[id] = count
             }
+            let minutes = try LocalPlanetSession.visitMinutes(arguments["available_minutes"])
             let plan = try await journal.read(scope)
             let prefix = sampleDate == nil ? "" : "Sample prices at the time of the reading.\n"
-            return prefix + plan.bagSale(using: shop, keep: keep, reserveVisit: reserve, at: sampleDate ?? .now)
+            return prefix + plan.bagSale(using: shop, keep: keep, reserveVisit: reserve,
+                                         availableMinutes: minutes, at: sampleDate ?? .now)
         default:
             guard case .string(let action) = arguments["action"], case .string(let id) = arguments["item_id"],
                   !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {

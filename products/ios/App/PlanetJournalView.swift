@@ -546,9 +546,9 @@ private struct JournalAnswer: View {
                 Section {
                     Text(question.title).font(.headline)
                     switch question.id {
-                    case "plan_play_session":
+                    case "plan_play_session", "plan_bag_sale":
                         TextField("Minutes for this visit", text: $options.minutes).keyboardType(.numberPad)
-                        if scope.role != nil {
+                        if question.id == "plan_play_session", scope.role != nil {
                             Picker("Collection focus", selection: $options.focus) {
                                 Text("Usual focus").tag(nil as CollectionFocus?)
                                 ForEach(CollectionFocus.allCases, id: \.self) { focus in
