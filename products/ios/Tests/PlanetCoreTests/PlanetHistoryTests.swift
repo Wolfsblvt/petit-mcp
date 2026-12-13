@@ -28,6 +28,43 @@ final class PlanetHistoryTests: XCTestCase {
         XCTAssertEqual(try files.readings(for: role), reviewed)
     }
 
+    func testTransferSavesBothFilesForJustOnePlanetAndPreservesEarlierCopies() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let journal = PlayGoalJournal()
+        let fixture = try XCTUnwrap(Bundle.module.url(forResource: "progress", withExtension: "json", subdirectory: "Fixtures"))
+        let cards = try JSONDecoder().decode([PlanetReading].self, from: Data(contentsOf: fixture))
+        let role = try XCTUnwrap(cards.first?.role)
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let date = Date(timeIntervalSince1970: 1_798_000_000)
+        let other = PlanetReading(role: .init(uid: role.uid, server: "other"), source: "Other", observedAt: date, counters: [:])
+        _ = try await journal.change(.save, title: "Visit orchard", in: scope)
+        let pair = try await journal.saveTransfer(in: scope, readings: cards + [other], to: directory, at: date)
+        let history = try PlanetHistory(accountID: UUID(), directory: directory)
+        try history.importProgress(Data(contentsOf: pair.readings))
+        XCTAssertEqual(try history.roles(), [role])
+        let target = PlayGoalScope(journalID: UUID(), role: role)
+        let preview = try await journal.previewPlan(from: pair.plan, in: target)
+        XCTAssertEqual(preview.incoming.goals.map(\.title), ["Visit orchard"])
+        XCTAssertTrue(preview.current.goals.isEmpty)
+        _ = try await journal.change(.save, title: "Go fishing", in: scope)
+        do {
+            _ = try await journal.saveTransfer(in: scope, readings: cards, to: directory, at: date)
+            XCTFail("A second export must not replace the first")
+        } catch CocoaError.fileWriteFileExists { }
+        let preserved = try await journal.previewPlan(from: pair.plan, in: target)
+        XCTAssertEqual(preserved.incoming, preview.incoming)
+        try FileManager.default.removeItem(at: pair.readings)
+        do {
+            _ = try await journal.saveTransfer(in: scope, readings: cards, to: directory, at: date)
+            XCTFail("An existing plan must not be reported as part of a new pair")
+        } catch PlayPlanFileError.readingsOnly(let saved) {
+            XCTAssertEqual(saved, pair.readings.lastPathComponent)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: pair.readings.path))
+        }
+    }
+
     func testMovingOnePlanetsReadingsThroughFilesRestoresItsTimelineOnAnotherDevice() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

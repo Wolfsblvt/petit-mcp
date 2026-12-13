@@ -212,6 +212,21 @@ private struct PlayPlanFiles: View {
                 }
                 if let role = scope.role, !readings.isEmpty {
                     Section {
+                        Button("Save both files in Planet Journal") {
+                            message = nil
+                            busy = true
+                            Task {
+                                defer { busy = false }
+                                do {
+                                    let files = try await journal.saveTransfer(in: scope, readings: readings, to: .documentsDirectory)
+                                    message = "Saved in Files → Planet Journal\n\(files.readings.lastPathComponent)\n\(files.plan.lastPathComponent)"
+                                } catch let error as PlayPlanFileError {
+                                    message = error.localizedDescription
+                                } catch {
+                                    message = "Couldn’t save the pair. Check free space or export the files separately."
+                                }
+                            }
+                        }
                         Button("Export this planet’s readings to Files") {
                             do {
                                 let data = try PlanetReading.exportProgress(for: role, in: readings)
@@ -219,7 +234,7 @@ private struct PlayPlanFiles: View {
                             } catch { message = "Couldn’t export the saved planet readings." }
                         }
                     } header: { Text("Moving to a new device?") } footer: {
-                        Text("Save both files in the same private folder. Check the folder each time Files opens. On the new device, import readings first, then open the planet and restore its plan.")
+                        Text("Save both files together in this device’s Planet Journal folder in Files, or export each to a location you choose. Both contain your planet ID. Readings include progress and residents. Keep both private. On the new device, import readings first, then open the planet and restore its plan.")
                     }
                 }
             }
