@@ -183,8 +183,24 @@
         (data.shop_label ?? null) === (args.shop_label ?? null);
     }
 
-    function showAlternatives(area, options, order, apply) {
+    function showAlternatives(area, plan, order, apply) {
       area.replaceChildren();
+      const mixed = plan.variety_option;
+      if (mixed) {
+        area.append(element("h2", "Keep the most crop types"),
+          element("p", Object.entries(mixed.crops).map(([name, count]) => count + " × " + name).join(", ")));
+        if (mixed.skipped.length) area.append(element("p", "Skip · " + mixed.skipped.join(", ")));
+        area.append(element("p", mixed.estimated_total_dough + " Dough total · " + mixed.estimated_remaining_dough + " left"),
+          element("p", "One of each where possible, then the cheapest extras. Check availability in game.", "source"));
+        if (order) {
+          const button = element("button", "Try this smaller list");
+          button.type = "button";
+          button.onclick = () => apply(mixed.crops);
+          area.append(button);
+        }
+        return;
+      }
+      const options = plan.single_change_options;
       if (!options?.length) return;
       area.append(element("h2", "Change one quantity to fit"));
       const choices = element("div", "", "options");

@@ -1,9 +1,11 @@
 """Verify that shopping budgets, dated seed sightings and visit options stay distinct."""
 
+from contextlib import redirect_stdout
+from io import StringIO
 import unittest
 from unittest.mock import patch
 
-from petit_mcp import seed_shopping
+from petit_mcp import play, seed_shopping
 
 
 class SeedShopping(unittest.IsolatedAsyncioTestCase):
@@ -31,6 +33,32 @@ class SeedShopping(unittest.IsolatedAsyncioTestCase):
                              ({"Wheat": 5, "Unknown": 1}, 8)]:
             with self.subTest(order=order, funds=funds):
                 self.assertEqual(await options(order, funds), [])
+
+    async def test_variety_estimate_when_no_one_quantity_can_fix_the_list(self):
+        rows = [{"crop": {"eng": name}, "seed_price": price, "limit": limit} for name, price, limit in
+                [("Wheat", 2, 4), ("Rice", 3, None), ("Mint", 0, 2), ("Peas", 1, 0), ("Tea", 9, 2)]]
+        async def estimate(crops, funds):
+            with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok",
+                       "data": {"sections": [{"id": "crops", "rows": rows}]}}):
+                return await seed_shopping.plan(crops, {}, {}, "eng", available_dough=funds)
+
+        order = {"Rice": 3, "Wheat": 5, "Mint": 4, "Peas": 1, "Tea": 1}
+        result = await estimate(order, 8)
+        self.assertEqual(result["single_change_options"], [])
+        self.assertEqual(result["variety_option"], {
+            "crops": {"Mint": 2, "Wheat": 2, "Rice": 1}, "skipped": ["Peas", "Tea"],
+            "estimated_total_dough": 7, "estimated_remaining_dough": 1})
+        self.assertEqual({row["request"]: row["quantity"] for row in result["seeds"]}, order)
+        with redirect_stdout(StringIO()) as output:
+            play.show_seed_trip(result, None)
+        self.assertIn("2 x Mint, 2 x Wheat, 1 x Rice", output.getvalue())
+        self.assertIn("Skip Peas, Tea", output.getvalue())
+        self.assertIn("7 Dough total | 1 left", output.getvalue())
+        self.assertEqual((await estimate(order, 0))["variety_option"]["crops"], {"Mint": 2})
+        for crops, funds in [({"Wheat": 3, "Rice": 3}, 0), (order, None), ({**order, "Unknown": 1}, 10),
+                             ({"Wheat": 2, "Rice": 2}, 10), ({"Wheat": 4, "Rice": 2}, 12)]:
+            with self.subTest(crops=crops, funds=funds):
+                self.assertNotIn("variety_option", await estimate(crops, funds))
 
     async def test_each_stop_adds_the_most_names_still_missing_after_home(self):
         shelf = {"facts": {"seeds": [{"name": "Wheat"}, {"name": "Rice"},

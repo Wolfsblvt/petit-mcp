@@ -1408,6 +1408,13 @@ def show_seed_trip(result: dict, planet: PlanetRole | None) -> None:
             name = plain(option["request"])
             change = f"{option['quantity']} x {name}" if option["quantity"] else f"Skip {name}"
             print(f"  {change} | {option['estimated_total_dough']} Dough total | {option['estimated_remaining_dough']} left")
+    if mixed := result.get("variety_option"):
+        print("Keep the most crop types, then add the cheapest extras")
+        print("  " + ", ".join(f"{count} x {plain(name)}" for name, count in mixed["crops"].items()))
+        if mixed["skipped"]:
+            print("  Skip " + ", ".join(map(plain, mixed["skipped"])))
+        print(f"  {mixed['estimated_total_dough']} Dough total | {mixed['estimated_remaining_dough']} left")
+        print("Route for the original list")
     route = result["suggested_route"]
     if route["check_home"]:
         print("Check home first | " + ", ".join(map(plain, route["check_home"])))

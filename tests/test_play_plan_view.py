@@ -831,7 +831,9 @@ async def browser_specimen():
                     await page.evaluate("window.requests=[]")
 
                     async def seed_visit(args):
-                        prices = {"sections": [{"id": "crops", "rows": [{"crop": {"eng": "Rice"}, "seed_price": 3, "limit": 6}]}]}
+                        prices = {"sections": [{"id": "crops", "rows": [
+                            {"crop": {"eng": "Rice"}, "seed_price": 3, "limit": 6},
+                            {"crop": {"eng": "Wheat"}, "seed_price": 2, "limit": 4}]}]}
                         with patch.dict(os.environ, {"PETIT_STATE_DIR": state}), patch("petit_mcp.recipes.plan", side_effect=buns), \
                                 patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": prices}):
                             return await what_should_i_do_next(**{**args, "seed_order": seed_shopping.Order(**args["seed_order"])})
@@ -850,6 +852,22 @@ async def browser_specimen():
                     await page.wait_for_function("requests.length === 2")
                     assert await page.evaluate("requests[1].params.structuredContent.seed_order") == adjusted["seed_order"]
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+
+                    # Trim both crops without dropping the visit or packing instructions.
+                    await page.evaluate("window.requests=[]")
+                    mixed = {**linked, "seed_order": {"crops": {"Rice": 3, "Wheat": 3}, "available_dough": 5}}
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": mixed})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": await seed_visit(mixed)})
+                    await frame.get_by_role("button", name="Try this smaller list").click()
+                    await page.wait_for_function("requests.length === 1")
+                    edit = await page.evaluate("requests[0]")
+                    reduced = {**linked, "seed_order": {"crops": {"Rice": 1, "Wheat": 1}, "available_dough": 5}}
+                    assert edit["params"]["arguments"] == reduced
+                    await deliver(id=edit["id"], result={"structuredContent": await seed_visit(reduced)})
+                    await frame.get_by_text("1 × Wheat · 2 Dough", exact=True).wait_for()
+                    await page.wait_for_function("requests.length === 2")
+                    assert await page.evaluate("requests[1].params.structuredContent.seed_order") == reduced["seed_order"]
+                    await page.evaluate("window.requests=[]")
 
                     # The best sale for the seed order and the full harvest can use different buyers.
                     deadline = await page.evaluate("Math.floor(Date.now() / 1000) + 600")
@@ -1007,6 +1025,21 @@ async def browser_specimen():
                     await frame.get_by_text("2 Dough in total").wait_for()
                     assert "Rice" not in await card.inner_text()
                     await page.wait_for_function("requests.length === 9")
+
+                    large = {**trip, "crops": {"Wheat": 5, "Rice": 3}, "available_dough": 7}
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": large})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": await estimate(large)})
+                    await frame.get_by_text("2 × Wheat, 1 × Rice", exact=True).wait_for()
+                    await frame.get_by_role("button", name="Try this smaller list").click()
+                    await page.wait_for_function("requests.length === 10")
+                    retry = await page.evaluate("requests[9]")
+                    revised = {**large, "crops": {"Wheat": 2, "Rice": 1}}
+                    assert retry["params"] == {"name": "plan_seed_shopping", "arguments": revised}
+                    await deliver(id=retry["id"], result={"structuredContent": await estimate(revised)})
+                    await frame.get_by_text("7 Dough in total").wait_for()
+                    assert not await frame.locator("#smaller button").count()
+                    await page.wait_for_function("requests.length === 11")
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
 
                     source = (await client.read_resource("ui://petit-planet/snowfall-v1.html")).contents[0].text
                     await page.evaluate("window.ready=false; window.requests=[]")

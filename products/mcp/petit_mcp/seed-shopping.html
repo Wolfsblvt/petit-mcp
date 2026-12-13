@@ -90,7 +90,7 @@
       byId("card").hidden = false;
       const edit = byId("progress");
       edit.hidden = !hostCapabilities.serverTools || !toolArguments || !matchesOrder(data, toolArguments);
-      showAlternatives(byId("smaller"), data.single_change_options, edit.hidden ? null : toolArguments,
+      showAlternatives(byId("smaller"), data, edit.hidden ? null : toolArguments,
                        crops => choose("this trip", {crops}));
       if (edit.hidden) return;
       const quantities = byId("quantities");

@@ -96,6 +96,38 @@ def smaller_lists(lines: list[dict], total: int | None, budget: dict) -> list[di
     return options
 
 
+def variety_option(lines: list[dict], total: int | None, budget: dict) -> dict | None:
+    """Keep the most crop types, then the most units, within the player's order and listed limits."""
+    funds = budget.get("available_dough")
+    if total is None or funds is None or (total <= funds and not any(row["exceeds_listed_limit"] for row in lines)):
+        return None
+    remaining = funds
+    crops = {}
+    # One of each first. A cheaper first unit leaves at least as much for the rest.
+    by_price = sorted(lines, key=lambda row: row["reference_unit_price_dough"])
+    for row in by_price:
+        price = row["reference_unit_price_dough"]
+        if row["listed_purchase_limit"] != 0 and price <= remaining:
+            crops[row["request"]] = 1
+            remaining -= price
+    if not crops:
+        return None
+    for row in by_price:
+        name = row["request"]
+        if name not in crops:
+            continue
+        price, limit = row["reference_unit_price_dough"], row["listed_purchase_limit"]
+        extra = row["quantity"] - 1
+        if limit is not None:
+            extra = min(extra, limit - 1)
+        if price:
+            extra = min(extra, remaining // price)
+        crops[name] += extra
+        remaining -= price * extra
+    return {"crops": crops, "skipped": [row["request"] for row in lines if row["request"] not in crops],
+            "estimated_total_dough": funds - remaining, "estimated_remaining_dough": remaining}
+
+
 async def plan(requests: dict[str, int], shop: dict, board: dict, language: str, *, available_dough: int | None = None,
                records: list[dict] | None = None) -> dict:
     """Only the fixed public table and its requested languages leave the installation."""
@@ -149,14 +181,17 @@ async def plan(requests: dict[str, int], shop: dict, board: dict, language: str,
     priced = sum(line["reference_cost_dough"] is not None for line in lines)
     total = subtotal if priced == len(lines) else None
     budget = wallet.seed_budget(subtotal, total, available_dough, records or [])
+    changes = smaller_lists(lines, total, budget)
+    mixed = None if changes else variety_option(lines, total, budget)
     return {"status": "planned", "reference": reference, "seeds": lines, "known_subtotal_dough": subtotal,
             "priced_lines": priced, "estimated_total_dough": total,
-            "budget": budget, "single_change_options": smaller_lists(lines, total, budget),
+            "budget": budget, "single_change_options": changes, **({"variety_option": mixed} if mixed else {}),
             "suggested_route": shopping_route(lines, stops),
             "listed_stops": [{"visit_code": code, "requests": items} for code, items in
                              sorted(stops.items(), key=lambda pair: (-len(pair[1]), pair[0]))],
             "coverage": "Costs and purchase limits are catalogue references for the requested quantities. "
                         "Each single change keeps other quantities fixed. Zero means omit this crop. "
+                        "A variety option keeps the most crop types first, then adds the cheapest remaining units. "
                         "Shelf and board sightings match exact display names at their own observation times. "
                         "The route checks home first, then the most remaining names at each step. "
                         "Confirm stock, price, remaining purchase allowance and access in game."}

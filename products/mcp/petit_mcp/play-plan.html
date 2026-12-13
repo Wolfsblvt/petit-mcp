@@ -768,7 +768,7 @@
         area.append(change);
       }
       const alternatives = element("div", "");
-      showAlternatives(alternatives, plan.single_change_options, editable ? order : null, recalculate);
+      showAlternatives(alternatives, plan, editable ? order : null, recalculate);
       area.append(alternatives);
       return area;
     }
