@@ -71,7 +71,8 @@ def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict], 
             "records_used": selected, **compare_stock(slots, counts, batch_size=batch_size)}}
 
 
-def compare_stock(requirements: list[dict], counts: dict[str, int], *, batch_size: int | None = None) -> dict:
+def compare_stock(requirements: list[dict], counts: dict[str, int], *,
+                  batch_size: int | None = None, in_order: bool = False) -> dict:
     """Find a maximum allocation, including recipes with overlapping substitutions."""
     residual = defaultdict(dict)
     origin, finish = "bag", "recipe"
@@ -92,30 +93,12 @@ def compare_stock(requirements: list[dict], counts: dict[str, int], *, batch_siz
                 connect(item, index, slot["quantity"])
                 if item not in residual[origin]:
                     connect(origin, item, counts[item])
-
-    # Reverse edges allow a later, more specific slot to reclaim a suitable
-    # ingredient when an earlier slot could use another item instead.
-    while True:
-        parent = {origin: None}
-        queue = deque([origin])
-        while queue and finish not in parent:
-            node = queue.popleft()
-            for other, capacity in residual[node].items():
-                if capacity > 0 and other not in parent:
-                    parent[other] = node
-                    queue.append(other)
-        if finish not in parent:
-            break
-        path = []
-        node = finish
-        while node != origin:
-            prior = parent[node]
-            path.append((prior, node))
-            node = prior
-        usable = min(residual[a][b] for a, b in path)
-        for a, b in path:
-            residual[a][b] -= usable
-            residual[b][a] += usable
+        # Fill each prefix of the route before admitting another stop. Later
+        # stops can still swap earlier gifts, but cannot leave a filled stop empty.
+        if in_order:
+            _fill_available(residual, origin, finish)
+    if not in_order:
+        _fill_available(residual, origin, finish)
 
     slots = []
     incomplete = not requirements
@@ -149,6 +132,32 @@ def compare_stock(requirements: list[dict], counts: dict[str, int], *, batch_siz
     if batch_size is not None:
         result["batch_capacity"] = None if incomplete else _batch_capacity(requirements, counts, batch_size)
     return result
+
+
+def _fill_available(residual: dict, origin: str, finish: str) -> None:
+    # Reverse edges allow a later, more specific slot to reclaim a suitable
+    # ingredient when an earlier slot could use another item instead.
+    while True:
+        parent = {origin: None}
+        queue = deque([origin])
+        while queue and finish not in parent:
+            node = queue.popleft()
+            for other, capacity in residual[node].items():
+                if capacity > 0 and other not in parent:
+                    parent[other] = node
+                    queue.append(other)
+        if finish not in parent:
+            break
+        path = []
+        node = finish
+        while node != origin:
+            prior = parent[node]
+            path.append((prior, node))
+            node = prior
+        usable = min(residual[a][b] for a, b in path)
+        for a, b in path:
+            residual[a][b] -= usable
+            residual[b][a] += usable
 
 
 def _trace_substitutes(requirements: list[dict], slots: list[dict]) -> bool:

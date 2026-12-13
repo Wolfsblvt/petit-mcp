@@ -154,10 +154,15 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             fetch.assert_awaited_once_with("/neighbor", langs="eng")
             self.assertNotIn("Private alias", str(names.await_args))
             self.assertEqual([r["quantity"] for r in server.journal().ingredient_counts("42", "one")], [1, 1, 9])
-            # One stack fits only one of these two recipients.
-            limited = await server.plan_neighbor_gift_round("42", "one", ["Brook", "Aster", "Cove"])
+            # Aster can switch to the liked item so the second stop need not go empty.
+            limited = await server.plan_neighbor_gift_round("42", "one", ["Aster", "Brook", "Cove"], keep_order=True)
             self.assertEqual(sum(r["pack_quantity"] for r in limited["packing_list"]), 2)
-            self.assertIn("recorded_stock_allocated_to_other_visits", [s["gift_status"] for s in limited["suggestions"]])
+            self.assertEqual([s.get("gift", {}).get("id") for s in limited["suggestions"]],
+                             ["forage.2", "forage.1", None])
+            self.assertEqual(limited["suggestions"][2]["gift_status"], "recorded_stock_allocated_to_other_visits")
+            reversed_route = await server.plan_neighbor_gift_round("42", "one", ["Aster", "Cove", "Brook"], keep_order=True)
+            self.assertEqual([s.get("gift", {}).get("id") for s in reversed_route["suggestions"]],
+                             ["forage.1", "forage.2", None])
 
     async def test_use_a_spare_liked_gift_before_a_loved_one_that_needs_recounting(self):
         vale = {"id": "neighbor.1", "kind": "neighbor", "name": {"eng": "Vale"}, "slug": "vale",

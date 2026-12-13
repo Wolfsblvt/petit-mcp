@@ -265,7 +265,7 @@ def allocate_gifts(options, bag, descriptions, reports: visits.GiftReports):
     quantities = {item: record["quantity"] for item, record in bag.items()}
     requests = [{"label": stop["name"], "quantity": 1, "alternatives": [{"id": item} for item in eligible]}
                 for stop, eligible in options]
-    allocation = compare_stock(requests, quantities)
+    allocation = compare_stock(requests, quantities, in_order=True)
     remaining = quantities.copy()
     for slot in allocation["slots"]:
         for item, amount in slot["use"].items():
