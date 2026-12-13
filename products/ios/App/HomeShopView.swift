@@ -69,6 +69,41 @@ struct MarketAdviceView: View {
     }
 }
 
+private struct ShopShelvesView: View {
+    let reading: HomeShopReading
+
+    var body: some View {
+        List {
+            ForEach(reading.shopShelves) { shelf in
+                Section(shelf.id) {
+                    if let date = shelf.observedAt {
+                        LabeledContent("Latest display", value: date.formatted())
+                    }
+                    if let date = shelf.previousDate {
+                        LabeledContent("Compared with", value: date.formatted())
+                    }
+                    ForEach(Array(shelf.changes.enumerated()), id: \.offset) { _, change in
+                        Text(change).textSelection(.enabled)
+                    }
+                    if shelf.observedAt != nil {
+                        if shelf.listed.isEmpty {
+                            Text("No items listed.")
+                        } else {
+                            DisclosureGroup("Latest listings (\(shelf.listed.count))") {
+                                ForEach(Array(shelf.listed.enumerated()), id: \.offset) { _, item in
+                                    Text(item).textSelection(.enabled)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Text(HomeShopReading.stockCoverage).font(.footnote).foregroundStyle(.secondary)
+        }
+        .navigationTitle("Seeds and goods")
+    }
+}
+
 struct HomeShopView: View {
     private let journal: HomeShopJournal = {
         #if targetEnvironment(simulator)
@@ -102,6 +137,7 @@ struct HomeShopView: View {
                     NavigationLink("Home price history") {
                         HomePriceHistoryView(reading: reading, journal: sample == nil ? .device : practice, sample: sample != nil)
                     }
+                    NavigationLink("Seeds and goods") { ShopShelvesView(reading: reading) }
                     LabeledContent("Observed", value: reading.observedAt.formatted())
                     if sample != nil {
                         Text("Sample comparison at the time of this reading")
@@ -157,10 +193,10 @@ struct HomeShopView: View {
                 Button(reading == nil ? "Open shop reading from Files" : "Choose another shop reading") { picking = true }
                     .disabled(opening)
                 if let saved = reading {
-                    Button("Clear price history", role: .destructive) { clearingHistory = true }
+                    Button("Clear shop history", role: .destructive) { clearingHistory = true }
                         .disabled(opening)
-                        .confirmationDialog("Clear home bids on this device?", isPresented: $clearingHistory) {
-                            if saved.hasOtherPrices {
+                        .confirmationDialog("Clear home bids and shelves on this device?", isPresented: $clearingHistory) {
+                            if saved.hasOtherPrices || saved.hasOtherShelves {
                                 Button("Keep only the selected display", role: .destructive) { clear(saved, keepSelected: true) }
                             }
                             Button("Forget all displays and buyer listings", role: .destructive) { clear(saved, keepSelected: false) }
@@ -178,7 +214,7 @@ struct HomeShopView: View {
                 if opening { ProgressView("Opening reading…") }
                 if let failure { Text(failure).foregroundStyle(.secondary) }
             } footer: {
-                Text("Save a display or import a readings file to keep dated home bids on this device. Only the selected display keeps its buyer list. The shop has no planet ID. Clear history when switching accounts. Check availability before traveling.")
+                Text("Save a display or import a readings file to keep dated home bids, seeds and goods on this device. Only the selected display keeps its buyer list. The shop has no planet ID. Clear history when switching accounts. Check availability before traveling.")
             }
         }
         .navigationTitle("Home crop bids")
@@ -215,7 +251,7 @@ struct HomeShopView: View {
                         sample = nil
                         quantity = ""
                     }
-                    catch HomeShopJournal.ImportError.conflictingReadings { failure = "Home bids disagree at the same time. Check your saved dates and the selected file." }
+                    catch HomeShopJournal.ImportError.conflictingReadings { failure = "Shop displays disagree at the same time. Check your saved dates and the selected file." }
                     catch { failure = "Choose a Petit Planet readings export with a dated home crop display." }
                 }
             case .failure(let error):

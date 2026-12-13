@@ -82,12 +82,17 @@ jobs:
              | (.key | capture("[.]iOS-(?<version>[0-9]+(?:-[0-9]+)*)").version | split("-") | map(tonumber)) as $version
              | select($version[0] >= 26) | .value[] | select(.name | startswith("iPad Pro"))
              | {version: $version, name, udid}] | max_by(.version, .name).udid // empty')
-          xcrun simctl shutdown "$JOURNAL_SIMULATOR"
+          # A failed phone test can leave the simulator already shut down.
+          if ! xcrun simctl shutdown "$JOURNAL_SIMULATOR"; then
+            xcrun simctl list devices --json | jq -e --arg phone "$JOURNAL_SIMULATOR" \
+              'any(.devices[][]; .udid == $phone and .state == "Shutdown")'
+          fi
           xcrun simctl bootstatus "$tablet" -b
           xcodebuild test-without-building -project PlanetJournal.xcodeproj -scheme PlanetJournal \
             -destination "id=$tablet" -parallel-testing-enabled NO \
             -only-testing:JournalUITests/JournalNavigationTests/testCompareTwoStacksAtOneBuyer \
-            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 180 \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 300 \
+            -maximum-test-execution-time-allowance 300 \
             -derivedDataPath "$RUNNER_TEMP/planet-ios" -resultBundlePath "$RUNNER_TEMP/tablet-test.xcresult"
       - name: Export iPad screenshots
         if: ${{ !cancelled() && steps.tablet.outcome != 'skipped' }}

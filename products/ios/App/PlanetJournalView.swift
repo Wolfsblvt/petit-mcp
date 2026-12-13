@@ -770,7 +770,7 @@ struct JournalAnswerLinks: View {
     var body: some View {
         let used = Set(operations)
         if !sample, scope == .personal,
-           !used.isDisjoint(with: ["get_home_crop_bids", "get_crop_price_history", "check_price_watches", "change_price_watch"]) {
+           !used.isDisjoint(with: ["get_home_crop_bids", "get_crop_price_history", "get_shop_stock_changes", "check_price_watches", "change_price_watch"]) {
             NavigationLink("Open home crop bids") { HomeShopView() }
         }
         if used.contains("lookup_cooking_recipe") {

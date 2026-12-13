@@ -105,6 +105,16 @@ struct StarmigoShopSheet: View {
                             Text(reviewed.period(at: .now))
                             if let board = reviewed.board { LabeledContent("Crop board", value: "\(board.rowsSeen) listings") }
                         }
+                        ForEach(reviewed.shopShelves) { shelf in
+                            if shelf.observedAt != nil {
+                                DisclosureGroup("\(shelf.id) to save (\(shelf.listed.count))") {
+                                    ForEach(Array(shelf.listed.enumerated()), id: \.offset) { _, item in
+                                        Text(item)
+                                    }
+                                    if shelf.listed.isEmpty { Text("No items listed.") }
+                                }
+                            }
+                        }
                         Section("Crop bids") {
                             if reviewed.bids.isEmpty { Text("No crops were listed in this display.") }
                             ForEach(Array(reviewed.bids.enumerated()), id: \.offset) { _, bid in
@@ -134,7 +144,7 @@ struct StarmigoShopSheet: View {
                             }
                             Button("Back to shop") { self.reviewed = nil }
                         } footer: {
-                            Text("Saving keeps dated home bids on this device. The previous buyer list is replaced. Only the buyer listings shown here will be saved.")
+                            Text("Saving keeps dated home bids, seeds and goods on this device. The previous buyer list is replaced. Only the buyer listings shown here will be saved.")
                         }
                         .disabled(busy)
                     }
