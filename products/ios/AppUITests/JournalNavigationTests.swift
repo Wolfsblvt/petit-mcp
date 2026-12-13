@@ -105,7 +105,7 @@ final class JournalNavigationTests: XCTestCase {
         if !save.isHittable { list.swipeDown() }
         save.tap()
         XCTAssertTrue(app.buttons["Saved checklist"].waitForExistence(timeout: 5))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        goBack(in: app)
         let foot = app.buttons["Mark done · Footprints · Garden day · Set 1"]
         for _ in 0..<4 where !foot.isHittable { list.swipeDown() }
         guard foot.isHittable else { return XCTFail(app.debugDescription) }
@@ -311,7 +311,7 @@ final class JournalNavigationTests: XCTestCase {
         units.typeText("3")
         app.buttons["Save"].tap()
         XCTAssertTrue(units.waitForNonExistence(timeout: 5))
-        app.navigationBars.buttons.firstMatch.tap()
+        goBack(in: app)
         app.buttons["What can I make?"].tap()
         let covered = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Recorded counts cover 1 × Sample Wheat Crackers")).firstMatch
         XCTAssertTrue(covered.waitForExistence(timeout: 5), app.debugDescription)
@@ -1017,7 +1017,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Sample Bend"].exists)
         undo.tap()
         XCTAssertTrue(app.staticTexts["Sample Bend"].waitForExistence(timeout: 10))
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        goBack(in: app)
         XCTAssertTrue(app.buttons["collection-wanted-creatures/blue fin"].waitForExistence(timeout: 5))
     }
 
