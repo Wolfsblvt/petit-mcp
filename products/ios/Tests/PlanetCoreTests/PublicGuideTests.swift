@@ -161,6 +161,9 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(report.contains("Water the pear trees"))
         let plot = try await catalogue.perform("plan_crop_care", argumentsJSON: #"{"watered_this_stage":false}"#)
         XCTAssertTrue(plot.contains("Water this plot."))
+        let seeds = try await catalogue.perform("plan_seed_shopping", argumentsJSON:
+            #"{"crops":{"Sunbean":2},"available_dough":12}"#)
+        XCTAssertTrue(seeds.contains("Reference total · 14 Dough · short by 2"), seeds)
         XCTAssertTrue(catalogue.contains("lookup_cooking_recipe"))
         XCTAssertTrue(catalogue.contains("search_daily_tasks"))
         for id in ["list_play_goals", "change_play_goal", "plan_neighbor_gift", "get_home_crop_bids",

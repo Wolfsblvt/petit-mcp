@@ -176,8 +176,8 @@ struct JournalImportButton: View {
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { listing = nil } } }
             }
         }
+        // The app folder was already offered above. Let Files reopen the player's other location.
         .fileImporter(isPresented: $browsing, allowedContentTypes: [.json], onCompletion: select)
-        .journalTransferDirectory()
     }
 }
 

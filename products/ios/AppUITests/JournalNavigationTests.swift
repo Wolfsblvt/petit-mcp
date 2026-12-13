@@ -198,21 +198,7 @@ final class JournalNavigationTests: XCTestCase {
             let save = app.buttons["Save"]
             // The system Files sheet can take over 15 seconds to expose its Save button on a hosted simulator.
             XCTAssertTrue(save.waitForExistence(timeout: 35), app.debugDescription)
-            // Files can reopen On My iPhone for the second export even after the first
-            // landed in Planet Journal. Open that folder before accepting the destination.
-            if #available(iOS 27, *) {
-                let folder = app.buttons["Planet Journal, Actions Menu"].firstMatch
-                let container = app.cells["Planet Journal, Container"].firstMatch
-                let destination = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                    folder.exists || (container.exists && container.isHittable)
-                }, object: nil)
-                XCTAssertEqual(XCTWaiter.wait(for: [destination], timeout: 25), .completed, app.debugDescription)
-                if !folder.exists {
-                    // The cell includes the name and item count. Aim inside its folder icon.
-                    container.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
-                }
-                XCTAssertTrue(folder.waitForExistence(timeout: 10), app.debugDescription)
-            }
+            // Use the offered location. Files can put the second export outside the app folder.
             save.tap()
             let feedback = app.staticTexts["plan-file-feedback"]
             XCTAssertTrue(feedback.waitForExistence(timeout: 10), app.debugDescription)
@@ -230,6 +216,18 @@ final class JournalNavigationTests: XCTestCase {
             let exported = app.descendants(matching: .any).matching(NSPredicate(
                 format: "label == %@ OR label == %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@",
                 name, stem, name + ",", stem + ",")).firstMatch
+            if #available(iOS 27, *), !exported.waitForExistence(timeout: 8) {
+                // In Browse, Files can still show the app folder while the export is one level up.
+                let folder = app.buttons["Planet Journal, Actions Menu"]
+                let back = app.buttons["DOC.navBarButton.backInHistory"]
+                if folder.exists && back.exists && back.isHittable { back.tap() }
+                if !exported.waitForExistence(timeout: 5) {
+                    let browseTab = app.buttons["Browse"].firstMatch
+                    if browseTab.exists && browseTab.isHittable { browseTab.tap() }
+                    let local = app.cells.containing(.staticText, identifier: "On My iPhone").firstMatch
+                    if local.waitForExistence(timeout: 4) { local.tap() }
+                }
+            }
             guard exported.waitForExistence(timeout: 15) else { return XCTFail(app.debugDescription) }
             exported.tap()
         }
