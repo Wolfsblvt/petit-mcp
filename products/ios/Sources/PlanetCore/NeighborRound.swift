@@ -17,36 +17,69 @@ public struct NeighborRound: Sendable {
         public let lastReport: Date?
         public let visitedToday: Bool
         public var id: String { name }
+        fileprivate let gifts: [PlayGoal]
+        fileprivate var giftGoal: PlayGoal? { gifts.count == 1 ? gifts.first : nil }
+
+        public var giftNote: String? {
+            if gifts.count > 1 { return "Several open gift goals match this name. Check your plan before packing." }
+            guard let gift = giftGoal?.giftVisit else { return nil }
+            return visitedToday ? "Open gift goal · \(gift.giftName). A visit doesn’t confirm delivery."
+                : "Planned gift · \(gift.giftName) · \(gift.reaction.rawValue)"
+        }
     }
 
     public let card: PlanetReading
     public let stops: [Stop]
     public var next: Stop? { stops.first { !$0.visitedToday } }
+    /// One unambiguous gift per remaining stop, in the order of the round.
+    public var remainingGiftIDs: [UUID] {
+        stops.compactMap { $0.visitedToday ? nil : $0.giftGoal?.id }
+    }
+
     public var advice: String {
         guard let next else {
             return stops.isEmpty ? "This roster had no displayed Neighbor names." :
                 "You’ve recorded a visit today for every named Neighbor on this card."
         }
+        return advice(for: next)
+    }
+
+    /// Gift visits already follow the plan’s time budget and skips. Don’t suggest them again as extras.
+    public var additionalVisit: String? {
+        guard let stop = stops.first(where: { !$0.visitedToday && $0.gifts.isEmpty }) else { return nil }
+        return advice(for: stop)
+    }
+
+    private func advice(for next: Stop) -> String {
         let reason = next.lastReport.map { "Your last recorded visit was \($0.ISO8601Format())." }
             ?? "Your journal has no visit recorded for them."
         return "Look for \(next.name) for a Neighbor visit. \(reason) Source: \(card.source), \(card.observedAt.ISO8601Format())."
     }
 
-    public init?(card: PlanetReading?, reports: [ReportedVisit], now: Date = .now, calendar: Calendar = .current) {
+    public init?(card: PlanetReading?, reports: [ReportedVisit], goals: [PlayGoal] = [],
+                 now: Date = .now, calendar: Calendar = .current) {
         guard let card, let roster = card.roster else { return nil }
         self.card = card
-        stops = Self.orderedStops(roster, reports: reports, now: now, calendar: calendar)
+        stops = Self.orderedStops(roster, reports: reports, goals: goals, now: now, calendar: calendar)
     }
 
-    static func orderedStops(_ roster: ResidentRoster, reports: [ReportedVisit], now: Date, calendar: Calendar) -> [Stop] {
+    static func orderedStops(_ roster: ResidentRoster, reports: [ReportedVisit], goals: [PlayGoal] = [],
+                             now: Date, calendar: Calendar) -> [Stop] {
+        var gifts: [String: [PlayGoal]] = [:]
+        for goal in goals where !goal.completed {
+            guard let gift = goal.giftVisit else { continue }
+            gifts[ReportedVisit.nameKey(gift.neighborName), default: []].append(goal)
+        }
         var latest: [String: Date] = [:]
         for report in reports {
             let key = ReportedVisit.nameKey(report.name)
             latest[key] = max(latest[key] ?? report.reportedAt, report.reportedAt)
         }
         return roster.names.map { name in
-            let date = latest[ReportedVisit.nameKey(name)]
-            return Stop(name: name, lastReport: date, visitedToday: date.map { calendar.isDate($0, inSameDayAs: now) } ?? false)
+            let key = ReportedVisit.nameKey(name)
+            let date = latest[key]
+            return Stop(name: name, lastReport: date, visitedToday: date.map { calendar.isDate($0, inSameDayAs: now) } ?? false,
+                        gifts: gifts[key] ?? [])
         }.sorted { lhs, rhs in
             if lhs.visitedToday != rhs.visitedToday { return !lhs.visitedToday }
             if lhs.lastReport != rhs.lastReport { return (lhs.lastReport ?? .distantPast) < (rhs.lastReport ?? .distantPast) }

@@ -241,7 +241,9 @@ extension RecipePacking {
         let bundle = gifts.isEmpty ? "these \(orders.count) recipes together" : "all \(groups.count) goals together"
         let target = groups.count == 1 ? labels[0] : bundle
         let station = orders.count == 1 ? orders[0].recipe.station : nil
-        let headline = covered ? "Recorded counts cover \(target)." : "Check the ingredients for \(target) before selling."
+        let check = orders.isEmpty ? "Check your bag for \(target) before setting out."
+            : "Check the ingredients for \(target) before selling."
+        let headline = covered ? "Recorded counts cover \(target)." : check
         let summary = groups.map(\.label).joined(separator: ", ")
         let reminder = recheck.isEmpty ? nil : "Recheck " + recheck.sorted().joined(separator: ", ") + ". You may have used some for a recipe or gift."
         let gradeCheck = requirements.contains { $0.requiresGradeCheck == true }

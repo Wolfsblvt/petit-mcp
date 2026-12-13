@@ -60,7 +60,10 @@ struct RecipeBagView: View {
                 let others = plan.goals.filter { $0.id != goalID && $0.recipe != nil && !$0.completed }
                 let selected = others.filter { extras[$0.id]?.isEmpty == false }
                 let gifts = plan.goals.filter { $0.id != goalID && $0.giftVisit != nil && !$0.completed }
-                let bringing = gifts.filter { extras[$0.id] != nil }
+                // A shared stack goes to the first stop. Put manually added visits after the round.
+                let bringing = gifts.filter { extras[$0.id] != nil }.sorted {
+                    (include.firstIndex(of: $0.id) ?? include.count) < (include.firstIndex(of: $1.id) ?? include.count)
+                }
                 let orders = (recipe == nil ? [] : [(goalID, Int(crafts) ?? 0)])
                     + selected.map { ($0.id, Int(extras[$0.id] ?? "") ?? 0) }
                 let visits = (primary.giftVisit == nil ? [] : [goalID]) + bringing.map(\.id)

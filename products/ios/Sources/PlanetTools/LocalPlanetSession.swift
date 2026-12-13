@@ -416,7 +416,7 @@ public struct LocalPlanetSession: Sendable {
             CollectionTools.list, CollectionTools.record, CollectionTools.addNames, CreatureOutingTool.tool,
             NeighborLookup.birthdays,
             Tool(name: "plan_neighbor_round", title: "Who should I visit next?",
-                 description: "Order listed Neighbors by your recorded visits. Today's round uses the device calendar day.",
+                 description: "Order listed Neighbors by recorded visits and check the remaining stops’ planned gifts against one bag. Today follows the device calendar. Visit marks do not confirm gifts.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "set_neighbor_visited", title: "Record or undo today's Neighbor visit",
                  description: "Set a listed Neighbor's visit for today on this planet when the player reports or corrects it. This records neither a gift nor an in-game action.",
@@ -811,12 +811,18 @@ public struct LocalPlanetSession: Sendable {
                 answer = visited ? "Visit recorded for \(name) today." : "Cleared today’s visit report for \(name)."
             case "plan_neighbor_round":
                 let plan = try await goals.read(scope)
-                if let round = NeighborRound(card: rosterCard, reports: plan.visits) {
+                if let round = NeighborRound(card: rosterCard, reports: plan.visits, goals: plan.goals) {
                     var lines = [round.advice]
                     if round.next == nil { lines.append("\(round.card.source) · \(round.card.observedAt.ISO8601Format())") }
                     lines += round.stops.map { stop in
                         let last = stop.lastReport.map { $0.ISO8601Format() } ?? "no recorded visit"
                         return "\(stop.name) · \(stop.visitedToday ? "visited today · " : "")\(last)"
+                            + (stop.giftNote.map { "\n" + $0 } ?? "")
+                    }
+                    let gifts = round.remainingGiftIDs
+                    if !gifts.isEmpty {
+                        lines.append("Gift check for remaining stops only · matched by name. Check gift availability in game.")
+                        lines.append(plan.packRecipes([], giftGoals: gifts).report)
                     }
                     if let coverage = rosterCard?.roster?.coverage, !coverage.isEmpty { lines.append(coverage) }
                     answer = lines.joined(separator: "\n")
@@ -912,8 +918,9 @@ public struct LocalPlanetSession: Sendable {
         if let visit {
             lines.append(Self.describe(visit) + " Time needed is unknown. Focus: " + focus.title + ".")
         }
-        if let round = NeighborRound(card: rosterCard, reports: plan.visits), round.next != nil {
-            lines.append(round.advice + " Time needed is unknown.")
+        if let round = NeighborRound(card: rosterCard, reports: plan.visits, goals: plan.goals),
+           let suggestion = round.additionalVisit {
+            lines.append(suggestion + " Time needed is unknown.")
         }
         if lines.isEmpty && task == nil && wanted == nil {
             if let goal = agenda.needsEstimate.first {

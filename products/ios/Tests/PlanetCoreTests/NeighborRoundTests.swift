@@ -52,6 +52,58 @@ final class NeighborRoundTests: XCTestCase {
         XCTAssertEqual(corrected.visits.first?.reportedAt, beforeMidnight)
     }
 
+    func testRoundSharesOneBagAcrossRemainingStopsAndRespectsTheTimedPlan() async throws {
+        let role = PlanetReading.Role(uid: "1", server: "garden")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let card = PlanetReading(role: role, source: "Fixture", observedAt: .now, counters: [:],
+                                 roster: .init(names: ["Hill", "COVE", "Vale"], unnamedCount: 0))
+        func visit(_ name: String) -> PlayGoal {
+            var goal = PlayGoal(title: "Visit " + name, minutes: 5)
+            goal.giftVisit = SavedGiftVisit(neighborSlug: name.lowercased(), neighborName: name, giftID: "sample.1",
+                                            giftName: "Pear Lantern", reaction: .loved, savedAt: .now, marketIDs: nil)
+            return goal
+        }
+        let cove = visit("Cove"), hill = visit("Hill")
+        try await journal.save(hill, in: scope)
+        try await journal.save(cove, in: scope)
+        let plan = try await journal.countIngredient(goalID: hill.id, itemID: "sample.1", quantity: 1, in: scope)
+        let round = try XCTUnwrap(NeighborRound(card: card, reports: [], goals: plan.goals))
+        XCTAssertEqual(round.remainingGiftIDs, [cove.id, hill.id])
+        let session = try await LocalPlanetSession.open(in: scope, readings: [card], goals: journal)
+        let report = try await session.answer("plan_neighbor_round")
+        XCTAssertTrue(report.contains("Planned gift · Pear Lantern"), report)
+        XCTAssertTrue(report.contains("for Cove\nPear Lantern: 1 of 1 allocated."), report)
+        XCTAssertTrue(report.contains("for Hill\nPear Lantern: 0 of 1 allocated."), report)
+        let timed = try await session.answer("plan_play_session", availableMinutes: 10)
+        let skipped = try await session.answer("plan_play_session", availableMinutes: 5, skipGoalIDs: [cove.id.uuidString])
+        let tooShort = try await session.answer("plan_play_session", availableMinutes: 2)
+        for answer in [timed, skipped, tooShort] {
+            XCTAssertTrue(answer.contains("Look for Vale"), answer)
+            XCTAssertFalse(answer.contains("Look for COVE"), answer)
+        }
+
+        _ = try await session.setNeighborVisited("Cove", visited: true)
+        let left = try await session.answer("plan_neighbor_round")
+        XCTAssertTrue(left.contains("Open gift goal · Pear Lantern"), left)
+        XCTAssertTrue(left.contains("Recorded counts cover 1 × Pear Lantern for Hill."), left)
+        let saved = try await journal.read(scope)
+        XCTAssertEqual(saved.goals, plan.goals)
+        XCTAssertEqual(saved.ingredientBag, plan.ingredientBag)
+        _ = try await session.setNeighborVisited("Cove", visited: false)
+        let restored = try await session.answer("plan_neighbor_round")
+        XCTAssertEqual(restored, report)
+        await session.close()
+
+        var duplicate = visit("Cove")
+        let ambiguous = try XCTUnwrap(NeighborRound(card: card, reports: [], goals: plan.goals + [duplicate, visit("Rue")]))
+        XCTAssertEqual(ambiguous.remainingGiftIDs, [hill.id])
+        XCTAssertTrue(ambiguous.next?.giftNote?.contains("Several open gift goals") == true)
+        duplicate.completed = true
+        let resolved = try XCTUnwrap(NeighborRound(card: card, reports: [], goals: plan.goals + [duplicate]))
+        XCTAssertEqual(resolved.remainingGiftIDs, [cove.id, hill.id])
+    }
+
     func testMCPAndFirstMoveUseTheSameReopenedPlanetVisitReports() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }

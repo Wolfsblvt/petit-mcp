@@ -443,7 +443,8 @@ private struct PlanetTimeline: View {
                                 Section("Since the previous resident list") { Text(change.report).textSelection(.enabled) }
                             }
                             NavigationLink("Plan Neighbor visits") {
-                                NeighborRoundView(card: card, journal: goals, scope: .init(journalID: journalID, role: role))
+                                NeighborRoundView(card: card, journal: goals, scope: .init(journalID: journalID, role: role),
+                                                  sample: sample)
                             }
                             NavigationLink("Resident birthdays") {
                                 ResidentBirthdayView(card: card, journal: goals, scope: .init(journalID: journalID, role: role),
@@ -694,6 +695,7 @@ struct NeighborRoundView: View {
     let card: PlanetReading
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
+    var sample = false
     var changed: (PlayGoals) -> Void = { _ in }
     @State private var plan: PlayGoals?
     @State private var saving = false
@@ -706,21 +708,32 @@ struct NeighborRoundView: View {
                     Text(failure)
                     Button("Reload visit journal") { Task { await load() } }
                 }
-                if let plan, let round = NeighborRound(card: card, reports: plan.visits, now: clock.date) {
+                if let plan, let round = NeighborRound(card: card, reports: plan.visits, goals: plan.goals, now: clock.date) {
+                    let gifts = round.remainingGiftIDs
                     Section {
                         if let next = round.next { Text("Next visit: \(next.name)").font(.headline) }
                         else { Text(round.advice) }
                     } footer: { Text("\(card.source) · \(card.observedAt.formatted()). Today follows your device calendar.") }
+                    if let first = gifts.first {
+                        Section {
+                            Text(plan.packRecipes([], giftGoals: gifts).nextAction)
+                            NavigationLink("Check gifts for this round") {
+                                RecipeBagView(goalID: first, journal: journal, scope: scope, sample: sample,
+                                              countsChanged: update, include: Array(gifts.dropFirst()))
+                            }
+                            .disabled(saving)
+                        } footer: {
+                            Text("One planned gift per remaining stop, matched by name. Check availability in game. Marking a visit leaves the gift goal open.")
+                        }
+                    }
                     Section("Visit journal") {
                         ForEach(round.stops) { stop in
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(stop.name).font(.headline)
                                 Text(stop.lastReport.map { "Last reported visit: \($0.formatted())" } ?? "No visit recorded")
                                     .font(.footnote).foregroundStyle(.secondary)
-                                NeighborVisitButton(stop: stop, journal: journal, scope: scope, saving: $saving) { updated in
-                                    self.plan = updated
-                                    changed(updated)
-                                }
+                                if let note = stop.giftNote { Text(note) }
+                                NeighborVisitButton(stop: stop, journal: journal, scope: scope, saving: $saving, changed: update)
                             }
                         }
                         if let coverage = card.roster?.coverage, !coverage.isEmpty { Text(coverage).foregroundStyle(.secondary) }
@@ -730,6 +743,11 @@ struct NeighborRoundView: View {
         }
         .navigationTitle("Neighbor visits")
         .task { await load() }
+    }
+
+    private func update(_ plan: PlayGoals) {
+        self.plan = plan
+        changed(plan)
     }
 
     @MainActor private func load() async {
@@ -1185,7 +1203,7 @@ struct JournalAnswerLinks: View {
                 }
                 if !used.isDisjoint(with: ["plan_neighbor_round", "set_neighbor_visited", "get_resident_roster", "compare_neighbor_rosters"]) {
                     NavigationLink("Open today’s visits") {
-                        NeighborRoundView(card: card, journal: goals, scope: scope)
+                        NeighborRoundView(card: card, journal: goals, scope: scope, sample: sample)
                     }
                 }
             }

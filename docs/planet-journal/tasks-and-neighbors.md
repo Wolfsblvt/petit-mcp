@@ -52,6 +52,12 @@ Open **Plan Neighbor visits** from the roster or the first-move screen to record
 
 Open **Resident birthdays** from **First move** or **Resident roster** and choose the in-game date. A birthday on that date offers a visit stop. Marking or undoing it updates the same device-day report as **Plan Neighbor visits**. A visit leaves any gift goal open until you finish it. The next seven days include that date. The phone matches the dated names locally against the English Miracle Parade calendar. Missing birthdays and uncertain names appear separately. Tap a birthday on your own planet to choose a gift. An open gift plan appears beside the birthday, so you can check your bag before setting out. The local assistant can use **plan_resident_birthdays** with the same starting date.
 
+### Pack a round
+
+In **Plan Neighbor visits**, tap **Check gifts for this round** to compare the remaining stops with one bag. If two Neighbors need the same gift and you counted only one, the first stop gets it in the preview. You can update your counts there. Marking a visit takes it out of the round without deducting an item or finishing the gift goal. Undo brings it back.
+
+The round matches a displayed name to one open gift goal, ignoring letter case. If several goals match, it flags the stop and leaves those gifts out of the check. **What should I do first?** keeps gift visits in your timed plan so a skipped visit or one that won’t fit can’t come back as an extra suggestion.
+
 ### Choose a gift
 
 Open **Neighbor gift guide**, enter a Neighbor’s name and select a match to see their listed birthday and gift reactions. You can also ask on-device chat what to bring them. The app looks up public catalogue entries and resolves the listed gift IDs to names. Conflicting reactions appear together. A gift missing from the catalogue has an unknown reaction. Check your bag before setting out.
