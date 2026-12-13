@@ -30,6 +30,29 @@ class ProgressHistory(unittest.TestCase):
         self.assertEqual(result["incomparable_fields"], ["omnidex.total"])
         self.assertEqual(self.book.changes("1", "home")["changes"][0]["delta"], 5)
 
+    def test_unchanged_unfinished_requires_two_unambiguous_counts_from_one_source(self):
+        card = "HoYoLAB Planet Card"
+        for day, source in enumerate([None, None, card, card, "HoYoLAB Battle Chronicle"], start=1):
+            rows = [
+                {"type_id": "2", "collected": "3", "total": "10"} if day % 2 else
+                {"type": "plants", "collected": 3, "total": 10},
+                {"type_id": 1, "collected": 0, "total": 5},
+                {"type_id": 3, "collected": 4, "total": 4},
+                {"type_id": 4, "collected": 1, "total": 10 + day},
+                {"type_id": 5, "collected": day, "total": 10},
+                {"type_id": 6, "collected": 1},
+                {"type": "ambiguous", "collected": 2, "total": 7},
+            ]
+            if day == 3:
+                rows.extend([{"type": "ambiguous", "collected": 3, "total": 7},
+                             {"type": "one-off", "collected": 1, "total": 3}])
+            self.book.remember({"role": {"uid": "1", "server": "home"}, "source": source,
+                                "observed_at": f"2026-03-0{day}T08:00:00Z", "facts": {"omnidex": {"categories": rows}}})
+            if day in (2, 5):
+                self.assertEqual(self.book.changes("1", "home")["unchanged_unfinished"], [])
+        same = self.book.changes("1", "home", source=card)["unchanged_unfinished"]
+        self.assertEqual([(row["category"], row["remaining"]) for row in same], [("creatures", 5), ("plants", 7)])
+
     def test_source_filter_precedes_baseline_and_pagination(self):
         card, chronicle = "HoYoLAB Planet Card", "HoYoLAB Battle Chronicle"
         for day, source in enumerate([card, chronicle, card, chronicle, card, chronicle], start=1):

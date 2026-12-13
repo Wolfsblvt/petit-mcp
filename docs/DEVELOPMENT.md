@@ -250,6 +250,8 @@ From a terminal, run `uv run petit-plan --state-dir PATH changes`, or `Runtime\p
 
 Use `changes --source "HoYoLAB Planet Card"` or `changes --source "HoYoLAB Battle Chronicle"` to compare counters within one source. These names also work as `source` on `get_observed_changes`, `get_progress_timeline` and `get_returning_player_brief`. The filter applies before choosing a baseline. Keep it when passing the timeline’s `next_since` as the next page’s `since`.
 
+Looking for a collection to revisit? **What changed?** and the terminal show unfinished Omnidex categories with the same collected count and total at both ends of a comparison from one source. The least complete comes first. The same list appears as `unchanged_unfinished` in `get_observed_changes` and under `planet_progress` in the returning player brief. Matching counts say nothing about play time or which items you found between readings.
+
 In the **What changed?** card, **Crop bids** shows when the latest price period ends. The label changes to **Bid period ended** when it closes. Historical prices stay visible. Open **Home price history** to see a grade’s earlier quotes, each with its own observation time and period end when available.
 
 To see named items, ask “Which catches did I report since Monday morning?” or run `uv run petit-plan changes --since 2026-03-02T08:00:00+01:00`. With a single matching planet, **Your collection reports** shows the latest report for each wanted or discovered item dated strictly after that time. A note edit can update the date. Earlier states and forgotten entries are unavailable. Omnidex totals alone never supply names.

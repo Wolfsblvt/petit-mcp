@@ -1,5 +1,6 @@
 """Comparable counters shared by saved Planet Card and Battle Chronicle observations."""
 
+from collections import Counter
 from typing import Literal
 
 CATEGORY_NAMES = {1: "creatures", 2: "plants", 3: "dishes", 4: "furniture", 5: "clothing", 6: "miscellaneous"}
@@ -45,6 +46,7 @@ def compare_readings(earlier: dict, latest: dict) -> dict:
     return {"status": "ok", "since": earlier["observed_at"], "until": latest["observed_at"],
             **note,
             "earlier_source": earlier.get("source"), "latest_source": latest.get("source"),
+            "unchanged_unfinished": unchanged_unfinished(earlier, latest),
             "changes": [{"field": key, "from": before[key], "to": after[key], "delta": after[key] - before[key]}
                         for key in comparable if before[key] != after[key]],
             "compared_fields": comparable, "incomparable_fields": sorted(before.keys() ^ after.keys()),
@@ -107,6 +109,21 @@ def collection_progress(card: dict, focus: CollectionFocus) -> dict:
             "latest_card_at": card.get("latest_card_at", card.get("observed_at")),
             "unfinished": unfinished, "complete": complete, "unranked": unranked,
             "coverage": "Category totals from this reading. Individual discoveries and play time are unknown."}
+
+
+def unchanged_unfinished(earlier: dict, latest: dict) -> list[dict]:
+    """Find unfinished categories with the same counts at both ends, least complete first."""
+    if not earlier.get("source") or earlier["source"] != latest.get("source"):
+        return []
+
+    def comparable(card):
+        progress = collection_progress(card, "least_complete")
+        # A duplicate category leaves no unambiguous pair to compare.
+        counts = Counter(row["category"] for group in ("unfinished", "complete", "unranked") for row in progress[group])
+        return {row["category"]: row for row in progress["unfinished"] if counts[row["category"]] == 1}
+
+    previous = comparable(earlier)
+    return [row for name, row in comparable(latest).items() if previous.get(name) == row]
 
 
 def collection_suggestion(card: dict, focus: CollectionFocus = "nearest_finish") -> dict | None:

@@ -1151,7 +1151,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(prior["latest_card_at"], result["until"])
                 self.assertEqual(prior["unranked"][0]["collected"], 3)
                 await share(other, role, 6, {"omnidex": {"categories": [{"type_id": 1, "collected": 2, "total": 5}]}})
-                await share(writer, role, 7, {"omnidex": {"categories": [{"type_id": 2, "collected": 4, "total": 7}]}})
+                for day in (6, 7):
+                    await share(writer, role, day, {"omnidex": {"categories": [{"type_id": 2, "collected": 4, "total": 7}]}})
+                same, = (await compare())["unchanged_unfinished"]
+                self.assertEqual((same["category"], same["remaining"]), ("plants", 3))
                 await share(writer, role, 8, {"profile": {"level": 9}})
                 plan = await answer(reader, "what_should_i_do_next", role)
                 suggestion, = plan["recommendations"]

@@ -1332,7 +1332,7 @@ def application(settings: CommunitySettings, keys=None):
     @app.tool(annotations=READ_LOCAL)
     async def get_observed_changes(uid: PlanetUid, server: Region, since: AwareDatetime | None = None,
                                    source: ReadingSource | None = None) -> dict:
-        """Compare the last two shared readings or use the last at or before since. Source filters both ends."""
+        """Compare the latest two shared readings or start at or before since. Filter by source to spot unchanged unfinished collections."""
         return await journal.changes(player_subject(), uid, server, since, source)
 
     @app.tool(title="What changed since I last played?", annotations=READ_LOCAL, meta={"ui": {"resourceUri": CHANGES_VIEW}})

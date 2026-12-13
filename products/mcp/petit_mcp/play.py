@@ -123,6 +123,11 @@ def display_changes(brief: dict, *, interactive: bool = False) -> str:
         if (any(unidentified.values()) if isinstance(unidentified, dict) else unidentified):
             details.append("Some rows had no item ID.")
         lines.extend(details or ["No changes identified between the two readings."])
+        if unfinished := section.get("unchanged_unfinished"):
+            lines.append("Unfinished collections with the same count")
+            for item in unfinished:
+                lines.append(f"   {plain(item['category'])} · {item['collected']} of {item['total']}")
+            lines.append("Both readings show these counts. They can’t tell what you played in between.")
     lines.extend(["", brief["coverage"]])
     return "\n".join(lines)
 

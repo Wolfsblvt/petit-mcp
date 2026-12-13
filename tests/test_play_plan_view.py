@@ -23,6 +23,7 @@ def save_visits(state):
         stamp = f"2026-03-0{day}T08:00:00Z"
         for server in ("garden", "hill"):
             facts = {"profile": {"level": day if server == "hill" else 9}}
+            facts["omnidex"] = {"categories": [{"type_id": 2, "collected": 3, "total": 10}]}
             if day != 3:
                 entries = [{"name": "Aster"}, {}] if day == 1 else [{"name": "Rue"}]
                 facts["neighbors"] = {"entries": entries}
@@ -1159,6 +1160,7 @@ async def browser_specimen():
                     await deliver(id=request["id"], result={"structuredContent": answer.structuredContent})
                     await frame.get_by_text("Profile / Level · 1 → 3").wait_for()
                     await frame.get_by_text("These sources may count differently.", exact=False).wait_for()
+                    assert "Unfinished collections" not in await frame.locator("#planet").inner_text()
                     await frame.get_by_text("Newly listed · Rue").wait_for()
                     await frame.get_by_text("Unnamed entries · 1 earlier, 0 latest").wait_for()
                     dates = await frame.locator("#planet .comparison .source:first-of-type").all_text_contents()
@@ -1185,6 +1187,9 @@ async def browser_specimen():
                     await page.wait_for_function("requests.length === 2")
                     assert await page.evaluate("requests[1].params.structuredContent.progress_source") == "HoYoLAB Planet Card"
                     assert "may count differently" not in await frame.locator("#planet").inner_text()
+                    await frame.get_by_text("plants · 3 of 10", exact=True).wait_for()
+                    assert "what you played in between" in await frame.locator("#planet").inner_text()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     assert "Wheat · 11 → 13" in await frame.locator("#shop").inner_text()
                     await frame.get_by_role("button", name="All sources").click()
                     await page.wait_for_function("requests.length === 3")
@@ -1192,6 +1197,7 @@ async def browser_specimen():
                     assert reset["params"]["arguments"]["source"] is None
                     await deliver(id=reset["id"], result={"structuredContent": answer.structuredContent})
                     await page.wait_for_function("requests.length === 4")
+                    assert "Unfinished collections" not in await frame.locator("#planet").inner_text()
                     await page.evaluate("window.requests=[]")
 
                     # The grade lookup has its own date window and stays independent of planet and source.

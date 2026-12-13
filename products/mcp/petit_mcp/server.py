@@ -141,7 +141,7 @@ async def plan_omnidex_rewards(uid: str | None = None, server: Region | None = N
 
 @mcp.tool(annotations=READ_LOCAL)
 def get_observed_changes(uid: str, server: str, since: datetime | None = None, source: ReadingSource | None = None) -> dict:
-    """Compare the latest two observations or use the last at or before since. Choose a source to filter both readings."""
+    """Compare the latest two readings or start at or before since. Filter by source to spot unchanged unfinished collections."""
     return journal().changes(uid, server, since, source=source)
 
 

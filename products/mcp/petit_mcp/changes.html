@@ -107,6 +107,13 @@
         for (const row of rows.slice(3)) more.append(element("p", row));
         section.append(more);
       }
+      if (data.unchanged_unfinished?.length) {
+        section.append(element("strong", "Unfinished collections with the same count"));
+        for (const item of data.unchanged_unfinished) {
+          section.append(element("p", item.category + " · " + item.collected + " of " + item.total));
+        }
+        notes.unshift("Both readings show these counts. They can’t tell what you played in between.");
+      }
       for (const note of notes) section.append(element("p", note, "source"));
       if (data.earlier_unnamed_rows != null) {
         section.append(element("p", "A change in displayed names alone can’t confirm a move.", "source"));

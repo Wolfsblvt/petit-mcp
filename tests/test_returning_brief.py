@@ -125,15 +125,19 @@ class ReturningBrief(unittest.TestCase):
             play.main(["changes", "--since", "2026-03-02T09:00:00"])
 
     def test_source_choice_changes_both_planet_readings_in_the_terminal(self):
+        omnidex = {"categories": [{"type_id": 2, "collected": 3, "total": 10}]}
         for day in (1, 2, 3, 4):
             self.book.remember({"role": {"uid": "123", "server": "test"},
                                 "source": "HoYoLAB Planet Card" if day % 2 else "HoYoLAB Battle Chronicle",
-                                "observed_at": f"2026-03-0{day}T08:00:00Z", "facts": {"profile": {"level": day}}})
+                                "observed_at": f"2026-03-0{day}T08:00:00Z",
+                                "facts": {"profile": {"level": day}, "omnidex": omnidex}})
         with redirect_stdout(StringIO()) as output:
             play.main(["changes", "--source", "HoYoLAB Planet Card"])
         self.assertIn("Profile / Level: 1 to 3", output.getvalue())
+        self.assertIn("plants · 3 of 10", output.getvalue())
         self.assertNotIn("may count differently", output.getvalue())
         self.assertIn("may count differently", play.display_changes(get_returning_player_brief()))
+        self.assertNotIn("Unfinished collections", play.display_changes(get_returning_player_brief()))
 
     def test_names_compare_only_dated_rosters_on_the_selected_planet(self):
         role = {"uid": "42", "server": "test"}
