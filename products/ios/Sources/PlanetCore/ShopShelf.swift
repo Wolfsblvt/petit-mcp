@@ -1,0 +1,116 @@
+import Foundation
+
+/// One observed shelf. A missing section is not a reading of an empty shelf.
+struct ShopShelf: Codable, Equatable, Sendable {
+    enum Section: String, Codable, CaseIterable, Sendable { case seeds, goods }
+
+    struct Item: Codable, Equatable, Sendable {
+        let id: String?
+        let name: String?
+
+        private enum CodingKeys: String, CodingKey { case id, name }
+
+        init(from decoder: Decoder) throws {
+            let row = try decoder.container(keyedBy: CodingKeys.self)
+            let key = (try? row.decode(String.self, forKey: .id)) ?? (try? row.decode(Int.self, forKey: .id)).map(String.init)
+            id = key?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? key : nil
+            name = try? row.decode(String.self, forKey: .name)
+        }
+
+        var label: String {
+            let title = name?.isEmpty == false ? name : nil
+            guard let id else { return (title ?? "Unnamed item") + " · ID unknown" }
+            return title.map { "\($0) [\(id)]" } ?? "Item \(id)"
+        }
+    }
+
+    let section: Section
+    let observedAt: Date
+    let items: [Item]
+
+    static func readings(at date: Date, seeds: [Item]?, goods: [Item]?) -> [Self] {
+        var shelves: [Self] = []
+        if let seeds { shelves.append(Self(section: .seeds, observedAt: date, items: seeds)) }
+        if let goods { shelves.append(Self(section: .goods, observedAt: date, items: goods)) }
+        return shelves
+    }
+
+    static func merged(_ readings: [Self]) throws -> [Self]? {
+        if readings.isEmpty { return nil }
+        var result: [Self] = []
+        for section in Section.allCases {
+            var byDate: [Date: Self] = [:]
+            for reading in readings where reading.section == section {
+                if let saved = byDate[reading.observedAt], saved != reading {
+                    throw HomeShopJournal.ImportError.conflictingReadings
+                }
+                byDate[reading.observedAt] = reading
+            }
+            result += byDate.values.sorted { $0.observedAt < $1.observedAt }
+        }
+        return result
+    }
+}
+
+/// Membership changes compare two displays of the same shelf, independently of crop price periods.
+public struct ShopShelfComparison: Identifiable, Sendable {
+    public let id: String
+    public let observedAt: Date?
+    public let previousDate: Date?
+    public let listed: [String]
+    public let changes: [String]
+
+    init(_ section: ShopShelf.Section, readings: [ShopShelf]) {
+        id = section.rawValue.capitalized
+        let pair = readings.filter { $0.section == section }.suffix(2)
+        let latest = pair.last
+        observedAt = latest?.observedAt
+        listed = latest?.items.map(\.label) ?? []
+        guard pair.count == 2, let before = pair.first, let latest else {
+            previousDate = nil
+            changes = [latest == nil ? "No saved reading of this shelf." : "Save another display of this shelf to compare."]
+            return
+        }
+        previousDate = before.observedAt
+        var lines = Self.difference(latest, from: before, confirmed: "Newly listed", uncertain: "Possibly new")
+        lines += Self.difference(before, from: latest, confirmed: "No longer listed", uncertain: "Possibly gone")
+        if before.items.contains(where: { $0.id == nil }) || latest.items.contains(where: { $0.id == nil }) {
+            lines.append("Some items have no ID. Only changes between identifiable items are certain.")
+        } else if lines.isEmpty {
+            lines.append("The same items were listed both times.")
+        }
+        changes = lines
+    }
+
+    private static func difference(_ display: ShopShelf, from other: ShopShelf, confirmed: String, uncertain: String) -> [String] {
+        var seen = Set(other.items.compactMap(\.id))
+        let status = other.items.contains { $0.id == nil } ? uncertain : confirmed
+        return display.items.compactMap { item in
+            guard let id = item.id, seen.insert(id).inserted else { return nil }
+            return "\(status) · \(item.label)"
+        }
+    }
+
+    public var report: String {
+        var lines = [id]
+        if let observedAt { lines.append("Latest display · " + observedAt.ISO8601Format()) }
+        if let previousDate { lines.append("Compared with " + previousDate.ISO8601Format()) }
+        lines += changes
+        if observedAt != nil {
+            lines.append(listed.isEmpty ? "No items listed." : "Listed: " + listed.joined(separator: ", "))
+        }
+        return lines.joined(separator: "\n")
+    }
+}
+
+extension HomeShopReading {
+    public var shopShelves: [ShopShelfComparison] {
+        ShopShelf.Section.allCases.map { ShopShelfComparison($0, readings: shelves ?? []) }
+    }
+
+    public var hasOtherShelves: Bool {
+        shelves?.contains { $0.observedAt != observedAt } == true
+    }
+
+    public static let stockCoverage = "Starmigo home shop. These displays have no planet ID. Quantities, prices and current availability are unknown."
+}

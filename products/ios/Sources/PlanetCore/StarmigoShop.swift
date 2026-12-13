@@ -36,7 +36,13 @@ public enum StarmigoShop {
             }));
             const raw = envelope.data.crop_countdown?.refresh_end_time;
             const deadline = typeof raw === "string" && /^[0-9]+$/.test(raw) ? Number(raw) : raw;
-            const display = { bids, deadline: Number.isSafeInteger(deadline) && deadline > 0 ? deadline : null };
+            const shelf = rows => Array.isArray(rows) ? rows.map(row => ({
+                id: itemID(row?.item_id), name: typeof row?.name === "string" ? row.name : null
+            })) : null;
+            const display = {
+                bids, deadline: Number.isSafeInteger(deadline) && deadline > 0 ? deadline : null,
+                seeds: shelf(envelope.data.seeds), goods: shelf(envelope.data.goods)
+            };
             if (includingBoard) {
                 if (location.origin !== expectedOrigin || location.pathname !== expectedPath) return "wrong_page";
                 try {
@@ -73,13 +79,17 @@ public enum StarmigoShop {
             struct Display: Decodable {
                 struct Board: Decodable { let rowsSeen: Int; let offers: [CropBoard.Offer] }
                 let bids: [HomeShopReading.Bid]
+                let seeds: [ShopShelf.Item]?
+                let goods: [ShopShelf.Item]?
                 let deadline: Int?
                 let board: Board?
             }
             let display = try JSONDecoder().decode(Display.self, from: Data(value.utf8))
             let now = Date()
-            return HomeShopReading(observedAt: now, endsAt: display.deadline.map { Date(timeIntervalSince1970: Double($0)) },
-                                   bids: display.bids, board: display.board.map { CropBoard(observedAt: now, rowsSeen: $0.rowsSeen, offers: $0.offers) })
+            var reading = HomeShopReading(observedAt: now, endsAt: display.deadline.map { Date(timeIntervalSince1970: Double($0)) },
+                                          bids: display.bids, board: display.board.map { CropBoard(observedAt: now, rowsSeen: $0.rowsSeen, offers: $0.offers) })
+            reading.shelves = try ShopShelf.merged(ShopShelf.readings(at: now, seeds: display.seeds, goods: display.goods))
+            return reading
         }
     }
 }

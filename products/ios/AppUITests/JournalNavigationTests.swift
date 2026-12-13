@@ -598,6 +598,12 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
         openJournalRow("Home crop bids", in: app)
         app.buttons["Explore a sample shop"].tap()
+        app.buttons["Seeds and goods"].tap()
+        XCTAssertTrue(app.staticTexts["Newly listed · Rice Seeds [42]"].waitForExistence(timeout: 5))
+        let cup = app.staticTexts["No longer listed · Blue Cup [51]"]
+        if !cup.exists { app.swipeUp() }
+        XCTAssertTrue(cup.waitForExistence(timeout: 5))
+        goBack(in: app)
         app.buttons["Home price history"].tap()
         XCTAssertTrue(app.navigationBars["Home price history"].waitForExistence(timeout: 5))
         let range = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Observed low 13 · high 17")).firstMatch

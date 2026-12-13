@@ -302,6 +302,9 @@ public struct LocalPlanetSession: Sendable {
                       RecipeLookup.tool, NeighborLookup.tool, OmnidexLookup.tool]
         let sharedTools = guides + [NeighborLookup.plan, planTool, PlayGoalTools.list, PlayGoalTools.tasks, PlayGoalTools.setTask, PlayGoalTools.change]
         let shopTools = scope == .personal && homeShop != nil ? [
+            Tool(name: "get_shop_stock_changes", title: "Which seeds and goods changed?",
+                 description: "Read the two most recent saved displays of each home shelf. Compare listings by item ID, without assuming quantity or current availability.",
+                 inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "check_price_watches", title: "Which price targets have been met?",
                  description: "Check device targets against the saved Starmigo display and its recorded period.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
@@ -489,6 +492,10 @@ public struct LocalPlanetSession: Sendable {
                 } else {
                     throw MCPError.invalidParams("Set a positive minimum for a listed grade, or remove by ID without a minimum.")
                 }
+            case "get_shop_stock_changes":
+                guard let homeShop else { throw MCPError.invalidParams("Open a home shop reading first.") }
+                let prefix = sampleDate == nil ? "" : "Sample shelves.\n"
+                answer = prefix + homeShop.shopShelves.map(\.report).joined(separator: "\n\n") + "\n" + HomeShopReading.stockCoverage
             case "get_home_crop_bids":
                 guard let homeShop else { throw MCPError.invalidParams("Open a home shop reading first.") }
                 let arguments = request.arguments ?? [:]

@@ -33,6 +33,7 @@ final class StarmigoShopTests: XCTestCase {
     @MainActor func testReviewedDisplaySavesAndReopensOverMCP() async throws {
         let web = try await browser(reply: """
           {retcode:0, data:{player:{avatar_url:'fixture-private-profile'},visit_code:'fixture-private-code',
+            seeds:[{item_id:42,name:'Rice Seeds',seller:'fixture-private-merchant'}],
             crops:[{item_id:41,name:'Wheat',price:17},{item_id:'42',name:'Pear',price:null}],
             crop_countdown:{refresh_end_time:'1797076800'}}}
           """)
@@ -63,7 +64,11 @@ final class StarmigoShopTests: XCTestCase {
         XCTAssertNil(reopened?.board)
         let plan = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), homeShop: reopened)
         let answer = try await plan.answer("get_home_crop_bids", cropUnits: 8)
+        let shelves = try await plan.answer("get_shop_stock_changes")
         await plan.close()
+        XCTAssertTrue(shelves.contains("No longer listed · Wheat Seeds [41]"), shelves)
+        XCTAssertTrue(shelves.contains("No longer listed · Blue Cup [51]"), shelves)
+        XCTAssertFalse(shelves.contains("Sample Garden"))
         XCTAssertTrue(answer.contains("136 Dough for 8"))
         XCTAssertTrue(answer.contains("No crop board from the same visit"))
         XCTAssertFalse(answer.contains("Sample Garden"))

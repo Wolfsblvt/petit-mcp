@@ -45,7 +45,7 @@ final class HomeShopTests: XCTestCase {
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "fixture"))
         let planet = try await LocalPlanetSession.open(in: scope, readings: [], goals: PlayGoalJournal(), homeShop: reopened)
         let questions = try await planet.questions()
-        XCTAssertFalse(questions.contains { $0.id == "get_home_crop_bids" })
+        XCTAssertFalse(questions.contains { $0.id == "get_home_crop_bids" || $0.id == "get_shop_stock_changes" })
         await planet.close()
     }
 
@@ -79,6 +79,67 @@ final class HomeShopTests: XCTestCase {
         _ = try await journal.clearHistory(of: cleared, keepSelected: false)
         let forgotten = try await journal.read()
         XCTAssertNil(forgotten)
+    }
+
+    func testShelfDatesAndPersonalChatAcrossImportAndClear() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("shop.json")
+        let journal = HomeShopJournal(file: file)
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-shop", withExtension: "json", subdirectory: "Fixtures"))
+        let first = try await journal.importFile(url)
+        let repeated = try await journal.importFile(url)
+        XCTAssertEqual(first, repeated)
+        let shelves = repeated.shopShelves
+        XCTAssertEqual(shelves.map(\.changes), [["Newly listed · Rice Seeds [42]"], ["No longer listed · Blue Cup [51]"]])
+        XCTAssertNotEqual(shelves.first?.previousDate, shelves.last?.previousDate)
+        XCTAssertTrue(repeated.hasOtherShelves)
+        let personal = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(),
+                                                          homeShop: repeated, samplePrices: true)
+        let questions = try await personal.questions()
+        XCTAssertTrue(questions.contains { $0.id == "get_shop_stock_changes" })
+        let answer = try await personal.answer("get_shop_stock_changes")
+        await personal.close()
+        XCTAssertTrue(answer.contains("Sample shelves."))
+        XCTAssertTrue(answer.contains("No items listed."))
+        XCTAssertTrue(answer.contains("2026-02-27"))
+        XCTAssertFalse(answer.contains("Sample Garden"))
+        let kept = try await journal.clearHistory(of: repeated, keepSelected: true)
+        let reopened = try await HomeShopJournal(file: file).read()
+        XCTAssertEqual(kept, reopened)
+        XCTAssertEqual(kept?.hasOtherShelves, false)
+        XCTAssertEqual(kept?.shopShelves.first?.listed, ["Wheat Seeds [41]", "Rice Seeds [42]"])
+        XCTAssertNil(kept?.shopShelves.first?.previousDate)
+        XCTAssertFalse(try String(contentsOf: file, encoding: .utf8).contains("Blue Cup"))
+    }
+
+    func testPartialShelvesQualifyOnlyTheUncertainDirectionAndRejectConflictingImports() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let journal = HomeShopJournal(file: directory.appendingPathComponent("shop.json"))
+        func seeds(_ day: Int, _ rows: [[String: Any]]) throws -> Data {
+            var display = shop(day, crops: [])
+            display["facts"] = ["crops": [], "seeds": rows]
+            return try packet(display)
+        }
+        let partial = try seeds(1, [["id": " ", "name": "Unknown"], ["id": 41]])
+        _ = try await journal.importReading(partial)
+        let displayed = try await journal.importReading(seeds(2, [["id": "42"], ["id": "42"]]))
+        let changes = try XCTUnwrap(displayed.shopShelves.first?.changes)
+        XCTAssertEqual(Array(changes.prefix(2)), ["Possibly new · Item 42", "No longer listed · Item 41"])
+        XCTAssertNil(displayed.shopShelves.last?.observedAt)
+        let missing = try await journal.importReading(packet(shop(3, crops: [])))
+        XCTAssertEqual(missing.shopShelves.first?.observedAt, displayed.observedAt)
+        let last = try await journal.importReading(seeds(4, [["id": "43"], [:]]))
+        let lines = try XCTUnwrap(last.shopShelves.first?.changes)
+        XCTAssertTrue(lines.contains("Newly listed · Item 43"))
+        XCTAssertEqual(lines.filter { $0 == "Possibly gone · Item 42" }.count, 1)
+        do {
+            _ = try await journal.importReading(seeds(4, []))
+            XCTFail("Conflicting shelves at the same time must not overwrite the journal")
+        } catch HomeShopJournal.ImportError.conflictingReadings { }
+        let saved = try await journal.read()
+        XCTAssertEqual(saved, last)
     }
 
     func testPriceHistoryPagesWithinTheSameMillisecond() throws {

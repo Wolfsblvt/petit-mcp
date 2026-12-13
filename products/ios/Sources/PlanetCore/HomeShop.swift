@@ -15,6 +15,7 @@ public struct HomeShopReading: Codable, Equatable, Sendable {
     public internal(set) var board: CropBoard?
     // Older single-display journals decode with no history.
     var otherPrices: [HomePrices]?
+    var shelves: [ShopShelf]?
 
     public func price(for bid: Bid, units: Int? = nil) -> String {
         guard let value = bid.unitPrice else { return "Price unknown" }
@@ -90,6 +91,7 @@ public actor HomeShopJournal {
         if let previous { prices.append(HomePrices(previous)) }
         prices.append(contentsOf: reading.otherPrices ?? [])
         selected.otherPrices = try Self.history(prices, excluding: reading.observedAt)
+        selected.shelves = try ShopShelf.merged((previous?.shelves ?? []) + (reading.shelves ?? []))
         try write(selected)
         return selected
     }
@@ -103,6 +105,7 @@ public actor HomeShopJournal {
         }
         var selected = reading
         selected.otherPrices = nil
+        selected.shelves = try ShopShelf.merged((reading.shelves ?? []).filter { $0.observedAt == reading.observedAt })
         try write(selected)
         return selected
     }
@@ -135,6 +138,12 @@ public actor HomeShopJournal {
             latest.board = board.display()
         }
         latest.otherPrices = try history(displays.map(HomePrices.init), excluding: latest.observedAt)
+        var shelves = try (packet.home_stock_history ?? []).map { try $0.reading() }
+        if let shop = packet.markets?.shop, shop.source == "Starmigo", shop.kind == "shop",
+           let date = PlanetReading.instant(shop.observed_at) {
+            shelves += ShopShelf.readings(at: date, seeds: shop.facts.seeds, goods: shop.facts.goods)
+        }
+        latest.shelves = try ShopShelf.merged(shelves)
         return latest
     }
 }
@@ -155,6 +164,18 @@ private struct Packet: Decodable {
     let format: String
     let markets: Markets?
     let home_price_history: [Shop]?
+    let home_stock_history: [ShelfPacket]?
+}
+
+private struct ShelfPacket: Decodable {
+    let section: ShopShelf.Section
+    let observed_at: String
+    let items: [ShopShelf.Item]
+
+    func reading() throws -> ShopShelf {
+        guard let date = PlanetReading.instant(observed_at) else { throw HomeShopJournal.ImportError.unsupportedPacket }
+        return ShopShelf(section: section, observedAt: date, items: items)
+    }
 }
 
 private struct BoardPacket: Decodable {
@@ -189,6 +210,8 @@ private struct BoardPacket: Decodable {
 private struct Shop: Decodable {
     struct Facts: Decodable {
         let crops: [Crop]?
+        let seeds: [ShopShelf.Item]?
+        let goods: [ShopShelf.Item]?
         let crop_refresh_end_unix: Identifier?
     }
     struct Crop: Decodable { let id: Identifier?; let name: String?; let unit_price: Int? }
