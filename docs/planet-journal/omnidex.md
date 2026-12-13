@@ -48,6 +48,8 @@ In Planet chat, try “Add Blue fin and Gold beetle to my wanted creatures.” T
 
 Choose **My collection notes → Plan a creature outing** to search English names and add a creature. **Listed here** shows where it can appear. Choose the season, weather and hour you see in the game. Stops with more catches that fit your report appear first. **Check conditions** marks catches with missing rules or an exact changeover hour. These break ties between stops with the same number of matches.
 
+If you remember a clue, search **My collection notes** and tap **Plan an outing with this clue**. The outing uses the phrase across this planet’s wanted creatures, independent of the report date filter. Edit **Wanted creature or clue** to narrow the stops and later times, or tap **Show all wanted creatures** to clear the filter. In chat, try “Which of my wanted creatures did I mark near the bridge, and when should I look for them?” The local tool accepts the phrase as `query`.
+
 **Location** can narrow the outing to Hexia, Tafa or the Starsea islets. **Any** ranks islets and shows each creature’s clues across locations. A mainland catch window cannot qualify an islet stop. Confirm unlocks and sightings in game.
 
 Under **Your targets**, tap **Caught** beside a name to mark it discovered and recalculate the stops. **Undo catch** puts it back on the route. Both keep your clue and leave official counts alone.

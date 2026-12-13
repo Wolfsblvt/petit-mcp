@@ -10,11 +10,20 @@ struct CreatureOutingView: View {
     @State private var plan: PlayGoals?
     @State private var lastCatch: CollectionNote?
     @FocusState private var searching: Bool
+    @FocusState private var filtering: Bool
     @State private var conditions = CreatureGuide.Conditions()
     @State private var query = ""
+    @State private var wantedQuery: String
     @State private var error: String?
     @State private var attempt = 0
     @State private var saving = false
+
+    init(journal: PlayGoalJournal, scope: PlayGoalScope, sample: Bool, clue: String = "") {
+        self.journal = journal
+        self.scope = scope
+        self.sample = sample
+        _wantedQuery = State(initialValue: clue)
+    }
 
     var body: some View {
         List {
@@ -25,7 +34,8 @@ struct CreatureOutingView: View {
                 }
             }
             if let guide, let plan {
-                let outing = guide.outing(for: plan.collectionNotes, conditions: conditions)
+                let wanted = plan.wantedCreatures(matching: wantedQuery)
+                let outing = guide.outing(for: wanted, conditions: conditions)
                 Section {
                     TextField("Find a creature by name", text: $query)
                         .focused($searching)
@@ -50,6 +60,19 @@ struct CreatureOutingView: View {
                     Text(sample ? "Sample creatures" : "Find a target")
                 } footer: {
                     Text("Add a creature to this planet’s wanted list. Search and matching happen on this device.")
+                }
+                if !wanted.isEmpty || !wantedQuery.isEmpty {
+                    Section("On your wanted list") {
+                        TextField("Wanted creature or clue", text: $wantedQuery)
+                            .focused($filtering)
+                        if !wantedQuery.isEmpty {
+                            if wanted.isEmpty { Text("No wanted creatures match this search.") }
+                            Button("Show all wanted creatures") {
+                                filtering = false
+                                wantedQuery = ""
+                            }
+                        }
+                    }
                 }
                 if !outing.targets.isEmpty {
                     filters
@@ -105,6 +128,7 @@ struct CreatureOutingView: View {
             } else if error == nil { ProgressView("Checking creatures and islets…") }
         }
         .navigationTitle("Creature outing")
+        .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) {
             if let lastCatch {
                 VStack(spacing: 6) {

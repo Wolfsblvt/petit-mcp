@@ -284,9 +284,11 @@ final class PublicGuideTests: XCTestCase {
     func testCreatureToolRanksSharedStopsWithoutSendingPlayerNames() async throws {
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
         let journal = PlayGoalJournal()
-        for name in ["Gold beetle", "Blue fin", "Unlisted sample"] {
+        for name in ["Gold beetle", "Unlisted sample"] {
             try await journal.recordCollection(name, category: .creatures, state: .wanted, replacing: nil, in: scope)
         }
+        try await journal.recordCollection("Blue fin", category: .creatures, state: .wanted,
+                                           note: "By the bridge", replacing: nil, in: scope)
         try await journal.recordCollection("Pond snail", category: .creatures, state: .discovered, replacing: nil, in: scope)
         let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: fixtureReader())
         let tools = try await session.catalogue()
@@ -296,6 +298,16 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertFalse(night.contains("Try Sample Bend"))
         XCTAssertTrue(night.contains("No unique English match · Unlisted sample"))
         XCTAssertFalse(night.contains("Pond snail"))
+        let filtered = try await tools.perform("plan_creature_outing", argumentsJSON:
+            #"{"query":" BRIDGE ", "planet_hour":12}"#)
+        XCTAssertTrue(filtered.contains("Try Sample Bend at 19:00 today in game for Blue fin."), filtered)
+        XCTAssertTrue(filtered.contains("Your note · By the bridge"))
+        XCTAssertFalse(filtered.contains("Gold beetle"))
+        XCTAssertFalse(filtered.contains("Unlisted sample"))
+        let caught = try await tools.perform("plan_creature_outing", argumentsJSON: #"{"query":"snail"}"#)
+        XCTAssertTrue(caught.contains("No wanted creatures matched"))
+        let blank = try? await tools.perform("plan_creature_outing", argumentsJSON: #"{"query":" "}"#)
+        XCTAssertNil(blank)
         let day = try await tools.perform("plan_creature_outing", argumentsJSON: #"{"planet_hour":12}"#)
         XCTAssertTrue(day.contains("Sample Bend · Open the sample river route\nCheck conditions · Gold beetle"), day)
         XCTAssertFalse(day.contains("Fits your report · Blue fin"))

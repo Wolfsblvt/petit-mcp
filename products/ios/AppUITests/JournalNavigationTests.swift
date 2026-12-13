@@ -1450,6 +1450,14 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Listed here · Blue fin"].exists)
         XCTAssertTrue(app.staticTexts["Open the sample river route"].exists)
         XCTAssertFalse(app.staticTexts["Sample Grove"].exists)
+        let filter = app.textFields["Wanted creature or clue"]
+        guard filter.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        filter.tap()
+        filter.typeText("beetle")
+        XCTAssertTrue(app.staticTexts["No wanted creatures match this search."].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Sample Bend"].exists)
+        app.buttons["Show all wanted creatures"].tap()
+        XCTAssertTrue(app.staticTexts["Sample Bend"].waitForExistence(timeout: 5))
         let location = app.descendants(matching: .any).matching(identifier: "outing-location").firstMatch
         location.tap()
         app.buttons["Hexia"].tap()

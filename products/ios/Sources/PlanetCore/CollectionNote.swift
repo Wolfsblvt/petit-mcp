@@ -66,6 +66,12 @@ extension Array where Element == CollectionNote {
 }
 
 extension PlayGoals {
+    /// Keep the player's clue on the phone and apply it before ranking stops and later catch windows.
+    public func wantedCreatures(matching phrase: String) -> [CollectionNote] {
+        let query = phrase.trimmingCharacters(in: .whitespacesAndNewlines)
+        return collectionNotes.filter { $0.category == .creatures && $0.state == .wanted && $0.matches(query) }
+    }
+
     public func collectionEntry(named name: String, category: CollectionNote.Category) -> CollectionNote? {
         let key = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return collectionNotes.first { $0.category == category && $0.name.lowercased() == key }

@@ -88,8 +88,9 @@ struct CollectionNotesView: View {
                 Button("Add entry") { editor = Draft(existing: nil) }
                 Button("Add several names") { addingPage = true }
                 if category == nil || category == .creatures {
-                    NavigationLink("Plan a creature outing") {
-                        CreatureOutingView(journal: journal, scope: scope, sample: sample)
+                    let clue = search.trimmingCharacters(in: .whitespacesAndNewlines)
+                    NavigationLink(clue.isEmpty ? "Plan a creature outing" : "Plan an outing with this clue") {
+                        CreatureOutingView(journal: journal, scope: scope, sample: sample, clue: clue)
                     }
                 }
             } footer: {

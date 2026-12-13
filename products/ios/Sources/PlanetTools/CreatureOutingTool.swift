@@ -1,11 +1,13 @@
+import Foundation
 import MCP
 import PlanetCore
 
 /// Use the in-game conditions supplied by the player. The phone's clock and weather can differ.
 enum CreatureOutingTool {
     static let tool = Tool(name: "plan_creature_outing", title: "Where could I find my wanted creatures?",
-        description: "Match wanted creatures with Miracle Parade by English name. Choose a biome for a local outing, or omit to rank Starsea islets and show all habitats. Use only reported game conditions. Missing rules are uncertain.",
+        description: "Match wanted creatures with Miracle Parade by English name. Use query to narrow the wanted list by name or clue. Choose a biome or omit to rank Starsea islets and show all habitats. Use only reported game conditions. Missing rules are uncertain.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
+            "query": ["type": "string", "minLength": 1],
             "biome": ["type": "string", "enum": .array(CreatureGuide.Biome.allCases.map { .string($0.rawValue) })],
             "season": ["type": "string", "enum": ["spring", "summer", "autumn", "winter"]],
             "weather": ["type": "string", "enum": ["rain", "snow", "dry"]],
@@ -13,8 +15,15 @@ enum CreatureOutingTool {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func report(_ arguments: [String: Value], plan: PlayGoals, reader: CatalogueReader) async throws -> String {
-        guard arguments.keys.allSatisfy(["biome", "season", "weather", "planet_hour"].contains) else {
-            throw MCPError.invalidParams("Use the planet’s biome, season, weather or hour.")
+        guard arguments.keys.allSatisfy(["query", "biome", "season", "weather", "planet_hour"].contains) else {
+            throw MCPError.invalidParams("Use a name or clue and the planet’s biome, season, weather or hour.")
+        }
+        var query = ""
+        if let field = arguments["query"] {
+            guard case .string(let value) = field, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw MCPError.invalidParams("Supply part of a name or a written clue, or omit query.")
+            }
+            query = value
         }
         var conditions = CreatureGuide.Conditions()
         if let field = arguments["biome"] {
@@ -41,11 +50,13 @@ enum CreatureOutingTool {
             }
             conditions.hour = hour
         }
-        guard plan.collectionNotes.contains(where: { $0.category == .creatures && $0.state == .wanted }) else {
+        let wanted = plan.wantedCreatures(matching: query)
+        guard !wanted.isEmpty else {
+            if !query.isEmpty { return "No wanted creatures matched your search on this planet." }
             return "No creatures on this planet’s wanted list. Add one under My collection notes."
         }
         let guide = try await CreatureGuide.load(using: reader)
-        let outing = guide.outing(for: plan.collectionNotes, conditions: conditions)
+        let outing = guide.outing(for: wanted, conditions: conditions)
         let title = conditions.biome?.title ?? "Possible islet stops"
         var lines = [title + " · Check unlocks, weather and sightings in game."]
         if outing.stops.isEmpty { lines.append("No matching stops listed for these conditions.") }
