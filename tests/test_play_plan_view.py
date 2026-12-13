@@ -1861,6 +1861,7 @@ async def browser_specimen():
                     tools = {t.name: t for t in (await client.list_tools()).tools}
                     uri = tools["find_dishes_from_my_bag"].meta["ui"]["resourceUri"]
                     assert tools["plan_dish_discoveries"].meta["ui"]["resourceUri"] == uri
+                    assert tools["plan_crafting_session"].outputSchema["type"] == "object"
                     source = (await client.read_resource(uri)).contents[0].text
                     await page.evaluate("window.ready=false; window.requests=[]")
                     await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
@@ -1950,6 +1951,51 @@ async def browser_specimen():
                     assert "Orchard" not in await frame.locator("#card").inner_text()
                     assert await page.evaluate("requests.length") == 7
 
+                    # Keep the first pick while changing menus, then share a single stack across dishes.
+                    add_tart = frame.get_by_role("button", name="Add Pear Tart to cooking list")
+                    await add_tart.click()
+                    await frame.get_by_label("Crafts for Pear Tart", exact=True).fill("2")
+                    await add_tart.click()
+                    selected = frame.locator(".cooking-list")
+                    await selected.get_by_text("2 × Pear Tart", exact=True).wait_for()
+                    assert await selected.get_by_role("button", name="Remove Pear Tart").count() == 1
+                    await frame.get_by_role("button", name="Compare with my bag").click()
+                    request_id, args = await dish_request(8, "find_dishes_from_my_bag")
+                    toast = {"recipe_id": "recipe.12", "slug": "toast", "name": "Toast"}
+                    await deliver(id=request_id, result={"structuredContent": {**ideas,
+                        "menu": {**filtered, "compare_bag": True, "limit": 6}, "dishes": [toast]}})
+                    await frame.get_by_text("Toast", exact=True).click()
+                    await frame.get_by_role("button", name="Add Toast to cooking list").click()
+                    shared = selected.get_by_role("button", name="Check one bag for all")
+                    await shared.click()
+                    request_id, args = await dish_request(9, "plan_crafting_session")
+                    together = {**role, "language": "eng", "crafts_by_recipe": {"pear-tart": 2, "toast": 1}}
+                    assert args == together
+                    tart = {**batch, "name": "Pear Tart", "slug": "pear-tart",
+                            "requirements": [{**batch["requirements"][0], "stock": stock["slots"][0]}]}
+                    split = {"status": "ok", "stock_comparison": stock, "recipes": [tart, {**toast, "crafts": 1,
+                        "requirements": [{"label": "Fruit", "alternatives": [pear], "stock": {
+                            "needed": 1, "use": {}, "unfilled": 1, "minimum_short_from_recorded_counts": 0}}]}]}
+                    await deliver(id=request_id, result={"structuredContent": {**split, "recipes": [tart, tart]}})
+                    await selected.get_by_text("Couldn’t confirm the whole list", exact=False).wait_for()
+                    await shared.click()
+                    request_id, _ = await dish_request(10, "plan_crafting_session")
+                    await deliver(id=request_id, result={"structuredContent": split})
+                    await selected.get_by_text("1 still needed in this split", exact=True).wait_for()
+                    assert await selected.get_by_text("Use 3 × Pear", exact=False).count() == 1
+                    await selected.get_by_role("button", name="Find gathering stops").click()
+                    request_id, args = await dish_request(11, "plan_crafting_session")
+                    assert args == {**together, "find_stops": True}
+                    await deliver(id=request_id, result={"structuredContent": {**split, "gathering": guide}})
+                    await selected.get_by_text("Pear Tart · 1 × Fruit — Pear or Apple", exact=True).wait_for()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await selected.get_by_role("button", name="Remove Pear Tart").click()
+                    assert "Orchard" not in await selected.inner_text()
+                    assert await page.evaluate("requests.length") == 11
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": ideas})
+                    await frame.get_by_text("Discover a dish", exact=True).wait_for()
+                    assert await selected.is_hidden()
+
                     # Check a dish from a visit, keeping the time budget out of the recipe request.
                     source = (await client.read_resource("ui://petit-planet/play-plan-v1.html")).contents[0].text
                     await page.evaluate("window.ready=false; window.requests=[]")
@@ -1977,6 +2023,8 @@ async def browser_specimen():
                     assert args == {**role, "slug": "pear-tart", "language": "eng", "crafts": 2}
                     await deliver(id=request_id, result={"structuredContent": {**batch, "stock_comparison": stock}})
                     await frame.get_by_text("1 more needed", exact=True).wait_for()
+                    await add_tart.click()
+                    await selected.get_by_text("2 × Pear Tart", exact=True).wait_for()
                     assert await page.evaluate("requests.length") == 3
                     milestone = {"action": "Try Pear Tart.", "milestones": [{"track": "dishes"}],
                                  "dish_to_check": {**dish, "status": "candidate", "check": "Check the recipe unlock."}}

@@ -979,11 +979,13 @@
       const role = {uid, server};
       const language = toolArguments?.language ?? "eng";
       const editable = Boolean(hostCapabilities.serverTools && toolArguments);
+      const cooking = editable ? cookingList(role, language) : null;
+      if (cooking) block.append(cooking.panel);
       const pick = row.dish_to_check;
       if (pick?.status === "candidate") {
         block.append(element("p", pick.check));
         const detail = element("div", "", "dish-list");
-        appendDishes(detail, [pick], role, {language}, editable);
+        appendDishes(detail, [pick], role, {language}, editable, cooking);
         block.append(detail);
       }
       if (!editable) return;
@@ -1012,7 +1014,7 @@
               ? "Miracle Parade · " + (offset + 1) + "–" + (offset + dishes.length) + " of " + data.matching_or_unconfirmed
                 + ". Check unrecorded dishes in game. Each bag check uses your full counted stacks."
               : "No more dishes to suggest from this journal.";
-            appendDishes(list, dishes, role, data.menu, true);
+            appendDishes(list, dishes, role, data.menu, true, cooking);
             list.querySelector("summary")?.focus();
           });
         };

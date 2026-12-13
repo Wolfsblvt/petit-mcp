@@ -365,7 +365,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(tools[name].meta["securitySchemes"], [{"type": "oauth2", "scopes": [READ]}])
                         view, = (await session.read_resource(resources[uri].uri)).contents
                         self.assertIn("Compare with my bag", view.text)
-                    for name in ("plan_dish_discoveries", "find_dishes_from_my_bag", "match_catalogue_names", "plan_recipe_from_journal"):
+                    for name in ("plan_dish_discoveries", "find_dishes_from_my_bag", "match_catalogue_names",
+                                 "plan_recipe_from_journal", "plan_crafting_session"):
                         self.assertIsNotNone(tools[name].outputSchema)
                     for name in ("what_should_i_do_next", "get_returning_player_brief", "plan_snowfall_keepsake",
                                  "plan_seed_shopping", "get_web_check_in_calendar"):

@@ -19,6 +19,7 @@
           </fieldset>
         </form>
       </details>
+      <div id="cooking"></div>
       <p id="menu-status" role="status"></p>
       <div id="dishes" class="dish-list"></div>
       <fieldset id="pages" class="options goal-choice">
@@ -35,26 +36,26 @@
     </style>
     <script>
     const viewName = "dish guide";
-    function changeMenu(role, menu) {
+    function changeMenu(role, menu, cooking) {
       byId("menu-status").textContent = "Checking dishes…";
       readDishMenu(role, menu, data => {
         if (!data) {
           byId("menu-status").textContent = "Couldn’t confirm this menu. Your previous results are still here.";
           return;
         }
-        render({structuredContent: data});
+        render({structuredContent: data}, cooking);
         byId("menu-title").focus();
       });
     }
 
-    function filterMenu(event, role, menu, originalIngredient) {
+    function filterMenu(event, role, menu, originalIngredient, cooking) {
       event.preventDefault();
       const query = byId("ingredient").value.trim();
       const options = byId("ingredients");
       options.replaceChildren();
       const filters = {...menu, offset: 0, chef_level: byId("chef").valueAsNumber || null,
         cookware: byId("cookware").value.trim() || null};
-      const apply = id => changeMenu(role, {...filters, ingredient_id: id});
+      const apply = id => changeMenu(role, {...filters, ingredient_id: id}, cooking);
       if (query && query === originalIngredient) return apply(menu.ingredient_id);
       if (!query || /^forage\.[0-9]{1,24}$/.test(query)) return apply(query || null);
       byId("menu-status").textContent = "Looking up the ingredient…";
@@ -73,12 +74,14 @@
       });
     }
 
-    function render(result) {
+    function render(result, cooking) {
       const data = result?.structuredContent;
       if (result?.isError || !data?.menu || !data.role) return status("Couldn’t open the dish guide. Ask again later.");
       const {role, menu} = data;
       if (toolArguments && !samePlanet(role, toolArguments)) return status("Check the selected planet and ask again.");
       const editable = Boolean(hostCapabilities.serverTools && toolArguments);
+      if (editable && !cooking) cooking = cookingList(role, menu.language);
+      byId("cooking").replaceChildren(...(cooking ? [cooking.panel] : []));
       const bag = menu.compare_bag;
       const dishes = data.dishes ?? [];
       const ingredient = data.ingredient?.item?.name || menu.ingredient_id;
@@ -92,14 +95,14 @@
       const mode = byId("mode");
       mode.hidden = byId("dish-filters").hidden = !editable;
       mode.textContent = bag ? "Show discovery ideas" : "Compare with my bag";
-      mode.onclick = () => changeMenu(role, {...menu, compare_bag: !bag, offset: 0, limit: bag ? 8 : 6});
+      mode.onclick = () => changeMenu(role, {...menu, compare_bag: !bag, offset: 0, limit: bag ? 8 : 6}, cooking);
       byId("ingredient").value = ingredient ?? "";
       byId("chef").value = menu.chef_level ?? "";
       byId("cookware").value = menu.cookware ?? "";
       byId("ingredients").replaceChildren();
       byId("dish-filters").open = false;
       byId("menu-form").oninput = () => byId("ingredients").replaceChildren();
-      byId("menu-form").onsubmit = event => filterMenu(event, role, menu, ingredient);
+      byId("menu-form").onsubmit = event => filterMenu(event, role, menu, ingredient, cooking);
       const range = dishes.length === 1 ? "Dish " + (menu.offset + 1)
         : "Dishes " + (menu.offset + 1) + "–" + (menu.offset + dishes.length);
       byId("menu-status").textContent = dishes.length
@@ -107,12 +110,12 @@
         : data.action || (data.status === "ok" ? "No dishes on this page. Try different filters." : "Menu unavailable. Try again later.");
       const rows = byId("dishes");
       rows.replaceChildren();
-      appendDishes(rows, dishes, role, menu, editable);
+      appendDishes(rows, dishes, role, menu, editable, cooking);
       byId("pages").hidden = !editable || (!menu.offset && data.next_offset == null);
       byId("previous").hidden = !menu.offset;
       byId("next").hidden = data.next_offset == null;
-      byId("previous").onclick = () => changeMenu(role, {...menu, offset: Math.max(0, menu.offset - menu.limit)});
-      byId("next").onclick = () => changeMenu(role, {...menu, offset: data.next_offset});
+      byId("previous").onclick = () => changeMenu(role, {...menu, offset: Math.max(0, menu.offset - menu.limit)}, cooking);
+      byId("next").onclick = () => changeMenu(role, {...menu, offset: data.next_offset}, cooking);
       byId("coverage").textContent = data.coverage ?? "";
     }
     </script>

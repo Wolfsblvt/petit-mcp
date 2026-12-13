@@ -5,6 +5,10 @@
         padding: .4rem; color: var(--ink); background: var(--paper); font: inherit; }
       .dish-list fieldset { align-items: center; }
       .dish-list button { color: var(--paper); background: var(--leaf); }
+      .dish-list .options button[type=button] { color: var(--leaf); background: var(--paper); }
+      .cooking-list { margin-top: .75rem; border-block: 1px solid var(--rule); padding-bottom: .6rem; }
+      .cooking-list fieldset .options { justify-content: space-between; align-items: center; margin-bottom: .5rem; }
+      .cooking-list fieldset span { flex: 1 1 8rem; }
     </style>
     <script>
     const stockLabels = {
@@ -37,7 +41,116 @@
       });
     }
 
-    function batchView(dish, role, menu, lead) {
+    function appendSlots(output, stock, requirements) {
+      const records = new Map(stock.records_used.map(item => [item.item_id, item]));
+      const list = element("ul", "");
+      for (const requirement of requirements) {
+        const slot = requirement.stock;
+        const label = ingredientLabel(requirement);
+        const line = element("li", (slot.needed ?? "?") + " × " + label + (requirement?.grade ? " · " + requirement.grade : ""));
+        for (const [id, quantity] of Object.entries(slot.use)) {
+          const item = records.get(id);
+          line.append(element("p", "Use " + quantity + " × " + (item?.name || id) + " · " + seenAt(item?.observed_at), "source"));
+        }
+        if (slot.unfilled == null) line.append(element("p", "Check quantity in game."));
+        else if (slot.unfilled) {
+          let note = " unaccounted for · Check your bag";
+          if (slot.minimum_short_from_recorded_counts === slot.unfilled) note = " more needed";
+          else if (slot.minimum_short_from_recorded_counts != null) note = " still needed in this split";
+          line.append(element("p", slot.unfilled + note));
+        }
+        list.append(line);
+      }
+      if (list.childElementCount) output.append(list);
+      else output.append(element("p", "Check the ingredient list in game."));
+    }
+
+    function finishComparison(output, guide, dishes, compare) {
+      output.append(element("p", "Check grades and unlocks in game. Your saved counts haven’t changed.", "source"));
+      if (guide) appendGatheringStops(output, guide, dishes.length > 1 ? dishes : []);
+      if (!guide && dishes.some(dish => dish.requirements.some(row => row.stock.unfilled > 0 && row.alternatives.length))) {
+        const controls = element("div", "", "options");
+        const find = element("button", "Find gathering stops", "goal-choice");
+        find.type = "button";
+        find.onclick = () => compare(true);
+        controls.append(find);
+        output.append(controls, element("p", "Look up missing ingredients by public item ID on Miracle Parade.", "source"));
+      }
+    }
+
+    // The list lives only in this tool result. Paging the menu keeps the same list.
+    function cookingList(role, language) {
+      const recipes = new Map();
+      const panel = element("section", "", "cooking-list");
+      panel.hidden = true;
+      const title = element("h2", "Cook together");
+      title.tabIndex = -1;
+      const rows = element("fieldset", "", "goal-choice");
+      const actions = element("div", "", "options");
+      const check = element("button", "Check one bag for all", "goal-choice");
+      check.type = "button";
+      check.onclick = () => compare(false);
+      actions.append(check);
+      const output = element("div", "");
+      output.setAttribute("role", "status");
+      panel.append(title, element("p", "Temporary list · Adding a dish again replaces its quantity.", "source"),
+        rows, actions, output);
+
+      function update(dish, crafts) {
+        if (crafts && recipes.size >= 20 && !recipes.has(dish.slug)) {
+          output.textContent = "Compare up to 20 dishes. Remove one before adding another.";
+          title.focus();
+          return;
+        }
+        if (crafts) recipes.set(dish.slug, {slug: dish.slug, recipe_id: dish.recipe_id, name: dish.name, crafts});
+        else recipes.delete(dish.slug);
+        output.replaceChildren();
+        rows.replaceChildren();
+        panel.hidden = !recipes.size;
+        for (const recipe of recipes.values()) {
+          const label = recipe.name || recipe.slug;
+          const row = element("div", "", "options");
+          const remove = element("button", "Remove");
+          remove.type = "button";
+          remove.setAttribute("aria-label", "Remove " + label);
+          remove.onclick = () => update(recipe, 0);
+          row.append(element("span", recipe.crafts + " × " + label), remove);
+          rows.append(row);
+        }
+        if (recipes.size) title.focus();
+      }
+
+      function compare(findStops) {
+        const crafts_by_recipe = Object.fromEntries([...recipes].map(([slug, dish]) => [slug, dish.crafts]));
+        const args = {...role, language, crafts_by_recipe};
+        if (findStops) args.find_stops = true;
+        output.textContent = findStops ? "Finding gathering stops…" : "Sharing your stacks between dishes…";
+        readDishTool("plan_crafting_session", args, result => {
+          const stock = result?.stock_comparison;
+          const dishes = result?.recipes ?? [];
+          const remaining = new Map(recipes);
+          for (const dish of dishes) {
+            const pick = remaining.get(dish.slug);
+            if (!pick || pick.recipe_id !== dish.recipe_id || pick.crafts !== dish.crafts) break;
+            remaining.delete(dish.slug);
+          }
+          if (result?.status !== "ok" || !samePlanet(stock?.role, role) ||
+              dishes.length !== recipes.size || remaining.size) {
+            output.textContent = "Couldn’t confirm the whole list for this planet. Check the dishes and try again.";
+            return;
+          }
+          output.replaceChildren(element("h2", stockLabels[stock.status] ?? "Check ingredients"));
+          for (const dish of dishes) {
+            output.append(element("strong", dish.name || dish.slug));
+            appendSlots(output, stock, dish.requirements);
+          }
+          finishComparison(output, result.gathering, dishes, compare);
+        });
+      }
+      return {panel, update};
+    }
+
+    function batchView(dish, role, menu, lead, cooking) {
       const form = element("form", "");
       const field = element("fieldset", "", "options goal-choice");
       const label = element("label", "Crafts ");
@@ -47,7 +160,13 @@
       label.append(count);
       const check = element("button", "Check my bag");
       check.setAttribute("aria-label", "Check my bag for " + (dish.name || dish.recipe_id));
-      field.append(label, check);
+      const add = element("button", "Add to cooking list");
+      add.type = "button";
+      add.setAttribute("aria-label", "Add " + (dish.name || dish.recipe_id) + " to cooking list");
+      add.onclick = () => {
+        if (count.reportValidity()) cooking.update(dish, count.valueAsNumber);
+      };
+      field.append(label, check, add);
       const output = element("div", "");
       output.setAttribute("role", "status");
       form.append(field, output);
@@ -72,43 +191,17 @@
             const listed = result.requirements.some(row => row.alternatives.some(item => item.id === menu.ingredient_id));
             lead.textContent = listed ? "Recipe lists this ingredient as an option." : "Check this ingredient in game.";
           }
-          const records = new Map(stock.records_used.map(item => [item.item_id, item]));
-          const list = element("ul", "");
-          for (const [index, slot] of stock.slots.entries()) {
-            const requirement = result.requirements[index];
-            const label = ingredientLabel(requirement);
-            const line = element("li", (slot.needed ?? "?") + " × " + label + (requirement?.grade ? " · " + requirement.grade : ""));
-            for (const [id, quantity] of Object.entries(slot.use)) {
-              const item = records.get(id);
-              line.append(element("p", "Use " + quantity + " × " + (item?.name || id) + " · " + seenAt(item?.observed_at), "source"));
-            }
-            if (slot.unfilled == null) line.append(element("p", "Check quantity in game."));
-            else if (slot.unfilled) {
-              const short = slot.minimum_short_from_recorded_counts === slot.unfilled;
-              line.append(element("p", slot.unfilled + (short ? " more needed" : " unaccounted for · Check your bag")));
-            }
-            list.append(line);
-          }
-          output.append(list);
+          const requirements = result.requirements.map((row, i) => ({...row, stock: stock.slots[i]}));
+          appendSlots(output, stock, requirements);
           const capacity = stock.batch_capacity;
           if (capacity) output.append(element("p", "Crafts from counted stacks · " + capacity.crafts_from_counted_stacks));
-          output.append(element("p", "Check grades and unlocks in game. Your saved counts haven’t changed.", "source"));
-          if (result.gathering) appendGatheringStops(output, result.gathering);
-          if (!result.gathering && stock.slots.some((slot, i) =>
-              slot.unfilled > 0 && result.requirements[i]?.alternatives.length)) {
-            const controls = element("div", "", "options");
-            const find = element("button", "Find gathering stops", "goal-choice");
-            find.type = "button";
-            find.onclick = () => compareBatch(true);
-            controls.append(find);
-            output.append(controls, element("p", "Look up missing ingredients by public item ID on Miracle Parade.", "source"));
-          }
+          finishComparison(output, result.gathering, [{slug: dish.slug, requirements}], compareBatch);
         });
       }
       return form;
     }
 
-    function appendDishes(rows, dishes, role, menu, editable) {
+    function appendDishes(rows, dishes, role, menu, editable, cooking) {
       for (const dish of dishes) {
         const row = element("details", "");
         const state = {wanted: "Wanted", discovered: "Discovered", unrecorded: "Unrecorded"}[dish.journal_state];
@@ -120,7 +213,7 @@
         if (dish.unconfirmed_conditions?.length) row.append(element("p", "Some conditions need checking in game."));
         const lead = element("p", leadLabels[dish.ingredient_match] ?? "Check this ingredient in game.");
         if (menu.ingredient_id) row.append(lead);
-        if (dish.slug && editable) row.append(batchView(dish, role, menu, lead));
+        if (dish.slug && editable) row.append(batchView(dish, role, menu, lead, cooking));
         if (dish.slug) row.append(element("p", "Recipe · " + dish.slug, "source"));
         rows.append(row);
       }
