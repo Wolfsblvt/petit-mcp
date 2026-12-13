@@ -74,11 +74,20 @@ public struct SeedEstimate: Sendable {
     public let lines: [String]
     public let options: [Change]
     public let mix: Mix?
+    /// Only a completely priced order within listed limits can set a sale target.
+    public let fundingGap: Int?
 
-    public init(lines: [String], options: [Change] = [], mix: Mix? = nil) {
+    public init(lines: [String], options: [Change] = [], mix: Mix? = nil, fundingGap: Int? = nil) {
         self.lines = lines
         self.options = options
         self.mix = mix
+        self.fundingGap = fundingGap
+    }
+
+    public var report: [String] {
+        if let mix { return lines + ["Smaller list keeping the most crop types:", mix.summary] }
+        if options.isEmpty { return lines }
+        return lines + ["Change one quantity to fit the budget and listed limits:"] + options.map(\.label)
     }
 }
 
@@ -151,10 +160,7 @@ public struct CropTable: Decodable, Sendable {
 
     /// Price a shopping list at catalogue rates. Unknown prices cannot establish affordability.
     public func seedShopping(_ crops: [String: Int], availableDough: Int?) -> [String] {
-        let estimate = seedEstimate(crops, availableDough: availableDough)
-        if let mix = estimate.mix { return estimate.lines + ["Smaller list keeping the most crop types:", mix.summary] }
-        if estimate.options.isEmpty { return estimate.lines }
-        return estimate.lines + ["Change one quantity to fit the budget and listed limits:"] + estimate.options.map(\.label)
+        seedEstimate(crops, availableDough: availableDough).report
     }
 
     /// The native editor applies a chosen change by crop name without parsing the chat report.
@@ -205,8 +211,10 @@ public struct CropTable: Decodable, Sendable {
         }
         var options: [SeedEstimate.Change] = []
         var mix: SeedEstimate.Mix?
+        var fundingGap: Int?
         if complete, let availableDough {
             let overLimit = priced.filter(\.exceedsLimit)
+            if overLimit.isEmpty && total > availableDough { fundingGap = total - availableDough }
             // Reducing one crop can only fix a single exceeded purchase limit.
             let candidates = overLimit.isEmpty ? priced : overLimit
             if overLimit.count <= 1 {
@@ -219,7 +227,7 @@ public struct CropTable: Decodable, Sendable {
             }
         }
         let note = "Reference prices for the requested quantities. Check stock and purchase limits in game."
-        return SeedEstimate(lines: [summary] + lines + [note], options: options, mix: mix)
+        return SeedEstimate(lines: [summary] + lines + [note], options: options, mix: mix, fundingGap: fundingGap)
     }
 
     public func details(for crop: String, grade: FarmingGuide.Grade) -> [String] {

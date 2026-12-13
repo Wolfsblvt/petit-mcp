@@ -60,15 +60,21 @@ jobs:
           if not reports:
               print("No PlanetJournal crash report found in the simulator or runner crash directory.")
       - name: Export simulator screenshots
+        id: phone_results
         if: ${{ !cancelled() && steps.simulator.outcome != 'skipped' }}
-        run: xcrun xcresulttool export attachments --path "$RUNNER_TEMP/journal-test.xcresult" --output-path "$RUNNER_TEMP/journal-screens"
+        run: |
+          # A failed phone journey can still leave a usable test bundle for the iPad.
+          if [[ -d "$RUNNER_TEMP/planet-ios/Build/Products/Debug-iphonesimulator/JournalUITests-Runner.app/PlugIns/JournalUITests.xctest" ]]; then
+            echo "built=true" >> "$GITHUB_OUTPUT"
+          fi
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/journal-test.xcresult" --output-path "$RUNNER_TEMP/journal-screens"
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && steps.simulator.outcome != 'skipped' }}
         with:
           name: sample-planet-screen
           path: ${{ runner.temp }}/journal-screens/*.png
       - name: Compare a mixed harvest on iPad
-        if: github.event_name == 'pull_request'
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && (steps.simulator.outcome == 'success' || steps.phone_results.outputs.built == 'true') }}
         id: tablet
         run: |
           tablet=$(xcrun simctl list devices available --json | jq -er '

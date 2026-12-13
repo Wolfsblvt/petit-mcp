@@ -511,6 +511,7 @@ struct PlanetQuestions: View {
     let sample: Bool
     var visit: VisitQuestion?
     var harvest: [HarvestStack]?
+    var targetDough: Int?
     private struct Selection: Identifiable {
         let question: LocalPlanetSession.Question
         let harvest: [HarvestStack]?
@@ -560,7 +561,8 @@ struct PlanetQuestions: View {
         .sheet(item: $selected) { choice in
             if let session {
                 JournalAnswer(question: choice.question, session: session, scope: scope, cards: cards,
-                              goals: goals, sample: sample, visit: choice.visit, harvest: choice.harvest)
+                              goals: goals, sample: sample, visit: choice.visit, harvest: choice.harvest,
+                              targetDough: choice.harvest == nil ? nil : targetDough)
             }
         }
         .task(id: attempt) {
@@ -597,6 +599,7 @@ private struct JournalAnswer: View {
     let sample: Bool
     let visit: VisitQuestion?
     let harvest: [HarvestStack]?
+    let targetDough: Int?
     @Environment(\.dismiss) private var dismiss
     @State private var options = Options()
     @State private var answer: String?
@@ -653,6 +656,7 @@ private struct JournalAnswer: View {
                     case "get_home_crop_bids":
                         if let harvest {
                             Text(harvest.harvestSummary)
+                            if let targetDough { Text("Raise at least \(targetDough) Dough") }
                         } else {
                             TextField("Units to price per crop", text: $options.units).keyboardType(.numberPad)
                         }
@@ -679,7 +683,7 @@ private struct JournalAnswer: View {
                 do {
                     let result = try await session.answer(question.id, availableMinutes: visit?.minutes ?? Int(options.minutes),
                                                           collectionFocus: options.focus?.rawValue, cropUnits: Int(options.units),
-                                                          harvest: harvest,
+                                                          harvest: harvest, targetDough: targetDough,
                                                           since: (options.useDate ? options.date : options.reportsAfter)?.ISO8601Format(),
                                                           source: options.source, skipGoalIDs: visit?.skipped,
                                                           visitEstimates: visit?.estimates)

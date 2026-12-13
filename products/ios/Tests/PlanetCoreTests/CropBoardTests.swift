@@ -196,6 +196,32 @@ final class CropBoardTests: XCTestCase {
         XCTAssertTrue(shop.harvestReport([.init(crop: "Wheat", quantity: .max)], at: date).contains("too large"))
     }
 
+    func testHarvestTargetPricesOnlyTheUnitsNeededOnOneRoute() async throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-shop", withExtension: "json", subdirectory: "Fixtures"))
+        let shop = try HomeShopJournal.latestDisplay(in: Data(contentsOf: url))
+        let date = try XCTUnwrap(shop.board?.observedAt)
+        let stacks = [HarvestStack(crop: "Turnip", quantity: 8), HarvestStack(crop: "Wheat", quantity: 2)]
+        let home = shop.harvestAdvice(stacks, at: date, targetDough: 17)
+        XCTAssertNil(home.visitCode)
+        XCTAssertEqual(home.harvest?.lines.map(\.proceeds), [17])
+        XCTAssertTrue(home.text.contains("1 unit · exact amount"))
+        let garden = shop.harvestAdvice(stacks, at: date, targetDough: 40)
+        XCTAssertEqual(garden.visitCode, "Sample Garden")
+        XCTAssertEqual(garden.harvest?.total, "Total: 42 Dough")
+        let hill = shop.harvestAdvice(stacks, at: date, targetDough: 50)
+        XCTAssertEqual(hill.visitCode, "Sample Hill")
+        XCTAssertEqual(hill.harvest?.lines.map(\.proceeds), [34, 24])
+        XCTAssertTrue(hill.text.contains("4 units · 8 Dough over"))
+        XCTAssertTrue(shop.harvestReport(stacks, at: date, targetDough: 150).contains("still short by 20"))
+        let huge = shop.harvestAdvice([.init(crop: "Wheat", quantity: .max)], at: date, targetDough: 1)
+        XCTAssertEqual(huge.harvest?.total, "Total: 17 Dough")
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(),
+                                                        homeShop: shop, samplePrices: true)
+        let answer = try await session.answer("get_home_crop_bids", harvest: stacks, targetDough: 50)
+        XCTAssertTrue(answer.contains(hill.text), answer)
+        await session.close()
+    }
+
     func testHarvestAssistantResolvesGradesAndOmitsDisputedPrices() async throws {
         let shop = try HomeShopJournal.latestDisplay(in: packet())
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), homeShop: shop)

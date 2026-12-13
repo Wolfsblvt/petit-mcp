@@ -14,7 +14,8 @@ enum FarmingLookup {
             "available_dough": ["type": "integer", "minimum": 0]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func shoppingReport(_ args: [String: Value], reader: CatalogueReader, saved: BagCrop?) async throws -> String {
+    static func shoppingReport(_ args: [String: Value], reader: CatalogueReader, saved: BagCrop?,
+                               canPriceBag: Bool) async throws -> String {
         guard args.keys.allSatisfy({ ["crops", "available_dough"].contains($0) }),
               case .object(let crops) = args["crops"], !crops.isEmpty else {
             throw MCPError.invalidParams("Give a list of crops and seed quantities.")
@@ -35,9 +36,13 @@ enum FarmingLookup {
             order[name] = count
         }
         let table = try await CropTable.load(using: reader)
-        var lines = table.seedShopping(order, availableDough: budget ?? saved?.quantity)
+        let estimate = table.seedEstimate(order, availableDough: budget ?? saved?.quantity)
+        var lines = estimate.report
         if let budget { lines.append("Trip budget · \(budget) Dough") }
         else if let saved { lines.append("Using " + balanceReport(saved)) }
+        if canPriceBag, let gap = estimate.fundingGap {
+            lines.append("To check whether surplus covers this order, use plan_bag_sale with target_dough \(gap). Keep this visit’s packing choices.")
+        }
         return (lines + [CropTable.source.absoluteString]).joined(separator: "\n")
     }
 

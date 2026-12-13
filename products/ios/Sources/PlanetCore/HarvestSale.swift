@@ -70,12 +70,17 @@ private struct PricedStack {
 
 private struct SaleOption {
     let buyer: String?
+    var units = 0
     var subtotal = 0
     var missing = 0
     var lines: [HarvestBreakdown.Line] = []
 
-    func improves(on other: Self) -> Bool {
-        missing < other.missing || (missing == other.missing && subtotal > other.subtotal)
+    func improves(on other: Self, target: Int?) -> Bool {
+        if let target {
+            if subtotal < target || other.subtotal < target { return subtotal > other.subtotal }
+            return units < other.units
+        }
+        return missing < other.missing || (missing == other.missing && subtotal > other.subtotal)
     }
 }
 
@@ -87,17 +92,20 @@ private func confirmed(_ prices: [Int?]) -> Int? {
 
 extension HomeShopReading {
     /// Find a sale plan using home and at most one buyer on the paired crop board.
-    public func harvestReport(_ harvest: [HarvestStack], at now: Date = .now, exactItemIDs: Bool = false) -> String {
-        harvestAdvice(harvest, at: now, exactItemIDs: exactItemIDs).text
+    public func harvestReport(_ harvest: [HarvestStack], at now: Date = .now, exactItemIDs: Bool = false,
+                              targetDough: Int? = nil) -> String {
+        harvestAdvice(harvest, at: now, exactItemIDs: exactItemIDs, targetDough: targetDough).text
     }
 
-    public func harvestAdvice(_ harvest: [HarvestStack], at now: Date = .now, exactItemIDs: Bool = false) -> MarketAdvice {
+    public func harvestAdvice(_ harvest: [HarvestStack], at now: Date = .now, exactItemIDs: Bool = false,
+                              targetDough: Int? = nil) -> MarketAdvice {
         let source = "Starmigo home shop · \(observedAt.ISO8601Format())"
         guard let board else { return MarketAdvice("\(source)\nOpen a shop and crop board from the same visit to compare a harvest.") }
         let evidence = "\(source)\n\(board.coverage)"
         guard let endsAt, now < endsAt, observedAt <= now, board.observedAt <= now else {
             return MarketAdvice("\(evidence)\nRefresh the shop and board before choosing where to sell.")
         }
+        if let targetDough, targetDough <= 0 { return MarketAdvice("Enter a positive whole Dough target.") }
         guard !harvest.isEmpty && (exactItemIDs || harvest.count <= 100) else { return MarketAdvice("Enter between 1 and 100 crop stacks.") }
         var stacks: [PricedStack] = []
         var used = Set<String>()
@@ -124,19 +132,28 @@ extension HomeShopReading {
             let label = id.map { "\(name) [\($0)]" } ?? name
             stacks.append(PricedStack(label: label, units: stack.quantity, home: price, buyers: buyers))
         }
-        guard let home = saleOption(stacks, buyer: nil) else { return MarketAdvice("The harvest total is too large. Compare fewer units.") }
+        guard let home = saleOption(stacks, buyer: nil, target: targetDough) else { return MarketAdvice("The harvest total is too large. Compare fewer units.") }
         var best = home
         for buyer in Set(stacks.flatMap { $0.buyers.keys }).sorted() {
-            guard let option = saleOption(stacks, buyer: buyer) else { return MarketAdvice("The harvest total is too large. Compare fewer units.") }
-            if option.improves(on: best) { best = option }
+            guard let option = saleOption(stacks, buyer: buyer, target: targetDough) else { return MarketAdvice("The harvest total is too large. Compare fewer units.") }
+            if option.improves(on: best, target: targetDough) { best = option }
         }
         let headline: String
         if best.missing == stacks.count { headline = "Check the missing bids before selling." }
+        else if targetDough != nil && best.subtotal == 0 { headline = "No positive bids for this target." }
         else { headline = best.buyer.map { "Check buyer \($0) before traveling." } ?? "Sell the priced stacks at home." }
         let total = best.missing == stacks.count ? nil :
             "\(best.missing == 0 ? "Total" : "Known subtotal"): \(best.subtotal) Dough"
         var comparison: String?
-        if best.buyer != nil {
+        if let targetDough {
+            if best.subtotal >= targetDough {
+                let quantity = best.units == 1 ? "1 unit" : "\(best.units) units"
+                let difference = best.subtotal == targetDough ? "exact amount" : "\(best.subtotal - targetDough) Dough over"
+                comparison = "Target \(targetDough) Dough · \(quantity) · \(difference)."
+            } else {
+                comparison = "Target \(targetDough) Dough · still short by \(targetDough - best.subtotal) on confirmed bids."
+            }
+        } else if best.buyer != nil {
             comparison = home.missing == 0 ? "All at home: \(home.subtotal) Dough · gain: \(best.subtotal - home.subtotal) Dough." :
                 "At home: \(home.subtotal) Dough priced · \(home.missing) unpriced \(home.missing == 1 ? "stack" : "stacks")."
         }
@@ -145,26 +162,34 @@ extension HomeShopReading {
             homeTime: observedAt, boardTime: board.observedAt, endsAt: endsAt, listings: board.rowsSeen), evidence: evidence)
     }
 
-    private func saleOption(_ stacks: [PricedStack], buyer: String?) -> SaleOption? {
+    private func saleOption(_ stacks: [PricedStack], buyer: String?, target: Int?) -> SaleOption? {
         var result = SaleOption(buyer: buyer)
-        for stack in stacks {
-            var price = stack.home
-            var location = "home"
-            if let buyer, let away = stack.buyers[buyer], price.map({ away > $0 }) ?? true {
-                price = away
-                location = buyer
+        var bids = stacks.map { stack -> (stack: PricedStack, price: Int?, location: String) in
+            if let buyer, let away = stack.buyers[buyer], stack.home.map({ away > $0 }) ?? true {
+                return (stack, away, buyer)
             }
-            let label = "\(stack.units) × \(stack.label)"
+            return (stack, stack.home, "home")
+        }
+        // For a fixed route, the most valuable n units give the upper bound for any n-unit sale.
+        if target != nil { bids.sort { ($0.price ?? -1) > ($1.price ?? -1) } }
+        for (stack, price, location) in bids {
+            if let target, result.subtotal >= target { break }
             guard let price else {
-                result.lines.append(.init(stack: label, bid: nil, proceeds: nil))
+                result.lines.append(.init(stack: "\(stack.units) × \(stack.label)", bid: nil, proceeds: nil))
                 result.missing += 1
                 continue
             }
-            let (proceeds, overflow) = price.multipliedReportingOverflow(by: stack.units)
+            var units = stack.units
+            if let target {
+                guard price > 0 else { continue }
+                units = min(units, 1 + (target - result.subtotal - 1) / price)
+                result.units += units
+            }
+            let (proceeds, overflow) = price.multipliedReportingOverflow(by: units)
             let (subtotal, sumOverflow) = result.subtotal.addingReportingOverflow(proceeds)
             guard !overflow, !sumOverflow else { return nil }
             result.subtotal = subtotal
-            result.lines.append(.init(stack: label, bid: "\(location) at \(price) each", proceeds: proceeds))
+            result.lines.append(.init(stack: "\(units) × \(stack.label)", bid: "\(location) at \(price) each", proceeds: proceeds))
         }
         return result
     }

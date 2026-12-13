@@ -390,6 +390,20 @@ private struct PriceWatchesView: View {
     }
 }
 
+/// Both sale screens use the same target and a blank field means the full available harvest.
+struct HarvestTarget: View {
+    @Binding var target: String
+    let editing: FocusState<Bool>.Binding
+
+    var body: some View {
+        Section {
+            TextField("Dough to raise (optional)", text: $target).keyboardType(.numberPad).focused(editing)
+        } footer: {
+            Text("Leave blank to compare every available stack. A target uses the fewest units at confirmed bids, preferring home on a tie.")
+        }
+    }
+}
+
 private struct HarvestView: View {
     let reading: HomeShopReading
     let sample: Bool
@@ -398,6 +412,8 @@ private struct HarvestView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var amounts: [String: String] = [:]
     @State private var others: [ExtraCrop] = []
+    @State private var target = ""
+    private var validTarget: Bool { target.isEmpty || (Int(target) ?? 0) > 0 }
     @FocusState private var editing: Bool
 
     private struct ExtraCrop: Identifiable {
@@ -435,7 +451,7 @@ private struct HarvestView: View {
         }
     }
 
-    private var quantities: some View {
+    @ViewBuilder private var quantities: some View {
         Section {
             ForEach(Array(choices.enumerated()), id: \.offset) { _, bid in
                 let key = bid.itemID ?? bid.label
@@ -460,8 +476,9 @@ private struct HarvestView: View {
         } header: {
             Text(sample ? "Sample harvest" : "My harvest")
         } footer: {
-            Text("Enter how many units you want to sell. Leave other crops blank.")
+            Text("Enter the quantities available to sell. Leave other crops blank.")
         }
+        HarvestTarget(target: $target, editing: $editing)
     }
 
     private var comparison: some View {
@@ -473,17 +490,19 @@ private struct HarvestView: View {
             } + others.filter { !$0.crop.isEmpty || !$0.amount.isEmpty }.map {
                 HarvestStack(crop: $0.crop, quantity: Int($0.amount) ?? 0)
             }
-            if entries.isEmpty { Text("Enter a quantity to compare home with one buyer visit.") }
+            if !validTarget { Text("Enter a positive whole Dough target.") }
+            else if entries.isEmpty { Text("Enter a quantity to compare home with one buyer visit.") }
             else {
                 let dates = [Date.now, reading.observedAt] + [reading.board?.observedAt, reading.endsAt].compactMap { $0 }
                 TimelineView(.explicit(dates.sorted())) { context in
                     let at = sample ? max(reading.observedAt, reading.board?.observedAt ?? reading.observedAt) : context.date
-                    MarketAdviceView(advice: reading.harvestAdvice(entries, at: at))
+                    MarketAdviceView(advice: reading.harvestAdvice(entries, at: at, targetDough: Int(target)))
                 }
                 if sample { Text("Synthetic prices at the time of the sample reading.").font(.footnote) }
                 if entries.count <= 100 && entries.allSatisfy({ $0.quantity > 0 && !$0.crop.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
                     NavigationLink("Ask about this harvest") {
-                        PlanetChat(scope: .personal, cards: [], goals: goals, sample: sample, harvest: entries)
+                        PlanetChat(scope: .personal, cards: [], goals: goals, sample: sample, harvest: entries,
+                                   targetDough: Int(target))
                     }
                 }
             }

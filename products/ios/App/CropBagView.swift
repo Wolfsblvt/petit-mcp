@@ -6,6 +6,7 @@ struct CropBagView: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let sample: Bool
+    var seedGap: Int?
     @State private var plan: PlayGoals?
     @State private var shop: HomeShopReading?
     @State private var editor: CropDraft?
@@ -14,6 +15,18 @@ struct CropBagView: View {
     var body: some View {
         List {
             if let plan {
+                if let seedGap {
+                    Section("Seed shopping") {
+                        Text("You need \(seedGap) more Dough for the full order.")
+                        if plan.cropBag.isEmpty {
+                            Text("Count a crop below to check how much of it you’d need to sell.")
+                        } else {
+                            NavigationLink("Compare surplus for seeds") {
+                                BagSaleView(plan: plan, shop: shop, sample: sample, target: String(seedGap))
+                            }
+                        }
+                    }
+                }
                 Section {
                     Button("Record a crop count") { editor = CropDraft() }
                     ForEach(plan.cropBag) { crop in
@@ -32,7 +45,7 @@ struct CropBagView: View {
                 } header: { Text("Counts you reported") } footer: {
                     if let role = scope.role { Text("Planet \(role.uid) · \(role.server)") }
                 }
-                if !plan.cropBag.isEmpty {
+                if seedGap == nil && !plan.cropBag.isEmpty {
                     NavigationLink("Compare bag at home shop") { BagSaleView(plan: plan, shop: shop, sample: sample) }
                 }
             } else if error == nil { ProgressView("Opening crop bag…") }
@@ -364,6 +377,7 @@ struct BagSaleView: View {
     var skipped: Set<UUID> = []
     @State private var reserves: [String: String] = [:]
     @State private var reserveVisit = true
+    @State var target = ""
     @FocusState private var editing: Bool
 
     var body: some View {
@@ -397,13 +411,19 @@ struct BagSaleView: View {
             } header: { Text("Units to keep") } footer: {
                 Text("Use this device’s home shop prices for the selected bag. Starmigo supplies no planet ID for the shop.")
             }
+            HarvestTarget(target: $target, editing: $editing)
             Section(sample ? "Sample sale at the reading time" : "Sale estimate") {
                 let keep = reserves.filter { !$0.value.isEmpty }.mapValues { Int($0) ?? -1 }
                 let dates = [Date.now] + [shop?.observedAt, shop?.board?.observedAt, shop?.endsAt].compactMap { $0 }
                 TimelineView(.explicit(dates.sorted())) { context in
                     let at = sample ? (shop?.board?.observedAt ?? shop?.observedAt ?? context.date) : context.date
-                    MarketAdviceView(advice: plan.bagSaleAdvice(using: shop, keep: keep, reserveVisit: reserveVisit,
-                                                                availableMinutes: availableMinutes, skipping: skipped, at: at))
+                    if !target.isEmpty && (Int(target) ?? 0) <= 0 {
+                        Text("Enter a positive whole Dough target.")
+                    } else {
+                        MarketAdviceView(advice: plan.bagSaleAdvice(using: shop, keep: keep, reserveVisit: reserveVisit,
+                                                                    availableMinutes: availableMinutes, skipping: skipped,
+                                                                    at: at, targetDough: Int(target)))
+                    }
                 }
             }
         }
