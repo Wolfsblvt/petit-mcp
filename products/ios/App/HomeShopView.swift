@@ -57,6 +57,13 @@ struct MarketAdviceView: View {
                 }
                 Divider()
                 if let comparison = sale.comparison { Text(comparison).font(.subheadline) }
+                if let home = sale.homeAlternative {
+                    DisclosureGroup(home.summary) {
+                        Text(home.details)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .font(.subheadline).monospacedDigit().textSelection(.enabled)
+                    }
+                }
                 if let warning = sale.warning { Text(warning).font(.subheadline) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Starmigo home shop · \(sale.homeTime.formatted())")

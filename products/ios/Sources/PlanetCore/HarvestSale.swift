@@ -32,6 +32,12 @@ public struct MarketAdvice: Equatable, Sendable {
 
 /// One comparison shared by the assistant's report and the editable harvest view.
 public struct HarvestBreakdown: Equatable, Sendable {
+    /// Another way to fund the same target from the same stacks if the buyer is unavailable.
+    public struct HomeAlternative: Equatable, Sendable {
+        public let summary: String
+        public let details: String
+    }
+
     public struct Line: Equatable, Sendable {
         public let stack: String
         public let bid: String?
@@ -48,6 +54,7 @@ public struct HarvestBreakdown: Equatable, Sendable {
     public let total: String?
     public let lines: [Line]
     public let comparison: String?
+    public let homeAlternative: HomeAlternative?
     public let warning: String?
     public let homeTime, boardTime, endsAt: Date
     public let listings: Int
@@ -55,7 +62,7 @@ public struct HarvestBreakdown: Equatable, Sendable {
     func report(evidence: String) -> String {
         var result = [headline, total].compactMap { $0 }
         result += lines.map(\.report)
-        result += [comparison, warning].compactMap { $0 }
+        result += [comparison, homeAlternative?.summary, homeAlternative?.details, warning].compactMap { $0 }
         result += [evidence, "Period ends: " + endsAt.ISO8601Format()]
         return result.joined(separator: "\n")
     }
@@ -74,6 +81,17 @@ private struct SaleOption {
     var subtotal = 0
     var missing = 0
     var lines: [HarvestBreakdown.Line] = []
+
+    func stayingHome(target: Int, insteadOf visitUnits: Int, stacks: [PricedStack]) -> HarvestBreakdown.HomeAlternative {
+        let summary = subtotal < target
+            ? "Stay home · \(target - subtotal) Dough short on confirmed bids"
+            : "Stay home · \(units) units instead of \(visitUnits)"
+        var details = lines.filter { $0.proceeds != nil }.map(\.report)
+        details.append(subtotal > 0 ? "Home proceeds · \(subtotal) Dough" : "No confirmed positive home bids for these stacks.")
+        let missing = stacks.filter { $0.home == nil }.map(\.label)
+        if !missing.isEmpty { details.append("Check missing home bids for " + missing.joined(separator: ", ") + ".") }
+        return .init(summary: summary, details: details.joined(separator: "\n"))
+    }
 
     func improves(on other: Self, target: Int?) -> Bool {
         if let target {
@@ -145,7 +163,11 @@ extension HomeShopReading {
         let total = best.missing == stacks.count ? nil :
             "\(best.missing == 0 ? "Total" : "Known subtotal"): \(best.subtotal) Dough"
         var comparison: String?
+        var homeAlternative: HarvestBreakdown.HomeAlternative?
         if let targetDough {
+            if best.buyer != nil {
+                homeAlternative = home.stayingHome(target: targetDough, insteadOf: best.units, stacks: stacks)
+            }
             if best.subtotal >= targetDough {
                 let quantity = best.units == 1 ? "1 unit" : "\(best.units) units"
                 let difference = best.subtotal == targetDough ? "exact amount" : "\(best.subtotal - targetDough) Dough over"
@@ -158,7 +180,8 @@ extension HomeShopReading {
                 "At home: \(home.subtotal) Dough priced · \(home.missing) unpriced \(home.missing == 1 ? "stack" : "stacks")."
         }
         return MarketAdvice(HarvestBreakdown(headline: headline, buyer: best.buyer, total: total, lines: best.lines,
-            comparison: comparison, warning: uncertain ? "Conflicting or incomplete bids were excluded." : nil,
+            comparison: comparison, homeAlternative: homeAlternative,
+            warning: uncertain ? "Conflicting or incomplete bids were excluded." : nil,
             homeTime: observedAt, boardTime: board.observedAt, endsAt: endsAt, listings: board.rowsSeen), evidence: evidence)
     }
 

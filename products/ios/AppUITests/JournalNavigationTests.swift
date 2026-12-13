@@ -604,6 +604,8 @@ final class JournalNavigationTests: XCTestCase {
         let partial = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@ AND label CONTAINS %@",
             "Total: 42 Dough", "Target 40 Dough · 2 units", "10 counted · keep 4 · 6 available")).firstMatch
         XCTAssertTrue(partial.waitForExistence(timeout: 5))
+        XCTAssertTrue(partial.label.contains("Stay home · 3 units instead of 2"), partial.label)
+        XCTAssertTrue(partial.label.contains("Home proceeds · 51 Dough"), partial.label)
     }
 
     func testConfirmScreenshotCountForChosenGrade() {
@@ -717,6 +719,12 @@ final class JournalNavigationTests: XCTestCase {
             app.buttons["Done"].tap()
             XCTAssertTrue(app.staticTexts["Total: 58 Dough"].waitForExistence(timeout: 5))
             XCTAssertTrue(app.staticTexts["Target 50 Dough · 4 units · 8 Dough over."].exists)
+            let stay = app.buttons["Stay home · 16 Dough short on confirmed bids"]
+            guard stay.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+            stay.tap()
+            let proceeds = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Home proceeds · 34 Dough")).firstMatch
+            XCTAssertTrue(proceeds.waitForExistence(timeout: 5), app.debugDescription)
+            stay.tap()
             XCTAssertEqual(turnip.value as? String, "8")
         }
         copy.tap()
