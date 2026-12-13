@@ -589,6 +589,7 @@ private struct JournalAnswer: View {
         var focus: CollectionFocus?
         var units = ""
         var useDate = false
+        var reportsAfter: Date?
         var source: String?
         var date = Date()
     }
@@ -613,6 +614,8 @@ private struct JournalAnswer: View {
                         }
                         Text("Leave minutes blank for your usual budget. Changes apply only to this answer.")
                             .font(.footnote).foregroundStyle(.secondary)
+                    case "list_collection_entries":
+                        CollectionReportFilter(after: $options.reportsAfter)
                     case "compare_planet_readings", "compare_neighbor_rosters":
                         if question.id == "compare_planet_readings" {
                             let sources = Set(cards.filter { $0.role == scope.role }.map(\.source)).sorted()
@@ -660,7 +663,7 @@ private struct JournalAnswer: View {
                     let result = try await session.answer(question.id, availableMinutes: visit?.minutes ?? Int(options.minutes),
                                                           collectionFocus: options.focus?.rawValue, cropUnits: Int(options.units),
                                                           harvest: harvest,
-                                                          since: options.useDate ? options.date.ISO8601Format() : nil,
+                                                          since: (options.useDate ? options.date : options.reportsAfter)?.ISO8601Format(),
                                                           source: options.source, skipGoalIDs: visit?.skipped,
                                                           visitEstimates: visit?.estimates)
                     try Task.checkCancellation()

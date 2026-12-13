@@ -5,8 +5,11 @@ import PlanetCore
 /// Personal entries are available only in the selected planet's session.
 enum CollectionTools {
     static let list = Tool(name: "list_collection_entries", title: "What am I looking for?",
-        description: "List wanted and discovered entries reported by the player on this planet, including dates and notes. Missing records are unknown.",
-        inputSchema: ["type": "object", "properties": .object([:]), "additionalProperties": false],
+        description: "List the latest wanted and discovered reports with dates and notes on this planet. Optionally filter by state, category and reports strictly after since. An edit does not establish a first discovery.",
+        inputSchema: ["type": "object", "additionalProperties": false, "properties": [
+            "since": ["type": "string", "format": "date-time"],
+            "state": ["type": "string", "enum": ["wanted", "discovered"]],
+            "category": ["type": "string", "enum": .array(CollectionNote.Category.allCases.map { .string($0.rawValue) })]]],
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 
     static let record = Tool(name: "record_collection_entry", title: "Update a collection note",
@@ -21,10 +24,30 @@ enum CollectionTools {
     static func report(_ operation: String, arguments: [String: Value], journal: PlayGoalJournal,
                        scope: PlayGoalScope) async throws -> String {
         if operation == list.name {
-            guard arguments.isEmpty else { throw MCPError.invalidParams("This list takes no arguments.") }
+            var options = arguments
+            var state: CollectionNote.State?
+            var category: CollectionNote.Category?
+            if let value = options.removeValue(forKey: "state") {
+                guard case .string(let key) = value, let match = CollectionNote.State(rawValue: key) else {
+                    throw MCPError.invalidParams("Choose wanted or discovered.")
+                }
+                state = match
+            }
+            if let value = options.removeValue(forKey: "category") {
+                guard case .string(let key) = value, let match = CollectionNote.Category(rawValue: key) else {
+                    throw MCPError.invalidParams("Choose an Omnidex category.")
+                }
+                category = match
+            }
+            let since = try LocalPlanetSession.comparisonStart(options)
             let notes = try await journal.read(scope).collectionNotes
             if notes.isEmpty { return "No collection notes on this planet. Name something you want to find." }
-            return "Your reports only. Unlisted entries are unknown.\n" + notes.map(\.description).joined(separator: "\n")
+            let matches = notes.reported(after: since?.instant).filter {
+                (state == nil || state == $0.state) && (category == nil || category == $0.category)
+            }
+            let timing = since.map { " After \($0.stamp). Edits count as reports." } ?? ""
+            if matches.isEmpty { return "No matching reports on this planet." + timing }
+            return "Your reports only. Unlisted entries are unknown." + timing + "\n" + matches.map(\.description).joined(separator: "\n")
         }
         guard arguments.keys.allSatisfy(["name", "category", "state", "note"].contains),
               case .string(let name) = arguments["name"], !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
