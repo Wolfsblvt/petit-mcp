@@ -24,8 +24,8 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     private func openSampleGuide(_ name: String, in app: XCUIApplication) {
-        app.launch()
-        openJournalRow("Explore a sample planet", in: app)
+        // The journal and the sample planet both offer guides with the same names.
+        openSamplePlanet(in: app)
         let list = app.collectionViews.firstMatch
         XCTAssertTrue(list.waitForExistence(timeout: 5))
         // SwiftUI can expose a row below the viewport with no activation point until the list scrolls.
@@ -923,10 +923,16 @@ final class JournalNavigationTests: XCTestCase {
         progress.tap()
         let compare = app.switches["Compare from a date"]
         XCTAssertTrue(compare.waitForExistence(timeout: 5))
+        let mixed = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "These sources may count differently")).firstMatch
+        guard mixed.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         let source = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Reading source")).firstMatch
-        XCTAssertTrue(source.waitForExistence(timeout: 5))
+        let canSelect = NSPredicate { _, _ in source.exists && source.isHittable }
+        let ready = XCTNSPredicateExpectation(predicate: canSelect, object: nil)
+        guard XCTWaiter.wait(for: [ready], timeout: 5) == .completed else { return XCTFail(app.debugDescription) }
         source.tap()
-        app.buttons["Synthetic Chronicle"].tap()
+        let chronicle = app.buttons["Synthetic Chronicle"]
+        guard chronicle.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        chronicle.tap()
         let single = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Only one reading from Synthetic Chronicle")).firstMatch
         XCTAssertTrue(single.waitForExistence(timeout: 5))
         compare.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
@@ -1081,6 +1087,14 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Sample Bend"].waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(app.staticTexts["Open the sample river route"].exists)
         XCTAssertFalse(app.staticTexts["Sample Grove"].exists)
+        let location = app.descendants(matching: .any).matching(identifier: "outing-location").firstMatch
+        location.tap()
+        app.buttons["Hexia"].tap()
+        XCTAssertTrue(app.staticTexts["Sample Bend"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Hexia"].waitForExistence(timeout: 5))
+        location.tap()
+        app.buttons["Any"].tap()
+        XCTAssertTrue(app.staticTexts["Sample Bend"].waitForExistence(timeout: 5))
         let caught = app.buttons["Caught Blue fin"]
         for _ in 0..<3 where !caught.isHittable { app.collectionViews.firstMatch.swipeUp() }
         caught.tap()

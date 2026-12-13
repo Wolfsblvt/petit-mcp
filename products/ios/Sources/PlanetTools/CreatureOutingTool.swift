@@ -4,18 +4,25 @@ import PlanetCore
 /// Use the in-game conditions supplied by the player. The phone's clock and weather can differ.
 enum CreatureOutingTool {
     static let tool = Tool(name: "plan_creature_outing", title: "Where could I find my wanted creatures?",
-        description: "Match this planet's wanted creatures with Miracle Parade by English name. Compare possible islets and catch windows. Only supply known in-game conditions. Missing rules are uncertain.",
+        description: "Match wanted creatures with Miracle Parade by English name. Choose a biome for a local outing, or omit to rank Starsea islets and show all habitats. Use only reported game conditions. Missing rules are uncertain.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
+            "biome": ["type": "string", "enum": .array(CreatureGuide.Biome.allCases.map { .string($0.rawValue) })],
             "season": ["type": "string", "enum": ["spring", "summer", "autumn", "winter"]],
             "weather": ["type": "string", "enum": ["rain", "snow", "dry"]],
             "planet_hour": ["type": "integer", "minimum": 0, "maximum": 23]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func report(_ arguments: [String: Value], plan: PlayGoals, reader: CatalogueReader) async throws -> String {
-        guard arguments.keys.allSatisfy(["season", "weather", "planet_hour"].contains) else {
-            throw MCPError.invalidParams("Use the planet’s season, weather or hour.")
+        guard arguments.keys.allSatisfy(["biome", "season", "weather", "planet_hour"].contains) else {
+            throw MCPError.invalidParams("Use the planet’s biome, season, weather or hour.")
         }
         var conditions = CreatureGuide.Conditions()
+        if let field = arguments["biome"] {
+            guard case .string(let value) = field, let biome = CreatureGuide.Biome(rawValue: value) else {
+                throw MCPError.invalidParams("Choose a listed biome or omit it to compare across locations.")
+            }
+            conditions.biome = biome
+        }
         if let field = arguments["season"] {
             guard case .string(let value) = field, let season = CreatureGuide.Season(rawValue: value) else {
                 throw MCPError.invalidParams("Choose spring, summer, autumn or winter.")
@@ -39,10 +46,12 @@ enum CreatureOutingTool {
         }
         let guide = try await CreatureGuide.load(using: reader)
         let outing = guide.outing(for: plan.collectionNotes, conditions: conditions)
-        var lines = ["Possible islet stops · Check unlocks, weather and sightings in game."]
-        if outing.stops.isEmpty { lines.append("No matching islets listed for these conditions.") }
+        let title = conditions.biome?.title ?? "Possible islet stops"
+        var lines = [title + " · Check unlocks, weather and sightings in game."]
+        if outing.stops.isEmpty { lines.append("No matching stops listed for these conditions.") }
         for stop in outing.stops {
-            lines.append("\(stop.title) · \(stop.names.joined(separator: ", ")) · \(stop.unlock ?? "Check access")")
+            let access = conditions.includesIslets ? " · " + (stop.unlock ?? "Check access") : ""
+            lines.append("\(stop.title) · \(stop.names.joined(separator: ", "))" + access)
         }
         if let later = outing.later {
             lines.append(later.suggestion + " Check the weather and season again before you go.")

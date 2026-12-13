@@ -14,16 +14,32 @@ public struct CreatureGuide: Decodable, Sendable {
 
     public enum Season: String, Sendable, CaseIterable { case spring, summer, autumn, winter }
     public enum Weather: String, Sendable, CaseIterable { case rain, snow, dry }
+    public enum Biome: String, Sendable, CaseIterable {
+        case starsea = "planetoid.starsea"
+        case hexia = "planetoid.hexia"
+        case tafa = "planetoid.tafa"
+
+        public var title: String {
+            switch self {
+            case .starsea: "Starsea islets"
+            case .hexia: "Hexia"
+            case .tafa: "Tafa"
+            }
+        }
+    }
     public enum Fit: String, Sendable { case possible = "Check here", unknown = "Check conditions", outside = "Outside your conditions" }
 
     public struct Conditions: Sendable {
         public var season: Season?
         public var weather: Weather?
         public var hour: Int?
-        public init(season: Season? = nil, weather: Weather? = nil, hour: Int? = nil) {
+        public var biome: Biome?
+        public var includesIslets: Bool { biome == nil || biome == .starsea }
+        public init(season: Season? = nil, weather: Weather? = nil, hour: Int? = nil, biome: Biome? = nil) {
             self.season = season
             self.weather = weather
             self.hour = hour
+            self.biome = biome
         }
     }
 
@@ -32,10 +48,10 @@ public struct CreatureGuide: Decodable, Sendable {
         let seasons, weather: [String]?
         let hours: [[Int]]?
 
-        func fit(_ conditions: Conditions, onIslet: Bool) -> Fit {
+        func fit(_ conditions: Conditions) -> Fit {
             var checks: [Bool?] = []
-            if onIslet {
-                checks.append(biomes.flatMap { $0.isEmpty ? nil : $0.contains { $0.id == "planetoid.starsea" } })
+            if let location = conditions.biome {
+                checks.append(biomes.flatMap { $0.isEmpty ? nil : $0.contains { $0.id == location.rawValue } })
             }
             if let season = conditions.season {
                 checks.append(seasons.flatMap { $0.isEmpty ? nil : $0.contains(season.rawValue) })
@@ -88,8 +104,8 @@ public struct CreatureGuide: Decodable, Sendable {
             return parts.joined(separator: "\n")
         }
 
-        public func fit(_ conditions: Conditions, onIslet: Bool = false) -> Fit {
-            let results = (spawn ?? []).map { $0.fit(conditions, onIslet: onIslet) }
+        public func fit(_ conditions: Conditions) -> Fit {
+            let results = (spawn ?? []).map { $0.fit(conditions) }
             if results.contains(.possible) { return .possible }
             if results.isEmpty || results.contains(.unknown) { return .unknown }
             return .outside
@@ -135,7 +151,7 @@ public struct CreatureGuide: Decodable, Sendable {
         return Self(creatures: creatures, islets: islets)
     }
 
-    /// Only unique English matches can join an islet. Keep uncertain windows and unmatched names visible.
+    /// Only unique English matches can join a route. Keep uncertain windows and unmatched names visible.
     public func outing(for notes: [CollectionNote], conditions: Conditions) -> Outing {
         let index = Dictionary(grouping: creatures) { $0.title.lowercased() }
         var matched: [Creature] = []
@@ -144,13 +160,20 @@ public struct CreatureGuide: Decodable, Sendable {
             if let found = index[note.name.lowercased()], found.count == 1 { matched.append(found[0]) }
             else { unmatched.append(note.name) }
         }
-        let eligible = matched.filter { $0.fit(conditions, onIslet: true) != .outside }
-        return Outing(targets: matched, unmatched: unmatched, stops: stops(for: eligible),
-                      later: laterStop(for: matched, conditions: conditions))
+        // With no location selected, the route still ranks islets. Each target's own clues cover all locations.
+        var route = conditions
+        let location = conditions.biome ?? .starsea
+        route.biome = location
+        let eligible = matched.filter { $0.fit(route) != .outside }
+        return Outing(targets: matched, unmatched: unmatched, stops: stops(for: eligible, in: location),
+                      later: laterStop(for: matched, conditions: route, in: location))
     }
 
-    private func stops(for eligible: [Creature]) -> [Stop] {
+    private func stops(for eligible: [Creature], in location: Biome) -> [Stop] {
         guard !eligible.isEmpty else { return [] }
+        if location != .starsea {
+            return [Stop(id: location.rawValue, title: location.title, unlock: nil, names: eligible.map(\.title))]
+        }
         return islets.compactMap { place -> Stop? in
             let links = Set(place.creatures.map(\.id))
             let names = eligible.filter { links.contains($0.id) }.map(\.title)
@@ -162,16 +185,15 @@ public struct CreatureGuide: Decodable, Sendable {
         }
     }
 
-    private func laterStop(for targets: [Creature], conditions: Conditions) -> LaterStop? {
+    private func laterStop(for targets: [Creature], conditions: Conditions, in location: Biome) -> LaterStop? {
         guard let hour = conditions.hour, (0..<24).contains(hour) else { return nil }
-        let waiting = targets.filter { $0.fit(conditions, onIslet: true) != .possible }
+        let waiting = targets.filter { $0.fit(conditions) != .possible }
         guard !waiting.isEmpty else { return nil }
-        // A mainland match now doesn't answer when a wanted creature can be found on an islet.
         var later = conditions
         for time in (hour + 1)..<(hour + 24) {
             later.hour = time % 24
-            let matching = waiting.filter { $0.fit(later, onIslet: true) == .possible }
-            if let stop = stops(for: matching).first {
+            let matching = waiting.filter { $0.fit(later) == .possible }
+            if let stop = stops(for: matching, in: location).first {
                 return LaterStop(hour: time % 24, nextDay: time >= 24, stop: stop)
             }
         }
