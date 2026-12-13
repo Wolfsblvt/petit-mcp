@@ -141,7 +141,7 @@ def unsold_stacks(target: dict) -> str:
 def harvest_lines(sale: dict) -> list[str]:
     """Show which stacks to carry on the single trip the planner selected."""
     if sale["status"] == "choose_crop_id":
-        return ["", "Rerun --sell with the matching crop ID:"] + [
+        return ["", "Use the matching crop ID in 'harvest' or --sell:"] + [
             f"   {plain(str(row['id']))} | {plain(row.get('name') or 'Unknown name')}" for row in sale["choices"]]
     if sale["status"] != "compared":
         return []
@@ -1177,8 +1177,8 @@ def show_packing(args: argparse.Namespace) -> None:
 
 def edit_packing(args: argparse.Namespace, page: dict, command: str, value: str) -> None:
     """Set visit totals. Validate edits before replacing a working reservation."""
-    if args.sell:
-        raise ValueError("This visit prices explicit --sell quantities. Open a plan without --sell to price a saved bag.")
+    if args.harvest:
+        raise ValueError("Type 'harvest off' at the main prompt before pricing your recorded bag.")
     if command == "link" and value.lower() == "off":
         args.crafts_by_goal.clear()
         return
@@ -1240,7 +1240,9 @@ def session_kitchen(args: argparse.Namespace) -> bool:
     print(f"Kitchen | UID {plain(role['uid'])} | server {plain(role['server'])}")
     print("Use 'count Apple 4' or 'id ITEM_ID 4' to save an absolute count. 'bag' lists counts. 'forget ITEM_ID' removes one.")
     print("Try 'dishes', 'dishes 2 Cooking Pot' or 'recipe NAME'. Press Enter to return to your visit.")
-    if not args.sell:
+    if args.harvest:
+        print("Pricing a harvest. Use 'harvest off' at the main prompt to switch to your recorded bag.")
+    else:
         print("Try 'pack 1 2' for two crafts of dish 1 or use a recipe name. 'keep ITEM_ID MINIMUM' sets a floor.")
         print("Use 'link 1 2' to add two batches only if a goal fits. 'link off' clears just the links.")
         print("Each entry replaces its previous total. Zero removes it.")
@@ -1348,17 +1350,52 @@ def show_crop_history(crop: str) -> None:
         print(f"   {observation_time(row['observed_at'])} | {price}")
 
 
+def crop_quantities(query: str) -> list[tuple[str, int]]:
+    """Read comma-separated stacks, leaving spaces in crop names."""
+    pairs = []
+    for entry in query.split(","):
+        name, number = entry.rsplit(maxsplit=1)
+        pairs.append((name.strip(), int(number)))
+    return pairs
+
+
+def parse_harvest(stacks: list) -> Harvest:
+    """Apply the same harvest limits at launch and during a visit."""
+    return TypeAdapter(Harvest).validate_python([{"crop": crop, "quantity": qty} for crop, qty in stacks])
+
+
+def pricing_bag(args: argparse.Namespace) -> bool:
+    """An empty keep list still requests a sale of all recorded surplus."""
+    return args.keep_in_bag is not None or bool(args.crafts_before_sale or args.crafts_by_goal)
+
+
+def session_harvest(args: argparse.Namespace, query: str) -> bool:
+    """Replace the visit's explicit stacks together, leaving bag reservations untouched."""
+    if query == "off":
+        if args.harvest:
+            args.harvest = args.target_dough = None
+        return True
+    if pricing_bag(args):
+        print("Pricing your recorded bag. Use 'sell off' in the kitchen to clear packing before entering a harvest.")
+        return False
+    try:
+        args.harvest = parse_harvest(crop_quantities(query))
+    except ValueError:
+        print("Try 'harvest Wheat 2, Turnip 8' with positive whole quantities for up to 100 stacks.")
+        return False
+    return True
+
+
 def session_seeds(args: argparse.Namespace, query: str, sale: dict | None) -> None:
     """Compare one shopping list with a trip budget or one planet's recorded Dough."""
     funds, slash, order = query.partition("/")
     crops = {}
     try:
-        for entry in (order if slash else query).split(","):
-            name, number = entry.strip().rsplit(maxsplit=1)
+        for name, number in crop_quantities(order if slash else query):
             if name in crops:
                 print("Combine quantities for " + plain(name) + " into one entry.")
                 return
-            crops[name] = int(number)
+            crops[name] = number
         matches = [] if slash else matching_roles(args)
         planet = PlanetRole(**matches[0]) if len(matches) == 1 else None
         request = validate_call(plan_seed_shopping)
@@ -1618,6 +1655,7 @@ def session_help() -> None:
     print("Try 'changes today', 'changes yesterday' or 'changes 2026-03-01 09:00' in local time.")
     print("Use 'estimate' for a visit-only time or 'estimate off' to restore all saved estimates.")
     print("Use 'first' to try a goal first this visit or 'first off' to use the usual order.")
+    print("Use 'harvest Wheat 2, Turnip 8' to set or replace stacks, 'harvest off' to clear the sale.")
     print("With a harvest or bag sale, use 'raise 50' for the fewest units or 'raise off' for all priced stacks.")
     print("Type 'tasks wheel' to find a task or 'tasks total 2' to set your First Bazaar count.")
     print("Type 'keepsake' for Neighbors, 'keepsake Heyu' for stages or 'keepsake / NAME' to find a reward.")
@@ -1711,12 +1749,16 @@ def session_choice(args, first, remaining, reopen, skipped, sale, birthdays) -> 
                 if session_tasks(args, choice[5:].strip()):
                     return "refresh"
                 continue
+            if command == "harvest":
+                if session_harvest(args, query.strip()):
+                    return "refresh"
+                continue
             if choice == "raise" or choice.startswith("raise "):
                 amount = choice[5:].strip()
                 if amount == "off":
                     args.target_dough = None
-                elif not (args.sell or args.keep_in_bag is not None or args.crafts_before_sale or args.crafts_by_goal):
-                    print("Start a sale with 'sell' in the kitchen or open a plan with --sell.")
+                elif not (args.harvest or pricing_bag(args)):
+                    print("Start a sale with 'harvest Wheat 2, Turnip 8' or 'sell' in the kitchen.")
                     continue
                 elif amount.isdecimal() and int(amount) > 0:
                     args.target_dough = int(amount)
@@ -1765,7 +1807,7 @@ def session_choice(args, first, remaining, reopen, skipped, sale, birthdays) -> 
         print("Choose a listed action or enter 1 to 1440 minutes.")
 
 
-def play_session(args, harvest, keep, cooking) -> None:
+def play_session(args, keep, cooking) -> None:
     """Keep the original planet and packing choices while the player adjusts this visit."""
     minutes = args.minutes
     args.keep_in_bag = keep
@@ -1792,10 +1834,10 @@ def play_session(args, harvest, keep, cooking) -> None:
         else:
             visit = dict(minutes=minutes, prioritize_reward=args.reward, uid=args.uid, server=args.server,
                          subgroup_counts=args.subgroup, checklist=args.checklist, plot=args.plot,
-                         creature_outing=args.creature_outing, harvest=harvest, birthdays_on=args.birthdays_on,
+                         creature_outing=args.creature_outing, harvest=args.harvest, birthdays_on=args.birthdays_on,
                          visits_since=args.visits_since, skip_goal_ids=args.skip_goal_ids, visit_estimates=args.visit_estimates,
                          first_goal_id=args.first_goal_id)
-            selling = harvest or args.keep_in_bag is not None or args.crafts_before_sale or args.crafts_by_goal
+            selling = args.harvest or pricing_bag(args)
             try:
                 result = asyncio.run(what_should_i_do_next(**visit, keep_in_bag=args.keep_in_bag,
                                                            target_dough=args.target_dough if selling else None,
@@ -2005,10 +2047,10 @@ def main(argv=None):
         run_goal(args, goals)
         return
     logging.getLogger("httpx").setLevel(logging.WARNING)
-    harvest = None
+    args.harvest = None
     if args.sell:
         try:
-            harvest = TypeAdapter(Harvest).validate_python([{"crop": crop, "quantity": qty} for crop, qty in args.sell])
+            args.harvest = parse_harvest(args.sell)
         except ValidationError:
             parser.error("--sell expects a crop name or item ID (1–100 characters) and a positive whole quantity, for up to 100 stacks.")
     try:
@@ -2017,7 +2059,7 @@ def main(argv=None):
         parser.error("Choose up to 20 recipes with a positive craft count each.")
     except ValueError as error:
         parser.error(str(error))
-    play_session(args, harvest, keep, cooking)
+    play_session(args, keep, cooking)
 
 
 if __name__ == "__main__":

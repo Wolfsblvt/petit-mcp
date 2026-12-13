@@ -86,6 +86,7 @@ class TerminalPlan(unittest.TestCase):
         table = {"sections": [{"id": "crops", "rows": [{"crop": {"eng": "Rice"}, "seed_price": 4, "limit": 11}]}]}
 
         def commands():
+            yield "harvest Wheat 2, Corn 6, Unknown 1"
             yield "seeds 0 / rice 12"
             yield "seeds 0 / rice 4"
             yield "seeds 0 / rice 11"
@@ -96,7 +97,7 @@ class TerminalPlan(unittest.TestCase):
         with patch("builtins.input", side_effect=commands()), \
                 patch("petit_mcp.server.get_market_observation", side_effect=lambda kind="shop": markets[kind]), \
                 patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"data": table, "status": "ok"}):
-            output = self.run_plan("--sell", "Wheat", "2", "--sell", "Corn", "6", "--sell", "Unknown", "1", "--interactive")
+            output = self.run_plan("--interactive")
         self.assertIn("2 x Wheat at Garden could cover the gap (18 Dough, 2 left after seeds)", output)
         self.assertIn("6 x Corn at Hill + 1 x Wheat at home could cover the gap (47 Dough, 3 left after seeds)", output)
         self.assertIn("Market readings changed", output)
@@ -710,6 +711,31 @@ class TerminalPlan(unittest.TestCase):
         with patch("builtins.input", return_value=""):
             shared = self.run_plan("--choose-planet")
         self.assertNotIn("Planning for UID", shared)
+
+    def test_visit_replaces_harvest_without_losing_target_or_overwriting_bag(self):
+        role = ["--uid", "42", "--server", "fixture"]
+        self.run_plan(*role, "bag", "record", "--id", "crop.1", "4")
+        shop = {"status": "ok", "visit": "one", "observed_at": "2026-03-01T10:00:00Z", "crop_period_expired": False,
+                "facts": {"crop_refresh_end_unix": 4102444800, "crops": [
+                    {"id": 1, "name": "Sweet Pear", "unit_price": 5}, {"id": 2, "name": "Corn", "unit_price": 3}]}}
+        board = {"visit": "one", "observed_at": shop["observed_at"], "facts": {"entries": []}}
+        commands = ["harvest Sweet Pear 4, Corn 2", "harvest Sweet Pear 1, Corn 0", "raise 10",
+                    "harvest Corn 2", "harvest off", "harvest 1 4", "harvest off",
+                    "kitchen", "keep crop.1 4", "", "harvest Corn 5", "10", ""]
+        with patch("builtins.input", side_effect=commands), patch("petit_mcp.server.get_market_observation",
+                side_effect=lambda kind="shop": {"shop": shop, "crop_list": board}[kind]):
+            visit = self.run_plan(*role, "--interactive")
+        original, limited, replaced, cleared, by_id, _, packed, timed = visit.split("Your Petit Planet play plan")[2:]
+        self.assertIn("Total: 26 Dough", original)
+        self.assertIn("positive whole quantities", original)
+        self.assertIn("From this sale: 10 Dough", limited)
+        self.assertIn("Still needed: 4 Dough", replaced)
+        self.assertNotIn("Your harvest", cleared)
+        self.assertIn("Total: 20 Dough", by_id)
+        self.assertNotIn("From this sale", by_id)
+        self.assertIn("Use 'sell off'", packed)
+        self.assertIn("4 recorded, keep 4, 0 available", timed)
+        self.assertIn("crop.1 | 4", self.run_plan(*role, "bag", "list"))
 
     def test_harvest_lists_home_and_visit_stacks_and_handles_missing_prices(self):
         state = Path(os.environ["PETIT_STATE_DIR"])

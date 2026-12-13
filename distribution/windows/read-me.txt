@@ -22,6 +22,8 @@ Type skip to set a goal aside without using any minutes. Type the command
 beside it, such as back 1, to bring it back. Type help for more examples.
 Type estimate to try a time for one goal just for this visit. Pick its number
 and enter minutes. Type estimate off to use all your saved times again.
+Type first to try a goal before the others if it fits. Type first off to go
+back to your usual priorities.
 Press Enter to close. Your usual budget stays the same and all open goals
 are eligible again on your next visit.
 
@@ -40,6 +42,17 @@ journal. Update your bag by hand after giving a gift.
 Type prices to check home bids and price targets. Try history Wheat or
 watch Wheat 20 for a target of 20 Dough per unit. Use the displayed ID
 when names overlap. Type remove Wheat to clear the target.
+
+To compare a harvest, enter these lines at the main prompt:
+
+  harvest Wheat 2, Turnip 8
+  raise 50
+
+The first line prices the whole harvest at home and with one buyer visit.
+The second finds the fewest units to raise 50 Dough and shows what you
+can keep. Repeat harvest with the new list to replace all stacks. Type
+raise off to compare the whole harvest again. Type harvest off to clear
+the stacks and target. These commands leave your recorded bag alone.
 
 On one saved planet, type kitchen to compare dishes with your bag. For
 example, if you have four apples, try these lines one at a time:
