@@ -40,6 +40,13 @@ public struct PriceWatch: Codable, Equatable, Identifiable, Sendable {
 }
 
 extension HomeShopReading {
+    /// Times when a saved display can give different advice without a new reading.
+    public func priceChanges(minutes: Int? = nil, agenda: PlayAgenda? = nil) -> [Date] {
+        let boundaries: [Date?] = [observedAt, board?.observedAt, endsAt, watchPriorityStart(minutes: minutes)]
+        let goals = agenda.map { watchCheckpoints(for: $0).map(\.start) } ?? []
+        return (boundaries.compactMap { $0 } + goals).sorted()
+    }
+
     /// Reconsider a bid as soon as its deadline moves inside the player's visit.
     public func watchPriorityStart(minutes: Int?) -> Date? {
         guard let minutes, minutes > 0 else { return nil }

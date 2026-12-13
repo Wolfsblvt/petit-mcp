@@ -116,9 +116,24 @@ final class CropBoardTests: XCTestCase {
 
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal, homeShop: shop,
                                                         samplePrices: true)
-        let answer = try await session.answer("plan_play_session", visitEstimates: [fish.id.uuidString: 60])
-        XCTAssertTrue(answer.contains("Check the bid before “Go fishing”"), answer)
+        let answer = try await session.reply("plan_play_session", visitEstimates: [fish.id.uuidString: 60])
+        XCTAssertTrue(answer.text.contains("Check the bid before “Go fishing”"), answer.text)
+        XCTAssertNil(answer.nextPriceChange)
         await session.close()
+        let live = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal, homeShop: shop)
+        let visit = try await live.reply("plan_play_session")
+        XCTAssertEqual(visit.nextPriceChange, deadline.addingTimeInterval(-780))
+        let timed = try await live.reply("plan_play_session", availableMinutes: 15)
+        XCTAssertEqual(timed.nextPriceChange, deadline.addingTimeInterval(-900))
+        let longer = try await live.reply("plan_play_session", visitEstimates: [fish.id.uuidString: 60])
+        XCTAssertEqual(longer.nextPriceChange, deadline.addingTimeInterval(-180))
+        let watches = try await live.reply("check_price_watches")
+        XCTAssertEqual(watches.nextPriceChange, deadline)
+        let bids = try await live.reply("get_home_crop_bids")
+        XCTAssertEqual(bids.nextPriceChange, deadline)
+        let goalsOnly = try await live.reply("list_play_goals")
+        XCTAssertNil(goalsOnly.nextPriceChange)
+        await live.close()
         var noTime = water
         noTime.minutes = nil
         let unknown = try await journal.save(noTime, in: .personal)

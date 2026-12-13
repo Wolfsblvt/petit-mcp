@@ -10,11 +10,16 @@ public struct LocalPlanetSession: Sendable {
     private static let wantedKey = "planet-journal/wanted-category"
     private static let nextOffsetKey = "planet-journal/next-offset"
     private static let outingQueryKey = "planet-journal/outing-query"
+    private static let priceChangeKey = "planet-journal/price-change-unix"
 
-    private static func collectionMetadata(_ category: String?, wanted: CollectionNote.Category? = nil) -> Metadata? {
+    private static func replyMetadata(_ category: String? = nil, wanted: CollectionNote.Category? = nil,
+                                      priceChange: Date? = nil) -> Metadata? {
         var fields: [String: Value] = [:]
         if let category { fields[collectionKey] = .string(category) }
         if let wanted { fields[wantedKey] = .string(wanted.rawValue) }
+        if let priceChange, let second = Int(exactly: priceChange.timeIntervalSince1970.rounded(.up)) {
+            fields[priceChangeKey] = .int(second)
+        }
         return fields.isEmpty ? nil : Metadata(additionalFields: fields)
     }
 
@@ -25,6 +30,7 @@ public struct LocalPlanetSession: Sendable {
         public let wantedCategory: CollectionNote.Category?
         public let nextOffset: Int?
         public let outing: CreatureOutingSelection?
+        public let nextPriceChange: Date?
 
         /// A named want may fall outside the category suggested by the Planet Card.
         public var collections: Set<CollectionNote.Category> {
@@ -199,6 +205,7 @@ public struct LocalPlanetSession: Sendable {
         var wantedCategory: CollectionNote.Category?
         var nextOffset: Int?
         var outing: CreatureOutingSelection?
+        var nextPriceChange: Date?
         if name == CreatureOutingTool.tool.name {
             outing = try CreatureOutingTool.selection(arguments ?? [:])
         }
@@ -211,12 +218,15 @@ public struct LocalPlanetSession: Sendable {
                 wantedCategory = CollectionNote.Category(rawValue: category)
             }
             if case .int(let next) = metadata?[Self.nextOffsetKey] { nextOffset = next }
+            if case .int(let second) = metadata?[Self.priceChangeKey] {
+                nextPriceChange = Date(timeIntervalSince1970: TimeInterval(second))
+            }
             if case .string(let query) = metadata?[Self.outingQueryKey] {
                 outing = CreatureOutingSelection(query: query, conditions: .init())
             }
         }
         return Reply(text: lines.joined(separator: "\n"), collection: collection,
-                     wantedCategory: wantedCategory, nextOffset: nextOffset, outing: outing)
+                     wantedCategory: wantedCategory, nextOffset: nextOffset, outing: outing, nextPriceChange: nextPriceChange)
     }
 
     public static func open(for role: PlanetReading.Role, readings: [PlanetReading],
@@ -516,7 +526,7 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == CollectionTools.addNames.name {
                 let reply = try await CollectionTools.add(request.arguments ?? [:], journal: goals, scope: scope)
-                let metadata = Self.collectionMetadata(reply.collection.rawValue)
+                let metadata = Self.replyMetadata(reply.collection.rawValue)
                 return .init(content: [.text(text: reply.text, annotations: nil, _meta: metadata)])
             }
             if request.name == CollectionTools.list.name || request.name == CollectionTools.record.name {
@@ -560,9 +570,16 @@ public struct LocalPlanetSession: Sendable {
                 let report = homeShop.priceHistoryReport(crop: crop, limit: limit, before: before, minimumUnitBid: minimum)
                 return .init(content: [.text(text: prefix + report, annotations: nil, _meta: nil)])
             }
+            // Only read-only price answers change with the clock. Sample visits stay at their recorded time.
+            let priceTime = sampleDate ?? Date.now
+            func nextChange(minutes: Int? = nil, agenda: PlayAgenda? = nil) -> Date? {
+                guard sampleDate == nil else { return nil }
+                return homeShop?.priceChanges(minutes: minutes, agenda: agenda).first { $0 > priceTime }
+            }
             if bagTools.contains(where: { $0.name == request.name }) {
                 let report = try await CropBagTools.report(request.name, arguments: request.arguments ?? [:], journal: goals, scope: scope, shop: homeShop, sampleDate: sampleDate)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                let metadata = request.name == CropBagTools.sale.name ? Self.replyMetadata(priceChange: nextChange()) : nil
+                return .init(content: [.text(text: report, annotations: nil, _meta: metadata)])
             }
             guard ["plan_play_session", "get_home_crop_bids", "change_price_watch", "compare_planet_readings", "compare_neighbor_rosters",
                    "set_neighbor_visited", PlayGoalTools.addTask.name, PlayGoalTools.setTask.name, PlayGoalTools.change.name].contains(request.name) || request.arguments?.isEmpty != false else {
@@ -571,6 +588,7 @@ public struct LocalPlanetSession: Sendable {
             let answer: String
             var collection: CollectionVisit?
             var wantedCategory: CollectionNote.Category?
+            var priceChange: Date?
             switch request.name {
             case "get_recorded_wallet":
                 guard scope.role != nil else { throw MCPError.invalidParams("Open a planet first.") }
@@ -581,7 +599,8 @@ public struct LocalPlanetSession: Sendable {
                 guard let homeShop else { throw MCPError.invalidParams("Open a home shop reading first.") }
                 let plan = try await goals.read(scope)
                 let prefix = sampleDate == nil ? "" : "Sample prices at the time of the reading.\n"
-                answer = prefix + homeShop.watchReport(plan.watches, at: sampleDate ?? .now)
+                answer = prefix + homeShop.watchReport(plan.watches, at: priceTime)
+                if !plan.watches.isEmpty { priceChange = nextChange() }
             case "change_price_watch":
                 guard let homeShop, let args = request.arguments, case .string(let id) = args["item_id"], !id.isEmpty,
                       case .string(let action) = args["action"] else {
@@ -605,7 +624,8 @@ public struct LocalPlanetSession: Sendable {
                 guard let homeShop else { throw MCPError.invalidParams("Open a home shop reading first.") }
                 let arguments = request.arguments ?? [:]
                 let prefix = sampleDate == nil ? "" : "Sample prices at the time of the reading.\n"
-                if arguments.isEmpty { answer = prefix + homeShop.report(at: sampleDate ?? .now) }
+                priceChange = nextChange()
+                if arguments.isEmpty { answer = prefix + homeShop.report(at: priceTime) }
                 else if case .array(let rows) = arguments["harvest"] {
                     guard Set(arguments.keys).isSubset(of: ["harvest", "target_dough"]), (1...100).contains(rows.count) else {
                         throw MCPError.invalidParams("Supply 1 to 100 harvest stacks and an optional Dough target.")
@@ -619,13 +639,13 @@ public struct LocalPlanetSession: Sendable {
                         }
                         return HarvestStack(crop: crop, quantity: quantity)
                     }
-                    answer = prefix + homeShop.harvestReport(stacks, at: sampleDate ?? .now, targetDough: target)
+                    answer = prefix + homeShop.harvestReport(stacks, at: priceTime, targetDough: target)
                 }
                 else {
                     guard arguments.count == 1, case .int(let units) = arguments["crop_units"], units > 0 else {
                         throw MCPError.invalidParams("Supply a positive whole number of units for one crop.")
                     }
-                    answer = prefix + homeShop.report(at: sampleDate ?? .now, units: units)
+                    answer = prefix + homeShop.report(at: priceTime, units: units)
                 }
             case PlayGoalTools.tasks.name:
                 let plan = try await goals.read(scope)
@@ -666,11 +686,11 @@ public struct LocalPlanetSession: Sendable {
                 if !agenda.needsEstimate.isEmpty { moves.append("Needs an estimate: " + agenda.needsEstimate.map(\.title).joined(separator: ", ")) }
                 if !agenda.outsideBudget.isEmpty { moves.append("Outside this budget: " + agenda.outsideBudget.map(\.title).joined(separator: ", ")) }
                 if scope == .personal, let homeShop, !plan.watches.isEmpty {
-                    let now = sampleDate ?? .now
-                    let matches = homeShop.watchReport(plan.watches, at: now, matchesOnly: true)
+                    let matches = homeShop.watchReport(plan.watches, at: priceTime, matchesOnly: true)
+                    priceChange = matches.isEmpty ? nextChange() : nextChange(minutes: minutes ?? plan.minutes, agenda: agenda)
                     if !matches.isEmpty {
                         let prefix = sampleDate == nil ? "" : "Sample prices\n"
-                        if let lead = homeShop.watchLead(at: now, minutes: minutes ?? plan.minutes, agenda: agenda) {
+                        if let lead = homeShop.watchLead(at: priceTime, minutes: minutes ?? plan.minutes, agenda: agenda) {
                             moves.insert(prefix + lead + "\n" + matches, at: 0)
                         } else {
                             moves.append(prefix + matches)
@@ -734,7 +754,7 @@ public struct LocalPlanetSession: Sendable {
             default:
                 throw MCPError.invalidParams("Unknown planet operation.")
             }
-            let metadata = Self.collectionMetadata(collection?.category, wanted: wantedCategory)
+            let metadata = Self.replyMetadata(collection?.category, wanted: wantedCategory, priceChange: priceChange)
             return .init(content: [.text(text: answer, annotations: nil, _meta: metadata)])
         }
         let client = Client(name: "Planet Journal", version: "0.1")

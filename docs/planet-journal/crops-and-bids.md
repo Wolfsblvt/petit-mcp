@@ -46,6 +46,8 @@ When a matching bid’s price period ends within your visit, the device plan and
 
 If a bid closes in ten minutes, three minutes of watering followed by ten minutes of fishing puts the deadline during fishing. The plan suggests checking the bid before fishing. **First move** updates the warning as time passes or you change the order. Without a visit budget, the journal uses your estimates up to the first goal with no duration. Travel time is unknown.
 
+Leave an offline **Ask the journal** answer open to follow the same deadline. A visit with a matching watch updates when the bid moves inside your budget or a different goal would run past it. Bid, watch and bag sale answers also recheck the saved display when the price period ends. This works locally. To see newer prices, refresh the shop and reopen the questions. Sample answers and past chat messages keep their original times.
+
 Each check uses the saved home display and any paired buyer board within its recorded period. Open a new reading to check newer bids. A watch does not start background polling or schedule a notification.
 
 ## Crop care and seed shopping

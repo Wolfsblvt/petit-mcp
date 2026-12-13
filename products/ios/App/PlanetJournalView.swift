@@ -880,12 +880,16 @@ private struct JournalAnswer: View {
                 }
                 answer = nil
                 do {
-                    let result = try await readAnswer()
-                    try Task.checkCancellation()
-                    answer = result.text
-                    collections = result.collections
-                    nextOffset = result.nextOffset
-                    outing = result.outing
+                    while !Task.isCancelled {
+                        let result = try await readAnswer()
+                        try Task.checkCancellation()
+                        answer = result.text
+                        collections = result.collections
+                        nextOffset = result.nextOffset
+                        outing = result.outing
+                        guard let change = result.nextPriceChange else { break }
+                        try await Task.sleep(for: .seconds(max(0, change.timeIntervalSinceNow)))
+                    }
                 } catch {
                     if !Task.isCancelled {
                         answer = visit == nil ? "Couldn’t read this answer. Close it and try again."

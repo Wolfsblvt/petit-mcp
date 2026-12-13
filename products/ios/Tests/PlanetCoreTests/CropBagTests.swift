@@ -58,7 +58,10 @@ final class CropBagTests: XCTestCase {
         XCTAssertEqual(stored.cropBag.first?.observedAt, date)
         let reopened = PlayGoalJournal(file: file)
         let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: reopened, homeShop: shop)
-        let sale = try await session.answer("plan_bag_sale", keep: ["41": 4])
+        let reply = try await session.reply("plan_bag_sale", keep: ["41": 4])
+        let sale = reply.text
+        let update = try XCTUnwrap(reply.nextPriceChange)
+        XCTAssertEqual(update.timeIntervalSince1970, date.addingTimeInterval(3600).timeIntervalSince1970.rounded(.up))
         for expected in ["Check buyer Hill", "Total: 126 Dough", "10 counted · keep 4 · 6 available", date.ISO8601Format()] {
             XCTAssertTrue(sale.contains(expected), sale)
         }

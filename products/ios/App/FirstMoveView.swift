@@ -371,11 +371,9 @@ private struct FirstMoveDetails<Controls: View>: View {
         let visit = saved?.plan.forVisit(estimates: estimates)
         let agenda = validMinutes(visitMinutes)
             ? visit?.agenda(availableMinutes: minutes, skipping: skipped, firstGoalID: firstGoalID) : nil
-        let checkpoints = saved?.scope == .personal ? agenda.flatMap { shop?.watchCheckpoints(for: $0) } : nil
-        let times = [Date.now, shop?.observedAt, shop?.endsAt, shop?.board?.observedAt,
-                     shop?.watchPriorityStart(minutes: minutes)].compactMap { $0 }
-        let updates = times + (checkpoints ?? []).map { $0.start }
-        TimelineView(.explicit(updates.sorted())) { context in
+        let updates = shop?.priceChanges(minutes: minutes, agenda: saved?.scope == .personal ? agenda : nil) ?? []
+        let now = Date.now
+        TimelineView(.explicit([now] + updates.filter { $0 > now })) { context in
             List {
                 controls()
                 suggestions(at: context.date, visit: visit, agenda: agenda)
