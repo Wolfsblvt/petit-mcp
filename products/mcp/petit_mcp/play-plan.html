@@ -745,9 +745,13 @@
         details.append(element("h2", activity.action), list);
       }
       for (const task of plan.unresolved) {
-        if (task.done) continue;
+        if (task.done && task.status !== "choose_set") continue;
         const check = element("div");
         check.append(element("h2", "Check " + task.title));
+        if (task.status === "choose_set") {
+          check.append(element("p", (task.done ? "Reported complete. " : "") +
+            "This might be a counter you already listed. Choose its set before counting rewards."));
+        }
         action(check, task, "Remove");
         details.append(check);
         if (!task.choices.length) {

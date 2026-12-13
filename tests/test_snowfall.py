@@ -56,7 +56,8 @@ class SnowfallPlanner(unittest.IsolatedAsyncioTestCase):
         footprints = {"task": {"eng": "Catch", "deu": "Fang"}, "goal": {"eng": "Catch fish"},
                       "reward": [{"qty": 1, "name": {"eng": "Snowspring Archiboo", "deu": "Schneefigur"}}]}
         tables = {"/datasets/season-of-snowfall": {"sections": [{"id": "neighbor-keepsakes", "rows": TRACK}]},
-                  "/datasets/daily-tasks": {"sections": [{"id": "footprints", "rows": [footprints]},
+                  "/datasets/daily-tasks": {"sections": [{"id": "footprints", "rows": [
+                      {**footprints, "set": 1}, {**footprints, "set": 3}]},
                       {"id": "mingle", "rows": [{"task": {"eng": "Visit"}, "reward": [{"name": {"eng": "Jelly"}, "qty": 10}]}]}]}}
         report = daily_tasks.Checklist(tasks=[{"board": "footprints", "title": "Fang"}, {"board": "mingle", "title": "Visit"}])
         with patch("petit_mcp.catalogue.fetch", side_effect=lambda path, **k: {"status": "ok", "data": tables[path]}) as fetch, patch(
@@ -70,6 +71,20 @@ class SnowfallPlanner(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(answer["footprints_outlook"]["potential_archiboos"], 1)
             self.assertEqual([c.args[0] for c in fetch.await_args_list], list(tables))
             self.assertTrue(all(c.kwargs == {"langs": "deu,eng"} for c in fetch.await_args_list))
+            # A title and a numbered objective could refer to the same reward. Ask before adding another.
+            selection = daily_tasks.Checklist(tasks=[report.tasks[0],
+                {"board": "footprints", "title": "Catch fish", "set_number": 3}])
+            for number, expected in [(None, 1), (3, 1), (1, 2)]:
+                selection.tasks[0].set_number = number
+                estimate = await plan_snowfall_keepsake("Gale", "Windswept lantern", 0, 3, 5, False, "deu", selection)
+                outlook = estimate["footprints_outlook"]
+                self.assertEqual(outlook["potential_archiboos"], expected)
+                if number is None:
+                    pending, = outlook["unresolved_tasks"]
+                    self.assertEqual(pending["status"], "choose_set")
+                    self.assertEqual([item["listed_sets"] for item in pending["choices"]], [[1], [3]])
+                else:
+                    self.assertFalse(outlook["unresolved_tasks"])
             done = daily_tasks.Checklist(tasks=[report.tasks[0].model_copy(update={"done": True})])
             checked = await plan_snowfall_keepsake("Gale", "Windswept lantern", 0, 3, 5, False, "deu", done)
             self.assertEqual(checked["footprints_outlook"]["potential_archiboos"], 0)

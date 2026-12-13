@@ -82,7 +82,7 @@ async def _load(language: str) -> tuple[dict, dict]:
     return reference, table
 
 
-def _selection(entry: dict, entries: list) -> dict | None:
+def _selection(entry: dict, entries: list, requested_set: int | None = None) -> dict | None:
     """Prefer a name, then a set-specific name or exact objective if two counters share a title."""
     for title in dict.fromkeys((entry["title"], entry["action"])):
         try:
@@ -91,9 +91,9 @@ def _selection(entry: dict, entries: list) -> dict | None:
             continue
         key = catalogue.name_key(task.title)
         variants = [other for _, other, keys in entries if key in keys]
-        if len(variants) == 1:
+        if requested_set is None and len(variants) == 1:
             return task.model_dump(exclude_defaults=True)
-        for number in entry.get("listed_sets", []):
+        for number in [requested_set] if requested_set else entry.get("listed_sets", []):
             if sum(number in other.get("listed_sets", []) for other in variants) == 1:
                 return {"board": task.board, "title": task.title, "set_number": number}
     return None
@@ -115,12 +115,14 @@ async def search(query: str | None, language: str, board: Board | None = None, *
             continue
         entries = list(_entries(table, name, language))
         for action, entry, aliases in entries:
-            set_match = any(key == f"set {n}" for n in entry.get("listed_sets", []))
+            set_match = next((n for n in entry.get("listed_sets", []) if key == f"set {n}"), None)
             hit = not key or set_match or any(key in field for field in (*aliases, name, BOARD_NAMES[name].casefold()))
             if not shared_only and not hit:
                 continue
-            if selection := _selection(entry, entries):
+            if selection := _selection(entry, entries, set_match):
                 entry["checklist_task"] = selection
+            if set_match:
+                entry = {**entry, "listed_sets": [set_match]}
             if not shared_only:
                 matches.append(entry)
             elif action:
@@ -163,12 +165,20 @@ async def plan(report: Checklist, language):
         current["done"] |= task.done
 
     groups = {}
-    for (board, title, objective, _), entry in resolved.items():
-        if not entry["done"]:
+    completed = []
+    for (board, title, objective, sets), entry in resolved.items():
+        # A name alone is not evidence of an extra counter alongside a numbered report.
+        if len(sets) > 1 and any((board, title, objective, (n,)) in resolved for n in sets):
+            task = report.tasks[entry["report_indices"][0]]
+            unresolved.append({**task.model_dump(), "done": entry["done"], "report_indices": entry["report_indices"],
+                               "status": "choose_set", "choices": [{**entry, "listed_sets": [n]} for n in sets]})
+        elif entry["done"]:
+            completed.append(entry)
+        else:
             group = groups.setdefault(objective or (board, title), {"action": entry["action"], "tasks": []})
             group["tasks"].append(entry)
     activities = sorted(groups.values(), key=lambda group: -len(group["tasks"]))
-    result = {**reference, "activities": activities, "reported_done": [r for r in resolved.values() if r["done"]],
+    result = {**reference, "activities": activities, "reported_done": completed,
               "unresolved": unresolved, "coverage": "Current session only. Tasks and completion come from the player. "
                   "Footprints rewards shown for Season of Snowfall depend on the active season. Task durations are unknown."}
     if report.bazaar_first_completed is not None:
@@ -197,6 +207,11 @@ async def include(suggestions, report: Checklist, language):
         suggestions.insert(0, {"action": first["action"], "reason": reason, "source": "player checklist and Miracle Parade",
                                "daily_tasks": first["tasks"]})
     elif pending := next((r for r in result.get("unresolved", []) if not r["done"]), None):
+        if pending["status"] == "choose_set":
+            suggestions.insert(0, {"action": f"Check the set number for {pending['title']}.",
+                                   "reason": "This may be the same counter as a numbered task on your checklist.",
+                                   "source": "player checklist and Miracle Parade", "task_to_check": pending})
+            return result
         suggestions.insert(0, {"action": f"Check the objective shown for {pending['title']}.",
                                "reason": "This task title has more than one listed objective." if pending["choices"]
                                          else "The public table has no confirmed objective for this selection.",

@@ -482,6 +482,19 @@ async def browser_specimen():
                     assert await frame.get_by_role("button", name="Mark done" + wheel + "1", exact=True).is_visible()
                     assert await frame.get_by_role("button", name="Reopen" + wheel + "3", exact=True).is_visible()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    # A second report with no set could duplicate the completed one.
+                    del report["tasks"][0]["set_number"]
+                    with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": table}):
+                        boards = await daily_tasks.plan(daily_tasks.Checklist(**report), "eng")
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": {"checklist": report, "minutes": 10}})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        "recommendations": moves, "daily_plan": boards}})
+                    await frame.get_by_text("This might be a counter", exact=False).wait_for(state="attached")
+                    if not await frame.locator("#checklist details").evaluate("e => e.open"):
+                        await frame.get_by_text("Your task boards", exact=True).click()
+                    await revise("Use set 1 · Footprints · Wheel", 0, set_number=1)
+                    assert await frame.get_by_role("button", name="Mark done" + wheel + "1", exact=True).is_visible()
+                    assert await frame.get_by_role("button", name="Reopen" + wheel + "3", exact=True).is_visible()
                     await page.evaluate("n => requests.splice(n)", prior_requests)
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
                         "recommendations": rows, **omnidex_rewards.prioritize(rows, {"status": "rate_limited"})}})

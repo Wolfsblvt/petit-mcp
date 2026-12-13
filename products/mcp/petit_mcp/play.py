@@ -202,7 +202,11 @@ def task_lines(report: daily_tasks.Checklist, daily: dict) -> list[str]:
         numbers = [str(i + 1) for task in activity["tasks"] for i in task["report_indices"]]
         lines.append(f"   {plain(activity['action'])} | check " + ", ".join(numbers))
     for task in daily.get("unresolved", []):
-        lines.append(f"   Check the objective for {plain(task['title'])} in game.")
+        if task["status"] == "choose_set":
+            numbers = ", ".join(str(i + 1) for i in task["report_indices"])
+            lines.append(f"   Check the set for {numbers}. Remove a duplicate or use 'tasks add' with the set number.")
+        else:
+            lines.append(f"   Check the objective for {plain(task['title'])} in game.")
     if report.bazaar_first_completed is not None:
         detail = f"First Bazaar: {report.bazaar_first_completed} completed"
         if mark := daily.get("one_time_bazaar_milestones", {}).get("next_threshold"):

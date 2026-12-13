@@ -58,7 +58,11 @@ class DailyTaskPlan(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([m["board"] for m in wheel["matches"]], ["footprints", "bazaar-first-tasks"])
             self.assertEqual(wheel["matches"][0]["listed_sets"], [1, 3])
             self.assertNotIn("set_number", wheel["matches"][0]["checklist_task"])
-            self.assertEqual((await server.search_daily_tasks("set 3"))["matches"], wheel["matches"][:1])
+            exact, = (await server.search_daily_tasks("set 3"))["matches"]
+            self.assertEqual(exact["checklist_task"], task("footprints", "Wheel", set_number=3))
+            self.assertEqual(exact["listed_sets"], [3])
+            paired = await server.search_daily_tasks("set 3", shared_only=True)
+            self.assertEqual(paired["matches"], [exact, wheel["matches"][1]])
             insects = await server.search_daily_tasks("insect", board="footprints-starter")
             self.assertEqual(len(insects["matches"]), 1)
             self.assertEqual(insects["matches"][0]["checklist_task"], task("footprints-starter", "Sell Creatures", set_number=2))

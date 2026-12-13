@@ -64,7 +64,7 @@ Choose **Find shared objectives** to look for one activity on multiple boards. T
 
 Use **Add a task by name** to enter a board, title and optional set number directly. Choose **Add this task** to share it with your assistant for this visit. If the guide stops responding, the card keeps your reported titles, sets and checkmarks. You can still mark, reopen or remove each task. Check objectives and rewards in game until the guide returns.
 
-Expand **Your task boards** to see which counters share an objective. Choose the matching set for a repeated title, then use **Mark done**, **Reopen** or **Remove** to replan. Check each board separately. If the Bazaar credited a task, enter the new completed count and press **Update total** to see the next milestone. The card never increments that total on its own.
+Expand **Your task boards** to see which counters share an objective. Search for a specific set such as “set 3” to keep that number on the task. If a title could duplicate a numbered task, its reward stays out of the estimate until you choose its set. Choose the matching set for a repeated title, then use **Mark done**, **Reopen** or **Remove** to replan. Check each board separately. If the Bazaar credited a task, enter the new completed count and press **Update total** to see the next milestone. The card never increments that total on its own.
 
 These edits affect this visit only. Switching to another planet clears the report. The game and your journal stay unchanged. For a reward-focused plan, **Next Omnidex rewards** shows the recorded counts, their sources and the rewards listed for each nearest threshold. Confirm progress and claims in game.
 
