@@ -283,9 +283,20 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(short["next_first_goal"], {"goal_id": "visit", "title": "Visit", "estimated_minutes": 8})
         self.assertEqual((await budget(7))["ordered_goal_ids"], ["water"])
         self.assertEqual((await budget(8))["ordered_goal_ids"], ["visit"])
+        # Five minutes of watering plus an eight-minute visit looks like thirteen.
+        # At thirteen, baking takes priority and only four minutes remain.
+        self.assertEqual(short["next_added_goal"], {"goal_id": "bake", "title": "Bake",
+                                                     "estimated_minutes": 9, "visit_minutes": 14})
+        self.assertEqual((await budget(13))["ordered_goal_ids"], ["bake"])
+        self.assertEqual((await budget(14))["ordered_goal_ids"], ["bake", "water"])
+        self.assertNotIn("next_added_goal", await budget(4))
+        self.assertNotIn("next_added_goal", await budget(1440))
         self.assertNotIn("next_first_goal", await budget(15))
         revised = await budget(5, skip_goal_ids=["visit"], visit_estimates={"garden": 9})
         self.assertEqual(revised["next_first_goal"]["goal_id"], "garden")
+        self.assertEqual(revised["next_added_goal"]["goal_id"], "garden")
+        huge = await budget(1440, visit_estimates={"garden": 1440})
+        self.assertNotIn("next_added_goal", huge)
         self.assertEqual(await budget(5), short)
 
     def test_find_stock_distinguishes_home_sections_and_dated_board(self):

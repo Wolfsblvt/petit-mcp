@@ -107,19 +107,25 @@
     }
 
     function longerVisit(budget, tryMinutes) {
-      const option = budget?.next_first_goal;
-      if (!option) return [];
-      const total = option.estimated_minutes;
-      const extra = total - budget.available_minutes;
-      const hint = element("p", "With " + extra + " more " + (extra === 1 ? "minute" : "minutes") +
-        ", your first scheduled goal would be " + option.title + ".");
-      if (!hostCapabilities.serverTools || toolArguments === null) return [hint];
-      const choices = element("div", "", "options comparison");
-      const button = element("button", "Try " + total + " minutes");
-      button.type = "button";
-      button.onclick = () => tryMinutes(total);
-      choices.append(button);
-      return [hint, choices];
+      const suggestions = [];
+      function offer(total, description) {
+        const extra = total - budget.available_minutes;
+        const option = element("div", "", "comparison");
+        option.append(element("p", "With " + extra + " more " + (extra === 1 ? "minute" : "minutes") + ", " + description));
+        suggestions.push(option);
+        if (!hostCapabilities.serverTools || toolArguments === null) return;
+        const choices = element("div", "", "options");
+        const button = element("button", "Try " + total + " minutes");
+        button.type = "button";
+        button.onclick = () => tryMinutes(total);
+        choices.append(button);
+        option.append(choices);
+      }
+      const first = budget?.next_first_goal;
+      if (first) offer(first.estimated_minutes, "your first scheduled goal would be “" + first.title + "”.");
+      const addition = budget?.next_added_goal;
+      if (addition) offer(addition.visit_minutes, "keep all scheduled goals and add “" + addition.title + "”.");
+      return suggestions;
     }
 
     function status(text) {

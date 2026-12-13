@@ -18,6 +18,8 @@ When a connected assistant supports MCP Apps, asking “What should I do first i
 
 When a longer visit would change the first scheduled goal, **Try … minutes** offers the shortest such visit. For example, with five minutes you might fit watering. If a higher-priority baking goal takes eight minutes, you can try eight and see the whole plan again. Urgent suggestions such as expiring prices can still come before scheduled goals.
 
+Want to keep watering too? Look for **keep all scheduled goals**. In the same example, **Try 13 minutes** keeps watering and adds baking. The planner checks the order again because a higher-priority goal can take the extra time. It keeps skips and temporary estimates in effect. Travel and unestimated activities still need their own time.
+
 <img src="images/assistant-play-plan.png" width="320" alt="Watering the orchard takes ten of fifteen minutes. Baking needs eight minutes and five remain. A pond-fish suggestion includes the player’s note about where to look.">
 
 Browser preview of the MCP card using a synthetic journal. The two lists are expanded.

@@ -8,7 +8,8 @@ from .collection import Name, Note
 
 from .progress import CollectionFocus
 
-Minutes = Annotated[int, Field(ge=1, le=1440)]
+MAX_MINUTES = 1440
+Minutes = Annotated[int, Field(ge=1, le=MAX_MINUTES)]
 
 
 @with_config(ConfigDict(extra="forbid"))
@@ -37,6 +38,12 @@ class DeferredGoal(TypedDict):
     estimated_minutes: int
 
 
+class AddedGoal(DeferredGoal):
+    """The shortest visit that keeps all scheduled goals and fits one more."""
+
+    visit_minutes: int
+
+
 class SessionBudget(TypedDict):
     """Time assigned to goals, including work that still needs a player estimate."""
 
@@ -48,6 +55,7 @@ class SessionBudget(TypedDict):
     goals_outside_budget: int
     goals_that_did_not_fit: list[DeferredGoal]
     next_first_goal: NotRequired[DeferredGoal]
+    next_added_goal: NotRequired[AddedGoal]
     coverage: str
 
 
@@ -120,6 +128,26 @@ def session_settings(saved: dict, minutes: int | None, focus: CollectionFocus | 
     return settings
 
 
+def _next_added_goal(ranked: list[dict], scheduled: set[str]) -> AddedGoal | None:
+    """Work backward so a higher-ranked goal cannot silently displace an existing pick."""
+    required = 0
+    addition = None
+    for goal in reversed(ranked):
+        duration = goal["minutes"]
+        if duration is None:
+            continue
+        if goal["id"] in scheduled:
+            required += duration
+        # If this goal fits the longer suffix, the planner will take it first.
+        # Budget for it instead of the later addition, keeping every scheduled minute.
+        elif addition is None or duration <= required + addition["minutes"]:
+            addition = goal
+    if not addition or required + addition["minutes"] > MAX_MINUTES:
+        return None
+    return {"goal_id": addition["id"], "title": addition["title"], "estimated_minutes": addition["minutes"],
+            "visit_minutes": required + addition["minutes"]}
+
+
 def plan_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str] | None = None,
                visit_estimates: dict[str, int] | None = None
                ) -> tuple[list[dict], dict | None, list[dict[str, str]], dict[str, int]]:
@@ -162,9 +190,12 @@ def plan_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str]
         selected.append(move)
     if minutes is None:
         return selected, None, skipped, estimates
+    ordered = [s["goal_id"] for s in selected]
+    addition = _next_added_goal(ranked, set(ordered)) if ordered and outside_budget else None
     return selected, {"available_minutes": minutes, "planned_minutes": minutes - remaining,
-                      "remaining_minutes": remaining, "ordered_goal_ids": [s["goal_id"] for s in selected],
+                      "remaining_minutes": remaining, "ordered_goal_ids": ordered,
                       "goals_without_estimates": unknown, "goals_outside_budget": len(outside_budget),
                       "goals_that_did_not_fit": outside_budget,
                       **({"next_first_goal": next_first} if next_first else {}),
+                      **({"next_added_goal": addition} if addition else {}),
                       "coverage": "Player-estimated goal time. Market visits, collection suggestions and travel have no time allocated."}, skipped, estimates

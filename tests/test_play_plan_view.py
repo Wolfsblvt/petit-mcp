@@ -241,6 +241,18 @@ async def browser_specimen():
                     await frame.get_by_role("heading", name="Plant fruit").wait_for()
                     await page.wait_for_function("requests.length === 11")
                     assert await page.evaluate("requests[10].params.structuredContent.visit_minutes") == 12
+                    await frame.get_by_text("With 4 more minutes, keep all scheduled goals and add “Water seedlings”.").wait_for()
+                    await frame.get_by_role("button", name="Try 16 minutes").click()
+                    await page.wait_for_function("requests.length === 12")
+                    both = await page.evaluate("requests[11]")
+                    assert both["params"]["arguments"] == {**options, "minutes": 16}
+                    expanded = await client.call_tool(**both["params"])
+                    assert expanded.structuredContent["session_plan"]["ordered_goal_ids"] == ["plant", "water"]
+                    await deliver(id=both["id"], result={"structuredContent": expanded.structuredContent})
+                    await page.wait_for_function("requests.length === 13")
+                    assert await page.evaluate("requests[12].params.structuredContent.visit_minutes") == 16
+                    assert "16 of 16 min" in await frame.locator("#time").inner_text()
+                    assert not await frame.locator("#longer-visit button").count()
                     await page.evaluate("requests.splice(9)")
 
                     # Exercise the actual checklist matcher and reward projection with an offline public table.
@@ -1314,7 +1326,7 @@ async def browser_specimen():
                     assert "4 min estimate" in await preview.inner_text()
                     assert await history.locator("li").first.is_visible()
                     assert await frame.get_by_text("Discovered · River fish 26", exact=True).is_visible()
-                    await preview.get_by_text("With 3 more minutes, your first scheduled goal would be Bake a snack.").wait_for()
+                    await preview.get_by_text("With 3 more minutes, your first scheduled goal would be “Bake a snack”.").wait_for()
                     await preview.get_by_role("button", name="Try 8 minutes").click()
                     await page.wait_for_function("requests.length === 2")
                     assert await page.evaluate("requests[1].params.arguments.minutes") == 8

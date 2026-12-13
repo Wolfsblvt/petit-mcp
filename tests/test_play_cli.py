@@ -648,6 +648,7 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("1. Water plants", plan)
         self.assertIn("Unallocated: 5 minutes", plan)
         self.assertIn("Outside this budget: Make a cake (8 min)", plan)
+        self.assertIn("With 18 minutes in total, keep all scheduled goals and add Make a cake.", plan)
         self.assertIn("No estimate yet: Try the pond", plan)
         self.assertIn("With 2 more minutes, your first scheduled goal would be Water plants.",
                       self.run_plan("--minutes", "8"))
