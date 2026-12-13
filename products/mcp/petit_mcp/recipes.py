@@ -1,6 +1,7 @@
 """Turn a community recipe into requirements for a specified number of crafts."""
 
 import re
+from collections import Counter
 from typing import Annotated
 
 from pydantic import Field
@@ -135,6 +136,12 @@ async def plan(slug: str, crafts: int, language: str) -> dict:
         item = names.get(ref.get("id")) or catalogue.item_summary(ref, language)
         requirements.append({"label": item["name"], "quantity": quantity(row.get("qty"), crafts),
                              "alternatives": [item] if item["id"] else []})
+
+    # Several distinct slots can share a label even when they take different substitutes.
+    labels = Counter(slot["label"] for slot in requirements)
+    for index, slot in enumerate(requirements):
+        if labels[slot["label"]] > 1:
+            slot["slot_index"] = index
 
     return {**result, "recipe_id": recipe.get("id"), "name": localized(recipe.get("name"), language),
             "crafts": crafts, "expected_output": quantity(recipe.get("outputQty"), crafts),

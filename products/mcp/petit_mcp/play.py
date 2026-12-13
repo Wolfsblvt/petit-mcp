@@ -665,6 +665,8 @@ def show_stops(guide: dict, recipes_by_slug: dict[str, str | None] | None = None
             label = plain(slot["label"] or "Ingredient")
             choices = plain(slot["option_summary"])
             detail = " — " + choices if choices != label else ""
+            if "slot_index" in slot:
+                label += f" (slot {slot['slot_index'] + 1})"
             recipe = slot["recipe"]
             title = (recipes_by_slug or {}).get(recipe) or recipe or "Recipe"
             print(f"   {plain(title)} | {slot['unfilled']} x {label}{detail}")

@@ -8,6 +8,20 @@ from petit_mcp import gathering, server
 
 
 class GatheringTrip(unittest.IsolatedAsyncioTestCase):
+    async def test_repeated_fruit_slots_keep_their_recipe_position_after_packing(self):
+        pear = {"id": "forage.1", "name": "Pear"}
+        fruit = {"label": "Fruit", "qty": 1, "options": [{"fits": [pear]}]}
+        tea = {"kind": "recipe", "id": "recipe.1", "name": "Tea", "dish": {"slots": [fruit, fruit]}}
+        with TemporaryDirectory() as state, patch.dict("os.environ", {"PETIT_STATE_DIR": state}), \
+                patch("petit_mcp.catalogue.detail", return_value={"status": "ok", "data": tea}), \
+                patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": [pear]}):
+            server.record_bag_counts("42", "one", {"forage.1": 1})
+            plan = await server.plan_recipe_from_journal("42", "one", "tea", find_stops=True)
+        self.assertEqual([row["slot_index"] for row in plan["requirements"]], [0, 1])
+        missing, = plan["gathering"]["without_location"]
+        self.assertEqual(missing["label"], "Fruit")
+        self.assertEqual(plan["stock_comparison"]["slots"][missing["slot_index"]]["unfilled"], 1)
+
     async def test_localized_clues_use_the_players_language_for_seeds_and_shops(self):
         wheat = {"id": "crop.1", "name": {"deu": "Weizen", "eng": "Wheat"}, "extra": [
             {"label": {"deu": "Gezogen aus", "eng": "Grown from"},

@@ -7,6 +7,7 @@
       <div id="plot-result"></div>
       <div id="checklist"></div>
       <!-- task search -->
+      <!-- dish list -->
       <fieldset id="planet-picker" hidden><legend>Plan for a planet</legend><div class="options" id="planet-options"></div></fieldset>
       <fieldset id="shop-picker" hidden><legend>Choose a shop</legend><div class="options" id="shop-options"></div></fieldset>
       <p id="planet-status" class="source" role="status" hidden></p>
@@ -638,7 +639,7 @@
         const title = dish.name || dish.slug;
         if (!dish.requirements.length) list.append(element("li", title + " · check the ingredient list in game."));
         for (const slot of dish.requirements) {
-          const label = slot.label || "Ingredient";
+          const label = ingredientLabel(slot);
           if (slot.stock.unfilled == null || !slot.alternatives.length) {
             list.append(element("li", title + " · check the required quantity and options for " + label + "."));
           } else if (slot.stock.unfilled > 0) {
@@ -971,6 +972,56 @@
       }
     }
 
+    function dishVisit(row, plan, block) {
+      if (plan.matching_planets?.length !== 1) return;
+      const {uid, server} = plan.matching_planets[0];
+      if ((toolArguments?.uid && uid !== toolArguments.uid) || (toolArguments?.server && server !== toolArguments.server)) return;
+      const role = {uid, server};
+      const language = toolArguments?.language ?? "eng";
+      const editable = Boolean(hostCapabilities.serverTools && toolArguments);
+      const pick = row.dish_to_check;
+      if (pick?.status === "candidate") {
+        block.append(element("p", pick.check));
+        const detail = element("div", "", "dish-list");
+        appendDishes(detail, [pick], role, {language}, editable);
+        block.append(detail);
+      }
+      if (!editable) return;
+      const controls = element("div", "", "options");
+      const note = element("p", "", "source");
+      note.setAttribute("role", "status");
+      const list = element("div", "", "dish-list");
+      const limit = 4;
+      function button(title, offset) {
+        const action = element("button", title, "goal-choice");
+        action.type = "button";
+        action.onclick = () => {
+          note.textContent = "Checking dishes…";
+          readDishMenu(role, {language, chef_level: null, cookware: null, ingredient_id: null,
+            compare_bag: false, limit, offset}, data => {
+            if (!data) {
+              note.textContent = "Couldn’t confirm the dishes for this planet. Try again.";
+              return;
+            }
+            list.replaceChildren();
+            controls.replaceChildren();
+            if (offset > 0) button("Previous dishes", offset - limit);
+            if (data.next_offset != null) button("Next dishes", data.next_offset);
+            const dishes = data.dishes ?? [];
+            note.textContent = dishes.length
+              ? "Miracle Parade · " + (offset + 1) + "–" + (offset + dishes.length) + " of " + data.matching_or_unconfirmed
+                + ". Check unrecorded dishes in game. Each bag check uses your full counted stacks."
+              : "No more dishes to suggest from this journal.";
+            appendDishes(list, dishes, role, data.menu, true);
+            list.querySelector("summary")?.focus();
+          });
+        };
+        controls.append(action);
+      }
+      button("Browse dish ideas", 0);
+      block.append(controls, note, list);
+    }
+
     function recommendation(row, heading, sale, plan, skipped) {
       const outing = plan.outing_plan;
       const result = document.createDocumentFragment();
@@ -992,6 +1043,11 @@
       if (row.note) block.append(element("p", row.note));
       if (row.visit_code) block.append(element("p", "Visit code: " + row.visit_code));
       appendMoveFacts(block, row);
+      if (row.category === "dishes" || row.dish_to_check || row.milestones?.some(item => item.track === "dishes")) {
+        const suggestion = plan.recommendations.find(item => item.milestones?.some(track => track.track === "dishes"))
+          ?? plan.recommendations.find(item => item.category === "dishes");
+        if (row === suggestion) dishVisit(row, plan, block);
+      }
       if (block !== result) result.append(block);
       if (row.alternative_focus && hostCapabilities.serverTools && toolArguments !== null) {
         const {focus, category} = row.alternative_focus;

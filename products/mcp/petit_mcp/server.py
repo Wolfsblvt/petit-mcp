@@ -943,9 +943,11 @@ def _assistant_card(filename: str) -> str:
     """Insert a bundled view into the shared MCP Apps host. Player data arrives only through tool results."""
     shell = Path(__file__).with_name("assistant-card.html").read_text(encoding="utf-8")
     card = Path(__file__).with_name(filename).read_text(encoding="utf-8")
-    if "<!-- task search -->" in card:
-        search = Path(__file__).with_name("task-search.html").read_text(encoding="utf-8")
-        card = card.replace("      <!-- task search -->", search.rstrip())
+    for label, partial in (("task search", "task-search.html"), ("dish list", "dish-list.html")):
+        marker = f"<!-- {label} -->"
+        if marker in card:
+            fragment = Path(__file__).with_name(partial).read_text(encoding="utf-8")
+            card = card.replace("      " + marker, fragment.rstrip())
     return shell.replace("<!-- card -->", card)
 
 

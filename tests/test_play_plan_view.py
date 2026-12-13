@@ -1909,7 +1909,7 @@ async def browser_specimen():
                              "records_used": [{"item_id": "forage.7", "name": "Pear", "observed_at": observed}],
                              "slots": [{"label": "Fruit", "needed": 4, "use": {"forage.7": 3}, "unfilled": 1,
                                         "minimum_short_from_recorded_counts": 1}]}
-                    batch = {"recipe_id": "recipe.9", "crafts": 2, "requirements": [{"alternatives": [pear]}]}
+                    batch = {"recipe_id": "recipe.9", "crafts": 2, "requirements": [{"label": "Fruit", "alternatives": [pear]}]}
                     await deliver(id=request_id, result={"structuredContent": {**batch,
                         "stock_comparison": {**stock, "role": {**role, "server": "other"}}}})
                     await frame.get_by_text("Couldn’t confirm the recipe", exact=False).wait_for()
@@ -1949,6 +1949,47 @@ async def browser_specimen():
                     await frame.get_by_label("Crafts for Pear Tart", exact=True).fill("1")
                     assert "Orchard" not in await frame.locator("#card").inner_text()
                     assert await page.evaluate("requests.length") == 7
+
+                    # Check a dish from a visit, keeping the time budget out of the recipe request.
+                    source = (await client.read_resource("ui://petit-planet/play-plan-v1.html")).contents[0].text
+                    await page.evaluate("window.ready=false; window.requests=[]")
+                    await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
+                    await page.wait_for_function("window.ready")
+                    visit = {"matching_planets": [role], "recommendations": [
+                        {"category": "dishes", "action": "Look for Pear Tart."},
+                        {"category": "dishes", "action": "Check the Dishes category."}]}
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": {"minutes": 15}})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": visit})
+                    browse = frame.get_by_role("button", name="Browse dish ideas")
+                    await browse.click()
+                    request_id, args = await dish_request(1, "plan_dish_discoveries")
+                    brief = {**menu, "limit": 4}
+                    assert args == {**role, **{k: v for k, v in brief.items() if k != "compare_bag"}}
+                    await deliver(id=request_id, result={"structuredContent": {**ideas, "menu": brief, "role": planets[0]}})
+                    await frame.get_by_text("Couldn’t confirm the dishes", exact=False).wait_for()
+                    await browse.click()
+                    request_id, _ = await dish_request(2, "plan_dish_discoveries")
+                    await deliver(id=request_id, result={"structuredContent": {**ideas, "menu": brief}})
+                    await frame.get_by_text("Pear Tart", exact=True).click()
+                    await frame.get_by_label("Crafts for Pear Tart", exact=True).fill("2")
+                    await check.click()
+                    request_id, args = await dish_request(3, "plan_recipe_from_journal")
+                    assert args == {**role, "slug": "pear-tart", "language": "eng", "crafts": 2}
+                    await deliver(id=request_id, result={"structuredContent": {**batch, "stock_comparison": stock}})
+                    await frame.get_by_text("1 more needed", exact=True).wait_for()
+                    assert await page.evaluate("requests.length") == 3
+                    milestone = {"action": "Try Pear Tart.", "milestones": [{"track": "dishes"}],
+                                 "dish_to_check": {**dish, "status": "candidate", "check": "Check the recipe unlock."}}
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        **visit, "recommendations": [milestone, *visit["recommendations"]]}})
+                    await frame.get_by_text("Check the recipe unlock.", exact=True).wait_for()
+                    assert await frame.get_by_text("Pear Tart", exact=True).count() == 1
+                    assert await frame.locator("#card").get_by_text("Browse dish ideas").count() == 1
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        **visit, "matching_planets": planets}})
+                    await frame.get_by_text("Look for Pear Tart.", exact=True).wait_for()
+                    assert not await browse.count()
                 finally:
                     await context.close()
 

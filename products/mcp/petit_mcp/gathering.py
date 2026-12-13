@@ -132,6 +132,7 @@ async def recipe_stops(gaps: list[tuple[str | None, dict, int]], language: str) 
         for location, choices in options.items():
             group = unplaced if location is None else stops[location]["slots"]
             group.append({"recipe": slug, "label": slot["label"], "unfilled": quantity, "options": choices,
+                          **({"slot_index": slot["slot_index"]} if "slot_index" in slot else {}),
                           "option_summary": _option_summary(choices, details)})
     return {
         "status": "locations_unavailable" if any(row["status"] != "ok" for row in sources) else "planned",

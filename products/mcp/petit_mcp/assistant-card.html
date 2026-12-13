@@ -189,6 +189,10 @@
         ? new Date(stamp).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}) : "date unknown";
     }
 
+    function ingredientLabel(slot) {
+      const position = Number.isInteger(slot.slot_index) ? " (slot " + (slot.slot_index + 1) + ")" : "";
+      return (slot.label || "Ingredient") + position;
+    }
     function appendGatheringStops(details, guide, recipes = []) {
       const titles = new Map(recipes.map(dish => [dish.slug, dish.name || dish.slug]));
       details.append(element("h3", "Gathering stops"), element("p", guide.coverage, "source"));
@@ -200,7 +204,7 @@
         const list = document.createElement("ul");
         for (const slot of slots) {
           const recipe = titles.get(slot.recipe);
-          const label = (recipe ? recipe + " · " : "") + slot.unfilled + " × " + (slot.label || "ingredient");
+          const label = (recipe ? recipe + " · " : "") + slot.unfilled + " × " + ingredientLabel(slot);
           const options = slot.option_summary;
           list.append(element("li", options === slot.label ? label : label + " — " + options));
         }
