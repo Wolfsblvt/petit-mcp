@@ -14,6 +14,9 @@ struct ShopPeriodReminderView: View {
 
     @State private var scheduled: Scheduled?
     @State private var feedback: String?
+    #if targetEnvironment(simulator)
+    @State private var failureDetails = ""
+    #endif
     @State private var busy = false
     @State private var needsSettings = false
 
@@ -56,7 +59,12 @@ struct ShopPeriodReminderView: View {
                             }
                         }
                     }
-                    if let feedback { Text(feedback).font(.footnote) }
+                    if let feedback {
+                        Text(feedback).font(.footnote)
+                            #if targetEnvironment(simulator)
+                            .accessibilityIdentifier(failureDetails)
+                            #endif
+                    }
                     if needsSettings, let url = URL(string: UIApplication.openNotificationSettingsURLString) {
                         Link("Open notification settings", destination: url)
                     }
@@ -81,11 +89,25 @@ struct ShopPeriodReminderView: View {
         scheduled = Scheduled(time: time, periodEnd: Date(timeIntervalSince1970: end))
     }
 
+    private func explainFailure(_ error: Error, fallback: String) async {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        #if targetEnvironment(simulator)
+        // Keep the system's reason in test diagnostics without logging notification content.
+        let failure = error as NSError
+        failureDetails = "\(failure.domain) \(failure.code), authorization \(settings.authorizationStatus.rawValue)"
+        #endif
+        needsSettings = settings.authorizationStatus == .denied
+        feedback = needsSettings ? "Allow notifications in Settings to schedule a reminder." : fallback
+    }
+
     private func schedule(minutesBeforeEnd: Int) async {
         defer { busy = false }
         let center = UNUserNotificationCenter.current()
         needsSettings = false
         feedback = nil
+        #if targetEnvironment(simulator)
+        failureDetails = ""
+        #endif
         do {
             guard try await center.requestAuthorization(options: [.alert, .sound]) else {
                 needsSettings = true
@@ -93,7 +115,7 @@ struct ShopPeriodReminderView: View {
                 return
             }
         } catch {
-            feedback = "Couldn’t confirm notification permission. Try again."
+            await explainFailure(error, fallback: "Couldn’t confirm notification permission. Try again.")
             return
         }
         do {
@@ -114,7 +136,11 @@ struct ShopPeriodReminderView: View {
             await readPendingReminder()
             if scheduled == nil { feedback = "The reminder is no longer pending." }
         } catch {
-            feedback = "Couldn’t schedule the reminder. Try again."
+            // A failed change may have left the previous request in place.
+            await readPendingReminder()
+            let message = scheduled == nil ? "Couldn’t schedule the reminder. Try again."
+                                           : "Couldn’t confirm the change. Check the scheduled time above."
+            await explainFailure(error, fallback: message)
         }
     }
 }

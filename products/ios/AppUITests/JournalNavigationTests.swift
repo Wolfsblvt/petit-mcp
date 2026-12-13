@@ -675,13 +675,14 @@ final class JournalNavigationTests: XCTestCase {
             "Couldn’t schedule the reminder. Try again."
         ])).firstMatch
         if retry.waitForExistence(timeout: 5) {
-            XCTContext.runActivity(named: retry.label) { _ in
+            XCTContext.runActivity(named: retry.label + " " + retry.identifier) { _ in
                 initial.tap()
                 app.buttons["15 minutes before"].tap()
             }
         }
         guard change.waitForExistence(timeout: 20) else {
-            return XCTFail(system.alerts.debugDescription + app.debugDescription)
+            let reason = retry.exists ? retry.identifier : "No retry message"
+            return XCTFail("Reminder missing. " + reason + "\n" + app.debugDescription + system.alerts.debugDescription)
         }
         let scheduled = app.descendants(matching: .any)["shop-reminder-time"].firstMatch
         let firstTime = try XCTUnwrap(scheduled.value as? String)
