@@ -30,6 +30,9 @@ final class LocalPlanetSessionTests: XCTestCase {
         let goalID = try XCTUnwrap(listing.split(separator: " ").first { UUID(uuidString: String($0)) != nil })
         let expanded = try catalogue.schemas(for: ["lookup_cooking_recipe"])
         XCTAssertTrue(expanded.contains("saved_goal_id") && expanded.contains("price_surplus"))
+        let mixed = try catalogue.schemas(for: ["list_play_goals", "lookup_cooking_recipe"], excluding: ["lookup_cooking_recipe"])
+        XCTAssertEqual(mixed, first)
+        XCTAssertEqual(try catalogue.schemas(for: ["lookup_cooking_recipe"]), expanded)
         let sale = try await catalogue.perform("lookup_cooking_recipe",
             argumentsJSON: #"{"saved_goal_id":"\#(goalID)","price_surplus":true}"#)
         for expected in ["Sample prices", "Sample Garden Loaf", "10 counted · keep 4 · 6 available", "126 Dough"] {

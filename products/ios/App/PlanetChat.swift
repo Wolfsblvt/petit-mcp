@@ -477,6 +477,8 @@ private struct ApplePlanetChat: View {
     @State private var connection: LocalPlanetSession?
     @State private var catalogue: LocalPlanetSession.Catalogue?
     @State private var transcript: Transcript?
+    @State private var contextStart = 0
+    @State private var needsFreshQuestion = false
     @State private var interruptedReadings: [String] = []
     @State private var evidence = JournalEvidence()
     @State private var messages: [Message] = []
@@ -534,10 +536,17 @@ private struct ApplePlanetChat: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(provider.name + (guidesOnly ? " · Public guides only" : "")).font(.caption).foregroundStyle(.secondary)
                     Text("Catalogue lookups send the recipe or Neighbor name or slug to Miracle Parade.").font(.caption).foregroundStyle(.secondary)
+                    if needsFreshQuestion {
+                        Text("This conversation is too long for the model. Earlier messages stay visible. Check any completed changes above, then ask a shorter question that stands on its own.")
+                            .font(.footnote)
+                    }
                     TextField(guidesOnly ? "Ask about a public guide" : "Ask about this planet", text: $draft, axis: .vertical)
                         .textFieldStyle(.roundedBorder).lineLimit(1...4)
                     if let response { Button("Stop response") { response.cancel() } }
-                    else { Button("Send", action: send).disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
+                    else {
+                        Button(needsFreshQuestion ? "Send as new question" : "Send", action: send)
+                            .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
                 }.padding()
             }
         }
@@ -597,13 +606,17 @@ private struct ApplePlanetChat: View {
             LookUpCropGrade(session: connection, evidence: evidence), ReportNeighborVisit(session: connection, evidence: evidence),
             ChangeCropBag(session: connection, evidence: evidence)
         ]
-        tools += specialists.filter { selected.contains($0.name) && catalogue.contains($0.name) }
+        let direct = specialists.filter { selected.contains($0.name) && catalogue.contains($0.name) }
+        tools += direct
         let questions = catalogue.questions.filter { selected.contains($0.id) }
         if !questions.isEmpty {
             tools.append(ReadPlanetJournal(description: "Read a saved observation or recommendation: " + questions.map(\.id).joined(separator: ", "),
                                            session: connection, operations: Set(questions.map(\.id)), evidence: evidence))
         }
-        let schemas = try catalogue.schemas(for: ids)
+        // Foundation Models already includes the typed tools' inputs. Generic calls can
+        // still discover any operation's original MCP schema, including these.
+        let typed = Set(direct.map { $0.name }).union(questions.map(\.id))
+        let schemas = try catalogue.schemas(for: ids, excluding: typed)
         let purpose = guidesOnly
             ? "Use public Petit Planet guides and information the player typed. Saved records are unavailable. Do not claim to save or read them."
             : "Help the player plan a visit to their open Petit Planet or personal play plan. Use tools for personal facts and goals. Read current state again before relying on an earlier answer, as the player may have edited the journal."
@@ -613,7 +626,8 @@ private struct ApplePlanetChat: View {
             If the selection is incomplete, call discover_journal_tools to list operations and get more schemas in this turn.
             Only change a player record when asked. Never repeat a completed change. A visit's time budget is separate from a goal's duration.
             Cite sources and dates. Category totals cannot identify missing items. The home shop has no planet ID.
-            Selected operations and their MCP input schemas:
+            For options missing from a specialized tool, discover its full schema and use perform_journal_tool.
+            Additional selected operations and their MCP input schemas:
             \(schemas)
             """
         let current = provider.makeSession(tools, instructions, nil)
@@ -631,7 +645,16 @@ private struct ApplePlanetChat: View {
         let prompt = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let connection, let catalogue, !prompt.isEmpty, response == nil else { return }
         if let reason = provider.unavailable() { notice = reason; return }
-        let context = messages.suffix(4).map { "\($0.speaker): \($0.text.prefix(600))" }.joined(separator: "\n")
+        if needsFreshQuestion {
+            // Keep the entire visible conversation. The selector and answer must restart together.
+            messages.append(Message(speaker: "Journal", text: "New question · Earlier messages stay here for reference."))
+            contextStart = messages.count
+            transcript = nil
+            interruptedReadings.removeAll()
+            needsFreshQuestion = false
+        }
+        let context = messages.dropFirst(contextStart).suffix(4)
+            .map { "\($0.speaker): \($0.text.prefix(600))" }.joined(separator: "\n")
         draft = ""
         notice = nil
         messages.append(Message(speaker: "You", text: prompt))
@@ -661,10 +684,24 @@ private struct ApplePlanetChat: View {
                     interruptedReadings += observed.map(\.text)
                     messages.append(Message(speaker: "Journal", text: observed.map(\.text).joined(separator: "\n"), readings: observed))
                 }
-                notice = Task.isCancelled ? "Response stopped." : provider.unavailable() ?? "Apple Intelligence couldn’t finish this response."
-                if observed.isEmpty && draft.isEmpty { draft = prompt }
+                if !Task.isCancelled && contextFull(error) {
+                    needsFreshQuestion = true
+                } else {
+                    notice = Task.isCancelled ? "Response stopped." : provider.unavailable() ?? "Apple Intelligence couldn’t finish this response."
+                }
+                if observed.isEmpty && draft.isEmpty && (!needsFreshQuestion || interruptedReadings.isEmpty) { draft = prompt }
             }
         }
+    }
+
+    private func contextFull(_ error: Error) -> Bool {
+        #if compiler(>=6.4)
+        if #available(iOS 27, *), let failure = error as? LanguageModelError,
+           case .contextSizeExceeded = failure { return true }
+        #endif
+        if let failure = error as? LanguageModelSession.GenerationError,
+           case .exceededContextWindowSize = failure { return true }
+        return false
     }
 }
 #endif

@@ -35,8 +35,9 @@ public struct LocalPlanetSession: Sendable {
 
         public func contains(_ id: String) -> Bool { tools.contains { $0.name == id } }
 
-        public func schemas(for ids: [String]) throws -> String {
-            let selected = Set(ids)
+        /// Omit operations already described by native tools for this request. Discovery still sees every schema.
+        public func schemas(for ids: [String], excluding native: Set<String> = []) throws -> String {
+            let selected = Set(ids).subtracting(native)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
             return try tools.filter { selected.contains($0.name) }.map { tool in
