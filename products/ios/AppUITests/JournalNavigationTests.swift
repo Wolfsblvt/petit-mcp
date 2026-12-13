@@ -1349,6 +1349,8 @@ final class JournalNavigationTests: XCTestCase {
         let cards = rows.matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic Planet Card"))
         XCTAssertEqual(cards.count, 1)
         openJournalRow("Show all dates", in: app)
+        guard app.datePickers.firstMatch.waitForNonExistence(timeout: 5),
+              app.buttons["Filter by day"].exists else { return XCTFail(app.debugDescription) }
         XCTAssertEqual(cards.count, 2)
         let source = rows.matching(NSPredicate(format: "label CONTAINS %@", "Reading source")).firstMatch
         guard source.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }

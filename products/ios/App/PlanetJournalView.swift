@@ -550,8 +550,10 @@ private struct ReadingBrowser: View {
                         ForEach(sources, id: \.self) { Text($0).tag(Optional($0)) }
                     }
                 }
-                if let selectedDay = Binding($day) {
-                    DatePicker("Reading day", selection: selectedDay, displayedComponents: .date)
+                if let selectedDay = day {
+                    // SwiftUI can still read the outgoing picker after “Show all dates” clears the filter.
+                    DatePicker("Reading day", selection: Binding(get: { selectedDay }, set: { day = $0 }),
+                               displayedComponents: .date)
                     Button("Show all dates") { day = nil }
                 } else if let first = matching.first {
                     Button("Filter by day") { day = cards[first].observedAt }
