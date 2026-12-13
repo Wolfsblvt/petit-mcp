@@ -387,6 +387,7 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         watch_crop_price("Test Crop", 20)
         watch_crop_price("test crop", 18)
         hit, = list_crop_watches()["watches"]
+        self.assertEqual(hit["item_id"], "14")
         self.assertEqual((hit["location"], hit["unit_bid"], hit["status"]), ("board", 20, "target_met"))
         self.assertEqual((await what_should_i_do_next())["recommendations"][0]["watch"], hit)
         self.market(visit="separate")

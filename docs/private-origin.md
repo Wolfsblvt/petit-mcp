@@ -84,6 +84,8 @@ Choose a planet and open **What should I do first?** Enter the minutes you have 
 
 Under **Crop bids**, open **Home price history**, choose the grade and tap **Compare prices**. This checks up to 14 recent home displays independently of the date you chose for planet progress. Each quote has a date. A missing bid stays unknown. Check the current shop in game before selling.
 
+Choose **Check my price watches** to see how your saved targets compare with the latest saved prices. A buyer’s offer can meet a target even when your home bid falls short. The card hides the offer and visit code when the period ends. If the matching grade appears in the history picker, try that target at home to compare past home prices without changing the watch.
+
 If the Planet Card and Battle Chronicle disagree, pick one under **Planet counters only**. The card finds both readings from that source and keeps your chosen time, Neighbor list and shop comparison. **All sources** returns to the combined history. A lower total across different sources alone cannot establish that you lost a discovery.
 
 <img src="images/assistant-changes.png" width="320" alt="The Hill planet gained two levels. Its Neighbor list ends a day earlier. Wheat rose from 11 to 13 Dough, but that price period has ended.">

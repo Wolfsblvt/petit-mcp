@@ -1160,7 +1160,7 @@ def application(settings: CommunitySettings, keys=None):
         return await journal.watch_crop(player_subject(write=True), label, crop, minimum_unit_bid)
 
     @app.tool(annotations=READ_LOCAL)
-    async def list_crop_watches(label: ShopLabel | None = None) -> dict:
+    async def list_crop_watches(label: ShopLabel | None = None) -> dict[str, Any]:
         """Check your crop targets against the latest crop observations, optionally for just one market label."""
         return {"watches": await journal.watch_results(player_subject(), label)}
 

@@ -86,7 +86,7 @@ def watch_result(watch: dict, shop: dict, board: dict) -> dict:
     if price is None and not bids:
         return {**result, "status": "needs_bid_confirmation",
                 "observed_at": shop["observed_at"] if home_conflicts else board["observed_at"]}
-    result.update(location="home", observed_at=shop["observed_at"], board_compared=joint)
+    result.update(location="home", observed_at=shop["observed_at"], board_compared=joint, item_id=quotes["item_id"])
     if bids and (price is None or bids[0]["unit_price"] > price):
         price = bids[0]["unit_price"]
         result.update(location="board", visit_code=bids[0].get("visit_code"), observed_at=board["observed_at"])

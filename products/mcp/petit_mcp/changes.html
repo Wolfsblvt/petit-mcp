@@ -41,7 +41,7 @@
       return new Date(date).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"});
     }
     function expireBid(label) {
-      label.textContent = "Bid period ended";
+      label.textContent = label.classList.contains("watch-offer") ? "Offer expired. Check a fresh reading." : "Bid period ended";
     }
     function counter(field) {
       return field.replace(".categories.", ".").replaceAll("_", " ").split(".")
@@ -332,7 +332,79 @@
       field.append(grade, trial, actions);
       panel.append(element("summary", "Home price history"), field,
         element("p", "Last 14 home displays, newest first, regardless of comparison date. Trying a bid leaves your watches unchanged.", "source"), result);
-      return panel;
+      function tryTarget(watch) {
+        panel.open = true;
+        grade.value = watch.item_id;
+        minimum.value = String(watch.minimum_unit_bid);
+        compare.click();
+        panel.querySelector("summary").focus();
+      }
+      return {panel, grades, tryTarget};
+    }
+    function watchRow(watch, history) {
+      const row = element("div", "", "comparison");
+      row.append(element("strong", watch.crop + " · target " + watch.minimum_unit_bid + " Dough each"));
+      const offer = element("div", "", "watch-offer");
+      row.append(offer);
+      const reasons = {
+        needs_fresh_prices: "Save a new reading to check this target.",
+        no_home_bid: "No confirmed bid in this reading.",
+        choose_crop_id: "Several grades match. Choose a grade by ID.",
+        needs_bid_confirmation: "The readings disagree. Check this price in game."
+      };
+      if (["target_met", "below_target", "needs_board_read"].includes(watch.status) &&
+          Number.isFinite(watch.period_ends_unix) && Number.isFinite(watch.unit_bid)) {
+        const met = watch.status === "target_met";
+        const board = watch.location === "board";
+        const verdict = {target_met: "Target met", needs_board_read: "Home below target", below_target: "Below target"};
+        offer.append(element("p", verdict[watch.status] + " · " + watch.unit_bid + " Dough each " + (board ? "on the board" : "at home")));
+        if (met && board) {
+          const code = typeof watch.visit_code === "string" ? watch.visit_code.trim() : "";
+          offer.append(element("p", code ? "Visit code · " + code : "Check the board for a visit code."));
+        }
+        if (!watch.board_compared) offer.append(element("p", "No paired buyer board.", "source"));
+        appendMoveFacts(offer, {observed_at: watch.observed_at, expires_unix: watch.period_ends_unix});
+      } else {
+        offer.append(element("p", reasons[watch.status] ?? "Check this price in game.", "source"));
+      }
+      if (history?.grades.has(watch.item_id)) {
+        const actions = element("div", "", "options");
+        const compare = element("button", "Try " + watch.crop + " target at home");
+        compare.type = "button";
+        compare.onclick = () => history.tryTarget(watch);
+        actions.append(compare);
+        row.append(actions);
+      }
+      return row;
+    }
+    function priceWatches(label, history) {
+      const section = document.createElement("div");
+      const actions = element("div", "", "options");
+      const check = element("button", "Check my price watches");
+      check.type = "button";
+      const result = document.createElement("div");
+      result.setAttribute("role", "status");
+      check.onclick = () => {
+        const id = nextId++;
+        result.textContent = "Checking targets against the latest saved prices…";
+        setPending({id, onSearch(data) {
+          const rows = data?.watches;
+          if (!Array.isArray(rows) || rows.some(watch => !watch?.crop || watch.label !== label)) {
+            result.textContent = "Couldn’t check watches for this shop. Try again.";
+          } else if (!rows.length) {
+            result.textContent = "No watches for this shop. Ask your assistant to watch a crop and a minimum price.";
+          } else {
+            const first = rows.filter(row => row.status === "target_met");
+            const rest = rows.filter(row => row.status !== "target_met");
+            result.replaceChildren(...first.concat(rest).map(row => watchRow(row, history)));
+            checkPrices();
+          }
+        }});
+        send({id, method: "tools/call", params: {name: "list_crop_watches", arguments: label ? {label} : {}}});
+      };
+      actions.append(check);
+      section.append(actions, result);
+      return section;
     }
     function render(result) {
       const brief = result?.structuredContent;
@@ -372,8 +444,12 @@
       }
       if (compareShop) {
         const bids = comparison("Crop bids", brief.home_crop_bids);
-        const history = priceHistory(brief.home_crop_bids, shared ? brief.shop_label : undefined);
-        if (history) bids.append(history);
+        const label = shared ? brief.shop_label : undefined;
+        const history = priceHistory(brief.home_crop_bids, label);
+        if (hostCapabilities.serverTools && toolArguments !== null && (!shared || label)) {
+          bids.append(priceWatches(label, history));
+        }
+        if (history) bids.append(history.panel);
         byId("shop").replaceChildren(bids,
           comparison("Seeds", brief.home_shelves.seeds), comparison("Goods", brief.home_shelves.goods));
       } else {

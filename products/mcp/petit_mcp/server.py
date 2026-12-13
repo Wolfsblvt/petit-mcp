@@ -690,7 +690,7 @@ def get_crop_alert_history(limit: Annotated[int, Field(ge=1, le=100)] = 20) -> d
 
 
 @mcp.tool(annotations=READ_LOCAL)
-def list_crop_watches() -> dict:
+def list_crop_watches() -> dict[str, Any]:
     """Check saved price targets against the observed home and board bids. Expired bids cannot trigger a watch."""
     watches = journal().crop_watches()
     if not watches:

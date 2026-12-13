@@ -976,7 +976,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 await answer(writer, "watch_crop_price", {**target, "minimum_unit_bid": 12})
                 await answer(writer, "watch_crop_price", {**target, "crop": "wheat"})
                 await answer(other, "watch_crop_price", {**target, "minimum_unit_bid": 10})
-                match, = (await answer(reader, "list_crop_watches"))["watches"]
+                watched = await self.call(reader, "list_crop_watches", {"label": "garden"})
+                self.assertFalse(watched["isError"], watched["content"])
+                match, = watched["structuredContent"]["watches"]
+                self.assertEqual((match["label"], match["item_id"]), ("garden", "8"))
                 self.assertEqual((match["status"], match["unit_bid"], match["visit_code"]), ("target_met", 9, "alice-fixture"))
                 self.assertEqual((await answer(other, "list_crop_watches"))["watches"][0]["status"], "below_target")
                 plan = await answer(reader, "what_should_i_do_next")

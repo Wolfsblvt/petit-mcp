@@ -1,7 +1,8 @@
 """Exercise the companion cards in an isolated browser with real local MCP resources."""
 
 import asyncio
-from datetime import datetime
+from datetime import UTC, datetime
+import json
 import os
 from pathlib import Path
 import sys
@@ -1559,7 +1560,52 @@ async def browser_specimen():
                     await deliver(id=trial["id"], result={"structuredContent": trial_report.structuredContent})
                     await history.get_by_text("At least 12 Dough · 1 of 2 confirmed home price periods").wait_for()
                     await history.get_by_text("Last seen at 13 Dough", exact=False).wait_for()
+
+                    # Check a saved target against a paired board, then reuse the exact grade in home history.
+                    await page.evaluate("window.requests=[]")
+                    common = {"source": "Starmigo", "observed_at": datetime.now(UTC).isoformat(), "visit": "sample"}
+                    shop_path, board_path = Path(state) / "shop.json", Path(state) / "crop_list.json"
+                    shop_path.write_text(json.dumps({**common, "kind": "shop", "facts": {
+                        "crop_refresh_end_unix": cutoff, "crops": [{"id": 1, "name": "Wheat", "unit_price": 13}]}}))
+                    board_path.write_text(json.dumps({**common, "kind": "crop_list", "facts": {"entries": [
+                        {"id": 1, "name": "Wheat", "unit_price": 21, "stale_period": False, "visit_code": "North Hill"}]}}))
+                    saved = await client.call_tool("watch_crop_price", {"crop": "Wheat", "minimum_unit_bid": 20})
+                    assert not saved.isError
+                    check = frame.get_by_role("button", name="Check my price watches")
+                    await check.click()
+                    await page.wait_for_function("requests.length === 1")
+                    watches = await page.evaluate("requests[0]")
+                    assert watches["params"] == {"name": "list_crop_watches", "arguments": {}}
+                    matches = await client.call_tool(**watches["params"])
+                    assert not matches.isError
+                    await deliver(id=watches["id"], result={"structuredContent": matches.structuredContent})
+                    await frame.get_by_text("Target met · 21 Dough each on the board").wait_for()
+                    await frame.get_by_text("Visit code · North Hill").wait_for()
+                    shop_path.unlink()
+                    board_path.unlink()
+                    await frame.get_by_role("button", name="Try Wheat target at home").click()
+                    await page.wait_for_function("requests.length === 2")
+                    target = await page.evaluate("requests[1]")
+                    assert target["params"] == {"name": "get_crop_price_history",
+                                                "arguments": {"crop": "1", "minimum_unit_bid": 20}}
+                    target_report = await client.call_tool(**target["params"])
+                    assert not target_report.isError
+                    await deliver(id=target["id"], result={"structuredContent": target_report.structuredContent})
+                    await history.get_by_text("At least 20 Dough · 0 of 2 confirmed home price periods").wait_for()
+                    assert await minimum.input_value() == "20"
+                    assert await history.locator("summary").evaluate("e => e === document.activeElement")
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     await page.clock.fast_forward(600_000)
+                    await frame.get_by_text("Offer expired. Check a fresh reading.").wait_for(timeout=3000)
+                    assert "North Hill" not in await frame.locator("#shop").inner_text()
+                    assert await page.evaluate("requests.length") == 2
+                    await page.evaluate("window.requests=[]")
+                    await client.call_tool("forget_crop_watch", {"crop": "Wheat"})
+                    await check.click()
+                    await page.wait_for_function("requests.length === 1")
+                    empty = await client.call_tool("list_crop_watches", {})
+                    await deliver(id=await page.evaluate("requests[0].id"), result={"structuredContent": empty.structuredContent})
+                    await frame.get_by_text("No watches for this shop.", exact=False).wait_for()
                     await frame.get_by_text("Bid period ended", exact=True).wait_for(timeout=3000)
                     assert await history.locator("li").first.is_visible()
                     assert "Wheat · 11 → 13" in await frame.locator("#shop").inner_text()
@@ -1694,6 +1740,27 @@ async def browser_specimen():
                     await deliver(id=await page.evaluate("requests[6].id"),
                                   result={"structuredContent": {**report.structuredContent, "label": "orchard"}})
                     await history.get_by_text("Observed low 11 · high 13 Dough per unit").wait_for()
+                    await page.evaluate("window.requests=[]")
+                    await check.click()
+                    await page.wait_for_function("requests.length === 1")
+                    shared_check = await page.evaluate("requests[0]")
+                    assert shared_check["params"] == {"name": "list_crop_watches", "arguments": {"label": "orchard"}}
+                    mixed = [{**row, "label": "garden"} for row in matches.structuredContent["watches"]]
+                    await deliver(id=shared_check["id"], result={"structuredContent": {"watches": mixed}})
+                    await frame.get_by_text("Couldn’t check watches for this shop.", exact=False).wait_for()
+                    assert "North Hill" not in await frame.locator("#shop").inner_text()
+                    await check.click()
+                    await page.wait_for_function("requests.length === 2")
+                    correct = [{**row, "label": "orchard", "period_ends_unix": cutoff + 3600} for row in mixed]
+                    await deliver(id=await page.evaluate("requests[1].id"), result={"structuredContent": {"watches": correct}})
+                    await frame.get_by_text("Visit code · North Hill").wait_for()
+                    await frame.get_by_role("button", name="Try Wheat target at home").click()
+                    await page.wait_for_function("requests.length === 3")
+                    selected_target = await page.evaluate("requests[2]")
+                    assert selected_target["params"]["arguments"] == {"crop": "1", "label": "orchard", "minimum_unit_bid": 20}
+                    await deliver(id=selected_target["id"], result={"structuredContent": {**target_report.structuredContent,
+                                                                                           "label": "orchard"}})
+                    await history.get_by_text("At least 20 Dough · 0 of 2 confirmed home price periods").wait_for()
                     await page.evaluate("window.requests=[]")
                     await frame.get_by_text("What should I do first?", exact=True).click()
                     await minutes.fill("8")
