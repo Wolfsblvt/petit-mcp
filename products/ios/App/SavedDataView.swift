@@ -34,7 +34,7 @@ struct SavedDataView: View {
             List {
                 if let message { Text(message).accessibilityIdentifier("local-data-result") }
                 Section {
-                    Text("Choose one journal to review before deleting. To keep a copy, use Transfer play plan in that plan first.")
+                    Text("Choose a journal to review before deleting. To keep a copy, open Transfer play plan first. Export the plan and the planet’s readings as separate files.")
                     Text("This leaves your game account, website sign-ins and files you exported alone.")
                 }
                 planets(viewed, in: cards, title: "Planet Cards")
@@ -49,9 +49,9 @@ struct SavedDataView: View {
             .toolbar { Button("Done") { dismiss() } }
             .disabled(busy)
             .interactiveDismissDisabled(busy)
-            .confirmationDialog(review?.title ?? "Saved data", isPresented: Binding(
+            .alert(review?.title ?? "Saved data", isPresented: Binding(
                 get: { review != nil }, set: { if !$0 { review = nil } }
-            ), titleVisibility: .visible, presenting: review) { item in
+            ), presenting: review) { item in
                 Button(item.scope.role == nil ? "Clear device plan" : "Delete this planet", role: .destructive) {
                     remove(item)
                 }

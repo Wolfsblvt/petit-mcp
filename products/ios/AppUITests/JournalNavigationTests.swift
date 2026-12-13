@@ -250,11 +250,14 @@ final class JournalNavigationTests: XCTestCase {
         let imported = app.buttons["Planet 1 · fixture"]
         XCTAssertTrue(imported.waitForExistence(timeout: 5), app.debugDescription)
         imported.tap()
-        let remove = app.buttons["Delete this planet"]
+        let review = app.alerts.firstMatch
+        let remove = review.buttons["Delete this planet"]
         XCTAssertTrue(remove.waitForExistence(timeout: 5))
-        app.buttons["Cancel"].tap()
-        XCTAssertTrue(remove.waitForNonExistence(timeout: 5))
+        review.buttons["Cancel"].tap()
+        XCTAssertTrue(review.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(imported.waitForExistence(timeout: 5))
         imported.tap()
+        XCTAssertTrue(remove.waitForExistence(timeout: 5))
         remove.tap()
         XCTAssertTrue(app.staticTexts["local-data-result"].waitForExistence(timeout: 5))
         XCTAssertTrue(imported.waitForNonExistence(timeout: 5))
