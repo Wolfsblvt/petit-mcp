@@ -15,7 +15,7 @@ enum CropBagTools {
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 
     static let change = Tool(name: "change_crop_bag", title: "Record or forget a crop count",
-        description: "Record or forget a player-reported count by market ID. For an ingredient, supply its catalogue item_id and recipe_goal_id from a saved recipe. Zero is a known count.",
+        description: "Record or forget a player-reported count by market ID. For an ingredient or gift, use its catalogue item_id and pass the saved recipe or gift goal ID as recipe_goal_id. Zero is a known count.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["action", "item_id"],
             "properties": ["action": ["type": "string", "enum": ["record", "forget"]], "item_id": ["type": "string"],
                            "name": ["type": "string"], "quantity": ["type": "integer", "minimum": 0],
@@ -49,16 +49,16 @@ enum CropBagTools {
             }
             if let value = arguments["recipe_goal_id"] {
                 guard case .string(let goalID) = value, let goal = UUID(uuidString: goalID) else {
-                    throw MCPError.invalidParams("Use an existing recipe goal ID.")
+                    throw MCPError.invalidParams("Use a saved recipe or gift goal ID.")
                 }
                 let count: Int?
                 if action == "forget", arguments.count == 3 { count = nil }
                 else if action == "record", arguments.count == 4, case .int(let n) = arguments["quantity"], n >= 0 { count = n }
-                else { throw MCPError.invalidParams("Use the recipe goal and item IDs, plus a quantity only when recording.") }
+                else { throw MCPError.invalidParams("Use the saved goal and item IDs, plus a quantity only when recording.") }
                 do {
                     _ = try await journal.countIngredient(goalID: goal, itemID: id, quantity: count, in: scope)
                 } catch PlayGoalJournal.InputError.missingGradeTable {
-                    throw MCPError.invalidParams("Refresh the saved recipe online to match its market grades.")
+                    throw MCPError.invalidParams("Refresh the saved recipe or gift online to match its market grades.")
                 }
                 return count.map { "Recorded \($0) units of \(id)." } ?? "The count for \(id) is now unknown."
             }

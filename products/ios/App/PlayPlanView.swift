@@ -302,6 +302,11 @@ struct PlayGoalEditor: View {
                         LabeledContent("Bring", value: visit.giftName)
                         LabeledContent("Catalogue reaction", value: visit.reaction.rawValue)
                         Text("Saved " + visit.savedAt.formatted()).font(.footnote).foregroundStyle(.secondary)
+                        if scope.role != nil && !goal.completed {
+                            NavigationLink("Check this gift in my bag") {
+                                RecipeBagView(goalID: goal.id, journal: journal, scope: scope, sample: sample)
+                            }
+                        }
                         Link("View on Miracle Parade", destination: visit.source)
                     }
                 }
@@ -314,7 +319,7 @@ struct PlayGoalEditor: View {
                         ForEach(Array(recipe.ingredients.enumerated()), id: \.offset) { _, line in Text(line) }
                         if scope.role != nil {
                             NavigationLink("Check ingredients in my bag") {
-                                RecipeBagView(recipe: recipe, goalID: goal.id, journal: journal, scope: scope, sample: sample)
+                                RecipeBagView(goalID: goal.id, journal: journal, scope: scope, sample: sample)
                             }
                         }
                         Text("Saved " + recipe.savedAt.formatted()).font(.footnote).foregroundStyle(.secondary)

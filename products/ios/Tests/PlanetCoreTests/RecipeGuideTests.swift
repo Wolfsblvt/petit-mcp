@@ -36,6 +36,12 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
             status = 200
         } else if url.path == "/v1/recipe/orchard-soup", fields == ["langs": "eng"] {
             body = recipe; status = 200
+        } else if url.path == "/v1/neighbor/orchard-friend", fields == ["langs": "eng"] {
+            body = #"{"id":"neighbor.1","kind":"neighbor","slug":"orchard-friend","name":{"eng":"Orchard Friend"},"lovedGifts":[{"id":"crop.001"}]}"#
+            status = 200
+        } else if url.path == "/v1/entities", fields == ["langs": "eng", "ids": "crop.001"] {
+            body = #"[{"id":"crop.001","name":{"eng":"Prize Pear"}}]"#
+            status = 200
         } else if url.path == "/v1/recipe/fruit-tart", fields == ["langs": "eng"] {
             body = """
             {"id":"recipe.9","slug":"fruit-tart","name":{"eng":"Fruit Tart"},"dish":{"slots":[
@@ -140,6 +146,45 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertEqual(corrected.cropBag.first?.quantity, 1)
         XCTAssertEqual(corrected.ingredientBag.first?.quantity, 0)
         XCTAssertFalse(recipe.packing(in: corrected).covered)
+    }
+
+    func testGiftAndTartShareTheSamePearsBeforePricing() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
+        let book = PlayGoalJournal()
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [FixtureRecipes.self]
+        let neighbor = NeighborGuide(session: URLSession(configuration: config))
+        let visit = try await neighbor.visit("orchard-friend")
+        let gift = try await book.planGiftVisit(visit, giftID: "crop.001", in: scope)
+        let tart = SavedRecipe(try await guide().recipe("fruit-tart"))
+        let food = try await book.change(.save, title: tart.defaultGoalTitle, recipe: tart, in: scope)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: book)
+        _ = try await session.changeBag(action: "record", itemID: "crop.001", quantity: 2, recipeGoalID: gift.id.uuidString)
+        let short = try await book.countIngredient(goalID: food.id, itemID: "forage.77", quantity: 2, in: scope)
+        XCTAssertTrue(tart.packing(in: short).covered)
+        XCTAssertTrue(short.packRecipes([], giftGoals: [gift.id]).covered)
+        let both = short.packRecipes([(food.id, 1)], giftGoals: [gift.id])
+        XCTAssertFalse(both.covered)
+        XCTAssertTrue(both.nextAction.contains("1 unfilled"), both.report)
+        XCTAssertFalse(both.sale(in: short, using: nil).contains("available"))
+        XCTAssertFalse(short.packRecipes([], giftGoals: [gift.id, gift.id]).covered)
+
+        // The flexible fruit slot must also use pears once there are no berries.
+        _ = try await book.countIngredient(goalID: food.id, itemID: "forage.77", quantity: 0, in: scope)
+        let ready = try await book.recordCrop(itemID: "001", name: "Pear", quantity: 6, in: scope)
+        let answer = try await session.lookupRecipe(savedGoalID: food.id.uuidString, priceSurplus: true,
+                                                   giftGoals: [gift.id.uuidString])
+        XCTAssertTrue(answer.contains("1 × Prize Pear for Orchard Friend"), answer)
+        XCTAssertTrue(answer.contains("keep 5 · 1 available"), answer)
+        XCTAssertFalse(answer.contains("Largest batch"))
+        let lines = LocalPlanetSession.firstMoves(plan: ready, agenda: ready.agenda(), progress: nil)
+        XCTAssertTrue(lines[0].contains("Fruit Tart") && lines[0].contains("Prize Pear"), lines[0])
+        let original = try await book.read(scope)
+        XCTAssertEqual(original, ready)
+        let finished = try await book.setCompleted(true, id: gift.id, in: scope)
+        XCTAssertTrue(finished.agenda().giftGoals.isEmpty)
+        XCTAssertFalse(finished.packRecipes([], giftGoals: [gift.id]).covered)
+        await session.close()
     }
 
     func testSharedBagReassignsFlexibleFruitBeforePricingTheSurplus() async throws {

@@ -5,6 +5,8 @@ public struct SavedGiftVisit: Codable, Equatable, Sendable {
     public let neighborSlug, neighborName, giftID, giftName: String
     public let reaction: NeighborGuide.Reaction
     public let savedAt: Date
+    public let marketIDs: [String: String]?
+    public var item: RecipeIngredient { .init(id: giftID, name: giftName) }
     public var source: URL { URL(string: "https://miracleparade.com/neighbors/")!.appendingPathComponent(neighborSlug) }
     public var packingNote: String { "Bring \(giftName) to \(neighborName). Catalogue reaction: \(reaction.rawValue)." }
 }
@@ -17,10 +19,15 @@ extension PlayGoalJournal {
         let open = try read(scope).goals.filter { !$0.completed && $0.giftVisit?.neighborSlug == visit.neighbor.slug }
         guard open.count <= 1 else { throw InputError.ambiguousGoal }
         var goal = open.first ?? PlayGoal(title: "Visit " + visit.neighbor.title)
-        if let prior = goal.giftVisit, prior.giftID == gift.id, prior.giftName == gift.title,
-           prior.neighborName == visit.neighbor.title, prior.reaction == gift.reaction { return goal }
+        var savedGrades = visit.marketIDs?.filter { $0.key == giftID }
+        if let prior = goal.giftVisit, prior.giftID == gift.id {
+            if savedGrades == nil { savedGrades = prior.marketIDs }
+            if prior.giftName == gift.title, prior.neighborName == visit.neighbor.title,
+               prior.reaction == gift.reaction, prior.marketIDs == savedGrades { return goal }
+        }
         goal.giftVisit = SavedGiftVisit(neighborSlug: visit.neighbor.slug, neighborName: visit.neighbor.title,
-                                       giftID: gift.id, giftName: gift.title, reaction: gift.reaction, savedAt: Date())
+                                       giftID: gift.id, giftName: gift.title, reaction: gift.reaction, savedAt: Date(),
+                                       marketIDs: savedGrades)
         try save(goal, in: scope)
         return goal
     }

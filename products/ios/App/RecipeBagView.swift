@@ -9,10 +9,12 @@ struct RecipeIngredientLink: View {
     let countsChanged: (PlayGoals) -> Void
 
     var body: some View {
-        if scope.role != nil, let goal = agenda.selected.first, let recipe = goal.recipe, !recipe.ingredientChoices.isEmpty {
-            let others = agenda.recipeOrders.dropFirst().map { $0.goalID }
-            NavigationLink(others.isEmpty ? "Check ingredients for " + recipe.title : "Check ingredients for this visit") {
-                RecipeBagView(recipe: recipe, goalID: goal.id, journal: journal, scope: scope,
+        if scope.role != nil, let goal = agenda.selected.first, !goal.packingItems.isEmpty {
+            let others = agenda.selected.dropFirst().filter { $0.recipe != nil || $0.giftVisit != nil }.map(\.id)
+            let label = goal.recipe.map { "Check ingredients for " + $0.title } ?? "Check this gift in my bag"
+            let combined = agenda.giftGoals.isEmpty ? "Check ingredients for this visit" : "Check my bag for this visit"
+            NavigationLink(others.isEmpty ? label : combined) {
+                RecipeBagView(goalID: goal.id, journal: journal, scope: scope,
                               sample: sample, countsChanged: countsChanged, include: others)
             }
         }
@@ -20,7 +22,6 @@ struct RecipeIngredientLink: View {
 }
 
 struct RecipeBagView: View {
-    let recipe: SavedRecipe
     let goalID: UUID
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
@@ -49,15 +50,35 @@ struct RecipeBagView: View {
         }
     }
 
+    private var primary: PlayGoal? { plan?.goals.first { $0.id == goalID } }
+
     var body: some View {
         List {
-            if let plan {
+            if let plan, let primary {
+                let recipe = primary.recipe
                 let others = plan.goals.filter { $0.id != goalID && $0.recipe != nil && !$0.completed }
                 let selected = others.filter { extras[$0.id]?.isEmpty == false }
-                let orders = [(goalID, Int(crafts) ?? 0)] + selected.map { ($0.id, Int(extras[$0.id] ?? "") ?? 0) }
-                let packing = plan.packRecipes(orders)
-                Section(recipe.isMaterialCraft ? "Crafting plan" : "Cooking plan") {
-                    craftCount("Crafts", text: $crafts, prompt: "Quantity")
+                let gifts = plan.goals.filter { $0.id != goalID && $0.giftVisit != nil && !$0.completed }
+                let bringing = gifts.filter { extras[$0.id] != nil }
+                let orders = (recipe == nil ? [] : [(goalID, Int(crafts) ?? 0)])
+                    + selected.map { ($0.id, Int(extras[$0.id] ?? "") ?? 0) }
+                let visits = (primary.giftVisit == nil ? [] : [goalID]) + bringing.map(\.id)
+                let packing = plan.packRecipes(orders, giftGoals: visits)
+                Section(recipe.map { $0.isMaterialCraft ? "Crafting plan" : "Cooking plan" } ?? "Gift plan") {
+                    if let gift = primary.giftVisit { Text(gift.packingNote) }
+                    if recipe != nil { craftCount("Crafts", text: $crafts, prompt: "Quantity") }
+                    if !gifts.isEmpty {
+                        DisclosureGroup(bringing.isEmpty ? "Pack gifts too" : "Also bringing · \(bringing.count)") {
+                            ForEach(gifts) { goal in
+                                if let gift = goal.giftVisit {
+                                    Toggle(gift.giftName + " for " + gift.neighborName,
+                                           isOn: Binding(get: { extras[goal.id] != nil },
+                                                         set: { extras[goal.id] = $0 ? "1" : nil }))
+                                }
+                            }
+                            Text("Set aside one per visit. Your bag counts stay unchanged.").font(.footnote)
+                        }
+                    }
                     if !others.isEmpty {
                         DisclosureGroup(selected.isEmpty ? "Make other recipes too" : "Also making · \(selected.count)") {
                             ForEach(others) { goal in
@@ -68,7 +89,7 @@ struct RecipeBagView: View {
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
                     }
-                    if selected.isEmpty, let batch = recipe.largestCountedBatch(in: plan) {
+                    if selected.isEmpty, visits.isEmpty, let batch = recipe?.largestCountedBatch(in: plan) {
                         if batch > 0 {
                             Button("Use largest counted batch (\(batch))") { crafts = String(batch) }
                         } else {
@@ -94,7 +115,7 @@ struct RecipeBagView: View {
                     }
                 }
                 Section("Count ingredients for this planet") {
-                    ForEach(ingredients(in: plan, including: selected)) { item in
+                    ForEach(ingredients(in: plan, including: [primary] + selected + bringing)) { item in
                         let record = item.record
                         Button {
                             quantity = record.map { String($0.quantity) } ?? ""
@@ -114,10 +135,11 @@ struct RecipeBagView: View {
                         .accessibilityIdentifier("ingredient-" + item.id)
                     }
                 }
-            } else if error == nil { ProgressView("Opening bag…") }
+            } else if plan != nil { Text("Reopen the plan to choose a current goal.") }
+            else if error == nil { ProgressView("Opening bag…") }
             if let error { Text(error) }
         }
-        .navigationTitle(recipe.title)
+        .navigationTitle(primary?.recipe?.title ?? primary?.giftVisit?.giftName ?? "Packing")
         .onChange(of: crafts) { _ in showSale = false }
         .onChange(of: extras) { _ in showSale = false }
         .scrollDismissesKeyboard(.immediately)
@@ -155,15 +177,16 @@ struct RecipeBagView: View {
         let record: BagCrop?
     }
 
-    /// Edit a shared ingredient once, preferring a saved recipe that knows its market grade.
+    /// Edit a shared item once, preferring a saved goal that knows its market grade.
     private func ingredients(in plan: PlayGoals, including selected: [PlayGoal]) -> [IngredientRow] {
-        let recipes = [(goalID, recipe)] + selected.compactMap { goal in goal.recipe.map { (goal.id, $0) } }
         var rows: [IngredientRow] = []
-        for (id, dish) in recipes {
-            for item in dish.ingredientChoices {
-                let row = IngredientRow(id: item.id, name: item.name, goalID: id, record: dish.count(for: item, in: plan))
+        for goal in selected {
+            for item in goal.packingItems {
+                let market = goal.marketIDs?[item.id]
+                let row = IngredientRow(id: item.id, name: item.name, goalID: goal.id,
+                                        record: plan.count(for: item, marketID: market))
                 if let index = rows.firstIndex(where: { $0.id == item.id }) {
-                    if dish.marketIDs?[item.id] != nil { rows[index] = row }
+                    if market != nil { rows[index] = row }
                 } else { rows.append(row) }
             }
         }
@@ -185,7 +208,7 @@ struct RecipeBagView: View {
             } catch PlayGoalJournal.InputError.supersededCount {
                 error = "There’s a newer count or a manual count at this time. Check the image time or use a current manual count."
             } catch PlayGoalJournal.InputError.missingGradeTable {
-                error = "Reopen the recipe online and add the goal again to refresh its market grades."
+                error = "Open the recipe or gift online and save it again to refresh its market grade."
             } catch { self.error = "Couldn’t update the count." }
         }
     }
@@ -201,8 +224,8 @@ struct SampleCookingView: View {
 
     var body: some View {
         Group {
-            if let goal, let recipe = goal.recipe {
-                RecipeBagView(recipe: recipe, goalID: goal.id, journal: journal, scope: scope, sample: true)
+            if let goal, goal.recipe != nil {
+                RecipeBagView(goalID: goal.id, journal: journal, scope: scope, sample: true)
             } else if failed { Text("Couldn’t open the sample recipe.") }
             else { ProgressView("Opening sample recipe…") }
         }

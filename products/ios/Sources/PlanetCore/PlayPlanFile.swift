@@ -73,7 +73,10 @@ private extension PlayGoals {
             guard !goal.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   (1...5).contains(goal.priority), goal.minutes.map({ (1...1440).contains($0) }) != false,
                   goal.recipe == nil || goal.giftVisit == nil else { return false }
-            if let grades = goal.recipe?.marketIDs, Set(grades.values).count != grades.count { return false }
+            if let grades = goal.marketIDs, Set(grades.values).count != grades.count { return false }
+            if let gift = goal.giftVisit {
+                guard !gift.giftID.isEmpty, gift.marketIDs?.keys.allSatisfy({ $0 == gift.giftID }) != false else { return false }
+            }
             return (goal.recipe?.requirements ?? []).allSatisfy { slot in
                 Set(slot.choices.map(\.id)).count == slot.choices.count && slot.choices.allSatisfy { !$0.id.isEmpty }
             }
