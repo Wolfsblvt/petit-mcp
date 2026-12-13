@@ -38,7 +38,7 @@ enum NeighborLookup {
     }
 
     static let fromBag = Tool(name: "plan_neighbor_gift_from_journal", title: "Which favorites have I counted?",
-        description: "Use a public slug from lookup_neighbor_gifts. Check dated counts and other open gift visits before choosing a favorite. Does not reserve or save anything.",
+        description: "Use a public slug from lookup_neighbor_gifts. Check dated counts, other gifts and open recipes before choosing a favorite. Does not reserve or save anything.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["slug"],
                       "properties": ["slug": ["type": "string", "minLength": 1]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
@@ -60,7 +60,7 @@ enum NeighborLookup {
         for choice in favorites {
             lines.append("\(choice.gift.title) [\(choice.id)] · \(choice.gift.reaction.rawValue) · \(choice.detail())")
         }
-        lines.append("Suggestions allow one per other open gift visit. Recipes may also need these items. No counts changed.")
+        lines.append("Allow one per other open gift visit and one craft per open recipe with known ingredients. Check grades and larger batches in game. No counts changed.")
         return lines.joined(separator: "\n")
     }
 
@@ -86,9 +86,11 @@ enum NeighborLookup {
         }
         guard choice.canCount else { return "Couldn’t match the market grade. No count saved." }
         let updated = try await journal.countFavorite(choice, quantity: quantity, in: scope)
-        let match = visit.favorites(in: updated).first(where: \.canSuggest)
+        let checked = visit.favorites(in: updated)
+        let match = checked.first(where: \.canSuggest)
         let next = match.map { "Check \($0.gift.title) first." } ?? "No spare favorite confirmed."
-        return "Recorded \(quantity) × \(choice.gift.title) [\(id)]. \(next) Gift visits unchanged."
+        let recipe = checked.first { $0.id == id }?.neededForRecipe.map { " Keep this stack for \($0)." } ?? ""
+        return "Recorded \(quantity) × \(choice.gift.title) [\(id)].\(recipe) \(next) Gift visits unchanged."
     }
 
     static let plan = Tool(name: "plan_neighbor_gift", title: "Plan a Neighbor gift visit",

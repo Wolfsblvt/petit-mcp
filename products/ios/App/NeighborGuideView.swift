@@ -205,7 +205,7 @@ private struct NeighborGiftView: View {
                             Button("Choose \(choice.gift.title) · \(choice.gift.reaction.rawValue)") {
                                 selectedGift = choice.id
                             }
-                            Text(choice.detail(localTime: true) + " Recipes may also need this stack.").font(.footnote)
+                            Text(choice.detail(localTime: true)).font(.footnote)
                         } else if bagUnavailable {
                             Text("Couldn’t read this planet’s bag. Check your counts in game.").font(.footnote)
                         } else if !favorites.isEmpty {
@@ -237,6 +237,9 @@ private struct NeighborGiftView: View {
                             PlayPlanView(journal: journal, scope: scope, sample: sample)
                         }
                     } header: { Text("Plan a visit") } footer: {
+                        if !favorites.isEmpty {
+                            Text("Suggestions allow for other open gifts and one craft per open recipe with known ingredients. Check grades and larger batches in game.")
+                        }
                         Text(sample ? "The sample keeps visits while this planet is open." :
                              "Saving another gift changes what you’ll bring on the open visit.")
                     }

@@ -16,6 +16,10 @@ public struct SavedGiftVisit: Codable, Equatable, Sendable {
     func isFor(_ visit: NeighborGuide.Visit) -> Bool {
         neighborSlug == visit.neighbor.slug && (syntheticExample ?? false) == visit.syntheticExample
     }
+
+    func uses(_ itemID: String, marketID: String?) -> Bool {
+        giftID == itemID || (marketID != nil && marketIDs?[giftID] == marketID)
+    }
 }
 
 extension PlayGoalJournal {

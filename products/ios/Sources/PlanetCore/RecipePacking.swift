@@ -66,14 +66,14 @@ extension SavedRecipe {
     /// Missing recipe requirements leave the batch size unknown.
     public func largestCountedBatch(in plan: PlayGoals) -> Int? {
         guard let requirements, !requirements.isEmpty else { return nil }
-        let counts = recordedCounts(in: plan)
+        let counts = recordedCounts(in: plan).mapValues(\.quantity)
         var upper = Int.max
         var amounts: [Int] = []
         for slot in requirements {
             guard let amount = slot.quantity, amount > 0, !slot.choices.isEmpty else { return nil }
             amounts.append(amount)
             let available = slot.choices.reduce(0) { total, item in
-                let sum = total.addingReportingOverflow(counts[item.id]?.quantity ?? 0)
+                let sum = total.addingReportingOverflow(counts[item.id] ?? 0)
                 return sum.overflow ? Int.max : sum.partialValue
             }
             upper = min(upper, available / amount)
@@ -83,7 +83,7 @@ extension SavedRecipe {
             let gap = upper - lower
             let candidate = lower + gap / 2 + gap % 2
             let needed = amounts.map { $0 * candidate }
-            let used = allocate(requirements, needed: needed, counts: counts)
+            let used = allocate(requirements, needed: needed, counts: counts).used
             let covered = zip(needed, used).allSatisfy { target, stacks in
                 stacks.values.reduce(0, +) == target
             }
@@ -113,6 +113,32 @@ extension PlayAgenda {
 }
 
 extension PlayGoals {
+    /// Which stacks can't give up one unit without losing an ingredient? Try one craft per open recipe.
+    func recipeHolds(after visits: [SavedGiftVisit]) -> [String: String] {
+        let recipes = openPackingGoals.compactMap(\.recipe)
+        let orders = recipes.flatMap { recipe in (recipe.requirements ?? []).map { (recipe.title, $0) } }
+        let slots = orders.map { $0.1 }
+        guard !slots.isEmpty else { return [:] }
+        var counts: [String: Int] = [:]
+        for recipe in recipes {
+            for item in recipe.ingredientChoices {
+                guard let row = recipe.count(for: item, in: self),
+                      !needsRecount(row, ingredientID: item.id) else { continue }
+                let market = recipe.marketIDs?[item.id]
+                let promised = visits.filter { $0.uses(item.id, marketID: market) }.count
+                counts[item.id] = max(0, row.quantity - promised)
+            }
+        }
+        let result = allocate(slots, needed: slots.map(\.quantity), counts: counts)
+        var holds: [String: String] = [:]
+        for (order, used) in zip(orders, result.used) {
+            for id in used.keys where !result.spare.contains(id) {
+                holds[id] = order.0
+            }
+        }
+        return holds
+    }
+
     /// One dated count wins even when a gift and a recipe have different labels for the same item.
     public func count(for ingredient: RecipeIngredient, marketID: String?) -> BagCrop? {
         let market = marketID.flatMap { id in cropBag.first { $0.itemID == id } }
@@ -189,7 +215,7 @@ extension RecipePacking {
         guard Set(marketIDs.values).count == marketIDs.count else {
             return .unavailable("Two items point to the same market stack. Refresh the goals before selling.")
         }
-        let allocation = allocate(requirements, needed: needed, counts: counts)
+        let allocation = allocate(requirements, needed: needed, counts: counts.mapValues(\.quantity)).used
         // A missing alternative in a filled slot could release a shared stack for an unfilled one.
         let unchecked = requirements.contains { slot in slot.partial || slot.choices.contains { counts[$0.id] == nil } }
         var gaps: [Gap] = []
@@ -264,7 +290,8 @@ extension RecipePacking {
 private enum PackingNode: Hashable { case bag, item(String), slot(Int), recipe }
 
 /// Residual edges let a flexible slot give a stack back to a later slot that needs that exact item.
-private func allocate(_ slots: [RecipeRequirement], needed: [Int?], counts: [String: BagCrop]) -> [[String: Int]] {
+private func allocate(_ slots: [RecipeRequirement], needed: [Int?], counts: [String: Int])
+    -> (used: [[String: Int]], spare: Set<String>) {
     var edges: [PackingNode: [PackingNode]] = [:]
     var capacity: [PackingNode: [PackingNode: Int]] = [:]
     func connect(_ from: PackingNode, _ to: PackingNode, _ amount: Int) {
@@ -272,12 +299,13 @@ private func allocate(_ slots: [RecipeRequirement], needed: [Int?], counts: [Str
         edges[to, default: []].append(from)
         capacity[from, default: [:]][to] = amount
     }
-    for (id, row) in counts.sorted(by: { $0.key < $1.key }) { connect(.bag, .item(id), row.quantity) }
+    for (id, quantity) in counts.sorted(by: { $0.key < $1.key }) { connect(.bag, .item(id), quantity) }
     for (index, slot) in slots.enumerated() {
         guard let quantity = needed[index] else { continue }
         connect(.slot(index), .recipe, quantity)
         for option in slot.choices where counts[option.id] != nil { connect(.item(option.id), .slot(index), quantity) }
     }
+    var spare = Set<String>()
     while true {
         var parent: [PackingNode: PackingNode] = [.bag: .bag]
         var queue: [PackingNode] = [.bag]
@@ -290,7 +318,11 @@ private func allocate(_ slots: [RecipeRequirement], needed: [Int?], counts: [Str
                 queue.append(next)
             }
         }
-        guard parent[.recipe] != nil else { break }
+        guard parent[.recipe] != nil else {
+            // The final search finds both unused units and stacks a chain of substitutions can free.
+            for case let .item(id) in queue { spare.insert(id) }
+            break
+        }
         var path: [(PackingNode, PackingNode)] = []
         var node = PackingNode.recipe
         var amount = Int.max
@@ -304,10 +336,11 @@ private func allocate(_ slots: [RecipeRequirement], needed: [Int?], counts: [Str
             capacity[to, default: [:]][from, default: 0] += amount
         }
     }
-    return slots.enumerated().map { index, slot in
+    let used = slots.enumerated().map { index, slot in
         Dictionary(uniqueKeysWithValues: slot.choices.compactMap { choice -> (String, Int)? in
             guard let used = capacity[.slot(index)]?[.item(choice.id)], used > 0 else { return nil }
             return (choice.id, used)
         })
     }
+    return (used, spare)
 }

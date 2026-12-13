@@ -370,6 +370,42 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertFalse(recipe.packing(in: corrected).covered)
     }
 
+    func testOfferAPearOnlyWhenTheTartCanSpareIt() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
+        let book = PlayGoalJournal()
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [FixtureRecipes.self]
+        let neighbor = NeighborGuide(session: URLSession(configuration: config))
+        let visit = try await neighbor.visit("orchard-friend")
+        let tart = SavedRecipe(try await guide().recipe("fruit-tart"))
+        let food = try await book.change(.save, title: tart.defaultGoalTitle, recipe: tart, in: scope)
+        let plan = try await book.countIngredient(goalID: food.id, itemID: "crop.001", quantity: 4, in: scope)
+        let choice = try XCTUnwrap(visit.favorites(in: plan).first)
+        XCTAssertFalse(choice.canSuggest)
+        XCTAssertEqual(choice.neededForRecipe, "Fruit Tart")
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: book, neighbors: neighbor)
+        let tools = try await session.catalogue()
+        let args = #"{"slug":"orchard-friend"}"#
+        let held = try await tools.perform("plan_neighbor_gift_from_journal", argumentsJSON: args)
+        XCTAssertTrue(held.contains("Keep this stack for Fruit Tart."), held)
+        XCTAssertFalse(held.contains("Check Prize Pear first."), held)
+
+        // The default allocation uses all four pears, but a berry can replace one in the fruit slot.
+        let flexible = try await book.countIngredient(goalID: food.id, itemID: "forage.77", quantity: 1, in: scope)
+        XCTAssertEqual(tart.packing(in: flexible).marketReserves["001"], 4)
+        let spare = try await tools.perform("plan_neighbor_gift_from_journal", argumentsJSON: args)
+        XCTAssertTrue(spare.contains("Check Prize Pear first."), spare)
+        let unchanged = try await book.read(scope)
+        XCTAssertEqual(unchanged, flexible)
+        let gift = try await book.planGiftVisit(visit, giftID: choice.id, in: scope)
+        let saved = try await book.read(scope)
+        XCTAssertTrue(saved.packRecipes([(food.id, 1)], giftGoals: [gift.id]).covered)
+        XCTAssertTrue(try XCTUnwrap(visit.favorites(in: saved).first).canSuggest)
+        let fewer = try await book.countIngredient(goalID: food.id, itemID: "crop.001", quantity: 3, in: scope)
+        XCTAssertFalse(try XCTUnwrap(visit.favorites(in: fewer).first).canSuggest)
+        await session.close()
+    }
+
     func testGiftAndTartShareTheSamePearsBeforePricing() async throws {
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
         let book = PlayGoalJournal()
