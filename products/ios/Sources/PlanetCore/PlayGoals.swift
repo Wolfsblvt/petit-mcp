@@ -55,7 +55,9 @@ public struct PlayAgenda: Sendable {
     /// Shortest visit that also keeps every goal already in the plan.
     public let addingGoal: ExtensionOption?
 
-    /// Explain why the player's preferred goal could not lead this visit.
+    fileprivate var orderComparison: String?
+
+    /// Explain what the first choice changed or why it couldn't lead this visit.
     public func firstChoiceNotice(_ id: UUID?) -> String? {
         guard let id else { return nil }
         if let goal = skipped.first(where: { $0.id == id }) {
@@ -67,7 +69,37 @@ public struct PlayAgenda: Sendable {
         if let goal = outsideBudget.first(where: { $0.id == id }) {
             return "“\(goal.title)” needs more time than this visit allows."
         }
-        return nil
+        return selected.first?.id == id ? orderComparison : nil
+    }
+
+    fileprivate func comparedWithUsualOrder(_ usual: PlayAgenda) -> String {
+        let currentIDs = Set(selected.map(\.id))
+        let usualIDs = Set(usual.selected.map(\.id))
+        if currentIDs == usualIDs {
+            return selected.first?.id == usual.selected.first?.id
+                ? "Already first in your usual order." : "Same goals as usual, in a different order."
+        }
+        let added = selected.filter { !usualIDs.contains($0.id) }.map { "“\($0.title)”" }
+        let displaced = usual.selected.filter { !currentIDs.contains($0.id) }.map { "“\($0.title)”" }
+        let group = remainingMinutes == nil ? "your first three goals" : "this visit"
+        let newTitles = added.joined(separator: ", ")
+        let oldTitles = displaced.joined(separator: ", ")
+        var summary: String
+        if added.isEmpty {
+            summary = "This leaves \(oldTitles) out of \(group)."
+        } else if displaced.isEmpty {
+            summary = "You can also fit \(newTitles) into \(group)."
+        } else {
+            let verb = added.count == 1 ? "takes" : "take"
+            summary = "For \(group), \(newTitles) \(verb) the place of \(oldTitles)."
+        }
+        if let remainingMinutes, let original = usual.remainingMinutes, original != remainingMinutes {
+            let difference = abs(remainingMinutes - original)
+            let direction = remainingMinutes > original ? "more" : "fewer"
+            let unit = difference == 1 ? "minute" : "minutes"
+            summary += " That leaves \(difference) \(direction) \(unit) free."
+        }
+        return summary
     }
 }
 
@@ -106,6 +138,15 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     /// Skip open goals for this calculation only. The saved plan still owns their time and packing details.
     public func agenda(availableMinutes: Int? = nil, skipping ids: Set<UUID> = [], firstGoalID: UUID? = nil) -> PlayAgenda {
         let budget = availableMinutes ?? minutes
+        var visit = schedule(budget: budget, skipping: ids, firstGoalID: firstGoalID)
+        if let firstGoalID, visit.selected.first?.id == firstGoalID {
+            let usual = schedule(budget: budget, skipping: ids, firstGoalID: nil)
+            visit.orderComparison = visit.comparedWithUsualOrder(usual)
+        }
+        return visit
+    }
+
+    private func schedule(budget: Int?, skipping ids: Set<UUID>, firstGoalID: UUID?) -> PlayAgenda {
         let open = goals.filter { !$0.completed }
         let skipped = open.filter { ids.contains($0.id) }
         let ranked = open.filter { !ids.contains($0.id) }.sorted {

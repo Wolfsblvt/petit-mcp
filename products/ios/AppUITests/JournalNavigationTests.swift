@@ -926,10 +926,13 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Plant seedlings · 10 min", in: app)
         XCTAssertTrue(app.staticTexts["2 min left after planned goals."].waitForExistence(timeout: 5))
         XCTAssertEqual(finish.label, "Finish and plan for 2 min")
+        let change = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "6 fewer minutes free")).firstMatch
+        XCTAssertTrue(change.waitForExistence(timeout: 5))
         openJournalRow("First choice · Plant seedlings", in: app)
         openJournalRow("Use usual goal order", in: app)
         XCTAssertTrue(app.staticTexts["8 min left after planned goals."].waitForExistence(timeout: 5))
         XCTAssertEqual(finish.label, "Finish and plan for 8 min")
+        XCTAssertFalse(change.exists)
         goBack(in: app)
         openJournalRow("My play plan", in: app)
         for (name, _) in goals {

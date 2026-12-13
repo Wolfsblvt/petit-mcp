@@ -138,6 +138,14 @@ final class PlayGoalTests: XCTestCase {
         XCTAssertEqual(preferred.longerVisit?.minutes, 10)
         XCTAssertEqual(preferred.longerVisit?.goal, long)
         XCTAssertEqual(preferred.addingGoal?.minutes, 18)
+        XCTAssertTrue(preferred.firstChoiceNotice(long.id)?.contains("needs more time") == true)
+        let changed = plan.agenda(firstGoalID: long.id)
+        XCTAssertEqual(changed.selected, [long, short])
+        XCTAssertEqual(changed.firstChoiceNotice(long.id),
+                       "For this visit, “Visit friends” takes the place of “Harvest”. That leaves 2 fewer minutes free.")
+        let shorter = plan.forVisit(estimates: [long.id: 6]).agenda(skipping: [short.id], firstGoalID: long.id)
+        XCTAssertEqual(shorter.firstChoiceNotice(long.id), "Already first in your usual order.")
+        XCTAssertNil(agenda.firstChoiceNotice(nil))
         XCTAssertEqual(plan.agenda(availableMinutes: preferred.addingGoal?.minutes, firstGoalID: long.id).selected,
                        [long, first])
         let done = try await restored.setCompleted(true, id: first.id, in: .personal)
