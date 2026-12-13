@@ -548,6 +548,8 @@ struct PlanetQuestions: View {
     var visit: VisitQuestion?
     var harvest: [HarvestStack]?
     var targetDough: Int?
+    var directAnswer = false
+    @Environment(\.dismiss) private var dismiss
     private struct Selection: Identifiable {
         let question: LocalPlanetSession.Question
         let harvest: [HarvestStack]?
@@ -561,7 +563,7 @@ struct PlanetQuestions: View {
     @State private var failure: String?
     @State private var attempt = 0
 
-    var body: some View {
+    private var questions: some View {
         List {
             if session == nil && failure == nil { ProgressView("Opening planet questions…") }
             if let visit, let plan = choices.first(where: { $0.id == "plan_play_session" }) {
@@ -599,6 +601,22 @@ struct PlanetQuestions: View {
                 JournalAnswer(question: choice.question, session: session, scope: scope, cards: cards,
                               goals: goals, sample: sample, visit: choice.visit, harvest: choice.harvest,
                               targetDough: choice.harvest == nil ? nil : targetDough)
+            }
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            if directAnswer, let session,
+               let question = choices.first(where: { $0.id == (harvest == nil ? "plan_play_session" : "get_home_crop_bids") }) {
+                JournalAnswer(question: question, session: session, scope: scope, cards: cards,
+                              goals: goals, sample: sample, visit: visit, harvest: harvest, targetDough: targetDough)
+            } else if directAnswer {
+                NavigationStack {
+                    questions.toolbar { Button("Done") { dismiss() } }
+                }
+            } else {
+                questions
             }
         }
         .task(id: attempt) {

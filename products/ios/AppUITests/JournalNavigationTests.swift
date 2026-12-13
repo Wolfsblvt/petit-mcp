@@ -1093,6 +1093,15 @@ final class JournalNavigationTests: XCTestCase {
         let settled = NSPredicate { _, _ in available.exists || unavailable.exists }
         let availability = XCTNSPredicateExpectation(predicate: settled, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [availability], timeout: 15), .completed)
+        let offline = app.buttons["Plan my next move offline"]
+        guard offline.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        offline.tap()
+        let nextMove = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Open Dishes in your Omnidex", "7 of 8 discoveries")).firstMatch
+        XCTAssertTrue(nextMove.waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Close answer"].tap()
+        XCTAssertTrue(offline.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Stop response"].exists)
         #if compiler(>=6.4)
         if #available(iOS 27, *) {
             let cloud = app.buttons["Private Cloud Compute"]

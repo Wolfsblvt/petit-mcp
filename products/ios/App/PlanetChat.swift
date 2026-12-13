@@ -20,6 +20,15 @@ struct PlanetChat: View {
     var harvest: [HarvestStack]?
     var targetDough: Int?
     @State private var showingQuestions = false
+    @State private var showingAnswer = false
+
+    private var offlineAnswer: Button<Text> {
+        let label: String
+        if harvest != nil { label = "Compare this harvest offline" }
+        else if visit != nil { label = "Check this visit offline" }
+        else { label = "Plan my next move offline" }
+        return Button(label) { showingAnswer = true }
+    }
 
     private var openingQuestion: String {
         if let visit { return visit.draft }
@@ -36,9 +45,9 @@ struct PlanetChat: View {
             if !openingQuestion.isEmpty {
                 Section("Unsent question") {
                     Text(openingQuestion).textSelection(.enabled)
-                    Button(visit == nil ? "Open harvest questions" : "Check this visit") { showingQuestions = true }
                 }
             }
+            offlineAnswer
             Text(reason)
         }
     }
@@ -47,7 +56,8 @@ struct PlanetChat: View {
         Group {
             #if canImport(FoundationModels)
             if #available(iOS 26, *) {
-                ApplePlanetChat(scope: scope, cards: cards, goals: goals, sample: sample, provider: .device, draft: openingQuestion)
+                ApplePlanetChat(scope: scope, cards: cards, goals: goals, sample: sample, provider: .device,
+                                offlineAnswer: offlineAnswer, draft: openingQuestion)
             } else {
                 unavailable("On-device chat requires iOS 26 or later and Apple Intelligence. Planet questions work offline on this device.")
             }
@@ -56,6 +66,10 @@ struct PlanetChat: View {
             #endif
         }.navigationTitle("Planet chat").navigationBarTitleDisplayMode(.inline)
         .toolbar { Button("Ask the journal") { showingQuestions = true } }
+        .sheet(isPresented: $showingAnswer) {
+            PlanetQuestions(scope: scope, cards: cards, goals: goals, sample: sample, visit: visit,
+                            harvest: harvest, targetDough: targetDough, directAnswer: true)
+        }
         .sheet(isPresented: $showingQuestions) {
             NavigationStack {
                 PlanetQuestions(scope: scope, cards: cards, goals: goals, sample: sample, visit: visit, harvest: harvest, targetDough: targetDough)
@@ -485,6 +499,7 @@ private struct ApplePlanetChat: View {
     let sample: Bool
     let provider: AppleChatProvider
     var guidesOnly = false
+    var offlineAnswer: Button<Text>? = nil
     @State private var connection: LocalPlanetSession?
     @State private var catalogue: LocalPlanetSession.Catalogue?
     @State private var transcript: Transcript?
@@ -533,6 +548,11 @@ private struct ApplePlanetChat: View {
                             Text(draft).textSelection(.enabled)
                         }
                         if let notice { Text(notice).foregroundStyle(.secondary) }
+                        if let offlineAnswer, messages.isEmpty, response == nil {
+                            offlineAnswer.buttonStyle(.bordered)
+                            Text("The offline answer uses your journal. It leaves the chat draft unsent.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
                         if catalogue == nil && notice != nil { Button("Check availability again") { attempt += 1 } }
                         if catalogue == nil && notice == nil { ProgressView("Opening chat…") }
                         if response != nil { ProgressView("Reading your question…") }
