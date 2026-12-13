@@ -14,11 +14,12 @@ final class SnowfallGuideTests: XCTestCase {
         let daily = try JSONDecoder().decode(DailyGuide.self, from: Data(contentsOf: file))
         let guide = try sample()
         let reward = try XCTUnwrap(guide.search("sail", neighbor: "Heyu").first)
-        let activities = daily.activities(openIDs: [0, 0, 2])
+        let mingle = try XCTUnwrap(daily.search("pear trees", on: .mingle).first)
+        let activities = daily.activities(openIDs: [0, 0, mingle.id])
         let tasks = try XCTUnwrap(Snowfall.Footprints(activities + activities))
         XCTAssertEqual(tasks.potential, 2)
         XCTAssertFalse(tasks.details.contains("Mingle"))
-        XCTAssertNil(Snowfall.Footprints(daily.activities(openIDs: [1, 2])))
+        XCTAssertNil(Snowfall.Footprints(daily.activities(openIDs: [1, mingle.id])))
         func estimate(_ balance: Int?, remaining: Int? = 2, at now: Date = Snowfall.start) -> String {
             guide.budget(for: reward, completed: 0, remaining: remaining, balance: balance, footprints: tasks, at: now)
         }

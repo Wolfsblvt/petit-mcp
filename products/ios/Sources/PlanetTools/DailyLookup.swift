@@ -101,7 +101,10 @@ enum DailyLookup {
             } else if matches.isEmpty {
                 lines.append("No match for \(title) on \(board.label).")
             } else {
-                lines.append("Which objective for \(title)?\n" + matches.map { "\($0.label) · \($0.action)" }.joined(separator: "\n"))
+                let sameAction = Set(matches.map(\.action)).count == 1
+                let question = sameAction && Set(matches.map(\.sets)).count > 1
+                    ? "Which set for \(title)?" : "Which objective for \(title)?"
+                lines.append(question + "\n" + matches.map { "\($0.label) · \($0.action)" }.joined(separator: "\n"))
             }
         }
         return (guide.activities(openIDs: openIDs), lines)

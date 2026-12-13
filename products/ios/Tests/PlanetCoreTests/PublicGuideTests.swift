@@ -379,7 +379,8 @@ final class PublicGuideTests: XCTestCase {
         let guide = try await DailyGuide.load(using: fixtureReader())
         let journal = PlayGoalJournal()
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "fixture"))
-        let board = DailyGuide.Checklist(guide: guide, openIDs: [0, 2], at: Date(timeIntervalSince1970: 0))
+        let board = DailyGuide.Checklist(guide: guide, openIDs: guide.search("Water the pear trees").map(\.id),
+                                         at: Date(timeIntervalSince1970: 0))
         try await journal.saveChecklist(board, replacing: nil, in: scope)
         let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal)
         let other = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
@@ -442,7 +443,7 @@ final class PublicGuideTests: XCTestCase {
     func testChatChecksOnlyTheRequestedCounterAndRejectsAnOldTaskID() async throws {
         let guide = try await DailyGuide.load(using: fixtureReader())
         let journal = PlayGoalJournal()
-        let board = DailyGuide.Checklist(guide: guide, openIDs: [0, 2])
+        let board = DailyGuide.Checklist(guide: guide, openIDs: guide.search("Water the pear trees").map(\.id))
         try await journal.saveChecklist(board, replacing: nil, in: .personal)
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal, gradeReader: fixtureReader())
         let tools = try await session.catalogue()
@@ -487,7 +488,8 @@ final class PublicGuideTests: XCTestCase {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: file) }
         let journal = PlayGoalJournal(file: file)
-        let board = DailyGuide.Checklist(guide: guide, openIDs: [0, 2, 0])
+        let mingle = try XCTUnwrap(guide.search("Water the pear trees", on: .mingle).first)
+        let board = DailyGuide.Checklist(guide: guide, openIDs: [0, mingle.id, 0])
         XCTAssertEqual(board.open.first?.tasks.count, 2)
         try await journal.saveChecklist(board, replacing: nil, in: .personal)
         let marked = board.changing(0, done: true)
@@ -499,7 +501,7 @@ final class PublicGuideTests: XCTestCase {
 
         let reopened = PlayGoalJournal(file: file)
         let plan = try await reopened.read(.personal)
-        XCTAssertEqual(plan.checklist?.open.first?.tasks.map(\.id), [2])
+        XCTAssertEqual(plan.checklist?.open.first?.tasks, [mingle])
         // The native controls replace the text, including when a board is the only next move.
         XCTAssertTrue(LocalPlanetSession.firstMoves(plan: plan, agenda: plan.agenda(), progress: nil,
                                                     interactiveRows: true).isEmpty)
@@ -518,7 +520,7 @@ final class PublicGuideTests: XCTestCase {
         let preview = try await target.previewPlan(data, in: .personal)
         let restored = try await target.restore(preview)
         XCTAssertEqual(restored.checklist, marked)
-        XCTAssertNil(marked.changing(2, done: true).advice())
+        XCTAssertNil(marked.changing(mingle.id, done: true).advice())
         XCTAssertEqual(marked.changing(0, done: false), board)
         let tomorrow = try XCTUnwrap(Calendar.current.date(byAdding: .day, value: 1, to: board.savedAt))
         XCTAssertTrue(try XCTUnwrap(marked.advice(at: tomorrow)).contains("still open"))
@@ -530,9 +532,8 @@ final class PublicGuideTests: XCTestCase {
     func testGroupOnlyOpenTasksWithMatchingObjectives() async throws {
         let reader = fixtureReader()
         let guide = try await DailyGuide.load(using: reader)
-        XCTAssertEqual(guide.entries.count, 4)
-        XCTAssertEqual(guide.entries[1].sets, [2, 3])
-        let activities = guide.activities(openIDs: [3, 0, 0, 2, 1])
+        let bazaar = try XCTUnwrap(guide.search("Welcome").first)
+        let activities = guide.activities(openIDs: [bazaar.id, 0] + guide.search("pear trees").map(\.id) + [1])
         XCTAssertEqual(activities.map(\.action), ["Water the pear trees", "Visit the orchard stall", "Gather pears"])
         let goal = try XCTUnwrap(activities.first?.goal(sample: true))
         XCTAssertNil(goal.minutes)
@@ -570,7 +571,8 @@ final class PublicGuideTests: XCTestCase {
         let answer = try await catalogue.perform("search_daily_tasks", argumentsJSON:
             #"{"query":" PEAR ","board":"footprints"}"#)
         XCTAssertTrue(answer.contains("footprints · Garden day · Set 1 · Water the pear trees"))
-        XCTAssertTrue(answer.contains("footprints · Garden day · Set 2, 3 · Gather pears"))
+        XCTAssertTrue(answer.contains("footprints · Garden day · Set 2 · Gather pears"))
+        XCTAssertTrue(answer.contains("footprints · Garden day · Set 3 · Gather pears"))
         XCTAssertFalse(answer.contains("mingle"))
         XCTAssertTrue(answer.contains("Check which"))
         let shared = try await catalogue.perform("search_daily_tasks", argumentsJSON: #"{"shared_only":true}"#)
@@ -580,10 +582,35 @@ final class PublicGuideTests: XCTestCase {
         let plan = try await catalogue.perform("plan_daily_tasks", argumentsJSON:
             #"{"open":[{"board":"footprints","title":"Garden day","set":3}]}"#)
         XCTAssertTrue(plan.hasPrefix("Gather pears\n"))
+        XCTAssertTrue(plan.contains("Garden day · Set 3"))
+        XCTAssertFalse(plan.contains("Set 2"))
         XCTAssertFalse(plan.contains("Water the pear trees"))
+        let ambiguous = try await catalogue.perform("plan_daily_tasks", argumentsJSON:
+            #"{"open":[{"board":"footprints","title":"Gather pears"}]}"#)
+        XCTAssertTrue(ambiguous.hasPrefix("Which set for Gather pears?"))
         let none = try await catalogue.perform("search_daily_tasks", argumentsJSON: #"{"query":"Hilltop"}"#)
         XCTAssertTrue(none.contains("No matching task"))
         await session.close()
+    }
+
+    func testSameObjectiveInDifferentSetsHasIndependentCountersAndRewards() throws {
+        let row = #"{"set":3,"task":{"eng":"Wheel"},"goal":{"eng":"Spin"},"reward":[{"name":{"eng":"Snowspring Archiboo"},"qty":2}]}"#
+        let other = row.replacingOccurrences(of: #""set":3"#, with: #""set":4"#)
+        let data = Data("""
+            {"sections":[{"id":"footprints","rows":[\(row),\(row),\(other)]},
+                         {"id":"mingle","rows":[{"task":{"eng":"Spin"}}]}]}
+            """.utf8)
+        let guide = try JSONDecoder().decode(DailyGuide.self, from: data)
+        let hits = guide.search("Set 3", on: .footprints, sharedOnly: true)
+        XCTAssertEqual(hits.map(\.label), ["Footprints · Wheel · Set 3", "Mingle · Spin"])
+        let wheels = guide.search("Wheel")
+        XCTAssertEqual(wheels.map(\.sets), [[3], [4]])
+        let list = DailyGuide.Checklist(guide: guide, openIDs: wheels.map(\.id))
+        XCTAssertEqual(Snowfall.Footprints(list.open)?.potential, 4)
+        let checked = list.changing(try XCTUnwrap(wheels.first).id, done: true)
+        let restored = try JSONDecoder().decode(DailyGuide.Checklist.self, from: JSONEncoder().encode(checked))
+        XCTAssertEqual(restored.open.first?.tasks.map(\.sets), [[4]])
+        XCTAssertEqual(Snowfall.Footprints(restored.open)?.potential, 2)
     }
 
     func testLookupAndSaveAnUnlockWithSeveralCandidateMemos() async throws {

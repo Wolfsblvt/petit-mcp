@@ -49,7 +49,8 @@ public struct DailyGuide: Decodable, Sendable {
         public let board: Board
         public let title, action, note, prizes: String
         public let archiboos: Int?
-        public fileprivate(set) var sets: [Int]
+        // Earlier saved lists can contain one counter covering several listed sets.
+        public let sets: [Int]
         // A handwritten task can reuse a removed row number, never its assistant-facing ID.
         fileprivate var reportID: UUID?
 
@@ -112,17 +113,16 @@ public struct DailyGuide: Decodable, Sendable {
                 guard let title = row.task?["eng"], !title.isEmpty,
                       let action = row.goal?["eng"] ?? (board == .mingle ? title : nil), !action.isEmpty else { continue }
                 let note = row.note?["eng"] ?? ""
-                // A repeated objective in another set is still one task on this board.
-                if let index = tasks.firstIndex(where: {
-                    $0.board == board && $0.title == title && $0.action == action && $0.note == note && $0.prizes == row.prizes
-                }) {
-                    if let set = row.set, !tasks[index].sets.contains(set) { tasks[index].sets.append(set) }
-                } else {
-                    tasks.append(Entry(id: tasks.count, board: board, title: title, action: action,
-                                       note: note, prizes: row.prizes,
-                                       archiboos: board == .footprints || board == .starter ? row.archiboos : nil,
-                                       sets: row.set.map { [$0] } ?? []))
-                }
+                let sets = row.set.map { [$0] } ?? []
+                let prizes = row.prizes
+                guard !tasks.contains(where: {
+                    $0.board == board && $0.sets == sets && $0.title == title && $0.action == action
+                        && $0.note == note && $0.prizes == prizes
+                }) else { continue }
+                tasks.append(Entry(id: tasks.count, board: board, title: title, action: action,
+                                   note: note, prizes: prizes,
+                                   archiboos: board == .footprints || board == .starter ? row.archiboos : nil,
+                                   sets: sets))
             }
         }
         guard !tasks.isEmpty else { throw CatalogueReader.Failure.unavailable }
@@ -143,10 +143,13 @@ public struct DailyGuide: Decodable, Sendable {
         }
         guard sharedOnly else { return matches }
         // A task title or set may match only one board. Keep the corresponding counters together.
-        let objectives = Set(matches.map(\.action))
-        return Self.group(entries).filter { activity in
-            objectives.contains(activity.action) && Set(activity.tasks.map(\.board)).count > 1
-        }.flatMap(\.tasks)
+        let hits = Dictionary(grouping: matches, by: \.action)
+        return Self.group(entries).flatMap { activity -> [Entry] in
+            guard let matching = hits[activity.action], Set(activity.tasks.map(\.board)).count > 1 else { return [] }
+            // A search for Set 3 should include other boards without adding Set 4 on the same board.
+            let boards = Set(matching.map(\.board))
+            return activity.tasks.filter { !boards.contains($0.board) || matching.contains($0) }
+        }
     }
 
     public func bazaarProgress(completed: Int) -> String {
