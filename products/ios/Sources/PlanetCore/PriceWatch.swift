@@ -49,6 +49,12 @@ public struct PriceWatch: Codable, Equatable, Identifiable, Sendable {
 }
 
 extension HomeShopReading {
+    /// Resolve drafts and saved targets against the same exact market grade.
+    public func priceWatch(itemID: String, minimum: Int) -> PriceWatch? {
+        guard minimum > 0, let bid = watchableCrops.first(where: { $0.itemID == itemID }) else { return nil }
+        return PriceWatch(itemID: itemID, name: bid.label, minimum: minimum)
+    }
+
     /// Times when a saved display can give different advice without a new reading.
     public func priceChanges(minutes: Int? = nil, agenda: PlayAgenda? = nil) -> [Date] {
         let boundaries: [Date?] = [observedAt, board?.observedAt, endsAt, watchPriorityStart(minutes: minutes)]
@@ -104,7 +110,7 @@ extension HomeShopReading {
         guard !lines.isEmpty else { return matchesOnly ? "" : "No price watches saved on this device." }
         var report = ["Starmigo home shop · \(observedAt.ISO8601Format()) · \(period(at: now))"]
         if let endsAt { report.append("Period ends: " + endsAt.ISO8601Format()) }
-        if let board { report.append(board.coverage) }
+        report.append(board?.coverage ?? "Home bids only. No buyer board saved with this display.")
         return (report + lines + ["Check the bid in game. This shop has no planet ID."]).joined(separator: "\n")
     }
 }

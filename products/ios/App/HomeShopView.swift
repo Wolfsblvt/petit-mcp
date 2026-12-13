@@ -374,6 +374,9 @@ private struct PriceWatchesView: View {
     var body: some View {
         let crops = reading.watchableCrops
         let boundaries = [Date.now, reading.observedAt, reading.endsAt, reading.board?.observedAt].compactMap { $0 }
+        let saved = targets.first { $0.itemID == selected }
+        let draft = Int(minimum).flatMap { reading.priceWatch(itemID: selected, minimum: $0) }
+        let preview = draft?.minimum == saved?.minimum ? nil : draft
         List {
             Section {
                 if crops.isEmpty { Text("No crops with a market ID in this display.") }
@@ -384,16 +387,14 @@ private struct PriceWatchesView: View {
                         }
                     }
                     TextField("Minimum Dough per unit", text: $minimum).keyboardType(.numberPad).focused($typing)
-                    Button(targets.contains { $0.itemID == selected } ? "Update target" : "Watch this price") {
-                        guard let value = Int(minimum), value > 0 else { return }
-                        change(selected, value)
+                    Button(saved == nil ? "Watch this price" : "Update target") {
+                        guard let draft else { return }
+                        change(draft.itemID, draft.minimum)
                     }
-                    .disabled(selected.isEmpty || (Int(minimum) ?? 0) <= 0)
-                    if let amount = Int(minimum), amount > 0, !selected.isEmpty {
-                        Text(CropPricePoint.targetHistory(reading.priceHistory(itemID: selected), minimum: amount))
+                    .disabled(preview == nil)
+                    if let draft {
+                        Text(CropPricePoint.targetHistory(reading.priceHistory(itemID: selected), minimum: draft.minimum))
                             .font(.subheadline)
-                        Text("History covers home bids only. Watches also check listed buyers.")
-                            .font(.footnote).foregroundStyle(.secondary)
                     } else if !minimum.isEmpty { Text("Enter a positive whole number.") }
                 }
                 if let failure { Text(failure) }
@@ -401,12 +402,22 @@ private struct PriceWatchesView: View {
                 Text(sample ? "Practice with sample prices at the time of this reading. These targets stay in the sample." :
                      "Targets belong to the device plan. Open a new reading to check new prices. This screen doesn’t poll the market in the background.")
             }
-            if !targets.isEmpty {
-                Section("Your targets") {
+            if preview != nil || !targets.isEmpty {
+                Section("Selected display") {
                     Text("Shop observed " + reading.observedAt.formatted())
                     if let board = reading.board { Text("Board observed " + board.observedAt.formatted()) }
+                    else { Text("Home bids only. No buyer board saved with this display.") }
+                    if let end = reading.endsAt { Text("Period ends " + end.formatted()) }
                     TimelineView(.explicit(boundaries.sorted())) { context in
                         let time = sample ? max(reading.observedAt, reading.board?.observedAt ?? reading.observedAt) : context.date
+                        if let preview {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("Preview · not saved").font(.headline)
+                                Text(preview.label)
+                                MarketAdviceView(advice: preview.evaluate(reading, at: time).advice)
+                            }
+                        }
+                        if !targets.isEmpty { Text("Your targets").font(.headline) }
                         ForEach(targets) { watch in
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(watch.label).font(.headline)

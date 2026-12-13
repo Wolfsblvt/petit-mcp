@@ -466,8 +466,11 @@ public struct LocalPlanetSession: Sendable {
                  description: "Read the two most recent saved displays of each home shelf. Compare listings by item ID, without assuming quantity or current availability.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "check_price_watches", title: "Which price targets have been met?",
-                 description: "Check device targets against the saved Starmigo display and its recorded period.",
-                 inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
+                 description: "Check saved device targets against the open Starmigo shop and board. To try one unsaved target instead, supply both an exact grade ID and minimum Dough per unit. Does not change watches.",
+                 inputSchema: ["type": "object", "additionalProperties": false,
+                    "properties": ["item_id": ["type": "string", "minLength": 1],
+                                   "minimum": ["type": "integer", "minimum": 1]]],
+                 annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "change_price_watch", title: "Change a device price target",
                  description: "Only when requested, set or remove a target using the exact grade ID from get_home_crop_bids or check_price_watches. Set requires minimum Dough per unit. Does not enable notifications.",
                  inputSchema: ["type": "object", "additionalProperties": false, "required": ["action", "item_id"],
@@ -682,7 +685,7 @@ public struct LocalPlanetSession: Sendable {
                     return .text(text: report.text, annotations: nil, _meta: metadata)
                 })
             }
-            guard ["plan_play_session", "get_home_crop_bids", "change_price_watch", "compare_neighbor_rosters",
+            guard ["plan_play_session", "get_home_crop_bids", "check_price_watches", "change_price_watch", "compare_neighbor_rosters",
                    "set_neighbor_visited", PlayGoalTools.addTask.name, PlayGoalTools.setTask.name, PlayGoalTools.change.name].contains(request.name) || request.arguments?.isEmpty != false else {
                 throw MCPError.invalidParams("This operation uses the selected planet and takes no arguments.")
             }
@@ -698,10 +701,19 @@ public struct LocalPlanetSession: Sendable {
                     ?? "No Dough count recorded for this planet. Open Play plan to add one."
             case "check_price_watches":
                 guard let homeShop else { throw MCPError.invalidParams("Open a home shop reading first.") }
-                let plan = try await goals.read(scope)
                 let prefix = sampleDate == nil ? "" : "Sample prices at the time of the reading.\n"
-                answer = prefix + homeShop.watchReport(plan.watches, at: priceTime)
-                if !plan.watches.isEmpty { priceChange = nextChange() }
+                if let args = request.arguments, !args.isEmpty {
+                    guard args.count == 2, case .string(let id) = args["item_id"], case .int(let amount) = args["minimum"],
+                          let preview = homeShop.priceWatch(itemID: id, minimum: amount) else {
+                        throw MCPError.invalidParams("Try a listed grade ID and a positive minimum together, or omit both to check saved targets.")
+                    }
+                    answer = prefix + "Preview only. Saved targets are unchanged.\n" + homeShop.watchReport([preview], at: priceTime)
+                    priceChange = nextChange()
+                } else {
+                    let plan = try await goals.read(scope)
+                    answer = prefix + homeShop.watchReport(plan.watches, at: priceTime)
+                    if !plan.watches.isEmpty { priceChange = nextChange() }
+                }
             case "change_price_watch":
                 guard let homeShop, let args = request.arguments, case .string(let id) = args["item_id"], !id.isEmpty,
                       case .string(let action) = args["action"] else {

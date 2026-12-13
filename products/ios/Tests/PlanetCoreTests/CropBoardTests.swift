@@ -178,6 +178,34 @@ final class CropBoardTests: XCTestCase {
         XCTAssertTrue(shop.watchCheckpoints(for: unknown.agenda()).isEmpty)
     }
 
+    func testTryingAPriceChecksOnlyThatGradeAndLeavesTheSavedWatchAlone() async throws {
+        let shop = try HomeShopJournal.latestDisplay(in: packet(meadowPrice: 18))
+        let journal = PlayGoalJournal()
+        try await journal.setWatch(itemID: "41", minimum: 22, display: shop)
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal, homeShop: shop)
+        let tools = try await session.catalogue()
+        let trial = try await tools.reply("check_price_watches", argumentsJSON: #"{"item_id":"41","minimum":18}"#)
+        XCTAssertTrue(trial.text.contains("Preview only"))
+        XCTAssertTrue(trial.text.contains("Target met · 21 Dough per unit · buyer Garden"))
+        XCTAssertTrue(trial.text.contains("Backup buyer Meadow · 18 Dough per unit"))
+        XCTAssertFalse(trial.text.contains("OtherGrade"))
+        XCTAssertEqual(trial.nextPriceChange, shop.endsAt)
+        let saved = try await session.answer("check_price_watches")
+        XCTAssertTrue(saved.contains("target 22 Dough per unit"))
+        XCTAssertTrue(saved.contains("Below target"))
+        let check = try XCTUnwrap(trial.priceCheck)
+        let again = try await tools.recheck(check)
+        XCTAssertEqual(again, trial)
+        for invalid in [#"{"minimum":18}"#, #"{"item_id":"41"}"#, #"{"item_id":"41","minimum":0}"#,
+                        #"{"item_id":"Wheat","minimum":18}"#] {
+            do {
+                _ = try await tools.perform("check_price_watches", argumentsJSON: invalid)
+                XCTFail("Expected a complete preview with one exact grade")
+            } catch { }
+        }
+        await session.close()
+    }
+
     func testDeviceWatchSurvivesTransferAndIsVisibleInPersonalPlanningOnly() async throws {
         let shop = try HomeShopJournal.latestDisplay(in: packet())
         let journal = PlayGoalJournal()

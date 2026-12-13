@@ -876,9 +876,15 @@ final class JournalNavigationTests: XCTestCase {
         minimum.typeText("18")
         let history = app.staticTexts["Home bids at 18 Dough or more · 0 of 2 confirmed periods."]
         XCTAssertTrue(history.waitForExistence(timeout: 5), app.debugDescription)
-        app.buttons["Watch this price"].tap()
         let match = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
             "Target met · 21 Dough per unit · buyer Sample Garden", "Home · 17 Dough per unit · 1 below target")).firstMatch
+        let preview = app.staticTexts["Preview · not saved"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(match.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(app.buttons["Stop watching Wheat"].exists)
+        app.buttons["Watch this price"].tap()
+        XCTAssertTrue(app.buttons["Update target"].waitForExistence(timeout: 5))
+        XCTAssertFalse(preview.exists)
         XCTAssertTrue(match.waitForExistence(timeout: 5), app.debugDescription)
         let backup = app.buttons["Copy backup Star Code"]
         XCTAssertTrue(backup.waitForExistence(timeout: 5))

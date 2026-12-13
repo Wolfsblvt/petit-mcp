@@ -274,11 +274,10 @@ public actor PlayGoalJournal {
         try update(.personal) { plan in
             var targets = plan.watches.filter { $0.itemID != itemID }
             if let minimum {
-                guard minimum > 0, !itemID.isEmpty,
-                      let bid = display.watchableCrops.first(where: { $0.itemID == itemID }) else {
+                guard let watch = display.priceWatch(itemID: itemID, minimum: minimum) else {
                     throw InputError.invalidWatch
                 }
-                targets.append(PriceWatch(itemID: itemID, name: bid.label, minimum: minimum))
+                targets.append(watch)
             }
             plan.savedWatches = targets.isEmpty ? nil : targets.sorted { ($0.name, $0.itemID) < ($1.name, $1.itemID) }
         }
