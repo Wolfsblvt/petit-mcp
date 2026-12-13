@@ -13,7 +13,7 @@ from mcp.client.stdio import stdio_client
 
 from petit_mcp import daily_tasks, farming, omnidex_rewards, price_history, shop_stock, snowfall
 from petit_mcp.journal import Journal
-from petit_mcp.server import plan_snowfall_keepsake
+from petit_mcp.server import plan_snowfall_keepsake, what_should_i_do_next
 
 
 def save_visits(state):
@@ -628,6 +628,47 @@ async def browser_specimen():
                     assert await amount.input_value() == "10"
                     unchanged = await client.call_tool("what_should_i_do_next", {**original, **planets[0]})
                     assert unchanged.structuredContent["recorded_harvest"]["stacks"][0]["quantity"] == 4
+
+                    # Four wheat cover two batches of buns. Only the public recipe is a fixture.
+                    def buns(slug, crafts, language):
+                        assert slug == "buns"
+                        slot = {"label": "Wheat", "quantity": crafts * 2,
+                                "alternatives": [{"id": "crop.1"}], "options_partial": False}
+                        return {"status": "ok", "name": "Buns", "crafts": crafts, "requirements": [slot]}
+
+                    batches = {**planets[0], "crafts_before_sale": {"buns": 3}}
+                    await page.evaluate("window.requests=[]")
+                    with patch.dict(os.environ, {"PETIT_STATE_DIR": state}), patch("petit_mcp.recipes.plan", side_effect=buns):
+                        await deliver(method="ui/notifications/tool-input", params={"arguments": batches})
+                        short = await what_should_i_do_next(**batches)
+                        await deliver(method="ui/notifications/tool-result", params={"structuredContent": short})
+                        await bag.locator("summary").click()
+                        assert "2 × Wheat still unfilled" in await bag.inner_text()
+                        crafts = bag.get_by_role("spinbutton", name="Crafts before selling")
+                        assert await crafts.input_value() == "3"
+                        await crafts.fill("2")
+                        await bag.get_by_role("button", name="Recheck ingredients").click()
+                        await page.wait_for_function("requests.length === 1")
+                        request = await page.evaluate("requests[0]")
+                        assert request["params"]["arguments"] == {**batches, "crafts_before_sale": {"buns": 2}}
+                        packed = await what_should_i_do_next(**request["params"]["arguments"])
+                        await deliver(id=request["id"], result={"structuredContent": packed})
+                    await page.wait_for_function("requests.length === 2")
+                    assert await page.evaluate("requests[1].params.structuredContent.crafts_before_sale") == {"buns": 2}
+                    await bag.locator("summary").click()
+                    assert "4 for cooking" in await bag.inner_text()
+                    assert "keep 4 of 4 counted" in await bag.inner_text()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await crafts.fill("0")
+                    await crafts.press("Enter")
+                    await page.wait_for_function("requests.length === 3")
+                    assert await page.evaluate("requests[2].params.arguments") == {
+                        **planets[0], "keep_in_bag": {}, "crafts_before_sale": None}
+                    await answer_visit()
+                    await page.wait_for_function("requests.length === 4")
+                    assert await page.evaluate("requests[3].params.structuredContent.crafts_before_sale") is None
+                    await bag.locator("summary").click()
+                    assert await crafts.input_value() == "0"
 
                     source = (await client.read_resource("ui://petit-planet/snowfall-v1.html")).contents[0].text
                     await page.evaluate("window.ready=false; window.requests=[]")

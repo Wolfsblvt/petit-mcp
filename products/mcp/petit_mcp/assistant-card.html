@@ -75,6 +75,7 @@
     let hostCapabilities = {};
     let toolArguments = null;
     let originalKeep;
+    let originalCrafts;
     let nextId = 2;
     let pending = null;
     let planets = [];
@@ -133,6 +134,9 @@
         if (role && !samePlanet(role, args) && toolArguments?.keep_in_bag !== originalKeep) {
           args.keep_in_bag = originalKeep ?? null;
         }
+        if (role && !samePlanet(role, args) && toolArguments?.crafts_before_sale !== originalCrafts) {
+          args.crafts_before_sale = originalCrafts ?? null;
+        }
         if (role && !samePlanet(role, args) && toolArguments?.checklist) args.checklist = null;
         if (role && !samePlanet(role, args) && toolArguments?.plot) args.plot = null;
         if (role && !samePlanet(role, args) && toolArguments?.creature_outing) args.creature_outing = null;
@@ -170,6 +174,7 @@
         setPending(null);
         toolArguments = message.params?.arguments ?? {};
         originalKeep = toolArguments.keep_in_bag;
+        originalCrafts = toolArguments.crafts_before_sale;
         status("Opening your " + viewName + "…");
         if (byId("planet-picker")) showPickers([], null, [], null);
       } else if (ready && message.method === "ui/notifications/tool-result") {
@@ -200,6 +205,7 @@
           return;
         }
         const changedKeep = args.keep_in_bag !== toolArguments.keep_in_bag;
+        const changedCrafts = args.crafts_before_sale !== toolArguments.crafts_before_sale;
         toolArguments = args;
         render(message.result, planet, true);
         const heading = byId("card").querySelector("h1");
@@ -236,6 +242,11 @@
         if (changedKeep || args.keep_in_bag !== originalKeep) {
           selection.keep_in_bag = args.keep_in_bag;
           labels.push("these minimum bag quantities " + JSON.stringify(args.keep_in_bag ?? {}));
+        }
+        if (changedCrafts || args.crafts_before_sale !== originalCrafts) {
+          selection.crafts_before_sale = args.crafts_before_sale;
+          labels.push(args.crafts_before_sale ? "these craft counts " + JSON.stringify(args.crafts_before_sale)
+            : "a sale without setting ingredients aside for crafts");
         }
         if (Object.hasOwn(args, "checklist")) {
           selection.checklist = args.checklist;

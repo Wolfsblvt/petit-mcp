@@ -48,7 +48,7 @@ Ask “How does my latest wheat price compare with my earlier bids?” `get_crop
 
 For a harvest recommendation, expand **What to sell where**. Each stack shows the quantity to take, the home bid or listed buyer, and the expected Dough. A partial estimate identifies crops with no confirmed price. If a buyer is recommended, the visit code appears alongside the action so you can check the bid in game.
 
-Open **What to keep before selling** to see cooking ingredients, birthday gifts and counted quantities. Choose a bag item, enter a **Minimum to keep** and select **Update estimate**. A minimum of three includes any gifts or ingredients already set aside. If those need five, the plan keeps five. Switching planets restores the quantities from the original question. This comparison never updates your counts. If the recorded bag cannot cover a recipe, **What to check before selling** lists the missing or unconfirmed ingredients.
+Open **What to keep before selling** to see cooking ingredients, birthday gifts and counted quantities. Choose a bag item, enter a **Minimum to keep** and select **Update estimate**. A minimum of three includes any gifts or ingredients already set aside. If those need five, the plan keeps five. Switching planets restores the quantities from the original question. This comparison never updates your counts. If the recorded bag cannot cover a recipe, **What to check before selling** lists the missing or unconfirmed ingredients. Under **Crafts before selling**, choose a recipe from your question and try a smaller batch with **Recheck ingredients**. Zero skips that recipe. You can put it back by entering a positive count.
 
 ## Catch up after a break
 

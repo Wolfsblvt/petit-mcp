@@ -365,18 +365,11 @@
       }
       return details;
     }
-    function reserveEditor(stacks, role) {
-      const current = toolArguments.keep_in_bag ?? {};
-      const choices = new Set([...stacks.keys(), ...Object.keys(current)]);
-      if (!choices.size) return null;
+    function quantityEditor({title, picker, choices, current, action, hint, apply}) {
       const field = document.createElement("fieldset");
-      const grade = document.createElement("select");
-      grade.setAttribute("aria-label", "Bag item");
-      for (const id of choices) {
-        const row = stacks.get(id);
-        const label = row?.name ? row.name + " · " + id : id;
-        grade.add(new Option(row ? label + " · " + row.quantity + " counted" : label, id));
-      }
+      const item = document.createElement("select");
+      item.setAttribute("aria-label", picker);
+      for (const [id, label] of choices) item.add(new Option(label, id));
       const actions = element("div", "", "options");
       const amount = document.createElement("input");
       amount.type = "number";
@@ -384,22 +377,57 @@
       amount.min = "0";
       amount.max = String(Number.MAX_SAFE_INTEGER);
       amount.required = true;
-      amount.setAttribute("aria-label", "Minimum to keep");
-      const loadAmount = () => { amount.value = current[grade.value] ?? 0; };
-      grade.addEventListener("change", loadAmount);
+      amount.setAttribute("aria-label", title);
+      const loadAmount = () => { amount.value = current[item.value] ?? 0; };
+      item.addEventListener("change", loadAmount);
       loadAmount();
-      const update = element("button", "Update estimate");
+      const update = element("button", action);
       update.type = "button";
       update.addEventListener("click", () => {
         if (!amount.reportValidity()) return;
-        const keep = {...current, [grade.value]: amount.valueAsNumber};
-        choose("your bag", {uid: role.uid, server: role.server, keep_in_bag: keep});
+        apply(item.value, amount.valueAsNumber);
       });
       amount.addEventListener("keydown", event => { if (event.key === "Enter") update.click(); });
       actions.append(amount, update);
-      field.append(element("legend", "Minimum to keep"), grade, actions,
-        element("p", "Includes gifts and cooking. A change here applies to this plan until you switch planets. Your counts stay the same.", "source"));
+      field.append(element("legend", title), item, actions, element("p", hint, "source"));
       return field;
+    }
+    function bagEditors(stacks, role, plan) {
+      const planet = {uid: role.uid, server: role.server};
+      const fields = [];
+      const crafts = toolArguments.crafts_before_sale ?? {};
+      if (originalCrafts) {
+        const names = new Map((plan?.recipes ?? []).map(dish => [dish.slug, dish.name]));
+        const choices = Object.keys(originalCrafts).map(slug => [
+          slug, (names.get(slug) || slug) + " · " + (crafts[slug] ?? 0) + " planned"
+        ]);
+        fields.push(quantityEditor({
+          title: "Crafts before selling", picker: "Recipe", choices, current: crafts, action: "Recheck ingredients",
+          hint: "Use zero to skip a recipe. Switching planets restores the original quantities.",
+          apply(slug, amount) {
+            const next = {...crafts, [slug]: amount};
+            if (!amount) delete next[slug];
+            const options = {...planet, crafts_before_sale: Object.keys(next).length ? next : null};
+            if (!options.crafts_before_sale && !toolArguments.keep_in_bag) options.keep_in_bag = {};
+            choose("your recipes", options);
+          }
+        }));
+      }
+      const keep = toolArguments.keep_in_bag ?? {};
+      const ids = new Set([...stacks.keys(), ...Object.keys(keep)]);
+      if (ids.size) {
+        const choices = [...ids].map(id => {
+          const row = stacks.get(id);
+          const label = row?.name ? row.name + " · " + id : id;
+          return [id, row ? label + " · " + row.quantity + " counted" : label];
+        });
+        fields.push(quantityEditor({
+          title: "Minimum to keep", picker: "Bag item", choices, current: keep, action: "Update estimate",
+          hint: "Includes gifts and cooking. A change here applies to this plan until you switch planets. Your counts stay the same.",
+          apply(id, amount) { choose("your bag", {...planet, keep_in_bag: {...keep, [id]: amount}}); }
+        }));
+      }
+      return fields;
     }
     function bagPacking(bag, role) {
       if (!bag) return [];
@@ -440,11 +468,11 @@
           }
         }
       }
-      const editor = role && samePlanet(bag.role, role) ? reserveEditor(stacks, role) : null;
-      if (!list.childElementCount && !editor) return [];
+      const editors = role && samePlanet(bag.role, role) ? bagEditors(stacks, role, plan) : [];
+      if (!list.childElementCount && !editors.length) return [];
       details.append(element("summary", plan ? "What to check before selling" : "What to keep before selling"));
       if (list.childElementCount) details.append(list);
-      if (editor) details.append(editor);
+      details.append(...editors);
       return [details];
     }
     function rewards(items) {
