@@ -280,7 +280,11 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
                          f"and add {plain(addition['title'])}.")
         for goal in budget.get("goals_that_did_not_fit", []):
             trial = " | this visit" if goal["goal_id"] in plan.get("visit_estimates", {}) else ""
-            lines.append(f"   Outside this budget: {plain(goal['title'])} ({goal['estimated_minutes']} min){trial}")
+            total = budget.get("minutes_to_include", {}).get(goal["goal_id"])
+            hint = ""
+            if total and (not addition or addition["goal_id"] != goal["goal_id"]):
+                hint = f" | {minutes_text(total)} total to include it" + (" and keep scheduled goals" if budget["ordered_goal_ids"] else "")
+            lines.append(f"   Outside this budget: {plain(goal['title'])} ({goal['estimated_minutes']} min){trial}{hint}")
         for goal in budget.get("goals_without_estimates", []):
             lines.append(f"   No estimate yet: {plain(goal['title'])}")
         if interactive and (budget.get("goals_that_did_not_fit") or budget.get("goals_without_estimates")):

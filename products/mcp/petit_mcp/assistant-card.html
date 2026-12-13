@@ -187,6 +187,28 @@
       if (first) offer(first.estimated_minutes, "your first scheduled goal would be “" + first.title + "”.");
       const addition = budget?.next_added_goal;
       if (addition) offer(addition.visit_minutes, "keep all scheduled goals and add “" + addition.title + "”.");
+      const other = (budget?.goals_that_did_not_fit ?? []).filter(goal =>
+        budget.minutes_to_include?.[goal.goal_id] && goal.goal_id !== (addition ?? first)?.goal_id);
+      if (other.length) {
+        const more = element("details", "");
+        more.append(element("summary", "Fit another goal"), element("p",
+          "These totals keep your scheduled goals. Higher-priority goals that fit go first.", "source"));
+        for (const goal of other) {
+          const total = budget.minutes_to_include[goal.goal_id];
+          const row = element("div", "", "options trial-time");
+          row.append(element("p", goal.title));
+          if (hostCapabilities.serverTools && toolArguments !== null) {
+            const button = element("button", "Try " + total + " minutes");
+            button.type = "button";
+            button.onclick = () => tryMinutes(total);
+            row.append(button);
+          } else {
+            row.append(element("span", total + " minutes total"));
+          }
+          more.append(row);
+        }
+        suggestions.push(more);
+      }
       return suggestions;
     }
 

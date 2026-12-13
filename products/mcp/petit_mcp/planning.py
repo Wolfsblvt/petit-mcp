@@ -56,6 +56,7 @@ class SessionBudget(TypedDict):
     goals_that_did_not_fit: list[DeferredGoal]
     next_first_goal: NotRequired[DeferredGoal]
     next_added_goal: NotRequired[AddedGoal]
+    minutes_to_include: NotRequired[dict[str, int]]
     coverage: str
 
 
@@ -164,24 +165,20 @@ def session_settings(saved: dict, minutes: int | None, focus: CollectionFocus | 
     return settings
 
 
-def _next_added_goal(ranked: list[dict], scheduled: set[str]) -> AddedGoal | None:
-    """Work backward so a higher-ranked goal cannot silently displace an existing pick."""
+def _minutes_to_include(ranked: list[dict], scheduled: set[str], target: str) -> int | None:
+    """Shortest visit for this goal and all scheduled ones, without changing rank order."""
     required = 0
-    addition = None
     for goal in reversed(ranked):
         duration = goal["minutes"]
         if duration is None:
             continue
-        if goal["id"] in scheduled:
+        # The suffix needs at least 'required' minutes. An earlier goal that fits
+        # that much time will always be taken, so budget for it too.
+        if goal["id"] == target or goal["id"] in scheduled or duration <= required:
             required += duration
-        # If this goal fits the longer suffix, the planner will take it first.
-        # Budget for it instead of the later addition, keeping every scheduled minute.
-        elif addition is None or duration <= required + addition["minutes"]:
-            addition = goal
-    if not addition or required + addition["minutes"] > MAX_MINUTES:
-        return None
-    return {"goal_id": addition["id"], "title": addition["title"], "estimated_minutes": addition["minutes"],
-            "visit_minutes": required + addition["minutes"]}
+            if required > MAX_MINUTES:
+                return None
+    return required
 
 
 def plan_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str] | None = None,
@@ -288,13 +285,23 @@ def _schedule_goals(active: list[dict], minutes: int | None, skip_goal_ids: list
     if minutes is None:
         return selected, details
     ordered = [s["goal_id"] for s in selected]
-    addition = _next_added_goal(ranked, set(ordered)) if ordered and outside_budget else None
+    scheduled = set(ordered)
+    extensions = {}
+    addition = None
+    for goal in outside_budget:
+        total = _minutes_to_include(ranked, scheduled, goal["goal_id"])
+        if total is None:
+            continue
+        extensions[goal["goal_id"]] = total
+        if ordered and (addition is None or total < addition["visit_minutes"]):
+            addition = {**goal, "visit_minutes": total}
     details["session_plan"] = {
         "available_minutes": minutes, "planned_minutes": minutes - remaining,
         "remaining_minutes": remaining, "ordered_goal_ids": ordered,
         "goals_without_estimates": unknown, "goals_outside_budget": len(outside_budget),
         "goals_that_did_not_fit": outside_budget,
         **({"next_first_goal": next_first} if next_first else {}),
+        **({"minutes_to_include": extensions} if extensions else {}),
         **({"next_added_goal": addition} if addition else {}),
         "coverage": "Player-estimated goal time. Market visits, collection suggestions and travel have no time allocated."}
     return selected, details

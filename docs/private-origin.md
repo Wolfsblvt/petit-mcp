@@ -42,6 +42,8 @@ When a longer visit would change the first scheduled goal, **Try … minutes** o
 
 Want to keep watering too? Look for **keep all scheduled goals**. In the same example, **Try 13 minutes** keeps watering and adds baking. The planner checks the order again because a higher-priority goal can take the extra time. It keeps skips and temporary estimates in effect. Travel and unestimated activities still need their own time.
 
+Want a different goal? Open **Fit another goal** when more choices are available. Each button tries the shortest visit that includes that goal and keeps all the scheduled ones. Other higher-priority goals may fit too. The totals cover up to 1,440 minutes and leave your saved budget alone.
+
 <img src="images/assistant-play-plan.png" width="320" alt="Watering the orchard takes ten of fifteen minutes. Baking needs eight minutes and five remain. A pond-fish suggestion includes the player’s note about where to look.">
 
 Browser preview of the MCP card using a synthetic journal. The two lists are expanded.

@@ -1054,6 +1054,24 @@ async def browser_specimen():
                     await frame.get_by_role("heading", name="Explore the shore").wait_for()
                     await page.wait_for_function("requests.length === 2")
                     assert not (await client.call_tool("delete_goal", {"id": "explore"})).isError
+                    # The automatic offer adds watering. Ask for the longer planting goal instead.
+                    await page.evaluate("window.requests=[]")
+                    limited = {**planets[0], "minutes": 8, "visit_estimates": {"plant": 11}}
+                    trial = await client.call_tool("what_should_i_do_next", limited)
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": limited})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": trial.structuredContent})
+                    await frame.get_by_text("Fit another goal", exact=True).click()
+                    more = frame.locator("#longer-visit details")
+                    assert "Plant fruit" in await more.inner_text()
+                    assert "Water seedlings" not in await more.inner_text()
+                    await more.get_by_role("button", name="Try 19 minutes").click()
+                    await page.wait_for_function("requests.length === 1")
+                    longer = await page.evaluate("requests[0]")
+                    assert longer["params"]["arguments"] == {**limited, "minutes": 19}
+                    expanded = await client.call_tool(**longer["params"])
+                    assert expanded.structuredContent["session_plan"]["ordered_goal_ids"] == ["bake", "plant"]
+                    await deliver(id=longer["id"], result={"structuredContent": expanded.structuredContent})
+                    await page.wait_for_function("requests.length === 2")
                     linked = {**planets[0], "minutes": 8, "crafts_by_goal": {"bake": {"buns": 2}}}
                     await page.evaluate("window.requests=[]")
                     with patch.dict(os.environ, {"PETIT_STATE_DIR": state}), patch("petit_mcp.recipes.plan", side_effect=buns):

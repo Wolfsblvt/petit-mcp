@@ -16,7 +16,9 @@ Type add to save your first goal before signing in. Enter a title and, if you
 like, an estimate, priority and note. Type goals to view the numbered list,
 edit a goal or reopen one. All planets in this journal share these goals.
 Enter your available minutes to replan, or type changes to compare saved
-readings. When a goal is first, type finish to mark it done and use its
+readings. For a goal outside your budget, try its suggested total to fit
+it in and keep the scheduled goals. Higher priorities can take time too.
+When a goal is first, type finish to mark it done and use its
 estimate to adjust the remaining time. Type undo to reopen the last goal.
 Type skip to set a goal aside without using any minutes. Type the command
 beside it, such as back 1, to bring it back. Type help for more examples.
