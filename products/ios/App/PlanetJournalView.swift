@@ -72,6 +72,7 @@ struct PlanetJournalView: View {
                     NavigationLink("Daily tasks") {
                         DailyGuideView(journal: .device, scope: .personal, sample: false)
                     }
+                    NavigationLink("Web check-in rewards") { WebCheckInView() }
                 }
             }
             .navigationTitle("Planet journal")
@@ -752,6 +753,9 @@ struct JournalAnswerLinks: View {
             NavigationLink("Season of Snowfall") {
                 SnowfallView(journal: goals, scope: scope, sample: sample)
             }
+        }
+        if used.contains("get_web_check_in_calendar") {
+            NavigationLink("Open web check-in rewards") { WebCheckInView() }
         }
         if !sample, !used.isDisjoint(with: ["search_daily_tasks", "plan_daily_tasks"]) {
             NavigationLink("Open Daily tasks") {
