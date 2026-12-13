@@ -82,7 +82,11 @@ jobs:
              | (.key | capture("[.]iOS-(?<version>[0-9]+(?:-[0-9]+)*)").version | split("-") | map(tonumber)) as $version
              | select($version[0] >= 26) | .value[] | select(.name | startswith("iPad Pro"))
              | {version: $version, name, udid}] | max_by(.version, .name).udid // empty')
-          xcrun simctl shutdown "$JOURNAL_SIMULATOR"
+          # A failed phone test can leave the simulator already shut down.
+          if ! xcrun simctl shutdown "$JOURNAL_SIMULATOR"; then
+            xcrun simctl list devices --json | jq -e --arg phone "$JOURNAL_SIMULATOR" \
+              'any(.devices[][]; .udid == $phone and .state == "Shutdown")'
+          fi
           xcrun simctl bootstatus "$tablet" -b
           xcodebuild test-without-building -project PlanetJournal.xcodeproj -scheme PlanetJournal \
             -destination "id=$tablet" -parallel-testing-enabled NO \
