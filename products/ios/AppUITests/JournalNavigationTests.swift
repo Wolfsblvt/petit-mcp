@@ -859,17 +859,20 @@ final class JournalNavigationTests: XCTestCase {
             app.buttons["Save"].tap()
             XCTAssertTrue(title.waitForNonExistence(timeout: 10))
         }
-        let first = app.buttons["visit-first-choice"]
+        let first = app.buttons["Choose a first goal"]
         let finish = app.buttons["finish-first-goal"]
         guard first.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        if !first.isHittable { app.collectionViews.firstMatch.swipeDown() }
+        guard first.isHittable else { return XCTFail(app.debugDescription) }
         XCTAssertEqual(finish.label, "Finish and plan for 8 min")
         first.tap()
-        app.buttons["Plant seedlings · 10 min"].tap()
+        openJournalRow("Plant seedlings · 10 min", in: app)
         XCTAssertTrue(app.staticTexts["2 min left after planned goals."].waitForExistence(timeout: 5))
         XCTAssertEqual(finish.label, "Finish and plan for 2 min")
-        first.tap()
-        app.buttons["Use usual goal order"].tap()
+        openJournalRow("First choice · Plant seedlings", in: app)
+        openJournalRow("Use usual goal order", in: app)
         XCTAssertTrue(app.staticTexts["8 min left after planned goals."].waitForExistence(timeout: 5))
+        XCTAssertEqual(finish.label, "Finish and plan for 8 min")
         goBack(in: app)
         openJournalRow("My play plan", in: app)
         for (name, _) in goals {

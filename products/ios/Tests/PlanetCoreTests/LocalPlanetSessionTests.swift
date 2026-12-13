@@ -189,19 +189,26 @@ final class LocalPlanetSessionTests: XCTestCase {
         let scope = PlayGoalScope(journalID: UUID(), role: role)
         let card = PlanetReading(role: role, source: "Synthetic Chronicle", observedAt: Date(timeIntervalSince1970: 0), counters: [
             "omnidex.categories.dishes.collected": 7, "omnidex.categories.dishes.total": 8,
-            "omnidex.categories.fish.collected": 1, "omnidex.categories.fish.total": 20,
+            "omnidex.categories.creatures.collected": 1, "omnidex.categories.creatures.total": 20,
             "omnidex.categories.plants.collected": 4,
             "omnidex.categories.shells.collected": 3, "omnidex.categories.shells.total": 3
         ])
         try await PlayGoalJournal(file: file).setCollectionFocus(.leastComplete, in: scope)
         let journal = PlayGoalJournal(file: file)
+        _ = try await journal.recordCollection("Pear tart", category: .dishes, state: .wanted, replacing: nil, in: scope)
+        _ = try await journal.recordCollection("Blue fin", category: .creatures, state: .wanted, replacing: nil, in: scope)
         let session = try await LocalPlanetSession.open(in: scope, readings: [card], goals: journal)
         let alternate = try await session.answer("plan_play_session", collectionFocus: "nearest_finish")
+        let nextPlan = try await session.answer("plan_play_session")
         let usual = try await session.answer("next_collection_visit")
         let all = try await session.answer("get_collection_progress")
         await session.close()
         XCTAssertTrue(alternate.contains("Open Dishes"))
-        XCTAssertTrue(usual.contains("Open Fish"))
+        XCTAssertTrue(alternate.contains("Look for Pear tart"))
+        XCTAssertFalse(alternate.contains("Blue fin"))
+        XCTAssertTrue(nextPlan.contains("Look for Blue fin"))
+        XCTAssertFalse(nextPlan.contains("Pear tart"))
+        XCTAssertTrue(usual.contains("Open Creatures"))
         XCTAssertTrue(all.contains("Plants: 4 of unknown · cannot rank"))
         XCTAssertTrue(all.contains("Shells: 3 of 3 · complete"))
         XCTAssertTrue(all.contains("1970-01-01"))

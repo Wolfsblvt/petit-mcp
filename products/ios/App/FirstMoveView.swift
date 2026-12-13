@@ -113,6 +113,7 @@ private struct FirstMoveDetails<Controls: View>: View {
     @State private var visitFocus: CollectionFocus?
     @State private var skipped: Set<UUID> = []
     @State private var firstGoalID: UUID?
+    @State private var choosingFirst = false
     @State private var estimates: [UUID: Int] = [:]
     @State private var estimating: PlayGoal?
     @State private var duration = ""
@@ -165,19 +166,24 @@ private struct FirstMoveDetails<Controls: View>: View {
         let open = visit.goals.filter { !$0.completed }
         let preferred = open.first { $0.id == firstGoalID }
         if open.count > 1 || preferred != nil {
-            Menu {
+            DisclosureGroup(isExpanded: $choosingFirst) {
                 if preferred != nil {
-                    Button("Use usual goal order") { firstGoalID = nil }
+                    Button("Use usual goal order") {
+                        firstGoalID = nil
+                        choosingFirst = false
+                    }
                 }
                 ForEach(open) { goal in
-                    Button(goal.title + (goal.minutes.map { " · \($0) min" } ?? "")) { firstGoalID = goal.id }
-                        .disabled(skipped.contains(goal.id))
+                    Button(goal.title + (goal.minutes.map { " · \($0) min" } ?? "")) {
+                        firstGoalID = goal.id
+                        choosingFirst = false
+                    }
+                    .disabled(skipped.contains(goal.id))
                 }
             } label: {
                 Text(preferred.map { "First choice · " + $0.title } ?? "Choose a first goal")
+                    .accessibilityHint("Reorders goals for this visit only. Your saved priorities stay the same.")
             }
-            .accessibilityIdentifier("visit-first-choice")
-            .accessibilityHint("Reorders goals for this visit only. Your saved priorities stay the same.")
             .disabled(updating)
             if let notice = agenda.firstChoiceNotice(firstGoalID) {
                 Text(notice).font(.footnote)
