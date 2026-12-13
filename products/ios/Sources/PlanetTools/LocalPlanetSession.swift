@@ -462,7 +462,7 @@ public struct LocalPlanetSession: Sendable {
         let sharedTools = guides + [NeighborLookup.plan, planTool, PlayGoalTools.list, PlayGoalTools.tasks,
                                    PlayGoalTools.addTask, DailyLookup.save, PlayGoalTools.setTask, PlayGoalTools.change]
         let watchTools = scope == .personal ? [
-            Tool(name: "check_price_watches", title: "Which price targets have been met?",
+            Tool(name: "check_price_watches", title: homeShop == nil ? "What price targets have I saved?" : "Which price targets have been met?",
                  description: "List device price targets. With an open shop, check bids or try one unsaved target by supplying both an exact grade ID and minimum Dough per unit. Does not change watches.",
                  inputSchema: ["type": "object", "additionalProperties": false,
                     "properties": ["item_id": ["type": "string", "minLength": 1],

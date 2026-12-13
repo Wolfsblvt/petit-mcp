@@ -56,6 +56,8 @@ Leave an offline **Ask the journal** answer open to follow the same deadline. A 
 
 Each check uses the saved home display and any paired buyer board within its recorded period. Open a new reading to check newer bids. A watch does not start background polling or schedule a notification.
 
+If you’ve cleared the shop or restored a plan without prices, open **My play plan → Chat about this plan → Ask the journal → What price targets have I saved?** to see the grades and minimums. You can still remove a target in **Home crop bids → Price watches**.
+
 ## Crop care and seed shopping
 
 Open **Crop care** from the journal or a planet. Pick a crop and target grade, enter your Farming Skill if known and report watering and pests for this stage. Leave either condition on **Unsure** to get a check instead of assuming a problem. The phone requests the English farming and crop tables from Miracle Parade. Plot details stay on the phone for this lookup. **Plan a plot check** opens an editable goal in the current play plan. The goal keeps the target and growing conditions so you can check the plot again when you visit.
