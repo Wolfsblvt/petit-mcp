@@ -69,7 +69,7 @@ public struct LocalPlanetSession: Sendable {
     /// Read the text answer for one of this journal's local operations.
     public func answer(_ name: String, availableMinutes: Int? = nil, collectionFocus: String? = nil,
                        cropUnits: Int? = nil, harvest: [HarvestStack]? = nil, keep: [String: Int]? = nil,
-                       since: String? = nil, source: String? = nil) async throws -> String {
+                       reserveVisit: Bool? = nil, since: String? = nil, source: String? = nil) async throws -> String {
         var arguments: [String: Value] = [:]
         arguments["available_minutes"] = availableMinutes.map(Value.int)
         arguments["collection_focus"] = collectionFocus.map(Value.string)
@@ -77,6 +77,7 @@ public struct LocalPlanetSession: Sendable {
         arguments["source"] = source.map(Value.string)
         arguments["crop_units"] = cropUnits.map(Value.int)
         arguments["keep"] = keep.map { .object($0.mapValues(Value.int)) }
+        arguments["reserve_visit"] = reserveVisit.map(Value.bool)
         arguments["harvest"] = harvest.map { stacks in
             .array(stacks.map { .object(["crop": .string($0.crop), "quantity": .int($0.quantity)]) })
         }

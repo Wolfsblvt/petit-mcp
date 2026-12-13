@@ -1,5 +1,5 @@
 import Foundation
-import PlanetCore
+@testable import PlanetCore
 import PlanetTools
 import XCTest
 
@@ -158,7 +158,11 @@ final class RecipeGuideTests: XCTestCase {
         let gift = try await book.planGiftVisit(visit, giftID: "crop.001", in: scope)
         let tart = SavedRecipe(try await guide().recipe("fruit-tart"))
         let food = try await book.change(.save, title: tart.defaultGoalTitle, recipe: tart, in: scope)
-        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: book)
+        let now = Date()
+        let board = CropBoard(observedAt: now, rowsSeen: 1, offers: [.init(itemID: "001", code: "Hill", unitPrice: 21, name: "Pear")])
+        let shop = HomeShopReading(observedAt: now, endsAt: now.addingTimeInterval(3600),
+                                   bids: [.init(itemID: "001", name: "Pear", unitPrice: 17)], board: board)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: book, homeShop: shop)
         _ = try await session.changeBag(action: "record", itemID: "crop.001", quantity: 2, recipeGoalID: gift.id.uuidString)
         let short = try await book.countIngredient(goalID: food.id, itemID: "forage.77", quantity: 2, in: scope)
         XCTAssertTrue(tart.packing(in: short).covered)
@@ -167,6 +171,9 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertFalse(both.covered)
         XCTAssertTrue(both.nextAction.contains("1 unfilled"), both.report)
         XCTAssertFalse(both.sale(in: short, using: nil).contains("available"))
+        let blocked = try await session.answer("plan_bag_sale")
+        XCTAssertTrue(blocked.contains("Check the ingredients"), blocked)
+        XCTAssertFalse(blocked.contains("Total:"))
         XCTAssertFalse(short.packRecipes([], giftGoals: [gift.id, gift.id]).covered)
 
         // The flexible fruit slot must also use pears once there are no berries.
@@ -177,6 +184,15 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(answer.contains("1 × Prize Pear for Orchard Friend"), answer)
         XCTAssertTrue(answer.contains("keep 5 · 1 available"), answer)
         XCTAssertFalse(answer.contains("Largest batch"))
+        let automatic = try await session.answer("plan_bag_sale", keep: ["001": 3])
+        XCTAssertTrue(automatic.contains("keep 5 · 1 available"), automatic)
+        XCTAssertTrue(automatic.contains("Total: 21 Dough"), automatic)
+        XCTAssertEqual(ready.bagSaleAdvice(using: shop).visitCode, "Hill")
+        let allKept = try await session.answer("plan_bag_sale", keep: ["001": 6])
+        XCTAssertTrue(allKept.contains("No recorded surplus"), allKept)
+        let manual = try await session.answer("plan_bag_sale", keep: ["001": 3], reserveVisit: false)
+        XCTAssertTrue(manual.contains("excluded from this estimate: 2"), manual)
+        XCTAssertTrue(manual.contains("Total: 63 Dough"), manual)
         let lines = LocalPlanetSession.firstMoves(plan: ready, agenda: ready.agenda(), progress: nil)
         XCTAssertTrue(lines[0].contains("Fruit Tart") && lines[0].contains("Prize Pear"), lines[0])
         let original = try await book.read(scope)
@@ -184,6 +200,12 @@ final class RecipeGuideTests: XCTestCase {
         let finished = try await book.setCompleted(true, id: gift.id, in: scope)
         XCTAssertTrue(finished.agenda().giftGoals.isEmpty)
         XCTAssertFalse(finished.packRecipes([], giftGoals: [gift.id]).covered)
+        let afterVisit = try await session.answer("plan_bag_sale")
+        XCTAssertTrue(afterVisit.contains("keep 4 · 2 available"), afterVisit)
+        let noEstimate = try await book.setMinutes(15, in: scope)
+        let outside = noEstimate.bagSale(using: shop)
+        XCTAssertTrue(outside.contains("excluded from this estimate: 1"), outside)
+        XCTAssertTrue(outside.contains("keep 0 · 6 available"), outside)
         await session.close()
     }
 

@@ -21,12 +21,34 @@ extension PlayGoals {
         }).joined(separator: "\n")
     }
 
-    /// Compare only the surplus the player chose to sell, using their selected shop display.
-    public func bagSale(using shop: HomeShopReading?, keep: [String: Int] = [:], at now: Date = .now) -> String {
-        bagSaleAdvice(using: shop, keep: keep, at: now).text
+    /// Reserve one craft or gift per selected goal before comparing the remaining stacks.
+    public func bagSaleAdvice(using shop: HomeShopReading?, keep: [String: Int] = [:],
+                              reserveVisit: Bool = true, at now: Date = .now) -> MarketAdvice {
+        let visit = agenda()
+        let orders = visit.recipeOrders
+        let gifts = visit.giftGoals
+        let open = goals.filter { !$0.completed && ($0.recipe != nil || $0.giftVisit != nil) }
+        let advice: MarketAdvice
+        let omitted: Int
+        if reserveVisit && (!orders.isEmpty || !gifts.isEmpty) {
+            let packing = packRecipes(orders, giftGoals: gifts)
+            advice = packing.saleAdvice(in: self, using: shop, keep: keep, at: now)
+            omitted = open.count - orders.count - gifts.count
+        } else {
+            advice = priceSurplus(using: shop, keep: keep, at: now)
+            omitted = open.count
+        }
+        guard omitted > 0 else { return advice }
+        let note = "Open recipe or gift goals excluded from this estimate: \(omitted)."
+        return MarketAdvice(note + "\n" + advice.text, visitCode: advice.visitCode)
     }
 
-    public func bagSaleAdvice(using shop: HomeShopReading?, keep: [String: Int] = [:], at now: Date = .now) -> MarketAdvice {
+    public func bagSale(using shop: HomeShopReading?, keep: [String: Int] = [:],
+                        reserveVisit: Bool = true, at now: Date = .now) -> String {
+        bagSaleAdvice(using: shop, keep: keep, reserveVisit: reserveVisit, at: now).text
+    }
+
+    func priceSurplus(using shop: HomeShopReading?, keep: [String: Int], packed: [String: Int] = [:], at now: Date) -> MarketAdvice {
         let bag = cropBag
         guard !bag.isEmpty else { return MarketAdvice(bagReport) }
         let ids = Set(bag.map(\.itemID))
@@ -36,7 +58,8 @@ extension PlayGoals {
         var stacks: [HarvestStack] = []
         var lines: [String] = []
         for crop in bag {
-            let reserve = min(crop.quantity, keep[crop.itemID] ?? 0)
+            let minimum = max(keep[crop.itemID] ?? 0, packed[crop.itemID] ?? 0)
+            let reserve = min(crop.quantity, minimum)
             let surplus = crop.quantity - reserve
             if surplus > 0 { stacks.append(HarvestStack(crop: crop.itemID, quantity: surplus)) }
             lines.append("\(crop.label) [\(crop.itemID)] · \(crop.quantity) counted · keep \(reserve) · \(surplus) available · \(crop.observedAt.ISO8601Format())")

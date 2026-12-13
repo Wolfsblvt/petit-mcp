@@ -296,10 +296,19 @@ private struct BagSaleView: View {
     let shop: HomeShopReading?
     let sample: Bool
     @State private var reserves: [String: String] = [:]
+    @State private var reserveVisit = true
     @FocusState private var editing: Bool
 
     var body: some View {
+        let visit = plan.agenda()
         List {
+            if !visit.recipeOrders.isEmpty || !visit.giftGoals.isEmpty {
+                Section {
+                    Toggle("Pack for this visit", isOn: $reserveVisit)
+                } footer: {
+                    Text("Set aside one craft or gift for each recipe or gift in Next up. Units to keep are minimum totals, including anything packed.")
+                }
+            }
             Section {
                 ForEach(plan.cropBag) { crop in
                     HStack {
@@ -320,7 +329,7 @@ private struct BagSaleView: View {
                 let dates = [Date.now] + [shop?.observedAt, shop?.board?.observedAt, shop?.endsAt].compactMap { $0 }
                 TimelineView(.explicit(dates.sorted())) { context in
                     let at = sample ? (shop?.board?.observedAt ?? shop?.observedAt ?? context.date) : context.date
-                    MarketAdviceView(advice: plan.bagSaleAdvice(using: shop, keep: keep, at: at))
+                    MarketAdviceView(advice: plan.bagSaleAdvice(using: shop, keep: keep, reserveVisit: reserveVisit, at: at))
                 }
             }
         }
