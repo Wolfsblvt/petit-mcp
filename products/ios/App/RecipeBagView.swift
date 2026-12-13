@@ -34,9 +34,6 @@ struct RecipeBagView: View {
     @State private var error: String?
     @State private var extras: [UUID: String] = [:]
     @State private var edit: IngredientRow?
-    @State private var quantity = ""
-    @State private var screenshotTakenAt: Date?
-    @State private var saving = false
     @State private var showSale = false
     @State private var shop: HomeShopReading?
 
@@ -133,8 +130,6 @@ struct RecipeBagView: View {
                     ForEach(items) { item in
                         let record = item.record
                         Button {
-                            quantity = record.map { String($0.quantity) } ?? ""
-                            screenshotTakenAt = nil
                             error = nil
                             edit = item
                         } label: {
@@ -167,23 +162,10 @@ struct RecipeBagView: View {
             catch { self.error = "Couldn’t open the bag for this planet." }
         }
         .sheet(item: $edit) { item in
-            NavigationStack {
-                Form {
-                    BagCountFields(sample: sample, units: $quantity, screenshotTakenAt: $screenshotTakenAt, error: $error)
-                    if item.record != nil {
-                        Button("Forget this count", role: .destructive) { change(item, quantity: nil) }
-                    }
-                    if let error { Text(error) }
-                }
-                .disabled(saving)
-                .navigationTitle(item.name)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { edit = nil }.disabled(saving) }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Save") { if let count = Int(quantity) { change(item, quantity: count) } }
-                            .disabled(saving || (Int(quantity) ?? -1) < 0)
-                    }
-                }
+            IngredientCountSheet(name: item.name, record: item.record, sample: sample) { quantity, takenAt in
+                let updated = try await journal.countIngredient(goalID: item.goalID, itemID: item.id, quantity: quantity,
+                                                                in: scope, screenshotTakenAt: takenAt)
+                applyCounts(updated)
             }
         }
     }
@@ -229,17 +211,60 @@ struct RecipeBagView: View {
         countsChanged?(updated)
         showSale = false
         error = nil
-        edit = nil
+    }
+}
+
+/// A single bag edit from a packing list or a Neighbor's gift guide.
+struct IngredientCountSheet: View {
+    let name: String
+    let record: BagCrop?
+    let sample: Bool
+    let save: @MainActor (Int?, Date?) async throws -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var quantity: String
+    @State private var screenshotTakenAt: Date?
+    @State private var saving = false
+    @State private var error: String?
+
+    init(name: String, record: BagCrop?, sample: Bool, save: @escaping @MainActor (Int?, Date?) async throws -> Void) {
+        self.name = name
+        self.record = record
+        self.sample = sample
+        self.save = save
+        _quantity = State(initialValue: record.map { String($0.quantity) } ?? "")
     }
 
-    private func change(_ item: IngredientRow, quantity: Int?) {
+    var body: some View {
+        NavigationStack {
+            Form {
+                BagCountFields(sample: sample, units: $quantity, screenshotTakenAt: $screenshotTakenAt, error: $error)
+                if record != nil {
+                    Button("Forget this count", role: .destructive) { change(nil) }
+                }
+                if let error { Text(error) }
+            }
+            .disabled(saving)
+            .navigationTitle(name)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(saving) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { if let count = Int(quantity) { change(count) } }
+                        .disabled(saving || (Int(quantity) ?? -1) < 0)
+                }
+            }
+        }
+        .interactiveDismissDisabled(saving)
+    }
+
+    private func change(_ count: Int?) {
         saving = true
-        Task {
+        Task { @MainActor in
             defer { saving = false }
             do {
-                let updated = try await journal.countIngredient(goalID: item.goalID, itemID: item.id, quantity: quantity, in: scope,
-                                                                screenshotTakenAt: quantity == nil ? nil : screenshotTakenAt)
-                applyCounts(updated)
+                try await save(count, count == nil ? nil : screenshotTakenAt)
+                dismiss()
+            } catch PlayGoalJournal.InputError.changedPlan {
+                error = "This count changed elsewhere. Cancel and check the new count."
             } catch PlayGoalJournal.InputError.supersededCount {
                 error = "There’s a newer count or a manual count at this time. Check the image time or use a current manual count."
             } catch PlayGoalJournal.InputError.missingGradeTable {

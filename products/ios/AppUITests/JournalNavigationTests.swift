@@ -1448,7 +1448,9 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(sample.waitForExistence(timeout: 5), app.debugDescription)
     }
 
-    func testPackASampleGiftAndOfferTheSameWheatAtTheNextStop() {
+    func testPackASampleGiftAndCountAnAlternativeForTheNextStop() {
+        executionTimeAllowance = 240
+        continueAfterFailure = false
         let app = XCUIApplication()
         openSamplePlanet(in: app)
         openJournalRow("Resident roster", in: app)
@@ -1486,11 +1488,26 @@ final class JournalNavigationTests: XCTestCase {
         let orchard = app.buttons["Try a gift for Orchard Friend"]
         guard orchard.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         orchard.tap()
-        let offer = app.buttons["Choose Wheat · Loved"]
+        let shortage = app.staticTexts["No spare favorite confirmed. Check the counts below or choose a gift yourself."]
+        XCTAssertTrue(shortage.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(app.buttons["Choose Wheat · Loved"].exists)
+        let lantern = app.buttons["favorite-sample.1"]
+        for _ in 0..<3 where !lantern.isHittable { app.swipeUp() }
+        XCTAssertTrue(lantern.isHittable, app.debugDescription)
+        lantern.tap()
+        XCTAssertTrue(units.waitForExistence(timeout: 5))
+        units.tap()
+        units.typeText("1")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(units.waitForNonExistence(timeout: 5))
+        let offer = app.buttons["Choose Pear Lantern · Liked"]
+        for _ in 0..<3 where !offer.isHittable { app.swipeDown() }
         guard offer.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         XCTAssertFalse(app.buttons["Save gift visit"].isEnabled)
         offer.tap()
         XCTAssertTrue(app.buttons["Save gift visit"].isEnabled)
+        app.buttons["Save gift visit"].tap()
+        XCTAssertTrue(app.staticTexts["Saved for this visit: Pear Lantern"].waitForExistence(timeout: 5))
     }
 
     func testReadNamedAndUnnamedResidentsFromTheDatedSampleCard() {

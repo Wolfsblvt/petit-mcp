@@ -190,6 +190,7 @@ private struct NeighborGiftView: View {
     @State private var saveNotice: String?
     @State private var visit: NeighborGuide.Visit?
     @State private var favorites: [NeighborGuide.Favorite] = []
+    @State private var counting: NeighborGuide.Favorite?
     @State private var bagUnavailable = false
     @State private var failure: String?
     @State private var attempt = 0
@@ -204,9 +205,11 @@ private struct NeighborGiftView: View {
                             Button("Choose \(choice.gift.title) · \(choice.gift.reaction.rawValue)") {
                                 selectedGift = choice.id
                             }
-                            Text(choice.detail(localTime: true) + ". Other plans may need this stack.").font(.footnote)
+                            Text(choice.detail(localTime: true) + " Recipes may also need this stack.").font(.footnote)
                         } else if bagUnavailable {
                             Text("Couldn’t read this planet’s bag. Check your counts in game.").font(.footnote)
+                        } else if !favorites.isEmpty {
+                            Text("No spare favorite confirmed. Check the counts below or choose a gift yourself.").font(.footnote)
                         }
                         Picker("Gift to bring", selection: $selectedGift) {
                             Text("Choose a gift").tag(nil as String?)
@@ -244,10 +247,18 @@ private struct NeighborGiftView: View {
                     if !gifts.isEmpty {
                         Section(reaction.rawValue) {
                             ForEach(gifts) { gift in
-                                VStack(alignment: .leading, spacing: 4) {
+                                if let choice = favorites.first(where: { $0.id == gift.id }), choice.canCount {
+                                    Button { counting = choice } label: {
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            LabeledContent(gift.title, value: choice.count == nil ? "Count" : "Update count")
+                                            Text(choice.detail(localTime: true)).font(.footnote).foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    .accessibilityIdentifier("favorite-" + gift.id)
+                                } else {
                                     Text(gift.title)
                                     if let choice = favorites.first(where: { $0.id == gift.id }) {
-                                        Text(choice.detail(localTime: true)).font(.footnote).foregroundStyle(.secondary)
+                                        Text(choice.detail()).font(.footnote).foregroundStyle(.secondary)
                                     }
                                 }
                             }
@@ -265,6 +276,12 @@ private struct NeighborGiftView: View {
             } else { ProgressView("Reading gift preferences…") }
         }
         .navigationTitle(neighbor.title)
+        .sheet(item: $counting, onDismiss: { attempt += 1 }) { choice in
+            IngredientCountSheet(name: choice.gift.title, record: choice.count, sample: sample) { quantity, takenAt in
+                let updated = try await journal.countFavorite(choice, quantity: quantity, in: scope, screenshotTakenAt: takenAt)
+                if let visit { favorites = visit.favorites(in: updated) }
+            }
+        }
         .task(id: attempt) {
             failure = nil
             do {

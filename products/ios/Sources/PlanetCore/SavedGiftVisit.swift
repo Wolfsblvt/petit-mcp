@@ -12,6 +12,10 @@ public struct SavedGiftVisit: Codable, Equatable, Sendable {
         syntheticExample == true ? nil : URL(string: "https://miracleparade.com/neighbors/")!.appendingPathComponent(neighborSlug)
     }
     public var packingNote: String { "Bring \(giftName) to \(neighborName). Catalogue reaction: \(reaction.rawValue)." }
+
+    func isFor(_ visit: NeighborGuide.Visit) -> Bool {
+        neighborSlug == visit.neighbor.slug && (syntheticExample ?? false) == visit.syntheticExample
+    }
 }
 
 extension PlayGoalJournal {
@@ -20,8 +24,7 @@ extension PlayGoalJournal {
     public func planGiftVisit(_ visit: NeighborGuide.Visit, giftID: String, in scope: PlayGoalScope) throws -> PlayGoal {
         guard let gift = visit.gifts.first(where: { $0.id == giftID }) else { throw InputError.invalidGoal }
         let open = try read(scope).goals.filter {
-            !$0.completed && $0.giftVisit?.neighborSlug == visit.neighbor.slug &&
-                ($0.giftVisit?.syntheticExample ?? false) == visit.syntheticExample
+            !$0.completed && $0.giftVisit?.isFor(visit) == true
         }
         guard open.count <= 1 else { throw InputError.ambiguousGoal }
         var goal = open.first ?? PlayGoal(title: "Visit " + visit.neighbor.title)

@@ -1140,7 +1140,8 @@ struct JournalAnswerLinks: View {
                 CropCareView(journal: goals, scope: scope, sample: sample)
             }
         }
-        if !used.isDisjoint(with: ["plan_neighbor_gift", "lookup_neighbor_gifts", "plan_neighbor_gift_from_journal"]) {
+        if !used.isDisjoint(with: ["plan_neighbor_gift", "lookup_neighbor_gifts", "plan_neighbor_gift_from_journal",
+                                   "record_neighbor_gift_count"]) {
             NavigationLink("Open Neighbor gift guide") {
                 NeighborGuideView(journal: goals, scope: scope, sample: sample)
             }

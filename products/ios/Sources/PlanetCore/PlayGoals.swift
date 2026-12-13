@@ -330,21 +330,41 @@ public actor PlayGoalJournal {
                 if goal.marketIDs == nil && (itemID.hasPrefix("forage.") || itemID.hasPrefix("crop.")) {
                     throw InputError.missingGradeTable
                 }
-                let record = try quantity.map { units in
-                    try Self.stack(itemID: market ?? itemID, name: item.name, quantity: units,
-                                   previous: plan.count(for: item, marketID: market), now: now, screenshotTakenAt: screenshotTakenAt)
-                }
-                var pantry = plan.ingredientBag.filter { $0.itemID != itemID }
-                if let market {
-                    var crops = plan.cropBag.filter { $0.itemID != market }
-                    if let record { crops.append(record) }
-                    plan.reportedCrops = crops.sorted { ($0.label, $0.itemID) < ($1.label, $1.itemID) }
-                } else if let record {
-                    pantry.append(record)
-                }
-                plan.reportedIngredients = pantry
+                try Self.setCount(item, market: market, quantity: quantity, in: &plan,
+                                  now: now, screenshotTakenAt: screenshotTakenAt)
             }
         }
+    }
+
+    /// Count a listed favorite before choosing a gift. A newer bag edit takes precedence.
+    public func countFavorite(_ choice: NeighborGuide.Favorite, quantity: Int?, in scope: PlayGoalScope,
+                              now: Date = .now, screenshotTakenAt: Date? = nil) throws -> PlayGoals {
+        guard scope.role != nil, quantity.map({ $0 >= 0 }) != false,
+              !choice.id.isEmpty, choice.id != PlayGoals.doughID else { throw InputError.invalidBagCount }
+        guard choice.canCount else { throw InputError.missingGradeTable }
+        let item = RecipeIngredient(id: choice.id, name: choice.gift.title)
+        return try update(scope) { plan in
+            guard plan.count(for: item, marketID: choice.marketID) == choice.count else { throw InputError.changedPlan }
+            try Self.setCount(item, market: choice.marketID, quantity: quantity, in: &plan,
+                              now: now, screenshotTakenAt: screenshotTakenAt)
+        }
+    }
+
+    private static func setCount(_ item: RecipeIngredient, market: String?, quantity: Int?,
+                                 in plan: inout PlayGoals, now: Date, screenshotTakenAt: Date?) throws {
+        let record = try quantity.map { units in
+            try Self.stack(itemID: market ?? item.id, name: item.name, quantity: units,
+                           previous: plan.count(for: item, marketID: market), now: now, screenshotTakenAt: screenshotTakenAt)
+        }
+        var pantry = plan.ingredientBag.filter { $0.itemID != item.id }
+        if let market {
+            var crops = plan.cropBag.filter { $0.itemID != market }
+            if let record { crops.append(record) }
+            plan.reportedCrops = crops.sorted { ($0.label, $0.itemID) < ($1.label, $1.itemID) }
+        } else if let record {
+            pantry.append(record)
+        }
+        plan.reportedIngredients = pantry
     }
 
     /// A player may correct a screenshot quantity, but an older image cannot supersede a newer count.

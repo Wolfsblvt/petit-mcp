@@ -62,11 +62,25 @@ final class NeighborGuideTests: XCTestCase {
         let first = try await book.planGiftVisit(cove, giftID: "crop.1", in: scope)
         let counted = try await book.countIngredient(goalID: first.id, itemID: "crop.1", quantity: 1, in: scope)
         XCTAssertEqual(counted.cropBag.first?.itemID, "sample-wheat")
-        let choice = try XCTUnwrap(orchard.favorites(in: counted).first(where: \.canSuggest))
+        let promised = try XCTUnwrap(orchard.favorites(in: counted).first)
+        XCTAssertEqual(promised.otherVisits, ["Cove Friend"])
+        XCTAssertFalse(promised.canSuggest)
+        XCTAssertTrue(promised.detail().contains("1 needed for Cove Friend."))
+        XCTAssertTrue(try XCTUnwrap(cove.favorites(in: counted).first(where: { $0.id == "crop.1" })).canSuggest)
+        let spare = try await book.countFavorite(promised, quantity: 2, in: scope)
+        let choice = try XCTUnwrap(orchard.favorites(in: spare).first(where: \.canSuggest))
         XCTAssertEqual(choice.gift.reaction, .loved)
+        XCTAssertEqual(spare.cropBag.first?.quantity, 2)
+        XCTAssertTrue(spare.ingredientBag.isEmpty)
+        do {
+            _ = try await book.countFavorite(promised, quantity: nil, in: scope)
+            XCTFail("An older guide forgot a newer stack.")
+        } catch PlayGoalJournal.InputError.changedPlan {}
         let second = try await book.planGiftVisit(orchard, giftID: choice.id, in: scope)
         let plan = try await book.read(scope)
-        XCTAssertFalse(plan.packRecipes([], giftGoals: [first.id, second.id]).covered)
+        XCTAssertTrue(plan.packRecipes([], giftGoals: [first.id, second.id]).covered)
+        let fewer = try await book.countFavorite(choice, quantity: 1, in: scope)
+        XCTAssertFalse(fewer.packRecipes([], giftGoals: [first.id, second.id]).covered)
         let calendar = try JSONDecoder().decode(NeighborGuide.BirthdayCalendar.self, from: data)
         let start = try XCTUnwrap(NeighborGuide.BirthdayCalendar.gameDate("2026-01-05"))
         let roster = ResidentRoster(names: visits.map(\.neighbor.title), unnamedCount: 0)
@@ -78,6 +92,57 @@ final class NeighborGuideTests: XCTestCase {
         let summary = try await session.answer("list_play_goals")
         XCTAssertTrue(summary.contains("Sample planet"), summary)
         XCTAssertFalse(summary.contains("miracleparade.com"))
+        await session.close()
+    }
+
+    func testCountBeforePlanningAndKeepTheNewerObservation() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [GiftCatalogue.self]
+        let guide = NeighborGuide(session: URLSession(configuration: config))
+        let visit = try await guide.visit("orchard-friend")
+        let scope = PlayGoalScope(journalID: UUID(), role: PlanetReading.Role(uid: "7", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, neighbors: guide)
+        let tools = try await session.catalogue()
+        let tool = "record_neighbor_gift_count"
+        let args = #"{"slug":"orchard-friend","gift_id":"sample.1","quantity":1}"#
+        let receipt = try await tools.perform(tool, argumentsJSON: args)
+        XCTAssertTrue(receipt.contains("Check Pear Lantern first."), receipt)
+        for invalid in [args.replacingOccurrences(of: "sample.1", with: "sample.2"),
+                        args.replacingOccurrences(of: "sample.1", with: "unknown"),
+                        args.replacingOccurrences(of: ":1}", with: ":-1}")] {
+            do {
+                _ = try await tools.perform(tool, argumentsJSON: invalid)
+                XCTFail("Accepted an invalid favorite count.")
+            } catch {}
+        }
+        let plan = try await journal.read(scope)
+        XCTAssertTrue(plan.goals.isEmpty)
+        XCTAssertEqual(plan.ingredientBag.map(\.quantity), [1])
+        let favorite = try XCTUnwrap(visit.favorites(in: plan).first)
+        do {
+            _ = try await journal.countFavorite(favorite, quantity: 4, in: scope,
+                                                screenshotTakenAt: Date(timeIntervalSince1970: 1))
+            XCTFail("An earlier screenshot overwrote the current count.")
+        } catch PlayGoalJournal.InputError.supersededCount {}
+        let zero = try await journal.countFavorite(favorite, quantity: 0, in: scope)
+        let empty = try XCTUnwrap(visit.favorites(in: zero).first)
+        XCTAssertEqual(empty.count?.quantity, 0)
+        XCTAssertFalse(empty.canSuggest)
+        let cleared = try await journal.countFavorite(empty, quantity: nil, in: scope)
+        XCTAssertTrue(cleared.ingredientBag.isEmpty)
+        let other = NeighborGuide.Visit(neighbor: .init(id: "neighbor.9", slug: "cove", name: ["eng": "Cove"]),
+                                        birthday: nil, gifts: visit.gifts, namesUnavailable: false, marketIDs: [:])
+        try await journal.planGiftVisit(other, giftID: "sample.1", in: scope)
+        let promised = try await tools.perform(tool, argumentsJSON: args)
+        XCTAssertTrue(promised.contains("No spare favorite confirmed."), promised)
+        let spare = try await tools.perform(tool, argumentsJSON: args.replacingOccurrences(of: "sample.1", with: "sample.3"))
+        XCTAssertTrue(spare.contains("Check sample.3 first."), spare)
+        let advice = try await tools.perform("plan_neighbor_gift_from_journal", argumentsJSON: #"{"slug":"orchard-friend"}"#)
+        XCTAssertTrue(advice.contains("1 needed for Cove."), advice)
+        XCTAssertTrue(advice.contains("Check sample.3 first."), advice)
+        let unchanged = try await journal.read(scope)
+        XCTAssertEqual(unchanged.goals.compactMap(\.giftVisit?.neighborSlug), ["cove"])
         await session.close()
     }
 

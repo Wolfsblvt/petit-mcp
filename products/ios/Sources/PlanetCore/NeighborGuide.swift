@@ -26,15 +26,18 @@ public struct NeighborGuide: Sendable {
         public var id: String { gift.id }
         public let count: BagCrop?
         public let needsRecount: Bool
-        fileprivate let missingGrade: Bool
+        public let otherVisits: [String]
+        public let canCount: Bool
+        let marketID: String?
 
-        public var canSuggest: Bool { (count?.quantity ?? 0) > 0 && !needsRecount }
+        public var canSuggest: Bool { (count?.quantity ?? 0) > otherVisits.count && !needsRecount }
         public func detail(localTime: Bool = false) -> String {
-            if missingGrade { return "Couldn’t match the market grade. Check in game." }
-            guard let count else { return "No count recorded." }
+            let plans = otherVisits.isEmpty ? "" : " \(otherVisits.count) needed for \(otherVisits.joined(separator: ", "))."
+            if !canCount { return "Couldn’t match the market grade. Check in game." + plans }
+            guard let count else { return "No count recorded." + plans }
             let prefix = needsRecount ? "Recount before packing. " : ""
             let date = localTime ? count.observedAt.formatted() : count.observedAt.ISO8601Format()
-            return prefix + "\(count.quantity) counted · \(date) · \(count.sourceLabel)"
+            return prefix + "\(count.quantity) counted · \(date) · \(count.sourceLabel)." + plans
         }
     }
 
@@ -52,13 +55,19 @@ public struct NeighborGuide: Sendable {
         /// Preserve catalogue order within each reaction. Conflicting and disliked gifts stay in the guide only.
         public func favorites(in plan: PlayGoals) -> [Favorite] {
             let favorites = gifts.filter { $0.reaction == .loved } + gifts.filter { $0.reaction == .liked }
+            // Saving a choice replaces this same visit. Only other open visits need another unit.
+            let others = plan.openPackingGoals.compactMap(\.giftVisit).filter { !$0.isFor(self) }
             return favorites.map { gift in
                 let missingGrade = marketIDs == nil && (gift.id.hasPrefix("forage.") || gift.id.hasPrefix("crop."))
                 let item = RecipeIngredient(id: gift.id, name: gift.title)
-                let count = missingGrade ? nil : plan.count(for: item, marketID: marketIDs?[gift.id])
+                let market = marketIDs?[gift.id]
+                let count = missingGrade ? nil : plan.count(for: item, marketID: market)
+                let planned = others.filter { saved in
+                    saved.giftID == gift.id || (market != nil && saved.marketIDs?[saved.giftID] == market)
+                }
                 return Favorite(gift: gift, count: count,
                                 needsRecount: count.map { plan.needsRecount($0, ingredientID: gift.id) } ?? false,
-                                missingGrade: missingGrade)
+                                otherVisits: planned.map(\.neighborName), canCount: !missingGrade, marketID: market)
             }
         }
 

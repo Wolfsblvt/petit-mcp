@@ -51,6 +51,7 @@ final class LocalPlanetSessionTests: XCTestCase {
         let personal = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
         let personalTools = try await personal.catalogue()
         XCTAssertFalse(personalTools.contains("change_crop_bag"))
+        XCTAssertFalse(personalTools.contains("record_neighbor_gift_count"))
         XCTAssertFalse(personalTools.contains("find_dishes_from_my_bag"))
         XCTAssertFalse(personalTools.contains("plan_dish_discoveries"))
         do {
