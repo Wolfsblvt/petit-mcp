@@ -19,6 +19,15 @@ public struct RecipePacking: Sendable {
     public let nextAction: String
     public let marketReserves: [String: Int]
     fileprivate var unresolvedMarketItems: [String] = []
+    var gaps: [Gap] = []
+
+    struct Gap: Sendable {
+        let goal: String
+        let slot: RecipeRequirement
+        let remaining: Int
+    }
+
+    public var canLookUpStops: Bool { !gaps.isEmpty }
 
     public func sale(in plan: PlayGoals, using shop: HomeShopReading?, at now: Date = .now) -> String {
         saleAdvice(in: plan, using: shop, at: now).text
@@ -182,6 +191,7 @@ extension RecipePacking {
         let allocation = allocate(requirements, needed: needed, counts: counts)
         // A missing alternative in a filled slot could release a shared stack for an unfilled one.
         let unchecked = requirements.contains { slot in slot.partial || slot.choices.contains { counts[$0.id] == nil } }
+        var gaps: [Gap] = []
         var lines: [String] = []
         var firstCheck: String?
         var oldestCount: Date?
@@ -215,6 +225,7 @@ extension RecipePacking {
                 }
             }
             if remaining > 0 {
+                gaps.append(Gap(goal: labels[index], slot: slot, remaining: remaining))
                 if firstCheck == nil {
                     let options = slot.choices.prefix(2).map(\.name).joined(separator: " or ")
                     var step = "Check your bag for \(slot.label). The recorded counts leave \(remaining) unfilled for \(labels[index])."
@@ -239,7 +250,7 @@ extension RecipePacking {
         if let reminder { lines.insert(reminder, at: 0) }
         return .init(covered: covered, report: ([headline] + lines).joined(separator: "\n"),
                      nextAction: reminder ?? nextAction, marketReserves: keep,
-                     unresolvedMarketItems: unresolved.sorted())
+                     unresolvedMarketItems: unresolved.sorted(), gaps: gaps)
     }
 }
 
