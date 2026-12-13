@@ -1,5 +1,5 @@
 import Foundation
-import PlanetCore
+@testable import PlanetCore
 import PlanetTools
 import XCTest
 
@@ -7,6 +7,43 @@ final class ModelTurnTests: XCTestCase {
     private func body(_ turn: ModelTurn) async throws -> [String: Any] {
         let data = try await turn.request()
         return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    }
+
+    func testBothProvidersKeepPriceChecksLocalAndSendOnlyAnswerText() async throws {
+        let deadline = Date(timeIntervalSince1970: Date.now.timeIntervalSince1970.rounded() + 3600)
+        let shop = HomeShopReading(observedAt: .now, endsAt: deadline,
+                                   bids: [.init(itemID: "41", name: "Wheat", unitPrice: 17)], board: nil)
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), homeShop: shop)
+        let catalogue = try await session.catalogue()
+        let providers: [(ModelTurn.Provider, String)] = [
+            (.responses, #"{"type":"response.completed","response":{"status":"completed","output":[{"type":"function_call","call_id":"c","name":"get_home_crop_bids","arguments":"{\"crop_units\":8}"}]}}"#),
+            (.claude(maxTokens: 1024), #"{"type":"message","role":"assistant","stop_reason":"tool_use","content":[{"type":"tool_use","id":"c","name":"get_home_crop_bids","input":{"crop_units":8}}]}"#)
+        ]
+        for (provider, response) in providers {
+            let turn = ModelTurn(provider: provider, model: "fixture", prompt: "Price eight crops.", catalogue: catalogue)
+            try await turn.receive(Data(response.utf8))
+            let receipts = await turn.receipts
+            let result = try XCTUnwrap(receipts.first)
+            XCTAssertEqual(result.nextPriceChange, deadline)
+            let updated = try await catalogue.recheck(XCTUnwrap(result.priceCheck))
+            XCTAssertEqual(updated, result)
+            XCTAssertTrue(updated.text.contains("136"), updated.text)
+            let request = try await body(turn)
+            switch provider {
+            case .responses:
+                let input = try XCTUnwrap(request["input"] as? [[String: Any]])
+                let output = try XCTUnwrap(input.last)
+                XCTAssertEqual(Set(output.keys), ["type", "call_id", "output"])
+                XCTAssertEqual(output["output"] as? String, result.text)
+            case .claude:
+                let messages = try XCTUnwrap(request["messages"] as? [[String: Any]])
+                let content = try XCTUnwrap(messages.last?["content"] as? [[String: Any]])
+                let output = try XCTUnwrap(content.last)
+                XCTAssertEqual(Set(output.keys), ["type", "tool_use_id", "content"])
+                XCTAssertEqual(output["content"] as? String, result.text)
+            }
+        }
+        await session.close()
     }
 
     func testResponsesStreamStopsBeforeAnUnfinishedWriteAndResumesAfterALostFollowUp() async throws {

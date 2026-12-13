@@ -82,6 +82,8 @@ When on-device chat is available, try “Remember to check the market. That take
 
 In chat, the links follow the tools that ran. For example, a bag sale opens the same planet’s bag for review, and a dish comparison links to **What can I make?**. Home bids and price targets link to the device’s **Home crop bids** from the personal plan only. Guide links open the corresponding guide without entering a search or saving a goal. Earlier messages keep the readings from that turn.
 
+If you see **Recheck saved prices**, tap it before you travel or sell. The time shown is when the advice could change. A bid may end, or there may be too little time left to finish a goal first. The journal repeats the price checks with the original choices and your current plan. The new results appear above the original answer. This uses the shop reading open in chat and makes no model request. If the period has ended, refresh the shop for new bids.
+
 ### Choose Private Cloud Compute
 
 On iOS 27 with an Xcode 27 build, open **Private Cloud Compute** in Planet chat to check Apple cloud availability and read what the model receives. **Start cloud chat** opens a separate conversation. The on-device conversation stays local. Apple receives the cloud conversation, instructions and results from the tools it calls.

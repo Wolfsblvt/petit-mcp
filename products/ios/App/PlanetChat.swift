@@ -81,26 +81,15 @@ struct PlanetChat: View {
 
 #if canImport(FoundationModels)
 @available(iOS 26, *)
-private struct JournalResult: Hashable, Sendable {
-    let operation: String
-    let text: String
-    let collections: Set<CollectionNote.Category>
-    let outing: CreatureOutingSelection?
-    let search: CollectionSearch?
-    let observations: [LocalPlanetSession.ReadingEvidence]
-}
-
-@available(iOS 26, *)
 private actor JournalEvidence {
-    private var answers: [JournalResult] = []
-    func record(_ answer: String, operation: String, collections: Set<CollectionNote.Category> = [],
-                outing: CreatureOutingSelection? = nil, search: CollectionSearch? = nil,
-                observations: [LocalPlanetSession.ReadingEvidence] = []) {
-        let result = JournalResult(operation: operation, text: answer, collections: collections, outing: outing,
-                                   search: search, observations: observations)
+    private var answers: [LocalPlanetSession.Reply] = []
+    func record(_ answer: String, operation: String) {
+        record(.init(operation: operation, text: answer))
+    }
+    func record(_ result: LocalPlanetSession.Reply) {
         if !answers.contains(result) { answers.append(result) }
     }
-    func take() -> [JournalResult] {
+    func take() -> [LocalPlanetSession.Reply] {
         defer { answers.removeAll() }
         return answers
     }
@@ -145,8 +134,7 @@ private struct PerformJournalTool: FoundationModels.Tool {
 
     func call(arguments: Arguments) async throws -> String {
         let result = try await catalogue.reply(arguments.operation, argumentsJSON: arguments.argumentsJSON)
-        await evidence.record(result.text, operation: arguments.operation, collections: result.collections,
-                              outing: result.outing, search: result.search, observations: result.observations)
+        await evidence.record(result)
         return result.text
     }
 }
@@ -227,8 +215,7 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
                                                visitEstimates: estimates.isEmpty ? nil : estimates, firstGoalID: arguments.firstGoalID,
                                                reserveGoalIDs: arguments.reserveGoalIDs)
         try Task.checkCancellation()
-        await evidence.record(answer.text, operation: arguments.operation, collections: answer.collections,
-                              outing: answer.outing, search: answer.search, observations: answer.observations)
+        await evidence.record(answer)
         return answer.text
     }
 }
@@ -366,13 +353,13 @@ private struct LookUpRecipe: FoundationModels.Tool {
     }
 
     func call(arguments: Arguments) async throws -> String {
-        let answer = try await session.lookupRecipe(query: arguments.query, slug: arguments.slug, savedGoalID: arguments.savedGoalID,
+        let answer = try await session.recipeReply(query: arguments.query, slug: arguments.slug, savedGoalID: arguments.savedGoalID,
                                                    crafts: arguments.crafts, priceSurplus: arguments.priceSurplus,
                                                    alsoMake: arguments.alsoMake?.map { ($0.savedGoalID, $0.crafts) } ?? [],
                                                    giftGoals: arguments.giftGoals ?? [], findStops: arguments.findStops)
         try Task.checkCancellation()
-        await evidence.record(answer, operation: name)
-        return answer
+        await evidence.record(answer)
+        return answer.text
     }
 }
 
@@ -504,6 +491,60 @@ private struct CloudConversation: View {
 #endif
 
 @available(iOS 26, *)
+private struct JournalPriceAdvice: View {
+    let checks: [LocalPlanetSession.PriceCheck]
+    let catalogue: LocalPlanetSession.Catalogue?
+    @State private var refreshed: [LocalPlanetSession.Reply] = []
+    @State private var request: UUID?
+    @State private var failed = false
+
+    var body: some View {
+        let next = refreshed.isEmpty ? checks.map(\.date).min() : refreshed.compactMap(\.nextPriceChange).min()
+        TimelineView(.explicit(([Date.now] + [next].compactMap { $0 }).sorted())) { clock in
+            VStack(alignment: .leading, spacing: 6) {
+                if let next, clock.date >= next {
+                    Text("Timing has changed. Check again before using a buyer code or selling.").bold()
+                } else if let next {
+                    Text("Check prices again at \(next.formatted(date: .abbreviated, time: .standard)).")
+                }
+                if failed {
+                    Text("Couldn’t repeat the check. Open the plan to review your goals and saved shop.")
+                }
+                Button(request == nil ? "Recheck saved prices" : "Checking…") { request = UUID() }
+                    .disabled(catalogue == nil || request != nil)
+                if !refreshed.isEmpty {
+                    Text("From the saved shop · checked on this device").bold()
+                    ForEach(refreshed.indices, id: \.self) { i in
+                        Text(refreshed[i].text).textSelection(.enabled)
+                    }
+                    Divider()
+                    Text("Original answer").bold()
+                }
+            }
+            .font(.footnote)
+        }
+        .task(id: request) {
+            guard let request, let catalogue else { return }
+            defer { if self.request == request { self.request = nil } }
+            failed = false
+            do {
+                var results: [LocalPlanetSession.Reply] = []
+                for check in checks {
+                    results.append(try await catalogue.recheck(check))
+                }
+                try Task.checkCancellation()
+                refreshed = results
+            } catch {
+                if !Task.isCancelled {
+                    refreshed = []
+                    failed = true
+                }
+            }
+        }
+    }
+}
+
+@available(iOS 26, *)
 private struct ApplePlanetChat: View {
     let scope: PlayGoalScope
     let cards: [PlanetReading]
@@ -529,7 +570,12 @@ private struct ApplePlanetChat: View {
         let id = UUID()
         let speaker: String
         let text: String
-        var readings: [JournalResult] = []
+        var readings: [LocalPlanetSession.Reply] = []
+
+        var priceChecks: [LocalPlanetSession.PriceCheck] {
+            var seen = Set<LocalPlanetSession.PriceCheck>()
+            return readings.compactMap(\.priceCheck).filter { seen.insert($0).inserted }
+        }
 
         var observations: [LocalPlanetSession.ReadingEvidence] {
             var seen = Set<LocalPlanetSession.ReadingEvidence>()
@@ -555,6 +601,10 @@ private struct ApplePlanetChat: View {
                         ForEach(messages) { message in
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(message.speaker).font(.caption).foregroundStyle(.secondary)
+                                if !message.priceChecks.isEmpty {
+                                    JournalPriceAdvice(checks: message.priceChecks, catalogue: catalogue)
+                                        .disabled(response != nil)
+                                }
                                 Text(message.text).textSelection(.enabled)
                                 if !message.readings.isEmpty {
                                     if message.speaker != "Journal" {
@@ -690,6 +740,7 @@ private struct ApplePlanetChat: View {
             If the selection is incomplete, call discover_journal_tools to list operations and get more schemas in this turn.
             Only change a player record when asked. Never repeat a completed change. A visit's time budget is separate from a goal's duration.
             Cite sources and dates. Category totals cannot identify missing items. The home shop has no planet ID.
+            Recheck bids before recommending a sale. Earlier buyer codes can go out of date.
             For options missing from a specialized tool, discover its full schema and use perform_journal_tool.
             Additional selected operations and their MCP input schemas:
             \(schemas)

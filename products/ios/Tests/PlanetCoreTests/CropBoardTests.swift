@@ -7,10 +7,10 @@ final class CropBoardTests: XCTestCase {
     let observed = Date(timeIntervalSinceNow: -300)
     var end: Date { observed.addingTimeInterval(3600) }
 
-    func packet(boardVisit: String = "joint", newerHome: Bool = false) throws -> Data {
+    func packet(boardVisit: String = "joint", newerHome: Bool = false, deadline: Date? = nil) throws -> Data {
         let home: [String: Any] = [
             "source": "Starmigo", "kind": "shop", "visit": "joint", "observed_at": observed.ISO8601Format(),
-            "facts": ["crop_refresh_end_unix": Int(end.timeIntervalSince1970),
+            "facts": ["crop_refresh_end_unix": Int((deadline ?? end).timeIntervalSince1970),
                       "crops": [["id": 41, "name": "Wheat", "unit_price": 17]]]
         ]
         func offer(_ id: String, _ price: Int?, _ code: String, stale: Bool? = false) -> [String: Any] {
@@ -125,6 +125,10 @@ final class CropBoardTests: XCTestCase {
         XCTAssertEqual(visit.nextPriceChange, deadline.addingTimeInterval(-780))
         let timed = try await live.reply("plan_play_session", availableMinutes: 15)
         XCTAssertEqual(timed.nextPriceChange, deadline.addingTimeInterval(-900))
+        let current = try await live.catalogue()
+        let visitCheck = try XCTUnwrap(timed.priceCheck)
+        let sameVisit = try await current.recheck(visitCheck)
+        XCTAssertEqual(sameVisit, timed)
         let longer = try await live.reply("plan_play_session", visitEstimates: [fish.id.uuidString: 60])
         XCTAssertEqual(longer.nextPriceChange, deadline.addingTimeInterval(-180))
         let watches = try await live.reply("check_price_watches")
@@ -133,6 +137,12 @@ final class CropBoardTests: XCTestCase {
         XCTAssertEqual(bids.nextPriceChange, deadline)
         let goalsOnly = try await live.reply("list_play_goals")
         XCTAssertNil(goalsOnly.nextPriceChange)
+        let removed = try await current.reply("change_price_watch", argumentsJSON: #"{"action":"remove","item_id":"41"}"#)
+        XCTAssertNil(removed.priceCheck)
+        let revised = try await current.recheck(visitCheck)
+        XCTAssertNil(revised.priceCheck)
+        XCTAssertFalse(revised.text.contains("buyer Garden"))
+        XCTAssertTrue(timed.text.contains("buyer Garden"))
         await live.close()
         var noTime = water
         noTime.minutes = nil
@@ -268,6 +278,29 @@ final class CropBoardTests: XCTestCase {
         let answer = try await session.answer("get_home_crop_bids", harvest: stacks, targetDough: 50)
         XCTAssertTrue(answer.contains(hill.text), answer)
         await session.close()
+    }
+
+    func testRecheckPreservesHarvestAndTargetButDropsExpiredBuyer() async throws {
+        let journal = PlayGoalJournal()
+        let shop = try HomeShopJournal.latestDisplay(in: packet())
+        let live = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal, homeShop: shop)
+        let original = try await live.reply("get_home_crop_bids", harvest: [.init(crop: "41", quantity: 8)], targetDough: 40)
+        XCTAssertTrue(original.text.contains("42 Dough"), original.text)
+        XCTAssertTrue(original.text.contains("Garden"))
+        let check = try XCTUnwrap(original.priceCheck)
+        let tools = try await live.catalogue()
+        let repeatSale = try await tools.recheck(check)
+        XCTAssertEqual(repeatSale, original)
+        await live.close()
+
+        let past = try HomeShopJournal.latestDisplay(in: packet(deadline: observed.addingTimeInterval(60)))
+        let reopened = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal, homeShop: past)
+        let updatedTools = try await reopened.catalogue()
+        let revised = try await updatedTools.recheck(check)
+        XCTAssertTrue(revised.text.contains("Refresh the shop and board"), revised.text)
+        XCTAssertFalse(revised.text.contains("Garden"))
+        XCTAssertNil(revised.priceCheck)
+        await reopened.close()
     }
 
     func testHarvestAssistantResolvesGradesAndOmitsDisputedPrices() async throws {

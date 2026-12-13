@@ -204,7 +204,7 @@ public struct PlayGoals: Codable, Equatable, Sendable {
 }
 
 /// The personal device plan and each journal/planet plan own separate player records.
-public struct PlayGoalScope: Codable, Equatable, Sendable {
+public struct PlayGoalScope: Codable, Hashable, Sendable {
     public static let personal = PlayGoalScope()
     public let journalID: UUID?
     public let role: PlanetReading.Role?

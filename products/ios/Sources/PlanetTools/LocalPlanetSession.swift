@@ -8,6 +8,7 @@ public struct LocalPlanetSession: Sendable {
     /// The offline answer steps backward by the same number of comparisons as the tool.
     public static let timelinePageSize = 5
     private let server: Server
+    private let scope: PlayGoalScope
     // The local client and server share this immutable, sorted selection for the life of the connection.
     private let readings: [PlanetReading]
     private static let earlierKey = "planet-journal/earlier-index"
@@ -35,15 +36,25 @@ public struct LocalPlanetSession: Sendable {
         public let latest: PlanetReading
     }
 
+    /// Produced only by a timed journal read. Replay keeps the original choices on this device.
+    public struct PriceCheck: Hashable, Sendable {
+        public let date: Date
+        fileprivate let scope: PlayGoalScope
+        fileprivate let operation: String
+        fileprivate let argumentsJSON: String
+    }
+
     /// Only the local operation selects a destination. Text from players and models stays text.
-    public struct Reply: Sendable {
+    public struct Reply: Hashable, Sendable {
+        public let operation: String
         public let text: String
         public let collection: CollectionNote.Category?
         public let wantedCategory: CollectionNote.Category?
         public let search: CollectionSearch?
         public let nextOffset: Int?
         public let outing: CreatureOutingSelection?
-        public let nextPriceChange: Date?
+        public let priceCheck: PriceCheck?
+        public var nextPriceChange: Date? { priceCheck?.date }
         public let observations: [ReadingEvidence]
 
         /// A named want may fall outside the category suggested by the Planet Card.
@@ -79,6 +90,15 @@ public struct LocalPlanetSession: Sendable {
         }
 
         public func contains(_ id: String) -> Bool { tools.contains { $0.name == id } }
+
+        /// Re-evaluate the open display and current plan without another model call.
+        public func recheck(_ check: PriceCheck) async throws -> Reply {
+            guard session.scope == check.scope,
+                  tools.contains(where: { $0.name == check.operation && $0.annotations.readOnlyHint == true }) else {
+                throw MCPError.invalidParams("Reopen the original plan to check these prices.")
+            }
+            return try await reply(check.operation, argumentsJSON: check.argumentsJSON)
+        }
 
         /// Omit operations already described by native tools for this request. Discovery still sees every schema.
         public func schemas(for ids: [String], excluding native: Set<String> = []) throws -> String {
@@ -219,7 +239,7 @@ public struct LocalPlanetSession: Sendable {
         try await callForReply(name, arguments: arguments).text
     }
 
-    private func callForReply(_ name: String, arguments: [String: Value]?) async throws -> Reply {
+    func callForReply(_ name: String, arguments: [String: Value]?) async throws -> Reply {
         let result = try await client.callTool(name: name, arguments: arguments)
         guard result.isError != true else { throw MCPError.internalError("The planet operation failed.") }
         var lines: [String] = []
@@ -257,9 +277,18 @@ public struct LocalPlanetSession: Sendable {
                 outing = CreatureOutingSelection(query: query, conditions: .init())
             }
         }
-        return Reply(text: lines.joined(separator: "\n"), collection: collection,
+        let check = try nextPriceChange.map { date in
+            var inputs = arguments ?? [:]
+            // Reprice a saved recipe without repeating an optional online gathering search.
+            if name == RecipeLookup.tool.name { inputs.removeValue(forKey: "find_stops") }
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .sortedKeys
+            return PriceCheck(date: date, scope: scope, operation: name,
+                              argumentsJSON: String(decoding: try encoder.encode(inputs), as: UTF8.self))
+        }
+        return Reply(operation: name, text: lines.joined(separator: "\n"), collection: collection,
                      wantedCategory: wantedCategory, search: search, nextOffset: nextOffset,
-                     outing: outing, nextPriceChange: nextPriceChange, observations: observations)
+                     outing: outing, priceCheck: check, observations: observations)
     }
 
     public static func open(for role: PlanetReading.Role, readings: [PlanetReading],
@@ -543,9 +572,18 @@ public struct LocalPlanetSession: Sendable {
                 let answer = try await NeighborLookup.run(request.arguments ?? [:], guide: neighbors)
                 return .init(content: [.text(text: answer, annotations: nil, _meta: nil)])
             }
+            // Only read-only price answers change with the clock. Sample visits stay at their recorded time.
+            let priceTime = sampleDate ?? Date.now
+            func nextChange(minutes: Int? = nil, agenda: PlayAgenda? = nil) -> Date? {
+                guard sampleDate == nil else { return nil }
+                return homeShop?.priceChanges(minutes: minutes, agenda: agenda).first { $0 > priceTime }
+            }
             if request.name == RecipeLookup.tool.name {
-                let answer = try await RecipeLookup.run(request.arguments ?? [:], guide: recipes, goals: goals, scope: scope, shop: homeShop, sampleDate: sampleDate)
-                return .init(content: [.text(text: answer, annotations: nil, _meta: nil)])
+                let inputs = request.arguments ?? [:]
+                let answer = try await RecipeLookup.run(inputs, guide: recipes, goals: goals, scope: scope, shop: homeShop, sampleDate: sampleDate)
+                let pricesSurplus = scope.role != nil && inputs["saved_goal_id"] != nil && inputs["price_surplus"] == .bool(true)
+                let metadata = pricesSurplus ? Self.replyMetadata(priceChange: nextChange()) : nil
+                return .init(content: [.text(text: answer, annotations: nil, _meta: metadata)])
             }
             if request.name == NeighborLookup.birthdays.name {
                 let plan = try await goals.read(scope)
@@ -603,12 +641,6 @@ public struct LocalPlanetSession: Sendable {
                 }
                 let report = homeShop.priceHistoryReport(crop: crop, limit: limit, before: before, minimumUnitBid: minimum)
                 return .init(content: [.text(text: prefix + report, annotations: nil, _meta: nil)])
-            }
-            // Only read-only price answers change with the clock. Sample visits stay at their recorded time.
-            let priceTime = sampleDate ?? Date.now
-            func nextChange(minutes: Int? = nil, agenda: PlayAgenda? = nil) -> Date? {
-                guard sampleDate == nil else { return nil }
-                return homeShop?.priceChanges(minutes: minutes, agenda: agenda).first { $0 > priceTime }
             }
             if bagTools.contains(where: { $0.name == request.name }) {
                 let report = try await CropBagTools.report(request.name, arguments: request.arguments ?? [:], journal: goals, scope: scope, shop: homeShop, sampleDate: sampleDate)
@@ -810,7 +842,7 @@ public struct LocalPlanetSession: Sendable {
         do {
             try await server.start(transport: serverSide)
             _ = try await client.connect(transport: clientSide)
-            return Self(client: client, server: server, readings: selected)
+            return Self(client: client, server: server, scope: scope, readings: selected)
         } catch {
             await client.disconnect()
             await server.stop()
@@ -911,5 +943,13 @@ public struct LocalPlanetSession: Sendable {
     public func close() async {
         await client.disconnect()
         await server.stop()
+    }
+}
+
+extension LocalPlanetSession.Reply {
+    /// Native shortcuts with a plain text result have no navigation or price metadata.
+    public init(operation: String, text: String) {
+        self.init(operation: operation, text: text, collection: nil, wantedCategory: nil, search: nil,
+                  nextOffset: nil, outing: nil, priceCheck: nil, observations: [])
     }
 }

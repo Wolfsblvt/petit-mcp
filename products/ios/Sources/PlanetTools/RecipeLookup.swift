@@ -99,6 +99,14 @@ extension LocalPlanetSession {
     public func lookupRecipe(query: String? = nil, slug: String? = nil, savedGoalID: String? = nil, crafts: Int? = nil,
                              priceSurplus: Bool? = nil, alsoMake: [(goalID: String, crafts: Int)] = [],
                              giftGoals: [String] = [], findStops: Bool? = nil) async throws -> String {
+        try await recipeReply(query: query, slug: slug, savedGoalID: savedGoalID, crafts: crafts,
+                              priceSurplus: priceSurplus, alsoMake: alsoMake, giftGoals: giftGoals, findStops: findStops).text
+    }
+
+    /// Keep a local recheck for saved recipes that also price the surplus.
+    public func recipeReply(query: String? = nil, slug: String? = nil, savedGoalID: String? = nil, crafts: Int? = nil,
+                            priceSurplus: Bool? = nil, alsoMake: [(goalID: String, crafts: Int)] = [],
+                            giftGoals: [String] = [], findStops: Bool? = nil) async throws -> Reply {
         var arguments: [String: Value] = [:]
         arguments["query"] = query.map(Value.string)
         arguments["slug"] = slug.map(Value.string)
@@ -110,12 +118,6 @@ extension LocalPlanetSession {
         if !alsoMake.isEmpty {
             arguments["also_make"] = .array(alsoMake.map { .object(["saved_goal_id": .string($0.goalID), "crafts": .int($0.crafts)]) })
         }
-        let result = try await client.callTool(name: RecipeLookup.tool.name, arguments: arguments)
-        let answer = result.content.compactMap { part -> String? in
-            guard case .text(let text, _, _) = part else { return nil }
-            return text
-        }.joined(separator: "\n")
-        if result.isError == true { throw MCPError.internalError(answer) }
-        return answer
+        return try await callForReply(RecipeLookup.tool.name, arguments: arguments)
     }
 }
