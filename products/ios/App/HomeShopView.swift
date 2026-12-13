@@ -61,7 +61,7 @@ struct HomeShopView: View {
                 let boardOnly = reading.boardOnlyCrops
                 Section(sample == nil ? "Starmigo home shop" : "Sample shop · synthetic bids") {
                     NavigationLink("Compare my harvest") {
-                        HarvestView(reading: reading, sample: sample != nil)
+                        HarvestView(reading: reading, sample: sample != nil, goals: sample == nil ? .device : practice)
                     }
                     NavigationLink("Price watches") {
                         PriceWatchesView(reading: reading, journal: sample == nil ? .device : practice, sample: sample != nil)
@@ -360,6 +360,7 @@ private struct PriceWatchesView: View {
 private struct HarvestView: View {
     let reading: HomeShopReading
     let sample: Bool
+    let goals: PlayGoalJournal
     @State private var amounts: [String: String] = [:]
     @State private var others: [ExtraCrop] = []
     @FocusState private var editing: Bool
@@ -376,6 +377,12 @@ private struct HarvestView: View {
             guard let key = bid.itemID ?? bid.name, !key.isEmpty else { return false }
             return seen.insert(key).inserted
         }
+    }
+
+    private func question(for entries: [HarvestStack]) -> String {
+        let stacks = entries.map { "\($0.quantity) × \($0.crop)" }.joined(separator: ", ")
+        let source = sample ? "the sample shop" : "my saved shop"
+        return "Using \(source), what should I sell at home and at most one buyer? Compare \(stacks)."
     }
 
     var body: some View {
@@ -422,6 +429,12 @@ private struct HarvestView: View {
                         MarketAdviceView(advice: reading.harvestAdvice(entries, at: at))
                     }
                     if sample { Text("Synthetic prices at the time of the sample reading.").font(.footnote) }
+                    if entries.count <= 100 && entries.allSatisfy({ $0.quantity > 0 && !$0.crop.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+                        NavigationLink("Ask about this harvest") {
+                            PlanetChat(scope: .personal, cards: [], goals: goals, sample: sample,
+                                       openingQuestion: question(for: entries))
+                        }
+                    }
                 }
             }
         }

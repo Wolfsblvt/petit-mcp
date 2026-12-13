@@ -10,13 +10,14 @@ struct PlanetChat: View {
     let cards: [PlanetReading]
     let goals: PlayGoalJournal
     var sample = false
+    var openingQuestion = ""
     @State private var showingQuestions = false
 
     var body: some View {
         Group {
             #if canImport(FoundationModels)
             if #available(iOS 26, *) {
-                DevicePlanetChat(scope: scope, cards: cards, goals: goals, sample: sample)
+                DevicePlanetChat(scope: scope, cards: cards, goals: goals, sample: sample, draft: openingQuestion)
             } else {
                 Text("On-device chat requires iOS 26 or later and Apple Intelligence. Planet questions work offline on this device.").padding()
             }
@@ -346,7 +347,7 @@ private struct DevicePlanetChat: View {
     @State private var interruptedReadings: [String] = []
     @State private var evidence = JournalEvidence()
     @State private var messages: [Message] = []
-    @State private var draft = ""
+    @State var draft = ""
     @State private var response: Task<Void, Never>?
     @State private var notice: String?
     @State private var attempt = 0
@@ -378,6 +379,10 @@ private struct DevicePlanetChat: View {
                                         .disabled(response != nil)
                                 }
                             }.id(message.id)
+                        }
+                        if catalogue == nil && !draft.isEmpty {
+                            Text("Unsent question").font(.caption).foregroundStyle(.secondary)
+                            Text(draft).textSelection(.enabled)
                         }
                         if let notice { Text(notice).foregroundStyle(.secondary) }
                         if catalogue == nil && notice != nil { Button("Check availability again") { attempt += 1 } }
