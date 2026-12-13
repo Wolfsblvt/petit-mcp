@@ -29,6 +29,7 @@ enum DailyLookup {
             return "\(item.board.rawValue) · \(item.title)\(sets)" + (item.title == item.action ? "" : " · \(item.action)")
         }
         if lines.isEmpty { lines.append("No matching task. Try a shorter word or another board.") }
+        if let notice = guide.offlineNotice { lines.insert(notice, at: 0) }
         lines.append("Miracle Parade · \(DailyGuide.source.absoluteString)\nCheck which of these tasks are open in game.")
         return lines.joined(separator: "\n")
     }
@@ -69,7 +70,7 @@ enum DailyLookup {
         var lines = selection.questions
         if let completed { lines.append(guide.bazaarProgress(completed: completed)) }
         lines.append("Miracle Parade · \(DailyGuide.source.absoluteString)\nCheck each counter and seasonal reward in game. Durations are unknown.")
-        return (activities + lines).joined(separator: "\n\n")
+        return ([guide.offlineNotice].compactMap { $0 } + activities + lines).joined(separator: "\n\n")
     }
 
     static func select(_ tasks: [Value], in guide: DailyGuide) throws -> (activities: [DailyGuide.Activity], questions: [String]) {

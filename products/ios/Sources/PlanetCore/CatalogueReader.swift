@@ -5,6 +5,7 @@ public actor CatalogueReader {
     public static let shared = CatalogueReader(session: .shared)
     private let session: URLSession
     private var resumeAt: [String: Date] = [:]
+    private var pendingGuides: [URL: Task<Data, Error>] = [:]
     public init(session: URLSession) { self.session = session }
 
     public enum Failure: LocalizedError {
@@ -24,28 +25,79 @@ public actor CatalogueReader {
     }
 
     func read<T: Decodable & Sendable>(_ type: T.Type, path: String, route: String, params: [URLQueryItem]) async throws -> T {
-        if let date = resumeAt[route], date > Date() { throw Failure.rateLimited(date) }
         var url = URLComponents(string: "https://api.miracleparade.com")!
         url.path = "/v1/" + path
         url.queryItems = params + [URLQueryItem(name: "langs", value: "eng")]
         guard let address = url.url else { throw Failure.invalidQuery }
+        let data = try await fetch(Self.request(address), route: route)
+        return try JSONDecoder().decode(type, from: data)
+    }
+
+    /// Only fixed public guides can fall back to an older response. Never replay a search or a player reading.
+    func guide<T: Decodable & Sendable>(_ type: T.Type, from address: URL) async throws -> (T, Date?) {
+        let request = Self.request(address)
+        do {
+            let data = try await guideData(request, address: address)
+            try Task.checkCancellation()
+            return (try JSONDecoder().decode(type, from: data), nil)
+        } catch {
+            try Task.checkCancellation()
+            switch error {
+            case Failure.rateLimited:
+                break
+            case let issue as URLError where [.notConnectedToInternet, .timedOut, .networkConnectionLost,
+                                              .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed].contains(issue.code):
+                break
+            default: throw error
+            }
+            guard let cached = session.configuration.urlCache?.cachedResponse(for: request),
+                  let http = cached.response as? HTTPURLResponse, http.statusCode == 200,
+                  let header = http.value(forHTTPHeaderField: "Cache-Control")?.lowercased(),
+                  header.split(separator: ",").contains(where: { $0.trimmingCharacters(in: .whitespaces) == "public" }),
+                  !header.contains("no-cache"), !header.contains("no-store"),
+                  !header.contains("must-revalidate"),
+                  let stamp = http.value(forHTTPHeaderField: "Date").flatMap(Self.httpDate),
+                  stamp <= Date(),
+                  let table = try? JSONDecoder().decode(type, from: cached.data) else { throw error }
+            return (table, stamp)
+        }
+    }
+
+    private func guideData(_ request: URLRequest, address: URL) async throws -> Data {
+        if let pending = pendingGuides[address] { return try await pending.value }
+        let task = Task { try await fetch(request, route: "datasets") }
+        pendingGuides[address] = task
+        defer { pendingGuides[address] = nil }
+        return try await task.value
+    }
+
+    private static func httpDate(_ value: String) -> Date? {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss z"
+        return formatter.date(from: value)
+    }
+
+    private static func request(_ address: URL) -> URLRequest {
         var request = URLRequest(url: address, timeoutInterval: 15)
         request.setValue("PetitPlanetMCP/0.1 (+https://github.com/Wolfsblvt/petit-mcp)", forHTTPHeaderField: "User-Agent")
         request.httpShouldHandleCookies = false
+        return request
+    }
+
+    private func fetch(_ request: URLRequest, route: String) async throws -> Data {
+        if let date = resumeAt[route], date > Date() { throw Failure.rateLimited(date) }
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw Failure.unavailable }
         if http.statusCode == 429 {
             let retry = http.value(forHTTPHeaderField: "Retry-After")
-            let formatter = DateFormatter()
-            formatter.locale = Locale(identifier: "en_US_POSIX")
-            formatter.timeZone = TimeZone(secondsFromGMT: 0)
-            formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss z"
-            let date = retry.flatMap { value in Int(value).map { Date().addingTimeInterval(TimeInterval($0)) } ?? formatter.date(from: value) }
+            let date = retry.flatMap { value in Int(value).map { Date().addingTimeInterval(TimeInterval($0)) } ?? Self.httpDate(value) }
             resumeAt[route] = date
             throw Failure.rateLimited(date)
         }
         if http.statusCode == 404 { throw Failure.missing }
         guard http.statusCode == 200 else { throw Failure.unavailable }
-        return try JSONDecoder().decode(type, from: data)
+        return data
     }
 }

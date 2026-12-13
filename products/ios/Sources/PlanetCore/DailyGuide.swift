@@ -66,10 +66,10 @@ public struct DailyGuide: Decodable, Sendable {
         public let action: String
         public let tasks: [Entry]
 
-        public func goal(sample: Bool) -> PlayGoal {
+        public func goal(sample: Bool, reference: String? = nil) -> PlayGoal {
             var goal = PlayGoal(title: action)
             let source = sample ? "Sample board" : "Miracle Parade · Check each counter in game."
-            goal.setNote((tasks.map(\.details) + [source]).joined(separator: "\n"))
+            goal.setNote((tasks.map(\.details) + [source, reference].compactMap { $0 }).joined(separator: "\n"))
             return goal
         }
     }
@@ -78,8 +78,18 @@ public struct DailyGuide: Decodable, Sendable {
     private let milestones: [Int: String]
     public static let source = URL(string: "https://api.miracleparade.com/v1/datasets/daily-tasks?langs=eng")!
 
+    private var referenceDate: Date?
+    public var offlineNotice: String? { Self.notice(referenceDate) }
+
+    private static func notice(_ date: Date?) -> String? {
+        date.map { "Daily tasks · Saved reference from \($0.ISO8601Format()). Check active tasks in game." }
+    }
+
     public static func load(using reader: CatalogueReader = .shared) async throws -> Self {
-        try await reader.read(Self.self, path: "datasets/daily-tasks", route: "datasets", params: [])
+        let (table, date) = try await reader.guide(Self.self, from: source)
+        var guide = table
+        guide.referenceDate = date
+        return guide
     }
 
     private enum CodingKeys: CodingKey { case sections }
@@ -163,11 +173,14 @@ public struct DailyGuide: Decodable, Sendable {
     /// Entry numbers belong to this saved copy of the table. Never join them to a newer table.
     public struct Checklist: Codable, Equatable, Sendable {
         public let savedAt: Date
+        private let referenceDate: Date?
+        public var offlineNotice: String? { DailyGuide.notice(referenceDate) }
         public let entries: [Entry]
         public private(set) var completed: Set<Int> = []
 
         public init(guide: DailyGuide, openIDs: [Int], at date: Date = .now) {
             savedAt = date
+            referenceDate = guide.referenceDate
             entries = guide.selection(openIDs)
         }
 
@@ -182,6 +195,7 @@ public struct DailyGuide: Decodable, Sendable {
         public var report: String {
             var lines = ["Checklist saved \(savedAt.ISO8601Format()) · \(completed.count) of \(entries.count) checked off.",
                          "Player checkmarks only. Verify these counters in game after a reset."]
+            if let offlineNotice { lines.append(offlineNotice) }
             let remaining = open
             for activity in remaining {
                 lines.append("Unchecked · \(activity.action)")

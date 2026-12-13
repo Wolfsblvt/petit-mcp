@@ -76,6 +76,7 @@ enum SnowfallLookup {
         if useSaved && !matches.isEmpty {
             let plan = try await journal.read(scope)
             if let board = plan.checklist {
+                if let notice = board.offlineNotice { evidence.append(notice) }
                 footprints = Snowfall.Footprints(board.open, savedAt: board.savedAt)
                 if footprints == nil {
                     evidence.append("No unchecked Archiboo rewards on the checklist saved \(board.savedAt.ISO8601Format()).")
@@ -87,6 +88,7 @@ enum SnowfallLookup {
             let daily = try await DailyGuide.load(using: reader)
             let selection = try DailyLookup.select(tasks, in: daily)
             evidence = selection.questions
+            if let notice = daily.offlineNotice { evidence.append(notice) }
             footprints = Snowfall.Footprints(selection.activities)
             if footprints == nil {
                 evidence.append("No confirmed Archiboo amounts for the selected tasks.")
@@ -100,6 +102,7 @@ enum SnowfallLookup {
                              footprints: footprints, at: now)
         }
         lines += evidence
+        if let notice = guide.offlineNotice { lines.insert(notice, at: 0) }
         if matches.isEmpty { lines.append("No matching Keepsakes. Try a shorter English name.") }
         lines.append("Travel Pass rewards require a pass. Confirm redemption in game.\nMiracle Parade · \(SnowfallGuide.source.absoluteString)")
         lines.append(source)

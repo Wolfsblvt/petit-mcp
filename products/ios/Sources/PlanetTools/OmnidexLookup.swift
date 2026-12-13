@@ -29,6 +29,7 @@ enum OmnidexLookup {
             return "Give a discovery count for fish, insects, shore-dwellers, crops or flowers, or open a planet with saved counts."
         }
         let guide = try await OmnidexRewards.load(using: reader)
-        return guide.plan(role: role, readings: readings, counts: counts).report
+        let report = guide.plan(role: role, readings: readings, counts: counts).report
+        return [guide.offlineNotice, report].compactMap { $0 }.joined(separator: "\n")
     }
 }
