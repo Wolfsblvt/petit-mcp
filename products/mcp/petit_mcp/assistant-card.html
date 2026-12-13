@@ -68,6 +68,25 @@
       return node;
     }
     const samePlanet = (role, chosen) => role?.uid === chosen.uid && role?.server === chosen.server;
+    // Update just the affected quotes. Leave form edits and expanded history intact.
+    let priceTimer;
+    function checkPrices() {
+      clearTimeout(priceTimer);
+      const now = Date.now();
+      let next = Infinity;
+      for (const bid of document.querySelectorAll("[data-bid-end]")) {
+        const end = Number(bid.dataset.bidEnd) * 1000;
+        if (end > now) {
+          next = Math.min(next, end);
+          continue;
+        }
+        delete bid.dataset.bidEnd;
+        expireBid(bid);
+      }
+      if (Number.isFinite(next)) priceTimer = setTimeout(checkPrices, Math.min(next - now, 2147483647));
+    }
+    if (typeof expireBid === "function") document.addEventListener("visibilitychange", checkPrices);
+
     function status(text) {
       byId("card").hidden = true;
       byId("status").hidden = false;

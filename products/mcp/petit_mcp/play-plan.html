@@ -772,40 +772,25 @@
       return area;
     }
 
-    // Replace only timed bids. A full render would discard edits in the rest of the visit.
-    let priceTimer;
-    function checkPrices() {
-      clearTimeout(priceTimer);
-      const now = Date.now();
-      let next = Infinity;
-      for (const bid of document.querySelectorAll("[data-bid-end]")) {
-        const end = Number(bid.dataset.bidEnd) * 1000;
-        if (end > now) {
-          next = Math.min(next, end);
-          continue;
-        }
-        const title = bid.querySelector("h1, h2");
-        if (!title) {
-          bid.remove();
-          continue;
-        }
-        delete bid.dataset.bidEnd;
-        title.textContent = "The crop price window has closed.";
-        bid.replaceChildren(title,
-          element("p", "Get a current shop reading before selling or visiting a buyer."));
-        if (hostCapabilities.serverTools && toolArguments !== null) {
-          const options = element("div", "", "options comparison");
-          const check = element("button", "Recheck saved bids");
-          check.type = "button";
-          check.disabled = Boolean(pending);
-          check.onclick = () => choose("the latest saved bids", {});
-          options.append(check);
-          bid.append(options);
-        }
+    function expireBid(bid) {
+      const title = bid.querySelector("h1, h2");
+      if (!title) {
+        bid.remove();
+        return;
       }
-      if (Number.isFinite(next)) priceTimer = setTimeout(checkPrices, Math.min(next - now, 2147483647));
+      title.textContent = "The crop price window has closed.";
+      bid.replaceChildren(title,
+        element("p", "Get a current shop reading before selling or visiting a buyer."));
+      if (hostCapabilities.serverTools && toolArguments !== null) {
+        const options = element("div", "", "options comparison");
+        const check = element("button", "Recheck saved bids");
+        check.type = "button";
+        check.disabled = Boolean(pending);
+        check.onclick = () => choose("the latest saved bids", {});
+        options.append(check);
+        bid.append(options);
+      }
     }
-    document.addEventListener("visibilitychange", checkPrices);
 
     function recommendation(row, heading, sale, plan, skipped) {
       const outing = plan.outing_plan;

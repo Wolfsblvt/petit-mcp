@@ -248,6 +248,8 @@ To catch up after a break, run `uv run petit-plan --state-dir PATH changes`, or 
 
 Use `changes --source "HoYoLAB Planet Card"` or `changes --source "HoYoLAB Battle Chronicle"` to compare counters within one source. These names also work as `source` on `get_observed_changes`, `get_progress_timeline` and `get_returning_player_brief`. The filter applies before choosing a baseline. Keep it when passing the timeline’s `next_since` as the next page’s `since`.
 
+In the **What changed?** card, **Crop bids** shows when the latest price period ends. The label changes to **Bid period ended** when it closes. Historical prices stay visible. Open **Home price history** to see a grade’s earlier quotes, each with its own observation time and period end when available.
+
 The extracted folder contains `read-me.txt` with the local MCP client configuration. The collector and server use the same adjacent `Player` folder, or an explicit `PETIT_STATE_DIR`. Keep that folder when replacing the software. The distribution build takes application sources from the checkout and never needs a player's directory. This is a local Windows route. ChatGPT web and mobile still require remote service access.
 
 ## Catalogue provider

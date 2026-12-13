@@ -1179,6 +1179,11 @@ async def browser_specimen():
                     await page.evaluate("window.requests=[]")
 
                     # The grade lookup has its own date window and stays independent of planet and source.
+                    cutoff = await page.evaluate("Math.floor(Date.now() / 1000) + 600")
+                    current = {**answer.structuredContent, "home_crop_bids": {
+                        **answer.structuredContent["home_crop_bids"], "period_ends_unix": cutoff, "period_expired": False}}
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": current})
+                    await frame.get_by_text("Bid period ends ", exact=False).wait_for()
                     await frame.get_by_text("Home price history").click()
                     history = frame.locator("#price-history")
                     assert await history.get_by_label("Crop grade").input_value() == "1"
@@ -1192,6 +1197,11 @@ async def browser_specimen():
                     await history.get_by_text("Observed low 11 · high 13 Dough per unit").wait_for()
                     await history.get_by_text("1 lower · 0 equal · 0 higher", exact=False).wait_for()
                     assert "13 Dough each" in await history.locator("li").first.inner_text()
+                    assert "Period end" in await history.locator("li").first.inner_text()
+                    await page.clock.fast_forward(600_000)
+                    await frame.get_by_text("Bid period ended", exact=True).wait_for(timeout=3000)
+                    assert await history.locator("li").first.is_visible()
+                    assert "Wheat · 11 → 13" in await frame.locator("#shop").inner_text()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     assert await page.evaluate("requests.length") == 1
                     await page.evaluate("window.requests=[]")

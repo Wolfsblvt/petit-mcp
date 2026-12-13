@@ -27,6 +27,9 @@
     function when(date) {
       return new Date(date).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"});
     }
+    function expireBid(label) {
+      label.textContent = "Bid period ended";
+    }
     function counter(field) {
       return field.replace(".categories.", ".").replaceAll("_", " ").split(".")
         .map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(" / ");
@@ -44,8 +47,15 @@
       if (sources.size && !data.section && !data.listed_bids) {
         section.append(element("p", [...sources].join(" · "), "source"));
       }
-      if (data.period_expired || (data.period_ends_unix != null && data.period_ends_unix * 1000 <= Date.now())) {
-        section.append(element("strong", "Bid period ended"));
+      if (data.period_expired || Number.isFinite(data.period_ends_unix)) {
+        const label = element("strong", "");
+        label.setAttribute("role", "status");
+        if (data.period_expired) expireBid(label);
+        else {
+          label.textContent = "Bid period ends " + when(data.period_ends_unix * 1000);
+          label.dataset.bidEnd = data.period_ends_unix;
+        }
+        section.append(label);
       }
       if (!["ok", "compared"].includes(data.status)) {
         section.append(element("p", gaps[data.status] ?? "Comparison unavailable."));
@@ -114,7 +124,11 @@
       const list = document.createElement("ul");
       for (const point of [...report.timeline].reverse()) {
         const price = point.unit_bid == null ? gaps[point.status] ?? "Price unknown" : point.unit_bid + " Dough each";
-        list.append(element("li", when(point.observed_at) + " · " + price));
+        const item = element("li", when(point.observed_at) + " · " + price);
+        if (point.unit_bid != null && Number.isFinite(point.period_ends_unix)) {
+          item.append(element("p", "Period end · " + when(point.period_ends_unix * 1000), "source"));
+        }
+        list.append(item);
       }
       result.append(list);
     }
@@ -191,6 +205,7 @@
         byId("shop").replaceChildren(element("p", labels.length
           ? "Choose a shared shop to compare its bids and shelves." : "Share a home shop to compare its readings."));
       }
+      checkPrices();
       byId("status").hidden = true;
       byId("card").hidden = false;
     }
