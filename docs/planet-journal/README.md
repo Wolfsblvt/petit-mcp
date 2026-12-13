@@ -1,0 +1,89 @@
+# Your first visit in Planet Journal
+
+## Meaning
+
+Start with a sample planet or plan a few minutes on your own. The journal works on the phone without a companion server. This guide follows the development version for iPhone and iPad. There’s no App Store release yet. To get the app running from source, [open the project in Xcode](../DEVELOPMENT.md#native-game-operations).
+
+## Try a first visit offline
+
+<p align="center">
+  <a href="../images/iphone-first-visit.png"><img src="../images/iphone-first-visit.png" width="216" alt="The Planet journal screen offers Explore a sample planet beside Sprout, just below What should I do first?"></a>
+  <a href="../images/iphone-sample-planet.png"><img src="../images/iphone-sample-planet.png" width="216" alt="The sample planet suggests Dishes and offers Discover a dish beneath its count of seven out of eight."></a>
+</p>
+<p align="center"><em>First launch and a sample planet in the iPhone simulator.</em></p>
+
+1. Tap **Explore a sample planet** beside Sprout. The journal suggests Dishes because the sample has seven of eight discoveries. It can’t tell which dish is missing.
+2. On that planet, open **Daily tasks** and turn on **Shared objectives only**. Find **Water the pear trees**. It appears on both Footprints and Mingle.
+3. Choose **Add to this visit** for **Garden day · Set 1** and for the Mingle task. Tap **Selected (2)**. You should see one activity with two counters.
+4. Choose **Save checklist** and go back to the planet. Mark just the Footprints task done. The Mingle task stays open. Use **Undo** to bring the first one back.
+
+The three sample readings and your practice checklist stay separate from your own history. Leaving the sample discards your edits. Once you save or import a personal reading, the sample link moves beside **My play plan**.
+
+## Explore the guides
+
+| I want to… | Open |
+| --- | --- |
+| Find something to do in the next 15 minutes | [First move](#plan-the-first-move-on-your-phone) |
+| Connect my own planet or see what changed | [Planet Cards and saved readings](saved-data.md#connect-a-planet-or-import-readings) |
+| Do one activity for two boards or bring a gift | [Daily tasks and Neighbor visits](tasks-and-neighbors.md) |
+| Choose a collection, find a creature or check rewards | [Omnidex](omnidex.md) |
+| Discover a dish or check what I can make | [Cooking, crafting and packing](cooking-and-crafting.md) |
+| Buy seeds, compare prices or sell a harvest | [Crops and bids](crops-and-bids.md) |
+| Ask a question with or without Apple Intelligence | [Ask the journal](#ask-the-journal) |
+| Change accounts, export a plan or remove saved data | [Manage saved data](saved-data.md#switch-accounts-or-remove-local-data) |
+
+## Plan the first move on your phone
+
+Open **What should I do first?** on the journal home screen for a recommendation that works offline. After you save a Planet Card or import readings for one planet, the shortcut shows its UID, region and source. Tap it to start with that planet’s plan. With just one saved planet, the shortcut still names and opens it after a restart. With several, it starts on the device plan after a restart or a multi-planet import. Reviewing saved data keeps your selection. Deleting a planet removes it from the choices. The **Plan** menu lets you choose any saved planet or your device plan. Enter the minutes you have today to try a shorter or longer visit. Leaving the field empty uses your saved budget. A planet with a dated Omnidex reading can suggest which category to visit.
+
+Choose **Add goal** on the first-move screen to start a plan. With a time budget, tap **Estimate** beside an untimed goal, or **Edit** beside a goal that does not fit. Saving recalculates this visit using the same time limit. **Edit this plan** also gives access to the selected planet’s readings export through **Transfer play plan**.
+
+Finish the first goal directly from its recommendation. With a time budget, the button shows how much time will remain after subtracting that goal’s estimate. Adjust **Minutes for this visit** if it took longer or less time. Your usual budget stays the same. **Undo finish** reopens the most recent goal and restores the previous visit time unless you’ve changed it. You can also reopen completed goals from the play plan.
+
+Open **Edit this plan** or **My play plan** to save goals with priorities from 1 to 5 and optional time estimates, then set **Time available**. Higher-priority goals get the first chance to fit. At the same priority, shorter estimates go first. A 10-minute goal in a 15-minute session leaves five minutes free. The plan shows goals that exceed the remaining time or need an estimate. Tap a goal to edit, finish, reopen or delete it. Your goals and saved budget survive restarting the app.
+
+For goals specific to a saved planet, open it and choose **Plan this planet visit**. **What should I do next?** uses those goals and can suggest a separate collection visit from a dated reading. In on-device chat, asking “What fits in ten minutes?” can use a one-visit budget while keeping the saved one. **Chat about this plan** on the home plan uses the device goals. Sample-planet edits last for that sample visit.
+
+### Try a different order or time
+
+Use **Note for this goal** to remember where to start or what to bring. For example, “Water my seedlings” can carry “Start by the pond.” The first-move view and assistant include your note when they suggest that goal. You can also ask the assistant to set or clear the note. Finishing and reopening the goal preserves it.
+
+With two or more open goals, tap **Choose a first goal** to put one ahead of your usual priorities for this visit. The phone compares both orders using the same skips and time estimates. It shows which goals move in or out and how many free minutes you gain or lose. A goal that needs an estimate, takes too long or is skipped stays out of automatic packing. **Use usual goal order** restores the original order. Both **Check original visit** and **Check surplus for this visit** follow your choice. The local tools `plan_play_session` and `plan_bag_sale` accept an open `first_goal_id` from `list_play_goals`.
+
+On **What should I do first?**, choose **Skip goal for now** to try another activity. This frees its time for other goals. **Compare this visit’s surplus** leaves out the skipped goal’s ingredients or gifts unless you select it under **Keep ingredients or gifts for later**. Tap **Bring back** to include it again. Closing the first-move screen or switching plans clears these choices. In chat, ask to skip the goal for this visit when planning or comparing surplus. The two local operations accept the same open goal IDs in `skip_goal_ids`.
+
+If a longer visit would change your first scheduled goal, **Try … minutes** offers the shortest budget that would do it. This keeps the goals you skipped and any temporary estimates. For example, a ten-minute goal that won’t fit in four minutes can be tried with six more minutes. The usual budget stays saved. The local assistant reports the extra minutes and the new total in `plan_play_session`.
+
+Choose **Keep all goals** to fit one extra goal without losing any already scheduled. For example, if you have five minutes of watering planned and want to visit your Neighbors for twenty minutes, try twenty-five minutes. A twenty-minute visit could drop watering.
+
+Choose **Try a different time** beside a goal to test a duration for this visit. A temporary estimate changes the suggested order, the time left after finishing and which ingredients or gifts to set aside. Tap **This visit only** and **Use saved time** to restore the usual duration. Both `plan_play_session` and `plan_bag_sale` accept `visit_estimates`, a map from open goal IDs to whole minutes (1–1440). Supply the same estimates with each request. A skip takes precedence over an estimate.
+
+## Ask the journal
+
+Open a saved or sample planet and choose **Ask about this planet**. Choose **What’s in my latest planet reading?** to see its date, source and recorded counts, including planet level when available. You can also ask for a collection recommendation or compare two visits. These questions work offline and use only the planet you opened.
+
+In a new on-device chat, tap **Plan my next move offline** for an immediate recommendation. When you arrive from a visit or harvest, **Check this visit offline** or **Compare this harvest offline** uses the original choices and leaves your draft unsent. Choose **Ask the journal** in the toolbar for the full list of direct answers, even when Apple Intelligence is unavailable. These questions work offline. Try a different visit length or collection focus without changing your defaults. When the offline visit suggests a known Omnidex category, open the matching guide or notes directly below the answer. To compare planet readings or resident lists from a particular visit, turn on **Compare from a date** and select a local time. On the device plan, enter a quantity to price at each recorded home bid.
+
+From **What should I do next?**, choose **Open this play plan**. Add a five-minute goal and go back. A twelve-minute visit now has seven minutes left if that’s your only goal. The direct answer reads your edits and keeps the visit length you entered. Answers about crop counts and Neighbor rounds also link to those records on the current planet. Try **How is my Omnidex coming along?** and then **Find my next reward** on the sample planet. The milestones use the bundled sample table.
+
+Tap **Ask about this visit** to open an unsent question with your time, skipped goals and temporary estimates. For a direct answer without a model, choose **Ask the journal → Check original visit**. On a planet with a saved shop, **Check surplus for this visit** uses those same choices for packing. Both questions use the original goal IDs and the latest journal. Edits to the chat draft stay separate. If you finish or delete a goal while chatting, return to **First move** to open the revised visit.
+
+### Chat on this device
+
+With Xcode 26 or later, **Chat on this device** can open an Apple Foundation Models session on a compatible iPhone with Apple Intelligence enabled and its model ready. Ask about the current planet and follow up within the same conversation. The model can call the local journal operations. The conversation lasts while that chat is open.
+
+If Apple reports that the conversation filled the model’s context, read the journal results above the message before repeating any changes. **Send as new question** starts fresh with the same provider and journal access. Earlier messages stay visible on screen. Restate any details you need in the new question. The app does not automatically retry the interrupted request.
+
+When on-device chat is available, try “Remember to check the market. That takes eight minutes,” then “I finished checking the market.” The local tools can list goals, save estimates and mark goals complete or open again. Check **My play plan** or the selected planet’s plan to see the saved change. A repeated request for the same goal keeps its existing record.
+
+In chat, the links follow the tools that ran. For example, a bag sale opens the same planet’s bag for review, and a dish comparison links to **What can I make?**. Home bids and price targets link to the device’s **Home crop bids** from the personal plan only. Guide links open the corresponding guide without entering a search or saving a goal. Earlier messages keep the readings from that turn.
+
+### Choose Private Cloud Compute
+
+On iOS 27 with an Xcode 27 build, open **Private Cloud Compute** in Planet chat to check Apple cloud availability and read what the model receives. **Start cloud chat** opens a separate conversation. The on-device conversation stays local. Apple receives the cloud conversation, instructions and results from the tools it calls.
+
+The initial choice offers public guides and information you type. Enable **Include this journal** before starting to use your saved records and make changes through chat. Those results can include your planet ID, buyer codes, inventory and notes. Return to Planet chat to continue on device. Starting a new cloud conversation lets you make a new choice.
+
+The simulator can exercise the choice and disclosure. A cloud answer needs a compatible device, available quota and an eligible build. Check [Apple’s access requirements](https://developer.apple.com/private-cloud-compute/) before distribution. The project does not configure a signing entitlement or purchase additional quota. A denied or interrupted request stays with the selected provider.
+
+[Build and run in Xcode](../DEVELOPMENT.md#native-game-operations) · [Native app design](../ios-companion.md)

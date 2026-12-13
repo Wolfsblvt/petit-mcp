@@ -50,7 +50,9 @@ Try the two goals from the example in a fresh journal. These stay in your [local
 - From that planet, open **Recipe guide for this planet → Try a sample cooking goal**. Count ten Wheat and tap **Price the remaining harvest**. Four go into the Sample Garden Loaf and the remaining six would earn 126 Dough at Sample Garden.
 - From the main screen, open **Home crop bids → Explore a sample shop** and enter eight units. Compare 136 Dough at home with 168 at Sample Garden.
 
-**Chat on this device** needs a compatible iPhone with Apple Intelligence ready. Live sign-in and model conversations still need verification on a physical phone. [Run the iPhone app](docs/DEVELOPMENT.md#native-game-operations) · [Native companion design](docs/ios-companion.md)
+**Chat on this device** needs a compatible iPhone with Apple Intelligence ready. Live sign-in and model conversations still need verification on a physical phone.
+
+**[Planet Journal player guide](docs/planet-journal/README.md)** · [Build and test](docs/DEVELOPMENT.md#native-game-operations) · [Native companion design](docs/ios-companion.md)
 
 ## Connect an assistant
 

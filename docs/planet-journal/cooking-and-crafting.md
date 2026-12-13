@@ -1,0 +1,67 @@
+# Cooking, crafting and packing
+
+## Meaning
+
+Look for a new dish, check ingredients or set aside supplies before selling any crops. Count an item once, even when several goals need it.
+
+## Discover a dish
+
+Open **Recipe guide for this planet → Discover a dish** to look for a new recipe before counting the bag. Set an optional Chef Level and cookware. The phone matches English recipe names against this planet’s Dishes notes, leaves out reported discoveries and puts wanted dishes first among matching results. Incomplete conditions stay visible after confirmed matches. Unrecorded dishes may already be known in game. When several recipes share a name, check the recipe ID instead of treating a note as proof for all of them.
+
+Expand a dish to add it to wanted, mark it discovered or open its ingredients and save a cooking goal. Marking a dish keeps the existing clue. **Return … to wanted** corrects the latest discovery. The sample planet uses two offline dishes. On a real planet only the public table and index are needed for the list. The local MCP operation `plan_dish_discoveries` accepts optional `chef_level`, `cookware` and `offset` and returns up to eight ideas. Pass a returned slug to `lookup_cooking_recipe` for details.
+
+Both **Discover a dish** and the public menu under **What can I make?** offer an **Ingredient** filter. Try Wheat or Egg. The phone searches Miracle Parade’s public ingredient list locally. A cooking link or exact ingredient label suggests a dish to check. A label can describe a group such as fruit. The bag comparison puts recipes that explicitly list the selected item first on each page. Another ingredient can still cover the same slot. The assistant can pass an English name or exact forage ID in `ingredient` to `plan_dish_discoveries` or to `find_dishes_from_my_bag` with `browse` enabled.
+
+## What can I make?
+
+On a planet, choose **Recipe guide for this planet → What can I make?** to try each saved dish against the same bag offline, including dishes from completed goals. With three Wheat counted in **Try two recipes together**, the crackers fit and the loaf is one short. Tap a dish to review the dated counts or update a stack.
+
+For new ideas, **Check the menu** compares five public dishes at a time. Enter an optional Chef Level and choose cookware. Missing requirements stay unconfirmed. The phone requests Miracle Parade’s cooking table, recipe index, the selected page of recipe details and applicable crop grades. Bag quantities stay on the phone. The native `find_dishes_from_my_bag` tool uses saved recipes by default. For the public menu set `browse` to true and optionally pass `chef_level`, `cookware` and the previous page’s next `offset`.
+
+## Save a recipe or a craft
+
+Open **Recipe guide** to search Miracle Parade by a recipe name. Select a match to see the listed ingredients, quantities, ingredient options and cooking station when the catalogue supplies them. The lookup sends the search term or recipe slug to the community service. It works before connecting a planet.
+
+Choose **Add cooking goal** to keep those instructions on the phone. Open the goal in **My play plan** to read it offline, set a priority or estimate the time. To keep the dish on one planet, open that planet and choose **Recipe guide for this planet**. In on-device chat, ask “What ingredients did I save for this goal?” Older cooking goals can pick up the instructions by adding the same dish again under its original goal title. Your existing priority, estimate and completion status carry over. The ingredients describe what the dish calls for. Your planet’s inventory and recipe unlocks are separate records.
+
+For furniture and other crafting recipes, **Crafting materials** shows the quantity of each fixed material. Choose **Add crafting goal** in a planet’s guide to save the list and compare multiple crafts with its recorded bag offline. The phone looks up material names by their public catalogue IDs. When no name is available it keeps the ID so you can still record the matching stack.
+
+## Find and count ingredients
+
+When a cooking goal fits this visit, **First move**, the planet journal and local chat tell you which ingredient slot to check for one craft. If the recorded quantities cover it, the recommendation gives the oldest count used and the listed cooking station when known. Open **Check ingredients for…** from the planet or first-move screen to correct a count and see the updated advice.
+
+If a recipe or gift still needs items, choose **Find gathering stops**. The phone compares public locations for the unfilled slots after sharing your bag across the selected goals. A place with two ways to fill the same slot gets credit for one slot. Other items can have a picking or growing clue without a listed stop. Check uncounted stacks before travelling. Only public item and place IDs go to Miracle Parade. The sample cooking goal uses a fictional wheat field.
+
+When Miracle Parade lists a single purchase price at Glenn’s Goods, **Gathering stops** and local assistant answers include a Dough estimate. Repeated ingredients share one line. The estimate skips substitutes, incomplete choices and known grade requirements. Re-save recipes kept before grade support to pick up their requirements. A price does not confirm stock.
+
+For a saved recipe, ask chat “Where could I find the ingredients I’m missing?” The local `lookup_cooking_recipe` tool accepts `find_stops: true` alongside the craft counts and gift goals. With that option off, packing a saved recipe still works offline.
+
+In a planet’s play plan, open the saved cooking goal and choose **Check ingredients in my bag**. Enter the number of crafts and tap a named ingredient to record how many you actually have. Zero means you counted none. Forgetting a count returns it to unknown. A crop matched through the public grade table shares its count with this planet’s crop bag. Other ingredients are kept by catalogue ID. Recipe searches and the grade table come from Miracle Parade. Your counts and the comparison stay on your device.
+
+The packing list assigns each recorded unit to one ingredient slot. When the bag covers the dish, **Price the remaining harvest** sets aside the required units before comparing the device’s saved home and board prices. An estimate leaves all counts intact. In on-device chat try “Can I make two of my saved dish, and what harvest could I sell afterward?” For older saved dishes, adding the recipe again fills in the ingredient IDs used for the comparison.
+
+Finishing a gift or recipe releases its reservation. An older count may include items you just used. The packing list and sale estimate flag those counts for a recheck, including possible ingredient alternatives. Tap the stack in **Crop bag** or the ingredient list and save what you see now. Until then, the estimate assumes the old count still holds. Reopening the goal undoes its warning. Older plans without finish times cannot flag earlier completions.
+
+To try it offline, open **Explore a sample planet → Recipe guide for this planet → Try a sample cooking goal**. Count ten Wheat for the Sample Garden Loaf, then tap **Price the remaining harvest**. Four wheat go into the loaf. Selling the remaining six at Sample Garden would earn 126 Dough at the sample reading time.
+
+### Read counts from screenshots
+
+Open an ingredient or crafting material and choose **Read a bag screenshot**. Check that the selected line belongs to that item, correct the amount and capture time, then choose **Use this count** and **Save**. Your packing list shows the source and date. An exact market-grade match also updates the crop bag. An older image leaves newer counts alone. In the sample recipe, confirming the screenshot’s twelve wheat raises the largest batch to three loaves.
+
+When one image covers several ingredients or gifts, open **Review counts from one screenshot** on the packing list. Check the capture time, choose a recognized line or enter a quantity for each visible stack, then use **Save counts**. Blank fields leave saved counts alone. Zero records an empty stack. A conflict with a newer count stops the whole save. Clear that row to save just the others, or correct the capture time.
+
+## Pack gifts and several recipes
+
+For a saved gift visit on a planet, open the goal and choose **Check this gift in my bag**. Count the exact item, including zero if you have none. From a recipe, expand **Pack gifts too** to set aside one for each selected Neighbor. A gift and a recipe can share a counted stack even when the catalogue labels differ. The app prices only what remains after both fit. In **First move**, a leading gift or recipe opens the packing list with the other gifts and recipes that fit this visit. Finishing a goal never deducts inventory. Update your counts after playing.
+
+The local assistant can pass open gift goal IDs as `gift_goals` on a saved recipe lookup. To record or forget a gift count with `change_crop_bag`, supply its catalogue item ID and use the saved gift goal ID in `recipe_goal_id`. A crop or forage gift saved without the grade table may need to be saved again online before you can enter its count.
+
+For several recipes, open **Make other recipes too** on a planet’s ingredient screen. Enter a craft count beside each additional open goal you want to include. Even if you start with another activity, **Check ingredients for this visit** starts with one craft for each recipe that fits the plan. Clear a field to drop it from this comparison. Look beside the first recipe or gift in **First move**, or under **Pack for this visit** on the planet. The phone shares stacks across the selected goals and shows what each recipe needs before pricing any surplus. Your counts stay in the bag. The selection clears when you leave.
+
+Choose **Try two recipes together** in the sample guide and count ten Wheat. Add one batch of Sample Wheat Crackers to the loaf. Together they use seven Wheat, leaving three worth 63 Dough at the sample reading time. In local chat, ask “Can I make the loaf and crackers together and sell what’s left?” The tool `lookup_cooking_recipe` takes an additional `also_make` list of saved goal IDs and craft counts for the same planet.
+
+Tap **Use largest counted batch (2)** to plan two loaves from those same ten wheat. Pricing the remaining two wheat now gives 42 Dough. The calculation works offline for saved cooking and crafting goals, shares stacks across eligible slots, and keeps your original count. You can also ask on-device chat how many crafts the saved bag covers.
+
+[Compare the surplus at home and at other planets](crops-and-bids.md#price-the-surplus-in-your-bag).
+
+[Planet Journal guide](README.md) · [Plan a visit](README.md#plan-the-first-move-on-your-phone)

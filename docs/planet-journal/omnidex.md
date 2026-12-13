@@ -1,0 +1,51 @@
+# Omnidex discoveries and rewards
+
+## Meaning
+
+Choose a collection from the counts on a saved planet. Keep your own list of names to look for. A count alone can’t identify a missing entry.
+
+## Choose a category
+
+Open a saved planet to see a collection activity when a dated reading includes both counts for an unfinished Omnidex category. The journal suggests the one with the fewest discoveries left and shows the source date. In the sample, Dishes has seven of eight discoveries. Open the in-game Omnidex to inspect individual entries.
+
+Choose **View Omnidex progress** to see unfinished categories, completed ones and counts that need checking. **Closest to finishing** ranks by how many discoveries remain. **Least explored** ranks by the fraction already collected. Your choice is saved for this planet and also changes its next-visit recommendation. In chat, you can ask for the other focus for one visit. A newer reading containing only profile information leaves the dated category reading available.
+
+When a planet or **First move** suggests Dishes, tap **Discover a dish** to compare ideas with that planet’s journal. For Creatures, tap **Plan a creature outing**. Other recognized categories open **My notes** for that category. Adding an entry there selects the category for you. You’ll find the same shortcuts beside unfinished categories in **View Omnidex progress**. In **Ask about this planet**, try **Which collection should I visit?** or **What should I do next?** Planet chat can also show the shortcut when it uses one of those journal tools. The link follows the focus used in that answer, including a one-visit choice. A count of seven out of eight tells you how close you are. Only your own records identify the dishes you’ve tried.
+
+On **First move**, a different suggestion appears only when the two approaches lead to different categories. Tap **Try least explored** or **Try closest to finishing** to compare them without changing your preference. **Ask about this visit** carries your choice into the draft and **Check original visit**. Tap **Use usual focus** to switch back.
+
+## Keep a wanted list
+
+Choose **My collection notes** from a planet’s play plan or Omnidex progress. Add a name and category, mark it **Wanted** and keep a clue about where to look. Mark it **Discovered** after finding it. You can reopen or remove an entry. The list travels with that planet’s plan. Restoring a plan replaces its notes, including when a file contains none.
+
+The planet overview and **First move** show a wanted entry from the recommended category when possible, then fall back to your most recent other request. Choose **Mark … discovered** to record a find and see the next suggestion. **Return … to wanted** records a correction to the most recent find on this screen. Both keep your clue and leave the dated Omnidex totals unchanged.
+
+**Filter by report date** starts at midnight on this device. Choose a different date and time to see entries reported strictly after it, or use **Show all dates**. The filter also works in **Ask the journal → What am I looking for?**. The local MCP collection list accepts a timestamp with a time zone, a category and a state. It includes your clues. Editing a clue changes the report date, so the list alone cannot establish when you first found an item.
+
+Try “I want to find Blue fin in Creatures. Remember to check by the pond.” Later, say “I discovered Blue fin in Creatures.” The assistant can use **What am I looking for?** to check personal records. First-move suggestions favor a wanted entry in the current focus category, then the most recently updated want. These reports never fill gaps in the official totals or count as completed goals.
+
+To copy a name instead, open **My collection notes → Add entry → Read a name from a screenshot**. Choose a line from the image. A stack like “Wheat ×12” suggests “Wheat”. Check the spelling and choose the category and status before saving. New drafts start as **Wanted**. A screenshot cannot establish a discovery or change official totals. Cancel to leave the journal untouched.
+
+## Plan a creature outing
+
+Choose **My collection notes → Plan a creature outing** to search English names and add a creature. Possible islets with more wanted creatures appear first. Choose the season, weather and hour you see in the game. **Location** can narrow the outing to Hexia, Tafa or the Starsea islets. **Any** ranks islets and shows each creature’s clues across locations. A mainland catch window cannot qualify an islet stop. Missing conditions and exact transition hours stay uncertain. Confirm unlocks and sightings in game.
+
+Under **Your targets**, tap **Caught** beside a name to mark it discovered and recalculate the stops. **Undo catch** puts it back on the route. Both keep your clue and leave official counts alone.
+
+On the sample planet, search for **Blue fin** and **Gold beetle**. Sample Bend lists both on a rainy summer night. At noon only the beetle remains possible on that islet. **Later on the islets** suggests checking for the fish at 19:00 if those conditions hold. Choose dry weather and that suggestion disappears. On Hexia at 22:00, check again at 7:00 the next morning for Blue fin. The calculation uses your reported hour, independent of the phone’s time zone.
+
+For a real outing the app reads the public [creatures](https://api.miracleparade.com/v1/critter?langs=eng) and [islets](https://api.miracleparade.com/v1/islet?langs=eng) from Miracle Parade. Your names, notes and filters stay on the phone for matching. The local assistant can call `plan_creature_outing` on a planet with an optional `biome` of `planetoid.hexia`, `planetoid.tafa` or `planetoid.starsea`.
+
+## Check the next reward
+
+Choose **Find my next reward** to compare known counts with the English Miracle Parade milestones. The phone matches Dishes, Furniture and Clothing directly. Enter individual counts for Fish, Insects, Shore-Dwellers, Crops or Flowers when you know them. Leave a field blank for unknown. If several rewards are equally close, choose one to save as a goal. Only the goal and its note persist from this screen. The next Archivist rank uses the latest dated score separately.
+
+Before connecting a planet, open **Omnidex rewards** from the journal home screen or give the counts to chat in **My play plan**. This uses only the counts you enter and saves goals to the device plan. Open a particular planet to include its dated readings.
+
+On the sample planet, enter 0 for Fish to see two equally close sample rewards. In local chat, ask which reward is closest and give any known subgroup counts. The local tool is `plan_omnidex_rewards`. It requests the public table and keeps the selected planet and counts on the phone.
+
+## Luca Arbor
+
+Open **Luca Arbor rewards and costs** on a saved planet to see the next reward from its last dated tree level. You can also use **Luca Arbor guide** before importing a planet and enter a level yourself. Choose a node and enter how much Luca you have to compare its listed milestones. The phone fetches the public English table when you open the guide. It keeps the planet, level and budget on the device. Check which milestone you have unlocked in the game.
+
+[Planet Journal guide](README.md) · [Plan a visit](README.md#plan-the-first-move-on-your-phone)

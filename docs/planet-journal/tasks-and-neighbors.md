@@ -1,0 +1,73 @@
+# Daily tasks and Neighbor visits
+
+## Meaning
+
+Start with the counters you see in the game. A shared objective can give you a reason to do one activity first. Check each board separately to see what counted.
+
+## Match daily tasks
+
+Open **Daily tasks** from the journal for a device checklist or from a planet for that planet’s checklist. With no open goals or saved checklist, **What should I do first? → Match daily tasks** opens the guide with **Shared objectives only** on.
+
+To enter a task without a guide, choose **Add by name** in **Daily tasks** before selecting guide results, or in **Saved checklist**. Pick a board, type the title and add a set number if you see one. **Add task** keeps earlier checkmarks and the original checklist date. Swipe left on a saved counter and choose **Remove** to drop just that counter. Removing the last one clears the list.
+
+Search for a title, set or board. With the shared filter on, a match includes the other boards with the same objective, even under a different title. Turn off the filter to browse every task. When a task repeats across sets, select each open set separately. For example, checking off Set 3 leaves Set 4 open. The local assistant asks which set you mean if several match the same objective.
+
+**Selected** puts shared activities first. To budget time for one, save it as a goal with your own estimate. For the next one-time Bazaar reward, choose **First Bazaar tasks** and enter your completed count.
+
+### Save a checklist and keep it current
+
+If you spot another task after saving, select it in **Daily tasks** and choose **Add to saved checklist**. The journal keeps your original date, tasks and checkmarks. It adds only new counters. A task you typed without a set number already matches that title on that board. Remove it first if you want to use a specific set and its listed rewards instead. **Replace saved checklist** starts over with just the current selection.
+
+If you lose connectivity or Miracle Parade asks the phone to wait, **Daily tasks**, **Omnidex rewards** and **Season of Snowfall** can use a public table still in the phone’s cache. The view and local tools mark the saved reference with its response date. Check the current tasks and rewards in game. Reopen the guide to try refreshing it. iOS can evict cached tables. Your own saved checklist stays in the journal and keeps the reference date if you selected tasks offline.
+
+Choose **Save checklist** to keep the selected tasks in this plan. Open **Saved checklist** from the plan even offline. Mark or reopen each counter separately after checking the game. Goals and the First Bazaar total stay independent. Unsaved selections and the entered total disappear when you leave Daily tasks. The first-move answer suggests an open activity without assigning it a duration. In **What should I do first?** or on the planet, use **Mark done** for each board that actually counted it. Undo the last check there, or reopen any counter in **Saved checklist**. These buttons leave your goals and available minutes alone. On another device calendar day it asks you to verify the tasks. The app never assumes a game reset. Clear the checklist or confirm a replacement to start fresh.
+
+### Ask about tasks in chat
+
+The local assistant can use `add_saved_task` with `board`, `title` and an optional `set` in an open plan. Tasks entered by name stay separate from guide entries. Check the objective in game. The Keepsake budget counts only rewards from the guide.
+
+To keep guide rewards, ask the assistant to save the matching tasks once you’ve confirmed which ones are open. `save_daily_tasks` takes an `open` list using the same board, title and set fields as `plan_daily_tasks`. If any task is missing or ambiguous, the whole request waits for clarification. Retrying a confirmed selection keeps earlier checkmarks. Public guide chat has no access to the saved list.
+
+Ask the local assistant for a partial name like “wheel” or a set like “Set 3”. On your own plan, a task or visit answer links to **Open Daily tasks**. The phone’s `search_daily_tasks` accepts a `query` and an optional `board`. Set `shared_only` to `true` to find shared objectives with or without a search word.
+
+Ask **What’s left on my checklist?** for the saved date, unchecked objectives and completed counters in this plan. This offline answer uses the same saved copy as the checklist. In chat, name the board and counter to check it off or reopen it. The assistant can use `list_saved_tasks` and `set_saved_task_done` to change one local checkmark. Replacing the list gives the new counters fresh IDs, even when the same objective appears again. Ask how much a Keepsake would cost after the unchecked rewards on your saved list. The budget reads the current checkmarks with `use_saved_checklist` and keeps those potential earnings separate from your reported balance. If an unchecked Footprint lists Archiboos, **Compare unchecked Footprints** opens the Keepsake budget with those potential earnings. Verify the tasks are still available in game. Checked tasks do not contribute, and your balance changes only when you enter it.
+
+The local `plan_daily_tasks` tool takes an array named `open` of board and title pairs, an optional set number per entry, and an optional `bazaar_first_completed` count. The English Miracle Parade table is fetched in full. Matching stays on the device. Verify active tasks, seasonal rewards and progress counters in game.
+
+## Season of Snowfall
+
+Open **Season of Snowfall** to look up a Neighbor Keepsake or check a move-in invitation. The phone loads the English reward table from Miracle Parade. Enter your last completed stage, the amount still needed for the next stage and your Archiboo balance. Blank means unknown. The calculator counts a shared stage once and keeps extra copies separate. Travel Pass items require a pass. Check your redemption status in game.
+
+To see whether today’s tasks could cover the gap, start in **Daily tasks**. Add the open Footprints you see, tap **Selected**, then **Compare Snowfall Keepsakes**. Choose a reward and enter your progress and balance. During the season the estimate shows how much you need now and what would remain if you collected the listed rewards. The on-phone tool `plan_snowfall_keepsake` accepts the same `open` list as `plan_daily_tasks`. A shared objective on a Mingle board adds no Archiboos.
+
+The [official invitation conditions](https://planet.hoyoverse.com/en-us/news/168255) work offline. Report current Starsea encounters and Bond level for one Neighbor. The local assistant has the same two operations through `plan_snowfall_keepsake` and `plan_snowfall_invitation`. Only a saved goal and its editable note persist. For an offline example, choose **Frost sail** on the sample planet. With stage 0 complete, 2 left on the first stage and 3 on hand, the shortfall is 7.
+
+## Plan a Neighbor visit
+
+On a saved planet, open **Resident roster** to see who appeared on its most recent card with a Neighbor list. The source and date appear beneath the names. The roster works offline and identifies any entries the card left unnamed. Tap a name to open the gift guide with the search filled in. **Find Neighbor** sends the name to the public catalogue. You can also choose **Which Neighbors were listed?** in **Ask about this planet**. A newer reading with only a resident count leaves the dated list available.
+
+When two dated cards for that planet include rosters, the roster also shows newly listed names, names no longer listed, and how many entries had no name on each card. Ask **Who changed on my resident list?** for the same comparison. In chat, give a date and time zone to compare with the last roster saved by that point. A card without a roster says nothing about who was there.
+
+Open **Plan Neighbor visits** from the roster or the first-move screen to record whom you visited. The round suggests a listed Neighbor with no recorded visit first, then the least recently visited. A Neighbor you mark today leaves today’s suggestions. Undoing that mark restores any earlier visit history. Today follows the device calendar. Visit marks stay on this planet in this journal. On-device chat can read the round and record or correct a visit when you ask.
+
+Open **Resident birthdays** from **First move** or **Resident roster** and choose the in-game date. A birthday on that date offers a visit stop. Marking or undoing it updates the same device-day report as **Plan Neighbor visits**. A visit leaves any gift goal open until you finish it. The next seven days include that date. The phone matches the dated names locally against the English Miracle Parade calendar. Missing birthdays and uncertain names appear separately. Tap a birthday on your own planet to choose a gift. An open gift plan appears beside the birthday, so you can check your bag before setting out. The local assistant can use **plan_resident_birthdays** with the same starting date.
+
+### Choose a gift
+
+Open **Neighbor gift guide**, enter a Neighbor’s name and select a match to see their listed birthday and gift reactions. You can also ask on-device chat what to bring them. The app looks up public catalogue entries and resolves the listed gift IDs to names. Conflicting reactions appear together. A gift missing from the catalogue has an unknown reaction. Check your bag before setting out.
+
+Choose **Gift to bring** and **Save gift visit** to put that visit in the plan you opened. Changing the gift for an open visit preserves its priority and time estimate. Once you finish the visit, you can plan another. **What should I do first?** includes the selected gift when the visit fits. The gift, catalogue reaction, date saved and source remain available offline in the goal. The local assistant can also look up a gift, save the visit when asked, and read it back from this plan.
+
+[Check gifts against your bag](cooking-and-crafting.md#pack-gifts-and-several-recipes).
+
+## Memos and unlocks
+
+Open **Memos and unlocks** to browse feature requirements or search by title, Neighbor name or catalogue ID. The phone downloads the English Miracle Parade quest table and filters it locally. A story may span several stages. Check the current objective in the game and edit the suggested note before saving a goal. Opening the guide on a planet saves to that planet’s plan. The main guide uses the device plan.
+
+To try it offline, open **Explore a sample planet → Memos and unlocks** and plan the Orchard ferry. Two sample Memos share the required title. The guide keeps both clues visible so you can choose the relevant step.
+
+## Web check-in rewards
+
+Open **Web check-in rewards → Read this month’s rewards** for the public [HoYoLAB web event](https://act.hoyolab.com/planet/mx-community/signin/index.html#/pages/index?act_id=e202611201450041&biz=planet). Enter the number of rewards you’ve claimed this month to find the next one in order. With **Explore sample rewards**, enter 1 to see the tea at claim 2. Choose **Sample pear** under **Find a reward** to see how many more check-ins it takes to reach the next pear at claim 4. Clear the count to see the first occurrence. Your selection stays on this screen. The local tool `get_web_check_in_calendar` accepts optional `days_claimed` and `reward` (English name) in chat. The calendar cannot tell whether you’ve checked in today. Use **Open official web check-in** to see your account on HoYoLAB.
+
+[Planet Journal guide](README.md) · [Plan a visit](README.md#plan-the-first-move-on-your-phone)

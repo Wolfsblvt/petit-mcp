@@ -1,0 +1,48 @@
+# Planet Cards and saved data
+
+## Meaning
+
+A saved Planet Card and an import from Files can describe the same planet. The journal keeps their readings and plans separate. Check the source, UID and server when choosing a plan.
+
+## Connect a planet or import readings
+
+To try reading directly, choose **Open HoYoLAB Planet Card**, sign in on the provider page and open the planet you want to keep. Choose **Review this card**, check the UID, region and progress, then choose **Save to this device**. The saved card is available offline. It records the planet you chose to view. Account ownership and other roles are still unverified. If the provider declines the read, check the sign-in and use **Reopen card**. The first-party data read has worked in a signed-in desktop browser. Physical iPhone sign-in and live reads still need verification.
+
+**Import progress readings** reads the Planet Card and Chronicle observations from a `petit-data export-readings` JSON file through Files.
+
+## Compare two readings
+
+On the sample planet, open the oldest **Synthetic Planet Card**. Compare it with the latest reading to see the warning about mixed sources. Go back and choose **Compare with latest from Synthetic Planet Card**. Dishes rose from six to seven. Expand **Unfinished collections with the same count** to see Plants at three of eight on both cards.
+
+To catch up after a break, open an older entry under **Saved readings** and choose **Compare with latest reading**. Both sources and dates appear above the changed counters. Expand either list of counters seen in just one reading to check coverage. The local assistant can also compare from a timestamp, using this planet’s last saved reading at or before that time.
+
+If a different source supplied the latest reading, you can also compare with the newest later reading from the original source when one exists. Expand **Unfinished collections with the same count** to see matching counts and totals, least complete first. The local journal answer includes these too. Neither comparison infers how you spent the time between readings.
+
+## Switch accounts or remove local data
+
+**Switching accounts on the same phone?** Clear the website sign-ins. When **Website data cleared** appears, tap **Review home crop bids** before saving a new shop display. Starmigo supplies no planet ID. Keeping both accounts’ displays in one history can make the journal compare prices and stock across accounts. Anyone using the app on this device can still open saved readings after sign-out.
+
+| What you want to do | Where to go | What changes |
+| --- | --- | --- |
+| Sign in again | **Connection → Clear game website sign-ins → Clear sign-in** | Clears the app’s website data for both HoYoLAB and Starmigo. Saved readings, plans and shop history stay. |
+| Forget a previous account’s shop history | **Home crop bids → Clear shop history → Forget all displays and buyer listings** | Removes the displays, shelves and buyer list and cancels the shop reminder. Price targets and bag counts stay. |
+| Remove one saved planet | **Connection → Manage saved data → Planet Cards** or **Imported planets** | Check the source, UID, server and counts before choosing **Delete this planet**. It removes the readings, rosters and plan for that planet in that journal. A copy under the other source stays. |
+| Reset the device plan | **Connection → Manage saved data → My device plan → Clear device plan** | Clears device goals, the device checklist, preferences and price watches. Planet plans, shop history and reminders stay. |
+
+These controls leave exported files in Files. If you shared or copied a file elsewhere, manage those copies separately. To keep a planet before deleting it, [export both its plan and its readings](#move-a-planet-or-play-plan). There is no undo. If only the plan was cleared, the app tells you and you can review the remaining readings again.
+
+## Move a planet or play plan
+
+To move a saved plan to another installation, open **My play plan → Transfer play plan** for device goals, or **Plan this planet visit → Transfer play plan** on the planet you want to move. Choose **Export this plan to Files** and a private location accessible from the other installation. The JSON file contains that plan’s goals (including completed ones), recipe and gift details, bag counts, visits, time budget and collection focus. A planet plan also includes its UID and server.
+
+For a planet, **Save both files in Planet Journal** saves a copy of the readings and the play plan in **Files → On My iPhone → Planet Journal**. The two JSON files share a timestamp. Check that the app shows both names. If only the readings could be written, keep that file and export the plan separately. These files contain your planet ID and personal progress. Keep them private and move both to the new device before removing the old app.
+
+To choose another location for the readings, use **Export this planet’s readings to Files** on the same screen. This second file holds the selected planet’s saved dates, sources, progress counters and observed resident rosters. You can keep these exports in **On My iPhone → Planet Journal** and share them from Files, or save them to another private location. On the new installation, choose **Import progress readings** from the journal home screen. In Files, use **Browse** to open the folder where you saved or received the readings file. Select it to add the planet under **Imported planets**.
+
+Open the matching planet’s plan or **My play plan** for device goals. Choose **Import a plan from Files**, select the play-plan file, review the two summaries and tap **Restore this plan** to replace the selected plan. The file includes any saved checklist and checkmarks. Restoring a file without one clears the current checklist. Export the current version first if you want to keep both. Other planets keep their own plans. Market observations and website sign-ins live separately.
+
+When exporting separately, check the destination before saving each file. Files can reopen **On My iPhone** even if you saved the first file in **Planet Journal**. Open the same private folder for both files so you can find them together.
+
+If you copy an export into the **Planet Journal** folder in Files, its name appears directly in the app when you import. Tap the readings file on the home screen and the plan file in the corresponding play plan. Use **Browse other locations…** to pick a file from iCloud or another provider.
+
+[Planet Journal guide](README.md) · [Plan a visit](README.md#plan-the-first-move-on-your-phone)
