@@ -10,6 +10,12 @@ Ask “How many web check-ins until I get more Stone?” The **Web check-in** ca
 
 Enter **Claims this month** and choose **Find a reward**. If the reward appears several times, the card finds the next occurrence after that count. Clear the count to see the first occurrence. Trying another number stays in the card and leaves your account status unchanged. Check HoYoLAB for availability today.
 
+## Choose a dish
+
+Ask “What new dish could I try with Egg on this planet?” In a client that supports MCP Apps, the **Discover a dish** card lets you change the ingredient, Chef Level and cookware. Choose **Compare with my bag** to include dishes you already know and check each one against the same recorded stacks. **Show discovery ideas** works even with an empty bag.
+
+Open a dish, enter how many times you want to make it and choose **Check my bag**. A recipe that names fruit might allow several substitutes. The result shows the stacks used in this estimate, their dates and any unfilled quantities. An uncounted stack could still cover a gap. The comparison leaves your counts and discoveries alone.
+
 ## Read a play plan
 
 Open **Goals outside this plan** to estimate an untimed goal or try a shorter step. For example, with three minutes left, select a four-minute watering goal, enter `3` and choose **Try estimate**. The card sends your estimate to the assistant and replans the visit. When everything fits, the section is called **Goal times**. **Use saved estimates** clears all visit-only estimates. Your journal keeps its original times. In chat, ask to try a time for this visit only. The planner accepts `visit_estimates` in minutes by open goal ID.

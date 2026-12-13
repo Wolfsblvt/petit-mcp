@@ -41,6 +41,7 @@ CHANGES_VIEW = "ui://petit-planet/changes-v1.html"
 SEED_VIEW = "ui://petit-planet/seed-shopping-v1.html"
 SNOWFALL_VIEW = "ui://petit-planet/snowfall-v1.html"
 CHECK_IN_VIEW = "ui://petit-planet/web-check-in-v1.html"
+DISH_VIEW = "ui://petit-planet/dishes-v1.html"
 CARD_META = {"ui": {"csp": {"connectDomains": [], "resourceDomains": []}}}
 _browser_lock = asyncio.Lock()
 
@@ -205,7 +206,7 @@ async def search_catalogue(query: Annotated[str, Field(min_length=1, max_length=
 @mcp.tool(annotations=READ_SOURCE)
 async def match_catalogue_names(names: Annotated[list[Name], Field(min_length=1, max_length=500)],
                                 language: Language = "eng",
-                                kind: Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,119}$")] | None = None) -> dict:
+                                kind: Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,119}$")] | None = None) -> dict[str, Any]:
     """Match names transcribed from an Omnidex page locally. Supply a known catalogue kind to narrow homonyms.
     Pass confirmed entries to record_collection_page with the player's reported state. Matching alone saves nothing."""
     result = await catalogue.match_names(names, language, kind=kind)
@@ -350,29 +351,27 @@ def list_collection_entries(uid: PlanetUid, server: Region, state: EntryState | 
     return journal().collection_entries(uid, server, state, category, limit, offset, since=since)
 
 
-@mcp.tool(annotations=READ_SOURCE)
+@mcp.tool(title="Discover a dish", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
 async def plan_dish_discoveries(uid: PlanetUid, server: Region, chef_level: recipes.ChefLevel | None = None,
                                 cookware: recipes.Cookware | None = None, language: Language = "eng",
                                 limit: Annotated[int, Field(ge=1, le=25)] = 8, offset: Annotated[int, Field(ge=0)] = 0,
-                                ingredient_id: recipes.IngredientId | None = None) -> dict:
+                                ingredient_id: recipes.IngredientId | None = None) -> dict[str, Any]:
     """Find dishes missing from this planet's journal. Optionally filter by a forage ingredient ID.
     Check ingredient labels against plan_recipe before assuming a grade fits."""
     states = journal().recipe_collection_states(uid, server)
-    return await recipes.discoveries(states, chef_level, cookware, language, limit, offset,
-                                     ingredient_id=ingredient_id)
+    return await recipes.dish_page(states, None, uid, server, chef_level, cookware, language, limit, offset, ingredient_id)
 
 
-@mcp.tool(annotations=READ_SOURCE)
+@mcp.tool(title="Cook from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
 async def find_dishes_from_my_bag(uid: PlanetUid, server: Region, chef_level: recipes.ChefLevel | None = None,
                                   cookware: recipes.Cookware | None = None, language: Language = "eng",
                                   limit: Annotated[int, Field(ge=1, le=12)] = 6, offset: Annotated[int, Field(ge=0)] = 0,
-                                  ingredient_id: recipes.IngredientId | None = None) -> dict:
+                                  ingredient_id: recipes.IngredientId | None = None) -> dict[str, Any]:
     """Compare dishes against dated bag counts. Optionally filter by a forage ingredient ID.
     A listed alternative can fit a slot even if another stack was used in the estimate."""
     book = journal()
-    return await recipes.pantry_dishes(book.recipe_collection_states(uid, server), book.ingredient_counts(uid, server),
-                                       uid, server, chef_level, cookware, language, limit, offset,
-                                       ingredient_id=ingredient_id)
+    return await recipes.dish_page(book.recipe_collection_states(uid, server), book.ingredient_counts(uid, server),
+                                   uid, server, chef_level, cookware, language, limit, offset, ingredient_id)
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -445,7 +444,7 @@ def forget_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId) -> 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
                                    crafts: Annotated[int, Field(ge=1)] = 1, language: Language = "eng",
-                                   find_stops: bool = False) -> dict:
+                                   find_stops: bool = False) -> dict[str, Any]:
     """Compare a recipe with dated counts and show the largest counted batch. Set find_stops for missing ingredient locations."""
     recipe = await recipes.plan(slug, crafts, language)
     if recipe["status"] != "ok":
@@ -952,6 +951,11 @@ def _assistant_card(filename: str) -> str:
 
 def register_cards(app: FastMCP, *, check_in_tool: Literal["get_web_check_in", "get_web_check_in_calendar"]) -> None:
     """Offer the same self-contained resources on both planning servers."""
+    @app.resource(DISH_VIEW, title="Dish guide", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+    def dish_view() -> str:
+        """Browse discoveries and compare dishes with the selected planet’s recorded ingredients."""
+        return _assistant_card("dishes.html")
+
     @app.resource(CHECK_IN_VIEW, title="Web check-in", mime_type="text/html;profile=mcp-app", meta=CARD_META)
     def check_in_view() -> str:
         """Browse the returned calendar and compare claim counts inside the card."""

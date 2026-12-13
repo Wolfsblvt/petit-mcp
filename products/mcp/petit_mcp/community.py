@@ -37,7 +37,7 @@ from .market import include_price_watches
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedRoster, SubmittedSeedBoard, SubmittedShop, workspace_market_inputs, workspace_watch_results
 from .progress import CollectionFocus, ReadingSource, collection_progress, collection_suggestion, compare_readings, progress_timeline
 from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, plan_goals, session_settings
-from .server import (CHANGES_VIEW, CHECK_IN_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SNOWFALL_VIEW, register_cards,
+from .server import (CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SNOWFALL_VIEW, register_cards,
                      GoalId, Language, READ_LOCAL, READ_SOURCE,
                      find_item_uses, get_catalogue_entry, match_catalogue_names,
                      plan_crop_care, plan_memo, plan_neighbor_visit, plan_recipe, plan_snowfall_keepsake, search_catalogue,
@@ -958,29 +958,27 @@ def application(settings: CommunitySettings, keys=None):
         """List latest player reports with notes. Filter by state, category or reports strictly after since."""
         return await journal.collection_entries(player_subject(), uid, server, state, category, limit, offset, since=since)
 
-    @app.tool(annotations=READ_SOURCE)
+    @app.tool(title="Discover a dish", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
     async def plan_dish_discoveries(uid: PlanetUid, server: Region, chef_level: recipes.ChefLevel | None = None,
                                     cookware: recipes.Cookware | None = None, language: Language = "eng",
                                     limit: Annotated[int, Field(ge=1, le=25)] = 8, offset: Annotated[int, Field(ge=0)] = 0,
-                                    ingredient_id: recipes.IngredientId | None = None) -> dict:
+                                    ingredient_id: recipes.IngredientId | None = None) -> dict[str, Any]:
         """Find dishes missing from this planet's journal. Optionally filter by a forage ingredient ID.
         Check ingredient labels against plan_recipe before assuming a grade fits."""
         states = await journal.recipe_collection_states(player_subject(), uid, server)
-        return await recipes.discoveries(states, chef_level, cookware, language, limit, offset,
-                                         ingredient_id=ingredient_id)
+        return await recipes.dish_page(states, None, uid, server, chef_level, cookware, language, limit, offset, ingredient_id)
 
-    @app.tool(annotations=READ_SOURCE)
+    @app.tool(title="Cook from my bag", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
     async def find_dishes_from_my_bag(uid: PlanetUid, server: Region, chef_level: recipes.ChefLevel | None = None,
                                       cookware: recipes.Cookware | None = None, language: Language = "eng",
                                       limit: Annotated[int, Field(ge=1, le=12)] = 6, offset: Annotated[int, Field(ge=0)] = 0,
-                                      ingredient_id: recipes.IngredientId | None = None) -> dict:
+                                      ingredient_id: recipes.IngredientId | None = None) -> dict[str, Any]:
         """Compare dishes against dated bag counts. Optionally filter by a forage ingredient ID.
         A listed alternative can fit a slot even if another stack was used in the estimate."""
         player = player_subject()
         states = await journal.recipe_collection_states(player, uid, server)
         records = await journal.ingredient_counts(player, uid, server)
-        return await recipes.pantry_dishes(states, records, uid, server, chef_level, cookware, language, limit, offset,
-                                           ingredient_id=ingredient_id)
+        return await recipes.dish_page(states, records, uid, server, chef_level, cookware, language, limit, offset, ingredient_id)
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | None = None,
@@ -1052,7 +1050,7 @@ def application(settings: CommunitySettings, keys=None):
     @app.tool(annotations=READ_SOURCE)
     async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
                                        crafts: Annotated[int, Field(ge=1)] = 1, language: Language = "eng",
-                                       find_stops: bool = False) -> dict:
+                                       find_stops: bool = False) -> dict[str, Any]:
         """Compare a recipe with dated counts and show the largest counted batch. Set find_stops for missing ingredient locations."""
         player = player_subject()
         recipe = await recipes.plan(slug, crafts, language)

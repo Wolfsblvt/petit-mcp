@@ -359,6 +359,14 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(guide.mimeType, "text/plain")
                     self.assertIn("what_should_i_do_next", guide.text)
                     tools = {t.name: t for t in (await session.list_tools()).tools}
+                    for name in ("plan_dish_discoveries", "find_dishes_from_my_bag"):
+                        uri = tools[name].meta["ui"]["resourceUri"]
+                        self.assertEqual(uri, "ui://petit-planet/dishes-v1.html")
+                        self.assertEqual(tools[name].meta["securitySchemes"], [{"type": "oauth2", "scopes": [READ]}])
+                        view, = (await session.read_resource(resources[uri].uri)).contents
+                        self.assertIn("Compare with my bag", view.text)
+                    for name in ("plan_dish_discoveries", "find_dishes_from_my_bag", "match_catalogue_names", "plan_recipe_from_journal"):
+                        self.assertIsNotNone(tools[name].outputSchema)
                     for name in ("what_should_i_do_next", "get_returning_player_brief", "plan_snowfall_keepsake",
                                  "plan_seed_shopping", "get_web_check_in_calendar"):
                         tool = tools[name]
@@ -1124,6 +1132,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         known = await answer(bob, "plan_dish_discoveries", filtered)
                         grade = await answer(bob, "find_dishes_from_my_bag", filtered)
                     self.assertEqual(leads["dishes"][0]["ingredient_match"], "recipe_link")
+                    self.assertFalse(leads["menu"]["compare_bag"])
+                    self.assertEqual(leads["role"], role)
+                    self.assertEqual(grade["menu"]["ingredient_id"], filtered["ingredient_id"])
+                    self.assertTrue(grade["menu"]["compare_bag"])
                     self.assertEqual(known["dishes"], [])
                     self.assertEqual(grade["dishes"][0]["ingredient_match"], "unconfirmed")
                     self.assertEqual(empty["status"], "needs_bag_counts")

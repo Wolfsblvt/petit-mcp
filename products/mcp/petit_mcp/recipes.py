@@ -145,6 +145,18 @@ async def plan(slug: str, crafts: int, language: str) -> dict:
             "coverage": "Choose alternatives within each slot. Missing counts or unlisted requirements are unknown. Check your bag and recipe unlock in game."}
 
 
+async def dish_page(states: dict[str, str], records: list[dict] | None, uid: str, server: str, chef_level: int | None,
+                    cookware: str | None, language: str, limit: int, offset: int, ingredient_id: IngredientId | None) -> dict:
+    """Keep the menu’s planet and applied filters with the result, including an empty bag."""
+    if records is None:
+        page = await discoveries(states, chef_level, cookware, language, limit, offset, ingredient_id=ingredient_id)
+    else:
+        page = await pantry_dishes(states, records, uid, server, chef_level, cookware, language, limit, offset, ingredient_id)
+    return {**page, "role": {"uid": uid, "server": server},
+            "menu": {"compare_bag": records is not None, "chef_level": chef_level, "cookware": cookware,
+                     "language": language, "limit": limit, "offset": offset, "ingredient_id": ingredient_id}}
+
+
 async def pantry_dishes(states: dict[str, str], records: list[dict], uid: str, server: str, chef_level: int | None,
                         cookware: str | None, language: str, limit: int, offset: int,
                         ingredient_id: IngredientId | None = None) -> dict:

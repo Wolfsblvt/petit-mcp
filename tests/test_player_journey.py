@@ -38,7 +38,7 @@ class PlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertTrue(tools["search_daily_tasks"].annotations.readOnlyHint)
                     if visit == 0:
                         for name in ("what_should_i_do_next", "get_returning_player_brief", "plan_snowfall_keepsake",
-                                     "plan_seed_shopping", "get_web_check_in"):
+                                     "plan_seed_shopping", "get_web_check_in", "plan_dish_discoveries", "find_dishes_from_my_bag"):
                             view_uri = tools[name].meta["ui"]["resourceUri"]
                             view = (await client.read_resource(view_uri)).contents[0]
                             self.assertEqual(view.mimeType, "text/html;profile=mcp-app")

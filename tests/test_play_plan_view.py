@@ -1853,6 +1853,81 @@ async def browser_specimen():
                     await frame.get_by_text("Recent claims").click()
                     await frame.locator("#history li").get_by_text("1 × Tea").wait_for()
                     assert await page.evaluate("requests.length") == 0
+
+                    # Check an empty bag, then browse, filter and scale one dish without changing any records.
+                    role = {"uid": "123", "server": "garden"}
+                    empty = await client.call_tool("find_dishes_from_my_bag", role)
+                    assert empty.structuredContent["status"] == "needs_bag_counts"
+                    tools = {t.name: t for t in (await client.list_tools()).tools}
+                    uri = tools["find_dishes_from_my_bag"].meta["ui"]["resourceUri"]
+                    assert tools["plan_dish_discoveries"].meta["ui"]["resourceUri"] == uri
+                    source = (await client.read_resource(uri)).contents[0].text
+                    await page.evaluate("window.ready=false; window.requests=[]")
+                    await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
+                    await page.wait_for_function("window.ready")
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": role})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": empty.structuredContent})
+                    await frame.get_by_text("Record a positive count", exact=False).wait_for()
+
+                    async def dish_request(number, name):
+                        await page.wait_for_function("n=>requests.length===n", arg=number, timeout=5000)
+                        message = await page.evaluate("requests.at(-1)")
+                        assert message["params"]["name"] == name, message
+                        return message["id"], message["params"]["arguments"]
+
+                    await frame.get_by_role("button", name="Show discovery ideas").click()
+                    request_id, args = await dish_request(1, "plan_dish_discoveries")
+                    assert args == {**role, "limit": 8, "offset": 0, "language": "eng", "chef_level": None,
+                                    "cookware": None, "ingredient_id": None}
+                    menu = {**empty.structuredContent["menu"], "compare_bag": False, "limit": 8}
+                    dish = {"name": "Pear Tart", "recipe_id": "recipe.9", "slug": "pear-tart", "journal_state": "wanted",
+                            "chef_level": 2, "cookware": "Oven"}
+                    ideas = {"role": role, "menu": menu, "status": "ok", "dishes": [dish], "matching_or_unconfirmed": 1}
+                    await deliver(id=request_id, result={"structuredContent": ideas})
+                    await frame.get_by_text("Ingredient, Chef Level and cookware").click()
+                    await frame.get_by_label("Ingredient name or forage ID").fill("Pear")
+                    await frame.get_by_label("Chef Level", exact=True).fill("2")
+                    await frame.get_by_label("Cookware", exact=True).fill("Oven")
+                    await frame.get_by_role("button", name="Apply filters").click()
+                    request_id, args = await dish_request(2, "match_catalogue_names")
+                    assert args == {"kind": "forage", "language": "eng", "names": ["Pear"]}
+                    pear = {"id": "forage.7", "name": "Pear"}
+                    await deliver(id=request_id, result={"structuredContent": {"status": "ok", "matched": {"Pear": pear}}})
+                    request_id, args = await dish_request(3, "plan_dish_discoveries")
+                    assert args["ingredient_id"] == pear["id"] and args["chef_level"] == 2 and args["cookware"] == "Oven"
+                    filtered = {**menu, "ingredient_id": pear["id"], "chef_level": 2, "cookware": "Oven"}
+                    await deliver(id=request_id, result={"structuredContent": {**ideas, "menu": filtered,
+                        "ingredient": {"item": pear}, "dishes": [{**dish, "ingredient_match": "ingredient_label"}]}})
+                    await frame.get_by_text("Pear Tart", exact=True).click()
+                    await frame.get_by_text("Ingredient label only").wait_for()
+                    await frame.get_by_label("Crafts for Pear Tart", exact=True).fill("2")
+                    check = frame.get_by_role("button", name="Check my bag for Pear Tart")
+                    await check.click()
+                    request_id, args = await dish_request(4, "plan_recipe_from_journal")
+                    assert args == {**role, "slug": "pear-tart", "crafts": 2, "language": "eng"}
+                    stock = {"role": role, "status": "need_more_ingredients", "batch_capacity": {"crafts_from_counted_stacks": 1},
+                             "records_used": [{"item_id": "forage.7", "name": "Pear", "observed_at": observed}],
+                             "slots": [{"label": "Fruit", "needed": 4, "use": {"forage.7": 3}, "unfilled": 1}]}
+                    batch = {"recipe_id": "recipe.9", "crafts": 2, "requirements": [{"alternatives": [pear]}]}
+                    await deliver(id=request_id, result={"structuredContent": {**batch,
+                        "stock_comparison": {**stock, "role": {**role, "server": "other"}}}})
+                    await frame.get_by_text("Couldn’t confirm the recipe", exact=False).wait_for()
+                    assert "Use 3" not in await frame.locator("#card").inner_text()
+                    await check.click()
+                    request_id, _ = await dish_request(5, "plan_recipe_from_journal")
+                    await deliver(id=request_id, result={"structuredContent": {**batch, "stock_comparison": stock}})
+                    await frame.get_by_text("Crafts from counted stacks · 1").wait_for()
+                    assert "Use 3 × Pear" in await frame.locator("#card").inner_text()
+                    assert "1 more needed" in await frame.locator("#card").inner_text()
+                    assert "Ingredient label only" not in await frame.locator("#card").inner_text()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await frame.get_by_role("button", name="Compare with my bag").click()
+                    request_id, args = await dish_request(6, "find_dishes_from_my_bag")
+                    assert args["limit"] == 6 and args["ingredient_id"] == pear["id"]
+                    await deliver(id=request_id, result={"structuredContent": ideas})
+                    await frame.get_by_text("Couldn’t confirm this menu.", exact=False).wait_for()
+                    await frame.get_by_text("Crafts from counted stacks · 1").wait_for()
+                    assert await page.evaluate("requests.length") == 6
                 finally:
                     await context.close()
 
