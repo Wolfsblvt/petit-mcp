@@ -1214,6 +1214,12 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(compare.waitForExistence(timeout: 5))
         let mixed = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "These sources may count differently")).firstMatch
         guard mixed.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        let comparison = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Open this comparison")).firstMatch
+        guard comparison.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        comparison.tap()
+        let changes = app.navigationBars["Reading changes"]
+        guard changes.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        changes.buttons.firstMatch.tap()
         let source = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Reading source")).firstMatch
         let canSelect = NSPredicate { _, _ in source.exists && source.isHittable }
         let ready = XCTNSPredicateExpectation(predicate: canSelect, object: nil)
@@ -1224,6 +1230,7 @@ final class JournalNavigationTests: XCTestCase {
         chronicle.tap()
         let single = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Only one reading from Synthetic Chronicle")).firstMatch
         XCTAssertTrue(single.waitForExistence(timeout: 5))
+        XCTAssertFalse(comparison.exists)
         compare.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
         XCTAssertEqual(compare.value as? String, "1", app.debugDescription)
         XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 12), app.debugDescription)
@@ -1283,6 +1290,8 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["What’s in my latest planet reading?"].tap()
         let level = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Profile · Level: 5")).firstMatch
         XCTAssertTrue(level.waitForExistence(timeout: 10))
+        app.buttons["Open this reading"].tap()
+        XCTAssertTrue(app.navigationBars["Synthetic Chronicle"].waitForExistence(timeout: 10))
     }
 
     func testOpenSampleRewardsFromAnOmnidexAnswer() {

@@ -16,6 +16,8 @@ When the provider supplies them, **Profile activity** shows the registration dat
 
 On the sample planet, open the oldest **Synthetic Planet Card**. Compare it with the latest reading to see the warning about mixed sources. Go back and choose **Compare with latest from Synthetic Planet Card**. Dishes rose from six to seven. Expand **Unfinished collections with the same count** to see Plants at three of eight on both cards.
 
+From a journal answer or a chat that used your saved readings, choose **Open this reading** or **Open this comparison**. A comparison keeps the source and date selection used for that answer. Tap **From** or **To** to inspect either reading. If only one reading matches, choose another source or save a later reading before comparing.
+
 To catch up after a break, open an older entry under **Saved readings** and choose **Compare with latest reading**. Both sources and dates appear above the changed counters. Expand either list of counters seen in just one reading to check coverage. The local assistant can also compare from a timestamp, using this planet’s last saved reading at or before that time.
 
 If a different source supplied the latest reading, you can also compare with the newest later reading from the original source when one exists. Expand **Unfinished collections with the same count** to see matching counts and totals, least complete first. The local journal answer includes these too. Neither comparison infers how you spent the time between readings.

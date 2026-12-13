@@ -411,25 +411,7 @@ private struct PlanetTimeline: View {
                 ForEach(cards.indices, id: \.self) { index in
                     let card = cards[index]
                     NavigationLink {
-                        List {
-                            Text(card.observedAt.formatted())
-                            if index > 0, let progress = try? PlanetProgress(earlier: card, latest: cards[0]) {
-                                NavigationLink("Compare with latest reading") {
-                                    ReadingComparisonView(progress: progress)
-                                }
-                                if card.source != cards[0].source,
-                                   let newer = cards.first(where: { $0.source == card.source && $0.observedAt > card.observedAt }),
-                                   let same = try? PlanetProgress(earlier: card, latest: newer) {
-                                    NavigationLink("Compare with latest from \(card.source)") {
-                                        ReadingComparisonView(progress: same)
-                                    }
-                                }
-                            }
-                            ProfileActivitySection(activity: card.activity)
-                            ForEach(card.counters.keys.sorted(), id: \.self) { key in
-                                LabeledContent(PlanetReading.counterLabel(key), value: String(card.counters[key, default: 0]))
-                            }
-                        }.navigationTitle(card.source)
+                        SavedReadingView(card: card, timeline: cards)
                     } label: {
                         VStack(alignment: .leading) {
                             Text(card.source)
@@ -530,14 +512,50 @@ private struct CounterChanges: View {
     }
 }
 
+private struct SavedReadingView: View {
+    let card: PlanetReading
+    var timeline: [PlanetReading] = []
+
+    var body: some View {
+        List {
+            Text(card.observedAt.formatted())
+            if let latest = timeline.first, latest != card,
+               let progress = try? PlanetProgress(earlier: card, latest: latest) {
+                NavigationLink("Compare with latest reading") {
+                    ReadingComparisonView(progress: progress)
+                }
+                if card.source != latest.source,
+                   let newer = timeline.first(where: { $0.source == card.source && $0.observedAt > card.observedAt }),
+                   let same = try? PlanetProgress(earlier: card, latest: newer) {
+                    NavigationLink("Compare with latest from \(card.source)") {
+                        ReadingComparisonView(progress: same)
+                    }
+                }
+            }
+            ProfileActivitySection(activity: card.activity)
+            ForEach(card.counters.keys.sorted(), id: \.self) { key in
+                LabeledContent(PlanetReading.counterLabel(key), value: String(card.counters[key, default: 0]))
+            }
+        }.navigationTitle(card.source)
+    }
+}
+
 private struct ReadingComparisonView: View {
     let progress: PlanetProgress
 
     var body: some View {
         List {
             Section("Compared readings") {
-                LabeledContent("From", value: "\(progress.earlier.source) · \(progress.earlier.observedAt.formatted())")
-                LabeledContent("To", value: "\(progress.latest.source) · \(progress.latest.observedAt.formatted())")
+                NavigationLink {
+                    SavedReadingView(card: progress.earlier)
+                } label: {
+                    LabeledContent("From", value: "\(progress.earlier.source) · \(progress.earlier.observedAt.formatted())")
+                }
+                NavigationLink {
+                    SavedReadingView(card: progress.latest)
+                } label: {
+                    LabeledContent("To", value: "\(progress.latest.source) · \(progress.latest.observedAt.formatted())")
+                }
             }
             Section("Changed counters") {
                 CounterChanges(progress: progress)
@@ -755,6 +773,7 @@ private struct JournalAnswer: View {
     @State private var collections: Set<CollectionNote.Category> = []
     @State private var nextOffset: Int?
     @State private var outing: CreatureOutingSelection?
+    @State private var observations: LocalPlanetSession.ReadingEvidence?
     private let reportPageSize = 5
 
     private struct Options: Equatable {
@@ -862,13 +881,15 @@ private struct JournalAnswer: View {
                 }
                 JournalAnswerLinks(operations: [question.id], scope: scope, cards: cards, goals: goals,
                                    sample: sample, collections: collections, outings: outing.map { [$0] } ?? [],
-                                   searches: question.id == "list_collection_entries" ? [options.search] : [])
+                                   searches: question.id == "list_collection_entries" ? [options.search] : [],
+                                   observations: observations.map { [$0] } ?? [])
             }
             // Refresh on return from an edit while preserving this answer’s visit settings.
             .task(id: options) {
                 collections = []
                 nextOffset = nil
                 outing = nil
+                observations = nil
                 guard validMinutes(options.minutes) else {
                     answer = "Enter a whole number from 1 to 1440 minutes."
                     return
@@ -886,6 +907,7 @@ private struct JournalAnswer: View {
                         collections = result.collections
                         nextOffset = result.nextOffset
                         outing = result.outing
+                        observations = result.evidence
                         guard let change = result.nextPriceChange else { break }
                         try await Task.sleep(for: .seconds(max(0, change.timeIntervalSinceNow)))
                     }
@@ -914,6 +936,7 @@ struct JournalAnswerLinks: View {
     var collections: Set<CollectionNote.Category> = []
     var outings: [CreatureOutingSelection] = []
     var searches: [CollectionSearch] = []
+    var observations: [LocalPlanetSession.ReadingEvidence] = []
 
     private func outingTitle(_ selection: CreatureOutingSelection) -> String {
         let conditions = selection.conditions
@@ -928,7 +951,26 @@ struct JournalAnswerLinks: View {
 
     var body: some View {
         let used = Set(operations)
-        if scope.role != nil {
+        if let role = scope.role {
+            ForEach(observations, id: \.self) { evidence in
+                if evidence.latest.role == role {
+                    if let earlier = evidence.earlier {
+                        if let progress = try? PlanetProgress(earlier: earlier, latest: evidence.latest) {
+                            NavigationLink {
+                                ReadingComparisonView(progress: progress)
+                            } label: {
+                                VStack(alignment: .leading) {
+                                    Text("Open this comparison")
+                                    Text("\(earlier.source) · \(earlier.observedAt.formatted()) → \(evidence.latest.source) · \(evidence.latest.observedAt.formatted())")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    } else {
+                        NavigationLink("Open this reading") { SavedReadingView(card: evidence.latest) }
+                    }
+                }
+            }
             let categories = outings.isEmpty ? collections : collections.subtracting([.creatures])
             ForEach(CollectionNote.Category.allCases.filter { categories.contains($0) }, id: \.self) { category in
                 CollectionVisitLink(categoryName: category.rawValue, journal: goals, scope: scope, sample: sample)

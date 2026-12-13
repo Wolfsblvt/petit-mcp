@@ -87,14 +87,17 @@ private struct JournalResult: Hashable, Sendable {
     let collections: Set<CollectionNote.Category>
     let outing: CreatureOutingSelection?
     let search: CollectionSearch?
+    let observations: LocalPlanetSession.ReadingEvidence?
 }
 
 @available(iOS 26, *)
 private actor JournalEvidence {
     private var answers: [JournalResult] = []
     func record(_ answer: String, operation: String, collections: Set<CollectionNote.Category> = [],
-                outing: CreatureOutingSelection? = nil, search: CollectionSearch? = nil) {
-        let result = JournalResult(operation: operation, text: answer, collections: collections, outing: outing, search: search)
+                outing: CreatureOutingSelection? = nil, search: CollectionSearch? = nil,
+                observations: LocalPlanetSession.ReadingEvidence? = nil) {
+        let result = JournalResult(operation: operation, text: answer, collections: collections, outing: outing,
+                                   search: search, observations: observations)
         if !answers.contains(result) { answers.append(result) }
     }
     func take() -> [JournalResult] {
@@ -143,7 +146,7 @@ private struct PerformJournalTool: FoundationModels.Tool {
     func call(arguments: Arguments) async throws -> String {
         let result = try await catalogue.reply(arguments.operation, argumentsJSON: arguments.argumentsJSON)
         await evidence.record(result.text, operation: arguments.operation, collections: result.collections,
-                              outing: result.outing, search: result.search)
+                              outing: result.outing, search: result.search, observations: result.evidence)
         return result.text
     }
 }
@@ -225,7 +228,7 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
                                                reserveGoalIDs: arguments.reserveGoalIDs)
         try Task.checkCancellation()
         await evidence.record(answer.text, operation: arguments.operation, collections: answer.collections,
-                              outing: answer.outing, search: answer.search)
+                              outing: answer.outing, search: answer.search, observations: answer.evidence)
         return answer.text
     }
 }
@@ -528,6 +531,11 @@ private struct ApplePlanetChat: View {
         let text: String
         var readings: [JournalResult] = []
 
+        var observations: [LocalPlanetSession.ReadingEvidence] {
+            var seen = Set<LocalPlanetSession.ReadingEvidence>()
+            return readings.compactMap(\.observations).filter { seen.insert($0).inserted }
+        }
+
         var searches: [CollectionSearch] {
             var seen = Set<CollectionSearch>()
             return readings.compactMap(\.search).filter { seen.insert($0).inserted }
@@ -558,7 +566,8 @@ private struct ApplePlanetChat: View {
                                         JournalAnswerLinks(operations: message.readings.map(\.operation), scope: scope,
                                                            cards: cards, goals: goals, sample: sample,
                                                            collections: Set(message.readings.flatMap(\.collections)),
-                                                           outings: message.outings, searches: message.searches)
+                                                           outings: message.outings, searches: message.searches,
+                                                           observations: message.observations)
                                             .disabled(response != nil)
                                     }
                                 }

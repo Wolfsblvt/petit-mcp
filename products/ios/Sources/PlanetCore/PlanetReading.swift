@@ -1,7 +1,7 @@
 import Foundation
 
 /// One dated Planet Card or Chronicle reading. Missing counters stay absent.
-public struct PlanetReading: Decodable, Equatable, Sendable {
+public struct PlanetReading: Decodable, Hashable, Sendable {
     public struct Role: Codable, Hashable, Sendable {
         public let uid: String
         public let server: String
@@ -13,7 +13,7 @@ public struct PlanetReading: Decodable, Equatable, Sendable {
     }
 
     /// What the profile reported at this observation, never live presence.
-    public struct Activity: Codable, Equatable, Sendable {
+    public struct Activity: Codable, Hashable, Sendable {
         public internal(set) var registeredAt: Date?
         public internal(set) var lastLoginAt: Date?
         public internal(set) var onlineAtObservation: Bool?
@@ -189,7 +189,7 @@ private struct CardNeighbors: Decodable {
 }
 
 /// Displayed names and unidentified entries from one dated card.
-public struct ResidentRoster: Codable, Equatable, Sendable {
+public struct ResidentRoster: Codable, Hashable, Sendable {
     public let names: [String]
     public let unnamedCount: Int
 

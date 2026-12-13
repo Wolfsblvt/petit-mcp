@@ -78,11 +78,16 @@ final class LocalPlanetSessionTests: XCTestCase {
         XCTAssertTrue(same.contains("14 → 16") && !same.contains("may count differently"), same)
         XCTAssertTrue(same.contains("Plants · 3 of 10") && same.contains("in between"), same)
         let catalogue = try await session.catalogue()
-        let dated = try await catalogue.perform("compare_planet_readings",
+        let datedReply = try await catalogue.reply("compare_planet_readings",
             argumentsJSON: #"{"source":"Card","since":"1970-01-01T00:00:02Z"}"#)
+        let dated = datedReply.text
+        XCTAssertEqual(datedReply.evidence?.earlier, reading(1, "Card", 13))
+        XCTAssertEqual(datedReply.evidence?.latest, reading(4, "Card", 16))
         XCTAssertTrue(dated.contains("13 → 16"), dated)
         XCTAssertTrue(dated.contains("Plants · 3 of 10"), dated)
-        let single = try await session.answer("compare_planet_readings", source: "Chronicle")
+        let singleReply = try await session.reply("compare_planet_readings", source: "Chronicle")
+        XCTAssertNil(singleReply.evidence)
+        let single = singleReply.text
         XCTAssertTrue(single.contains("Only one reading from Chronicle"), single)
         let unknown = try await session.answer("compare_planet_readings", source: "missing")
         XCTAssertTrue(unknown.contains("Card, Chronicle, Other"), unknown)
@@ -102,7 +107,10 @@ final class LocalPlanetSessionTests: XCTestCase {
         let session = try await LocalPlanetSession.open(for: role, readings: [
             reading(1.375, 4, for: role), reading(2, 5, for: role), reading(3, 7, for: role), reading(1.5, 88, for: other)
         ])
-        let result = try await session.answer("compare_planet_readings", since: "1970-01-01T01:00:01.5+01:00")
+        let answer = try await session.reply("compare_planet_readings", since: "1970-01-01T01:00:01.5+01:00")
+        XCTAssertEqual(answer.evidence?.earlier, reading(1.375, 4, for: role))
+        XCTAssertEqual(answer.evidence?.latest, reading(3, 7, for: role))
+        let result = answer.text
         XCTAssertTrue(result.contains("profile.level: 4 → 7"), result)
         let before = try await session.answer("compare_planet_readings", since: "1970-01-01T00:00:01Z")
         XCTAssertTrue(before.contains("no saved reading at or before"), before)
@@ -128,7 +136,10 @@ final class LocalPlanetSessionTests: XCTestCase {
         XCTAssertTrue(currentRoster.contains("no resident entries"))
         XCTAssertFalse(currentRoster.contains("Orchard Friend"))
         await updated.close()
-        let latest = try await session.answer("latest_planet_reading")
+        let latestReply = try await session.reply("latest_planet_reading")
+        XCTAssertNil(latestReply.evidence?.earlier)
+        XCTAssertEqual(latestReply.evidence?.latest.source, "Synthetic Chronicle")
+        let latest = latestReply.text
         XCTAssertTrue(latest.contains("Synthetic Chronicle · 2026-01-03T10:30:00Z"))
         XCTAssertTrue(latest.contains("Profile · Level: 5"))
         XCTAssertTrue(latest.contains("Record Card · Residents: 0"))
@@ -148,8 +159,9 @@ final class LocalPlanetSessionTests: XCTestCase {
         XCTAssertFalse(noEvidence.text.contains("7 of 8"))
         XCTAssertNil(noEvidence.collection)
         XCTAssertTrue(noEvidence.text.contains("no unfinished category"))
-        let otherReading = try await other.answer("latest_planet_reading")
-        XCTAssertEqual(otherReading, "There are no saved readings for this planet.")
+        let otherReading = try await other.reply("latest_planet_reading")
+        XCTAssertNil(otherReading.evidence)
+        XCTAssertEqual(otherReading.text, "There are no saved readings for this planet.")
         let otherRoster = try await other.answer("get_resident_roster")
         XCTAssertTrue(otherRoster.contains("No saved reading"))
         await other.close()
