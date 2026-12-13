@@ -109,7 +109,7 @@
     }
     function setPending(request) {
       pending = request;
-      const controls = ".goal-choice, #estimates fieldset, #checklist button, #checklist input, #task-search fieldset, #plot fieldset, #plot-result button, #outing fieldset, #round fieldset, #birthdays fieldset, #progress fieldset, #smaller button, #footprints button, #reward, #neighbor-picker, #price-history fieldset, #bag fieldset";
+      const controls = ".goal-choice, .comparison fieldset, .comparison button, #estimates fieldset, #checklist button, #checklist input, #task-search fieldset, #plot fieldset, #plot-result button, #outing fieldset, #round fieldset, #birthdays fieldset, #progress fieldset, #smaller button, #footprints button, #reward, #neighbor-picker, #price-history fieldset, #bag fieldset";
       for (const control of document.querySelectorAll(controls)) control.disabled = Boolean(request);
       if (byId("price-history")) {
         for (const picker of document.querySelectorAll("#planet-picker, #source-picker, #shop-picker")) picker.disabled = Boolean(request);

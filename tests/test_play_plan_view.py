@@ -778,7 +778,7 @@ async def browser_specimen():
                     await page.evaluate("window.requests=[]")
 
                     async def seed_visit(args):
-                        prices = {"sections": [{"id": "crops", "rows": [{"crop": {"eng": "Rice"}, "seed_price": 3}]}]}
+                        prices = {"sections": [{"id": "crops", "rows": [{"crop": {"eng": "Rice"}, "seed_price": 3, "limit": 6}]}]}
                         with patch.dict(os.environ, {"PETIT_STATE_DIR": state}), patch("petit_mcp.recipes.plan", side_effect=buns), \
                                 patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": prices}):
                             return await what_should_i_do_next(**{**args, "seed_order": seed_shopping.Order(**args["seed_order"])})
@@ -808,10 +808,25 @@ async def browser_specimen():
                     markets = {"shop": shop, "crop_list": board, "seed_list": {}}
                     stacks = [{"crop": "Wheat", "quantity": 2}, {"crop": "Corn", "quantity": 6}]
                     trip = {**planets[0], "harvest": stacks, "seed_order": {"crops": {"Rice": 6}, "available_dough": 2}}
-                    await deliver(method="ui/notifications/tool-input", params={"arguments": trip})
+                    excessive = {**trip, "seed_order": {"crops": {"Rice": 8}, "available_dough": 2}}
+                    await page.evaluate("window.requests=[]")
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": excessive})
                     with patch("petit_mcp.server.get_market_observation", side_effect=lambda kind="shop": markets[kind]):
-                        priced = await seed_visit({**trip, "harvest": [HarvestStack(**s) for s in stacks]})
-                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": priced})
+                        harvest = [HarvestStack(**s) for s in stacks]
+                        over = await seed_visit({**excessive, "harvest": harvest})
+                        await deliver(method="ui/notifications/tool-result", params={"structuredContent": over})
+                        await frame.get_by_text("8 × Rice · 24 Dough · limit 6").wait_for()
+                        assert "buyer Garden" not in await frame.locator("#first").inner_text()
+                        quantity = frame.get_by_role("spinbutton", name="Seeds to buy")
+                        assert await quantity.input_value() == "8"
+                        await quantity.fill("6")
+                        await frame.get_by_role("button", name="Reprice seeds").click()
+                        await page.wait_for_function("requests.length === 1")
+                        request = await page.evaluate("requests[0]")
+                        assert request["params"]["arguments"] == trip
+                        assert await quantity.is_disabled()
+                        priced = await seed_visit({**trip, "harvest": harvest})
+                        await deliver(id=request["id"], result={"structuredContent": priced})
                     await frame.get_by_text("2 × Wheat · buyer Garden · 9 each = 18 Dough").wait_for()
                     await frame.get_by_text("18 Dough from the sale · 2 Dough left after seeds").wait_for()
                     assert not await frame.get_by_text("Visit code: Hill", exact=True).count()

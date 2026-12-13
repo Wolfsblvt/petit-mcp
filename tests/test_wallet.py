@@ -85,7 +85,12 @@ class PlayerWallet(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("after_sale", (await visit({"Rice": 4}, reserve=5))["seed_plan"])
             self.assertNotIn("after_sale", (await visit({"Rice": 3, "Mystery": 1}))["seed_plan"])
             self.assertNotIn("after_sale", (await visit({"Rice": 4}, 16))["seed_plan"])
-            self.assertIn("purchase limits", (await visit({"Rice": 7}))["recommendations"][0]["action"])
+            excessive = await visit({"Rice": 7})
+            self.assertIn("purchase limits", excessive["recommendations"][0]["action"])
+            self.assertNotIn("to_cover_gap", excessive["seed_plan"])
+            self.assertNotIn("after_sale", excessive["seed_plan"])
+            self.assertIn("whole_harvest_alternative", excessive["seed_plan"])
+            self.assertFalse(any(row.get("market_status") == "compared" for row in excessive["recommendations"]))
             shop["facts"]["crops"].append({"id": 2, "name": "Corn", "unit_price": 3})
             board["facts"]["entries"].append({"id": 2, "name": "Corn", "unit_price": 7,
                                               "stale_period": False, "visit_code": "Hill"})

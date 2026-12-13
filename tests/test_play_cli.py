@@ -83,9 +83,10 @@ class TerminalPlan(unittest.TestCase):
             {"id": 1, "name": "Wheat", "unit_price": 9, "stale_period": False, "visit_code": "Garden"},
             {"id": 2, "name": "Corn", "unit_price": 7, "stale_period": False, "visit_code": "Hill"}]}}
         markets = {"shop": shop, "crop_list": board, "seed_list": {}}
-        table = {"sections": [{"id": "crops", "rows": [{"crop": {"eng": "Rice"}, "seed_price": 4}]}]}
+        table = {"sections": [{"id": "crops", "rows": [{"crop": {"eng": "Rice"}, "seed_price": 4, "limit": 11}]}]}
 
         def commands():
+            yield "seeds 0 / rice 12"
             yield "seeds 0 / rice 4"
             yield "seeds 0 / rice 11"
             board["observed_at"] = "2026-03-01T10:30:00Z"
@@ -99,6 +100,7 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("2 x Wheat at Garden could cover the gap (18 Dough, 2 left after seeds)", output)
         self.assertIn("6 x Corn at Hill + 1 x Wheat at home could cover the gap (47 Dough, 3 left after seeds)", output)
         self.assertIn("Market readings changed", output)
+        self.assertIn("adjust quantities before planning a sale", output)
         self.assertEqual(output.count("could cover the gap"), 2)
 
     def test_kitchen_uses_one_dated_bag_and_keeps_cooking_filters_between_pages(self):

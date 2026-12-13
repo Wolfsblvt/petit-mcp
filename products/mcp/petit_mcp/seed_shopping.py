@@ -162,9 +162,14 @@ async def plan(requests: dict[str, int], shop: dict, board: dict, language: str,
                         "Confirm stock, price, remaining purchase allowance and access in game."}
 
 
+def exceeds_limit(shopping: dict) -> bool:
+    """Keep the original order visible but don't fund quantities above the listed allowance."""
+    return any(line.get("exceeds_listed_limit") for line in shopping["seeds"])
+
+
 def funding_gap(shopping: dict | None) -> int | None:
-    """Only ask for a sale target when both the full cost and the budget are known."""
-    if not shopping or shopping.get("estimated_total_dough") is None:
+    """Ask for a sale only for a priced order within the listed limits and with a known budget."""
+    if not shopping or shopping.get("estimated_total_dough") is None or exceeds_limit(shopping):
         return None
     return shopping["budget"].get("short_by_at_least_dough") or None
 
@@ -233,8 +238,8 @@ def include(suggestions: list[dict], shopping: dict, sale: dict | None) -> None:
         if "source" in budget:
             move["source"] += " · " + budget["source"]
             move["observed_at"] = budget["observed_at"]
-        if sale and (target := sale.get("target_sale")):
-            shopping["to_cover_gap"] = target
+        over_limit = exceeds_limit(shopping)
+        if sale and sale["status"] == "compared" and (over_limit or sale.get("target_sale")):
             # The target and the full harvest spend the same stacks. Keep the second route
             # for comparison without sending the player to a second buyer in this visit.
             for index, row in enumerate(suggestions):
@@ -242,12 +247,16 @@ def include(suggestions: list[dict], shopping: dict, sale: dict | None) -> None:
                     suggestions.pop(index)
                     shopping["whole_harvest_alternative"] = {k: v for k, v in row.items() if k != "action"}
                     break
+        if sale and (target := sale.get("target_sale")):
+            shopping["to_cover_gap"] = target
             move["source"] += " · " + shopping.get("whole_harvest_alternative", {}).get("source", "Starmigo bids")
             move["expires_unix"] = sale["period_ends_unix"]
             if projection := sale_projection(sale):
                 shopping["after_sale"] = projection
-        action, reason = seed_move(shopping)
-        if any(line.get("exceeds_listed_limit") for line in shopping["seeds"]):
-            action = "Reduce quantities above the listed seed purchase limits."
-        move.update(action=action, reason=reason)
+        if over_limit:
+            move.update(action="Reduce quantities above the listed seed purchase limits.",
+                        reason="Check how many you can buy before selling crops to pay for seeds.")
+        else:
+            action, reason = seed_move(shopping)
+            move.update(action=action, reason=reason)
     suggestions.insert(0, move)

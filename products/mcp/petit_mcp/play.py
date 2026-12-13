@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from pydantic import TypeAdapter, ValidationError, validate_call
 
-from . import catalogue, daily_tasks, farming, hunting, omnidex_rewards, recipes
+from . import catalogue, daily_tasks, farming, hunting, omnidex_rewards, recipes, seed_shopping
 from .harvest import ConflictingHarvest, Harvest, HarvestStack
 from .ingredients import BagCounts, PlanetRole
 from .market import unit_bid
@@ -1309,8 +1309,11 @@ def session_seeds(args: argparse.Namespace, query: str, sale: dict | None) -> No
         return
 
     show_seed_trip(result, planet)
-    short = result["budget"].get("short_by_at_least_dough")
-    if not short or result["estimated_total_dough"] is None or not sale or sale["status"] != "compared":
+    if seed_shopping.exceeds_limit(result):
+        print("Check the listed limits and adjust quantities before planning a sale.")
+        return
+    short = seed_shopping.funding_gap(result)
+    if not short or not sale or sale["status"] != "compared":
         return
     if not sale["period_ends_unix"] or time.time() >= sale["period_ends_unix"]:
         print("Refresh the market and replan. The harvest price window is no longer confirmed.")

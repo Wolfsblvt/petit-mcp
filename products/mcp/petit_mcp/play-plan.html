@@ -686,9 +686,23 @@
       area.append(element("p", "Confirm seed prices, stock and limits in game. Your saved balance stays the same.", "source"));
       const order = toolArguments?.seed_order;
       const editable = hostCapabilities.serverTools && order && matchesOrder(plan, {...order, shop_label: plan.shop_label});
+      const recalculate = crops => choose("this seed list", {seed_order: {...order, crops}});
+      if (editable) {
+        const excess = plan.seeds.find(line => line.exceeds_listed_limit);
+        const change = element("details", "");
+        change.open = Boolean(excess);
+        change.append(element("summary", "Edit seed quantities"));
+        change.append(quantityEditor({
+          title: "Seeds to buy", picker: "Change crop quantity", selected: excess?.request,
+          choices: plan.seeds.map(line => [line.request, line.request + " · " + line.quantity + " requested"]),
+          current: order.crops, min: 1, action: "Reprice seeds",
+          hint: "Keep the same budget and recalculate this visit with your assistant.",
+          apply(name, amount) { recalculate({...order.crops, [name]: amount}); }
+        }));
+        area.append(change);
+      }
       const alternatives = element("div", "");
-      showAlternatives(alternatives, plan.single_change_options, editable ? order : null,
-        crops => choose("this seed list", {seed_order: {...order, crops}}));
+      showAlternatives(alternatives, plan.single_change_options, editable ? order : null, recalculate);
       area.append(alternatives);
       return area;
     }
