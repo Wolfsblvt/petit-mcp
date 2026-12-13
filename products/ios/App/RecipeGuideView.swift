@@ -23,6 +23,9 @@ struct RecipeGuideView: View {
                 } footer: { Text("Use the sample planet’s bag offline. The second example adds goals for a loaf and crackers that share the same Wheat.") }
             }
             if scope.role != nil {
+                NavigationLink("Discover a dish") {
+                    DishDiscoveryView(journal: journal, scope: scope, sample: sample)
+                }
                 NavigationLink("What can I make?") {
                     PantryView(journal: journal, scope: scope, sample: sample)
                 }
@@ -151,6 +154,159 @@ private struct RecipeDetailView: View {
     }
 }
 
+private struct CookingFilters: View {
+    @Binding var level: String
+    @Binding var station: String
+    let editing: FocusState<Bool>.Binding
+
+    var body: some View {
+        TextField("Chef Level (optional)", text: $level).keyboardType(.numberPad).focused(editing)
+        Picker("Cookware", selection: $station) {
+            Text("Any").tag("")
+            ForEach(["Cooking Pot", "Oven", "Blender"], id: \.self) { Text($0).tag($0) }
+        }
+        if !level.isEmpty && (Int(level) ?? 0) <= 0 {
+            Text("Enter a positive whole number or leave the level empty.")
+        }
+    }
+}
+
+/// Pick something new even when no bag counts are available.
+struct DishDiscoveryView: View {
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let sample: Bool
+    @State private var plan: PlayGoals?
+    @State private var table: DishGuide?
+    @State private var level = ""
+    @State private var station = ""
+    @State private var failure: String?
+    @State private var attempt = 0
+    @State private var saving = false
+    @State private var found: CollectionNote?
+    @FocusState private var editing: Bool
+
+    var body: some View {
+        List {
+            Section {
+                CookingFilters(level: $level, station: $station, editing: $editing)
+            } footer: {
+                Text(sample ? "Try the sample dishes offline. Changes stay with the sample planet."
+                            : "Miracle Parade recipes matched by name to this planet’s Dishes notes. Unrecorded dishes may already be known in game.")
+            }
+            if let failure {
+                Text(failure)
+                Button("Try again") { attempt += 1 }
+            }
+            if let table, let plan {
+                if let found, plan.collectionNotes.contains(found) {
+                    Button("Return \(found.name) to wanted") {
+                        record(found.name, replacing: found, as: .wanted)
+                    }
+                    .disabled(saving)
+                }
+                if level.isEmpty || (Int(level) ?? 0) > 0 {
+                    let ideas = table.ideas(in: plan, chefLevel: Int(level), cookware: station.isEmpty ? nil : station)
+                    Section("Dishes to try · \(ideas.count)") {
+                        if ideas.isEmpty { Text("No more dishes to suggest with these filters.") }
+                        ForEach(ideas) { idea in row(idea) }
+                    }
+                }
+            } else if failure == nil { ProgressView("Looking for dishes…") }
+        }
+        .navigationTitle("Discover a dish")
+        .navigationBarTitleDisplayMode(.inline)
+        .scrollDismissesKeyboard(.immediately)
+        .task(id: attempt) {
+            failure = nil
+            do {
+                plan = try await journal.read(scope)
+                if sample { table = .sample }
+                else if table == nil { table = try await RecipeGuide.shared.dishGuide() }
+            } catch {
+                if !Task.isCancelled { failure = "Couldn’t open the menu and your notes. Try again." }
+            }
+        }
+    }
+
+    private func row(_ idea: DishGuide.Idea) -> some View {
+        DisclosureGroup {
+            if let note = idea.entry?.note, !note.isEmpty { Text(note) }
+            if idea.conditionsUnknown { Text("Check the missing conditions in game.") }
+            if let slug = idea.dish.slug {
+                NavigationLink("Ingredients and cooking goal") {
+                    DiscoveryRecipe(dishID: idea.id, slug: slug, journal: journal, scope: scope)
+                }
+            }
+            if !idea.ambiguous {
+                if idea.entry == nil {
+                    Button("Add to wanted") { record(idea.title, replacing: nil, as: .wanted) }
+                }
+                Button("Mark as discovered") { record(idea.title, replacing: idea.entry, as: .discovered) }
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(idea.title).font(.headline)
+                Text(idea.status + " · " + idea.dish.conditions).font(.subheadline).foregroundStyle(.secondary)
+                if idea.ambiguous { Text(idea.id).font(.footnote) }
+            }
+        }
+        .disabled(saving)
+    }
+
+    private func record(_ title: String, replacing previous: CollectionNote?, as state: CollectionNote.State) {
+        editing = false
+        saving = true
+        failure = nil
+        Task { @MainActor in
+            defer { saving = false }
+            do {
+                let report = try await journal.recordCollection(title, category: .dishes, state: state,
+                                                                 replacing: previous, in: scope)
+                found = state == .discovered ? report : nil
+                plan = try await journal.read(scope)
+            } catch {
+                plan = try? await journal.read(scope)
+                failure = "Couldn’t confirm the change. Check your latest Dishes notes."
+            }
+        }
+    }
+}
+
+private struct DiscoveryRecipe: View {
+    let dishID: String
+    let slug: String
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    @State private var recipe: RecipeGuide.Recipe?
+    @State private var message: String?
+    @State private var attempt = 0
+
+    var body: some View {
+        Group {
+            if let recipe {
+                RecipeDetailView(summary: recipe, journal: journal, scope: scope, sample: false, loaded: true)
+            } else if let message {
+                VStack {
+                    Text(message)
+                    Button("Try again") { attempt += 1 }
+                }
+            } else { ProgressView("Opening recipe…") }
+        }
+        .task(id: attempt) {
+            guard recipe == nil else { return }
+            message = nil
+            do {
+                let detail = try await RecipeGuide.shared.recipe(slug)
+                guard detail.id == dishID, !detail.isMaterialCraft else { throw RecipeGuide.Failure.missing }
+                recipe = detail
+            } catch {
+                if !Task.isCancelled { message = error.localizedDescription }
+            }
+        }
+    }
+}
+
 /// Saved comparisons remain usable when the public menu is unavailable.
 struct PantryView: View {
     let journal: PlayGoalJournal
@@ -227,14 +383,8 @@ struct PantryView: View {
 
     @ViewBuilder private func publicMenu(_ plan: PlayGoals) -> some View {
         Section {
-            TextField("Chef Level (optional)", text: $level).keyboardType(.numberPad).focused($editing)
-            Picker("Cookware", selection: $station) {
-                Text("Any").tag("")
-                ForEach(["Cooking Pot", "Oven", "Blender"], id: \.self) { Text($0).tag($0) }
-            }
-            if !level.isEmpty && (Int(level) ?? 0) <= 0 {
-                Text("Enter a positive whole number or leave the level empty.")
-            } else {
+            CookingFilters(level: $level, station: $station, editing: $editing)
+            if level.isEmpty || (Int(level) ?? 0) > 0 {
                 Button("Check the menu") { editing = false; requested = 0 }
             }
         } header: { Text("More dishes") } footer: {

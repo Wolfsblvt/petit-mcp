@@ -11,12 +11,24 @@ enum PantryLookup {
                                      "offset": ["type": "integer", "minimum": 0]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func report(_ arguments: [String: Value], guide: RecipeGuide, plan: PlayGoals) async throws -> String {
-        guard arguments.keys.allSatisfy({ ["browse", "chef_level", "cookware", "offset"].contains($0) }),
-              case .bool(let browse) = arguments["browse"] ?? .bool(false),
-              case .int(let offset) = arguments["offset"] ?? .int(0), offset >= 0,
-              browse || arguments.keys.allSatisfy({ $0 == "browse" }) else {
-            throw MCPError.invalidParams("Set browse to true for menu filters or a nonnegative offset.")
+    static let discover = Tool(name: "plan_dish_discoveries", title: "Which new dish should I try?",
+        description: "Suggest dishes without bag counts. Rank wanted dishes within confirmed conditions and leave out discoveries from this planet’s Dishes notes. Eight per page. Use a returned slug with lookup_cooking_recipe.",
+        inputSchema: ["type": "object", "additionalProperties": false,
+                      "properties": ["chef_level": ["type": "integer", "minimum": 1],
+                                     "cookware": ["type": "string", "minLength": 1],
+                                     "offset": ["type": "integer", "minimum": 0]]],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static func report(_ arguments: [String: Value], guide: RecipeGuide, plan: PlayGoals,
+                       discoveries: Bool, sample: Bool) async throws -> String {
+        var filters = arguments
+        let browsing = discoveries ? Value.bool(true) : filters.removeValue(forKey: "browse") ?? .bool(false)
+        guard case .bool(let browse) = browsing,
+              filters.keys.allSatisfy({ ["chef_level", "cookware", "offset"].contains($0) }),
+              case .int(let offset) = filters["offset"] ?? .int(0), offset >= 0,
+              browse || filters.isEmpty else {
+            throw MCPError.invalidParams(discoveries ? "Give chef_level, cookware or a nonnegative offset."
+                                                    : "Set browse to true for menu filters or a nonnegative offset.")
         }
         var level: Int?
         if let value = arguments["chef_level"] {
@@ -31,6 +43,27 @@ enum PantryLookup {
                 throw MCPError.invalidParams("Give the cookware name.")
             }
             station = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if discoveries {
+            let table: DishGuide
+            if sample { table = .sample }
+            else { table = try await guide.dishGuide() }
+            let ideas = table.ideas(in: plan, chefLevel: level, cookware: station)
+            let page = ideas.dropFirst(offset).prefix(8)
+            let source = sample ? "Sample menu" : "Miracle Parade"
+            var lines = ["\(source) · \(ideas.count) dish ideas across all pages.",
+                         "Matched to this planet’s Dishes notes by name. Unrecorded dishes may already be known. Check conditions and stock in game."]
+            if page.isEmpty { lines.append("No dish ideas on this page.") }
+            for idea in page {
+                let key = idea.dish.slug.map { "slug: " + $0 } ?? idea.id
+                var line = [idea.title, idea.status, idea.dish.conditions, key].joined(separator: " · ")
+                if idea.conditionsUnknown { line += " · filter unconfirmed" }
+                if let clue = idea.entry?.note, !clue.isEmpty { line += "\nYour note: " + clue }
+                lines.append(line)
+            }
+            let end = offset + page.count
+            if end < ideas.count { lines.append("Next offset: \(end). Keep the same filters.") }
+            return lines.joined(separator: "\n")
         }
         let menu: PantryMenu
         if browse { menu = try await guide.menu(chefLevel: level, cookware: station, offset: offset) }

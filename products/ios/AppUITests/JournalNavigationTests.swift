@@ -457,6 +457,28 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertEqual(units.value as? String, "10")
     }
 
+    func testDiscoverADishBeforeCountingTheBag() {
+        let app = XCUIApplication()
+        app.launch()
+        openJournalRow("Explore a sample planet", in: app)
+        openJournalRow("Recipe guide for this planet", in: app)
+        openJournalRow("Discover a dish", in: app)
+        let loaf = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Sample Garden Loaf")).firstMatch
+        guard loaf.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        loaf.tap()
+        openJournalRow("Add to wanted", in: app)
+        let wanted = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                      "Sample Garden Loaf", "Wanted")).firstMatch
+        guard wanted.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        if !app.buttons["Mark as discovered"].exists { wanted.tap() }
+        openJournalRow("Mark as discovered", in: app)
+        let undo = app.buttons["Return Sample Garden Loaf to wanted"]
+        guard undo.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        XCTAssertFalse(wanted.exists)
+        undo.tap()
+        XCTAssertTrue(wanted.waitForExistence(timeout: 10))
+    }
+
     func testSaveIngredientCountAndPriceSurplusForCookingGoal() {
         let app = XCUIApplication()
         app.launch()

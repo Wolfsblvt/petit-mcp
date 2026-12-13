@@ -52,6 +52,7 @@ final class LocalPlanetSessionTests: XCTestCase {
         let personalTools = try await personal.catalogue()
         XCTAssertFalse(personalTools.contains("change_crop_bag"))
         XCTAssertFalse(personalTools.contains("find_dishes_from_my_bag"))
+        XCTAssertFalse(personalTools.contains("plan_dish_discoveries"))
         do {
             _ = try await personalTools.perform("change_crop_bag", argumentsJSON: "{}")
             XCTFail("An unavailable planet operation ran in the personal play plan")
