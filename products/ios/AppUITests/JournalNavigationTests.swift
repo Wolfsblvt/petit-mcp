@@ -182,7 +182,14 @@ final class JournalNavigationTests: XCTestCase {
         app.textFields["Goal title"].tap()
         app.textFields["Goal title"].typeText("Visit the test orchard")
         app.buttons["Save"].tap()
-        app.buttons["Transfer play plan"].tap()
+        // Saving is asynchronous. The transfer row can exist behind the goal editor.
+        let orchard = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Visit the test orchard")).firstMatch
+        let transfer = app.buttons["Transfer play plan"]
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in orchard.exists && transfer.isHittable }, object: nil)
+        guard XCTWaiter.wait(for: [ready], timeout: 10) == .completed else {
+            return XCTFail(app.debugDescription)
+        }
+        transfer.tap()
         let planFile = export("Export this plan to Files")
         let readingsFile = export("Export this planet’s readings to Files")
         app.terminate()
@@ -203,7 +210,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["plan-file-feedback"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["plan-file-feedback"].label, "Play plan restored.")
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Visit the test orchard")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(orchard.waitForExistence(timeout: 5))
         app.terminate()
         app.launch()
         app.buttons["What should I do first?"].tap()
