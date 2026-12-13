@@ -25,8 +25,9 @@ beside it, such as back 1, to bring it back. Type help for more examples.
 Type estimate to try a time for one goal just for this visit. Pick its number
 and enter minutes. Type estimate reset to choose one goal and restore its
 saved time. Type estimate off to restore all saved times.
-Type first to try a goal before the others if it fits. Type first off to go
-back to your usual priorities.
+Type first to see which goals would fit if you changed the order. Choose a
+number to try that goal first, or press Enter to keep the current plan.
+Type first off to go back to your usual priorities.
 Type focus finish to work on your closest unfinished Omnidex category,
 focus explore for the least explored, or focus off to use your usual focus.
 When possible, the plan suggests a wanted item in that category.

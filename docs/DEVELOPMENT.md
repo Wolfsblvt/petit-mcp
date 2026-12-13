@@ -14,11 +14,11 @@ Run `uv run python -m unittest discover -s tests` for the offline suite, includi
 
 ### Your first play plan
 
-To try fishing before a higher-priority gardening goal, open **Choose a first goal** in the play card. Pick fishing and choose **Try this goal first**. The planner compares the new order with your usual priorities, keeping the same skips and time estimates. It names goals that change places, shows the difference in free minutes and reserves ingredients for linked goals that fit. **Use usual goal order** removes the preference. Neither choice edits your journal.
+To try fishing before a higher-priority gardening goal, open **Choose a first goal** in the play card. Pick fishing to preview the change against the plan on screen. Choose **Try this goal first** to replan. The planner compares the new order with your usual priorities, keeping the same skips and time estimates. It names goals that change places, shows the difference in free minutes and reserves ingredients for linked goals that fit. **Use usual goal order** removes the preference. Neither choice edits your journal.
 
 With no time limit, the plan suggests up to three goals. The picker still offers every open goal you haven’t skipped. Picking one outside the top three moves it into the plan and leaves the displaced goal open.
 
-In the interactive terminal, type `first` and choose a goal by number. Type `first off` to return to the usual order. You can also start a visit with `uv run petit-plan --minutes 15 --first-goal fish` using an ID from `goal list`.
+In the interactive terminal, type `first` to preview a different order. The numbered list shows which goals would move in or out and how much free time would change, using this visit’s estimates and skips. Press Enter to keep the current plan or choose a goal by number. Type `first off` to restore the usual order. You can also start a visit with `uv run petit-plan --minutes 15 --first-goal fish` using an ID from `goal list`.
 
 Both Python servers accept an open goal ID as `first_goal_id` on `what_should_i_do_next`. The response’s `first_choice` explains whether that goal was scheduled, skipped, too long, missing an estimate or no longer open. The choice applies to player goals. Urgent checks such as a price target about to expire can still appear above them.
 

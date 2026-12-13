@@ -856,10 +856,18 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("6 more minutes free", visit)
         short = self.run_plan("--minutes", "5", "--first-goal", "orchard")
         self.assertIn("Plant fruit needs more time", short)
-        with patch("builtins.input", side_effect=["first", "2", "first off", ""]):
+        with patch("builtins.input", side_effect=["first", "2", "first", "", "first off", ""]):
             output = self.run_plan("--minutes", "12", "--interactive")
+        initial, changed, _ = output.split("Your Petit Planet play plan")[1:]
+        self.assertIn("“Visit Hill” would replace “Plant fruit”. You’d have 8 min free instead of 2.", initial)
+        self.assertIn("“Plant fruit” would replace “Visit Hill”. You’d have 2 min free instead of 8.", changed)
         self.assertEqual(output.count("1. Plant fruit"), 2)
         self.assertIn("1. Visit Hill", output)
+        with patch("builtins.input", side_effect=["estimate", "2", "2", "first", "", "skip", "first", "", ""]):
+            output = self.run_plan("--minutes", "12", "--interactive")
+        self.assertIn("2 minutes this visit | Visit Hill", output)
+        self.assertIn("Same goals, in a different order.", output)
+        self.assertIn("Skipped. Go back and type 'back 1'", output)
         self.assertEqual(self.run_plan("goal", "list"), saved)
 
     def test_skip_releases_time_without_finishing_or_overwriting_undo(self):

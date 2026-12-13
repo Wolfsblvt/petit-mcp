@@ -459,15 +459,24 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
     return "\n".join(lines)
 
 
-def show_goals(records: list[dict], *, numbered: bool = False) -> None:
+def show_goals(records: list[dict], *, numbered: bool = False, visit: dict | None = None) -> None:
     """Keep terminal IDs available to scripts and use list numbers in the shortcut."""
+    estimates = (visit or {}).get("visit_estimates", {})
+    previews = (visit or {}).get("first_goal_previews") or {}
+    skipped = {goal["goal_id"]: i for i, goal in enumerate((visit or {}).get("skipped_goals", []), 1)}
     for index, record in enumerate(records, 1):
         status = "done" if record["done"] else "open"
         estimate = minutes_text(record["minutes"]) if record["minutes"] is not None else "time unknown"
+        if record["id"] in estimates:
+            estimate = minutes_text(estimates[record["id"]]) + " this visit"
         label = index if numbered else plain(record["id"])
         print(f"{label} | {status} | priority {record['priority']} | {estimate} | {plain(record['title'])}")
         if record.get("note"):
             print("   " + plain(record["note"]))
+        if record["id"] in skipped:
+            print(f"   Skipped. Go back and type 'back {skipped[record['id']]}' to bring it back.")
+        elif record["id"] in previews:
+            print("   " + plain(previews[record["id"]]))
     if not records:
         print("Your journal has no goals yet.")
 
@@ -760,14 +769,14 @@ def goal_number(prompt: str, maximum: int) -> int | None:
         print(f"Enter a whole number from 1 to {maximum} or leave it blank.")
 
 
-def choose_open_goal(action: str) -> dict | None:
+def choose_open_goal(action: str, *, visit: dict | None = None) -> dict | None:
     """Choose from open goals by number, keeping the journal ID for the visit."""
     records = [goal for goal in list_goals()["goals"] if not goal["done"]]
     if not records:
         print("No open goals. Type 'add' to plan one.")
         return None
-    print("Open goals and saved times")
-    show_goals(records, numbered=True)
+    print("What would change if you started here?" if visit else "Open goals and saved times")
+    show_goals(records, numbered=True, visit=visit)
     index = goal_number(f"Goal number to {action} (Enter to go back): ", len(records))
     return records[index - 1] if index is not None else None
 
@@ -2052,7 +2061,7 @@ def session_help() -> None:
     print("Try 'changes today', 'changes yesterday' or 'changes 2026-03-01 09:00' in local time.")
     print("Type 'checkin' for web rewards or 'checkin 3' for the next one after three claims.")
     print("Use 'estimate' for a visit-only time, 'estimate reset' to restore one or 'estimate off' to restore all.")
-    print("Use 'first' to try a goal first this visit or 'first off' to use the usual order.")
+    print("Use 'first' to preview and choose a first goal or 'first off' to use the usual order.")
     print("Use 'focus finish' for the closest category, 'focus explore' for least explored or 'focus off' to reset.")
     print("Use 'harvest Wheat 2, Turnip 8' to set or replace stacks, 'harvest off' to clear the sale.")
     print("With a harvest or bag sale, use 'raise 50' for the fewest units or 'raise off' for all priced stacks.")
@@ -2071,8 +2080,12 @@ def session_help() -> None:
     print("Type 'rewards' to compare Omnidex counts or 'rewards off' to skip rewards.")
 
 
-def session_choice(args, first, remaining, reopen, skipped, sale, birthdays, cooking) -> str:
+def session_choice(args, first, remaining, reopen, plan: dict) -> str:
     """Keep the possible actions visible after comparing readings or correcting input."""
+    skipped = plan.get("skipped_goals", [])
+    sale = plan.get("harvest_comparison") or plan.get("recorded_harvest", {}).get("sale")
+    cooking = plan.get("recorded_harvest", {}).get("crafting_plan")
+    birthdays = plan.get("birthday_plan")
     while True:
         print("\nEnter minutes to replan, 'changes' to catch up, or press Enter to close.")
         print("Type 'add' or 'goals' for plans, 'help' for tasks, crops, cooking, Neighbors and more.")
@@ -2195,7 +2208,7 @@ def session_choice(args, first, remaining, reopen, skipped, sale, birthdays, coo
                     continue
                 return "refresh"
             if choice == "first":
-                if goal := choose_open_goal("try first"):
+                if goal := choose_open_goal("try first", visit=plan):
                     args.first_goal_id = goal["id"]
                     return "refresh"
                 continue
@@ -2256,10 +2269,7 @@ def play_session(args, keep, cooking) -> None:
     while True:
         first = None
         remaining = None
-        skipped = []
-        sale = None
-        birthdays = None
-        cooking_plan = None
+        result = {}
         if minutes == 0:
             print("That uses the planned time. Enter more minutes to keep playing.")
         else:
@@ -2281,11 +2291,7 @@ def play_session(args, keep, cooking) -> None:
                 print("Surplus pricing paused. " + plain(str(error)))
                 print("Check your counts in 'kitchen'. Use 'link off' to clear the goal links or 'sell off' to clear all packing.")
                 result = asyncio.run(what_should_i_do_next(**visit))
-            sale = result.get("harvest_comparison") or result.get("recorded_harvest", {}).get("sale")
-            cooking_plan = result.get("recorded_harvest", {}).get("crafting_plan")
-            skipped = result["skipped_goals"]
-            birthdays = result.get("birthday_plan")
-            args.skip_goal_ids = [goal["goal_id"] for goal in skipped]
+            args.skip_goal_ids = [goal["goal_id"] for goal in result["skipped_goals"]]
             available = None
             if (args.uid is not None or args.server is not None) and not result["matching_planets"]:
                 available = journal().planning_roles()
@@ -2297,7 +2303,7 @@ def play_session(args, keep, cooking) -> None:
             if first and (budget := result["session_plan"]):
                 remaining = budget["available_minutes"] - first["estimated_minutes"]
 
-        choice = session_choice(args, first, remaining, reopen, skipped, sale, birthdays, cooking_plan)
+        choice = session_choice(args, first, remaining, reopen, result)
         if not choice:
             return
         if choice == "refresh":
