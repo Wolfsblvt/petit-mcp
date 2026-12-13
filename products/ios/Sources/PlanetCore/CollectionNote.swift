@@ -20,6 +20,14 @@ public struct CollectionNote: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+extension Array where Element == CollectionNote {
+    /// Each row is the player's latest report, including changes to the written clue.
+    public func reported(after date: Date?) -> [CollectionNote] {
+        guard let date else { return self }
+        return filter { $0.reportedAt > date }
+    }
+}
+
 extension PlayGoals {
     public func collectionEntry(named name: String, category: CollectionNote.Category) -> CollectionNote? {
         let key = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()

@@ -1,6 +1,21 @@
 import PlanetCore
 import SwiftUI
 
+struct CollectionReportFilter: View {
+    @Binding var after: Date?
+
+    var body: some View {
+        if let date = after {
+            DatePicker("Reported after", selection: Binding(get: { date }, set: { after = $0 }))
+            Text("Each entry shows its latest report. Editing a clue updates that date.")
+                .font(.footnote).foregroundStyle(.secondary)
+            Button("Show all dates") { after = nil }
+        } else {
+            Button("Filter by report date") { after = Calendar.current.startOfDay(for: .now) }
+        }
+    }
+}
+
 /// The player identifies each entry. A category's remaining count is never a list of names.
 struct CollectionNotesView: View {
     let journal: PlayGoalJournal
@@ -8,6 +23,7 @@ struct CollectionNotesView: View {
     var sample = false
     @State private var entries: [CollectionNote] = []
     @State private var search = ""
+    @State private var after: Date?
     @State private var editor: Draft?
     @State private var failed = false
 
@@ -32,7 +48,8 @@ struct CollectionNotesView: View {
             } else if entries.isEmpty {
                 Text("What do you want to find? Start with a name from your Omnidex.")
             } else {
-                let shown = entries.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) ||
+                Section { CollectionReportFilter(after: $after) }
+                let shown = entries.reported(after: after).filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) ||
                     $0.note.localizedCaseInsensitiveContains(search) || $0.category.rawValue.localizedCaseInsensitiveContains(search) }
                 if shown.isEmpty { Text("No matching notes.") }
                 ForEach(CollectionNote.State.allCases, id: \.self) { state in

@@ -626,7 +626,7 @@ public struct LocalPlanetSession: Sendable {
         return lines.joined(separator: "\n")
     }
 
-    private static func comparisonStart(_ arguments: [String: Value]) throws -> (stamp: String, instant: Date)? {
+    static func comparisonStart(_ arguments: [String: Value]) throws -> (stamp: String, instant: Date)? {
         if arguments.isEmpty { return nil }
         guard arguments.count == 1, case .string(let stamp) = arguments["since"], let since = PlanetReading.instant(stamp) else {
             throw MCPError.invalidParams("Give since as a timestamp with a time zone, such as 2026-01-03T10:00:00Z.")

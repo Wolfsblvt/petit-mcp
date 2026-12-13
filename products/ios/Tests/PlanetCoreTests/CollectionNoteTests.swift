@@ -32,6 +32,21 @@ final class CollectionNoteTests: XCTestCase {
         let list = try await session.answer("list_collection_entries")
         XCTAssertTrue(list.contains("Pear tart · Dishes · discovered"))
         XCTAssertTrue(list.contains("Use the oven"))
+        let current = try await tools.perform("list_collection_entries", argumentsJSON:
+            #"{"state":"discovered","category":"dishes","since":"2000-01-01T04:00:00+04:00"}"#)
+        XCTAssertTrue(current.contains("Pear tart · Dishes · discovered"), current)
+        XCTAssertFalse(current.contains("Blue fin"), current)
+        let former = try await tools.perform("list_collection_entries", argumentsJSON:
+            #"{"state":"wanted","category":"dishes"}"#)
+        XCTAssertTrue(former.contains("No matching reports"), former)
+        let future = try await session.answer("list_collection_entries", since: "2100-01-01T00:00:00Z")
+        XCTAssertTrue(future.contains("No matching reports"), future)
+        for invalid in [#"{"since":"tomorrow"}"#, #"{"state":"owned"}"#, #"{"category":"fish"}"#] {
+            do {
+                _ = try await tools.perform("list_collection_entries", argumentsJSON: invalid)
+                XCTFail("Accepted \(invalid)")
+            } catch {}
+        }
         let after = try await session.answer("get_collection_progress")
         XCTAssertEqual(after, original)
         await session.close()
@@ -63,6 +78,7 @@ final class CollectionNoteTests: XCTestCase {
         let preview = try await journal.previewPlan(backup, in: scope)
         let restored = try await journal.restore(preview)
         XCTAssertEqual(restored.collectionNotes, [discovered, wanted])
+        XCTAssertTrue(restored.collectionNotes.reported(after: discovered.reportedAt).isEmpty)
         let updated = try await journal.recordCollection("Amber", category: .plants, state: .discovered,
                                                           replacing: wanted, in: scope)
         do {
