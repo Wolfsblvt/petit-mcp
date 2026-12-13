@@ -229,7 +229,10 @@ private struct PlanetTimeline: View {
                     if let note = nextGoal.note { Text(note) }
                     Text("Your priority \(nextGoal.priority)/5" + (nextGoal.minutes.map { " · \($0) min" } ?? ""))
                     if let gift = nextGoal.giftVisit { Text(gift.packingNote) }
-                    if nextGoal.recipe != nil || nextGoal.giftVisit != nil, let role = cards.first?.role {
+                }
+                if let packing = agenda.packingGoals.first, let role = cards.first?.role {
+                    Section("Pack for this visit") {
+                        if packing.id != nextGoal.id { Text(packing.title).font(.headline) }
                         Text(plan.packRecipes(agenda.recipeOrders, giftGoals: agenda.giftGoals).nextAction)
                         RecipeIngredientLink(agenda: agenda, journal: goals, scope: .init(journalID: journalID, role: role),
                                              sample: sample) { self.plan = $0 }

@@ -187,6 +187,25 @@ final class RecipeGuideTests: XCTestCase {
         await session.close()
     }
 
+    func testPackingFollowsTheFirstRecipeThatFitsAfterAnOrdinaryGoal() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
+        let book = PlayGoalJournal()
+        let water = try await book.change(.save, title: "Water trees", priority: 5, minutes: 3, in: scope)
+        let tart = SavedRecipe(try await guide().recipe("fruit-tart"))
+        let food = try await book.change(.save, title: "Bake", minutes: 5, recipe: tart, in: scope)
+        let plan = try await book.read(scope)
+        let visit = plan.agenda(availableMinutes: 8)
+        XCTAssertEqual(visit.selected.map(\.id), [water.id, food.id])
+        XCTAssertEqual(visit.packingGoals.map(\.id), [food.id])
+        let advice = LocalPlanetSession.firstMoves(plan: plan, agenda: visit, progress: nil)
+        let packing = plan.packRecipes(visit.recipeOrders).nextAction
+        XCTAssertFalse(advice[0].contains(packing))
+        XCTAssertTrue(advice[1].contains(packing), advice[1])
+        let short = plan.agenda(availableMinutes: 7)
+        XCTAssertTrue(short.packingGoals.isEmpty)
+        XCTAssertFalse(LocalPlanetSession.firstMoves(plan: plan, agenda: short, progress: nil).contains { $0.contains(packing) })
+    }
+
     func testSharedBagReassignsFlexibleFruitBeforePricingTheSurplus() async throws {
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
         let book = PlayGoalJournal()

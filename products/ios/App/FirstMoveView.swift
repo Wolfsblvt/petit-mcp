@@ -109,12 +109,15 @@ private struct FirstMoveDetails<Controls: View>: View {
                     let advice = LocalPlanetSession.firstMoves(plan: saved.plan, agenda: agenda,
                                                                progress: saved.progress, rosterCard: saved.rosterCard,
                                                                checklistShownSeparately: true)
+                    let firstPackingID = agenda.packingGoals.first?.id
                     ForEach(Array(advice.prefix(agenda.selected.count).enumerated()), id: \.offset) { index, line in
                         Text(line).font(index == 0 ? .headline : .body).textSelection(.enabled)
-                        if index == 0, let goal = agenda.selected.first {
+                        if agenda.selected[index].id == firstPackingID {
                             RecipeIngredientLink(agenda: agenda, journal: .device, scope: saved.scope, sample: false) { updated in
                                 self.saved?.plan = updated
                             }
+                        }
+                        if index == 0, let goal = agenda.selected.first {
                             let remaining = (Int(visitMinutes) ?? saved.plan.minutes).map { $0 - (goal.minutes ?? 0) }
                             Button(finishLabel(remaining)) {
                                 change(goal, completed: true, minutes: remaining.map(String.init) ?? visitMinutes)

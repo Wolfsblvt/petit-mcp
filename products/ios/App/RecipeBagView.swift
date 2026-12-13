@@ -9,8 +9,9 @@ struct RecipeIngredientLink: View {
     let countsChanged: (PlayGoals) -> Void
 
     var body: some View {
-        if scope.role != nil, let goal = agenda.selected.first, !goal.packingItems.isEmpty {
-            let others = agenda.selected.dropFirst().filter { $0.recipe != nil || $0.giftVisit != nil }.map(\.id)
+        let packing = agenda.packingGoals
+        if scope.role != nil, let goal = packing.first(where: { !$0.packingItems.isEmpty }) {
+            let others = packing.filter { $0.id != goal.id }.map(\.id)
             let label = goal.recipe.map { "Check ingredients for " + $0.title } ?? "Check this gift in my bag"
             let combined = agenda.giftGoals.isEmpty ? "Check ingredients for this visit" : "Check my bag for this visit"
             NavigationLink(others.isEmpty ? label : combined) {

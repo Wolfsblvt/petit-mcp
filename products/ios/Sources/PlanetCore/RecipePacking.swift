@@ -88,6 +88,11 @@ extension SavedRecipe {
 }
 
 extension PlayAgenda {
+    /// Keep the visit order, skipping activities that need no ingredients or gifts.
+    public var packingGoals: [PlayGoal] {
+        selected.filter { $0.recipe != nil || $0.giftVisit != nil }
+    }
+
     /// Until the player adjusts the quantities, plan one craft per recipe that fits this visit.
     public var recipeOrders: [(goalID: UUID, crafts: Int)] {
         selected.filter { $0.recipe != nil }.map { ($0.id, 1) }
