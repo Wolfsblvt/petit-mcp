@@ -14,6 +14,7 @@ enum CropBagTools {
             "reserve_visit": ["type": "boolean", "default": true],
             "available_minutes": LocalPlanetSession.visitMinutesSchema,
             "skip_goal_ids": LocalPlanetSession.skippedGoalsSchema,
+            "visit_estimates": LocalPlanetSession.visitEstimatesSchema,
             "keep": ["type": "object", "additionalProperties": ["type": "integer", "minimum": 0]]]],
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 
@@ -33,7 +34,7 @@ enum CropBagTools {
             return try await journal.read(scope).bagReport
         case sale.name:
             var keep: [String: Int] = [:]
-            guard arguments.keys.allSatisfy({ ["keep", "reserve_visit", "available_minutes", "skip_goal_ids"].contains($0) }),
+            guard arguments.keys.allSatisfy({ ["keep", "reserve_visit", "available_minutes", "skip_goal_ids", "visit_estimates"].contains($0) }),
                   case .bool(let reserve) = arguments["reserve_visit"] ?? .bool(true),
                   case .object(let values) = arguments["keep"] ?? .object([:]) else {
                 throw MCPError.invalidParams("Use true or false for reserve_visit and keep quantities by exact market ID.")
@@ -43,7 +44,7 @@ enum CropBagTools {
                 keep[id] = count
             }
             let minutes = try LocalPlanetSession.visitMinutes(arguments["available_minutes"])
-            let plan = try await journal.read(scope)
+            let plan = try await LocalPlanetSession.visitPlan(journal.read(scope), estimates: arguments["visit_estimates"])
             let skipped = try LocalPlanetSession.skippedGoals(arguments["skip_goal_ids"], in: plan)
             let prefix = sampleDate == nil ? "" : "Sample prices at the time of the reading.\n"
             return prefix + plan.bagSale(using: shop, keep: keep, reserveVisit: reserve,

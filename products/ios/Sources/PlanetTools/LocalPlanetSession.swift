@@ -70,7 +70,7 @@ public struct LocalPlanetSession: Sendable {
     public func answer(_ name: String, availableMinutes: Int? = nil, collectionFocus: String? = nil,
                        cropUnits: Int? = nil, harvest: [HarvestStack]? = nil, keep: [String: Int]? = nil,
                        reserveVisit: Bool? = nil, since: String? = nil, source: String? = nil,
-                       skipGoalIDs: [String]? = nil) async throws -> String {
+                       skipGoalIDs: [String]? = nil, visitEstimates: [String: Int]? = nil) async throws -> String {
         var arguments: [String: Value] = [:]
         arguments["available_minutes"] = availableMinutes.map(Value.int)
         arguments["collection_focus"] = collectionFocus.map(Value.string)
@@ -80,6 +80,7 @@ public struct LocalPlanetSession: Sendable {
         arguments["keep"] = keep.map { .object($0.mapValues(Value.int)) }
         arguments["reserve_visit"] = reserveVisit.map(Value.bool)
         arguments["skip_goal_ids"] = skipGoalIDs.map { .array($0.map(Value.string)) }
+        arguments["visit_estimates"] = visitEstimates.map { .object($0.mapValues(Value.int)) }
         arguments["harvest"] = harvest.map { stacks in
             .array(stacks.map { .object(["crop": .string($0.crop), "quantity": .int($0.quantity)]) })
         }
@@ -149,6 +150,28 @@ public struct LocalPlanetSession: Sendable {
         "description": "Open IDs from list_play_goals to omit from this visit and packing. Leaves the journal unchanged."
     ]
 
+    static let visitEstimatesSchema: Value = [
+        "type": "object", "additionalProperties": ["type": "integer", "minimum": 1, "maximum": 1440],
+        "description": "Minutes per open goal ID from list_play_goals, only for this calculation. Use player estimates."
+    ]
+
+    static func visitPlan(_ plan: PlayGoals, estimates: Value?) throws -> PlayGoals {
+        guard let estimates else { return plan }
+        guard case .object(let values) = estimates else {
+            throw MCPError.invalidParams("Supply minutes by open goal ID.")
+        }
+        let open = Set(plan.goals.filter { !$0.completed }.map(\.id))
+        var durations: [UUID: Int] = [:]
+        for (key, value) in values {
+            guard let id = UUID(uuidString: key), open.contains(id), durations[id] == nil,
+                  case .int(let count) = value, (1...1440).contains(count) else {
+                throw MCPError.invalidParams("Use each open goal ID once with an estimate of 1 to 1440 minutes.")
+            }
+            durations[id] = count
+        }
+        return plan.forVisit(estimates: durations)
+    }
+
     static func skippedGoals(_ value: Value?, in plan: PlayGoals) throws -> Set<UUID> {
         guard let value else { return [] }
         guard case .array(let values) = value else { throw MCPError.invalidParams("Supply a list of goal IDs.") }
@@ -178,7 +201,8 @@ public struct LocalPlanetSession: Sendable {
         }
         let server = Server(name: "Petit Planet", version: "0.1", capabilities: .init(tools: .init()))
         let schema: Value = ["type": "object", "properties": .object([:]), "additionalProperties": false]
-        var planProperties = ["available_minutes": visitMinutesSchema, "skip_goal_ids": skippedGoalsSchema]
+        var planProperties = ["available_minutes": visitMinutesSchema, "skip_goal_ids": skippedGoalsSchema,
+                              "visit_estimates": visitEstimatesSchema]
         if scope.role != nil {
             planProperties["collection_focus"] = ["type": "string", "enum": ["nearest_finish", "least_complete"],
                 "description": "Override the usual collection focus for this visit."]
@@ -411,12 +435,12 @@ public struct LocalPlanetSession: Sendable {
                 answer = try await PlayGoalTools.apply(request.arguments ?? [:], journal: goals, scope: scope, recipes: recipes)
             case "plan_play_session":
                 let arguments = request.arguments ?? [:]
-                guard arguments.keys.allSatisfy({ $0 == "available_minutes" || $0 == "skip_goal_ids" ||
+                guard arguments.keys.allSatisfy({ $0 == "available_minutes" || $0 == "skip_goal_ids" || $0 == "visit_estimates" ||
                                                   ($0 == "collection_focus" && scope.role != nil) }) else {
                     throw MCPError.invalidParams("Choose arguments available for this plan.")
                 }
                 let minutes = try Self.visitMinutes(arguments["available_minutes"])
-                let plan = try await goals.read(scope)
+                let plan = try await Self.visitPlan(goals.read(scope), estimates: arguments["visit_estimates"])
                 var focus = plan.collectionFocus ?? .nearestFinish
                 if let value = arguments["collection_focus"] {
                     guard case .string(let name) = value, let chosen = CollectionFocus(rawValue: name) else {

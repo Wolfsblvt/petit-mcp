@@ -60,6 +60,18 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     fileprivate var savedWatches: [PriceWatch]?
     public var watches: [PriceWatch] { savedWatches ?? [] }
 
+    /// Project temporary durations into the planner and bag comparison without changing the journal.
+    public func forVisit(estimates: [UUID: Int]) -> Self {
+        guard !estimates.isEmpty else { return self }
+        var visit = self
+        for index in goals.indices where !goals[index].completed {
+            if let value = estimates[goals[index].id], (1...1440).contains(value) {
+                visit.goals[index].minutes = value
+            }
+        }
+        return visit
+    }
+
     /// Skip open goals for this calculation only. The saved plan still owns their time and packing details.
     public func agenda(availableMinutes: Int? = nil, skipping ids: Set<UUID> = []) -> PlayAgenda {
         let budget = availableMinutes ?? minutes

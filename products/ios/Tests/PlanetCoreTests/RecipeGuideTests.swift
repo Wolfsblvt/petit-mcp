@@ -220,6 +220,20 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(extended.contains("keep 4 · 2 available"), extended)
         let usual = try await session.answer("plan_bag_sale")
         XCTAssertTrue(usual.contains("keep 0 · 6 available"), usual)
+        let quick = [food.id.uuidString: 8]
+        let tonight = try await session.answer("plan_play_session", visitEstimates: quick)
+        XCTAssertTrue(tonight.contains("1. " + food.title), tonight)
+        XCTAssertTrue(tonight.contains("7 min left"), tonight)
+        let withTart = try await session.answer("plan_bag_sale", visitEstimates: quick)
+        XCTAssertTrue(withTart.contains("keep 4 · 2 available"), withTart)
+        let skippedTart = try await session.answer("plan_bag_sale", skipGoalIDs: [food.id.uuidString], visitEstimates: quick)
+        XCTAssertTrue(skippedTart.contains("keep 0 · 6 available"), skippedTart)
+        for invalid in [[gift.id.uuidString: 1], [food.id.uuidString: 0], [food.id.uuidString: 1441]] {
+            let result = try? await session.answer("plan_play_session", visitEstimates: invalid)
+            XCTAssertNil(result)
+        }
+        let unchanged = try await session.answer("plan_bag_sale")
+        XCTAssertEqual(unchanged, usual)
         await session.close()
     }
 

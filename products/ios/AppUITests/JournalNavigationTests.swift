@@ -608,6 +608,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testPlanFifteenMinutesAndRecoverTheSavedGoal() {
+        executionTimeAllowance = 300
         let app = XCUIApplication()
         app.launch()
         app.buttons["What should I do first?"].tap()
@@ -626,6 +627,17 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Save"].tap()
         let estimate = app.buttons["Estimate · Water my seedlings"]
         XCTAssertTrue(estimate.waitForExistence(timeout: 10))
+        app.buttons["Try a different time"].tap()
+        let dialog = app.alerts["Time for this visit"]
+        guard dialog.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        dialog.textFields.firstMatch.tap()
+        dialog.textFields.firstMatch.typeText("8")
+        dialog.buttons["Try estimate"].tap()
+        XCTAssertTrue(app.staticTexts["7 min left after planned goals."].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["finish-first-goal"].label, "Finish and plan for 7 min")
+        app.buttons["This visit only · 8 min"].tap()
+        dialog.buttons["Use saved time"].tap()
+        XCTAssertTrue(estimate.waitForExistence(timeout: 5))
         estimate.tap()
         app.textFields["Estimated minutes (optional)"].tap()
         app.textFields["Estimated minutes (optional)"].typeText("10")
@@ -732,15 +744,19 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 5))
     }
 
-    func testAskForTheNextActivityFromLocalTools() {
-        let app = XCUIApplication()
+    private func openSamplePlanet(in app: XCUIApplication) {
         app.launch()
         let samplePage = app.navigationBars["Sample planet"]
         let ready = NSPredicate(format: "exists == true AND enabled == true")
         let homeReady = XCTNSPredicateExpectation(predicate: ready, object: app.buttons["What should I do first?"])
-        XCTAssertEqual(XCTWaiter.wait(for: [homeReady], timeout: 15), .completed)
+        guard XCTWaiter.wait(for: [homeReady], timeout: 15) == .completed else { return XCTFail(app.debugDescription) }
         openJournalRow("Explore a sample planet", in: app)
         guard samplePage.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+    }
+
+    func testAskForTheNextActivityFromLocalTools() {
+        let app = XCUIApplication()
+        openSamplePlanet(in: app)
         let questions = app.buttons["Ask about this planet"]
         for _ in 0..<4 where !questions.isHittable { app.swipeUp() }
         questions.tap()
@@ -780,9 +796,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testOpenSampleRewardsFromAnOmnidexAnswer() {
         let app = XCUIApplication()
-        app.launch()
-        openJournalRow("Explore a sample planet", in: app)
-        XCTAssertTrue(app.navigationBars["Sample planet"].waitForExistence(timeout: 10))
+        openSamplePlanet(in: app)
         openJournalRow("Ask about this planet", in: app)
         XCTAssertTrue(app.buttons["What should I do next?"].waitForExistence(timeout: 10))
         openJournalRow("How is my Omnidex coming along?", in: app)
