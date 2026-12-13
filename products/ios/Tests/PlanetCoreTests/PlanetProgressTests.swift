@@ -8,6 +8,19 @@ final class PlanetProgressTests: XCTestCase {
         return try JSONDecoder().decode([PlanetReading].self, from: Data(contentsOf: url))
     }
 
+    func testAlternateFocusOnlyWhenTheSameReadingSupportsTwoDifferentTrips() throws {
+        let cards = try readings()
+        let role = cards[0].role
+        let card = try XCTUnwrap(OmnidexProgress(for: role, in: [cards[0]]))
+        let explore = try XCTUnwrap(card.alternative(to: .nearestFinish))
+        XCTAssertEqual(explore.focus, .leastComplete)
+        XCTAssertEqual(explore.visit.category, "plants")
+        XCTAssertEqual(card.alternative(to: explore.focus)?.visit.category, "dishes")
+        // The newer Chronicle lacks a plants total. The older card cannot fill it in.
+        let latest = try XCTUnwrap(OmnidexProgress(for: role, in: cards))
+        XCTAssertNil(latest.alternative(to: .nearestFinish))
+    }
+
     func testReturningPlayerSeesOnlyChangesObservedAtBothEnds() throws {
         let cards = try readings()
         let progress = try PlanetProgress(earlier: cards[0], latest: cards[1])

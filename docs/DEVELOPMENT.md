@@ -488,6 +488,8 @@ Open a saved planet to see a collection activity when a dated reading includes b
 
 Choose **View Omnidex progress** to see unfinished categories, completed ones and counts that need checking. **Closest to finishing** ranks by how many discoveries remain. **Least explored** ranks by the fraction already collected. Your choice is saved for this planet and also changes its next-visit recommendation. In chat, you can ask for the other focus for one visit. A newer reading containing only profile information leaves the dated category reading available.
 
+On **First move**, a different suggestion appears only when the two approaches lead to different categories. Tap **Try least explored** or **Try closest to finishing** to compare them without changing your preference. **Ask about this visit** carries your choice into the draft and **Check original visit**. Tap **Use usual focus** to switch back.
+
 Choose **Find my next reward** to compare known counts with the English Miracle Parade milestones. The phone matches Dishes, Furniture and Clothing directly. Enter individual counts for Fish, Insects, Shore-Dwellers, Crops or Flowers when you know them. Leave a field blank for unknown. If several rewards are equally close, choose one to save as a goal. Only the goal and its note persist from this screen. The next Archivist rank uses the latest dated score separately.
 
 Choose **My collection notes** from a planet’s play plan or Omnidex progress. Add a name and category, mark it **Wanted** and keep a clue about where to look. Mark it **Discovered** after finding it. You can reopen or remove an entry. The list travels with that planet’s plan. Restoring a plan replaces its notes, including when a file contains none.
