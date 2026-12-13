@@ -361,13 +361,14 @@ def include_gift_check(suggestions: list[dict], bag_sale: dict | None, shopping:
 
 async def planet_bag_sale(records: list[dict], role: dict, shop: dict, board: dict, keep: dict | None,
                           crafts_by_recipe: recipes.CraftingList | None, language: str, limit: int, *,
-                          gift_times: dict[str, datetime], birthday_gifts=(), target_dough: int | None = None) -> dict:
+                          gift_times: dict[str, datetime], gift_plan: dict | None = None, target_dough: int | None = None) -> dict:
     """Reserve from the same bag snapshot used to price this planet’s remaining stacks."""
     context = {"role": role}
     reserves = dict(keep or {})
-    gifts = {gift["id"]: gift["pack_quantity"] for gift in birthday_gifts}
+    packing = (gift_plan or {}).get("packing_list", [])
+    gifts = {gift["id"]: gift["pack_quantity"] for gift in packing}
     if gifts:
-        context["birthday_reserve"] = birthday_gifts
+        context["round_reserve" if "gift_stops" in gift_plan else "birthday_reserve"] = packing
         for item, amount in gifts.items():
             reserves[item] = max(reserves.get(item, 0), amount)
     if crafts_by_recipe:

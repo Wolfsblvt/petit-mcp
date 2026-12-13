@@ -792,13 +792,15 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                first_goal_id: GoalId | None = None,
                                seed_order: seed_shopping.Order | None = None,
                                target_dough: DoughTarget | None = None, find_stops: bool = False,
-                               reserve_goal_ids: list[GoalId] | None = None) -> PrivatePlayPlan:
+                               reserve_goal_ids: list[GoalId] | None = None,
+                               pack_round_gifts: bool = False) -> PrivatePlayPlan:
     """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, reward priority or
     seasonal invitation target. Give birthdays_on for the in-game birthday date.
     To price this planet's recorded crops, pass keep_in_bag
     with reserve quantities by catalogue ID, {} for all surplus, or crafts_before_sale with the planned crafts per recipe slug.
     Packed birthday gifts are set aside before allocating ingredients and pricing the remainder.
     Give visits_since with a time zone to see the remaining Neighbor round and visits reported since that time.
+    Set pack_round_gifts with visits_since to set aside gifts for all remaining stops before cooking and pricing the recorded bag.
     Use skip_goal_ids to leave open goals out of this visit without completing or editing them.
     Pass visit_estimates by open goal ID to try player-supplied minutes without changing saved estimates.
     Use first_goal_id to try an open goal first this visit. Skips and the time budget still apply.
@@ -817,7 +819,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     Use creature_outing.query to narrow the wanted list by name or clue before checking conditions."""
     if harvest is not None and crop is not None:
         raise ValueError("Include the crop and its quantity in the harvest, or provide the single crop separately.")
-    pricing_bag = keep_in_bag is not None or crafts_before_sale is not None or bool(crafts_by_goal)
+    pricing_bag = pack_round_gifts or keep_in_bag is not None or crafts_before_sale is not None or bool(crafts_by_goal)
     if pricing_bag and (crop is not None or harvest is not None):
         raise ConflictingHarvest("Choose either recorded bag surplus or explicitly supplied harvest quantities.")
     if (seed_order is not None or target_dough is not None) and crop is not None:
@@ -848,13 +850,11 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     bag_sale = None
     needs_wallet = seed_order is not None and seed_order.available_dough is None
     records = book.ingredient_counts(**roles[0]) if len(roles) == 1 and (pricing_bag or birthdays_on is not None or needs_wallet) else []
-    birthday_plan = neighbor_round = None
     roster = book.observed_neighbors(**roles[0]) if len(roles) == 1 else {}
     latest = book.latest_visits(**roles[0]) if len(roles) == 1 else []
     gift_times = book.gift_times(**roles[0]) if records and (pricing_bag or birthdays_on is not None) else {}
-    if birthdays_on is not None:
-        birthday_plan = await neighbors.session_birthdays(roles, birthdays_on, language, visits_since, records, roster, latest,
-                                                          gift_times)
+    birthday_plan, neighbor_round, visit_moves = await neighbors.session_visits(
+        roles, birthdays_on, language, visits_since, records, roster, latest, gift_times, pack_round=pack_round_gifts)
     shopping = None
     if seed_order is not None:
         shopping = await seed_shopping.plan(seed_order.crops, shop, get_market_observation("seed_list"), language,
@@ -868,7 +868,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
             role = roles[0]
             bag_sale = await planet_bag_sale(records, role, shop, board, keep_in_bag, batches, language, 1,
                                               gift_times=gift_times,
-                                              birthday_gifts=(birthday_plan or {}).get("packing_list", []), target_dough=target)
+                                              gift_plan=neighbor_round if pack_round_gifts else birthday_plan,
+                                              target_dough=target)
             suggestions = include_recorded_harvest(suggestions, bag_sale)
         else:
             bag_sale = {"status": "choose_role" if roles else "no_matching_bag", "matching_planets": roles}
@@ -933,7 +934,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                 suggestions.append(target_suggestion(wanted[0], preferred))
         if suggestion:
             suggestions.append(suggestion)
-        neighbor_round = visits.include(suggestions, latest, roster, visits_since, birthday_plan)
+        suggestions.extend(visit_moves)
     elif len(roles) > 1:
         suggestions.append(choose_planet_move(roles))
     reward_info = {}

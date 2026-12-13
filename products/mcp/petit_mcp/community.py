@@ -1314,8 +1314,8 @@ def application(settings: CommunitySettings, keys=None):
                                gift_times=await journal.gift_times(player, uid, server), target_dough=target_dough)
 
     async def price_bag(player, role, records, label, keep, crafts_by_recipe, language, limit, *,
-                        gift_times, birthday_gifts=(), target_dough=None):
-        """Value the same stack counts that supplied any birthday and crafting reservations."""
+                        gift_times, gift_plan=None, target_dough=None):
+        """Value the same stack counts that supplied any gift and crafting reservations."""
         pair = await journal.board(player, label)
         homes = await journal.shop_readings(player, label, 1, crops_only=True)
         at = datetime.fromisoformat(homes[0]["observed_at"]) if homes else None
@@ -1332,7 +1332,7 @@ def application(settings: CommunitySettings, keys=None):
                                                       if r.get("id") is not None and str(r["id"]) in paired_ids)]
         result = await planet_bag_sale(records, role, shop, board, keep, crafts_by_recipe, language, limit,
                                        gift_times=gift_times,
-                                       birthday_gifts=birthday_gifts, target_dough=target_dough)
+                                       gift_plan=gift_plan, target_dough=target_dough)
         if result["status"] != "check_recipe_before_sale":
             result["source"] = "player-recorded bag and player-shared Starmigo market"
         return {**result, "label": label}
@@ -1573,7 +1573,8 @@ def application(settings: CommunitySettings, keys=None):
                                     first_goal_id: GoalId | None = None,
                                     seed_order: seed_shopping.Order | None = None,
                                     target_dough: DoughTarget | None = None, find_stops: bool = False,
-                                    reserve_goal_ids: list[GoalId] | None = None) -> WorkspacePlayPlan:
+                                    reserve_goal_ids: list[GoalId] | None = None,
+                                    pack_round_gifts: bool = False) -> WorkspacePlayPlan:
         """Choose a first move from goals, time and shared readings. Include a checklist, harvest, reward or invitation.
         Use skip_goal_ids to leave open goals out of this visit without completing or editing them.
         Pass visit_estimates by open goal ID to try player-supplied minutes without changing saved estimates.
@@ -1589,12 +1590,13 @@ def application(settings: CommunitySettings, keys=None):
         To sell recorded surplus, select a shop label and give keep_in_bag ({} for everything) or crafts_before_sale.
         Supply birthdays_on for the in-game date. Gifts for remaining birthdays are reserved before crafting and sale.
         Give visits_since with a time zone to see the remaining Neighbor round and visits reported since that time.
+        Set pack_round_gifts with visits_since to set aside gifts for all remaining stops before cooking and pricing the recorded bag.
         Pass reported subgroup_counts to prioritize nearby Omnidex rewards for this visit, even without a card.
         Give plot for one growing crop. Only report watering and pests actually checked this stage.
         Provide creature_outing to compare wanted creatures with this visit's weather, season, biome and planet_hour.
         Use creature_outing.query to narrow the wanted list by name or clue before checking conditions."""
         player = player_subject()
-        pricing_bag = keep_in_bag is not None or crafts_before_sale is not None or bool(crafts_by_goal)
+        pricing_bag = pack_round_gifts or keep_in_bag is not None or crafts_before_sale is not None or bool(crafts_by_goal)
         if pricing_bag and harvest is not None:
             raise ConflictingHarvest("Choose either recorded bag surplus or explicitly supplied harvest quantities.")
         check_sale_target(target_dough, selling=pricing_bag or harvest is not None, buying_seeds=seed_order is not None)
@@ -1612,7 +1614,6 @@ def application(settings: CommunitySettings, keys=None):
         roles = [role for role in await journal.planning_roles(player) if (uid is None or uid == role["uid"])
                  and (server is None or server == role["server"])]
         outing_plan = None
-        birthday_plan = neighbor_round = None
         records = []
         needs_wallet = seed_order is not None and seed_order.available_dough is None
         if len(roles) == 1 and (birthdays_on is not None or pricing_bag or needs_wallet):
@@ -1624,9 +1625,8 @@ def application(settings: CommunitySettings, keys=None):
         if len(roles) == 1:
             roster = await journal.roster(player, roles[0]["uid"], roles[0]["server"])
             latest = await journal.latest_visits(player, roles[0]["uid"], roles[0]["server"])
-        if birthdays_on is not None:
-            birthday_plan = await neighbors.session_birthdays(roles, birthdays_on, language, visits_since, records, roster,
-                                                              latest, gift_times)
+        birthday_plan, neighbor_round, visit_moves = await neighbors.session_visits(
+            roles, birthdays_on, language, visits_since, records, roster, latest, gift_times, pack_round=pack_round_gifts)
         birthday_visits = neighbors.birthday_moves(birthday_plan) if birthday_plan else []
         if len(roles) == 1:
             card = await journal.latest_card(player, roles[0]["uid"], roles[0]["server"], prefer_categories=True)
@@ -1643,7 +1643,7 @@ def application(settings: CommunitySettings, keys=None):
                     suggestions.append(target_suggestion(wanted["entries"][0], preferred))
             if suggestion:
                 suggestions.append(suggestion)
-            neighbor_round = visits.include(suggestions, latest, roster, visits_since, birthday_plan)
+            suggestions.extend(visit_moves)
         elif len(roles) > 1:
             suggestions.append(choose_planet_move(roles))
         sale = None
@@ -1684,7 +1684,8 @@ def application(settings: CommunitySettings, keys=None):
                 role = {"uid": roles[0]["uid"], "server": roles[0]["server"]}
                 bag_sale = await price_bag(player, role, records, shop_label, keep_in_bag, batches, language, 1,
                                             gift_times=gift_times,
-                                            birthday_gifts=(birthday_plan or {}).get("packing_list", []), target_dough=target)
+                                            gift_plan=neighbor_round if pack_round_gifts else birthday_plan,
+                                            target_dough=target)
             if action := bag_sale.get("action"):
                 suggestions.append({"action": action, "source": "player workspace", "reason": "Needed for this bag sale."})
             else:
@@ -1804,6 +1805,8 @@ def workspace_http(mcp: FastMCP, settings: CommunitySettings, journal: Community
             plan = await pending
         except (ConflictingHarvest, omnidex_rewards.ConflictingRewardOptions) as exc:
             return JSONResponse({"error": "invalid_play_plan", "message": str(exc)}, status_code=422, headers=private)
+        except neighbors.GiftGuideUnavailable as exc:
+            return JSONResponse({"error": "gift_guide_unavailable", "message": str(exc)}, status_code=503, headers=private)
         return JSONResponse(plan, headers=private)
 
     def reading_response(reading):

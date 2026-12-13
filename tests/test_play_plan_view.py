@@ -942,6 +942,8 @@ async def browser_specimen():
                         "gift_status": "planned", "suggestions": [{"name": "Rue"}]}})
                     await panel.get_by_text("The open stops changed. Update the round to check gifts.").wait_for()
                     assert "1 counted" not in await panel.inner_text()
+                    pack = panel.get_by_role("button", name="Pack gifts and price surplus")
+                    assert not await pack.count()
                     assert await panel.locator("li").all_text_contents() == ["Vale · Birthday", "Rue"]
                     await check.click()
                     await page.wait_for_function("requests.length === 7")
@@ -949,12 +951,48 @@ async def browser_specimen():
                     await panel.get_by_text("Couldn’t check gifts. Try again.").wait_for()
                     assert await page.evaluate("requests.slice(4).map(r => r.method)") == ["tools/call"] * 3
                     await page.evaluate("requests.splice(4)")
+                    await check.click()
+                    await page.wait_for_function("requests.length === 5")
+                    wheat = {"id": "crop.1", "name": "Wheat", "reaction": "loved", "counted_quantity": 1,
+                             "counted_at": "2026-03-01T07:42:00Z"}
+                    stops = [{"name": "Vale", "gift": wheat}, {"name": "Rue", "gift_status": "unmatched_name"}]
+                    await deliver(id=await page.evaluate("requests[4].id"), result={"structuredContent": {
+                        "gift_status": "planned", "suggestions": stops}})
+                    await pack.click()
+                    await page.wait_for_function("requests.length === 6")
+                    assert await page.evaluate("requests[5].params.arguments") == {**selection, "pack_round_gifts": True}
+                    packed_plan = {
+                        "matching_planets": planets[:1], "recommendations": [{"action": "Keep the wheat."}],
+                        "neighbor_round": {"since": since, "birthdays": ["Vale"], "remaining": ["Vale", "Rue"],
+                                           "reported": ["June"], "candidate_source": "a sample roster", "gift_stops": stops},
+                        "recorded_harvest": {"role": planets[0], "round_reserve": [{**wheat, "pack_quantity": 1}]},
+                        "birthday_plan": {"starting": "2026-03-01", "suggestions": [stops[0]]}}
+                    stale = {**packed_plan, "neighbor_round": {**packed_plan["neighbor_round"], "gift_stops": stops[::-1]}}
+                    await deliver(id=await page.evaluate("requests[5].id"), result={"structuredContent": stale})
+                    await frame.locator("#planet-status").get_by_text("Couldn’t open", exact=False).wait_for()
+                    assert await pack.is_enabled()
+                    await pack.click()
+                    await page.wait_for_function("requests.length === 7")
+                    await deliver(id=await page.evaluate("requests[6].id"), result={"structuredContent": packed_plan})
+                    await page.wait_for_function("requests.length === 8")
+                    assert await page.evaluate("requests[7].params.structuredContent") == {
+                        "selected_planet": planets[0], "birthdays_on": "2026-03-01", "visits_since": since,
+                        "pack_round_gifts": True}
+                    await panel.get_by_text("Gifts planned for 1 of 2 stops", exact=False).wait_for()
+                    assert "Wheat · 1 for this round" in await frame.locator("#bag").text_content()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await panel.get_by_role("button", name="Stop packing round gifts").click()
+                    await page.wait_for_function("requests.length === 9")
+                    assert await page.evaluate("requests[8].params.arguments") == {**selection, "pack_round_gifts": False}
+                    await deliver(id=await page.evaluate("requests[8].id"), error={"code": -32603, "message": "offline"})
+                    await panel.get_by_text("Gifts planned for 1 of 2 stops", exact=False).wait_for()
+                    await page.evaluate("requests.splice(4)")
                     await panel.locator("summary").click()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     await frame.get_by_role("button", name="42 · hill").click()
                     await page.wait_for_function("requests.length === 5")
                     assert await page.evaluate("requests[4].params.arguments") == {
-                        **planets[1], "birthdays_on": None, "visits_since": None}
+                        **planets[1], "birthdays_on": None, "visits_since": None, "pack_round_gifts": False}
                     await answer_visit()
                     await page.wait_for_function("requests.length === 6")
                     assert "Vale" not in await birthday.inner_text()

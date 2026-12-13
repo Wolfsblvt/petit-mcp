@@ -9,6 +9,48 @@ from petit_mcp.journal import Journal
 
 
 class VisitPlanning(unittest.IsolatedAsyncioTestCase):
+    async def test_reserve_the_whole_round_before_cooking_and_selling(self):
+        day = date(2026, 3, 1)
+        since = datetime.fromisoformat("2026-03-01T10:00:00+00:00")
+        role = {"uid": "42", "server": "one"}
+        choices = {**role, "birthdays_on": day, "visits_since": since, "pack_round_gifts": True}
+        vale = {"id": "neighbor.1", "kind": "neighbor", "name": {"eng": "Vale"}, "slug": "vale",
+                "birthday": {"value": {"month": 3, "day": 1}}, "lovedGifts": [{"id": "crop.1"}],
+                "likedGifts": [{"id": "crop.2"}]}
+        brook = {"id": "neighbor.2", "kind": "neighbor", "name": {"eng": "Brook"}, "slug": "brook",
+                 "lovedGifts": [{"id": "crop.1"}]}
+        with TemporaryDirectory() as tmp, patch.dict("os.environ", {"PETIT_STATE_DIR": tmp}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": [vale, brook]}) as fetch, \
+                patch("petit_mcp.catalogue.describe_items", return_value={}):
+            server.journal().remember({"role": role, "observed_at": since.isoformat(), "source": "fixture",
+                                       "facts": {"neighbors": {"entries": [{"name": "Brook"}, {"name": "Vale"}]}}})
+            server.record_bag_counts(**role, counts={"crop.1": 1, "crop.2": 1})
+            result = await server.what_should_i_do_next(**choices)
+            fetch.assert_awaited_once_with("/neighbor", langs="eng")
+            route, bag = result["neighbor_round"], result["recorded_harvest"]
+            self.assertEqual(route["remaining"], ["Vale", "Brook"])
+            self.assertEqual([s["gift"]["id"] for s in route["gift_stops"]], ["crop.2", "crop.1"])
+            self.assertEqual(result["birthday_plan"]["packing_list"], route["packing_list"][:1])
+            self.assertEqual(bag["round_reserve"], route["packing_list"])
+            self.assertNotIn("birthday_reserve", bag)
+            self.assertEqual(bag["status"], "all_reserved")
+            recipe = {"status": "ok", "requirements": [{"label": "Wheat", "quantity": 1, "alternatives": [{"id": "crop.2"}]}]}
+            with patch("petit_mcp.recipes.plan", return_value=recipe):
+                short = await server.what_should_i_do_next(**choices, crafts_before_sale={"buns": 1})
+                self.assertEqual(short["recorded_harvest"]["status"], "check_recipe_before_sale")
+                server.record_neighbor_visit(**role, name="Brook", visited_at=since, note="Keep this private")
+                updated = await server.what_should_i_do_next(**choices, crafts_before_sale={"buns": 1})
+                self.assertEqual(updated["neighbor_round"]["remaining"], ["Vale"])
+                self.assertEqual(updated["recorded_harvest"]["recipe_reserve"]["quantities"], {"crop.2": 1})
+                self.assertEqual(updated["recorded_harvest"]["status"], "all_reserved")
+                self.assertNotIn("Keep this private", str(updated))
+            self.assertEqual([r["quantity"] for r in server.journal().ingredient_counts(**role)], [1, 1])
+            with self.assertRaisesRegex(ValueError, "visits_since"):
+                await server.what_should_i_do_next(**role, pack_round_gifts=True)
+            with patch("petit_mcp.catalogue.fetch", return_value={"status": "rate_limited"}):
+                with self.assertRaises(neighbors.GiftGuideUnavailable):
+                    await server.what_should_i_do_next(**choices)
+
     async def test_gift_after_count_follows_the_stack_until_recount_or_correction(self):
         counted = datetime.fromisoformat("2026-03-01T10:00:00+00:00")
         given = datetime.fromisoformat("2026-03-01T11:30:00+01:00")

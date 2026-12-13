@@ -470,6 +470,11 @@
 
     function choose(label, args) {
       const id = nextId++;
+      if (toolArguments?.pack_round_gifts && (args.visits_since === null || args.pack_round_gifts === false)) {
+        args.pack_round_gifts = false;
+        if (toolArguments.target_dough && !toolArguments.keep_in_bag && !toolArguments.crafts_before_sale &&
+            !toolArguments.crafts_by_goal) args.keep_in_bag = {};
+      }
       setPending({id, args: {...toolArguments, ...args}, minutes: args.minutes});
       planetStatus("Opening the " + viewName + " for " + label + "…");
       send({id, method: "tools/call", params: {name: toolName, arguments: pending.args}});
@@ -570,6 +575,11 @@
               data.skipped_goals.some(goal => !args.skip_goal_ids.includes(goal.goal_id)) ||
               data.recommendations?.some(row => args.skip_goal_ids.includes(row.goal_id)))) ||
             (args.plot && !data.plot_plan?.plot) ||
+            (args.pack_round_gifts && (!Array.isArray(data.neighbor_round?.gift_stops) ||
+              Date.parse(data.neighbor_round.since) !== Date.parse(args.visits_since) ||
+              data.neighbor_round.gift_stops.length !== data.neighbor_round.remaining?.length ||
+              data.neighbor_round.gift_stops.some((stop, i) => stop.name !== data.neighbor_round.remaining[i]))) ||
+            (args.pack_round_gifts === false && data.neighbor_round?.gift_stops) ||
             (args.birthdays_on && (!data.birthday_plan ||
               (data.birthday_plan.starting && data.birthday_plan.starting !== args.birthdays_on))) ||
             (args.creature_outing && data.matching_planets?.length === 1 &&
@@ -703,6 +713,11 @@
         if (Object.hasOwn(args, "visits_since")) {
           selection.visits_since = args.visits_since;
           labels.push(args.visits_since ? "a visit round starting at " + args.visits_since : "all recorded visits");
+        }
+        if (Object.hasOwn(args, "pack_round_gifts")) {
+          selection.pack_round_gifts = args.pack_round_gifts;
+          labels.push(args.pack_round_gifts ? "pack gifts for the remaining round before cooking and selling"
+            : "stop packing extra gifts for the round");
         }
         if (hostCapabilities.updateModelContext?.structuredContent) {
           send({id: nextId++, method: "ui/update-model-context", params: {structuredContent: selection}});

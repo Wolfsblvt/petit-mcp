@@ -1029,15 +1029,29 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                                                    json={**visit, "crafts_by_goal": {"unknown": {"bread": 2}}})
                     self.assertEqual(invalid.status_code, 422)
                     await answer(writer, "delete_goal", {"id": "bake"})
-                    roster = {"role": bag, "observed_at": "2026-03-01T10:00:00Z", "names": ["Vale"]}
+                    roster = {"role": bag, "observed_at": "2026-03-01T10:00:00Z", "names": ["Vale", "Rue"]}
                     await answer(writer, "share_neighbor_roster", {"expected_workspace": mine, "roster": roster})
                     vale = {"id": "neighbor.1", "kind": "neighbor", "slug": "vale", "name": {"eng": "Vale"},
                             "birthday": {"value": {"month": 3, "day": 1}}, "lovedGifts": [{"id": "crop.8"}]}
                     def birthday_lookup(path, **kwargs):
-                        return {"status": "ok", "data": [vale] if path == "/neighbor" else grade_table}
+                        rue = {**vale, "id": "neighbor.2", "slug": "rue", "name": {"eng": "Rue"}, "birthday": None}
+                        return {"status": "ok", "data": [vale, rue] if path == "/neighbor" else grade_table}
                     with patch("petit_mcp.catalogue.fetch", side_effect=birthday_lookup), \
                             patch("petit_mcp.catalogue.describe_items", return_value={}):
                         party = await answer(reader, "what_should_i_do_next", {**session, "birthdays_on": "2026-03-01"})
+                        round_args = {**session, "birthdays_on": "2026-03-01", "pack_round_gifts": True,
+                                      "visits_since": "2026-03-01T09:00:00Z"}
+                        together = await answer(reader, "what_should_i_do_next", round_args)
+                        self.assertEqual(together["recorded_harvest"]["round_reserve"][0]["pack_quantity"], 2)
+                        self.assertEqual(together["recorded_harvest"]["sale"]["complete_trips"][0]["total_proceeds"], 9)
+                        self.assertEqual(together["birthday_plan"]["packing_list"][0]["pack_quantity"], 1)
+                        web = await self.http.post("/mcp/v1/play-plan", headers=headers, json=round_args)
+                        self.assertEqual(web.status_code, 200)
+                        self.assertEqual(web.json()["neighbor_round"], together["neighbor_round"])
+                    with patch("petit_mcp.catalogue.fetch", return_value={"status": "rate_limited"}):
+                        unavailable = await self.http.post("/mcp/v1/play-plan", headers=headers, json=round_args)
+                        self.assertEqual(unavailable.status_code, 503)
+                        self.assertNotIn("recorded_harvest", unavailable.json())
                     surplus = party["recorded_harvest"]
                     self.assertEqual(surplus["birthday_reserve"][0]["pack_quantity"], 1)
                     self.assertEqual(surplus["recipe_reserve"]["quantities"], {"crop.8": 2})

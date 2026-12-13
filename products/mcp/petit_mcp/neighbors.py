@@ -1,8 +1,10 @@
 """Use catalogue gift preferences to help a player choose what to bring on a visit."""
 
+from collections import Counter
 from datetime import date, datetime
 
 from . import catalogue, visits
+from .harvest import ConflictingHarvest
 from .ingredients import compare_stock
 
 PREFERENCES = {"loved": "lovedGifts", "liked": "likedGifts", "disliked": "dislikedGifts"}
@@ -151,7 +153,8 @@ def birthday_in_window(entry: dict, starting: date, days: int) -> tuple[bool, da
 
 
 async def birthdays(roster: dict, records: list[dict], starting: date, days: int, language: str,
-                    gift_times: dict[str, datetime], visited: dict[str, str] | None = None) -> dict:
+                    gift_times: dict[str, datetime], visited: dict[str, str] | None = None, *,
+                    calendar_only: tuple | None = None) -> dict:
     """Select birthdays of dated residents before allocating gifts from this player's recorded bag."""
     if roster.get("status") != "observed":
         return roster
@@ -160,7 +163,7 @@ async def birthdays(roster: dict, records: list[dict], starting: date, days: int
               "days": days, "unnamed_roster_rows": unnamed, "unresolved": [], "suggestions": [], "packing_list": []}
     if not names:
         return {**answer, "status": "no_named_residents"}
-    reference, by_name, refs = await neighbor_index(language)
+    reference, by_name, refs = calendar_only or await neighbor_index(language)
     answer["gift_reference"] = reference
     if reference["status"] != "ok":
         return {**answer, "status": reference["status"]}
@@ -179,13 +182,14 @@ async def birthdays(roster: dict, records: list[dict], starting: date, days: int
             else:
                 answer["suggestions"].append(stop)
     answer["suggestions"].sort(key=lambda row: (row["days_until"], row["name"].casefold()))
-    if not answer["suggestions"]:
+    if calendar_only is not None or not answer["suggestions"]:
         return answer
     return await pack_stops(answer, by_name, refs, records, language, gift_times)
 
 
 async def session_birthdays(roles: list[dict], day: date, language: str, visits_since: datetime | None,
-                            records: list[dict], roster: dict, latest_visits: list[dict], gift_times: dict[str, datetime]) -> dict:
+                            records: list[dict], roster: dict, latest_visits: list[dict], gift_times: dict[str, datetime],
+                            *, calendar_only: tuple | None = None) -> dict:
     """Reserve today's gifts from the same bag snapshot used by the rest of the plan."""
     if not roles:
         return {"status": "no_matching_role", "message": "A birthday lookup needs a matching planet with a saved roster."}
@@ -195,7 +199,7 @@ async def session_birthdays(roles: list[dict], day: date, language: str, visits_
     if visits_since is not None:
         visited = {row["name"].casefold(): row["visited_at"] for row in latest_visits
                    if datetime.fromisoformat(row["visited_at"]) >= visits_since}
-    result = await birthdays(roster, records, day, 1, language, gift_times, visited=visited)
+    result = await birthdays(roster, records, day, 1, language, gift_times, visited=visited, calendar_only=calendar_only)
     if result.get("already_visited"):
         names = ", ".join(row["name"] for row in result["already_visited"])
         result["message"] = f"Birthday visits already recorded this round: {names}."
@@ -208,6 +212,56 @@ async def session_birthdays(roles: list[dict], day: date, language: str, visits_
         }
         result["message"] = result.get("action") or messages.get(result["status"], "The community birthday catalogue could not be read. Try again later.")
     return result
+
+
+class GiftGuideUnavailable(RuntimeError):
+    """The player requested gift reservations that cannot be checked right now."""
+
+
+async def session_visits(roles: list[dict], day: date | None, language: str, since: datetime | None,
+                         records: list[dict], roster: dict, latest: list[dict], gift_times: dict[str, datetime],
+                         *, pack_round: bool) -> tuple[dict | None, dict | None, list[dict]]:
+    """Pack birthdays and remaining stops together before the same bag goes to recipes and sales."""
+    if pack_round and since is None:
+        raise ConflictingHarvest("Give visits_since to set aside gifts for this round.")
+    index = await neighbor_index(language) if pack_round and len(roles) == 1 else None
+    birthday = None
+    if day is not None:
+        birthday = await session_birthdays(roles, day, language, since, records, roster, latest, gift_times,
+                                           calendar_only=index)
+    moves = []
+    route = visits.include(moves, latest, roster, since, birthday) if len(roles) == 1 else None
+    if route is None or index is None:
+        return birthday, route, moves
+
+    reference, by_name, refs = index
+    names = route["remaining"]
+    if names and reference["status"] != "ok":
+        raise GiftGuideUnavailable("Couldn’t check gifts. Retry before using the remaining bag for cooking or selling.")
+    # Build from displayed names only. A visit note never belongs in the play card.
+    stops = [{"name": name} for name in names]
+    packed = await pack_stops({"suggestions": stops}, by_name, refs, records, language, gift_times) if stops else {}
+    hints = []
+    for stop in packed.get("suggestions", []):
+        hint = {"name": stop["name"], "gift_status": stop["gift_status"]}
+        if stop.get("gift"):
+            hint["gift"] = stop["gift"]
+        elif stop.get("check_bag_for"):
+            hint["check_bag_for"] = stop["check_bag_for"][:1]
+        hints.append(hint)
+    route["gift_stops"] = hints
+    route["packing_list"] = packed.get("packing_list", [])
+    route["gift_reference"] = reference
+    if birthday and birthday.get("suggestions"):
+        # A flexible birthday stop may have switched gifts to make room for a later visit.
+        by_stop = {stop["name"]: stop for stop in packed["suggestions"]}
+        birthday["suggestions"] = [{**row, **by_stop[row["name"]]} for row in birthday["suggestions"]]
+        amounts = Counter(row["gift"]["id"] for row in birthday["suggestions"] if row.get("gift"))
+        birthday["packing_list"] = [{**row, "pack_quantity": amounts[row["id"]]}
+                                    for row in route["packing_list"] if row["id"] in amounts]
+        birthday["gift_status"] = packed["gift_status"]
+        birthday["gift_coverage"] = packed["gift_coverage"]
+    return birthday, route, moves
 
 
 def birthday_moves(plan: dict) -> list[dict]:

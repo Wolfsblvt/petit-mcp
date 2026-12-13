@@ -146,17 +146,26 @@
       return alternative || "Check preferences in game.";
     }
 
+    function packRoundButton(role, since, packed) {
+      const button = element("button", packed ? "Stop packing round gifts" : "Pack gifts and price surplus", "goal-choice");
+      button.type = "button";
+      button.onclick = () => choose("your bag", {...role, visits_since: since, pack_round_gifts: !packed});
+      return button;
+    }
+
     function giftPreview(role, names, since, list) {
       const panel = element("fieldset", "");
       const button = element("button", "Check gifts for this round");
       button.type = "button";
       const actions = element("div", "", "options");
       actions.append(button);
+      const pack = packRoundButton(role, since, false);
       const note = element("p", "Compare Miracle Parade favorites with the full recorded bag. This preview leaves cooking and sale plans unchanged.", "source");
       const feedback = element("p", "", "source");
       feedback.setAttribute("role", "status");
       panel.append(actions, note, feedback);
       button.addEventListener("click", () => {
+        pack.remove();
         feedback.textContent = "Checking gifts…";
         const args = {...role, candidates: names, since, keep_order: true, limit: names.length, language: toolArguments.language ?? "eng"};
         readCardTool("plan_neighbor_gift_round", args, data => {
@@ -170,6 +179,10 @@
           } else {
             data.suggestions.forEach((stop, i) => list.children[i].append(element("p", giftHint(stop), "gift-hint source")));
             feedback.textContent = "Check your counts and today’s gift eligibility in game.";
+            if (data.suggestions.some(stop => stop.gift) && !toolArguments.harvest && !toolArguments.crop) {
+              actions.append(pack);
+              feedback.textContent += " Packing rechecks all open stops and sets gifts aside before cooking and selling.";
+            }
           }
         });
       });
@@ -198,7 +211,22 @@
         }
         if (list.childElementCount) stops.append(list);
         else stops.append(element("p", plan.reported.length ? "Every named stop has a visit report." : "No named stops yet."));
-        if (editable && role && since && plan.remaining.length) {
+        if (plan.gift_stops) {
+          panel.open = true;
+          const hints = new Map(plan.gift_stops.map(stop => [stop.name, stop]));
+          plan.remaining.forEach((name, i) => {
+            if (hints.has(name)) list.children[i].append(element("p", giftHint(hints.get(name)), "gift-hint source"));
+          });
+          const count = plan.gift_stops.filter(stop => stop.gift).length;
+          stops.append(element("p", "Gifts planned for " + count + " of " + plan.remaining.length +
+            " stops before cooking and selling. Confirm eligibility in game.", "source"));
+          if (editable && role && since) {
+            const actions = element("div", "", "options");
+            actions.append(packRoundButton(role, since, true));
+            stops.append(actions);
+            if (plan.birthdays.length) stops.append(element("p", "Birthday gifts stay in the birthday plan.", "source"));
+          }
+        } else if (editable && role && since && plan.remaining.length) {
           if (plan.remaining.length <= 100) stops.append(giftPreview(role, plan.remaining, since, list));
           else stops.append(element("p", "Ask your assistant to check gifts for up to 100 stops at a time.", "source"));
         }
@@ -722,7 +750,7 @@
         controls.append(button);
         choices.push(controls);
       }
-      const gifts = new Map((bag.birthday_reserve ?? []).map(gift => [gift.id, gift]));
+      const gifts = new Map((bag.round_reserve ?? bag.birthday_reserve ?? []).map(gift => [gift.id, gift]));
       const stacks = new Map((bag.stacks ?? []).map(stack => [stack.item_id, stack]));
       const counted = new Map((cooking?.records_used ?? []).map(stack => [stack.item_id, stack]));
       const ids = new Set([...Object.keys(cooking?.quantities ?? {}), ...gifts.keys(),
@@ -733,10 +761,10 @@
         const gift = gifts.get(id);
         const parts = [];
         if (cooking?.quantities[id]) parts.push(cooking.quantities[id] + " for cooking");
-        if (gift) parts.push(gift.pack_quantity + " for birthday visits");
+        if (gift) parts.push(gift.pack_quantity + (bag.round_reserve ? " for this round" : " for birthday visits"));
         if (stack) parts.push("keep " + stack.keep_quantity + " of " + stack.quantity + " counted");
         const li = element("li", (stack?.name || record?.name || gift?.name || id) + " · " + parts.join(" · "));
-        const date = stack?.observed_at ?? record?.observed_at;
+        const date = stack?.observed_at ?? record?.observed_at ?? gift?.counted_at;
         if (date && Number.isFinite(Date.parse(date))) {
           li.append(element("p", "Counted " + new Date(date).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}), "source"));
         }
