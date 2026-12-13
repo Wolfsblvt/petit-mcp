@@ -230,6 +230,10 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
         lines.append(f"Your session: {minutes_text(budget['available_minutes'])}. "
                      f"Recorded goals use {minutes_text(budget['planned_minutes'])}. "
                      f"Unallocated: {minutes_text(budget['remaining_minutes'])}.")
+        if option := budget.get("next_first_goal"):
+            extra = option["estimated_minutes"] - budget["available_minutes"]
+            unit = "minute" if extra == 1 else "minutes"
+            lines.append(f"   With {extra} more {unit}, your first scheduled goal would be {plain(option['title'])}.")
         for goal in budget.get("goals_that_did_not_fit", []):
             trial = " | this visit" if goal["goal_id"] in plan.get("visit_estimates", {}) else ""
             lines.append(f"   Outside this budget: {plain(goal['title'])} ({goal['estimated_minutes']} min){trial}")

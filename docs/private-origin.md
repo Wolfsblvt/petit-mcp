@@ -16,6 +16,8 @@ To check what you can sell after cooking, tell your assistant which dishes depen
 
 When a connected assistant supports MCP Apps, asking “What should I do first in fifteen minutes?” can open a play-plan card. It shows the first suggested action, its reason and source, and any note about that move. Expand **More in this plan** for the remaining suggestions. The budget counts estimated goals. **Goals outside this plan** lists the goals that need more time or an estimate. Travel, market visits and collection suggestions can use the unallocated minutes. The card reads the tool result from the assistant and uses no external fonts, scripts or data services. Clients can also use the structured plan directly. [ChatGPT UI integration](https://developers.openai.com/plugins/build/chatgpt-ui)
 
+When a longer visit would change the first scheduled goal, **Try … minutes** offers the shortest such visit. For example, with five minutes you might fit watering. If a higher-priority baking goal takes eight minutes, you can try eight and see the whole plan again. Urgent suggestions such as expiring prices can still come before scheduled goals.
+
 <img src="images/assistant-play-plan.png" width="320" alt="Watering the orchard takes ten of fifteen minutes. Baking needs eight minutes and five remain. A pond-fish suggestion includes the player’s note about where to look.">
 
 Browser preview of the MCP card using a synthetic journal. The two lists are expanded.

@@ -106,6 +106,22 @@
       if (facts.length) block.append(element("p", facts.join(" · "), "source"));
     }
 
+    function longerVisit(budget, tryMinutes) {
+      const option = budget?.next_first_goal;
+      if (!option) return [];
+      const total = option.estimated_minutes;
+      const extra = total - budget.available_minutes;
+      const hint = element("p", "With " + extra + " more " + (extra === 1 ? "minute" : "minutes") +
+        ", your first scheduled goal would be " + option.title + ".");
+      if (!hostCapabilities.serverTools || toolArguments === null) return [hint];
+      const choices = element("div", "", "options comparison");
+      const button = element("button", "Try " + total + " minutes");
+      button.type = "button";
+      button.onclick = () => tryMinutes(total);
+      choices.append(button);
+      return [hint, choices];
+    }
+
     function status(text) {
       byId("card").hidden = true;
       byId("status").hidden = false;

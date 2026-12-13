@@ -47,6 +47,7 @@ class SessionBudget(TypedDict):
     goals_without_estimates: list[dict[str, str]]
     goals_outside_budget: int
     goals_that_did_not_fit: list[DeferredGoal]
+    next_first_goal: NotRequired[DeferredGoal]
     coverage: str
 
 
@@ -131,6 +132,7 @@ def plan_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str]
     remaining = minutes
     unknown = []
     outside_budget = []
+    next_first = None
     selected = []
     if minutes is None:
         ranked = sorted(eligible, key=lambda g: (-g["priority"], g["id"]))[:3]
@@ -144,7 +146,11 @@ def plan_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str]
                 unknown.append({"goal_id": goal["id"], "title": goal["title"]})
                 continue
             if duration > remaining:
-                outside_budget.append({"goal_id": goal["id"], "title": goal["title"], "estimated_minutes": duration})
+                deferred = {"goal_id": goal["id"], "title": goal["title"], "estimated_minutes": duration}
+                outside_budget.append(deferred)
+                # Only goals passed over before the first pick can displace it. Keep rank order on ties.
+                if not selected and (next_first is None or duration < next_first["estimated_minutes"]):
+                    next_first = deferred
                 continue
             remaining -= duration
         move = {"action": goal["title"], "source": "player goal", "goal_id": goal["id"],
@@ -160,4 +166,5 @@ def plan_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str]
                       "remaining_minutes": remaining, "ordered_goal_ids": [s["goal_id"] for s in selected],
                       "goals_without_estimates": unknown, "goals_outside_budget": len(outside_budget),
                       "goals_that_did_not_fit": outside_budget,
+                      **({"next_first_goal": next_first} if next_first else {}),
                       "coverage": "Player-estimated goal time. Market visits, collection suggestions and travel have no time allocated."}, skipped, estimates

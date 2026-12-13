@@ -231,6 +231,17 @@ async def browser_specimen():
                         "selected_planet": {"uid": "42", "server": "garden"}, "visit_minutes": 5}
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
 
+                    await frame.get_by_role("button", name="Try 12 minutes").click()
+                    await page.wait_for_function("requests.length === 10")
+                    longer = await page.evaluate("requests[9]")
+                    assert longer["params"]["arguments"] == {**options, "minutes": 12}
+                    alternative = await client.call_tool(**longer["params"])
+                    await deliver(id=longer["id"], result={"structuredContent": alternative.structuredContent})
+                    await frame.get_by_role("heading", name="Plant fruit").wait_for()
+                    await page.wait_for_function("requests.length === 11")
+                    assert await page.evaluate("requests[10].params.structuredContent.visit_minutes") == 12
+                    await page.evaluate("requests.splice(9)")
+
                     # Exercise the actual checklist matcher and reward projection with an offline public table.
                     table = {"sections": [
                         {"id": "footprints", "rows": [
@@ -1249,12 +1260,14 @@ async def browser_specimen():
                     assert "4 min estimate" in await preview.inner_text()
                     assert await history.locator("li").first.is_visible()
                     assert await frame.get_by_text("Discovered · River fish 26", exact=True).is_visible()
-                    await minutes.fill("8")
-                    assert "Water seedlings" not in await preview.inner_text()
-                    await preview.get_by_role("button", name="Find first move").click()
+                    await preview.get_by_text("With 3 more minutes, your first scheduled goal would be Bake a snack.").wait_for()
+                    await preview.get_by_role("button", name="Try 8 minutes").click()
                     await page.wait_for_function("requests.length === 2")
+                    assert await page.evaluate("requests[1].params.arguments.minutes") == 8
                     await deliver(id=await page.evaluate("requests[1].id"), result={"structuredContent": first.structuredContent})
                     await preview.get_by_text("Couldn’t plan this visit.", exact=False).wait_for()
+                    await minutes.fill("7")
+                    assert not await preview.locator("#visit-move").inner_text()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     await page.evaluate("window.requests=[]")
 

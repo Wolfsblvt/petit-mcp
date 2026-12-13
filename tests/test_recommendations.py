@@ -268,6 +268,26 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(book.update_preferences(PlayPreferences(collection_focus=None)), {})
         self.assertIsNone((await what_should_i_do_next())["session_plan"])
 
+    async def test_shortest_longer_visit_that_changes_the_first_goal(self):
+        book = Journal(self.root / "companion.sqlite3")
+        for key, priority, duration in [("garden", 5, 15), ("bake", 4, 9), ("visit", 3, 8),
+                                        ("water", 2, 5), ("fish", 1, 6), ("learn", 5, None)]:
+            book.save_goal(key, key.title(), priority, duration, False)
+
+        async def budget(minutes, **options):
+            return (await what_should_i_do_next(minutes=minutes, **options))["session_plan"]
+
+        self.assertEqual((await budget(4))["next_first_goal"]["goal_id"], "water")
+        short = await budget(5)
+        self.assertEqual(short["ordered_goal_ids"], ["water"])
+        self.assertEqual(short["next_first_goal"], {"goal_id": "visit", "title": "Visit", "estimated_minutes": 8})
+        self.assertEqual((await budget(7))["ordered_goal_ids"], ["water"])
+        self.assertEqual((await budget(8))["ordered_goal_ids"], ["visit"])
+        self.assertNotIn("next_first_goal", await budget(15))
+        revised = await budget(5, skip_goal_ids=["visit"], visit_estimates={"garden": 9})
+        self.assertEqual(revised["next_first_goal"]["goal_id"], "garden")
+        self.assertEqual(await budget(5), short)
+
     def test_find_stock_distinguishes_home_sections_and_dated_board(self):
         self.assertEqual(find_shop_stock("pepper")["seed_board"]["status"], "no_observation")
         shop = {"source": "Starmigo", "observed_at": "2026-01-02T00:00:00+00:00", "kind": "shop",

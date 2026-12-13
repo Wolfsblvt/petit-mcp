@@ -10,6 +10,7 @@
       <div id="skipped"></div>
       <div id="bag"></div>
       <p id="time" hidden></p>
+      <div id="longer-visit"></div>
       <fieldset id="duration" hidden>
         <legend>Minutes for this visit</legend>
         <div class="options">
@@ -895,6 +896,7 @@
       showPickers(roles, selected ?? (roles.length === 1 ? roles[0] : null), labels, plan.shop_label);
       byId("bag").replaceChildren(...bagPacking(plan.recorded_harvest, editable && roles.length === 1 ? roles[0] : null));
       const budget = plan.session_plan;
+      byId("longer-visit").replaceChildren(...longerVisit(budget, minutes => choose(minutes + " min", {minutes})));
       byId("duration").hidden = !hostCapabilities.serverTools || toolArguments === null;
       byId("counts").hidden = byId("duration").hidden || roles.length > 1;
       byId("skip-rewards").hidden = !plan.session_settings?.prioritize_reward && !toolArguments?.subgroup_counts;

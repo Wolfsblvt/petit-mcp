@@ -144,7 +144,10 @@
           if (!Number.isInteger(first.estimated_minutes)) {
             answer.append(element("p", "No time estimate for this suggestion.", "source"));
           }
-          move.replaceChildren(answer);
+          move.replaceChildren(answer, ...longerVisit(plan.session_plan, total => {
+            input.value = total;
+            button.click();
+          }));
           checkPrices();
         }});
         send({id, method: "tools/call", params: {name: "what_should_i_do_next", arguments: args}});
