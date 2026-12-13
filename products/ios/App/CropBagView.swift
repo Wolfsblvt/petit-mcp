@@ -176,16 +176,18 @@ struct BagCountFields: View {
     }
 }
 
-/// Keep the photo and recognized text here. Only the selected value leaves this screen.
+/// Keep the photo and recognized text here. Only reviewed values leave this screen.
 struct ScreenshotReview: View {
     enum Target {
         case count((Int, Date) -> Void)
         case name(Binding<String>)
+        case packing([RecipeBagView.IngredientRow], @MainActor ([String: Int], Date) async throws -> Void)
 
         var title: String {
             switch self {
             case .count: "Bag screenshot"
             case .name: "Collection screenshot"
+            case .packing: "Packing screenshot"
             }
         }
     }
@@ -198,6 +200,9 @@ struct ScreenshotReview: View {
     @State private var preview: UIImage?
     @State private var text: ScreenshotText?
     @State private var reading = false
+    @State private var saving = false
+    @State private var amounts: [String: String] = [:]
+    @State private var saveError: String?
     @State private var units = ""
     @State private var takenAt = Date.now
     @State private var error: String?
@@ -232,11 +237,65 @@ struct ScreenshotReview: View {
                     }
                 case .count(let choose):
                     countFields(text?.counts ?? [], choose: choose)
+                case .packing(let items, let save):
+                    packingFields(items, save: save)
                 }
             }
         }
+        .disabled(saving)
+        .scrollDismissesKeyboard(.interactively)
         .navigationTitle(target.title)
         .task(id: input) { if let input { await read(input) } }
+    }
+
+    @ViewBuilder private func packingFields(_ items: [RecipeBagView.IngredientRow],
+        save: @escaping @MainActor ([String: Int], Date) async throws -> Void) -> some View {
+        let candidates = text?.counts ?? []
+        Section {
+            DatePicker("Screenshot taken", selection: $takenAt, in: ...Date.now)
+        } footer: {
+            Text("Check the capture time. Enter only the stacks you see. Leave a field blank to keep its saved count.")
+        }
+        ForEach(items) { item in
+            Section {
+                if let record = item.record {
+                    Text("Saved \(record.quantity) · \(record.observedAt.formatted())").font(.footnote)
+                }
+                TextField("Units of \(item.name)", text: Binding(get: { amounts[item.id] ?? "" },
+                                                                set: { amounts[item.id] = $0 }))
+                    .keyboardType(.numberPad)
+                if !candidates.isEmpty {
+                    Menu("Choose a line for \(item.name)") {
+                        ForEach(Array(candidates.enumerated()), id: \.offset) { _, candidate in
+                            Button(candidate.line) { amounts[item.id] = String(candidate.quantity) }
+                                .accessibilityIdentifier("packing-quantity-\(candidate.quantity)")
+                        }
+                    }
+                }
+            } header: { Text(item.name) } footer: { Text(item.id) }
+        }
+        let filled = amounts.filter { !$0.value.isEmpty }
+        let counts = filled.compactMapValues { Int($0) }
+        let valid = counts.count == filled.count && counts.values.allSatisfy { $0 >= 0 }
+        Section {
+            if let saveError { Text(saveError) }
+            if !valid { Text("Use whole numbers of zero or more.") }
+            Button("Save counts (\(filled.count))") {
+                saveError = nil
+                saving = true
+                Task {
+                    defer { saving = false }
+                    do {
+                        try await save(counts, takenAt)
+                        dismiss()
+                    } catch PlayGoalJournal.InputError.supersededCount {
+                        saveError = "Nothing saved. A saved count is newer or was entered manually at this time. Check the time or clear that row."
+                    } catch PlayGoalJournal.InputError.missingGradeTable {
+                        saveError = "Nothing saved. Reopen the recipe or gift online and save it again to refresh the market grade."
+                    } catch { saveError = "Couldn’t save these counts. Check the items and try again." }
+                }
+            }.disabled(!valid || filled.isEmpty)
+        } footer: { Text("Only the counts and time go into your bag. The image stays out of the journal.") }
     }
 
     @ViewBuilder private func countFields(_ candidates: [ScreenshotCount], choose: @escaping (Int, Date) -> Void) -> some View {
@@ -264,6 +323,9 @@ struct ScreenshotReview: View {
     @MainActor private func read(_ input: Input) async {
         preview = nil
         units = ""
+        amounts = [:]
+        saveError = nil
+        takenAt = .now
         text = nil
         error = nil
         reading = true

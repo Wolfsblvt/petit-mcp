@@ -115,8 +115,10 @@ struct RecipeBagView: View {
                         }
                     }
                 }
+                let items = ingredients(in: plan, including: [primary] + selected + bringing)
                 Section("Count ingredients for this planet") {
-                    ForEach(ingredients(in: plan, including: [primary] + selected + bringing)) { item in
+                    if !items.isEmpty { reviewScreenshot(items) }
+                    ForEach(items) { item in
                         let record = item.record
                         Button {
                             quantity = record.map { String($0.quantity) } ?? ""
@@ -174,7 +176,7 @@ struct RecipeBagView: View {
         }
     }
 
-    private struct IngredientRow: Identifiable {
+    struct IngredientRow: Identifiable {
         let id: String
         let name: String
         let goalID: UUID
@@ -197,6 +199,27 @@ struct RecipeBagView: View {
         return rows
     }
 
+    private func reviewScreenshot(_ items: [IngredientRow]) -> some View {
+        NavigationLink("Review counts from one screenshot") {
+            ScreenshotReview(sample: sample, target: .packing(items) { counts, takenAt in
+                let changes: [(UUID, String, Int?)] = items.compactMap { item in
+                    guard let units = counts[item.id] else { return nil }
+                    return (item.goalID, item.id, units)
+                }
+                let updated = try await journal.countIngredients(changes, in: scope, screenshotTakenAt: takenAt)
+                applyCounts(updated)
+            })
+        }
+    }
+
+    private func applyCounts(_ updated: PlayGoals) {
+        plan = updated
+        countsChanged?(updated)
+        showSale = false
+        error = nil
+        edit = nil
+    }
+
     private func change(_ item: IngredientRow, quantity: Int?) {
         saving = true
         Task {
@@ -204,11 +227,7 @@ struct RecipeBagView: View {
             do {
                 let updated = try await journal.countIngredient(goalID: item.goalID, itemID: item.id, quantity: quantity, in: scope,
                                                                 screenshotTakenAt: quantity == nil ? nil : screenshotTakenAt)
-                plan = updated
-                countsChanged?(updated)
-                showSale = false
-                error = nil
-                edit = nil
+                applyCounts(updated)
             } catch PlayGoalJournal.InputError.supersededCount {
                 error = "There’s a newer count or a manual count at this time. Check the image time or use a current manual count."
             } catch PlayGoalJournal.InputError.missingGradeTable {
