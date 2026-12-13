@@ -138,6 +138,12 @@ private struct FirstMoveDetails<Controls: View>: View {
                             .textSelection(.enabled)
                     }
                     if lead == nil { priceTargets(saved, at: now, lead: nil) }
+                    if saved.scope.role != nil, !saved.plan.cropBag.isEmpty {
+                        if shopFailed { Text("Couldn’t open the shop. You can still check what to keep.") }
+                        NavigationLink("Compare this visit’s surplus") {
+                            BagSaleView(plan: saved.plan, shop: shop, sample: false, availableMinutes: Int(visitMinutes))
+                        }
+                    }
                     ForEach(agenda.needsEstimate) { goal in
                         Button("Estimate · \(goal.title)") { editing = goal }.disabled(updating)
                     }
@@ -232,9 +238,13 @@ private struct FirstMoveDetails<Controls: View>: View {
                     progress = OmnidexProgress(for: role, in: readings)
                 }
                 let plan = try await PlayGoalJournal.device.read(scope)
-                if scope == .personal, !plan.watches.isEmpty {
+                let needsShop = scope == .personal ? !plan.watches.isEmpty : !plan.cropBag.isEmpty
+                if needsShop {
                     do { shop = try await HomeShopJournal.device.read(); shopFailed = false }
                     catch { shop = nil; shopFailed = true }
+                } else {
+                    shop = nil
+                    shopFailed = false
                 }
                 try Task.checkCancellation()
                 saved = Visit(scope: scope, readings: readings, progress: progress, plan: plan)

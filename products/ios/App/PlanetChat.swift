@@ -115,7 +115,7 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
     struct Arguments {
         @Guide(description: "The exact operation ID from the tool description.")
         var operation: String
-        @Guide(description: "For plan_play_session only: the player's available minutes for this visit, if specified.")
+        @Guide(description: "For plan_play_session or plan_bag_sale: available minutes for this visit, if specified.")
         var availableMinutes: Int?
         @Guide(description: "For plan_play_session on a planet only. If requested, use nearest_finish for fewest discoveries left or least_complete for lowest fraction collected.")
         var collectionFocus: String?
@@ -127,8 +127,10 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
         var cropUnits: Int?
         @Guide(description: "For get_home_crop_bids only: the player's harvest stacks for a single buyer trip. Omit cropUnits when using harvest.")
         var harvest: [CropStack]?
-        @Guide(description: "For plan_bag_sale only, use the exact market item ID in crop and the units the player wants to keep in quantity. Omit to price all recorded surplus.")
+        @Guide(description: "For plan_bag_sale only, use the exact market item ID in crop and minimum total to keep in quantity. This includes units packed for this visit.")
         var reserves: [CropStack]?
+        @Guide(description: "For plan_bag_sale only, set false only if the player asks to ignore this visit’s recipes and gifts. Otherwise omit.")
+        var reserveVisit: Bool?
     }
 
     func call(arguments: Arguments) async throws -> String {
@@ -146,7 +148,7 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
         let answer = try await session.answer(arguments.operation, availableMinutes: arguments.availableMinutes,
                                                collectionFocus: arguments.collectionFocus, cropUnits: arguments.cropUnits,
                                                harvest: arguments.harvest?.map { HarvestStack(crop: $0.crop, quantity: $0.quantity) }, keep: keep,
-                                               since: arguments.since, source: arguments.source)
+                                               reserveVisit: arguments.reserveVisit, since: arguments.since, source: arguments.source)
         try Task.checkCancellation()
         await evidence.record(answer, operation: arguments.operation)
         return answer

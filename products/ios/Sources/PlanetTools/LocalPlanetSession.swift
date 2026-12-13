@@ -69,7 +69,7 @@ public struct LocalPlanetSession: Sendable {
     /// Read the text answer for one of this journal's local operations.
     public func answer(_ name: String, availableMinutes: Int? = nil, collectionFocus: String? = nil,
                        cropUnits: Int? = nil, harvest: [HarvestStack]? = nil, keep: [String: Int]? = nil,
-                       since: String? = nil, source: String? = nil) async throws -> String {
+                       reserveVisit: Bool? = nil, since: String? = nil, source: String? = nil) async throws -> String {
         var arguments: [String: Value] = [:]
         arguments["available_minutes"] = availableMinutes.map(Value.int)
         arguments["collection_focus"] = collectionFocus.map(Value.string)
@@ -77,6 +77,7 @@ public struct LocalPlanetSession: Sendable {
         arguments["source"] = source.map(Value.string)
         arguments["crop_units"] = cropUnits.map(Value.int)
         arguments["keep"] = keep.map { .object($0.mapValues(Value.int)) }
+        arguments["reserve_visit"] = reserveVisit.map(Value.bool)
         arguments["harvest"] = harvest.map { stacks in
             .array(stacks.map { .object(["crop": .string($0.crop), "quantity": .int($0.quantity)]) })
         }
@@ -136,6 +137,19 @@ public struct LocalPlanetSession: Sendable {
         try await open(in: .init(journalID: journalID, role: role), readings: readings, goals: goals, recipes: recipes)
     }
 
+    static let visitMinutesSchema: Value = [
+        "type": "integer", "minimum": 1, "maximum": 1440,
+        "description": "Time available for this visit. Omit to use the saved budget."
+    ]
+
+    static func visitMinutes(_ value: Value?) throws -> Int? {
+        guard let value else { return nil }
+        guard case .int(let count) = value, (1...1440).contains(count) else {
+            throw MCPError.invalidParams("Available minutes must be a whole number from 1 to 1440.")
+        }
+        return count
+    }
+
     /// A personal plan can be opened before a player has connected or imported a planet.
     public static func open(in scope: PlayGoalScope, readings: [PlanetReading], goals: PlayGoalJournal, recipes: RecipeGuide = .shared,
                             homeShop: HomeShopReading? = nil, neighbors: NeighborGuide = .shared,
@@ -145,9 +159,7 @@ public struct LocalPlanetSession: Sendable {
         }
         let server = Server(name: "Petit Planet", version: "0.1", capabilities: .init(tools: .init()))
         let schema: Value = ["type": "object", "properties": .object([:]), "additionalProperties": false]
-        var planProperties: [String: Value] = [
-            "available_minutes": ["type": "integer", "minimum": 1, "maximum": 1440,
-                                  "description": "Time available for this visit. Omit to use the saved budget."]]
+        var planProperties = ["available_minutes": visitMinutesSchema]
         if scope.role != nil {
             planProperties["collection_focus"] = ["type": "string", "enum": ["nearest_finish", "least_complete"],
                 "description": "Override the usual collection focus for this visit."]
@@ -383,13 +395,7 @@ public struct LocalPlanetSession: Sendable {
                 guard arguments.keys.allSatisfy({ $0 == "available_minutes" || ($0 == "collection_focus" && scope.role != nil) }) else {
                     throw MCPError.invalidParams("Choose arguments available for this plan.")
                 }
-                var minutes: Int?
-                if let value = arguments["available_minutes"] {
-                    guard case .int(let count) = value, (1...1440).contains(count) else {
-                        throw MCPError.invalidParams("Available minutes must be a whole number from 1 to 1440.")
-                    }
-                    minutes = count
-                }
+                let minutes = try Self.visitMinutes(arguments["available_minutes"])
                 let plan = try await goals.read(scope)
                 var focus = plan.collectionFocus ?? .nearestFinish
                 if let value = arguments["collection_focus"] {

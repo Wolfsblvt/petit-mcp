@@ -24,12 +24,13 @@ public struct RecipePacking: Sendable {
         saleAdvice(in: plan, using: shop, at: now).text
     }
 
-    public func saleAdvice(in plan: PlayGoals, using shop: HomeShopReading?, at now: Date = .now) -> MarketAdvice {
+    public func saleAdvice(in plan: PlayGoals, using shop: HomeShopReading?, keep: [String: Int] = [:],
+                           at now: Date = .now) -> MarketAdvice {
         guard covered else { return MarketAdvice(report) }
         if !unresolvedMarketItems.isEmpty {
             return MarketAdvice(report + "\nConfirm the market grade before pricing the surplus: " + unresolvedMarketItems.joined(separator: ", "))
         }
-        let surplus = plan.bagSaleAdvice(using: shop, keep: marketReserves, at: now)
+        let surplus = plan.priceSurplus(using: shop, keep: keep, packed: marketReserves, at: now)
         return MarketAdvice(report + "\n\n" + surplus.text, visitCode: surplus.visitCode)
     }
 }
