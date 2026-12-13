@@ -92,6 +92,10 @@ final class ModelTurnTests: XCTestCase {
         XCTAssertEqual(input.last?["call_id"] as? String, "c1")
         XCTAssertTrue((input.last?["output"] as? String)?.contains("Visit the orchard") == true)
         do {
+            _ = try await turn.followUp("What if I only have five minutes?")
+            XCTFail("Continue the outstanding tool results before accepting a new question")
+        } catch ModelTurn.Failure.unfinishedTurn { }
+        do {
             try await turn.receive(reply)
             XCTFail("Replayed a completed call")
         } catch ModelTurn.Failure.repeatedCall { }
@@ -101,11 +105,38 @@ final class ModelTurnTests: XCTestCase {
         XCTAssertEqual(saved.goals.map(\.title), ["Visit the orchard"])
         try await turn.receive(Data(#"""
         {"type":"response.completed","response":{"status":"completed","output":[
-          {"type":"message","content":[{"type":"output_text","text":"Saved the orchard visit."}]}
+          {"type":"message","role":"assistant","phase":"commentary","content":[{"type":"output_text","text":"Checking the journal."}]},
+          {"type":"reasoning","encrypted_content":"opaque_final","summary":[]},
+          {"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Saved the orchard visit."}]}
         ]}}
         """#.utf8))
         let answer = await turn.answer
         XCTAssertEqual(answer, "Saved the orchard visit.")
+        let next = try await turn.followUp("What if I only have five minutes?")
+        let request = try await body(next)
+        let history = try XCTUnwrap(request["input"] as? [[String: Any]])
+        XCTAssertEqual(history.compactMap { $0["type"] as? String },
+                       ["reasoning", "function_call", "function_call_output", "message", "reasoning", "message"])
+        XCTAssertEqual(history.dropLast(3).last?["phase"] as? String, "commentary")
+        XCTAssertEqual(history.dropLast().last?["phase"] as? String, "final_answer")
+        XCTAssertEqual(history.dropLast(2).last?["encrypted_content"] as? String, "opaque_final")
+        XCTAssertEqual(history.last?["content"] as? String, "What if I only have five minutes?")
+        do {
+            try await next.receive(reply)
+            XCTFail("Replayed a write from the previous question")
+        } catch ModelTurn.Failure.repeatedCall { }
+        try await journal.save(PlayGoal(title: "Water seedlings", minutes: 4), in: .personal)
+        try await next.receive(Data(#"""
+        {"type":"response.completed","response":{"status":"completed","output":[
+          {"type":"function_call","call_id":"c2","name":"plan_play_session","arguments":"{\"available_minutes\":5}"}
+        ]}}
+        """#.utf8))
+        let revised = await next.receipts
+        XCTAssertEqual(revised.map(\.operation), ["plan_play_session"])
+        XCTAssertTrue(revised.first?.text.contains("Water seedlings") == true)
+        XCTAssertTrue(revised.first?.text.contains("1 min left") == true)
+        let after = try await journal.read(.personal)
+        XCTAssertEqual(after.goals.count, 2)
         await session.close()
     }
 
@@ -146,6 +177,19 @@ final class ModelTurnTests: XCTestCase {
         """#.utf8))
         let answer = await turn.answer
         XCTAssertEqual(answer, "Pack gifts")
+        let next = try await turn.followUp("What did I ask you to pack?")
+        let followUp = try await body(next)
+        let history = try XCTUnwrap(followUp["messages"] as? [[String: Any]])
+        XCTAssertEqual(history.compactMap { $0["role"] as? String }, ["user", "assistant", "user", "assistant", "user"])
+        let assistant = try XCTUnwrap(history.dropLast().last?["content"] as? [[String: String]])
+        XCTAssertEqual(assistant, [["type": "text", "text": "Pack gifts"]])
+        XCTAssertEqual(history.last?["content"] as? String, "What did I ask you to pack?")
+        let followUpAnswer = try await next.run { _ in
+            Data(#"{"type":"message","role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":"Gifts."}]}"#.utf8)
+        }
+        XCTAssertEqual(followUpAnswer, "Gifts.")
+        let nextReceipts = await next.receipts
+        XCTAssertTrue(nextReceipts.isEmpty)
         await session.close()
     }
 
