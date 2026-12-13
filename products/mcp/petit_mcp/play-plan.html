@@ -408,8 +408,11 @@
           slug, (names.get(slug) || slug) + " · " + (crafts[slug] ?? 0) + " planned"
         ]);
         fields.push(quantityEditor({
-          title: "Crafts before selling", picker: "Recipe", choices, current: crafts, action: "Recheck ingredients",
-          hint: "Use zero to skip a recipe. Switching planets restores the original quantities.",
+          title: toolArguments.crafts_by_goal ? "Extra crafts before selling" : "Crafts before selling",
+          picker: "Recipe", choices, current: crafts, action: "Recheck ingredients",
+          hint: toolArguments.crafts_by_goal
+            ? "These batches are in addition to the goals that fit. Use zero to remove the extra batches."
+            : "Use zero to skip a recipe. Switching planets restores the original quantities.",
           apply(slug, amount) {
             const next = {...crafts, [slug]: amount};
             if (!amount) delete next[slug];
@@ -440,6 +443,12 @@
       const details = document.createElement("details");
       const list = document.createElement("ul");
       const cooking = bag.recipe_reserve;
+      const choices = [];
+      for (const goal of bag.goal_crafts ?? []) {
+        const batches = Object.entries(goal.crafts).map(([slug, count]) => count + " × " + slug).join(", ");
+        const label = goal.included ? "In this visit" : "Outside this visit";
+        choices.push(element("p", label + " · " + goal.title + " · " + batches));
+      }
       const gifts = new Map((bag.birthday_reserve ?? []).map(gift => [gift.id, gift]));
       const stacks = new Map((bag.stacks ?? []).map(stack => [stack.item_id, stack]));
       const counted = new Map((cooking?.records_used ?? []).map(stack => [stack.item_id, stack]));
@@ -475,11 +484,11 @@
         }
       }
       const editors = role && samePlanet(bag.role, role) ? bagEditors(stacks, role, plan) : [];
-      if (!list.childElementCount && !editors.length) return [];
+      if (!list.childElementCount && !editors.length) return choices;
       details.append(element("summary", plan ? "What to check before selling" : "What to keep before selling"));
       if (list.childElementCount) details.append(list);
       details.append(...editors);
-      return [details];
+      return [...choices, details];
     }
     function rewards(items) {
       return (items ?? []).filter(item => item.name).map(item => {

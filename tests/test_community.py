@@ -882,6 +882,19 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     native = await self.http.post("/mcp/v1/play-plan", headers=headers, json=session)
                     self.assertEqual(native.status_code, 200)
                     self.assertEqual(native.json()["recorded_harvest"], meal)
+                    await answer(writer, "save_goal", {"id": "bake", "title": "Bake bread", "minutes": 20})
+                    visit = {**bag, "shop_label": "garden", "minutes": 15, "crafts_by_goal": {"bake": {"bread": 2}}}
+                    later = await answer(reader, "what_should_i_do_next", visit)
+                    self.assertFalse(later["recorded_harvest"]["goal_crafts"][0]["included"])
+                    self.assertEqual(later["recorded_harvest"]["sale"]["complete_trips"][0]["total_proceeds"], 45)
+                    quick = await self.http.post("/mcp/v1/play-plan", headers=headers,
+                                                 json={**visit, "visit_estimates": {"bake": 12}})
+                    self.assertEqual(quick.status_code, 200)
+                    self.assertEqual(quick.json()["recorded_harvest"]["sale"]["complete_trips"][0]["total_proceeds"], 27)
+                    invalid = await self.http.post("/mcp/v1/play-plan", headers=headers,
+                                                   json={**visit, "crafts_by_goal": {"unknown": {"bread": 2}}})
+                    self.assertEqual(invalid.status_code, 422)
+                    await answer(writer, "delete_goal", {"id": "bake"})
                     roster = {"role": bag, "observed_at": "2026-03-01T10:00:00Z", "names": ["Vale"]}
                     await answer(writer, "share_neighbor_roster", {"expected_workspace": mine, "roster": roster})
                     vale = {"id": "neighbor.1", "kind": "neighbor", "slug": "vale", "name": {"eng": "Vale"},

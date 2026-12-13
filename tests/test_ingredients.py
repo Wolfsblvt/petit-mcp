@@ -64,6 +64,32 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             self.assertIn("1 × Wheat for buns", move["action"])
             self.assertEqual(server.list_ingredient_counts("42", "one")["counts"][0]["quantity"], 3)
 
+    async def test_bake_only_when_the_goal_fits_and_keep_an_extra_batch_regardless(self):
+        wheat = "crop.1"
+
+        def recipe(slug, crafts, language):
+            return {"status": "ok", "requirements": [slot("Wheat", crafts, wheat)]}
+
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.recipes.plan", side_effect=recipe):
+            server.record_bag_counts("42", "one", {wheat: 3})
+            server.save_goal("bake", "Make breakfast", minutes=20)
+            choices = {"minutes": 15, "crafts_before_sale": {"buns": 1}, "crafts_by_goal": {"bake": {"buns": 2}},
+                       "keep_in_bag": {wheat: 3}}
+            usual = await server.what_should_i_do_next(**choices)
+            bag = usual["recorded_harvest"]
+            self.assertEqual(bag["recipe_reserve"]["quantities"], {wheat: 1})
+            self.assertFalse(bag["goal_crafts"][0]["included"])
+            quick = await server.what_should_i_do_next(**choices, visit_estimates={"bake": 10})
+            self.assertEqual(quick["recorded_harvest"]["recipe_reserve"]["quantities"], {wheat: 3})
+            self.assertTrue(quick["recorded_harvest"]["goal_crafts"][0]["included"])
+            later = await server.what_should_i_do_next(**choices, visit_estimates={"bake": 10}, skip_goal_ids=["bake"])
+            self.assertEqual(later["recorded_harvest"], bag)
+            self.assertEqual(server.list_goals()["goals"][0]["minutes"], 20)
+            server.finish_goal("bake")
+            with self.assertRaisesRegex(ValueError, "open goal"):
+                await server.what_should_i_do_next(**choices)
+
     async def test_harvest_surplus_reserves_one_allocation_for_every_requested_recipe(self):
         wheat = "crop.1"
         def recipe(slug, crafts, language):

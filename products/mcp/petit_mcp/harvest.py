@@ -19,6 +19,32 @@ class HarvestStack(BaseModel):
 Harvest = Annotated[list[HarvestStack], Field(min_length=1, max_length=100)]
 
 
+class ConflictingHarvest(ValueError):
+    """The requested sale inputs cannot describe one visit."""
+
+
+def visit_crafts(active: list[dict], selected: list[dict], always: recipes.CraftingList | None,
+                 by_goal: dict[str, recipes.CraftingList] | None) -> tuple[dict | None, list[dict]]:
+    """Add a goal's batches only when it fits. Never infer recipes from a goal title."""
+    if not by_goal:
+        return always, []
+    titles = {goal["id"]: goal["title"] for goal in active}
+    if by_goal.keys() - titles.keys():
+        raise ConflictingHarvest("Use open goal IDs from list_goals for crafts_by_goal. Check which dishes to keep.")
+    planned = {move["goal_id"] for move in selected}
+    crafts = dict(always or {})
+    choices = []
+    for goal_id, batches in by_goal.items():
+        included = goal_id in planned
+        choices.append({"goal_id": goal_id, "title": titles[goal_id], "crafts": batches, "included": included})
+        if included:
+            for slug, count in batches.items():
+                crafts[slug] = crafts.get(slug, 0) + count
+    if len(crafts) > recipes.MAX_RECIPES:
+        raise ConflictingHarvest(f"Choose up to {recipes.MAX_RECIPES} different recipes across the visit before pricing your bag.")
+    return crafts or None, choices
+
+
 def harvest_suggestion(comparison: dict) -> dict:
     """Turn a one-visit calculation into the first actionable step of a play plan."""
     status = comparison["status"]

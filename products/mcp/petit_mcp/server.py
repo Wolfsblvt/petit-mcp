@@ -15,7 +15,7 @@ from . import account, catalogue, checkin, crop_prices, farming, gathering, hunt
 from .journal import Journal
 from . import arbor, bag_names, daily_tasks, memos, seed_shopping, snowfall, wallet
 from .connection_status import connection_status, saved_check_in
-from .harvest import Harvest, harvest_sale, include_harvest, include_recorded_harvest, planet_bag_sale
+from .harvest import ConflictingHarvest, Harvest, harvest_sale, include_harvest, include_recorded_harvest, planet_bag_sale, visit_crafts
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, compare_stock, observation_time, plan_from_records
 from .market import crop_quotes, include_price_watches, latest_market, saved_market, stock_matches, unix_seconds, watch_result
@@ -712,6 +712,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                birthdays_on: date | None = None, visits_since: AwareDatetime | None = None,
                                keep_in_bag: Annotated[dict[ItemId, ItemCount], Field(max_length=500)] | None = None,
                                crafts_before_sale: recipes.CraftingList | None = None,
+                               crafts_by_goal: dict[GoalId, recipes.CraftingList] | None = None,
                                subgroup_counts: omnidex_rewards.SubgroupCounts | None = None,
                                creature_outing: hunting.Outing | None = None,
                                skip_goal_ids: list[GoalId] | None = None,
@@ -723,14 +724,16 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     Packed birthday gifts are set aside before allocating ingredients and pricing the remainder.
     Use skip_goal_ids to leave open goals out of this visit without completing or editing them.
     Pass visit_estimates by open goal ID to try player-supplied minutes without changing saved estimates.
+    Use crafts_by_goal for additional batches only if an open goal fits, e.g. {"bake": {"buns": 2}}.
+    Use crafts_before_sale for batches to reserve regardless of which goals fit. Counts add together.
     Pass reported subgroup_counts to prioritize nearby Omnidex rewards for this visit, even without a card.
     Give plot for one growing crop. Only report watering and pests actually checked this stage.
     Provide creature_outing to compare wanted creatures with this visit's weather, season, biome and planet_hour."""
     if harvest is not None and crop is not None:
         raise ValueError("Include the crop and its quantity in the harvest, or provide the single crop separately.")
-    pricing_bag = keep_in_bag is not None or crafts_before_sale is not None
+    pricing_bag = keep_in_bag is not None or crafts_before_sale is not None or bool(crafts_by_goal)
     if pricing_bag and (crop is not None or harvest is not None):
-        raise ValueError("Choose either recorded bag surplus or explicitly supplied harvest quantities.")
+        raise ConflictingHarvest("Choose either recorded bag surplus or explicitly supplied harvest quantities.")
     book = journal()
     settings = session_settings(book.play_preferences() if use_saved_preferences else {}, minutes, collection_focus,
                                 omnidex_rewards.session_priority(prioritize_reward, subgroup_counts))
@@ -738,6 +741,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     minutes, collection_focus = settings["minutes"], settings["collection_focus"]
     active = [g for g in book.list_goals() if not g["done"]]
     suggestions, session_plan, skipped, estimates = plan_goals(active, minutes, skip_goal_ids, visit_estimates)
+    batches, goal_crafts = visit_crafts(active, suggestions, crafts_before_sale, crafts_by_goal)
     shop = get_market_observation()
     watches = book.crop_watches()
     board = get_market_observation("crop_list") if watches or harvest is not None or pricing_bag else {}
@@ -764,7 +768,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     elif pricing_bag:
         if len(roles) == 1:
             role = roles[0]
-            bag_sale = await planet_bag_sale(records, role, shop, board, keep_in_bag, crafts_before_sale, language, 1,
+            bag_sale = await planet_bag_sale(records, role, shop, board, keep_in_bag, batches, language, 1,
                                               birthday_gifts=(birthday_plan or {}).get("packing_list", []))
             suggestions = include_recorded_harvest(suggestions, bag_sale)
         else:
@@ -772,6 +776,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
             if not roles:
                 suggestions.append({"action": "Record crop quantities for the planet you want to sell from.",
                                     "reason": "No saved planet matches this bag selection.", "source": "player bag journal"})
+        if goal_crafts:
+            bag_sale["goal_crafts"] = goal_crafts
     elif offer and (offer["gain_over_home"] is None or offer["gain_over_home"] > 0):
         reason = (f"The board lists {offer['proceeds']} for this quantity. The home bid is unknown."
                   if offer["gain_over_home"] is None else

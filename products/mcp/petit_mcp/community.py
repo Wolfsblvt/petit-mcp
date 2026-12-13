@@ -30,7 +30,7 @@ from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
 from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetUid, Region, bag_receipt, observation_time, plan_from_records
-from .harvest import Harvest, harvest_sale, include_harvest, include_recorded_harvest, planet_bag_sale
+from .harvest import ConflictingHarvest, Harvest, harvest_sale, include_harvest, include_recorded_harvest, planet_bag_sale, visit_crafts
 from .market import include_price_watches
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedRoster, SubmittedSeedBoard, SubmittedShop, workspace_market_inputs, workspace_watch_results
 from .progress import CollectionFocus, ReadingSource, collection_progress, collection_suggestion, compare_readings, progress_timeline
@@ -129,10 +129,6 @@ class WorkspaceBrief(TypedDict):
     home_crop_bids: NotRequired[dict | None]
     home_shelves: NotRequired[dict | None]
     coverage: str
-
-
-class ConflictingHarvest(ValueError):
-    """A first move can price either the recorded bag or a player-supplied harvest."""
 
 
 class ConnectedProfile(BaseModel):
@@ -1396,6 +1392,7 @@ def application(settings: CommunitySettings, keys=None):
                                     birthdays_on: date | None = None, visits_since: AwareDatetime | None = None,
                                     keep_in_bag: Annotated[dict[ItemId, ItemCount], Field(max_length=500)] | None = None,
                                     crafts_before_sale: recipes.CraftingList | None = None,
+                                    crafts_by_goal: dict[GoalId, recipes.CraftingList] | None = None,
                                     subgroup_counts: omnidex_rewards.SubgroupCounts | None = None,
                                     creature_outing: hunting.Outing | None = None,
                                     skip_goal_ids: list[GoalId] | None = None,
@@ -1403,6 +1400,8 @@ def application(settings: CommunitySettings, keys=None):
         """Choose a first move from goals, time and shared readings. Include a checklist, harvest, reward or invitation.
         Use skip_goal_ids to leave open goals out of this visit without completing or editing them.
         Pass visit_estimates by open goal ID to try player-supplied minutes without changing saved estimates.
+        Use crafts_by_goal for additional batches only if an open goal fits, e.g. {"bake": {"buns": 2}}.
+        Use crafts_before_sale for batches to reserve regardless of which goals fit. Counts add together.
         To sell recorded surplus, select a shop label and give keep_in_bag ({} for everything) or crafts_before_sale.
         Supply birthdays_on for the in-game date. Gifts for remaining birthdays are reserved before crafting and sale.
         Give visits_since with a time zone to skip Neighbors visited since the start of this round.
@@ -1410,7 +1409,7 @@ def application(settings: CommunitySettings, keys=None):
         Give plot for one growing crop. Only report watering and pests actually checked this stage.
         Provide creature_outing to compare wanted creatures with this visit's weather, season, biome and planet_hour."""
         player = player_subject()
-        pricing_bag = keep_in_bag is not None or crafts_before_sale is not None
+        pricing_bag = keep_in_bag is not None or crafts_before_sale is not None or bool(crafts_by_goal)
         if pricing_bag and harvest is not None:
             raise ConflictingHarvest("Choose either recorded bag surplus or explicitly supplied harvest quantities.")
         priority = omnidex_rewards.session_priority(prioritize_reward, subgroup_counts)
@@ -1420,6 +1419,7 @@ def application(settings: CommunitySettings, keys=None):
         minutes, collection_focus = settings["minutes"], settings["collection_focus"]
         active = [g for g in await journal.list(player) if not g["done"]]
         suggestions, session_plan, skipped, estimates = plan_goals(active, minutes, skip_goal_ids, visit_estimates)
+        batches, goal_crafts = visit_crafts(active, suggestions, crafts_before_sale, crafts_by_goal)
         if shop_label is not None or (uid is None and server is None):
             include_price_watches(suggestions, await journal.watch_results(player, shop_label), minutes)
         daily = await daily_tasks.include(suggestions, checklist, language) if checklist is not None else None
@@ -1483,12 +1483,14 @@ def application(settings: CommunitySettings, keys=None):
                                       "Share a home shop or a paired crop board to price this planet’s bag."}
             else:
                 role = {"uid": roles[0]["uid"], "server": roles[0]["server"]}
-                bag_sale = await price_bag(player, role, records, shop_label, keep_in_bag, crafts_before_sale, language, 1,
+                bag_sale = await price_bag(player, role, records, shop_label, keep_in_bag, batches, language, 1,
                                             birthday_gifts=(birthday_plan or {}).get("packing_list", []))
             if action := bag_sale.get("action"):
                 suggestions.append({"action": action, "source": "player workspace", "reason": "Needed for this bag sale."})
             else:
                 suggestions = include_recorded_harvest(suggestions, bag_sale)
+            if goal_crafts:
+                bag_sale["goal_crafts"] = goal_crafts
         elif shop_label is None and uid is None and server is None:
             shops = await journal.shops(player)
             if len(shops) == 1:

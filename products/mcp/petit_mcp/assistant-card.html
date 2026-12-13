@@ -220,6 +220,12 @@
         if (heading) { heading.tabIndex = -1; heading.focus(); }
         const selection = {};
         const labels = [];
+        if (args.crafts_by_goal && data.recorded_harvest?.goal_crafts) {
+          selection.crafts_by_goal = args.crafts_by_goal;
+          selection.included_cooking_goals = data.recorded_harvest.goal_crafts.filter(goal => goal.included).map(goal => goal.goal_id);
+          labels.push(selection.included_cooking_goals.length
+            ? "cook for these goals " + selection.included_cooking_goals.join(", ") : "no batches from linked goals");
+        }
         if (args.visit_estimates) {
           selection.visit_estimates = data.visit_estimates;
           labels.push(Object.keys(data.visit_estimates).length
@@ -269,8 +275,8 @@
         }
         if (changedCrafts || args.crafts_before_sale !== originalCrafts) {
           selection.crafts_before_sale = args.crafts_before_sale;
-          labels.push(args.crafts_before_sale ? "these craft counts " + JSON.stringify(args.crafts_before_sale)
-            : "a sale without setting ingredients aside for crafts");
+          labels.push(args.crafts_before_sale ? "these additional craft counts " + JSON.stringify(args.crafts_before_sale)
+            : "no batches beyond the visit goals");
         }
         if (Object.hasOwn(args, "checklist")) {
           selection.checklist = args.checklist;

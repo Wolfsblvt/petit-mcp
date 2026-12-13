@@ -738,6 +738,39 @@ async def browser_specimen():
                     await bag.locator("summary").click()
                     assert await crafts.input_value() == "0"
 
+                    # The cooking goal uses the same visit budget as the rest of the plan.
+                    added = await client.call_tool("save_goal", {"id": "bake", "title": "Bake a snack",
+                                                                 "priority": 5, "minutes": 8})
+                    assert not added.isError
+                    linked = {**planets[0], "minutes": 8, "crafts_by_goal": {"bake": {"buns": 2}}}
+                    await page.evaluate("window.requests=[]")
+                    with patch.dict(os.environ, {"PETIT_STATE_DIR": state}), patch("petit_mcp.recipes.plan", side_effect=buns):
+                        await deliver(method="ui/notifications/tool-input", params={"arguments": linked})
+                        plan = await what_should_i_do_next(**linked)
+                        await deliver(method="ui/notifications/tool-result", params={"structuredContent": plan})
+                        await bag.get_by_text("In this visit · Bake a snack · 2 × buns").wait_for()
+                        await frame.get_by_role("button", name="Skip goal for now").click()
+                        await page.wait_for_function("requests.length === 1")
+                        request = await page.evaluate("requests[0]")
+                        assert request["params"]["arguments"] == {**linked, "skip_goal_ids": ["bake"]}
+                        with patch("petit_mcp.catalogue.fetch", return_value={"status": "unavailable"}):
+                            later = await what_should_i_do_next(**request["params"]["arguments"])
+                        assert "recipe_reserve" not in later["recorded_harvest"]
+                        await deliver(id=request["id"], result={"structuredContent": later})
+                        await bag.get_by_text("Outside this visit · Bake a snack · 2 × buns").wait_for()
+                        await page.wait_for_function("requests.length === 2")
+                        assert await page.evaluate("requests[1].params.structuredContent.included_cooking_goals") == []
+                        await frame.get_by_role("button", name="Bring back").click()
+                        await page.wait_for_function("requests.length === 3")
+                        request = await page.evaluate("requests[2]")
+                        restored = await what_should_i_do_next(**request["params"]["arguments"])
+                        await deliver(id=request["id"], result={"structuredContent": restored})
+                        await bag.get_by_text("In this visit · Bake a snack · 2 × buns").wait_for()
+                        await page.wait_for_function("requests.length === 4")
+                        assert await page.evaluate("requests[3].params.structuredContent.included_cooking_goals") == ["bake"]
+                        await bag.locator("summary").click()
+                        assert "keep 4 of 4 counted" in await bag.inner_text()
+
                     source = (await client.read_resource("ui://petit-planet/seed-shopping-v1.html")).contents[0].text
                     await page.evaluate("window.ready=false; window.requests=[]")
                     await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
