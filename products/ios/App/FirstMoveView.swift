@@ -159,7 +159,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                     if let lead { priceTargets(saved, at: now, lead: lead) }
                     let advice = LocalPlanetSession.firstMoves(plan: saved.plan, agenda: agenda,
                                                                progress: saved.progress, rosterCard: saved.rosterCard,
-                                                               checklistShownSeparately: true)
+                                                               interactiveRows: true)
                     let firstPackingID = agenda.packingGoals.first?.id
                     ForEach(Array(advice.prefix(agenda.selected.count).enumerated()), id: \.offset) { index, line in
                         Text(line).font(index == 0 ? .headline : .body).textSelection(.enabled)
@@ -189,8 +189,17 @@ private struct FirstMoveDetails<Controls: View>: View {
                         .id(checklist.savedAt)
                         .disabled(updating)
                     }
+                    let category = saved.progress?.unfinished(saved.plan.collectionFocus ?? .nearestFinish).first
+                    let wanted = saved.plan.nextWanted(for: category)
+                    let leading = agenda.selected.isEmpty && saved.plan.checklist?.open.first == nil
+                    if saved.scope.role != nil {
+                        WantedMove(entry: wanted, plan: saved.plan, journal: .device, scope: saved.scope, leading: leading) {
+                            self.saved?.plan = $0
+                        }
+                        .disabled(updating)
+                    }
                     ForEach(Array(advice.enumerated().dropFirst(agenda.selected.count)), id: \.offset) { index, line in
-                        Text(line).font(index == 0 && saved.plan.checklist?.open.first == nil ? .headline : .body)
+                        Text(line).font(index == 0 && leading && wanted == nil ? .headline : .body)
                             .textSelection(.enabled)
                     }
                     if let longer = agenda.longerVisit {

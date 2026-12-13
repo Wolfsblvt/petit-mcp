@@ -1176,6 +1176,21 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Save"].tap()
         let entry = app.buttons["collection-wanted-creatures/blue fin"]
         XCTAssertTrue(entry.waitForExistence(timeout: 5), app.debugDescription)
+        goBack(in: app)
+        XCTAssertTrue(app.navigationBars["Omnidex progress"].waitForExistence(timeout: 5))
+        goBack(in: app)
+        let discover = app.buttons["Mark Blue fin discovered"]
+        XCTAssertTrue(discover.waitForExistence(timeout: 5), app.debugDescription)
+        discover.tap()
+        let reopen = app.buttons["Return Blue fin to wanted"]
+        XCTAssertTrue(reopen.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(discover.exists)
+        XCTAssertTrue(app.staticTexts["Open Dishes in your Omnidex"].exists)
+        reopen.tap()
+        XCTAssertTrue(discover.waitForExistence(timeout: 5))
+        app.buttons["View Omnidex progress"].tap()
+        app.buttons["My collection notes"].tap()
+        XCTAssertTrue(entry.waitForExistence(timeout: 5))
         entry.tap()
         app.segmentedControls.buttons["Discovered"].tap()
         app.buttons["Save"].tap()

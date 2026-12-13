@@ -16,6 +16,50 @@ struct CollectionReportFilter: View {
     }
 }
 
+/// A report updates a named journal entry. The observed category count stays independent.
+struct WantedMove: View {
+    let entry: CollectionNote?
+    let plan: PlayGoals
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let leading: Bool
+    let changed: (PlayGoals) -> Void
+    @State private var found: CollectionNote?
+    @State private var saving = false
+    @State private var failed = false
+
+    var body: some View {
+        if let entry {
+            Text(entry.wantedAdvice).font(leading ? .headline : .body).textSelection(.enabled)
+            Button("Mark \(entry.name) discovered") { report(entry, as: .discovered) }
+                .disabled(saving)
+        }
+        if let found, plan.collectionNotes.contains(found) {
+            Button("Return \(found.name) to wanted") { report(found, as: .wanted) }
+                .disabled(saving)
+        }
+        if failed { Text("Couldn’t update this entry. Check My collection notes for the latest report.") }
+    }
+
+    private func report(_ entry: CollectionNote, as state: CollectionNote.State) {
+        guard !saving else { return }
+        saving = true
+        failed = false
+        Task { @MainActor in
+            defer { saving = false }
+            do {
+                let updated = try await journal.recordCollection(entry.name, category: entry.category, state: state,
+                                                                 replacing: entry, in: scope)
+                found = state == .discovered ? updated : nil
+                changed(try await journal.read(scope))
+            } catch {
+                failed = true
+                if let latest = try? await journal.read(scope) { changed(latest) }
+            }
+        }
+    }
+}
+
 /// The player identifies each entry. A category's remaining count is never a list of names.
 struct CollectionNotesView: View {
     let journal: PlayGoalJournal

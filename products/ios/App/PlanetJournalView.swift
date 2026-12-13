@@ -252,9 +252,15 @@ private struct PlanetTimeline: View {
                         .id(checklist.savedAt)
                 }
             }
-            if let role = cards.first?.role, let progress = OmnidexProgress(for: role, in: cards) {
+            let progress = cards.first.flatMap { OmnidexProgress(for: $0.role, in: cards) }
+            let category = progress?.unfinished(focus).first
+            if let role = cards.first?.role, let plan {
+                WantedMove(entry: plan.nextWanted(for: category), plan: plan, journal: goals,
+                           scope: .init(journalID: journalID, role: role), leading: true) { self.plan = $0 }
+            }
+            if let role = cards.first?.role, let progress {
                 Section {
-                    if let visit = progress.unfinished(focus).first {
+                    if let visit = category {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Open \(visit.category.capitalized) in your Omnidex").font(.headline)
                             Text("\(visit.collected) of \(visit.total) recorded · \(focus.title)")

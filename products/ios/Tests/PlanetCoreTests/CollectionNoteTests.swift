@@ -58,6 +58,35 @@ final class CollectionNoteTests: XCTestCase {
         await device.close()
     }
 
+    func testDiscoveryMovesToTheNextWantAndRejectsAnOutdatedCorrection() async throws {
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "fixture"))
+        let plant = try await journal.recordCollection("Mint", category: .plants, state: .wanted,
+                                                      note: "Check the path", replacing: nil, in: scope)
+        let plan = try await journal.read(scope)
+        XCTAssertEqual(plan.nextWanted(for: nil), plant)
+        XCTAssertTrue(LocalPlanetSession.firstMoves(plan: plan, agenda: plan.agenda(), progress: nil,
+                                                    interactiveRows: true).isEmpty)
+        let dish = try await journal.recordCollection("Tart", category: .dishes, state: .wanted, replacing: nil, in: scope)
+        let focus = CollectionVisit(category: "plants", collected: 2, total: 3, source: "Fixture", observedAt: .now)
+        let before = try await journal.read(scope)
+        XCTAssertEqual(before.nextWanted(for: focus), plant)
+        let found = try await journal.recordCollection(plant.name, category: plant.category, state: .discovered,
+                                                      replacing: plant, in: scope)
+        let after = try await journal.read(scope)
+        XCTAssertEqual(after.nextWanted(for: focus), dish)
+        XCTAssertEqual(found.note, plant.note)
+        let newer = try await journal.recordCollection(plant.name, category: plant.category, state: .discovered,
+                                                      note: "Beside the bridge", replacing: found, in: scope)
+        do {
+            try await journal.recordCollection(plant.name, category: plant.category, state: .wanted,
+                                               replacing: found, in: scope)
+            XCTFail("An old suggestion overwrote a newer report")
+        } catch PlayGoalJournal.InputError.invalidCollectionNote {}
+        let current = try await journal.read(scope)
+        XCTAssertEqual(current.collectionEntry(named: plant.name, category: plant.category), newer)
+    }
+
     func testTransferRestoresNamedEntriesOnlyToTheSamePlanet() async throws {
         let journalID = UUID()
         let scope = PlayGoalScope(journalID: journalID, role: .init(uid: "4", server: "fixture"))
