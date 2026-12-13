@@ -43,6 +43,7 @@ SNOWFALL_VIEW = "ui://petit-planet/snowfall-v1.html"
 CHECK_IN_VIEW = "ui://petit-planet/web-check-in-v1.html"
 DISH_VIEW = "ui://petit-planet/dishes-v1.html"
 CARD_META = {"ui": {"csp": {"connectDomains": [], "resourceDomains": []}}}
+VISIT_CARD_META = {"ui": {**CARD_META["ui"], "permissions": {"clipboardWrite": {}}}}
 _browser_lock = asyncio.Lock()
 
 
@@ -993,17 +994,17 @@ def register_cards(app: FastMCP, *, check_in_tool: Literal["get_web_check_in", "
         """Browse the returned calendar and compare claim counts inside the card."""
         return _assistant_card("web-check-in.html").replace('"get_web_check_in"', f'"{check_in_tool}"')
 
-    @app.resource(PLAY_PLAN_VIEW, title="Your play plan", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+    @app.resource(PLAY_PLAN_VIEW, title="Your play plan", mime_type="text/html;profile=mcp-app", meta=VISIT_CARD_META)
     def play_plan_view() -> str:
         """Display the current tool result in a compatible assistant."""
         return _assistant_card("play-plan.html")
 
-    @app.resource(CHANGES_VIEW, title="Changes since your last visit", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+    @app.resource(CHANGES_VIEW, title="Changes since your last visit", mime_type="text/html;profile=mcp-app", meta=VISIT_CARD_META)
     def changes_view() -> str:
         """Compare independently dated planet and shop readings in a compatible assistant."""
         return _assistant_card("changes.html")
 
-    @app.resource(SEED_VIEW, title="Seed shopping", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+    @app.resource(SEED_VIEW, title="Seed shopping", mime_type="text/html;profile=mcp-app", meta=VISIT_CARD_META)
     def seed_view() -> str:
         """Show reference costs, budget and dated shopping stops."""
         return _assistant_card("seed-shopping.html")

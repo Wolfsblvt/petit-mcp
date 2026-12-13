@@ -185,6 +185,8 @@ To stop repeat sharing for one label on this device, use the same command with `
 
 ## Compare buyers for a harvest
 
+Choose **Copy code** beside a buyer, matching price watch or seed stop to take just the visit code into the game. If your assistant blocks clipboard writes, use your device’s Copy command on the selected code. The card never reads the clipboard. Check the date on a seed listing and confirm the offer in game.
+
 Ask “I have two Wheat and three Corn. How much could I earn at home, and is one visit worth the trip?” The assistant can compare the total from selling at home with selling some stacks to a single listed buyer. It shows the gain and the visit code for a qualifying buyer. A partially priced harvest is identified as such.
 
 If you’re raising Dough and the suggested buyer is unavailable, ask “Can I cover that at home?” or expand **Stay home**. When the best sale needs a visit, `target_sale.home_alternative` gives the fewest units needed at home or the remaining shortfall on confirmed bids. For a seed order, look under `seed_plan.to_cover_gap.home_alternative`. Check the bid window before using either route.

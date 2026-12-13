@@ -19,6 +19,10 @@
     details summary { cursor: pointer; color: var(--leaf); font-weight: 650; }
     summary:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
     .options { display: flex; flex-wrap: wrap; gap: .5rem; }
+    .visit-code { align-items: center; margin-block: .4rem; }
+    .visit-code p { margin: 0; min-width: 0; flex: 1 1 9rem; }
+    .visit-code bdi { font-weight: 650; user-select: all; }
+    .visit-code [role="status"]:empty { display: none; }
     #skipped .options, .trial-time { align-items: center; justify-content: space-between; margin-block: .45rem; }
     .trial-time p { flex: 1; min-width: 7rem; }
     fieldset { margin: 1rem 0 .4rem; padding: 0; border: 0; min-width: 0; }
@@ -75,6 +79,37 @@
       return node;
     }
     const samePlanet = (role, chosen) => role?.uid === chosen.uid && role?.server === chosen.server;
+    function visitCode(code, prefix = "Visit code: ", suffix = "") {
+      const row = element("div", "", "options visit-code");
+      const label = element("p", prefix);
+      const value = element("bdi", code);
+      label.append(value, suffix);
+      const copy = element("button", "Copy code");
+      copy.type = "button";
+      copy.setAttribute("aria-label", "Copy code for " + code);
+      const notice = element("span", "", "source");
+      notice.setAttribute("role", "status");
+      copy.onclick = async () => {
+        const quote = row.closest("[data-bid-end]");
+        if (quote && Number(quote.dataset.bidEnd) * 1000 <= Date.now()) {
+          checkPrices();
+          return;
+        }
+        for (const previous of document.querySelectorAll('.visit-code [role="status"]')) previous.textContent = "";
+        try {
+          await navigator.clipboard.writeText(code);
+          notice.textContent = "Copied " + code + ".";
+        } catch {
+          // Embedded hosts may withhold clipboard access. Keep the code usable without a permission change.
+          if (!row.isConnected) return;
+          window.getSelection()?.selectAllChildren(value);
+          notice.textContent = "Use your device’s Copy command for the code.";
+        }
+      };
+      row.append(label, copy, notice);
+      return row;
+    }
+
     // Keep warnings visible even when the offer is under More in this plan.
     const watchWarnings = new WeakMap();
     function appendVisitTiming(container, plan) {
@@ -319,7 +354,7 @@
           element("p", "Seen at home · " + seenAt(first.home?.observed_at), "source"));
       }
       route.visits.forEach((stop, index) => {
-        area.append(element("p", "Visit " + (index + 1) + " · " + stop.visit_code + " · " + stop.requests.join(", ")));
+        area.append(visitCode(stop.visit_code, "Visit " + (index + 1) + " · ", " · " + stop.requests.join(", ")));
       });
       if (route.visits.length) area.append(element("p", "Seed board · " + seenAt(first.board?.observed_at), "source"));
       if (route.unlocated.length) area.append(element("p", "Still to locate · " + route.unlocated.join(", ")));

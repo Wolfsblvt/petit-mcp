@@ -103,6 +103,8 @@ For a custom folder, put `--state-dir PATH` before `goal` or the session options
 
 ### Starmigo market
 
+On the play plan, seed shopping and changes cards, **Copy code** copies the displayed visit code without a server call. Only these resources request [MCP Apps clipboard write access](https://apps.extensions.modelcontextprotocol.io/api/interfaces/app.McpUiResourcePermissions.html). If the host declines, the card selects the code for manual copying. Expired crop bids lose their copy actions. Seed stops are dated sightings and may have changed.
+
 Ask “Did my sign-in work?” to inspect `get_connection_status`. It lists the sections actually saved for each role and the age and period of market observations. A browser profile on disk by itself does not establish a successful read.
 
 While the sign-in window is open, a second terminal can read the same receipts with `petit-connect --status --state-dir PATH`. Use the same private directory as the collector. The command prints observation times and available sections and omits player identifiers. It also works offline.

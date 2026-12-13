@@ -64,7 +64,7 @@
         if (!route?.visits.length) stops.append(element("p", "Seed board · " + seenAt(data.seeds[0].board.observed_at), "source"));
         const all = element("details");
         all.append(element("summary", "All listed visits (" + data.listed_stops.length + ")"));
-        for (const stop of data.listed_stops) all.append(element("p", stop.visit_code + " · " + stop.requests.join(", ")));
+        for (const stop of data.listed_stops) all.append(visitCode(stop.visit_code, "", " · " + stop.requests.join(", ")));
         stops.append(all);
       }
       planetStatus("");

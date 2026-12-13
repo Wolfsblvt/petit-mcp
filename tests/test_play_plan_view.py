@@ -43,6 +43,28 @@ def save_visits(state):
                 shop_stock.remember(db, shop_stock.from_shop(shop))
 
 
+async def check_code_copy(frame, code, *, denied=False):
+    """Keep clipboard interaction inside the fixture, including hosts that refuse writes."""
+    button = frame.get_by_role("button", name="Copy code for " + code, exact=True)
+    await button.evaluate("""(button, denied) => {
+        window.copiedCodes = [];
+        Object.defineProperty(navigator, "clipboard", {configurable: true, value: {
+            writeText: async value => {
+                if (denied) throw new DOMException("Fixture", "NotAllowedError");
+                window.copiedCodes.push(value);
+            }
+        }});
+    }""", denied)
+    await button.click()
+    if denied:
+        await frame.get_by_text("Use your device’s Copy command for the code.", exact=True).wait_for()
+        assert await button.evaluate("() => window.getSelection().toString()") == code
+        assert not await frame.get_by_text("Copied " + code + ".", exact=True).count()
+    else:
+        await frame.get_by_text("Copied " + code + ".", exact=True).wait_for()
+    assert await button.evaluate("() => window.copiedCodes") == ([] if denied else [code])
+
+
 async def browser_specimen():
     from playwright.async_api import async_playwright
 
@@ -1187,6 +1209,7 @@ async def browser_specimen():
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": visit})
                     await frame.get_by_text("At home · Wheat", exact=True).wait_for()
                     await frame.get_by_text("Visit 1 · Garden · Rice", exact=True).wait_for()
+                    await check_code_copy(frame, "Garden")
                     local_time = "stamp => new Date(stamp).toLocaleString(undefined, {dateStyle:'medium',timeStyle:'short'})"
                     for label, reading in (("Seen at home", shelf), ("Seed board", board)):
                         seen = await page.evaluate(local_time, reading["observed_at"])
@@ -1289,8 +1312,11 @@ async def browser_specimen():
                         await deliver(id=request["id"], result={"structuredContent": smaller})
                         await frame.get_by_text("18 Dough from the sale · 2 Dough above target").wait_for()
                         await frame.get_by_text("Left from the priced stacks · 6 × Corn").wait_for()
+                        await check_code_copy(frame, "Garden")
                         backup = frame.get_by_text("Try Hill instead · 3 units", exact=True)
                         await backup.click()
+                        await check_code_copy(frame, "Hill", denied=True)
+                        assert not await frame.get_by_text("Copied Garden.", exact=True).count()
                         await frame.get_by_text("3 × Corn · buyer Hill · 7 each = 21 Dough").wait_for()
                         await frame.get_by_text("21 Dough from the sale · 5 Dough above target").wait_for()
                         await backup.click()
@@ -1408,7 +1434,9 @@ async def browser_specimen():
                         await deliver(id=request["id"], result={"structuredContent": priced})
                     await frame.get_by_text("2 × Wheat · buyer Garden · 9 each = 18 Dough").wait_for()
                     await frame.get_by_text("18 Dough from the sale · 2 Dough left after seeds").wait_for()
+                    await check_code_copy(frame, "Garden")
                     await backup.click()
+                    await check_code_copy(frame, "Hill")
                     await frame.get_by_text("21 Dough from the sale · 5 Dough left after seeds").wait_for()
                     await stay.click()
                     await frame.get_by_text("16 Dough from the sale · covers the seed budget exactly").wait_for()
@@ -1429,6 +1457,8 @@ async def browser_specimen():
                     assert not await other.count()
                     assert not await stay.count()
                     assert not await backup.count()
+                    assert not await frame.get_by_role("button", name="Copy code for Hill").count()
+                    assert not await frame.get_by_role("button", name="Copy code for Garden").count()
                     assert "buyer Garden" not in await frame.locator("#first").text_content()
                     assert "18 Dough from the sale" not in await frame.locator("#first").text_content()
                     # Reopening an old result must also drop stale watch codes, without hiding other moves.
@@ -1627,6 +1657,7 @@ async def browser_specimen():
                     assert "Visit 1" not in await card.inner_text()
                     assert "Seed board · " + await page.evaluate(local_time, board["observed_at"]) in await card.inner_text()
                     await frame.get_by_text("All listed visits (1)").click()
+                    await check_code_copy(frame, "Garden", denied=True)
                     assert "Garden · Wheat" in await card.inner_text() and "Old Hill" not in await card.inner_text()
                     await frame.get_by_text("Adjust quantities or budget").click()
                     await frame.get_by_label("Wheat", exact=True).fill("2")
@@ -2013,6 +2044,7 @@ async def browser_specimen():
                     await deliver(id=watches["id"], result={"structuredContent": matches.structuredContent})
                     await frame.get_by_text("Target met · 21 Dough each on the board").wait_for()
                     await frame.get_by_text("Visit code · North Hill").wait_for()
+                    await check_code_copy(frame, "North Hill")
                     shop_path.unlink()
                     board_path.unlink()
                     await frame.get_by_role("button", name="Try Wheat target at home").click()
@@ -2245,6 +2277,7 @@ async def browser_specimen():
                     await deliver(id=request["id"], result={"structuredContent": price})
                     await preview.get_by_role("heading", name="Check wheat").wait_for()
                     assert "PRIVATE" not in await preview.inner_text()
+                    assert not await preview.get_by_role("button", name="Copy code for PRIVATE").count()
                     await page.clock.fast_forward(180_000)
                     await preview.get_by_text("If you start now, the bid ends during your visit.").wait_for(timeout=3000)
                     await page.clock.fast_forward(420_000)

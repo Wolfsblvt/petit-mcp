@@ -83,6 +83,8 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(resources[view_uri].mimeType, "text/html;profile=mcp-app")
                         view, = (await session.read_resource(resources[view_uri].uri)).contents
                         self.assertEqual(view.meta["ui"]["csp"], {"connectDomains": [], "resourceDomains": []})
+                        copies_codes = name in ("what_should_i_do_next", "get_returning_player_brief", "plan_seed_shopping")
+                        self.assertEqual(view.meta["ui"].get("permissions"), {"clipboardWrite": {}} if copies_codes else None)
                         self.assertIn("ui/notifications/tool-result", view.text)
                         self.assertIn(name, view.text)
                     schema = tools["what_should_i_do_next"].outputSchema

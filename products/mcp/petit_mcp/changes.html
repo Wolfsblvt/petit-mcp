@@ -520,7 +520,7 @@
         offer.append(element("p", verdict[watch.status] + " · " + watch.unit_bid + " Dough each " + (board ? "on the board" : "at home")));
         if (met && board) {
           const code = typeof watch.visit_code === "string" ? watch.visit_code.trim() : "";
-          offer.append(element("p", code ? "Visit code · " + code : "Check the board for a visit code."));
+          offer.append(code ? visitCode(code, "Visit code · ") : element("p", "Check the board for a visit code."));
         }
         if (!watch.board_compared) offer.append(element("p", "No paired buyer board.", "source"));
         appendMoveFacts(offer, {observed_at: watch.observed_at, expires_unix: watch.period_ends_unix});
