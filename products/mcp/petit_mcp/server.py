@@ -716,7 +716,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                subgroup_counts: omnidex_rewards.SubgroupCounts | None = None,
                                creature_outing: hunting.Outing | None = None,
                                skip_goal_ids: list[GoalId] | None = None,
-                               visit_estimates: dict[GoalId, Minutes] | None = None) -> PrivatePlayPlan:
+                               visit_estimates: dict[GoalId, Minutes] | None = None,
+                               seed_order: seed_shopping.Order | None = None) -> PrivatePlayPlan:
     """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, reward priority or
     seasonal invitation target. Give birthdays_on for the in-game birthday date. Give visits_since with a time
     zone to skip Neighbors already visited in this round. To price this planet's recorded crops, pass keep_in_bag
@@ -725,6 +726,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     Use skip_goal_ids to leave open goals out of this visit without completing or editing them.
     Pass visit_estimates by open goal ID to try player-supplied minutes without changing saved estimates.
     Use crafts_by_goal for additional batches only if an open goal fits, e.g. {"bake": {"buns": 2}}.
+    Give seed_order with crops and optional available_dough to compare seed costs with a harvest or recorded surplus.
     Use crafts_before_sale for batches to reserve regardless of which goals fit. Counts add together.
     Pass reported subgroup_counts to prioritize nearby Omnidex rewards for this visit, even without a card.
     Give plot for one growing crop. Only report watering and pests actually checked this stage.
@@ -756,7 +758,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
         offer = offers[0] if offers else None
     sale = None
     bag_sale = None
-    records = book.ingredient_counts(**roles[0]) if len(roles) == 1 and (pricing_bag or birthdays_on is not None) else []
+    needs_wallet = seed_order is not None and seed_order.available_dough is None
+    records = book.ingredient_counts(**roles[0]) if len(roles) == 1 and (pricing_bag or birthdays_on is not None or needs_wallet) else []
     birthday_plan = None
     if birthdays_on is not None:
         roster = book.observed_neighbors(**roles[0]) if len(roles) == 1 else {}
@@ -804,11 +807,16 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
             "observed_at": comparison["home_observed_at"], "board_observed_at": comparison["observed_at"],
             "expires_unix": comparison["home_period_ends_unix"], "rows_examined": comparison["board_rows_seen"],
         })
-    elif shop.get("crop_period_expired") is False and shop["facts"].get("crops"):
+    elif seed_order is None and shop.get("crop_period_expired") is False and shop["facts"].get("crops"):
         suggestions.append({"action": "Compare today's crop bids with the harvest you have.",
                             "source": "Starmigo shop", "reason": "The observed crop period is still open.",
                             "price_range_lookup": "assess_home_crop_bids",
                             "observed_at": shop["observed_at"], "expires_unix": shop["facts"]["crop_refresh_end_unix"]})
+    shopping = None
+    if seed_order is not None:
+        shopping = await seed_shopping.plan(seed_order.crops, shop, get_market_observation("seed_list"), language,
+                                            available_dough=seed_order.available_dough, records=records)
+        seed_shopping.include(suggestions, shopping, sale or (bag_sale or {}).get("sale"))
     birthday_visits = neighbors.birthday_moves(birthday_plan) if birthday_plan else []
     outing_plan = None
     if len(roles) == 1:
@@ -855,6 +863,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                             "reason": "No recorded goal fits the supplied time." if active else "Your journal has no open goals yet."})
     return {"recommendations": suggestions, "session_plan": session_plan, "session_settings": settings,
             "open_goals": len(active), "skipped_goals": skipped, "visit_estimates": estimates, "market_status": shop["status"],
+            **({"seed_plan": shopping} if shopping is not None else {}),
             **({"birthday_plan": birthday_plan} if birthday_plan is not None else {}),
             **({"recorded_harvest": bag_sale} if bag_sale is not None else {}),
             **({"daily_plan": daily} if daily is not None else {}),

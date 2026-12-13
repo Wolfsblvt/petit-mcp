@@ -2,12 +2,21 @@
 
 from typing import Annotated
 
-from pydantic import Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from . import catalogue, farming, wallet
+from .ingredients import ItemCount
 
 SeedName = Annotated[str, StringConstraints(min_length=1, max_length=100)]
 ShoppingList = Annotated[dict[SeedName, Annotated[int, Field(gt=0, strict=True)]], Field(min_length=1, max_length=100)]
+
+
+class Order(BaseModel):
+    """Seed quantities by crop or seed name, with an optional budget just for this visit."""
+
+    model_config = ConfigDict(extra="forbid")
+    crops: ShoppingList
+    available_dough: ItemCount | None = None
 
 
 def names(label, language: str) -> set[str]:
@@ -151,3 +160,85 @@ async def plan(requests: dict[str, int], shop: dict, board: dict, language: str,
                         "Shelf and board sightings match exact display names at their own observation times. "
                         "The route checks home first, then the most remaining names at each step. "
                         "Confirm stock, price, remaining purchase allowance and access in game."}
+
+
+def sale_projection(sale: dict, short: int) -> dict | None:
+    """Compare the priced stacks on one route. Keep any smaller sale separate from its full proceeds."""
+    if sale.get("status") != "compared":
+        return None
+    trip = sale["complete_trips"][0] if sale["complete_trips"] else sale["home"]
+    proceeds = trip["total_proceeds"]
+    if proceeds is None:
+        return None
+    result = {"projected_proceeds_dough": proceeds, "visit_code": trip["visit_code"],
+              "estimated_remaining_dough": proceeds - short if proceeds >= short else None,
+              "short_by_dough": max(0, short - proceeds), "period_ends_unix": sale["period_ends_unix"],
+              "home_observed_at": sale["home_observed_at"], "board_observed_at": sale["board_observed_at"]}
+    # A home bid may cover the gap without travelling, even when the whole harvest earns more away.
+    choices = []
+    for line in trip["lines"]:
+        bids = [(None, line["home_unit_bid"])]
+        if line["sell_at"] == "visit":
+            bids.append((trip["visit_code"], line["unit_bid"]))
+        for code, bid in bids:
+            if not bid or bid * line["quantity"] < short:
+                continue
+            count = (short + bid - 1) // bid
+            choices.append({"crop": line["display_name"], "item_id": line["item_id"], "quantity": count,
+                            "visit_code": code, "unit_bid": bid, "proceeds_dough": count * bid})
+    if choices:
+        result["one_stack_option"] = min(choices, key=lambda row: (row["quantity"], bool(row["visit_code"])))
+    return result
+
+
+def seed_move(shopping: dict) -> tuple[str, str]:
+    """Explain the trip budget first, then distinguish a smaller sale from selling every priced stack."""
+    total = shopping["estimated_total_dough"]
+    budget = shopping["budget"]
+    short = budget.get("short_by_at_least_dough")
+    if total is None:
+        reason = f"The known part of the list costs {shopping['known_subtotal_dough']} Dough at reference prices."
+        if short:
+            reason += f" You need at least {short} more."
+        return "Check the missing seed prices before budgeting.", reason
+    if short is None:
+        return "Check your Dough balance for the seed trip.", f"The seed list comes to about {total} Dough."
+    reason = f"Estimated cost {total} Dough. The trip budget is {budget['available_dough']} Dough."
+    if not short:
+        return ("Check seed stock and prices. Your budget covers the estimate.",
+                reason + f" That leaves about {budget['estimated_remaining_dough']} Dough without selling.")
+    projection = shopping.get("after_sale")
+    if not projection:
+        return f"Find {short} more Dough or trim the seed list.", reason
+    if option := projection.get("one_stack_option"):
+        where = f"at buyer {option['visit_code']}" if option["visit_code"] else "at home"
+        return (f"Check the bid for {option['quantity']} × {option['crop']} {where}.",
+                reason + f" That sale alone could bring in {option['proceeds_dough']} Dough and cover the {short} Dough gap.")
+    reason += f" Selling the priced stacks could bring in {projection['projected_proceeds_dough']} Dough."
+    if gap := projection["short_by_dough"]:
+        return f"Allow for a {gap} Dough gap even after that sale.", reason
+    return ("Check the harvest bids before buying seeds.",
+            reason + f" After that sale and the seeds, about {projection['estimated_remaining_dough']} Dough would remain.")
+
+
+def include(suggestions: list[dict], shopping: dict, sale: dict | None) -> None:
+    """Give the player a first check without treating a potential sale as money already held."""
+    move = {"source": "Miracle Parade seed prices", "seed_shopping": True}
+    if shopping["status"] != "planned":
+        move.update(action=shopping["action"], reason="Two names refer to the same seed.")
+    else:
+        budget = shopping["budget"]
+        if "source" in budget:
+            move["source"] += " · " + budget["source"]
+            move["observed_at"] = budget["observed_at"]
+        short = budget.get("short_by_at_least_dough")
+        if short and shopping["estimated_total_dough"] is not None and sale:
+            if projection := sale_projection(sale, short):
+                shopping["after_sale"] = projection
+                move["source"] += " · Starmigo bids"
+                move["expires_unix"] = projection["period_ends_unix"]
+        action, reason = seed_move(shopping)
+        if any(line.get("exceeds_listed_limit") for line in shopping["seeds"]):
+            action = "Reduce quantities above the listed seed purchase limits."
+        move.update(action=action, reason=reason)
+    suggestions.insert(0, move)

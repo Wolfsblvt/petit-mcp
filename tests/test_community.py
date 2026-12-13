@@ -794,6 +794,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     for who, status, balance in ((reader, "short_at_reference_prices", 0), (bob, "covers_reference_total", 9)):
                         result = await answer(who, "plan_seed_shopping", {"crops": {"Red": 3}, "shop_label": "garden", "planet": role})
                         self.assertEqual((result["budget"]["status"], result["budget"]["available_dough"]), (status, balance))
+                        combined = await answer(who, "what_should_i_do_next", {**role, "seed_order": {"crops": {"Red": 3}}})
+                        self.assertEqual(combined["seed_plan"]["budget"], result["budget"])
                 with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok",
                            "data": [{"id": "currency.200002", "name": {"eng":"Dough"}}]}) as fetch:
                     for who, balance in ((reader, 0), (bob, 9)):
@@ -855,7 +857,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((trip["visit_code"], trip["total_proceeds"], trip["gain_over_home"]), ("alice-fixture", 27, 12))
                 self.assertEqual((await answer(other, "plan_harvest_sale", search))["complete_trips"], [])
                 await answer(writer, "record_bag_counts", {**bag, "counts": {"crop.8": 5}})
-                grade_table = {"sections": [{"rows": [{"item": [{"ref": "crop.8", "name": {"eng": "Wheat"}}],
+                grade_table = {"sections": [{"id": "crops", "rows": [{"crop": {"eng": "Rice"}, "seed_price": 8},
+                                                      {"item": [{"ref": "crop.8", "name": {"eng": "Wheat"}}],
                                                       "grade": {"eng": "Regular"}}]}]}
                 def grade_lookup(*args, **kwargs):
                     return {"status": "ok", "data": grade_table}
@@ -882,6 +885,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     native = await self.http.post("/mcp/v1/play-plan", headers=headers, json=session)
                     self.assertEqual(native.status_code, 200)
                     self.assertEqual(native.json()["recorded_harvest"], meal)
+                    order = {**session, "seed_order": {"crops": {"Rice": 4}, "available_dough": 2}}
+                    seeds = (await answer(reader, "what_should_i_do_next", order))["seed_plan"]
+                    self.assertEqual(seeds["after_sale"]["short_by_dough"], 3)
+                    self.assertEqual(seeds["after_sale"]["visit_code"], "alice-fixture")
+                    combined = await self.http.post("/mcp/v1/play-plan", headers=headers, json=order)
+                    self.assertEqual(combined.json()["seed_plan"], seeds)
+                    self.assertNotIn("after_sale", (await answer(other, "what_should_i_do_next", order))["seed_plan"])
                     await answer(writer, "save_goal", {"id": "bake", "title": "Bake bread", "minutes": 20})
                     visit = {**bag, "shop_label": "garden", "minutes": 15, "crafts_by_goal": {"bake": {"bread": 2}}}
                     later = await answer(reader, "what_should_i_do_next", visit)

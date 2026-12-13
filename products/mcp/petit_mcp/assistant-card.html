@@ -115,6 +115,43 @@
         for (const picker of document.querySelectorAll("#planet-picker, #source-picker, #shop-picker")) picker.disabled = Boolean(request);
       }
     }
+    function matchesOrder(data, args) {
+      const entries = Object.entries(args?.crops ?? {});
+      return data?.status === "planned" && entries.length === data.seeds?.length &&
+        entries.every(([name, count]) => data.seeds.some(row => row.request === name && row.quantity === count)) &&
+        (args.available_dough == null ? data.budget?.source !== "supplied for this trip"
+          : data.budget?.source === "supplied for this trip" && data.budget.available_dough === args.available_dough) &&
+        (data.shop_label ?? null) === (args.shop_label ?? null);
+    }
+
+    function showAlternatives(area, options, order, apply) {
+      area.replaceChildren();
+      if (!options?.length) return;
+      area.append(element("h2", "Change one quantity to fit"));
+      const choices = element("div", "", "options");
+      for (const option of options) {
+        const name = option.request;
+        const change = option.quantity ? option.quantity + " × " + name : "Skip " + name;
+        const text = change + " · " + option.estimated_total_dough + " Dough total · " + option.estimated_remaining_dough + " left";
+        if (!order) {
+          choices.append(element("p", text));
+          continue;
+        }
+        const button = element("button", text);
+        button.type = "button";
+        button.addEventListener("click", () => {
+          const crops = {...order.crops};
+          if (option.quantity) crops[name] = option.quantity;
+          else delete crops[name];
+          apply(crops);
+        });
+        choices.append(button);
+      }
+      area.append(choices, element("p", order
+        ? "Choose one to recalculate with your assistant. Other quantities stay the same."
+        : "Each option keeps the other quantities the same.", "source"));
+    }
+
     function choose(label, args) {
       const id = nextId++;
       setPending({id, args: {...toolArguments, ...args}, minutes: args.minutes});
@@ -208,6 +245,8 @@
               (data.birthday_plan.starting && data.birthday_plan.starting !== args.birthdays_on))) ||
             (args.creature_outing && data.matching_planets?.length === 1 && !data.outing_plan?.report) ||
             (toolName === "plan_seed_shopping" && !matchesOrder(data, args)) ||
+            (args.seed_order && data.seed_plan?.status !== "duplicate_crop" &&
+              !matchesOrder(data.seed_plan, {...args.seed_order, shop_label: data.shop_label})) ||
             (toolName === "plan_snowfall_keepsake" && !data.matches?.some(m => m.neighbor.ref === args.neighbor))) {
           planetStatus("Couldn’t open that " + viewName + ". Choose again or ask your assistant.");
           return;
@@ -235,6 +274,10 @@
           selection.skip_goal_ids = data.skipped_goals.map(goal => goal.goal_id);
           labels.push(selection.skip_goal_ids.length ? "a visit without goals " + selection.skip_goal_ids.join(", ")
             : "a visit with no goals skipped");
+        }
+        if (args.seed_order && data.seed_plan?.status === "planned") {
+          selection.seed_order = args.seed_order;
+          labels.push("this seed list " + JSON.stringify(args.seed_order.crops));
         }
         if (toolName === "plan_seed_shopping") {
           selection.crops = args.crops;

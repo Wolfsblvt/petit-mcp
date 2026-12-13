@@ -1241,8 +1241,11 @@ def application(settings: CommunitySettings, keys=None):
                                  planet: Role | None = None) -> dict[str, Any]:
         """Estimate seed costs and group dated visits. Select a label for home or board sightings, and a planet or trip budget for funds."""
         player = player_subject()
-        shop = await journal.latest_shop(player, shop_label) if shop_label else {"status": "no_label_selected"}
         records = await journal.ingredient_counts(player, planet.uid, planet.server) if planet and available_dough is None else []
+        return await seed_plan(player, shop_label, crops, language, available_dough, records)
+
+    async def seed_plan(player, shop_label, crops, language, available_dough, records):
+        shop = await journal.latest_shop(player, shop_label) if shop_label else {"status": "no_label_selected"}
         board = await journal.board(player, shop_label, "seed") if shop_label else None
         listings = board.shopping_input() if board else {"status": "seed_board_not_shared"}
         result = await seed_shopping.plan(crops, shop, listings, language,
@@ -1396,11 +1399,13 @@ def application(settings: CommunitySettings, keys=None):
                                     subgroup_counts: omnidex_rewards.SubgroupCounts | None = None,
                                     creature_outing: hunting.Outing | None = None,
                                     skip_goal_ids: list[GoalId] | None = None,
-                                    visit_estimates: dict[GoalId, Minutes] | None = None) -> WorkspacePlayPlan:
+                                    visit_estimates: dict[GoalId, Minutes] | None = None,
+                                    seed_order: seed_shopping.Order | None = None) -> WorkspacePlayPlan:
         """Choose a first move from goals, time and shared readings. Include a checklist, harvest, reward or invitation.
         Use skip_goal_ids to leave open goals out of this visit without completing or editing them.
         Pass visit_estimates by open goal ID to try player-supplied minutes without changing saved estimates.
         Use crafts_by_goal for additional batches only if an open goal fits, e.g. {"bake": {"buns": 2}}.
+        Give seed_order with crops and optional available_dough to compare seed costs with a harvest or recorded surplus.
         Use crafts_before_sale for batches to reserve regardless of which goals fit. Counts add together.
         To sell recorded surplus, select a shop label and give keep_in_bag ({} for everything) or crafts_before_sale.
         Supply birthdays_on for the in-game date. Gifts for remaining birthdays are reserved before crafting and sale.
@@ -1428,7 +1433,8 @@ def application(settings: CommunitySettings, keys=None):
         outing_plan = None
         birthday_plan = None
         records = []
-        if len(roles) == 1 and (birthdays_on is not None or pricing_bag):
+        needs_wallet = seed_order is not None and seed_order.available_dough is None
+        if len(roles) == 1 and (birthdays_on is not None or pricing_bag or needs_wallet):
             records = await journal.ingredient_counts(player, roles[0]["uid"], roles[0]["server"])
         if birthdays_on is not None:
             roster, latest = {}, []
@@ -1495,7 +1501,11 @@ def application(settings: CommunitySettings, keys=None):
             shops = await journal.shops(player)
             if len(shops) == 1:
                 shop_label = shops[0]["label"]
-        if harvest is None and not pricing_bag and shop_label is not None:
+        shopping = None
+        if seed_order is not None:
+            shopping = await seed_plan(player, shop_label, seed_order.crops, language, seed_order.available_dough, records)
+            seed_shopping.include(suggestions, shopping, sale or (bag_sale or {}).get("sale"))
+        elif harvest is None and not pricing_bag and shop_label is not None:
             shop = await get_shared_shop(shop_label)
             if shop.get("crop_period_expired") is False and datetime.fromisoformat(shop["observed_at"]) <= datetime.now(UTC):
                 crops = shop["facts"].get("crops") or []
@@ -1534,6 +1544,7 @@ def application(settings: CommunitySettings, keys=None):
         return {"recommendations": suggestions, "session_plan": session_plan, "session_settings": settings, "open_goals": len(active),
                 "skipped_goals": skipped, "visit_estimates": estimates,
                 **({"shop_label": shop_label} if shop_label is not None else {}),
+                **({"seed_plan": shopping} if shopping is not None else {}),
                 **({"birthday_plan": birthday_plan} if birthday_plan is not None else {}),
                 **({"daily_plan": daily} if daily is not None else {}),
                 **({"plot_plan": plot_plan} if plot_plan is not None else {}),

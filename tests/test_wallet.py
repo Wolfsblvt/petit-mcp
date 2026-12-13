@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from petit_mcp import server, wallet
 from petit_mcp.ingredients import PlanetRole
+from petit_mcp.seed_shopping import Order
 
 
 class PlayerWallet(unittest.IsolatedAsyncioTestCase):
@@ -44,3 +45,45 @@ class PlayerWallet(unittest.IsolatedAsyncioTestCase):
             funds = await wallet.balances([count], "eng")
         self.assertEqual(funds["balances"], [{**count, "name": None}])
         self.assertEqual(funds["reference"]["status"], "rate_limited")
+
+    async def test_seed_order_uses_only_priced_surplus_without_changing_the_wallet(self):
+        shop = {"status": "ok", "visit": "one", "observed_at": "2026-03-01T10:00:00Z", "crop_period_expired": False,
+                "facts": {"crop_refresh_end_unix": 4102444800, "crops": [{"id": 1, "name": "Wheat", "unit_price": 5}]}}
+        board = {"visit": "one", "observed_at": "2026-03-01T10:01:00Z", "facts": {"entries": [
+            {"id": 1, "name": "Wheat", "unit_price": 9, "stale_period": False, "visit_code": "Garden"}]}}
+        markets = {"shop": shop, "crop_list": board, "seed_list": {}}
+        rows = [{"crop": {"eng": "Rice"}, "seed_price": 4, "limit": 6},
+                {"item": [{"ref": "crop.1", "name": {"eng": "Wheat"}}], "grade": {"eng": "Regular"}}]
+        data = {"sections": [{"id": "crops", "rows": rows}]}
+        role = {"uid": "42", "server": "test"}
+        with TemporaryDirectory() as tmp, patch("petit_mcp.server.private_dir", return_value=Path(tmp)), \
+                patch("petit_mcp.server.get_market_observation", side_effect=lambda kind="shop": markets[kind]), \
+                patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"data": data, "status": "ok"}):
+            server.record_bag_counts(**role, counts={wallet.DOUGH: 2, "crop.1": 5})
+
+            async def visit(crops, available=None, reserve=2):
+                order = Order(crops=crops, available_dough=available)
+                return await server.what_should_i_do_next(**role, seed_order=order, keep_in_bag={"crop.1": reserve})
+
+            plan = await visit({"Rice": 3})
+            seeds = plan["seed_plan"]
+            self.assertEqual(seeds["budget"]["available_dough"], 2)
+            sale = seeds["after_sale"]
+            self.assertEqual((sale["projected_proceeds_dough"], sale["estimated_remaining_dough"]), (27, 17))
+            option = sale["one_stack_option"]
+            self.assertEqual((option["quantity"], option["visit_code"], option["proceeds_dough"]), (2, None, 10))
+            self.assertIn("2 × Wheat at home", plan["recommendations"][0]["action"])
+            travel = (await visit({"Rice": 4}))["seed_plan"]["after_sale"]["one_stack_option"]
+            self.assertEqual((travel["quantity"], travel["visit_code"]), (2, "Garden"))
+            gap = (await visit({"Rice": 4}, 0, reserve=4))["seed_plan"]["after_sale"]
+            self.assertEqual(gap["short_by_dough"], 7)
+            self.assertNotIn("one_stack_option", gap)
+            self.assertIsNone(gap["estimated_remaining_dough"])
+            self.assertNotIn("after_sale", (await visit({"Rice": 4}, reserve=5))["seed_plan"])
+            self.assertNotIn("after_sale", (await visit({"Rice": 3, "Mystery": 1}))["seed_plan"])
+            self.assertNotIn("after_sale", (await visit({"Rice": 4}, 16))["seed_plan"])
+            self.assertIn("purchase limits", (await visit({"Rice": 7}))["recommendations"][0]["action"])
+            shop["crop_period_expired"] = True
+            stale = (await visit({"Rice": 3}))["seed_plan"]
+            self.assertNotIn("after_sale", stale)
+            self.assertEqual(stale["budget"]["available_dough"], 2)

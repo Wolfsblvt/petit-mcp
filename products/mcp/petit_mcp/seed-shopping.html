@@ -25,15 +25,6 @@
     const toolName = "plan_seed_shopping";
     const viewName = "seed estimate";
 
-    function matchesOrder(data, args) {
-      const entries = Object.entries(args.crops ?? {});
-      return data.status === "planned" && entries.length === data.seeds?.length &&
-        entries.every(([name, count]) => data.seeds.some(row => row.request === name && row.quantity === count)) &&
-        (args.available_dough == null ? data.budget?.source !== "supplied for this trip"
-          : data.budget?.source === "supplied for this trip" && data.budget.available_dough === args.available_dough) &&
-        (data.shop_label ?? null) === (args.shop_label ?? null);
-    }
-
     function seenAt(stamp) {
       return stamp && Number.isFinite(Date.parse(stamp))
         ? new Date(stamp).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}) : "date unknown";
@@ -53,35 +44,6 @@
       else if (row.home.status === "on_home_shelf") notes.push("Seen at home · " + seenAt(row.home.observed_at));
       if (notes.length) block.append(element("p", notes.join(" · "), "source"));
       return block;
-    }
-
-    function showAlternatives(options, interactive) {
-      const area = byId("smaller");
-      area.replaceChildren();
-      if (!options?.length) return;
-      area.append(element("h2", "Change one quantity to fit"));
-      const choices = element("div", "", "options");
-      for (const option of options) {
-        const name = option.request;
-        const change = option.quantity ? option.quantity + " × " + name : "Skip " + name;
-        const text = change + " · " + option.estimated_total_dough + " Dough total · " + option.estimated_remaining_dough + " left";
-        if (!interactive) {
-          choices.append(element("p", text));
-          continue;
-        }
-        const button = element("button", text);
-        button.type = "button";
-        button.addEventListener("click", () => {
-          const crops = {...toolArguments.crops};
-          if (option.quantity) crops[name] = option.quantity;
-          else delete crops[name];
-          choose("this trip", {crops});
-        });
-        choices.append(button);
-      }
-      area.append(choices, element("p", interactive
-        ? "Choose one to recalculate with your assistant. Other quantities stay the same."
-        : "Each option keeps the other quantities the same.", "source"));
     }
 
     function render(result) {
@@ -128,7 +90,8 @@
       byId("card").hidden = false;
       const edit = byId("progress");
       edit.hidden = !hostCapabilities.serverTools || !toolArguments || !matchesOrder(data, toolArguments);
-      showAlternatives(data.single_change_options, !edit.hidden);
+      showAlternatives(byId("smaller"), data.single_change_options, edit.hidden ? null : toolArguments,
+                       crops => choose("this trip", {crops}));
       if (edit.hidden) return;
       const quantities = byId("quantities");
       quantities.replaceChildren();

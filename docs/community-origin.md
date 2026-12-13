@@ -137,6 +137,8 @@ Ask “I want to bake four Gingerbread Cookies. What could I sell at my garden s
 
 The **Seed shopping** card in compatible assistants lets you adjust quantities and a trip budget for the same shop. A blank budget uses the selected planet’s recorded Dough when available. Zero is a budget of zero. The estimate leaves your wallet and bag unchanged.
 
+To budget for seeds and cooking together, send `"seed_order": {"crops": {"Rice": 4}, "available_dough": 2}` with the play plan above. Omit `available_dough` to use the selected planet’s recorded balance. The plan compares the seed estimate with the priced surplus after setting aside ingredients and birthday gifts. Only a shortfall with known prices and a complete sale estimate produces `seed_plan.after_sale`. The amount stays separate from your current balance. This works over MCP and the JSON play-plan endpoint.
+
 Ask “How much Dough should I bring for three Wheat Seeds and four Rice Seeds, and can I buy both in one visit?” with `plan_seed_shopping`. Give your market label to see the home shelf and seed listings you shared under it. The planner checks home first and suggests the visit covering the most remaining seed names at each step. It shows what you still need to locate and keeps all listed alternatives with the board date. This is a suggested order. Check actual quantities and purchase limits in game before traveling. You can get the catalogue estimate before sharing a market.
 
 To include visiting players’ seed listings, open the seed board in the local collector and preview it:

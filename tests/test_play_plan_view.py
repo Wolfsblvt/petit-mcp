@@ -771,6 +771,32 @@ async def browser_specimen():
                         await bag.locator("summary").click()
                         assert "keep 4 of 4 counted" in await bag.inner_text()
 
+                    # Reprice just the seed list, preserving the planned recipe and the visit length.
+                    order = {"crops": {"Rice": 4}, "available_dough": 9}
+                    trip = {**linked, "seed_order": order}
+                    await page.evaluate("window.requests=[]")
+
+                    async def seed_visit(args):
+                        prices = {"sections": [{"id": "crops", "rows": [{"crop": {"eng": "Rice"}, "seed_price": 3}]}]}
+                        with patch.dict(os.environ, {"PETIT_STATE_DIR": state}), patch("petit_mcp.recipes.plan", side_effect=buns), \
+                                patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": prices}):
+                            return await what_should_i_do_next(**{**args, "seed_order": seed_shopping.Order(**args["seed_order"])})
+
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": trip})
+                    initial = await seed_visit(trip)
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": initial})
+                    await frame.get_by_text("4 × Rice · 12 Dough", exact=True).wait_for()
+                    await frame.get_by_role("button", name="3 × Rice · 9 Dough total · 0 left").click()
+                    await page.wait_for_function("requests.length === 1")
+                    request = await page.evaluate("requests[0]")
+                    adjusted = {**linked, "seed_order": {**order, "crops": {"Rice": 3}}}
+                    assert request["params"]["arguments"] == adjusted
+                    await deliver(id=request["id"], result={"structuredContent": await seed_visit(adjusted)})
+                    await frame.get_by_text("3 × Rice · 9 Dough", exact=True).wait_for()
+                    await page.wait_for_function("requests.length === 2")
+                    assert await page.evaluate("requests[1].params.structuredContent.seed_order") == adjusted["seed_order"]
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+
                     source = (await client.read_resource("ui://petit-planet/seed-shopping-v1.html")).contents[0].text
                     await page.evaluate("window.ready=false; window.requests=[]")
                     await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
