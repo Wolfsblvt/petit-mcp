@@ -18,6 +18,11 @@ public struct CollectionNote: Codable, Equatable, Identifiable, Sendable {
         let detail = note.isEmpty ? "" : "\n" + note
         return "\(name) · \(category.rawValue.capitalized) · \(state.rawValue) · \(reportedAt.ISO8601Format())" + detail
     }
+
+    public var wantedAdvice: String {
+        let hint = note.isEmpty ? "" : "\nYour note: " + note
+        return "Look for \(name) · \(category.rawValue.capitalized). From your wanted list. Time needed is unknown." + hint
+    }
 }
 
 extension Array where Element == CollectionNote {
@@ -35,10 +40,8 @@ extension PlayGoals {
     }
 
     /// Prefer a named target in the suggested category, then the player's most recent other want.
-    public func collectionSuggestion(for focus: CollectionVisit?) -> String? {
+    public func nextWanted(for focus: CollectionVisit?) -> CollectionNote? {
         let wanted = collectionNotes.filter { $0.state == .wanted }
-        guard let next = wanted.first(where: { $0.category.rawValue == focus?.category }) ?? wanted.first else { return nil }
-        let hint = next.note.isEmpty ? "" : "\nYour note: " + next.note
-        return "Look for \(next.name) · \(next.category.rawValue.capitalized). From your wanted list. Time needed is unknown." + hint
+        return wanted.first(where: { $0.category.rawValue == focus?.category }) ?? wanted.first
     }
 }

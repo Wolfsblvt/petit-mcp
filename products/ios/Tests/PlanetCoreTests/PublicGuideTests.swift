@@ -465,7 +465,7 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertEqual(plan.checklist?.open.first?.tasks.map(\.id), [2])
         // The native controls replace the text, including when a board is the only next move.
         XCTAssertTrue(LocalPlanetSession.firstMoves(plan: plan, agenda: plan.agenda(), progress: nil,
-                                                    checklistShownSeparately: true).isEmpty)
+                                                    interactiveRows: true).isEmpty)
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: reopened, gradeReader: fixtureReader())
         let answer = try await session.answer("plan_play_session")
         await session.close()
