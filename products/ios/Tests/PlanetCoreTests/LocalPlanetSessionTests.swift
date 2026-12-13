@@ -159,6 +159,8 @@ final class LocalPlanetSessionTests: XCTestCase {
         XCTAssertTrue(short.hasPrefix("1. Water flowers"))
         XCTAssertTrue(short.contains("5 min left"))
         XCTAssertTrue(short.contains("Outside this budget: Visit neighbors"))
+        XCTAssertTrue(short.contains("With 10 more minutes, “Visit neighbors” would be your first scheduled goal (20 min total)."))
+        XCTAssertTrue(short.contains("With 25 minutes in total, keep all scheduled goals and add “Visit neighbors”."))
         XCTAssertFalse(short.contains("Another journal"))
         let regular = try await session.answer("plan_play_session")
         XCTAssertTrue(regular.hasPrefix("1. Visit neighbors"))

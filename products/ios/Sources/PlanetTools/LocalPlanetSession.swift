@@ -603,12 +603,17 @@ public struct LocalPlanetSession: Sendable {
         if lines.isEmpty && task == nil {
             if let goal = agenda.needsEstimate.first {
                 lines.append("Estimate how long “\(goal.title)” will take to see if it fits.")
-            } else if !agenda.outsideBudget.isEmpty {
-                lines.append("Choose a shorter goal or allow more time for this visit.")
-            } else {
+            } else if agenda.outsideBudget.isEmpty {
                 lines.append(agenda.skipped.isEmpty ? "Add a goal to your play plan to choose a first activity."
                              : "You skipped every open goal for this visit. Bring one back or add another.")
             }
+        }
+        if let longer = agenda.longerVisit {
+            let unit = longer.extra == 1 ? "minute" : "minutes"
+            lines.append("With \(longer.extra) more \(unit), “\(longer.goal.title)” would be your first scheduled goal (\(longer.minutes) min total).")
+        }
+        if let addition = agenda.addingGoal {
+            lines.append("With \(addition.minutes) minutes in total, keep all scheduled goals and add “\(addition.goal.title)”.")
         }
         if let remaining = agenda.remainingMinutes { lines.append("\(remaining) min left after planned goals.") }
         return lines
