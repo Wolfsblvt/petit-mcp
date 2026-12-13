@@ -638,13 +638,17 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 pond = {"id": "critter.8", "name": "Pond fish", "kind": "critter", "spawn": [{"hours": [[6, 18]]}]}
                 with patch("petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": [pond]},
                                                                     {"status": "ok", "data": []}]) as public_lookup:
-                    result = await self.call(reader, "plan_creature_outing", {**role, "planet_hour": 14})
+                    result = await self.call(reader, "plan_creature_outing", {**role, "planet_hour": 14, "query": "my pond"})
                     outing = result["structuredContent"]
+                    self.assertEqual(outing["query"], "my pond")
                     self.assertEqual(outing["role"], role)
                     self.assertEqual(outing["offset"], 0)
                     self.assertEqual(outing["targets"][0]["player_note"], "Try my pond")
                     self.assertEqual(outing["targets"][0]["fit"], "matches")
                     self.assertEqual((await answer(bob, "plan_creature_outing", role))["targets"], [])
+                    other = await answer(bob, "what_should_i_do_next", {**role, "creature_outing": {"query": "my pond"}})
+                    self.assertEqual(other["outing_plan"]["report"]["query"], "my pond")
+                    self.assertFalse(other["outing_plan"].get("field_notes"))
                     self.assertEqual([call.args for call in public_lookup.await_args_list], [("/critter",), ("/islet",)])
                 await answer(alice, "record_collection_entry", {**role, "state": "wanted", "category": "creatures",
                              "name": "Koi", "entry_id": "critter.41001"})

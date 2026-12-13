@@ -1016,11 +1016,12 @@ def application(settings: CommunitySettings, keys=None):
     async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | None = None,
                                   season: hunting.Season | None = None, planet_hour: hunting.Hour | None = None,
                                   language: Language = "eng", offset: Annotated[int, Field(ge=0)] = 0,
-                                  weather: hunting.Weather | None = None) -> dict[str, Any]:
-        """Find islets and catch clues. Supply the in-game hour for later windows matching the other reported conditions."""
-        page = await journal.collection_entries(player_subject(), uid, server, "wanted", None, 25, offset, creatures_only=True)
+                                  weather: hunting.Weather | None = None, query: Name | None = None) -> dict[str, Any]:
+        """Find islets and catch clues. Filter wanted creatures by name or clue with query. Give the in-game hour for later windows."""
+        page = await journal.collection_entries(player_subject(), uid, server, "wanted", None, 25, offset,
+                                                creatures_only=True, query=query)
         trip = await hunting.outing(page, biome, season, planet_hour, language, weather)
-        return {**trip, "role": {"uid": uid, "server": server}, "offset": offset}
+        return {**trip, "role": {"uid": uid, "server": server}, "offset": offset, "query": query}
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def forget_collection_entry(uid: PlanetUid, server: Region, entry_id: ItemId) -> dict:
@@ -1512,7 +1513,8 @@ def application(settings: CommunitySettings, keys=None):
         Give visits_since with a time zone to see the remaining Neighbor round and visits reported since that time.
         Pass reported subgroup_counts to prioritize nearby Omnidex rewards for this visit, even without a card.
         Give plot for one growing crop. Only report watering and pests actually checked this stage.
-        Provide creature_outing to compare wanted creatures with this visit's weather, season, biome and planet_hour."""
+        Provide creature_outing to compare wanted creatures with this visit's weather, season, biome and planet_hour.
+        Use creature_outing.query to narrow the wanted list by name or clue before checking conditions."""
         player = player_subject()
         pricing_bag = keep_in_bag is not None or crafts_before_sale is not None or bool(crafts_by_goal)
         if pricing_bag and harvest is not None:
@@ -1549,7 +1551,7 @@ def application(settings: CommunitySettings, keys=None):
             suggestion = collection_suggestion(card or {}, collection_focus)
             if creature_outing is not None:
                 page = await journal.collection_entries(player, roles[0]["uid"], roles[0]["server"], "wanted", None,
-                                                        25, creature_outing.offset, creatures_only=True)
+                                                        25, creature_outing.offset, creatures_only=True, query=creature_outing.query)
                 outing_plan = await hunting.include(suggestions, page, creature_outing, language)
             else:
                 preferred = suggestion["category"] if suggestion else None

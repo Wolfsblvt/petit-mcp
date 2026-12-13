@@ -391,7 +391,7 @@ class TerminalPlan(unittest.TestCase):
             self.assertNotIn("my private clue", str(params))
             return {"status": "ok", "data": tables[path]}
 
-        commands = ["want koi", "1", "outing rain 0", "outing stops", "outing dry rain", "outing 24", "10",
+        commands = ["want koi", "1", "outing for my private clue", "outing rain 0 for koi", "outing stops", "outing dry rain", "outing 24", "10",
                     "outing rain 12", "outing off", "wanted", "caught koi", "1", "caught snail", "1", "want koi", "1", ""]
         with patch("builtins.input", side_effect=commands), patch("petit_mcp.catalogue.fetch", side_effect=public):
             output = self.run_plan("--interactive", "--uid", "42", "--server", "one")
@@ -404,6 +404,8 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("Try Rain Koi at 19:00 today in game if the other conditions hold.", output)
         self.assertIn("Check Lake for Rain Koi. Access: Find the dock", output)
         self.assertEqual(output.count("Outing: rain | 00:00"), 2)
+        self.assertIn("Wanted creatures matching: my private clue", output)
+        self.assertIn("Wanted creatures matching: koi", output)
         self.assertIn("Already discovered", output)
         self.assertNotIn("Other planet", output)
         entries = play.journal().collection_entries("42", "one", "discovered", None, 25, 0)

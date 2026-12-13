@@ -184,7 +184,7 @@
     }
     function matchesOuting(report, requested) {
       return report && (report.offset ?? 0) === (requested.offset ?? 0) &&
-        ["planet_hour", "weather", "season", "biome"].every(field => (report[field] ?? null) === (requested[field] ?? null));
+        ["planet_hour", "weather", "season", "biome", "query"].every(field => (report[field] ?? null) === (requested[field] ?? null));
     }
 
     function seenAt(stamp) {

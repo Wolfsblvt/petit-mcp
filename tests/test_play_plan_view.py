@@ -1435,6 +1435,7 @@ async def browser_specimen():
                         await read_notes("Show wanted", "wanted", 0, category=None, query="Trail 0")
                         await browser.get_by_text("Trail 0", exact=True).wait_for()
                         assert await browser.locator("li").count() == 1
+                        assert not await browser.get_by_role("button", name="Plan an outing with this clue").count()
                         await phrase.fill("")
                         await browser.get_by_label("Omnidex category").select_option("creatures")
                         assert not await browser.get_by_text("Beside the gate", exact=True).count()
@@ -1442,6 +1443,10 @@ async def browser_specimen():
                         koi = browser.locator("li").filter(has_text="Koi")
                         await koi.wait_for()
                         assert (await koi.inner_text()).startswith("Koi")
+                        await phrase.fill("koi")
+                        await read_notes("Show wanted", "wanted", 0, category="creatures", query="koi")
+                        await browser.get_by_role("button", name="Plan an outing with this clue").click()
+                        assert await frame.get_by_label("Wanted creature or clue").input_value() == "koi"
                         assert await frame.get_by_role("heading", name="Look for Mint.").is_visible()
                         assert await page.evaluate("requests.length") == 0
                         assert await browser.evaluate("el => el.scrollWidth <= el.clientWidth")
@@ -1460,16 +1465,19 @@ async def browser_specimen():
                         await frame.get_by_role("button", name="Check outing conditions").click()
                         outing = frame.locator("#outing")
                         assert await outing.get_by_label("Weather").evaluate("(el) => el === document.activeElement")
+                        assert await outing.get_by_label("Wanted creature or clue").input_value() == ""
+                        await outing.get_by_label("Wanted creature or clue").fill(" koi ")
                         assert await page.evaluate("requests.length") == 2
                         await outing.get_by_label("In-game hour").fill("22")
                         await outing.get_by_role("button", name="Check wanted creatures").click()
                         await page.wait_for_function("requests.length === 3")
-                        report = {"offset": 0, "planet_hour": 22}
+                        report = {"offset": 0, "planet_hour": 22, "query": "koi"}
                         assert await page.evaluate("requests[2].params.arguments") == {**changed, "creature_outing": report}
                         with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": []}):
                             trip = await what_should_i_do_next(**changed, creature_outing=hunting.Outing(**report))
                         await deliver(id=await page.evaluate("requests[2].id"), result={"structuredContent": trip})
                         await frame.get_by_text("No exact catalogue match.", exact=False).wait_for()
+                        await frame.get_by_text("Wanted creatures matching “koi”", exact=True).wait_for()
                         assert not await frame.get_by_role("button", name="Check outing conditions").count()
 
                     source = (await client.read_resource("ui://petit-planet/seed-shopping-v1.html")).contents[0].text

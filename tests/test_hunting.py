@@ -14,6 +14,35 @@ class CreatureOuting(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(hunting.hour_matches([[3]], 14))
         self.assertTrue(hunting.hour_matches([[18, 6], [3, 10]], 6))
 
+    async def test_outing_finds_an_older_clue_before_paging_and_keeps_it_local(self):
+        with TemporaryDirectory() as root, patch.dict("os.environ", {"PETIT_STATE_DIR": root}):
+            server.record_collection_entry("42", "one", "critter.1", "Night fin", "wanted", "creatures", "By my bridge")
+            for i in range(26):
+                server.record_collection_entry("42", "one", f"local.fish{i}", f"Fish {i}", "wanted", "creatures")
+            server.record_collection_entry("42", "one", "critter.2", "Snail", "discovered", "creatures", "By my bridge")
+            server.record_collection_entry("42", "one", "local.rose", "Rose", "wanted", "plants", "By my bridge")
+            server.record_collection_entry("42", "two", "critter.3", "Other planet", "wanted", "creatures", "By my bridge")
+            fish = {"id": "critter.1", "kind": "critter", "spawn": [{"hours": [[18, 6]]}]}
+            def public(path, **params):
+                self.assertEqual(params, {"langs": "eng", "ids": "critter.1"} if path == "/entities" else {"langs": "eng"})
+                return {"status": "ok", "data": {"/entities": [fish], "/islet": []}[path]}
+
+            role = {"uid": "42", "server": "one"}
+            with patch("petit_mcp.catalogue.fetch", side_effect=public):
+                report = hunting.Outing(query=" MY BRIDGE ", planet_hour=22)
+                trip = await server.plan_creature_outing(**role, **report.model_dump())
+                plan = await server.what_should_i_do_next(**role, creature_outing=report)
+            self.assertEqual(trip["query"], "MY BRIDGE")
+            self.assertEqual([(t["name"], t["fit"]) for t in trip["targets"]], [("Night fin", "matches")])
+            self.assertIsNone(trip["next_offset"])
+            self.assertEqual(plan["outing_plan"]["report"], {"query": "MY BRIDGE", "planet_hour": 22, "offset": 0})
+            self.assertEqual(plan["recommendations"][0]["action"], "Look for Night fin.")
+            with patch("petit_mcp.catalogue.fetch") as lookup:
+                empty = await server.what_should_i_do_next(**role, creature_outing=hunting.Outing(query="no match"))
+                lookup.assert_not_awaited()
+            move = next(r for r in empty["recommendations"] if r.get("creature_outing"))
+            self.assertIn("No wanted creatures matched", move["reason"])
+
     async def test_mixed_outing_joins_only_this_planets_wanted_creatures(self):
         with TemporaryDirectory() as root, patch.dict("os.environ", {"PETIT_STATE_DIR": root}):
             for entry_id, cat in (("critter.1", None), ("critter.2", "creatures"), ("local.secret", "creatures"),

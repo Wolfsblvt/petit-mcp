@@ -100,6 +100,9 @@ a later time and an islet. Type caught koi to record a discovery or
 wanted to see what remains. The weather and hour last for this visit.
 Type outing stops to compare the listed islets for the same page and
 conditions. Each stop separates catches that fit from those to check.
+Use outing rain 22 for bridge to check only wanted creatures matching
+that name or clue. Use outing for koi to search without conditions.
+Type outing to return to all wanted creatures or outing off to stop.
 
 On one saved planet, type collect to add a personal target or discovery.
 Enter its name, choose a category and add a clue if you like. Pick Wanted

@@ -324,6 +324,8 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
             if "planet_hour" in report:
                 filters.append(f"{report['planet_hour']:02}:00")
             lines.append("   Outing: " + (" | ".join(filters) or "any conditions"))
+            if report.get("query"):
+                lines.append("   Wanted creatures matching: " + plain(report["query"]))
             stop = trip.get("stop") or {}
             if stop.get("unlock"):
                 lines.append("   Access: " + plain(stop["unlock"]))
@@ -1327,7 +1329,16 @@ def session_outing(args: argparse.Namespace, query: str) -> bool:
         args.creature_outing = args.creature_outing.model_copy(update={"offset": args.next_outing})
         return True
     fields = {}
-    for word in query.split():
+    words = query.split()
+    if "for" in words:
+        split = words.index("for")
+        phrase = " ".join(words[split + 1:])
+        if not phrase or len(phrase) > 300:
+            print("Give a name or clue of 1 to 300 characters after 'for', for example 'outing rain 22 for bridge'.")
+            return False
+        fields["query"] = phrase
+        words = words[:split]
+    for word in words:
         if word in ("rain", "snow", "dry"):
             key, value = "weather", word
         elif word in ("starsea", "tafa", "hexia"):
@@ -2039,7 +2050,7 @@ def session_help() -> None:
     print("Type 'seeds wheat 3, rice 2' to plan shopping, or 'seeds 20 / wheat 3' to budget 20 Dough.")
     print("Type 'kitchen' to count ingredients, plan dishes and price your surplus.")
     print("Type 'round' for Neighbor visits or 'birthdays YYYY-MM-DD' for the date shown in game.")
-    print("Use 'want koi', 'wanted' or 'caught' for creatures. Try 'outing rain 22' or 'outing off'.")
+    print("Use 'want koi', 'wanted' or 'caught' for creatures. Try 'outing rain 22', 'outing for bridge' or 'outing off'.")
     print("Type 'collect' for one entry, 'collect list' for several or 'collection' to read your notes.")
     print("Try 'collection pond' to search names, categories and clues.")
     print("For any collection, type 'found mint' to mark a discovery or 'rewant mint' to put it back.")

@@ -6,6 +6,7 @@ from typing import Annotated, Literal, get_args
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import catalogue
+from .collection import Name
 from .ingredients import ItemId
 
 Season = Literal["spring", "summer", "autumn", "winter"]
@@ -25,6 +26,7 @@ class Outing(BaseModel):
     weather: Weather | None = None
     planet_hour: Hour | None = None
     biome: ItemId | None = None
+    query: Name | None = None
     offset: Annotated[int, Field(ge=0, strict=True)] = 0
 
 
@@ -356,6 +358,9 @@ async def include(suggestions: list[dict], page: dict, report: Outing, language:
         if later:
             focus = [targets[key] for key in later["targets"]]
         reason = "The listed rules exclude every wanted creature on this page."
+    elif report.query and not report.offset:
+        action = "Try another name or clue, or check all wanted creatures."
+        reason = "No wanted creatures matched your search on this planet."
     else:
         action = "Choose a creature to add to your wanted list." if not report.offset else "Return to the first outing page."
         reason = "There are no wanted creatures on this page."

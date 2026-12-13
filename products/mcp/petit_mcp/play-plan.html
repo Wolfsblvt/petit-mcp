@@ -56,6 +56,7 @@
       <details id="outing" hidden>
         <summary>Plan a creature outing</summary>
         <fieldset>
+          <label>Wanted creature or clue<input id="outing-query" type="search" maxlength="300" placeholder="All wanted creatures"></label>
           <div class="fields">
             <label>Weather<select id="outing-weather">
               <option value="">Any</option><option value="rain">Rain</option>
@@ -207,10 +208,20 @@
       byId("clear-birthdays").hidden = !toolArguments?.birthdays_on;
     }
     const outingFields = ["weather", "season", "biome"];
+    function openOuting(phrase) {
+      const panel = byId("outing");
+      panel.open = true;
+      byId("outing-query").value = phrase;
+      byId("more-outing").hidden = true;
+      byId("outing-weather").focus();
+      panel.scrollIntoView({block: "nearest"});
+    }
     function checkOuting(offset) {
       const hour = byId("outing-hour");
       if (!hour.reportValidity()) return;
       const report = {offset};
+      const query = byId("outing-query").value.trim();
+      if (query) report.query = query;
       if (hour.value) report.planet_hour = hour.valueAsNumber;
       for (const field of outingFields) {
         const value = byId("outing-" + field).value;
@@ -241,7 +252,7 @@
         readCardTool("plan_creature_outing", args, trip => {
           const stops = trip?.islet_stops?.stops;
           if (!samePlanet(trip?.role, role) || trip.offset !== (args.offset ?? 0) ||
-              !matchesOuting({...trip.conditions, offset: trip.offset}, args) ||
+              !matchesOuting({...trip.conditions, offset: trip.offset, query: trip.query}, args) ||
               trip.islet_stops?.status !== "ok" || !Array.isArray(stops) || !Array.isArray(trip.targets)) {
             status.textContent = "Couldn’t confirm the islets for this outing. Try again.";
             return;
@@ -317,6 +328,7 @@
       panel.hidden = !editable;
       panel.open = false;
       const report = plan?.report ?? {};
+      byId("outing-query").value = report.query ?? "";
       byId("outing-hour").value = report.planet_hour ?? "";
       const biome = byId("outing-biome");
       biome.querySelector("[data-custom]")?.remove();
@@ -1159,12 +1171,7 @@
       function close() {
         controls.replaceChildren();
         if (category === "creatures" && move?.entry_id && !outing) {
-          button("Check outing conditions", () => {
-            const panel = byId("outing");
-            panel.open = true;
-            byId("outing-weather").focus();
-            panel.scrollIntoView({block: "nearest"});
-          });
+          button("Check outing conditions", () => openOuting(""));
         }
         button(move ? "My notes · " + category : "Show wanted", () => read("wanted", 0));
         if (!move) button("Show discovered", () => read("discovered", 0));
@@ -1186,6 +1193,9 @@
           }
           controls.replaceChildren();
           const wanted = state === "wanted";
+          if (wanted && phrase && page.entries.some(entry => entry.category === "creatures" || entry.entry_id?.startsWith("critter."))) {
+            button("Plan an outing with this clue", () => openOuting(phrase));
+          }
           button(wanted ? "See discovered" : "See wanted", () => read(wanted ? "discovered" : "wanted", 0));
           if (offset > 0) button("Previous notes", () => read(state, offset - limit));
           if (page.next_offset != null) button("Next notes", () => read(state, page.next_offset));
@@ -1325,6 +1335,7 @@
         const report = outing.report;
         const hour = report.planet_hour == null ? "" : report.planet_hour + ":00";
         const summary = [report.weather, report.season, hour, report.biome?.replace("planetoid.", "")].filter(Boolean);
+        if (report.query) block.append(element("p", "Wanted creatures matching “" + report.query + "”", "source"));
         if (summary.length) block.append(element("p", summary.join(" · "), "source"));
         appendCatchClues(block, outing, hostCapabilities.serverTools && toolArguments && collectionPlanet(plan));
         if (outing.outside.length) block.append(element("p", "Outside these conditions · " + outing.outside.join(", "), "source"));
