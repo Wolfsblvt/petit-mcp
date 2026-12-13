@@ -31,8 +31,9 @@ public final class PlanetHistory {
 
     public enum ImportError: Error { case unsupportedFormat, noPlanetReadings }
 
-    /// Read only the planet observations from a collector's readings export.
-    public func importProgress(_ data: Data) throws {
+    /// Return the planets in this file, including unchanged readings, only after the whole import succeeds.
+    @discardableResult
+    public func importProgress(_ data: Data) throws -> Set<PlanetReading.Role> {
         struct Packet: Decodable {
             let format: String
             let observations: [PlanetReading]
@@ -42,6 +43,7 @@ public final class PlanetHistory {
         else { throw ImportError.unsupportedFormat }
         guard !packet.observations.isEmpty else { throw ImportError.noPlanetReadings }
         try remember(packet.observations)
+        return Set(packet.observations.map(\.role))
     }
 
     /// Save a group from one source visit or import together. A failed save commits none of it.

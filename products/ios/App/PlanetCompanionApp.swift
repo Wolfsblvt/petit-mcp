@@ -45,11 +45,11 @@ actor DeviceJournal {
         return try store.roles()
     }
 
-    func importProgress(from url: URL) throws -> [PlanetReading.Role] {
+    func importProgress(from url: URL) throws -> (all: [PlanetReading.Role], imported: Set<PlanetReading.Role>) {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let store = try open()
-        try store.importProgress(Data(contentsOf: url))
-        return try store.roles()
+        let imported = try store.importProgress(Data(contentsOf: url))
+        return (try store.roles(), imported)
     }
 }

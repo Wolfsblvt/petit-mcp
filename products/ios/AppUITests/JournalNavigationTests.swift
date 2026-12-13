@@ -297,6 +297,14 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
         app.buttons["Import progress readings"].tap()
         chooseFile(readingsFile)
+        let saved = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+            "What should I do first?", "Saved · Planet 1 · fixture · Files")).firstMatch
+        XCTAssertTrue(saved.waitForExistence(timeout: 10), app.debugDescription)
+        saved.tap()
+        let advice = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@",
+            "Open Dishes in your Omnidex. You have 7 of 8 discoveries.")).firstMatch
+        XCTAssertTrue(advice.waitForExistence(timeout: 10), app.debugDescription)
+        goBack(in: app)
         let planet = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Planet 1", "fixture")).firstMatch
         guard planet.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         planet.tap()

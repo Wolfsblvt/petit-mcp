@@ -46,9 +46,14 @@ struct VisitQuestion {
 }
 
 struct FirstMoveView: View {
-    private struct Planet: Hashable {
+    struct Planet: Hashable {
         let origin: DeviceJournal.Origin
         let role: PlanetReading.Role
+
+        var title: String {
+            let source = origin == .planetCard ? "Planet Card" : "Files"
+            return "Planet \(role.uid) · \(role.server) · \(source)"
+        }
     }
 
     let files: DeviceJournal
@@ -58,12 +63,13 @@ struct FirstMoveView: View {
     @State private var visitMinutes = ""
     @FocusState private var editingMinutes: Bool
 
-    init(files: DeviceJournal, imported: [PlanetReading.Role], cards: DeviceJournal, saved: [PlanetReading.Role]) {
+    init(files: DeviceJournal, imported: [PlanetReading.Role], cards: DeviceJournal, saved: [PlanetReading.Role],
+         recent: Planet?) {
         self.files = files
         self.cards = cards
         let choices = saved.map { Planet(origin: .planetCard, role: $0) } + imported.map { Planet(origin: .files, role: $0) }
         planets = choices
-        _planet = State(initialValue: choices.count == 1 ? choices[0] : nil)
+        _planet = State(initialValue: choices.count == 1 ? choices[0] : choices.first { $0 == recent })
     }
 
     var body: some View {
@@ -74,8 +80,7 @@ struct FirstMoveView: View {
                     Picker("Plan", selection: $planet) {
                         Text("My device plan").tag(nil as Planet?)
                         ForEach(planets, id: \.self) { choice in
-                            let source = choice.origin == .planetCard ? "Planet Card" : "Files"
-                            Text("Planet \(choice.role.uid) · \(choice.role.server) · \(source)").tag(Optional(choice))
+                            Text(choice.title).tag(Optional(choice))
                         }
                     }
                 }

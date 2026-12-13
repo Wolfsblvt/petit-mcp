@@ -110,12 +110,23 @@ final class PlanetHistoryTests: XCTestCase {
         XCTAssertThrowsError(try history.importProgress(packet("petit-player-v1", observations)))
         XCTAssertThrowsError(try history.importProgress(packet("petit-readings-v4", observations + [[:]])))
         XCTAssertTrue(try history.roles().isEmpty)
+        let original = PlanetReading.Role(uid: "1", server: "fixture")
         for version in 1...4 {
-            try history.importProgress(packet("petit-readings-v\(version)", observations + observations))
+            let imported = try history.importProgress(packet("petit-readings-v\(version)", observations + observations))
+            XCTAssertEqual(imported, [original])
         }
         let roles = try history.roles()
         XCTAssertEqual(roles.count, 1)
         XCTAssertEqual(try history.readings(for: XCTUnwrap(roles.first)).count, observations.count)
+
+        var another = try XCTUnwrap(observations.first)
+        another["role"] = ["uid": "1", "server": "other"]
+        let other = PlanetReading.Role(uid: "1", server: "other")
+        let both = try history.importProgress(packet("petit-readings-v4", observations + [another]))
+        XCTAssertEqual(both, [original, other])
+        let repeated = try history.importProgress(packet("petit-readings-v4", [another]))
+        XCTAssertEqual(repeated, [other])
+        XCTAssertEqual(Set(try history.roles()), both)
     }
 
     func testReopenedHistoryKeepsPartialReadingsAndSeparatesAccountsAndRegions() throws {

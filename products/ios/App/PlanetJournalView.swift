@@ -8,6 +8,7 @@ struct PlanetJournalView: View {
     @State private var journal = DeviceJournal(.files)
     @State private var cardJournal = DeviceJournal(.planetCard)
     @State private var savedCards: [PlanetReading.Role] = []
+    @State private var recentPlanets: [FirstMoveView.Planet] = []
     @State private var showingCard = false
     @State private var managingData = false
     @State private var confirmingSignOut = false
@@ -17,14 +18,31 @@ struct PlanetJournalView: View {
     @State private var importing = false
     @State private var errorMessage: String?
 
+    private var recentPlanet: FirstMoveView.Planet? {
+        recentPlanets.count == 1 ? recentPlanets.first : nil
+    }
+
     var body: some View {
         NavigationStack {
             List {
-                NavigationLink("What should I do first?") { FirstMoveView(files: journal, imported: roles, cards: cardJournal, saved: savedCards) }
-                    .disabled(loading)
+                NavigationLink {
+                    FirstMoveView(files: journal, imported: roles, cards: cardJournal, saved: savedCards, recent: recentPlanet)
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("What should I do first?")
+                        if let planet = recentPlanet {
+                            Text("Saved · \(planet.title)").font(.subheadline).foregroundStyle(.secondary)
+                        } else if !recentPlanets.isEmpty {
+                            Text("Imported \(recentPlanets.count) planets. Choose one in Plan.")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .disabled(loading || importing)
                 NavigationLink("Home crop bids") { HomeShopView() }.disabled(clearingSignIn)
                 Section {
-                    Button("Open HoYoLAB Planet Card") { showingCard = true }.disabled(clearingSignIn)
+                    Button("Open HoYoLAB Planet Card") { showingCard = true }
+                        .disabled(loading || importing || clearingSignIn)
                     ForEach(savedCards, id: \.self) { role in
                         NavigationLink {
                             SavedPlanetView(role: role, journal: cardJournal)
@@ -47,7 +65,7 @@ struct PlanetJournalView: View {
                 }
                 Section {
                     JournalImportButton(title: importing ? "Importing…" : "Import progress readings", select: importReadings)
-                        .disabled(importing)
+                        .disabled(loading || importing)
                 } footer: {
                     Text("Choose a Petit Planet readings export from Files to save progress and resident rosters on this device.")
                 }
@@ -78,8 +96,11 @@ struct PlanetJournalView: View {
             .navigationTitle("Planet journal")
             .toolbar {
                 Menu("Connection") {
-                    Button("Manage saved data") { managingData = true }
-                        .disabled(loading || importing || clearingSignIn)
+                    Button("Manage saved data") {
+                        recentPlanets = []
+                        managingData = true
+                    }
+                    .disabled(loading || importing || clearingSignIn)
                     Button("Clear game website sign-ins", role: .destructive) { confirmingSignOut = true }
                         .disabled(clearingSignIn)
                 }
@@ -97,7 +118,10 @@ struct PlanetJournalView: View {
                 SavedDataView(files: journal, cards: cardJournal, imported: $roles, viewed: $savedCards)
             }
             .sheet(isPresented: $showingCard) {
-                PlanetCardSheet { card in savedCards = try await cardJournal.save(card) }
+                PlanetCardSheet { card in
+                    savedCards = try await cardJournal.save(card)
+                    recentPlanets = [.init(origin: .planetCard, role: card.role)]
+                }
             }
             .navigationDestination(for: PlanetReading.Role.self) { role in
                 SavedPlanetView(role: role, journal: journal)
@@ -127,7 +151,12 @@ struct PlanetJournalView: View {
         importing = true
         Task {
             defer { importing = false }
-            do { roles = try await journal.importProgress(from: result.get()) }
+            do {
+                let url = try result.get()
+                let receipt = try await journal.importProgress(from: url)
+                roles = receipt.all
+                recentPlanets = receipt.imported.map { .init(origin: .files, role: $0) }
+            }
             catch {
                 if (error as NSError).code != NSUserCancelledError {
                     errorMessage = "Couldn’t import progress. Choose a Petit Planet readings export containing at least one Planet Card or Chronicle reading."
