@@ -233,7 +233,7 @@ private struct CollectionPageEditor: View {
             error = nil
         } catch {
             entries = nil
-            error = "Couldn’t check your saved notes. Your draft is still here."
+            self.error = "Couldn’t check your saved notes. Your draft is still here."
         }
     }
 
@@ -247,7 +247,7 @@ private struct CollectionPageEditor: View {
             } catch PlayGoalJournal.InputError.invalidCollectionNote {
                 await reload()
                 if entries != nil { error = "Nothing saved. A name was added elsewhere. Review the updated list." }
-            } catch { error = "Couldn’t save these names. Check your draft and try again." }
+            } catch { self.error = "Couldn’t save these names. Check your draft and try again." }
         }
     }
 }
