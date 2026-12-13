@@ -7,6 +7,31 @@ from petit_mcp import seed_shopping
 
 
 class SeedShopping(unittest.IsolatedAsyncioTestCase):
+    async def test_single_changes_keep_other_seeds_and_respect_their_limits(self):
+        rows = [{"crop": {"eng": name}, "seed_price": price, "limit": limit} for name, price, limit in
+                [("Wheat", 2, 4), ("Rice", 3, 5), ("Mint", 0, 1)]]
+
+        async def options(crops, funds):
+            with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok",
+                       "data": {"sections": [{"id": "crops", "rows": rows}]}}):
+                result = await seed_shopping.plan(crops, {}, {}, "eng", available_dough=funds)
+            return result["single_change_options"]
+
+        self.assertEqual(await options({"Wheat": 3, "Rice": 2}, 9), [
+            {"request": "Wheat", "quantity": 1, "estimated_total_dough": 8, "estimated_remaining_dough": 1},
+            {"request": "Rice", "quantity": 1, "estimated_total_dough": 9, "estimated_remaining_dough": 0}])
+        self.assertEqual(await options({"Wheat": 5, "Rice": 1}, 12), [
+            {"request": "Wheat", "quantity": 4, "estimated_total_dough": 11, "estimated_remaining_dough": 1}])
+        self.assertEqual(await options({"Wheat": 1, "Rice": 1}, 2), [
+            {"request": "Rice", "quantity": 0, "estimated_total_dough": 2, "estimated_remaining_dough": 0}])
+        self.assertEqual(await options({"Mint": 2}, 0), [
+            {"request": "Mint", "quantity": 1, "estimated_total_dough": 0, "estimated_remaining_dough": 0}])
+        for order, funds in [({"Wheat": 1}, 0), ({"Wheat": 1}, 2), ({"Wheat": 5}, None),
+                             ({"Wheat": 5, "Rice": 6}, 20), ({"Wheat": 3, "Rice": 3}, 5),
+                             ({"Wheat": 5, "Unknown": 1}, 8)]:
+            with self.subTest(order=order, funds=funds):
+                self.assertEqual(await options(order, funds), [])
+
     async def test_each_stop_adds_the_most_names_still_missing_after_home(self):
         shelf = {"facts": {"seeds": [{"name": "Wheat"}, {"name": "Rice"},
                                      {"name": "Corn", "stale_period": True}]}}

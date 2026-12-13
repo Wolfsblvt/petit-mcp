@@ -44,6 +44,7 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("Try 'seeds wheat 3", output)
         self.assertIn("Known subtotal: 6 Dough", output)
         self.assertIn("Short by at least 2 Dough", output)
+        self.assertIn("2 x wheat seeds | 4 Dough total | 6 left", output)
         self.assertIn("exceeds listed limit 2 | seen at home", output)
         self.assertIn("Garden | wheat", output)
         self.assertIn("Check home first | wheat", output)

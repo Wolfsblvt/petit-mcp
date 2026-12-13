@@ -58,6 +58,35 @@ def shopping_route(lines: list[dict], stops: dict[str, list[str]]) -> dict:
     return {"check_home": home, "visits": visits, "unlocated": unresolved}
 
 
+def smaller_lists(lines: list[dict], total: int | None, budget: dict) -> list[dict]:
+    """Keep every other quantity fixed and trim just enough of one crop to fit."""
+    funds = budget.get("available_dough")
+    if total is None or funds is None:
+        return []
+    over_limit = sum(bool(line["exceeds_listed_limit"]) for line in lines)
+    if over_limit > 1 or (not over_limit and total <= funds):
+        return []
+    options = []
+    for line in lines:
+        if over_limit and not line["exceeds_listed_limit"]:
+            continue
+        other_cost = total - line["reference_cost_dough"]
+        if other_cost > funds:
+            continue
+        price = line["reference_unit_price_dough"]
+        count = line["quantity"]
+        if price:
+            count = min(count, (funds - other_cost) // price)
+        if line["listed_purchase_limit"] is not None:
+            count = min(count, line["listed_purchase_limit"])
+        if count == 0 and len(lines) == 1:
+            continue
+        cost = other_cost + count * price
+        options.append({"request": line["request"], "quantity": count, "estimated_total_dough": cost,
+                        "estimated_remaining_dough": funds - cost})
+    return options
+
+
 async def plan(requests: dict[str, int], shop: dict, board: dict, language: str, *, available_dough: int | None = None,
                records: list[dict] | None = None) -> dict:
     """Only the fixed public table and its requested languages leave the installation."""
@@ -110,13 +139,15 @@ async def plan(requests: dict[str, int], shop: dict, board: dict, language: str,
         lines.append(line)
     priced = sum(line["reference_cost_dough"] is not None for line in lines)
     total = subtotal if priced == len(lines) else None
+    budget = wallet.seed_budget(subtotal, total, available_dough, records or [])
     return {"status": "planned", "reference": reference, "seeds": lines, "known_subtotal_dough": subtotal,
             "priced_lines": priced, "estimated_total_dough": total,
-            "budget": wallet.seed_budget(subtotal, total, available_dough, records or []),
+            "budget": budget, "single_change_options": smaller_lists(lines, total, budget),
             "suggested_route": shopping_route(lines, stops),
             "listed_stops": [{"visit_code": code, "requests": items} for code, items in
                              sorted(stops.items(), key=lambda pair: (-len(pair[1]), pair[0]))],
             "coverage": "Costs and purchase limits are catalogue references for the requested quantities. "
+                        "Each single change keeps other quantities fixed. Zero means omit this crop. "
                         "Shelf and board sightings match exact display names at their own observation times. "
                         "The route checks home first, then the most remaining names at each step. "
                         "Confirm stock, price, remaining purchase allowance and access in game."}

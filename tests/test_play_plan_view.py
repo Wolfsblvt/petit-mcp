@@ -829,6 +829,34 @@ async def browser_specimen():
                     await frame.get_by_text("No budget supplied or recorded.").wait_for()
                     await page.wait_for_function("requests.length === 5")
 
+                    seed_table.append({"crop": {"eng": "Rice"}, "seed_price": 3})
+                    order = {**trip, "crops": {"Wheat": 3, "Rice": 2}, "available_dough": 9}
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": order})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": await estimate(order)})
+                    await frame.get_by_role("button", name="1 × Rice · 9 Dough total · 0 left").click()
+                    await page.wait_for_function("requests.length === 6")
+                    change = await page.evaluate("requests[5]")
+                    cheaper = {**order, "crops": {"Wheat": 3, "Rice": 1}}
+                    assert change["params"] == {"name": "plan_seed_shopping", "arguments": cheaper}
+                    await deliver(id=change["id"], result={"structuredContent": await estimate(cheaper)})
+                    await frame.get_by_text("9 Dough in total").wait_for()
+                    assert not await frame.locator("#smaller button").count()
+                    await page.wait_for_function("requests.length === 7")
+                    assert await page.evaluate("requests[6].params.structuredContent.crops") == cheaper["crops"]
+
+                    order = {**trip, "crops": {"Wheat": 1, "Rice": 1}, "available_dough": 2}
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": order})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": await estimate(order)})
+                    await frame.get_by_role("button", name="Skip Rice · 2 Dough total · 0 left").click()
+                    await page.wait_for_function("requests.length === 8")
+                    omit = await page.evaluate("requests[7]")
+                    wheat = {**order, "crops": {"Wheat": 1}}
+                    assert omit["params"]["arguments"] == wheat
+                    await deliver(id=omit["id"], result={"structuredContent": await estimate(wheat)})
+                    await frame.get_by_text("2 Dough in total").wait_for()
+                    assert "Rice" not in await card.inner_text()
+                    await page.wait_for_function("requests.length === 9")
+
                     source = (await client.read_resource("ui://petit-planet/snowfall-v1.html")).contents[0].text
                     await page.evaluate("window.ready=false; window.requests=[]")
                     await iframe.evaluate("(f,html)=>f.srcdoc=html", source)

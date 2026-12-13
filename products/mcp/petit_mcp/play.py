@@ -1340,6 +1340,12 @@ def show_seed_trip(result: dict, planet: PlanetRole | None) -> None:
         elif home["status"] == "on_home_shelf":
             line += " | seen at home " + observation_time(home["observed_at"] or "at an unknown time")
         print(line)
+    if result.get("single_change_options"):
+        print("Change one quantity to fit the budget and listed limits:")
+        for option in result["single_change_options"]:
+            name = plain(option["request"])
+            change = f"{option['quantity']} x {name}" if option["quantity"] else f"Skip {name}"
+            print(f"  {change} | {option['estimated_total_dough']} Dough total | {option['estimated_remaining_dough']} left")
     route = result["suggested_route"]
     if route["check_home"]:
         print("Check home first | " + ", ".join(map(plain, route["check_home"])))
