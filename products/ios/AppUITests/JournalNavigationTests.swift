@@ -320,6 +320,35 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(planet.exists)
     }
 
+    func testReviewPackingScreenshotBeforeUpdatingRecipeBatch() {
+        let app = XCUIApplication()
+        app.launch()
+        openSamplePlanet(in: app)
+        openJournalRow("Recipe guide for this planet", in: app)
+        let sample = app.buttons["Try a sample cooking goal"]
+        guard sample.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        sample.tap()
+        openJournalRow("Review counts from one screenshot", in: app)
+        let photo = app.buttons["Try the sample bag screenshot"]
+        guard photo.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        photo.tap()
+        let menu = app.buttons["Choose a line for Wheat"]
+        guard menu.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
+        let empty = app.buttons["Save counts (0)"]
+        if !empty.isHittable { app.swipeUp() }
+        guard empty.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        XCTAssertFalse(empty.isEnabled)
+        menu.tap()
+        let twelve = app.buttons["packing-quantity-12"].firstMatch
+        guard twelve.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        twelve.tap()
+        let save = app.buttons["Save counts (1)"]
+        guard save.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        if !save.isHittable { app.swipeUp() }
+        save.tap()
+        XCTAssertTrue(app.buttons["Use largest counted batch (3)"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
     func testCompareSavedDishesWithOneStackOffline() {
         let app = XCUIApplication()
         app.launch()

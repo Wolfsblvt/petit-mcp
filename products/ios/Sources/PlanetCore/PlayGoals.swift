@@ -188,28 +188,39 @@ public actor PlayGoalJournal {
     @discardableResult
     public func countIngredient(goalID: UUID, itemID: String, quantity: Int?, in scope: PlayGoalScope,
                                 now: Date = .now, screenshotTakenAt: Date? = nil) throws -> PlayGoals {
-        guard scope.role != nil, quantity.map({ $0 >= 0 }) != false,
-              let goal = try read(scope).goals.first(where: { $0.id == goalID }),
-              let item = goal.packingItems.first(where: { $0.id == itemID }) else { throw InputError.invalidBagCount }
-        let market = goal.marketIDs?[itemID]
-        // A missing public grade table cannot tell whether this stack already has a shop count.
-        if goal.marketIDs == nil && (itemID.hasPrefix("forage.") || itemID.hasPrefix("crop.")) {
-            throw InputError.missingGradeTable
-        }
+        try countIngredients([(goalID, itemID, quantity)], in: scope, now: now, screenshotTakenAt: screenshotTakenAt)
+    }
+
+    /// Apply all reviewed ingredient counts together. A stale or invalid row leaves the entire bag unchanged.
+    @discardableResult
+    public func countIngredients(_ counts: [(goalID: UUID, itemID: String, quantity: Int?)], in scope: PlayGoalScope,
+                                 now: Date = .now, screenshotTakenAt: Date? = nil) throws -> PlayGoals {
+        guard scope.role != nil, !counts.isEmpty else { throw InputError.invalidBagCount }
         return try update(scope) { plan in
-            let record = try quantity.map { units in
-                try Self.stack(itemID: market ?? itemID, name: item.name, quantity: units,
-                               previous: plan.count(for: item, marketID: market), now: now, screenshotTakenAt: screenshotTakenAt)
+            var seen = Set<String>()
+            for (goalID, itemID, quantity) in counts {
+                guard seen.insert(itemID).inserted, quantity.map({ $0 >= 0 }) != false,
+                      let goal = plan.goals.first(where: { $0.id == goalID }),
+                      let item = goal.packingItems.first(where: { $0.id == itemID }) else { throw InputError.invalidBagCount }
+                let market = goal.marketIDs?[itemID]
+                // A missing public grade table cannot tell whether this stack already has a shop count.
+                if goal.marketIDs == nil && (itemID.hasPrefix("forage.") || itemID.hasPrefix("crop.")) {
+                    throw InputError.missingGradeTable
+                }
+                let record = try quantity.map { units in
+                    try Self.stack(itemID: market ?? itemID, name: item.name, quantity: units,
+                                   previous: plan.count(for: item, marketID: market), now: now, screenshotTakenAt: screenshotTakenAt)
+                }
+                var pantry = plan.ingredientBag.filter { $0.itemID != itemID }
+                if let market {
+                    var crops = plan.cropBag.filter { $0.itemID != market }
+                    if let record { crops.append(record) }
+                    plan.reportedCrops = crops.sorted { ($0.label, $0.itemID) < ($1.label, $1.itemID) }
+                } else if let record {
+                    pantry.append(record)
+                }
+                plan.reportedIngredients = pantry
             }
-            var pantry = plan.ingredientBag.filter { $0.itemID != itemID }
-            if let market {
-                var crops = plan.cropBag.filter { $0.itemID != market }
-                if let record { crops.append(record) }
-                plan.reportedCrops = crops.sorted { ($0.label, $0.itemID) < ($1.label, $1.itemID) }
-            } else if let record {
-                pantry.append(record)
-            }
-            plan.reportedIngredients = pantry
         }
     }
 
