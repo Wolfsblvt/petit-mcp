@@ -138,6 +138,10 @@ final class PublicGuideTests: XCTestCase {
         let estimate = try await catalogue.perform("plan_seed_shopping", argumentsJSON:
             #"{"crops":{"Sunbean":2},"available_dough":5}"#)
         XCTAssertTrue(estimate.contains("plan_bag_sale with target_dough 9"), estimate)
+        let alternatives = try await catalogue.perform("plan_seed_shopping", argumentsJSON:
+            #"{"crops":{"Sunbean":2,"Wheat":4},"available_dough":7}"#)
+        XCTAssertTrue(alternatives.contains("3 × Wheat\nSkip Sunbean\n6 Dough total · 1 left"), alternatives)
+        XCTAssertTrue(alternatives.contains("plan_bag_sale with target_dough 15"), alternatives)
         let sale = try await catalogue.perform("plan_bag_sale", argumentsJSON: #"{"target_dough":9,"keep":{"001":4}}"#)
         XCTAssertTrue(sale.contains("Target 9 Dough · 2 units"), sale)
         XCTAssertTrue(sale.contains("Total: 10 Dough"), sale)
