@@ -108,7 +108,7 @@ async def plan(latest: dict, categories: dict, subgroup_counts: SubgroupCounts |
 
     progress = collection_progress(categories, "nearest_finish")
     direct = {row["category"]: row["collected"] for row in [*progress["unfinished"], *progress["complete"], *progress["unranked"]]
-              if row["category"] in CARD_TRACKS and row["collected"] is not None
+              if "reason" not in row and row["category"] in CARD_TRACKS and row["collected"] is not None
               and (row["total"] is None or row["collected"] <= row["total"])}
     tracks = []
     for track, rows in by_track.items():

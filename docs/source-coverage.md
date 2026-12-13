@@ -57,6 +57,8 @@ Ask “How much Dough should I bring for three Wheat Seeds and four Rice Seeds, 
 
 Ask “Which Omnidex category is closest to finished?” or “Which category have I explored least?” The assistant can rank unfinished categories by the number of discoveries left or by the fraction collected. `get_collection_progress` returns the counts, percentages and observation time. Complete categories and categories with insufficient counts have separate lists.
 
+If a reading lists one category twice, both rows appear under `unranked` with the reason `duplicate_category`. The planner leaves that category out of comparisons, suggestions and reward estimates for this reading. Other categories and the overall Omnidex total remain usable.
+
 If a newer card includes only a profile or overall score, the planner uses the most recent category list for that planet. The result gives both the category observation time and the latest card time. An explicitly empty category list replaces the earlier list.
 
 Say “Remember that I usually have 20 minutes and want to work on my least-complete collections.” The assistant can save those choices with `update_play_preferences`. You can also ask it to remember “Put the next Omnidex reward first.” When dishes are the closest known reward track, the planner skips dishes you marked discovered. It starts with wanted dishes and, if you have recorded bag counts, checks up to six candidates until it finds one whose ingredients those counts cover. It names any ingredient or grade still to check for its suggestion. Confirm the discovery mark, Chef Level and cookware in game.

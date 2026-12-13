@@ -15,6 +15,20 @@ def count(value):
     return value if type(value) is int and value >= 0 else None
 
 
+def _category_counts(omnidex: dict) -> list[dict]:
+    """Keep repeated rows for review without joining partial counts or choosing a winner."""
+    entries = []
+    for row in omnidex.get("categories") or []:
+        name = CATEGORY_NAMES.get(count(row.get("type_id"))) or row.get("type")
+        entries.append({"category": name, "collected": count(row.get("collected")), "total": count(row.get("total"))})
+    occurrences = Counter(entry["category"] for entry in entries)
+    for entry in entries:
+        name = entry["category"]
+        if name and name != "unknown" and occurrences[name] > 1:
+            entry["reason"] = "duplicate_category"
+    return entries
+
+
 def counters(facts: dict) -> dict[str, int]:
     """Project only observed, numeric counters. An absent observation cannot mean zero."""
     result = {}
@@ -29,9 +43,9 @@ def counters(facts: dict) -> dict[str, int]:
     include("record_card", facts.get("record_card") or {}, ("level", "active_days", "residents", "acquaintances", "home_rating"))
     omnidex = facts.get("omnidex") or {}
     include("omnidex", omnidex, ("collected", "total", "score", "recent_score", "recent_achievement_score"))
-    for row in omnidex.get("categories") or []:
-        name = CATEGORY_NAMES.get(count(row.get("type_id"))) or row.get("type")
-        if name and name != "unknown":
+    for row in _category_counts(omnidex):
+        name = row["category"]
+        if name and name != "unknown" and "reason" not in row:
             include(f"omnidex.categories.{name}", row, ("collected", "total"))
     return result
 
@@ -94,11 +108,9 @@ def collection_progress(card: dict, focus: CollectionFocus) -> dict:
     """Rank observed, unfinished categories while keeping incomplete evidence visible."""
     omnidex = card.get("facts", {}).get("omnidex") or {}
     unfinished, complete, unranked = [], [], []
-    for row in omnidex.get("categories") or []:
-        have, total = count(row.get("collected")), count(row.get("total"))
-        name = CATEGORY_NAMES.get(count(row.get("type_id"))) or row.get("type")
-        entry = {"category": name, "collected": have, "total": total}
-        if not name or name == "unknown" or have is None or total is None or total == 0 or have > total:
+    for entry in _category_counts(omnidex):
+        name, have, total = entry["category"], entry["collected"], entry["total"]
+        if "reason" in entry or not name or name == "unknown" or have is None or not total or have > total:
             unranked.append(entry)
             continue
         entry.update(remaining=total - have, percent_complete=round(100 * have / total, 2))
@@ -120,10 +132,7 @@ def unchanged_unfinished(earlier: dict, latest: dict) -> list[dict]:
         return []
 
     def comparable(card):
-        progress = collection_progress(card, "least_complete")
-        # A duplicate category leaves no unambiguous pair to compare.
-        counts = Counter(row["category"] for group in ("unfinished", "complete", "unranked") for row in progress[group])
-        return {row["category"]: row for row in progress["unfinished"] if counts[row["category"]] == 1}
+        return {row["category"]: row for row in collection_progress(card, "least_complete")["unfinished"]}
 
     previous = comparable(earlier)
     return [row for name, row in comparable(latest).items() if previous.get(name) == row]

@@ -30,6 +30,13 @@ class ProgressHistory(unittest.TestCase):
         self.assertEqual(result["incomparable_fields"], ["omnidex.total"])
         self.assertEqual(self.book.changes("1", "home")["changes"][0]["delta"], 5)
 
+    def test_partial_rows_for_one_category_do_not_create_a_combined_counter(self):
+        self.observe(1, 10, categories=[{"type": "plants", "collected": 2, "total": 9}])
+        self.observe(2, 12, categories=[{"type_id": "2", "collected": 3}, {"type": "plants", "total": 10}])
+        result = self.book.changes("1", "home")
+        self.assertEqual(result["compared_fields"], ["omnidex.collected"])
+        self.assertEqual(result["only_in_earlier"], ["omnidex.categories.plants.collected", "omnidex.categories.plants.total"])
+
     def test_unchanged_unfinished_requires_two_unambiguous_counts_from_one_source(self):
         card = "HoYoLAB Planet Card"
         for day, source in enumerate([None, None, card, card, "HoYoLAB Battle Chronicle"], start=1):

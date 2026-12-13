@@ -8,10 +8,32 @@ from unittest.mock import AsyncMock, patch
 from petit_mcp.journal import Journal
 from petit_mcp.planning import PlayPreferences
 from petit_mcp.collection import CollectionPage
-from petit_mcp.server import plan_omnidex_rewards, what_should_i_do_next
+from petit_mcp.server import get_collection_progress, plan_omnidex_rewards, what_should_i_do_next
 
 
 class OmnidexRewards(unittest.IsolatedAsyncioTestCase):
+    async def test_conflicting_dish_counts_cannot_drive_the_first_move_or_reward(self):
+        role = {"uid": "42", "server": "test"}
+        sections = [{"id": "collection-milestones", "rows": [
+            {"category": {"eng": key}, "count": 10} for key in ("Dishes", "Clothing")]},
+            {"id": "archivist-ranks", "rows": [{"score": 30}]}]
+        with TemporaryDirectory() as state, patch("petit_mcp.server.private_dir", return_value=Path(state)), patch(
+                "petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "source": "Table", "data": {"sections": sections}}):
+            book = Journal(Path(state) / "companion.sqlite3")
+            book.remember({"role": role, "source": "card", "observed_at": "2026-03-01T10:00:00Z",
+                           "facts": {"omnidex": {"categories": [
+                               {"type_id": 3, "collected": 3, "total": 10},
+                               {"type": "dishes", "collected": 9, "total": 10},
+                               {"type_id": 5, "collected": 6, "total": 10}]}}})
+            progress = get_collection_progress(**role)
+            self.assertEqual([r["collected"] for r in progress["unranked"]], [3, 9])
+            self.assertEqual({r["reason"] for r in progress["unranked"]}, {"duplicate_category"})
+            plan = await what_should_i_do_next(**role)
+            self.assertEqual(plan["recommendations"][0]["category"], "clothing")
+            rewards = await plan_omnidex_rewards(**role)
+            self.assertEqual(rewards["nearest_known_collection_rewards"], ["clothing"])
+            self.assertIsNone(next(r["current"] for r in rewards["collection_tracks"] if r["track"] == "dishes"))
+
     async def test_reported_counts_are_a_session_choice_with_or_without_a_card(self):
         sections = [{"id": "collection-milestones", "rows": [
             {"category": {"eng": key}, "count": 10} for key in ("Flowers", "Clothing")]},
