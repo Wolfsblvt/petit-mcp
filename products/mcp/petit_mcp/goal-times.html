@@ -1,0 +1,98 @@
+      <details id="deferred" hidden>
+        <summary>Goal times</summary>
+        <ul id="deferred-goals"></ul>
+        <div id="estimates"></div>
+      </details>
+    <script>
+    function quantityEditor({title, picker, choices, current, action, hint, apply, selected, min = 0, max = Number.MAX_SAFE_INTEGER}) {
+      const field = document.createElement("fieldset");
+      const item = document.createElement("select");
+      item.setAttribute("aria-label", picker);
+      for (const [id, label] of choices) item.add(new Option(label, id));
+      if (selected && choices.some(([id]) => id === selected)) item.value = selected;
+      const actions = element("div", "", "options");
+      const amount = document.createElement("input");
+      amount.type = "number";
+      amount.inputMode = "numeric";
+      amount.min = String(min);
+      amount.max = String(max);
+      amount.required = true;
+      amount.setAttribute("aria-label", title);
+      const loadAmount = () => { amount.value = current[item.value] ?? (min === 0 ? 0 : ""); };
+      item.addEventListener("change", loadAmount);
+      loadAmount();
+      const update = element("button", action);
+      update.type = "button";
+      update.addEventListener("click", () => {
+        if (!amount.reportValidity()) return;
+        apply(item.value, amount.valueAsNumber);
+      });
+      amount.addEventListener("keydown", event => { if (event.key === "Enter") update.click(); });
+      actions.append(amount, update);
+      field.append(element("legend", title), item, actions, element("p", hint, "source"));
+      return field;
+    }
+
+    function showGoalTimes(plan, rows, hint, apply) {
+      const budget = plan.session_plan;
+      const deferred = byId("deferred-goals");
+      deferred.replaceChildren();
+      for (const goal of budget?.goals_that_did_not_fit ?? []) {
+        deferred.append(element("li", goal.title + " · " + goal.estimated_minutes + " min, exceeds remaining time"));
+      }
+      for (const goal of budget?.goals_without_estimates ?? []) {
+        deferred.append(element("li", goal.title + " · no estimate yet"));
+      }
+      const goals = [...(budget?.goals_without_estimates ?? []), ...(budget?.goals_that_did_not_fit ?? []),
+        ...rows.filter(row => row.goal_id), ...(plan.other_open_goals ?? [])];
+      const editor = byId("estimates");
+      const selected = editor.querySelector("select")?.value;
+      editor.replaceChildren();
+      const estimates = plan.visit_estimates ?? {};
+      const changed = Object.keys(estimates).length;
+      const editable = hostCapabilities.serverTools && toolArguments !== null;
+      if (editable) {
+        if (goals.length) {
+          const choices = goals.map(goal => [goal.goal_id, goal.title ?? goal.action]);
+          const current = Object.fromEntries(goals.map(goal => [goal.goal_id, goal.estimated_minutes]));
+          editor.append(quantityEditor({
+            title: "Minutes for one goal", picker: "Goal to estimate", choices, current, selected, min: 1, max: 1440,
+            action: "Try estimate", hint,
+            apply: (id, value) => apply({...estimates, [id]: value})
+          }));
+        }
+        if (changed) {
+          const actions = element("div", "", "options");
+          const reset = element("button", changed > 1 ? "Restore all saved times" : "Use saved estimates", "goal-choice");
+          reset.type = "button";
+          reset.onclick = () => apply({});
+          actions.append(reset);
+          editor.append(actions);
+        }
+      }
+      const section = byId("deferred");
+      section.querySelector("summary").textContent = deferred.childElementCount
+        ? "Goals outside this plan · " + deferred.childElementCount : "Goal times";
+      if (changed) {
+        const names = new Map([...goals, ...(plan.skipped_goals ?? [])].map(goal => [goal.goal_id, goal.title ?? goal.action]));
+        for (const [id, minutes] of Object.entries(estimates)) {
+          const name = names.get(id) ?? id;
+          const item = element("div", "", "options trial-time");
+          item.append(element("p", name + " · " + minutes + " min this visit", "source"));
+          if (editable && changed > 1) {
+            const restore = element("button", "Use saved time", "goal-choice");
+            restore.type = "button";
+            restore.setAttribute("aria-label", "Use saved time for " + name);
+            restore.onclick = () => {
+              const remaining = {...estimates};
+              delete remaining[id];
+              apply(remaining);
+            };
+            item.append(restore);
+          }
+          editor.prepend(item);
+        }
+      }
+      section.hidden = !deferred.childElementCount && !editor.childElementCount;
+    }
+    </script>

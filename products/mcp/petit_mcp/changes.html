@@ -13,9 +13,10 @@
             <button type="button" id="plan-visit">Find first move</button>
           </div>
         </fieldset>
-        <p class="source">Uses your open goals and the latest saved readings. Time and skipped goals apply only to this preview.</p>
+        <p class="source">Uses your open goals and the latest saved readings. Time, estimates and skipped goals apply only to this preview.</p>
         <div id="visit-move" role="status"></div>
         <div id="skipped"></div>
+        <!-- goal times -->
       </details>
       <div id="planet"></div>
       <p class="label">Home shop</p>
@@ -130,16 +131,25 @@
       const skipped = byId("skipped");
       skipped.replaceChildren();
       let excluded = [];
+      let estimates = {};
+      const times = byId("deferred");
+      times.hidden = true;
+      times.open = false;
+      byId("estimates").replaceChildren();
       const input = byId("minutes");
-      input.oninput = () => move.replaceChildren();
+      input.oninput = () => {
+        move.replaceChildren();
+        times.hidden = true;
+      };
       const button = byId("plan-visit");
       input.onkeydown = event => { if (event.key === "Enter") button.click(); };
       button.onclick = () => planVisit(excluded);
-      function planVisit(skipIds) {
+      function planVisit(skipIds, trial = estimates) {
         if (preview.hidden || pending || !input.reportValidity()) return;
         const minutes = input.valueAsNumber;
         const args = {uid: role.uid, server: role.server, minutes};
         if (skipIds.length) args.skip_goal_ids = skipIds;
+        if (Object.keys(trial).length) args.visit_estimates = trial;
         if (shop) args.shop_label = shop;
         const id = nextId++;
         move.textContent = "Checking what fits…";
@@ -147,7 +157,7 @@
           const first = plan?.recommendations?.[0] ?? {action: plan?.action};
           const omitted = plan?.skipped_goals ?? [];
           if (!first.action || plan.matching_planets?.length !== 1 || !samePlanet(plan.matching_planets[0], role) ||
-              !Array.isArray(omitted) || omitted.some(goal => !skipIds.includes(goal.goal_id)) ||
+              !matchesEstimates(plan, trial) || !Array.isArray(omitted) || omitted.some(goal => !skipIds.includes(goal.goal_id)) ||
               plan.recommendations?.some(row => skipIds.includes(row.goal_id)) ||
               plan.session_plan?.available_minutes !== minutes || (plan.shop_label ?? null) !== shop) {
             move.textContent = "Couldn’t plan this visit. Try again or ask your assistant.";
@@ -161,6 +171,9 @@
             answer.append(element("p", "No time estimate for this suggestion.", "source"));
           }
           excluded = omitted.map(goal => goal.goal_id);
+          estimates = trial;
+          showGoalTimes(plan, plan.recommendations ?? [], "Try a different time in this preview. Saved goals stay the same.",
+            updated => planVisit(excluded, updated));
           if (first.goal_id) {
             const skip = element("button", "Skip goal for now");
             skip.type = "button";

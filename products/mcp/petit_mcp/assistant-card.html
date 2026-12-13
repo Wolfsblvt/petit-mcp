@@ -260,6 +260,11 @@
         for (const picker of document.querySelectorAll("#planet-picker, #source-picker, #shop-picker")) picker.disabled = Boolean(request);
       }
     }
+    function matchesEstimates(plan, requested) {
+      const actual = plan.visit_estimates ?? {};
+      return Object.keys(requested).length === Object.keys(actual).length &&
+        Object.entries(requested).every(([id, value]) => actual[id] === value);
+    }
     function matchesOuting(report, requested) {
       return report && (report.offset ?? 0) === (requested.offset ?? 0) &&
         ["planet_hour", "weather", "season", "biome", "query"].every(field => (report[field] ?? null) === (requested[field] ?? null));
@@ -508,9 +513,7 @@
             (args.collection_focus && data.session_settings?.collection_focus !== args.collection_focus) ||
             (toolName === "what_should_i_do_next" && (data.first_choice?.goal_id ?? null) !== (args.first_goal_id ?? null)) ||
             (toolName === "what_should_i_do_next" && (data.target_dough ?? null) !== (args.target_dough ?? null)) ||
-            (args.visit_estimates && (!data.visit_estimates ||
-              Object.keys(args.visit_estimates).length !== Object.keys(data.visit_estimates).length ||
-              Object.entries(args.visit_estimates).some(([id, value]) => data.visit_estimates[id] !== value))) ||
+            (args.visit_estimates && (!data.visit_estimates || !matchesEstimates(data, args.visit_estimates))) ||
             (args.skip_goal_ids && (!Array.isArray(data.skipped_goals) ||
               data.skipped_goals.some(goal => !args.skip_goal_ids.includes(goal.goal_id)) ||
               data.recommendations?.some(row => args.skip_goal_ids.includes(row.goal_id)))) ||

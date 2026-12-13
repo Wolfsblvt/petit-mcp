@@ -1983,18 +1983,53 @@ async def browser_specimen():
                     await preview.get_by_text("With 3 more minutes, your first scheduled goal would be “Bake a snack”.").wait_for()
                     await page.evaluate("window.requests=[]")
 
-                    async def try_move(label, duration, skip=None):
+                    async def try_move(label, duration, skip=None, estimates=None):
                         await preview.get_by_role("button", name=label, exact=True).click()
                         await page.wait_for_function("requests.length === 1")
                         request = await page.evaluate("requests.shift()")
                         args = {**planets[0], "minutes": duration}
                         if skip:
                             args["skip_goal_ids"] = skip
+                        if estimates:
+                            args["visit_estimates"] = estimates
                         assert request["params"] == {"name": "what_should_i_do_next", "arguments": args}
                         plan = await client.call_tool(**request["params"])
                         assert not plan.isError
                         await deliver(id=request["id"], result={"structuredContent": plan.structuredContent})
 
+                    # Trying a shorter step preserves the history, report page and saved goal.
+                    times = preview.locator("#deferred")
+                    await times.locator("summary").click()
+                    picker = times.get_by_role("combobox", name="Goal to estimate")
+                    await picker.select_option("bake")
+                    duration = times.get_by_role("spinbutton", name="Minutes for one goal")
+                    assert await duration.input_value() == "8"
+                    await duration.fill("3")
+                    trial = {"bake": 3}
+                    await try_move("Try estimate", 5, estimates=trial)
+                    await preview.get_by_role("heading", name="Bake a snack").wait_for()
+                    assert "Bake a snack · 3 min this visit" in await times.inner_text()
+                    await try_move("Skip goal for now", 5, ["bake"], trial)
+                    await preview.get_by_role("heading", name="Water seedlings").wait_for()
+                    await minutes.fill("6")
+                    await try_move("Bring back Bake a snack", 6, estimates=trial)
+                    await preview.get_by_role("heading", name="Bake a snack").wait_for()
+                    await try_move("Use saved estimates", 6)
+                    await preview.get_by_role("heading", name="Water seedlings").wait_for()
+                    await picker.select_option("bake")
+                    assert await duration.input_value() == "8"
+                    assert await history.locator("li").first.is_visible()
+                    assert await frame.get_by_text("Discovered · River fish 26", exact=True).is_visible()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await duration.fill("3")
+                    await times.get_by_role("button", name="Try estimate").click()
+                    await page.wait_for_function("requests.length === 1")
+                    stale = await page.evaluate("requests.shift()")
+                    wrong = await client.call_tool("what_should_i_do_next", {**planets[0], "minutes": 6})
+                    await deliver(id=stale["id"], result={"structuredContent": wrong.structuredContent})
+                    await preview.get_by_text("Couldn’t plan this visit.", exact=False).wait_for()
+                    await minutes.fill("5")
+                    await try_move("Find first move", 5)
                     await try_move("Skip goal for now", 5, ["water"])
                     restore = preview.get_by_role("button", name="Bring back Water seedlings")
                     await restore.wait_for()
