@@ -1,7 +1,8 @@
 {
   "sections": [
     {"id":"crops","rows":[
-      {"crop":{"eng":"Sunbean"},"seed":[{"name":{"eng":"Sun seeds"}}],"stages":2,"seed_price":7,"limit":2}
+      {"crop":{"eng":"Sunbean"},"seed":[{"name":{"eng":"Sun seeds"}}],"stages":2,"seed_price":7,"limit":2},
+      {"crop":{"eng":"Wheat"},"seed":[{"name":{"eng":"Wheat Seeds"}}],"seed_price":2,"limit":4}
     ]},
     {"id":"sunbean","title":{"eng":"Sunbean"},"rows":[
       {"grade":{"eng":"Regular"},"item":[{"name":{"eng":"Sunbean"}}]},

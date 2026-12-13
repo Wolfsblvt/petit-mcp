@@ -140,6 +140,28 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["In your plan · Check the plot for Regular growth"].waitForExistence(timeout: 5))
     }
 
+    func testTryASmallerMixWithoutSpendingTheTripBudget() {
+        let app = XCUIApplication()
+        openSampleGuide("Crop care", in: app)
+        openJournalRow("Plan seed shopping", in: app)
+        let budget = app.textFields["Dough available (optional)"]
+        XCTAssertTrue(budget.waitForExistence(timeout: 5))
+        for (field, value) in [(budget, "12"), (app.textFields["Seeds for Sunbean"], "2"),
+                               (app.textFields["Seeds for Wheat"], "5")] {
+            for _ in 0..<3 where !field.isHittable { app.swipeUp() }
+            field.tap()
+            field.typeText(value)
+            app.buttons["Done"].tap()
+        }
+        let smaller = app.buttons["Try this smaller list"]
+        XCTAssertTrue(smaller.waitForExistence(timeout: 5), app.debugDescription)
+        smaller.tap()
+        XCTAssertTrue(app.staticTexts["Reference total · 11 Dough · 1 left"].waitForExistence(timeout: 5))
+        XCTAssertEqual(budget.value as? String, "12")
+        XCTAssertEqual(app.textFields["Seeds for Wheat"].value as? String, "2")
+        XCTAssertEqual(app.textFields["Seeds for Sunbean"].value as? String, "1")
+    }
+
     func testCompareSeedQuantitiesWithATripBudget() {
         let app = XCUIApplication()
         openSampleGuide("Crop care", in: app)

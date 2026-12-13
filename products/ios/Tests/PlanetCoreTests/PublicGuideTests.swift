@@ -131,13 +131,24 @@ final class PublicGuideTests: XCTestCase {
         """#.utf8)
         let table = try JSONDecoder().decode(CropTable.self, from: data)
         let choices = table.seedEstimate(["Wheat": 3, "Rice": 2], availableDough: 9)
+        XCTAssertNil(choices.mix)
         XCTAssertEqual(choices.options.map(\.label), [
             "Keep 1 × Rice · 9 Dough total · 0 left", "Keep 1 × Wheat · 8 Dough total · 1 left"])
         let skip = table.seedEstimate(["Wheat": 1, "Rice": 1], availableDough: 2)
         XCTAssertEqual(skip.options.map(\.label), ["Skip Rice · 2 Dough total · 0 left"])
         let limited = table.seedEstimate(["Wheat": 5, "Rice": 1], availableDough: 12)
         XCTAssertEqual(limited.options.map(\.label), ["Keep 4 × Wheat · 11 Dough total · 1 left"])
-        XCTAssertTrue(table.seedEstimate(["Wheat": 5, "Rice": 6], availableDough: 20).options.isEmpty)
+        let both = table.seedEstimate(["Wheat": 5, "Rice": 6], availableDough: 20)
+        XCTAssertTrue(both.options.isEmpty)
+        XCTAssertEqual(both.mix?.crops, ["Rice": 4, "Wheat": 4])
+        let tight = try XCTUnwrap(table.seedEstimate(["Wheat": 5, "Rice": 3], availableDough: 7).mix)
+        XCTAssertEqual(tight.crops, ["Wheat": 2, "Rice": 1])
+        XCTAssertEqual(tight.total, 7)
+        XCTAssertEqual(tight.remaining, 0)
+        XCTAssertEqual(table.seedEstimate(["Wheat": 5, "Rice": 3], availableDough: 4).mix?.skipped, ["Rice"])
+        XCTAssertNil(table.seedEstimate(["Wheat": 5, "Rice": 3], availableDough: 0).mix)
+        XCTAssertNil(table.seedEstimate(["Wheat": 5, "Rice": 3], availableDough: nil).mix)
+        XCTAssertNil(table.seedEstimate(["Wheat": 5, "Other": 1], availableDough: 8).mix)
         XCTAssertTrue(table.seedEstimate(["Wheat": 5, "Other": 1], availableDough: 8).options.isEmpty)
     }
 
@@ -149,6 +160,9 @@ final class PublicGuideTests: XCTestCase {
             #"{"crops":{"Sun seeds":3},"available_dough":25}"#)
         XCTAssertTrue(priced.contains("Reference total · 21 Dough · 4 left"), priced)
         XCTAssertTrue(priced.contains("exceeds listed limit of 2"), priced)
+        let mixed = try await catalogue.perform("plan_seed_shopping", argumentsJSON:
+            #"{"crops":{"Sunbean":2,"Wheat":5},"available_dough":12}"#)
+        XCTAssertTrue(mixed.contains("1 × Sunbean, 2 × Wheat\n11 Dough total · 1 left"), mixed)
         let partial = try await catalogue.perform("plan_seed_shopping", argumentsJSON:
             #"{"crops":{"sunbean":1,"Other":2},"available_dough":0}"#)
         XCTAssertTrue(partial.contains("Known subtotal · 7 Dough · short by at least 7"), partial)
