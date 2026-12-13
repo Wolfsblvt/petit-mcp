@@ -200,6 +200,7 @@
             (args.birthdays_on && (!data.birthday_plan ||
               (data.birthday_plan.starting && data.birthday_plan.starting !== args.birthdays_on))) ||
             (args.creature_outing && data.matching_planets?.length === 1 && !data.outing_plan?.report) ||
+            (toolName === "plan_seed_shopping" && !matchesOrder(data, args)) ||
             (toolName === "plan_snowfall_keepsake" && !data.matches?.some(m => m.neighbor.ref === args.neighbor))) {
           planetStatus("Couldn’t open that " + viewName + ". Choose again or ask your assistant.");
           return;
@@ -212,6 +213,12 @@
         if (heading) { heading.tabIndex = -1; heading.focus(); }
         const selection = {};
         const labels = [];
+        if (toolName === "plan_seed_shopping") {
+          selection.crops = args.crops;
+          selection.available_dough = args.available_dough;
+          labels.push("this seed list " + JSON.stringify(args.crops),
+            args.available_dough == null ? "no trip budget override" : args.available_dough + " Dough for this trip");
+        }
         if (toolName === "plan_snowfall_keepsake") {
           selection.snowfall = data.player_report;
           labels.push("this Keepsake progress " + JSON.stringify(data.player_report));

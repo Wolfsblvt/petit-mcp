@@ -133,6 +133,8 @@ Ask “What can I sell from my bag if I keep two wheat?” The `plan_recorded_ha
 
 Ask “I want to bake four Gingerbread Cookies. What could I sell at my garden shop afterwards?” Give the sale tool `crafts_by_recipe` with the recipe slugs and craft counts, or give the first-move planner `crafts_before_sale` and your `shop_label`. The workspace allocates ingredients across all dishes before it prices the spare crops. If a dish is short, the plan identifies the unfilled slots. On the play card, choose the recipe under **Crafts before selling** and select **Recheck ingredients** to try another quantity against the same bag and shop. Zero skips the recipe for this comparison. The JSON play-plan endpoint accepts the same options. Shop labels are independent of planet IDs, so the planner asks which shop to use when you omit the label.
 
+The **Seed shopping** card in compatible assistants lets you adjust quantities and a trip budget for the same shop. A blank budget uses the selected planet’s recorded Dough when available. Zero is a budget of zero. The estimate leaves your wallet and bag unchanged.
+
 Ask “How much Dough should I bring for three Wheat Seeds and four Rice Seeds, and can I buy both in one visit?” with `plan_seed_shopping`. Give your market label to see the home shelf and seed listings you shared under it. The planner groups matching listings by visit code and shows when the board was read. A code can cover several requested seeds. Check the listing in game before traveling. You can get the catalogue estimate before sharing a market.
 
 To include visiting players’ seed listings, open the seed board in the local collector and preview it:

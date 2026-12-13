@@ -358,7 +358,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(guide.mimeType, "text/plain")
                     self.assertIn("what_should_i_do_next", guide.text)
                     tools = {t.name: t for t in (await session.list_tools()).tools}
-                    for name in ("what_should_i_do_next", "get_returning_player_brief", "plan_snowfall_keepsake"):
+                    for name in ("what_should_i_do_next", "get_returning_player_brief", "plan_snowfall_keepsake", "plan_seed_shopping"):
                         tool = tools[name]
                         self.assertEqual(tool.meta["securitySchemes"], [{"type": "oauth2", "scopes": [READ]}])
                         uri = tool.meta["ui"]["resourceUri"]

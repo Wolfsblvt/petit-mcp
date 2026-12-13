@@ -35,7 +35,7 @@ from .market import include_price_watches
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedRoster, SubmittedSeedBoard, SubmittedShop, workspace_market_inputs, workspace_watch_results
 from .progress import CollectionFocus, ReadingSource, collection_progress, collection_suggestion, compare_readings, progress_timeline
 from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, plan_goals, session_settings
-from .server import (CHANGES_VIEW, PLAY_PLAN_VIEW, SNOWFALL_VIEW, register_cards, GoalId, Language, READ_LOCAL, READ_SOURCE,
+from .server import (CHANGES_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SNOWFALL_VIEW, register_cards, GoalId, Language, READ_LOCAL, READ_SOURCE,
                      find_item_uses, get_catalogue_entry, match_catalogue_names,
                      plan_crop_care, plan_memo, plan_neighbor_visit, plan_recipe, plan_snowfall_keepsake, search_catalogue,
                      search_daily_tasks)
@@ -1239,10 +1239,10 @@ def application(settings: CommunitySettings, keys=None):
         """Read the latest home shop shared under this label, including the reported crop price deadline."""
         return await journal.latest_shop(player_subject(), label)
 
-    @app.tool(annotations=READ_SOURCE)
+    @app.tool(title="Plan seed shopping", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SEED_VIEW}})
     async def plan_seed_shopping(crops: seed_shopping.ShoppingList, shop_label: ShopLabel | None = None,
                                  language: Language = "eng", available_dough: ItemCount | None = None,
-                                 planet: Role | None = None) -> dict:
+                                 planet: Role | None = None) -> dict[str, Any]:
         """Estimate seed costs and group dated visits. Select a label for home or board sightings, and a planet or trip budget for funds."""
         player = player_subject()
         shop = await journal.latest_shop(player, shop_label) if shop_label else {"status": "no_label_selected"}

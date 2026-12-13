@@ -1,0 +1,115 @@
+    <section id="card" hidden>
+      <p class="label">Seed shopping · catalogue estimate</p>
+      <h1 id="total"></h1>
+      <p id="funds"></p>
+      <p class="source" id="wallet"></p>
+      <div id="order"></div>
+      <div id="stops"></div>
+      <p class="source">Miracle Parade prices and limits. Starmigo sightings are dated. Check price, stock and remaining allowance in game.</p>
+      <p class="source" id="planet-status" role="status" hidden></p>
+      <details id="progress" hidden>
+        <summary>Adjust quantities or budget</summary>
+        <form>
+          <fieldset>
+            <legend>Seeds to buy</legend>
+            <div id="quantities"></div>
+            <label>Trip budget in Dough <input id="dough" type="number" min="0" inputmode="numeric"></label>
+            <p class="source" id="trip-hint"></p>
+            <div class="options"><button>Recalculate</button></div>
+          </fieldset>
+        </form>
+      </details>
+    </section>
+    <script>
+    const toolName = "plan_seed_shopping";
+    const viewName = "seed estimate";
+
+    function matchesOrder(data, args) {
+      const entries = Object.entries(args.crops ?? {});
+      return data.status === "planned" && entries.length === data.seeds?.length &&
+        entries.every(([name, count]) => data.seeds.some(row => row.request === name && row.quantity === count)) &&
+        (args.available_dough == null ? data.budget?.source !== "supplied for this trip"
+          : data.budget?.source === "supplied for this trip" && data.budget.available_dough === args.available_dough) &&
+        (data.shop_label ?? null) === (args.shop_label ?? null);
+    }
+
+    function seenAt(stamp) {
+      return stamp && Number.isFinite(Date.parse(stamp))
+        ? new Date(stamp).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}) : "date unknown";
+    }
+
+    function seedLine(row) {
+      const block = element("div", "", "comparison");
+      const name = row.crop || row.request;
+      const price = row.reference_cost_dough == null ? "price unknown" : row.reference_cost_dough + " Dough";
+      block.append(element("h2", row.quantity + " × " + name + " · " + price));
+      const limit = row.listed_purchase_limit;
+      const notes = [];
+      if (row.reference_unit_price_dough != null) notes.push(row.reference_unit_price_dough + " each");
+      if (limit != null) notes.push((row.exceeds_listed_limit ? "Exceeds listed limit of " : "Listed limit ") + limit);
+      if (row.reference_match === "ambiguous") notes.push("Several matches. Check the seed name.");
+      if (row.item_identity || row.home.status === "ambiguous_item_ids") notes.push("Check matching item IDs");
+      else if (row.home.status === "on_home_shelf") notes.push("Seen at home · " + seenAt(row.home.observed_at));
+      if (notes.length) block.append(element("p", notes.join(" · "), "source"));
+      return block;
+    }
+
+    function render(result) {
+      const data = result?.structuredContent;
+      if (data?.status === "duplicate_crop") {
+        status("Combine the quantities for " + data.request + " into one entry.");
+        return;
+      }
+      if (result?.isError || data?.status !== "planned" || !data.seeds?.length || !data.budget) {
+        status("Ask your assistant for a seed estimate with crop names and quantities.");
+        return;
+      }
+      const budget = data.budget;
+      const partial = data.estimated_total_dough == null;
+      byId("total").textContent = partial ? "At least " + data.known_subtotal_dough + " Dough · some prices unknown"
+        : data.estimated_total_dough + " Dough in total";
+      let funds = budget.available_dough == null ? "No budget supplied or recorded." : budget.available_dough + " Dough available";
+      if (budget.short_by_at_least_dough) funds += " · short by " + (partial ? "at least " : "") + budget.short_by_at_least_dough;
+      if (budget.estimated_remaining_dough != null) funds += " · " + budget.estimated_remaining_dough + " left";
+      byId("funds").textContent = funds;
+      byId("wallet").textContent = [budget.source, budget.observed_at && seenAt(budget.observed_at),
+        data.shop_label && "Shop " + data.shop_label].filter(Boolean).join(" · ");
+      byId("order").replaceChildren(...data.seeds.map(seedLine));
+      const stops = byId("stops");
+      stops.replaceChildren();
+      if (data.listed_stops?.length) {
+        stops.append(element("h2", "Listed visits"), element("p", "Seed board · " + seenAt(data.seeds[0].board.observed_at), "source"));
+        for (const stop of data.listed_stops) stops.append(element("p", stop.visit_code + " · " + stop.requests.join(", ")));
+      }
+      planetStatus("");
+      byId("status").hidden = true;
+      byId("card").hidden = false;
+      const edit = byId("progress");
+      edit.hidden = !hostCapabilities.serverTools || !toolArguments || !matchesOrder(data, toolArguments);
+      if (edit.hidden) return;
+      const quantities = byId("quantities");
+      quantities.replaceChildren();
+      for (const row of data.seeds) {
+        const label = element("label", row.request);
+        const input = document.createElement("input");
+        input.type = "number";
+        input.inputMode = "numeric";
+        input.min = "1";
+        input.required = true;
+        input.value = row.quantity;
+        input.dataset.crop = row.request;
+        label.append(input);
+        quantities.append(label);
+      }
+      const dough = byId("dough");
+      dough.value = toolArguments.available_dough ?? "";
+      const blank = toolArguments.planet ? "use the selected planet’s recorded Dough if available" : "estimate without a budget";
+      byId("trip-hint").textContent = "Leave the budget blank to " + blank + ". Your assistant receives these choices. Saved counts stay the same.";
+      for (const field of edit.querySelectorAll("input")) field.max = String(Number.MAX_SAFE_INTEGER);
+      edit.querySelector("form").onsubmit = event => {
+        event.preventDefault();
+        const crops = Object.fromEntries([...quantities.querySelectorAll("input")].map(input => [input.dataset.crop, input.valueAsNumber]));
+        choose("this trip", {crops, available_dough: dough.value ? dough.valueAsNumber : null});
+      };
+    }
+    </script>

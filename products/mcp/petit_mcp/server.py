@@ -36,6 +36,7 @@ READ_LOCAL = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorld
 READ_SOURCE = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=True)
 PLAY_PLAN_VIEW = "ui://petit-planet/play-plan-v1.html"
 CHANGES_VIEW = "ui://petit-planet/changes-v1.html"
+SEED_VIEW = "ui://petit-planet/seed-shopping-v1.html"
 SNOWFALL_VIEW = "ui://petit-planet/snowfall-v1.html"
 CARD_META = {"ui": {"csp": {"connectDomains": [], "resourceDomains": []}}}
 _browser_lock = asyncio.Lock()
@@ -551,9 +552,9 @@ def get_returning_player_brief(since: AwareDatetime | None = None, uid: PlanetUi
                         "collector and has no planet identifier. Events between readings are unknown."}
 
 
-@mcp.tool(annotations=READ_SOURCE)
+@mcp.tool(title="Plan seed shopping", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SEED_VIEW}})
 async def plan_seed_shopping(crops: seed_shopping.ShoppingList, language: Language = "eng", available_dough: ItemCount | None = None,
-                             planet: PlanetRole | None = None) -> dict:
+                             planet: PlanetRole | None = None) -> dict[str, Any]:
     """Estimate seed costs and check dated sightings. Give a trip budget or select a planet for its recorded Dough."""
     records = journal().ingredient_counts(planet.uid, planet.server) if planet and available_dough is None else []
     return await seed_shopping.plan(crops, get_market_observation("shop"), get_market_observation("seed_list"), language,
@@ -873,6 +874,11 @@ def register_cards(app: FastMCP) -> None:
     def changes_view() -> str:
         """Compare independently dated planet and shop readings in a compatible assistant."""
         return _assistant_card("changes.html")
+
+    @app.resource(SEED_VIEW, title="Seed shopping", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+    def seed_view() -> str:
+        """Show reference costs, budget and dated shopping stops."""
+        return _assistant_card("seed-shopping.html")
 
     @app.resource(SNOWFALL_VIEW, title="Snowfall Keepsakes", mime_type="text/html;profile=mcp-app", meta=CARD_META)
     def snowfall_view() -> str:

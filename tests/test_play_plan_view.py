@@ -11,7 +11,7 @@ from unittest.mock import patch
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from petit_mcp import daily_tasks, farming, omnidex_rewards, price_history, shop_stock, snowfall
+from petit_mcp import daily_tasks, farming, omnidex_rewards, price_history, seed_shopping, shop_stock, snowfall
 from petit_mcp.journal import Journal
 from petit_mcp.server import plan_snowfall_keepsake, what_should_i_do_next
 
@@ -669,6 +669,60 @@ async def browser_specimen():
                     assert await page.evaluate("requests[3].params.structuredContent.crafts_before_sale") is None
                     await bag.locator("summary").click()
                     assert await crafts.input_value() == "0"
+
+                    source = (await client.read_resource("ui://petit-planet/seed-shopping-v1.html")).contents[0].text
+                    await page.evaluate("window.ready=false; window.requests=[]")
+                    await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
+                    await page.wait_for_function("window.ready")
+                    seed_table = [{"crop": {"eng": "Wheat"}, "seed": [{"name": {"eng": "Wheat Seeds"}}],
+                                   "seed_price": 2, "limit": 4}]
+                    shelf = {"observed_at": "2026-03-01T10:00:00Z", "facts": {"seeds": [{"name": "Wheat Seeds"}]}}
+                    board = {"observed_at": "2026-03-02T10:00:00Z", "facts": {"entries": [
+                        {"name": "Wheat Seeds", "stale_period": False, "visit_code": "Garden"},
+                        {"name": "Wheat Seeds", "stale_period": True, "visit_code": "Old Hill"}]}}
+
+                    async def estimate(args):
+                        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok",
+                                   "data": {"sections": [{"id": "crops", "rows": seed_table}]}}):
+                            data = await seed_shopping.plan(args["crops"], shelf, board, "eng",
+                                                           available_dough=args["available_dough"])
+                            return {**data, "shop_label": args["shop_label"]}
+
+                    trip = {"crops": {"Wheat": 5, "Other": 2}, "shop_label": "orchard", "available_dough": 8}
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": trip})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": await estimate(trip)})
+                    await frame.get_by_text("At least 10 Dough · some prices unknown").wait_for()
+                    card = frame.locator("#card")
+                    assert "short by at least 2" in await card.inner_text()
+                    assert "Exceeds listed limit of 4" in await card.inner_text()
+                    assert "Seen at home" in await card.inner_text()
+                    assert "Garden · Wheat" in await card.inner_text() and "Old Hill" not in await card.inner_text()
+                    await frame.get_by_text("Adjust quantities or budget").click()
+                    await frame.get_by_label("Wheat", exact=True).fill("2")
+                    await frame.get_by_label("Trip budget in Dough").fill("0")
+                    await frame.get_by_role("button", name="Recalculate").click()
+                    await page.wait_for_function("requests.length === 1")
+                    request = await page.evaluate("requests[0]")
+                    adjusted = {**trip, "crops": {"Wheat": 2, "Other": 2}, "available_dough": 0}
+                    assert request["params"] == {"name": "plan_seed_shopping", "arguments": adjusted}
+                    await deliver(id=request["id"], result={"structuredContent": await estimate(trip)})
+                    await frame.get_by_text("Choose again or ask your assistant.", exact=False).wait_for()
+                    await frame.get_by_role("button", name="Recalculate").click()
+                    await page.wait_for_function("requests.length === 2")
+                    await deliver(id=await page.evaluate("requests[1].id"), result={"structuredContent": await estimate(adjusted)})
+                    await page.wait_for_function("requests.length === 3")
+                    assert await page.evaluate("requests[2].params.structuredContent") == {
+                        "selected_shop": "orchard", "crops": adjusted["crops"], "available_dough": 0}
+                    assert "0 Dough available · short by at least 4" in await card.inner_text()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await frame.get_by_label("Trip budget in Dough").fill("")
+                    await frame.get_by_role("button", name="Recalculate").click()
+                    await page.wait_for_function("requests.length === 4")
+                    blank = await page.evaluate("requests[3]")
+                    assert blank["params"]["arguments"] == {**adjusted, "available_dough": None}
+                    await deliver(id=blank["id"], result={"structuredContent": await estimate(blank["params"]["arguments"])})
+                    await frame.get_by_text("No budget supplied or recorded.").wait_for()
+                    await page.wait_for_function("requests.length === 5")
 
                     source = (await client.read_resource("ui://petit-planet/snowfall-v1.html")).contents[0].text
                     await page.evaluate("window.ready=false; window.requests=[]")

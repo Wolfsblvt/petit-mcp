@@ -12,6 +12,8 @@ When a connected assistant supports MCP Apps, asking “What should I do first i
 
 Browser preview of the MCP card using a synthetic journal. The two lists are expanded.
 
+Ask “How much Dough for three Wheat Seeds and two Rice Seeds?” The **Seed shopping** card shows reference costs, budget and dated sightings. Choose **Adjust quantities or budget** to try another list size. A blank budget uses the selected planet’s recorded Dough when available. Zero means you have no Dough for this trip. Your assistant receives the new quantities and budget. Nothing is purchased or saved.
+
 For a [Snowfall Keepsake](source-coverage.md#season-of-snowfall-keepsakes), ask for a Neighbor or reward, then use **Browse rewards** to switch among matches. In an interactive card, **Update your estimate** lets you enter the last completed stage, amount left on the next stage, Archiboos on hand and Travel Pass status. Leave unknown amounts blank. Choose **Recalculate** to use those values for this Neighbor. Open Footprints count as possible earnings until you collect them.
 
 A move-in question uses separate evidence. Give your Starsea encounter count and Bond level to see the next step beside the reported progress and season cutoff.
