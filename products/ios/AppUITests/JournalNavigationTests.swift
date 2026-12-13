@@ -619,9 +619,15 @@ final class JournalNavigationTests: XCTestCase {
         let change = app.buttons["Change reminder"]
         // A newly authorized simulator can report a scheduling failure. Follow the offered retry
         // only after that explicit result, retaining the same time and notification identifier.
-        if app.staticTexts["Couldn’t schedule the reminder. Try again."].waitForExistence(timeout: 5) {
-            initial.tap()
-            app.buttons["15 minutes before"].tap()
+        let retry = app.staticTexts.matching(NSPredicate(format: "label IN %@", [
+            "Couldn’t confirm notification permission. Try again.",
+            "Couldn’t schedule the reminder. Try again."
+        ])).firstMatch
+        if retry.waitForExistence(timeout: 5) {
+            XCTContext.runActivity(named: retry.label) { _ in
+                initial.tap()
+                app.buttons["15 minutes before"].tap()
+            }
         }
         guard change.waitForExistence(timeout: 20) else {
             return XCTFail(system.alerts.debugDescription + app.debugDescription)

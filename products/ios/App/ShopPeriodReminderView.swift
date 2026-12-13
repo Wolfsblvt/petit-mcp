@@ -92,6 +92,11 @@ struct ShopPeriodReminderView: View {
                 feedback = "Allow notifications in Settings to schedule a reminder."
                 return
             }
+        } catch {
+            feedback = "Couldn’t confirm notification permission. Try again."
+            return
+        }
+        do {
             guard let end = reading.endsAt, let triggerDate = reading.reminderDate(minutesBeforeEnd: minutesBeforeEnd, at: .now) else {
                 feedback = "That reminder time has passed."
                 return
