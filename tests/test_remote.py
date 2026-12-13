@@ -105,6 +105,9 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIn("action", status["refresh_options"]["planet_card"][0])
                     goal = await session.call_tool("save_goal", {"id": "evening", "title": "Visit the orchard", "priority": 5, "minutes": 10})
                     self.assertFalse(goal.isError)
+                    self.assertEqual(goal.structuredContent, {"id": "evening", "status": "saved"})
+                    edited = await session.call_tool("edit_goal", {"id": "evening", "changes": {"note": "Near the gate"}})
+                    self.assertEqual(edited.structuredContent, {"id": "evening", "status": "updated"})
                 async with streamable_http_client(settings.public_url, http_client=client) as (read, write, _), ClientSession(read, write) as session:
                     await session.initialize()
                     response = await session.call_tool("what_should_i_do_next", {"minutes": 15})
@@ -114,6 +117,7 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(response.structuredContent[field], value, field)
                     self.assertIsNone(response.structuredContent.get("harvest_comparison"))
                     self.assertEqual(plan["session_plan"]["ordered_goal_ids"], ["evening"])
+                    self.assertEqual(plan["recommendations"][0]["note"], "Near the gate")
                     self.assertEqual(plan["session_plan"]["remaining_minutes"], 5)
                     category = next(row for row in plan["recommendations"] if "observed_at" in row)
                     self.assertEqual(datetime.fromisoformat(category["observed_at"]), datetime.fromisoformat(observed))
@@ -123,7 +127,9 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
                     for goal_id, expected in [("evening", "completed"), ("evening", "completed"), ("absent", "not_found")]:
                         result = await session.call_tool("finish_goal", {"id": goal_id})
                         self.assertEqual(json.loads(result.content[0].text), {"id": goal_id, "status": expected})
-                    goals = json.loads((await session.call_tool("list_goals", {})).content[0].text)["goals"]
-                    self.assertEqual(goals, [{"id": "evening", "title": "Visit the orchard", "priority": 5, "minutes": 10, "done": 1}])
+                        self.assertEqual(result.structuredContent, {"id": goal_id, "status": expected})
+                    goals = (await session.call_tool("list_goals", {})).structuredContent["goals"]
+                    self.assertEqual(goals, [{"id": "evening", "title": "Visit the orchard", "priority": 5, "minutes": 10,
+                                              "done": 1, "note": "Near the gate"}])
                     following = await session.call_tool("what_should_i_do_next", {"minutes": 15})
                     self.assertEqual(following.structuredContent["session_plan"]["ordered_goal_ids"], [])

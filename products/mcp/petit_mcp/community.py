@@ -36,7 +36,7 @@ from .harvest import (ConflictingHarvest, DoughTarget, Harvest, harvest_sale, in
 from .market import include_price_watches
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedRoster, SubmittedSeedBoard, SubmittedShop, workspace_market_inputs, workspace_watch_results
 from .progress import CollectionFocus, ReadingSource, collection_progress, collection_suggestion, compare_readings, progress_timeline
-from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, plan_goals, session_settings
+from .planning import GoalEdits, Minutes, PlayPlan, PlayPreferences, choose_planet_move, plan_goals, session_settings
 from .server import (CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SNOWFALL_VIEW, register_cards,
                      GoalId, Language, READ_LOCAL, READ_SOURCE,
                      find_item_uses, get_catalogue_entry, match_catalogue_names,
@@ -194,6 +194,7 @@ class CommunityJournal:
                 issuer text NOT NULL, player text NOT NULL, id text NOT NULL, title text NOT NULL,
                 priority smallint NOT NULL, minutes integer, done boolean NOT NULL,
                 PRIMARY KEY (issuer, player, id))""")
+            await conn.execute("ALTER TABLE petit_goals ADD COLUMN IF NOT EXISTS note text")
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_submitted_cards (
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 observed_at timestamptz NOT NULL, reported_source text NOT NULL, facts jsonb NOT NULL,
@@ -769,19 +770,41 @@ class CommunityJournal:
                 WHERE issuer=%s AND player=%s AND uid=%s AND server=%s""", role)
             return {"removed_observations": result.rowcount, "removed_rosters": roster.rowcount}
 
+    @staticmethod
+    async def _goal_rows(result) -> list[dict]:
+        """Keep goals without notes identical in list, plan and workspace exports."""
+        rows = await result.fetchall()
+        for row in rows:
+            if row["note"] is None:
+                del row["note"]
+        return rows
+
     async def list(self, player: str):
         async with self.connect() as conn:
-            result = await conn.execute("""SELECT id,title,priority,minutes,done FROM petit_goals
+            result = await conn.execute("""SELECT id,title,priority,minutes,done,note FROM petit_goals
                 WHERE issuer=%s AND player=%s ORDER BY done, priority DESC, id""", (self.settings.issuer, player))
-            return await result.fetchall()
+            return await self._goal_rows(result)
 
-    async def save(self, player, key, title, priority, minutes, done):
+    async def save(self, player, key, title, priority, minutes, done, note: str | None = None):
         async with self.connect() as conn:
-            await conn.execute("""INSERT INTO petit_goals (issuer,player,id,title,priority,minutes,done)
-                VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (issuer,player,id) DO UPDATE SET
-                title=excluded.title, priority=excluded.priority, minutes=excluded.minutes, done=excluded.done""",
-                               (self.settings.issuer, player, key, title, priority, minutes, done))
+            await conn.execute("""INSERT INTO petit_goals (issuer,player,id,title,priority,minutes,done,note)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (issuer,player,id) DO UPDATE SET
+                title=excluded.title, priority=excluded.priority, minutes=excluded.minutes, done=excluded.done,
+                note=CASE WHEN %s THEN excluded.note ELSE petit_goals.note END""",
+                               (self.settings.issuer, player, key, title, priority, minutes, done, note or None, note is not None))
         return {"id": key, "status": "saved"}
+
+    async def edit(self, player: str, key: str, changes: GoalEdits) -> dict:
+        """Apply supplied fields together, including an explicit null, without replacing the goal."""
+        fields = [name for name in ("title", "priority", "minutes", "done", "note") if name in changes]
+        if not fields:
+            raise ValueError("Choose at least one goal field to change.")
+        assignments = ", ".join(f"{name}=%s" for name in fields)
+        values = [changes[name] if name != "note" else changes[name] or None for name in fields]
+        async with self.connect() as conn:
+            result = await conn.execute(f"UPDATE petit_goals SET {assignments} WHERE issuer=%s AND player=%s AND id=%s",
+                                        (*values, self.settings.issuer, player, key))
+            return {"id": key, "status": "updated" if result.rowcount else "not_found"}
 
     async def finish(self, player: str, key: str) -> dict:
         async with self.connect() as conn:
@@ -800,7 +823,7 @@ class CommunityJournal:
         owner = (self.settings.issuer, player)
         async with self.connect() as conn:
             await conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
-            goals = await conn.execute("""SELECT id,title,priority,minutes,done FROM petit_goals
+            goals = await conn.execute("""SELECT id,title,priority,minutes,done,note FROM petit_goals
                 WHERE issuer=%s AND player=%s ORDER BY id""", owner)
             items = await conn.execute("""SELECT uid,server,item_id,quantity,observed_at,source FROM petit_ingredient_counts
                 WHERE issuer=%s AND player=%s ORDER BY uid,server,item_id""", owner)
@@ -810,7 +833,7 @@ class CommunityJournal:
                 WHERE issuer=%s AND player=%s ORDER BY label,observed_at""", owner)
             entries = await conn.execute("""SELECT uid,server,entry_id,name,state,category,note,observed_at
                 FROM petit_collection_entries WHERE issuer=%s AND player=%s ORDER BY uid,server,entry_id""", owner)
-            data = {"goals": await goals.fetchall(), "ingredient_counts": await items.fetchall(),
+            data = {"goals": await self._goal_rows(goals), "ingredient_counts": await items.fetchall(),
                     "shared_planet_observations": await cards.fetchall(), "home_shop_readings": await shops.fetchall()}
             data["collection_entries"] = await entries.fetchall()
             reports = await conn.execute("""SELECT uid,server,name,visited_at,gift,note FROM petit_neighbor_visits
@@ -1139,26 +1162,31 @@ def application(settings: CommunitySettings, keys=None):
         return await checkin.overview(None, 0, days_claimed)
 
     @app.tool(annotations=READ_LOCAL)
-    async def list_goals() -> dict:
+    async def list_goals() -> dict[str, Any]:
         """Read the goals saved in your hosted workspace."""
         return {"source": "player journal", "goals": await journal.list(player_subject())}
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=300)],
                         priority: Annotated[int, Field(ge=1, le=5)] = 3,
-                        minutes: Minutes | None = None, done: bool = False) -> dict:
-        """Save or replace one goal in your workspace. Requires planet.write."""
+                        minutes: Minutes | None = None, done: bool = False, note: Note | None = None) -> dict[str, Any]:
+        """Save or replace a goal. Omit note to keep it. Use edit_goal for partial changes. Requires planet.write."""
         if not title.strip():
             raise ValueError("Give the goal a title.")
-        return await journal.save(player_subject(write=True), id, title.strip(), priority, minutes, done)
+        return await journal.save(player_subject(write=True), id, title.strip(), priority, minutes, done, note)
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
+    async def edit_goal(id: GoalId, changes: GoalEdits) -> dict[str, Any]:
+        """Edit only supplied fields. Null clears minutes or note. Set done to false to reopen. Requires planet.write."""
+        return await journal.edit(player_subject(write=True), id, changes)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
-    async def finish_goal(id: GoalId) -> dict:
+    async def finish_goal(id: GoalId) -> dict[str, Any]:
         """Mark a goal the player finished and keep its title, priority and estimated minutes. Requires planet.write."""
         return await journal.finish(player_subject(write=True), id)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
-    async def delete_goal(id: GoalId) -> dict:
+    async def delete_goal(id: GoalId) -> dict[str, Any]:
         """Remove one of your saved goals. Requires planet.write."""
         return await journal.delete(player_subject(write=True), id)
 
@@ -1195,7 +1223,7 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
     async def watch_crop_price(label: ShopLabel, crop: WatchCrop,
-                               minimum_unit_bid: price_history.MinimumBid) -> dict:
+                               minimum_unit_bid: price_history.MinimumBid) -> dict[str, Any]:
         """Remember a minimum unit bid for one crop at a labeled market. Check it when asking for watches or a plan."""
         return await journal.watch_crop(player_subject(write=True), label, crop, minimum_unit_bid)
 
@@ -1205,7 +1233,7 @@ def application(settings: CommunitySettings, keys=None):
         return {"watches": await journal.watch_results(player_subject(), label)}
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
-    async def forget_crop_watch(label: ShopLabel, crop: WatchCrop) -> dict:
+    async def forget_crop_watch(label: ShopLabel, crop: WatchCrop) -> dict[str, Any]:
         """Forget your target for this crop at the selected market."""
         return await journal.forget_watch(player_subject(write=True), label, crop)
 

@@ -102,6 +102,10 @@ When planning a creature outing, supply the in-game season, clock hour, biome or
 
 Tell the assistant how much time you have. It fits your recorded goals into one budget in priority order, gives you the sequence and the minutes left, and identifies goals that still need an estimate. Additional collection suggestions draw on the Planet Cards you have shared.
 
+Try “Change watering to five minutes. Keep my note about starting by the pond.” With write access, the assistant can use `list_goals` to find the ID and `edit_goal` to change just `minutes`. For a one-time estimate, ask to try five minutes **for this visit only**. The planner uses `visit_estimates` and leaves the saved goal alone.
+
+An edit can also rename a goal, adjust its priority, change its note or reopen it with `done: false`. Use `null` to clear the estimate or note. A missing ID returns `not_found`. The first move and workspace export include saved goal notes. The workspace keeps your note when `save_goal` replaces a goal without supplying a new note.
+
 The authenticated `share_planet_observation` tool accepts one dated observation from a player's local collector. It selects the role, reported source, profile and aggregate Omnidex fields. The service records its provenance as a player-shared reading. Replaying a reading is safe. A later submission can add a missing section at the same timestamp, while conflicting values are reported to the caller.
 
 Ask for `list_planets` to see which readings you have shared. `get_saved_planet` takes the UID and server from that list. When one planet matches, `what_should_i_do_next` uses its most nearly complete Omnidex category alongside the goals that fit your session. `remove_shared_planet` deletes that planet's readings in your workspace. Collection counts do not identify individual discoveries.

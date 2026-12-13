@@ -485,7 +485,7 @@ async def plan_crafting_session(uid: PlanetUid, server: Region, crafts_by_recipe
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
 def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=300)],
               priority: Annotated[int, Field(ge=1, le=5)] = 3,
-              minutes: Minutes | None = None, done: bool = False, note: Note | None = None) -> dict:
+              minutes: Minutes | None = None, done: bool = False, note: Note | None = None) -> dict[str, Any]:
     """Create or replace a player goal. Priority 5 is highest. Omit note to keep it. Use edit_goal for partial changes."""
     if not title.strip():
         raise ValueError("Give the goal a title.")
@@ -493,25 +493,25 @@ def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=3
 
 
 @mcp.tool(annotations=READ_LOCAL)
-def list_goals() -> dict:
+def list_goals() -> dict[str, Any]:
     """List this player's recorded plans, including completed goals."""
     return {"source": "player journal", "goals": journal().list_goals()}
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
-def edit_goal(id: GoalId, changes: GoalEdits) -> dict:
+def edit_goal(id: GoalId, changes: GoalEdits) -> dict[str, Any]:
     """Change only the named fields of an existing goal. Null clears minutes or note. Set done to false to reopen it."""
     return journal().edit_goal(id, changes)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
-def finish_goal(id: GoalId) -> dict:
+def finish_goal(id: GoalId) -> dict[str, Any]:
     """Mark a goal the player finished. Preserve its title, priority and estimated minutes in their journal."""
     return {"id": id, "status": "completed" if journal().finish_goal(id) else "not_found"}
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
-def delete_goal(id: GoalId) -> dict:
+def delete_goal(id: GoalId) -> dict[str, Any]:
     """Remove one local player goal by its stable ID."""
     return journal().delete_goal(id)
 
@@ -727,13 +727,13 @@ def list_crop_watches() -> dict[str, Any]:
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
 def watch_crop_price(crop: Annotated[str, Field(min_length=1, max_length=100)],
-                     minimum_unit_bid: price_history.MinimumBid) -> dict:
+                     minimum_unit_bid: price_history.MinimumBid) -> dict[str, Any]:
     """Remember or update the minimum unit price you want for a crop. Evaluated when you ask for a plan or watches."""
     return journal().watch_crop(crop, minimum_unit_bid)
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
-def forget_crop_watch(crop: str) -> dict:
+def forget_crop_watch(crop: str) -> dict[str, Any]:
     """Remove the saved price target for one crop name or item ID."""
     return journal().forget_crop(crop)
 
