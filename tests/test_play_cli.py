@@ -823,7 +823,8 @@ class TerminalPlan(unittest.TestCase):
         now = datetime.now().astimezone()
         common = {"source": "Starmigo", "visit": "fixture", "observed_at": now.isoformat()}
         shop = {"crops": [{"id": 1, "name": "Wheat", "unit_price": 17}], "crop_refresh_end_unix": int(now.timestamp()) + 600}
-        board = {"entries": [{"id": 1, "unit_price": 22, "visit_code": "Garden", "stale_period": False}]}
+        board = {"entries": [{"id": 1, "unit_price": 22, "visit_code": "Garden", "stale_period": False},
+                             {"id": 1, "unit_price": 20, "visit_code": "Hill", "stale_period": False}]}
         for kind, facts in [("shop", shop), ("crop_list", board)]:
             (state / (kind + ".json")).write_text(json.dumps({**common, "kind": kind, "facts": facts}))
         watch_crop_price("Wheat", 20)
@@ -835,6 +836,8 @@ class TerminalPlan(unittest.TestCase):
             self.assertIn("1. Check your price watch for Wheat", plan)
             self.assertIn("This price period ends during your visit.", plan)
             self.assertIn("Visit code: Garden", plan)
+            self.assertIn("Backup: Hill | 20 Dough per unit", plan)
+            self.assertIn("Home: 17 Dough per unit | 3 below target", plan)
             self.assertIn("price period ends ", plan)
             self.assertIn("2. Plant fruit", plan)
         self.assertIn("Your session: 12 minutes", finished)

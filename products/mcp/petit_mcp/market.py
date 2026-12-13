@@ -89,10 +89,24 @@ def watch_result(watch: dict, shop: dict, board: dict) -> dict:
     result.update(location="home", observed_at=shop["observed_at"], board_compared=joint, item_id=quotes["item_id"])
     if bids and (price is None or bids[0]["unit_price"] > price):
         price = bids[0]["unit_price"]
-        result.update(location="board", visit_code=bids[0].get("visit_code"), observed_at=board["observed_at"])
+        code = bids[0].get("visit_code")
+        result.update(location="board", visit_code=code.strip() if isinstance(code, str) else None,
+                      observed_at=board["observed_at"])
     result["unit_bid"] = price
     result["period_ends_unix"] = unix_seconds(shop["facts"]["crop_refresh_end_unix"])
     if price >= watch["minimum_unit_bid"]:
+        if result["location"] == "board":
+            home = quotes["home_unit_bid"]
+            result.update(home_unit_bid=home, home_observed_at=shop["observed_at"])
+            # Only offer a different, reachable buyer who also beats staying home.
+            primary = result["visit_code"]
+            for bid in bids:
+                code = bid.get("visit_code")
+                if bid["unit_price"] < watch["minimum_unit_bid"] or (home is not None and bid["unit_price"] <= home):
+                    break
+                if isinstance(code, str) and code.strip() and code.strip() != primary:
+                    result["backup_buyer"] = {"visit_code": code.strip(), "unit_bid": bid["unit_price"]}
+                    break
         return {**result, "status": "target_met"}
     if any(bid >= watch["minimum_unit_bid"] for bid in home_conflicts) or any(
             max(prices) >= watch["minimum_unit_bid"] for prices in conflicts.values()):

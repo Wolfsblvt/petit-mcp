@@ -112,6 +112,25 @@
       return row;
     }
 
+    function appendWatchAlternatives(block, watch) {
+      if (watch?.status !== "target_met" || watch.location !== "board") return;
+      const backup = watch.backup_buyer;
+      if (backup?.visit_code) {
+        block.append(visitCode(backup.visit_code, "Backup · ", " · " + backup.unit_bid + "\u00a0Dough\u00a0each"));
+      }
+      if (Number.isFinite(watch.home_unit_bid)) {
+        const gap = watch.minimum_unit_bid - watch.home_unit_bid;
+        const verdict = gap > 0 ? gap + " below target" : "also meets target";
+        const line = element("p", "Home · " + watch.home_unit_bid + " Dough each · " + verdict);
+        block.append(line);
+        if (watch.home_observed_at && watch.home_observed_at !== watch.observed_at) {
+          appendMoveFacts(block, {observed_at: watch.home_observed_at, source: "Home shop"});
+        }
+      } else if (watch.home_unit_bid === null) {
+        block.append(element("p", "No confirmed home bid for this grade.", "source"));
+      }
+    }
+
     // Each card shows one visit. Only the displayed plan changes when its quotes expire.
     let visitClock;
     function appendVisitTiming(container, rows, budget, showLead) {

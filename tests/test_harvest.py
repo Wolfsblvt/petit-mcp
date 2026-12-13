@@ -132,6 +132,33 @@ class HarvestSales(unittest.TestCase):
         self.board["visit"] = "different"
         self.assertEqual(self.plan(("Corn", 1))["status"], "needs_joint_refresh")
 
+    def test_backup_watch_bid_must_beat_home_and_meet_the_same_target(self):
+        def watch(target):
+            return watch_result({"crop": "Wheat", "minimum_unit_bid": target}, self.shop, self.board)
+
+        # A visible top price without a code still needs a reachable alternative.
+        anonymous = watch(7)
+        self.assertIsNone(anonymous["visit_code"])
+        self.assertEqual(anonymous["backup_buyer"], {"visit_code": "Garden", "unit_bid": 8})
+        self.board["facts"]["entries"] = []
+        self.offer("Garden", 1, 21)
+        self.offer(" Garden ", 1, 21)
+        self.offer("Disputed", 1, 25)
+        self.offer("Disputed", 1, None)
+        self.offer("Above", 2, 99)
+        self.offer("Hill", 1, 17)
+        self.offer("Elsewhere", 1, 50, stale=True)
+        hit = watch(17)
+        self.assertEqual((hit["visit_code"], hit["unit_bid"], hit["home_unit_bid"]), ("Garden", 21, 5))
+        self.assertEqual(hit["home_observed_at"], self.shop["observed_at"])
+        self.assertEqual(hit["backup_buyer"], {"visit_code": "Hill", "unit_bid": 17})
+        self.assertNotIn("backup_buyer", watch(18))
+        self.shop["facts"]["crops"][0]["unit_price"] = 17
+        self.assertNotIn("backup_buyer", watch(16))
+        self.shop["crop_period_expired"] = True
+        self.assertNotIn("visit_code", watch(17))
+        self.assertNotIn("backup_buyer", watch(17))
+
     def test_incomplete_duplicate_cannot_confirm_a_sale_or_trigger_a_watch(self):
         self.board["facts"]["entries"] = []
         self.offer("Garden", 1, 21)

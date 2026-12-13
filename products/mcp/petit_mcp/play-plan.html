@@ -1363,6 +1363,7 @@
       }
       if (row.note) block.append(element("p", row.note));
       if (row.visit_code) block.append(visitCode(row.visit_code));
+      if (row.watch) appendWatchAlternatives(block, row.watch);
       appendMoveFacts(block, row);
       if (hostCapabilities.serverTools && toolArguments &&
           noteCategories.includes(row.category) &&

@@ -1557,9 +1557,13 @@ async def browser_specimen():
                     assert request["params"] == {"name": "what_should_i_do_next", "arguments": planets[0]}
                     renewed = {"matching_planets": [planets[0]], "recommendations": [
                         {"action": "Check your price watch for Wheat.", "expires_unix": deadline + 3600,
-                         "visit_code": "New Hill"}]}
+                         "visit_code": "New Hill", "watch": {"status": "target_met", "location": "board",
+                             "home_unit_bid": 17, "minimum_unit_bid": 16,
+                             "backup_buyer": {"visit_code": "Brook", "unit_bid": 18}}}]}
                     await deliver(id=request["id"], result={"structuredContent": renewed})
                     await frame.get_by_text("Visit code: New Hill", exact=True).wait_for()
+                    await frame.get_by_text("Home · 17 Dough each · also meets target").wait_for()
+                    await check_code_copy(frame, "Brook")
                     assert not await closed.count()
 
                     # Checkpoints change on a saved card without requesting another plan or losing edits.
@@ -2168,7 +2172,8 @@ async def browser_specimen():
                     shop_path.write_text(json.dumps({**common, "kind": "shop", "facts": {
                         "crop_refresh_end_unix": cutoff, "crops": [{"id": 1, "name": "Wheat", "unit_price": 13}]}}))
                     board_path.write_text(json.dumps({**common, "kind": "crop_list", "facts": {"entries": [
-                        {"id": 1, "name": "Wheat", "unit_price": 21, "stale_period": False, "visit_code": "North Hill"}]}}))
+                        {"id": 1, "name": "Wheat", "unit_price": 21, "stale_period": False, "visit_code": "North Hill"},
+                        {"id": 1, "name": "Wheat", "unit_price": 20, "stale_period": False, "visit_code": "South Farm"}]}}))
                     saved = await client.call_tool("watch_crop_price", {"crop": "Wheat", "minimum_unit_bid": 20})
                     assert not saved.isError
                     check = frame.get_by_role("button", name="Check my price watches")
@@ -2182,6 +2187,9 @@ async def browser_specimen():
                     await frame.get_by_text("Target met · 21 Dough each on the board").wait_for()
                     await frame.get_by_text("Visit code · North Hill").wait_for()
                     await check_code_copy(frame, "North Hill")
+                    await frame.get_by_text("Home · 13 Dough each · 7 below target").wait_for()
+                    assert (await frame.locator(".watch-offer").inner_text()).count("Observed ") == 1
+                    await check_code_copy(frame, "South Farm")
                     shop_path.unlink()
                     board_path.unlink()
                     await frame.get_by_role("button", name="Try Wheat target at home").click()
@@ -2199,6 +2207,8 @@ async def browser_specimen():
                     await page.clock.fast_forward(600_000)
                     await frame.get_by_text("Offer expired. Check a fresh reading.").wait_for(timeout=3000)
                     assert "North Hill" not in await frame.locator("#shop").inner_text()
+                    assert "South Farm" not in await frame.locator("#shop").inner_text()
+                    assert not await frame.get_by_role("button", name="Copy code for South Farm").count()
                     assert await page.evaluate("requests.length") == 2
                     await page.evaluate("window.requests=[]")
                     await client.call_tool("forget_crop_watch", {"crop": "Wheat"})
@@ -2424,11 +2434,13 @@ async def browser_specimen():
                     await deliver(id=shared_check["id"], result={"structuredContent": {"watches": mixed}})
                     await frame.get_by_text("Couldn’t check watches for this shop.", exact=False).wait_for()
                     assert "North Hill" not in await frame.locator("#shop").inner_text()
+                    assert "South Farm" not in await frame.locator("#shop").inner_text()
                     await check.click()
                     await page.wait_for_function("requests.length === 2")
                     correct = [{**row, "label": "orchard", "period_ends_unix": cutoff + 3600} for row in mixed]
                     await deliver(id=await page.evaluate("requests[1].id"), result={"structuredContent": {"watches": correct}})
                     await frame.get_by_text("Visit code · North Hill").wait_for()
+                    await frame.get_by_text("Backup · South Farm · 20 Dough each").wait_for()
                     await frame.get_by_role("button", name="Try Wheat target at home").click()
                     await page.wait_for_function("requests.length === 3")
                     selected_target = await page.evaluate("requests[2]")
@@ -2447,6 +2459,8 @@ async def browser_specimen():
                     observed = await iframe.evaluate("f => f.contentWindow.Date.now() / 1000")
                     price = {"matching_planets": [chosen], "shop_label": "orchard", "session_plan": {"available_minutes": 8},
                              "recommendations": [{"action": "Check wheat", "visit_code": "PRIVATE", "note": "PRIVATE",
+                                                  "watch": {"status": "target_met", "location": "board",
+                                                            "backup_buyer": {"visit_code": "PRIVATE backup", "unit_bid": 20}},
                                                   "reason": "Wheat met the target.", "watch_summary": "Wheat met the target.",
                                                   "expires_unix": observed + 600},
                                                  {"action": "Water", "goal_id": "garden", "estimated_minutes": 5}]}

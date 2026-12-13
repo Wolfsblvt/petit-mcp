@@ -348,6 +348,8 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
             lines.append(f"   {label} | counted {counted} | gift reported {gifted}")
         if rec.get("visit_code"):
             lines.append("   Visit code: " + plain(rec["visit_code"]))
+        if rec.get("watch"):
+            lines.extend(watch_alternatives(rec["watch"]))
         if rec.get("creature_outing"):
             trip = plan["outing_plan"]
             report = trip["report"]
@@ -1691,6 +1693,22 @@ def session_kitchen(args: argparse.Namespace) -> bool:
             print(plain(str(error)))
 
 
+def watch_alternatives(watch: dict) -> list[str]:
+    """Keep fallback bids with the watch that reached its target."""
+    lines = []
+    if backup := watch.get("backup_buyer"):
+        lines.append(f"   Backup: {plain(backup['visit_code'])} | {backup['unit_bid']} Dough per unit")
+    if "home_unit_bid" in watch:
+        home = watch["home_unit_bid"]
+        if home is None:
+            lines.append("   No confirmed home bid for this grade.")
+        else:
+            gap = watch["minimum_unit_bid"] - home
+            verdict = f"{gap} below target" if gap > 0 else "also meets target"
+            lines.append(f"   Home: {home} Dough per unit | {verdict} | {observation_time(watch['home_observed_at'])}")
+    return lines
+
+
 def show_price_watches() -> None:
     """Include unmet and unresolved targets so a player can correct them."""
     statuses = {"target_met": "Target met", "below_target": "Below target",
@@ -1705,11 +1723,15 @@ def show_price_watches() -> None:
         parts = [plain(row["crop"]), f"target {row['minimum_unit_bid']} Dough per unit", statuses[row["status"]]]
         if "unit_bid" in row:
             parts.append(f"{row['location']} {row['unit_bid']}")
+        if row["status"] == "target_met" and row.get("visit_code"):
+            parts.append("Visit code: " + plain(row["visit_code"]))
         if choices := row.get("choices"):
             parts.append("IDs: " + ", ".join(plain(str(item["id"])) for item in choices))
         if row.get("observed_at"):
             parts.append("observed " + observation_time(row["observed_at"]))
         print(" | ".join(parts))
+        for line in watch_alternatives(row):
+            print(line)
 
 
 def show_crop_history(crop: str, minimum_unit_bid: int | None = None) -> None:

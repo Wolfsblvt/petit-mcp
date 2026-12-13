@@ -1075,6 +1075,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 match, = watched["structuredContent"]["watches"]
                 self.assertEqual((match["label"], match["item_id"]), ("garden", "8"))
                 self.assertEqual((match["status"], match["unit_bid"], match["visit_code"]), ("target_met", 9, "alice-fixture"))
+                self.assertEqual(match["home_unit_bid"], 5)
+                self.assertEqual(datetime.fromisoformat(match["home_observed_at"]), datetime.fromisoformat(pair["home_observed_at"]))
+                self.assertNotIn("backup_buyer", match)
                 self.assertEqual((await answer(other, "list_crop_watches"))["watches"][0]["status"], "below_target")
                 plan = await answer(reader, "what_should_i_do_next")
                 self.assertEqual(plan["recommendations"][0]["watch"]["minimum_unit_bid"], 8)

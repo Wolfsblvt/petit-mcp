@@ -284,7 +284,7 @@ Before deciding what to sell, you can ask “I want Plump Wheat. My Farming Skil
 
 Tell the assistant “Watch Wheat at garden for a unit bid of at least 8.” Use the label you chose when sharing that market. You can save the target before sharing a reading, update it later or ask to forget it. Ask which watches are met, or ask what to do next. A matching bid includes the label, observation time, price and target. A board match also includes the visit code when the listing has one.
 
-On **What changed?**, choose a shared shop and tap **Check my price watches**. This checks only that shop’s latest saved prices. When the matching grade is available in **Home price history**, try the target there to compare earlier home bids. This keeps the watch unchanged. A buyer’s offer and code disappear when the price period ends.
+On **What changed?**, choose a shared shop and tap **Check my price watches**. This checks only that shop’s latest saved prices. When the matching grade is available in **Home price history**, try the target there to compare earlier home bids. This keeps the watch unchanged. When a buyer meets your target, the card also checks the home bid. A backup buyer must meet the same minimum and beat any confirmed home bid. Both codes disappear when the price period ends.
 
 The assistant checks the most recent shared home crop observation for each watched label. A board can contribute visiting prices only when it came with that home reading. Expired prices need a new reading. You can keep different targets at different markets. If you ask for advice on a particular planet, supply its market label to include its price watches. Hosted watches are checked when you ask.
 

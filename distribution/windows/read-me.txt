@@ -72,6 +72,9 @@ extra gifts. Your visit reports, birthday check and recipes stay in place.
 Type prices to check home bids and price targets. Try history Wheat or
 watch Wheat 20 for a target of 20 Dough per unit. Use the displayed ID
 when names overlap. Type remove Wheat to clear the target.
+If a buyer meets your target, check the home bid and any backup code
+before traveling. A backup must meet your target and beat the home
+price when known. Confirm both bids in game.
 
 To compare a harvest, enter these lines at the main prompt:
 
