@@ -179,14 +179,67 @@ def item_summary(item: dict, language: str) -> dict:
             "name": localized(item.get("name"), language)}
 
 
+async def cooking_uses(item_id: str, language: str) -> dict:
+    """Combine explicit cooking links with exact ingredient labels. A label alone cannot confirm a grade."""
+    if not re.fullmatch(r"forage\.[0-9]{1,24}", item_id):
+        raise ValueError("Choose a public ingredient ID such as forage.30215.")
+    langs = "eng" if language == "eng" else f"{language},eng"
+    result = await fetch("/entities", ids=item_id, langs=langs)
+    if result["status"] != "ok":
+        return result
+    rows = result.pop("data")
+    item = next((r for r in rows if isinstance(r, dict) and r.get("id") == item_id), None) if isinstance(rows, list) else None
+    if not item:
+        return {"status": "ingredient_not_found", "source": SOURCE}
+    links = item.get("cooksInto") or []
+    classes = item.get("countsAs") or []
+    if not isinstance(links, list) or not isinstance(classes, list):
+        return {"status": "source_schema_changed", "source": SOURCE}
+    linked = {row["id"]: {**item_summary(row, language), "match": "recipe_link"} for row in links
+              if isinstance(row, dict) and re.fullmatch(r"recipe\.[0-9]+", str(row.get("id")))}
+    names = (localized(row.get("name"), "eng") for row in [item, *classes] if isinstance(row, dict))
+    labels = {name_key(name) for name in names if isinstance(name, str) and name.strip()}
+    index = await fetch("/recipe", langs=langs)
+    recipes = index.get("data")
+    if not isinstance(recipes, list) or not recipes:
+        failure = index if index["status"] != "ok" else {"status": "source_schema_changed", "source": SOURCE}
+        if not linked:
+            return failure
+        result["recipe_index_status"] = failure["status"]
+        recipes = []
+    for recipe in recipes:
+        if not isinstance(recipe, dict) or not re.fullmatch(r"recipe\.[0-9]+", str(recipe.get("id"))):
+            continue
+        key = recipe["id"]
+        if key in linked:
+            linked[key] = {**item_summary(recipe, language), "match": "recipe_link"}
+            continue
+        fields = recipe.get("extra")
+        if not isinstance(fields, list):
+            continue
+        ingredients = next((localized(f.get("value"), "eng") for f in fields if isinstance(f, dict)
+                            and localized(f.get("label"), "eng") == "Ingredients"), None)
+        if isinstance(ingredients, str) and any(name_key(s) in labels for s in ingredients.split("+")):
+            linked[key] = {**item_summary(recipe, language), "match": "ingredient_label"}
+    return {**result, "item": item_summary(item, language), "recipes": linked,
+            "coverage": "Cooking links may be incomplete. Ingredient labels are leads. Check exact alternatives "
+                        "and grades in the recipe before setting anything aside."}
+
+
 async def item_uses(item_id: str, language: str, relation: str | None, limit: int, offset: int) -> dict:
     """Look up gift recipients, recipes and other published links to one public inventory item."""
     identity = PUBLIC_ITEM.fullmatch(item_id)
     if not identity:
         raise ValueError("Choose a public item ID from catalogue search, such as forage.50000.")
-    result = await fetch(f"/{identity[1]}/{item_id}/backlinks", langs=language)
-    if result["status"] != "ok":
-        return result
+    cooking = identity[1] == "forage" and relation in (None, "cooksInto")
+    if cooking and relation == "cooksInto":
+        result = {"status": "ok", "source": SOURCE, "data": []}
+    else:
+        result = await fetch(f"/{identity[1]}/{item_id}/backlinks", langs=language)
+        if result["status"] != "ok":
+            if not cooking:
+                return result
+            result = {"status": "partial", "source": SOURCE, "backlinks_status": result["status"], "data": []}
     groups = result.pop("data")
     if not isinstance(groups, list):
         return {"status": "source_schema_changed", "source": SOURCE}
@@ -202,6 +255,20 @@ async def item_uses(item_id: str, language: str, relation: str | None, limit: in
         uses.append({"relation": group["relation"], "reported_count": len(rows),
                      "entries": [item_summary(row, language) for row in rows[offset:offset + limit]],
                      "next_offset": offset + limit if offset + limit < len(rows) else None})
+    if cooking:
+        dishes = await cooking_uses(item_id, language)
+        if dishes["status"] != "ok":
+            if not uses:
+                return dishes
+            result.update(status="partial", cooking_status=dishes["status"])
+        else:
+            entries = list(dishes["recipes"].values())
+            uses.append({"relation": "cooksInto", "reported_count": len(entries),
+                         "entries": entries[offset:offset + limit], "coverage": dishes["coverage"],
+                         "observed_at": dishes.get("observed_at"),
+                         "next_offset": offset + limit if offset + limit < len(entries) else None})
+            if "recipe_index_status" in dishes:
+                result.update(status="partial", recipe_index_status=dishes["recipe_index_status"])
     return {**result, "item_id": item_id, "uses": uses,
             "coverage": "Relationships reported by the catalogue. An empty result leaves other uses unknown. "
                         "A listed use does not establish a recipe unlock, a Neighbor encounter or stock."}

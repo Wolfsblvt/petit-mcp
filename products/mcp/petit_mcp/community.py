@@ -961,20 +961,26 @@ def application(settings: CommunitySettings, keys=None):
     @app.tool(annotations=READ_SOURCE)
     async def plan_dish_discoveries(uid: PlanetUid, server: Region, chef_level: recipes.ChefLevel | None = None,
                                     cookware: recipes.Cookware | None = None, language: Language = "eng",
-                                    limit: Annotated[int, Field(ge=1, le=25)] = 8, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
-        """Suggest catalogue dishes suitable for your Chef Level and cookware using this planet's collection journal."""
+                                    limit: Annotated[int, Field(ge=1, le=25)] = 8, offset: Annotated[int, Field(ge=0)] = 0,
+                                    ingredient_id: recipes.IngredientId | None = None) -> dict:
+        """Find dishes missing from this planet's journal. Optionally filter by a forage ingredient ID.
+        Check ingredient labels against plan_recipe before assuming a grade fits."""
         states = await journal.recipe_collection_states(player_subject(), uid, server)
-        return await recipes.discoveries(states, chef_level, cookware, language, limit, offset)
+        return await recipes.discoveries(states, chef_level, cookware, language, limit, offset,
+                                         ingredient_id=ingredient_id)
 
     @app.tool(annotations=READ_SOURCE)
     async def find_dishes_from_my_bag(uid: PlanetUid, server: Region, chef_level: recipes.ChefLevel | None = None,
                                       cookware: recipes.Cookware | None = None, language: Language = "eng",
-                                      limit: Annotated[int, Field(ge=1, le=12)] = 6, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
-        """Compare cooking alternatives independently against counts in your selected planet's workspace bag."""
+                                      limit: Annotated[int, Field(ge=1, le=12)] = 6, offset: Annotated[int, Field(ge=0)] = 0,
+                                      ingredient_id: recipes.IngredientId | None = None) -> dict:
+        """Compare dishes against dated bag counts. Optionally filter by a forage ingredient ID.
+        A listed alternative can fit a slot even if another stack was used in the estimate."""
         player = player_subject()
         states = await journal.recipe_collection_states(player, uid, server)
         records = await journal.ingredient_counts(player, uid, server)
-        return await recipes.pantry_dishes(states, records, uid, server, chef_level, cookware, language, limit, offset)
+        return await recipes.pantry_dishes(states, records, uid, server, chef_level, cookware, language, limit, offset,
+                                           ingredient_id=ingredient_id)
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | None = None,

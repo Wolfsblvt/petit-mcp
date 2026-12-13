@@ -230,7 +230,8 @@ async def plan_memo(query: Name | None = None, neighbor: Name | None = None, lan
 @mcp.tool(annotations=READ_SOURCE)
 async def find_item_uses(item_id: ItemId, language: Language = "eng", relation: Annotated[str, Field(min_length=1, max_length=80)] | None = None,
                          limit: Annotated[int, Field(ge=1, le=50)] = 10, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
-    """Find who loves an item or what uses it. Page within a returned relation, such as lovedBy or usedIn."""
+    """Find gift, craft and dish uses. Page within lovedBy, usedIn or cooksInto. Verify ingredient_label
+    leads against plan_recipe before assuming an ingredient grade fits."""
     return await catalogue.item_uses(item_id, language, relation, limit, offset)
 
 
@@ -352,20 +353,26 @@ def list_collection_entries(uid: PlanetUid, server: Region, state: EntryState | 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_dish_discoveries(uid: PlanetUid, server: Region, chef_level: recipes.ChefLevel | None = None,
                                 cookware: recipes.Cookware | None = None, language: Language = "eng",
-                                limit: Annotated[int, Field(ge=1, le=25)] = 8, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
-    """Suggest dishes for your stated Chef Level and cookware, prioritizing wanted recipes on this planet."""
+                                limit: Annotated[int, Field(ge=1, le=25)] = 8, offset: Annotated[int, Field(ge=0)] = 0,
+                                ingredient_id: recipes.IngredientId | None = None) -> dict:
+    """Find dishes missing from this planet's journal. Optionally filter by a forage ingredient ID.
+    Check ingredient labels against plan_recipe before assuming a grade fits."""
     states = journal().recipe_collection_states(uid, server)
-    return await recipes.discoveries(states, chef_level, cookware, language, limit, offset)
+    return await recipes.discoveries(states, chef_level, cookware, language, limit, offset,
+                                     ingredient_id=ingredient_id)
 
 
 @mcp.tool(annotations=READ_SOURCE)
 async def find_dishes_from_my_bag(uid: PlanetUid, server: Region, chef_level: recipes.ChefLevel | None = None,
                                   cookware: recipes.Cookware | None = None, language: Language = "eng",
-                                  limit: Annotated[int, Field(ge=1, le=12)] = 6, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
-    """Compare cooking alternatives against this planet's bag. Follow next_offset to check another page."""
+                                  limit: Annotated[int, Field(ge=1, le=12)] = 6, offset: Annotated[int, Field(ge=0)] = 0,
+                                  ingredient_id: recipes.IngredientId | None = None) -> dict:
+    """Compare dishes against dated bag counts. Optionally filter by a forage ingredient ID.
+    A listed alternative can fit a slot even if another stack was used in the estimate."""
     book = journal()
     return await recipes.pantry_dishes(book.recipe_collection_states(uid, server), book.ingredient_counts(uid, server),
-                                       uid, server, chef_level, cookware, language, limit, offset)
+                                       uid, server, chef_level, cookware, language, limit, offset,
+                                       ingredient_id=ingredient_id)
 
 
 @mcp.tool(annotations=READ_SOURCE)

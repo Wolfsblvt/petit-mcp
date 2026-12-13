@@ -1100,6 +1100,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 await answer(bob, "record_collection_entry", {**dish, "state": "discovered"})
                 try:
                     async def catalogue_read(path, **params):
+                        if path == "/entities" and params.get("ids") == "forage.5":
+                            return {"status": "ok", "data": [{"id": "forage.5", "cooksInto": [{"id": "recipe.15"}]}]}
+                        if path == "/recipe":
+                            return {"status": "ok", "data": [{"id": "recipe.15", "slug": "fixture-tea"}]}
                         if path == "/entities":
                             return {"status": "ok", "data": [{"id": "recipe.15", "slug": "fixture-tea"}]}
                         if path == "/recipe/fixture-tea":
@@ -1112,6 +1116,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         theirs = await answer(bob, "plan_dish_discoveries", role)
                         empty = await answer(reader, "find_dishes_from_my_bag", role)
                         prepared = await answer(bob, "find_dishes_from_my_bag", role)
+                        filtered = {**role, "ingredient_id": "forage.5"}
+                        leads = await answer(reader, "plan_dish_discoveries", filtered)
+                        known = await answer(bob, "plan_dish_discoveries", filtered)
+                        grade = await answer(bob, "find_dishes_from_my_bag", filtered)
+                    self.assertEqual(leads["dishes"][0]["ingredient_match"], "recipe_link")
+                    self.assertEqual(known["dishes"], [])
+                    self.assertEqual(grade["dishes"][0]["ingredient_match"], "unconfirmed")
                     self.assertEqual(empty["status"], "needs_bag_counts")
                     cooked, = prepared["dishes"]
                     self.assertEqual((cooked["stock_status"], cooked["journal_state"]), ("covered_by_recorded_counts", "discovered"))

@@ -164,6 +164,38 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("crop.1 | 0", self.run_plan(*role, "bag", "list"))
         self.assertIn("crop.1 | 25", self.run_plan("--server", "other", "bag", "list"))
 
+    def test_kitchen_separates_a_label_from_a_recipe_that_lists_the_selected_grade(self):
+        record_collection_entry("42", "one", "recipe.7", "Unrelated", "discovered", "dishes")
+
+        def public(path, **params):
+            if path == "/search-index":
+                self.assertEqual(params, {"lang": "eng"})
+                return {"status": "ok", "data": [{"kind": "forage", "id": "forage.5", "name": "Pear"}]}
+            if path == "/entities":
+                self.assertEqual(params["ids"], "forage.5")
+                return {"status": "ok", "data": [{"id": "forage.5", "name": "Pear"}]}
+            if path == "/datasets/cooking":
+                return {"status": "ok", "data": {"sections": [{"id": "dishes", "rows": [
+                    {"dish": [{"ref": "recipe.9", "name": "Tea"}, {"ref": "recipe.8", "name": "Tart"},
+                              {"ref": "recipe.7", "name": "Unrelated"}]}]}]}}
+            if path == "/recipe":
+                return {"status": "ok", "data": [{"id": key, "slug": slug, "extra": [
+                    {"label": "Ingredients", "value": "Pear"}]} for key, slug in [("recipe.9", "tea"), ("recipe.8", "tart")]]}
+            self.assertIn(path, ["/recipe/tea", "/recipe/tart"])
+            option = "forage.5" if path.endswith("tea") else "forage.6"
+            return {"status": "ok", "data": {"kind": "recipe", "dish": {"slots": [
+                {"label": "Pear", "qty": 1, "options": [{"fits": [{"id": option}]}]}]}}}
+
+        commands = ["kitchen", "discover with Pear", "want 2", "id forage.5 1", "dishes with forage.5", "", ""]
+        with patch("builtins.input", side_effect=commands), patch("petit_mcp.catalogue.fetch", side_effect=public):
+            output = self.run_plan("--uid", "42", "--server", "one", "--interactive")
+        self.assertIn("Ingredient label only", output)
+        self.assertIn("Marked Tea wanted.", output)
+        self.assertIn("Listed ingredient option | Counted stacks cover one craft | wanted", output)
+        self.assertIn("Ingredient unconfirmed", output)
+        self.assertNotIn("Unrelated", output)
+        self.assertEqual(play.journal().ingredient_counts("42", "one")[0]["quantity"], 1)
+
     def test_kitchen_discovery_uses_the_selected_recipe_without_bag_counts(self):
         record_collection_entry("42", "one", "recipe.9", "Tart 9", "wanted", "dishes", "Serve warm")
         record_collection_entry("42", "two", "recipe.9", "Tart 9", "wanted", "dishes", "Other planet")

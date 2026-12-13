@@ -110,7 +110,9 @@ Ask “What changed since I last played?” for a returning-player brief. It com
 
 For just the planet counters, use `get_observed_changes`. A date and time with a timezone selects the last card observed on or before that moment as the baseline. A counter seen on just one card is listed separately. With only one reading the assistant can tell you when it was taken.
 
-Ask “What can I take to this Neighbor from my bag?” to match their listed favorites against counts recorded for this planet. The suggestion names the gift, the last count and its date. The assistant can also start from an item and use `find_item_uses` to look up its reported gift or crafting uses.
+Ask “What can I take to this Neighbor from my bag?” to match their listed favorites against counts recorded for this planet. The suggestion names the gift, the last count and its date. The assistant can also start from an item and use `find_item_uses` to look up its reported gifts, crafts and dishes.
+
+Ask “Which dishes can I try with my Wheat?” Give `plan_dish_discoveries` the public `ingredient_id` to find dishes you haven’t marked discovered on this planet. `find_dishes_from_my_bag` can include known dishes too. It checks each recipe on the page for the ingredient ID. A recipe may allow several alternatives, so the estimate can use a different ingredient from the same bag.
 
 Want to try a less explored part of the game? Ask which category has the lowest completion percentage. `get_collection_progress` ranks the categories in your shared card, including counts and observation time. For a play plan that uses this choice, ask for `collection_focus="least_complete"`. The default recommends the category with the fewest discoveries left.
 

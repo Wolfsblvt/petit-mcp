@@ -1210,6 +1210,23 @@ def session_outing(args: argparse.Namespace, query: str) -> bool:
     return True
 
 
+def kitchen_ingredient(value: str) -> str:
+    """Resolve a displayed name locally. Only an exact public ingredient ID leaves the journal."""
+    if not value:
+        raise ValueError("Give an ingredient, for example 'discover with Egg'.")
+    if catalogue.PUBLIC_ITEM.fullmatch(value) and value.startswith("forage."):
+        return value
+    result = asyncio.run(catalogue.match_names([value], "eng", kind="forage"))
+    if result["status"] != "ok":
+        raise ValueError("Couldn’t load ingredient names. Try a forage ID or retry later.")
+    if result["unresolved"]:
+        options = ", ".join(item["id"] for item in result["unresolved"][0]["candidates"])
+        if options:
+            raise ValueError("Several ingredients match. Try one ID: " + options)
+        raise ValueError("No matching ingredient. Use its English name or forage ID.")
+    return result["matched"][value]["id"]
+
+
 def show_dishes(page: dict, *, discoveries: bool = False) -> None:
     """Compare alternatives without implying a shared bag can cover the whole menu."""
     if page["status"] == "needs_bag_counts":
@@ -1218,6 +1235,14 @@ def show_dishes(page: dict, *, discoveries: bool = False) -> None:
     if page["status"] != "ok":
         print(f"Cooking guide unavailable: {plain(page['status'])}. Try again later.")
         return
+    if ingredient := page.get("ingredient"):
+        item = ingredient["item"]
+        print(f"Looking for {plain(item['name'] or item['id'])}. Check the exact grade in the recipe.")
+        if ingredient.get("recipe_index_status"):
+            print("The recipe list is unavailable. Only direct cooking links could be checked.")
+        if not page["dishes"]:
+            print("No matching dishes listed here. Other uses may exist.")
+            return
     if not page["dishes"]:
         if discoveries:
             print("No more matching dishes to check. Try 'discover' without filters.")
@@ -1237,6 +1262,10 @@ def show_dishes(page: dict, *, discoveries: bool = False) -> None:
         level = dish["chef_level"] or "?"
         station = plain(dish["cookware"] or "Cookware unknown")
         details = f"  {number}. {name} | Chef {level} | {station}"
+        if match := dish.get("ingredient_match"):
+            evidence = {"recipe_link": "Cooking link", "ingredient_label": "Ingredient label only",
+                        "listed_alternative": "Listed ingredient option", "unconfirmed": "Ingredient unconfirmed"}
+            details += " | " + evidence[match]
         if not discoveries:
             details += " | " + labels[dish["stock_status"]]
         print(details + " | " + dish.get("journal_state", "unrecorded"))
@@ -1360,6 +1389,7 @@ def session_kitchen(args: argparse.Namespace) -> bool:
     print("Use 'count Apple 4' or 'id ITEM_ID 4' to save an absolute count. 'bag' lists counts. 'forget ITEM_ID' removes one.")
     print("Try 'dishes', 'dishes 2 Cooking Pot' or 'recipe NAME'. Press Enter to return to your visit.")
     print("Type 'discover' to find dishes not yet marked discovered. No bag counts needed.")
+    print("Try 'discover with Egg' or 'dishes with Wheat' to look up an ingredient.")
     print("Use 'gather NAME' or 'gather 1' to find ingredients for one more craft.")
     if args.harvest:
         print("Pricing a harvest. Use 'harvest off' at the main prompt to switch to your recorded bag.")
@@ -1408,7 +1438,9 @@ def session_kitchen(args: argparse.Namespace) -> bool:
                     discoveries = command == "discover"
                     page = {}
                     level, _, station = value.partition(" ")
-                    if level.isdecimal():
+                    if level.lower() == "with":
+                        filters = {"ingredient_id": kitchen_ingredient(station.strip())}
+                    elif level.isdecimal():
                         filters = {"chef_level": int(level), "cookware": station.strip() or None}
                     else:
                         filters = {"cookware": value or None}

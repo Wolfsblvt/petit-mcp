@@ -14,10 +14,12 @@ MAX_RECIPES = 20
 CraftingList = Annotated[dict[RecipeSlug, Annotated[int, Field(ge=1, strict=True)]], Field(min_length=1, max_length=MAX_RECIPES)]
 ChefLevel = Annotated[int, Field(ge=1, strict=True)]
 Cookware = Annotated[str, Field(min_length=1, max_length=100)]
+IngredientId = Annotated[str, Field(pattern=r"^forage\.[0-9]{1,24}$")]
 
 
 async def discoveries(states: dict[str, str], chef_level: int | None, cookware: str | None,
-                      language: str, limit: int, offset: int, *, include_discovered: bool = False) -> dict:
+                      language: str, limit: int, offset: int, *, include_discovered: bool = False,
+                      ingredient_id: IngredientId | None = None) -> dict:
     """Choose dishes from the public discovery table using the player's stated conditions and journal."""
     result = await catalogue.fetch("/datasets/cooking", langs=language)
     if result["status"] != "ok":
@@ -27,6 +29,13 @@ async def discoveries(states: dict[str, str], chef_level: int | None, cookware: 
     table = next((s for s in sections if isinstance(s, dict) and s.get("id") == "dishes"), None) if isinstance(sections, list) else None
     if not table or not isinstance(table.get("rows"), list):
         return {"status": "source_schema_changed", "source": catalogue.SOURCE}
+    links = None
+    if ingredient_id is not None:
+        cooking = await catalogue.cooking_uses(ingredient_id, language)
+        if cooking["status"] != "ok":
+            return cooking
+        links = cooking.pop("recipes")
+        result["ingredient"] = cooking
     choices = []
     skipped = 0
     for row in table["rows"]:
@@ -53,6 +62,8 @@ async def discoveries(states: dict[str, str], chef_level: int | None, cookware: 
                 skipped += 1
                 continue
             state = states.get(key, "unrecorded")
+            if links is not None and key not in links:
+                continue
             if state == "discovered" and not include_discovered:
                 continue
             choices.append({"recipe_id": key, "name": localized(ref.get("name"), language), "chef_level": level,
@@ -60,9 +71,11 @@ async def discoveries(states: dict[str, str], chef_level: int | None, cookware: 
     choices.sort(key=lambda c: (bool(c["unconfirmed_conditions"]), c["journal_state"] != "wanted",
                                 c["chef_level"] is None, c["chef_level"] or 0, c["name"] or "", c["recipe_id"]))
     page = choices[offset:offset + limit]
-    names = await catalogue.describe_items([{"id": c["recipe_id"]} for c in page], language)
+    names = links if links is not None else await catalogue.describe_items([{"id": c["recipe_id"]} for c in page], language)
     for choice in page:
         detail = names[choice["recipe_id"]]
+        if links is not None:
+            choice["ingredient_match"] = detail["match"]
         choice["slug"] = detail["slug"]
         choice["name"] = choice["name"] or detail["name"]
     return {**result, "dishes": page, "matching_or_unconfirmed": len(choices), "unreadable_entries": skipped,
@@ -133,22 +146,25 @@ async def plan(slug: str, crafts: int, language: str) -> dict:
 
 
 async def pantry_dishes(states: dict[str, str], records: list[dict], uid: str, server: str, chef_level: int | None,
-                        cookware: str | None, language: str, limit: int, offset: int) -> dict:
+                        cookware: str | None, language: str, limit: int, offset: int,
+                        ingredient_id: IngredientId | None = None) -> dict:
     """Compare alternative dishes separately against one planet's recorded bag."""
     if not any(row["quantity"] > 0 for row in records):
         return {"status": "needs_bag_counts", "role": {"uid": uid, "server": server},
                 "action": "Record a positive count for an ingredient you have, then compare dishes."}
-    page = await discoveries(states, chef_level, cookware, language, limit, offset, include_discovered=True)
+    page = await discoveries(states, chef_level, cookware, language, limit, offset, include_discovered=True,
+                             ingredient_id=ingredient_id)
     if page["status"] != "ok":
         return page
-    alternatives = await compare_dishes(page["dishes"], records, uid, server, language)
+    alternatives = await compare_dishes(page["dishes"], records, uid, server, language, ingredient_id=ingredient_id)
     return {**page, "dishes": alternatives, "role": {"uid": uid, "server": server}, "examined": len(alternatives),
-            "coverage": "Each dish uses the same dated bag independently. The ingredients-covered dishes on this page "
-                        "come first. Check cookware and unlocks in game. Continue at next_offset for more dishes."}
+            "coverage": "Each dish uses the same dated bag independently. For a selected ingredient, confirmed "
+                        "options come first, then stock coverage within each group. Check grades, cookware and "
+                        "unlocks in game. Continue at next_offset for more dishes."}
 
 
 async def compare_dishes(candidates: list[dict], records: list[dict], uid: str, server: str, language: str,
-                         *, first_covered: bool = False) -> list[dict]:
+                         *, first_covered: bool = False, ingredient_id: IngredientId | None = None) -> list[dict]:
     """Keep the original discovery order among dishes with equally well-established ingredients."""
     alternatives = []
     for candidate in candidates:
@@ -158,6 +174,9 @@ async def compare_dishes(candidates: list[dict], records: list[dict], uid: str, 
             alternatives.append({**candidate, "stock_status": "recipe_unavailable", "lookup_status": detail["status"],
                                  "retry_after": detail.get("retry_after")})
             continue
+        if ingredient_id is not None:
+            listed = any(item["id"] == ingredient_id for slot in detail["requirements"] for item in slot["alternatives"])
+            candidate = {**candidate, "ingredient_match": "listed_alternative" if listed else "unconfirmed"}
         comparison = plan_from_records(detail, uid, server, records)["stock_comparison"]
         grades = [{"ingredient": slot["label"], "grade": slot["grade"]} for slot in detail["requirements"] if slot.get("grade")]
         status = comparison["status"]
@@ -172,7 +191,8 @@ async def compare_dishes(candidates: list[dict], records: list[dict], uid: str, 
             break
     order = {"covered_by_recorded_counts": 0, "check_ingredient_grades": 1, "check_unrecorded_counts": 2,
              "need_more_ingredients": 3, "incomplete_recipe": 4, "recipe_unavailable": 5}
-    alternatives.sort(key=lambda entry: (order[entry["stock_status"]], bool(entry["unconfirmed_conditions"])))
+    alternatives.sort(key=lambda entry: (ingredient_id is not None and entry["ingredient_match"] != "listed_alternative",
+                                         order[entry["stock_status"]], bool(entry["unconfirmed_conditions"])))
     return alternatives
 
 

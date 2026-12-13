@@ -45,7 +45,17 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
             self.assertCountEqual(requests, ["eng", "eng", "deu"])
 
     async def test_reported_item_uses_are_paged_by_relation_and_local_ids_stay_local(self):
-        def result(*_, **params):
+        def result(path, **params):
+            if path == "/entities":
+                self.assertEqual(params, {"ids": "forage.50000", "langs": "eng"})
+                return {"status": "ok", "data": [{"id": "forage.50000", "name": {"eng": "Egg"},
+                        "cooksInto": [{"id": "recipe.9"}], "countsAs": [{"name": {"eng": "Produce"}}]}]}
+            if path == "/recipe":
+                return {"status": "ok", "data": [
+                    {"id": f"recipe.{i}", "slug": f"dish-{i}", "extra": [
+                        {"label": {"eng": "Ingredients"}, "value": {"eng": text}}]}
+                    for i, text in [(8, "Milk + Egg"), (9, "Egg"), (10, "Eggplant"), (11, "Produce + Fruit")]]}
+            self.assertEqual(path, "/forage/forage.50000/backlinks")
             self.assertEqual(params, {"langs": "eng"})
             return {"status": "ok", "source": "fixture", "data": [
                 {"relation": "lovedBy", "entities": [{"id": "neighbor.12", "name": {"eng": "Medowlyn"}}]},
@@ -55,14 +65,36 @@ class CatalogueTraffic(unittest.IsolatedAsyncioTestCase):
                 await catalogue.item_uses("local.bag-note", "eng", None, 2, 0)
             lookup.assert_not_awaited()
             page = await catalogue.item_uses("forage.50000", "eng", None, 2, 0)
-            lookup.assert_awaited_once_with("/forage/forage.50000/backlinks", langs="eng")
-            gifts, recipes = page["uses"]
+            gifts, recipes, dishes = page["uses"]
             self.assertEqual(gifts["entries"][0]["name"], "Medowlyn")
             self.assertEqual(recipes["next_offset"], 2)
+            self.assertEqual(dishes["relation"], "cooksInto")
+            self.assertEqual(dishes["reported_count"], 3)
+            self.assertEqual([(e["id"], e["match"]) for e in dishes["entries"]],
+                             [("recipe.9", "recipe_link"), ("recipe.8", "ingredient_label")])
+            lookup.reset_mock()
+            more = await catalogue.item_uses("forage.50000", "eng", "cooksInto", 2, dishes["next_offset"])
+            self.assertEqual(more["uses"][0]["entries"][0]["slug"], "dish-11")
+            self.assertEqual([call.args[0] for call in lookup.await_args_list], ["/entities", "/recipe"])
+            lookup.reset_mock()
             end = await catalogue.item_uses("forage.50000", "eng", "usedIn", 2, 2)
+            lookup.assert_awaited_once_with("/forage/forage.50000/backlinks", langs="eng")
             self.assertEqual(len(end["uses"]), 1)
             self.assertEqual(end["uses"][0]["entries"][0]["slug"], "dish-2")
             self.assertIsNone(end["uses"][0]["next_offset"])
+
+    async def test_gift_links_survive_unavailable_cooking_data_and_vice_versa(self):
+        down = {"status": "rate_limited"}
+        gifts = {"status": "ok", "data": [{"relation": "lovedBy", "entities": [{"id": "neighbor.12"}]}]}
+        ingredient = {"status": "ok", "data": [{"id": "forage.1", "cooksInto": [{"id": "recipe.3"}]}]}
+        with patch.object(catalogue, "fetch", side_effect=[gifts, down, down, ingredient, down]):
+            first = await catalogue.item_uses("forage.1", "eng", None, 2, 0)
+            second = await catalogue.item_uses("forage.1", "eng", None, 2, 0)
+        self.assertEqual((first["status"], first["cooking_status"]), ("partial", "rate_limited"))
+        self.assertEqual(first["uses"][0]["relation"], "lovedBy")
+        self.assertEqual((second["status"], second["backlinks_status"]), ("partial", "rate_limited"))
+        self.assertEqual(second["recipe_index_status"], "rate_limited")
+        self.assertEqual(second["uses"][0]["entries"][0]["id"], "recipe.3")
 
     async def test_source_max_age_and_endpoint_retry_after(self):
         calls = []
