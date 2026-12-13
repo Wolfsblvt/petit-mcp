@@ -328,6 +328,8 @@ In a planet’s play plan, open the saved cooking goal and choose **Check ingred
 
 The packing list assigns each recorded unit to one ingredient slot. When the bag covers the dish, **Price the remaining harvest** sets aside the required units before comparing the device’s saved home and board prices. An estimate leaves all counts intact. In on-device chat try “Can I make two of my saved dish, and what harvest could I sell afterward?” For older saved dishes, adding the recipe again fills in the ingredient IDs used for the comparison.
 
+Finishing a gift or recipe releases its reservation. An older count may include items you just used. The packing list and sale estimate flag those counts for a recheck, including possible ingredient alternatives. Tap the stack in **Crop bag** or the ingredient list and save what you see now. Until then, the estimate assumes the old count still holds. Reopening the goal undoes its warning. Older plans without finish times cannot flag earlier completions.
+
 To try it offline, open **Explore a sample planet → Recipe guide for this planet → Try a sample cooking goal**. Count ten Wheat for the Sample Garden Loaf, then tap **Price the remaining harvest**. Four wheat go into the loaf. Selling the remaining six at Sample Garden would earn 126 Dough at the sample reading time.
 
 On a planet, choose **Recipe guide for this planet → What can I make?** to try each saved dish against the same bag offline, including dishes from completed goals. With three Wheat counted in **Try two recipes together**, the crackers fit and the loaf is one short. Tap a dish to review the dated counts or update a stack.

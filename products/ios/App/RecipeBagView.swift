@@ -128,6 +128,9 @@ struct RecipeBagView: View {
                                 LabeledContent(item.name, value: record.map { String($0.quantity) } ?? "Uncounted")
                                 Text(item.id).font(.caption).foregroundStyle(.secondary)
                                 if let record {
+                                    if plan.needsRecount(record, ingredientID: item.id) {
+                                        Text("You may have used some for a recipe or gift. Tap to check the count.").font(.footnote)
+                                    }
                                     Text("\(record.sourceLabel) · \(record.observedAt.formatted())")
                                         .font(.caption).foregroundStyle(.secondary)
                                 }

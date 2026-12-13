@@ -22,6 +22,9 @@ struct CropBagView: View {
                         } label: {
                             VStack(alignment: .leading) {
                                 LabeledContent(crop.label, value: "\(crop.quantity) units")
+                                if plan.needsRecount(crop) {
+                                    Text("Counted before a recipe or gift was finished. Tap to check the quantity.").font(.footnote)
+                                }
                                 Text("\(crop.itemID) · \(crop.sourceLabel) · \(crop.observedAt.formatted())").font(.caption).foregroundStyle(.secondary)
                             }
                         }

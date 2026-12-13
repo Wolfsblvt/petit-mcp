@@ -14,6 +14,18 @@ public struct BagCrop: Codable, Equatable, Sendable, Identifiable {
 }
 
 extension PlayGoals {
+    /// A completed activity may have spent a stack. Its completion alone cannot tell us how much.
+    public func needsRecount(_ stack: BagCrop, ingredientID: String? = nil) -> Bool {
+        guard stack.quantity > 0 else { return false }
+        return goals.contains { goal in
+            guard goal.completed, let finished = goal.packingFinishedAt, finished > stack.observedAt else { return false }
+            return goal.packingItems.contains { item in
+                if item.id == ingredientID { return true }
+                return stack.itemID != ingredientID && goal.marketIDs?[item.id] == stack.itemID
+            }
+        }
+    }
+
     public var bagReport: String {
         guard !cropBag.isEmpty else { return "No crop counts recorded for this planet." }
         return (["Player-reported crop bag"] + cropBag.map {
@@ -59,19 +71,28 @@ extension PlayGoals {
             return MarketAdvice("Use recorded crop IDs and nonnegative whole quantities to keep.")
         }
         var stacks: [HarvestStack] = []
+        var recheck: [String] = []
         var lines: [String] = []
         for crop in bag {
             let minimum = max(keep[crop.itemID] ?? 0, packed[crop.itemID] ?? 0)
             let reserve = min(crop.quantity, minimum)
             let surplus = crop.quantity - reserve
-            if surplus > 0 { stacks.append(HarvestStack(crop: crop.itemID, quantity: surplus)) }
+            if surplus > 0 {
+                stacks.append(HarvestStack(crop: crop.itemID, quantity: surplus))
+                if needsRecount(crop) { recheck.append(crop.label) }
+            }
             lines.append("\(crop.label) [\(crop.itemID)] · \(crop.quantity) counted · keep \(reserve) · \(surplus) available · \(crop.observedAt.ISO8601Format())")
         }
         let advice: MarketAdvice
         if stacks.isEmpty { advice = MarketAdvice("No recorded surplus to sell.") }
         else if let shop { advice = shop.harvestAdvice(stacks, at: now, exactItemIDs: true) }
         else { advice = MarketAdvice("Open a dated shop and board in Home crop bids to price your surplus.") }
-        let text = ([advice.text, "Player-reported counts for the selected planet"] + lines).joined(separator: "\n")
+        var summary: [String] = []
+        if !recheck.isEmpty {
+            summary.append("Recheck before selling: " + recheck.joined(separator: ", ")
+                           + ". You may have used some for a recipe or gift. This estimate assumes the counts still match.")
+        }
+        let text = (summary + [advice.text, "Player-reported counts for the selected planet"] + lines).joined(separator: "\n")
         return MarketAdvice(text, visitCode: advice.visitCode)
     }
 }

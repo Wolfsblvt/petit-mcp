@@ -178,7 +178,7 @@ final class RecipeGuideTests: XCTestCase {
 
         // The flexible fruit slot must also use pears once there are no berries.
         _ = try await book.countIngredient(goalID: food.id, itemID: "forage.77", quantity: 0, in: scope)
-        let ready = try await book.recordCrop(itemID: "001", name: "Pear", quantity: 6, in: scope)
+        let ready = try await book.recordCrop(itemID: "001", name: "Pear", quantity: 6, in: scope, now: now)
         let answer = try await session.lookupRecipe(savedGoalID: food.id.uuidString, priceSurplus: true,
                                                    giftGoals: [gift.id.uuidString])
         XCTAssertTrue(answer.contains("1 × Prize Pear for Orchard Friend"), answer)
@@ -206,10 +206,15 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(lines[0].contains("Fruit Tart") && lines[0].contains("Prize Pear"), lines[0])
         let original = try await book.read(scope)
         XCTAssertEqual(original, ready)
+        let beforeGift = Date.now
         let finished = try await book.setCompleted(true, id: gift.id, in: scope)
         XCTAssertTrue(finished.agenda().giftGoals.isEmpty)
         XCTAssertFalse(finished.packRecipes([], giftGoals: [gift.id]).covered)
         let afterVisit = try await session.answer("plan_bag_sale")
+        XCTAssertTrue(afterVisit.contains("Recheck before selling: Pear"), afterVisit)
+        XCTAssertTrue(finished.packRecipes([(food.id, 1)]).nextAction.contains("Recheck"))
+        let restored = try JSONDecoder().decode(PlayGoals.self, from: JSONEncoder().encode(finished))
+        XCTAssertTrue(restored.bagSale(using: shop).contains("Recheck before selling: Pear"))
         XCTAssertTrue(afterVisit.contains("keep 4 · 2 available"), afterVisit)
         let noEstimate = try await book.setMinutes(15, in: scope)
         let outside = noEstimate.bagSale(using: shop)
@@ -234,6 +239,15 @@ final class RecipeGuideTests: XCTestCase {
         }
         let unchanged = try await session.answer("plan_bag_sale")
         XCTAssertEqual(unchanged, usual)
+        let reopened = try await book.setCompleted(false, id: gift.id, in: scope)
+        XCTAssertFalse(reopened.bagSale(using: shop).contains("Recheck before selling"))
+        _ = try await book.change(.finish, title: gift.title, id: gift.id, in: scope)
+        let oldPhoto = try await book.recordCrop(itemID: "001", name: "Pear", quantity: 6, in: scope,
+                                                 screenshotTakenAt: beforeGift)
+        XCTAssertTrue(oldPhoto.bagSale(using: shop).contains("Recheck before selling: Pear"))
+        let recounted = try await book.recordCrop(itemID: "001", name: "Pear", quantity: 5, in: scope)
+        XCTAssertFalse(recounted.bagSale(using: shop).contains("Recheck before selling"))
+        XCTAssertTrue(recounted.bagSale(using: shop, availableMinutes: 20).contains("keep 4 · 1 available"))
         await session.close()
     }
 

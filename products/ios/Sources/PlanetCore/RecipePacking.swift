@@ -185,6 +185,7 @@ extension RecipePacking {
         var lines: [String] = []
         var firstCheck: String?
         var oldestCount: Date?
+        var recheck = Set<String>()
         var keep: [String: Int] = [:]
         var unresolved = Set<String>()
         for (index, slot) in requirements.enumerated() {
@@ -201,6 +202,7 @@ extension RecipePacking {
             lines.append("\(slot.label): \(target - remaining) of \(target) allocated.")
             for item in slot.choices {
                 if let amount = used[item.id], let row = counts[item.id] {
+                    if plan.needsRecount(row, ingredientID: item.id) { recheck.insert(item.name) }
                     oldestCount = min(oldestCount ?? row.observedAt, row.observedAt)
                     lines.append("  Keep \(amount) × \(item.name) [\(item.id)] · \(row.quantity) counted \(row.observedAt.ISO8601Format()) · \(row.sourceLabel)")
                     if let id = marketIDs[item.id], plan.cropBag.contains(where: { $0.itemID == id }) {
@@ -229,11 +231,14 @@ extension RecipePacking {
         let station = orders.count == 1 ? orders[0].recipe.station : nil
         let headline = covered ? "Recorded counts cover \(target)." : "Check the ingredients for \(target) before selling."
         let summary = groups.map(\.label).joined(separator: ", ")
+        let reminder = recheck.isEmpty ? nil : "Recheck " + recheck.sorted().joined(separator: ", ") + ". You may have used some for a recipe or gift."
         let nextAction = firstCheck ?? [groups.count > 1 ? "Recorded counts cover \(summary) together." : headline,
                                         station.map { "Check the \($0) for this dish." },
                                         oldestCount.map { "Oldest count used: \($0.ISO8601Format())." }]
             .compactMap { $0 }.joined(separator: " ")
-        return .init(covered: covered, report: ([headline] + lines).joined(separator: "\n"), nextAction: nextAction, marketReserves: keep,
+        if let reminder { lines.insert(reminder, at: 0) }
+        return .init(covered: covered, report: ([headline] + lines).joined(separator: "\n"),
+                     nextAction: reminder ?? nextAction, marketReserves: keep,
                      unresolvedMarketItems: unresolved.sorted())
     }
 }

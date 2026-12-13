@@ -7,7 +7,15 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     public private(set) var note: String?
     public var priority: Int
     public var minutes: Int?
-    public var completed: Bool
+    public var completed: Bool {
+        didSet {
+            if oldValue != completed {
+                packingFinishedAt = completed && (recipe != nil || giftVisit != nil) ? .now : nil
+            }
+        }
+    }
+    /// Old plans have no completion time. Never date them from the moment they were opened.
+    private(set) var packingFinishedAt: Date?
     public var recipe: SavedRecipe?
     public var giftVisit: SavedGiftVisit?
 
