@@ -773,18 +773,19 @@ private struct JournalAnswer: View {
     @State private var collections: Set<CollectionNote.Category> = []
     @State private var nextOffset: Int?
     @State private var outing: CreatureOutingSelection?
-    @State private var observations: LocalPlanetSession.ReadingEvidence?
+    @State private var observations: [LocalPlanetSession.ReadingEvidence] = []
+    private var isTimeline: Bool { question.id == "get_progress_timeline" }
     private let reportPageSize = 5
 
     private struct Options: Equatable {
         var minutes = ""
         var focus: CollectionFocus?
         var units = ""
-        var useDate = false
+        var useDate = false { didSet { reportOffset = 0 } }
         var reportOffset = 0
         var search = CollectionSearch() { didSet { reportOffset = 0 } }
-        var source: String?
-        var date = Date()
+        var source: String? { didSet { reportOffset = 0 } }
+        var date = Date() { didSet { reportOffset = 0 } }
     }
 
     @ViewBuilder private var reportFilters: some View {
@@ -805,6 +806,10 @@ private struct JournalAnswer: View {
     }
 
     private func readAnswer() async throws -> LocalPlanetSession.Reply {
+        if isTimeline {
+            return try await session.progressTimeline(source: options.source, since: options.useDate ? options.date : nil,
+                                                      offset: options.reportOffset)
+        }
         if question.id == "list_collection_entries" {
             return try await session.collectionReports(query: options.search.query, state: options.search.state,
                                                        category: options.search.category, after: options.search.after,
@@ -842,8 +847,8 @@ private struct JournalAnswer: View {
                             .font(.footnote).foregroundStyle(.secondary)
                     case "list_collection_entries":
                         reportFilters
-                    case "compare_planet_readings", "compare_neighbor_rosters":
-                        if question.id == "compare_planet_readings" {
+                    case "compare_planet_readings", "compare_neighbor_rosters", "get_progress_timeline":
+                        if question.id == "compare_planet_readings" || isTimeline {
                             let sources = Set(cards.filter { $0.role == scope.role }.map(\.source)).sorted()
                             if sources.count > 1 {
                                 Picker("Reading source", selection: $options.source) {
@@ -873,23 +878,26 @@ private struct JournalAnswer: View {
                     if let answer { Text(answer).textSelection(.enabled) }
                     else { ProgressView("Reading…") }
                     if let nextOffset {
-                        Button("Next reports") { options.reportOffset = nextOffset }
+                        Button(isTimeline ? "Older comparisons" : "Next reports") { options.reportOffset = nextOffset }
                     }
                     if options.reportOffset > 0 {
-                        Button("Previous reports") { options.reportOffset = max(0, options.reportOffset - reportPageSize) }
+                        Button(isTimeline ? "Newer comparisons" : "Previous reports") {
+                            let step = isTimeline ? LocalPlanetSession.timelinePageSize : reportPageSize
+                            options.reportOffset = max(0, options.reportOffset - step)
+                        }
                     }
                 }
                 JournalAnswerLinks(operations: [question.id], scope: scope, cards: cards, goals: goals,
                                    sample: sample, collections: collections, outings: outing.map { [$0] } ?? [],
                                    searches: question.id == "list_collection_entries" ? [options.search] : [],
-                                   observations: observations.map { [$0] } ?? [])
+                                   observations: observations)
             }
             // Refresh on return from an edit while preserving this answer’s visit settings.
             .task(id: options) {
                 collections = []
                 nextOffset = nil
                 outing = nil
-                observations = nil
+                observations = []
                 guard validMinutes(options.minutes) else {
                     answer = "Enter a whole number from 1 to 1440 minutes."
                     return
@@ -907,7 +915,7 @@ private struct JournalAnswer: View {
                         collections = result.collections
                         nextOffset = result.nextOffset
                         outing = result.outing
-                        observations = result.evidence
+                        observations = result.observations
                         guard let change = result.nextPriceChange else { break }
                         try await Task.sleep(for: .seconds(max(0, change.timeIntervalSinceNow)))
                     }

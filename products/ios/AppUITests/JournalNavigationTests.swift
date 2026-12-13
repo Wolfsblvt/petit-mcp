@@ -1294,6 +1294,19 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Synthetic Chronicle"].waitForExistence(timeout: 10))
     }
 
+    func testFollowTheSampleTimelineIntoTheEarlierPair() {
+        let app = XCUIApplication()
+        openSamplePlanet(in: app)
+        openJournalRow("Ask about this planet", in: app)
+        openJournalRow("How did my progress change over time?", in: app)
+        let pairs = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Open this comparison"))
+        guard pairs.element(boundBy: 1).waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        pairs.firstMatch.tap()
+        guard app.navigationBars["Reading changes"].waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        let delta = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "6 → 7")).firstMatch
+        XCTAssertTrue(delta.waitForExistence(timeout: 5), app.debugDescription)
+    }
+
     func testOpenSampleRewardsFromAnOmnidexAnswer() {
         let app = XCUIApplication()
         openSamplePlanet(in: app)

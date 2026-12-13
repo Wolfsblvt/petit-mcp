@@ -87,7 +87,7 @@ private struct JournalResult: Hashable, Sendable {
     let collections: Set<CollectionNote.Category>
     let outing: CreatureOutingSelection?
     let search: CollectionSearch?
-    let observations: LocalPlanetSession.ReadingEvidence?
+    let observations: [LocalPlanetSession.ReadingEvidence]
 }
 
 @available(iOS 26, *)
@@ -95,7 +95,7 @@ private actor JournalEvidence {
     private var answers: [JournalResult] = []
     func record(_ answer: String, operation: String, collections: Set<CollectionNote.Category> = [],
                 outing: CreatureOutingSelection? = nil, search: CollectionSearch? = nil,
-                observations: LocalPlanetSession.ReadingEvidence? = nil) {
+                observations: [LocalPlanetSession.ReadingEvidence] = []) {
         let result = JournalResult(operation: operation, text: answer, collections: collections, outing: outing,
                                    search: search, observations: observations)
         if !answers.contains(result) { answers.append(result) }
@@ -146,7 +146,7 @@ private struct PerformJournalTool: FoundationModels.Tool {
     func call(arguments: Arguments) async throws -> String {
         let result = try await catalogue.reply(arguments.operation, argumentsJSON: arguments.argumentsJSON)
         await evidence.record(result.text, operation: arguments.operation, collections: result.collections,
-                              outing: result.outing, search: result.search, observations: result.evidence)
+                              outing: result.outing, search: result.search, observations: result.observations)
         return result.text
     }
 }
@@ -228,7 +228,7 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
                                                reserveGoalIDs: arguments.reserveGoalIDs)
         try Task.checkCancellation()
         await evidence.record(answer.text, operation: arguments.operation, collections: answer.collections,
-                              outing: answer.outing, search: answer.search, observations: answer.evidence)
+                              outing: answer.outing, search: answer.search, observations: answer.observations)
         return answer.text
     }
 }
@@ -533,7 +533,7 @@ private struct ApplePlanetChat: View {
 
         var observations: [LocalPlanetSession.ReadingEvidence] {
             var seen = Set<LocalPlanetSession.ReadingEvidence>()
-            return readings.compactMap(\.observations).filter { seen.insert($0).inserted }
+            return readings.flatMap(\.observations).filter { seen.insert($0).inserted }
         }
 
         var searches: [CollectionSearch] {
@@ -669,8 +669,10 @@ private struct ApplePlanetChat: View {
         ]
         let direct = specialists.filter { selected.contains($0.name) && catalogue.contains($0.name) }
         tools += direct
-        // Collection search needs the full filters and page controls from its MCP schema.
-        let questions = catalogue.questions.filter { selected.contains($0.id) && $0.id != "list_collection_entries" }
+        // Paged questions use the full filters and page controls from their MCP schemas.
+        let questions = catalogue.questions.filter {
+            selected.contains($0.id) && !["list_collection_entries", "get_progress_timeline"].contains($0.id)
+        }
         if !questions.isEmpty {
             tools.append(ReadPlanetJournal(description: "Read a saved observation or recommendation: " + questions.map(\.id).joined(separator: ", "),
                                            session: connection, operations: Set(questions.map(\.id)), evidence: evidence))

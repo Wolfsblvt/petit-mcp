@@ -5,6 +5,8 @@ import PlanetCore
 /// One local MCP connection to the planet and readings the player opened.
 public struct LocalPlanetSession: Sendable {
     public let client: Client
+    /// The offline answer steps backward by the same number of comparisons as the tool.
+    public static let timelinePageSize = 5
     private let server: Server
     // The local client and server share this immutable, sorted selection for the life of the connection.
     private let readings: [PlanetReading]
@@ -42,7 +44,7 @@ public struct LocalPlanetSession: Sendable {
         public let nextOffset: Int?
         public let outing: CreatureOutingSelection?
         public let nextPriceChange: Date?
-        public let evidence: ReadingEvidence?
+        public let observations: [ReadingEvidence]
 
         /// A named want may fall outside the category suggested by the Planet Card.
         public var collections: Set<CollectionNote.Category> {
@@ -154,6 +156,14 @@ public struct LocalPlanetSession: Sendable {
         return try await callForReply(name, arguments: arguments)
     }
 
+    /// Older comparisons keep the source and date selection of the open answer.
+    public func progressTimeline(source: String? = nil, since: Date? = nil, offset: Int = 0) async throws -> Reply {
+        var arguments: [String: Value] = ["offset": .int(offset)]
+        arguments["source"] = source.map(Value.string)
+        arguments["since"] = since.map { .string($0.ISO8601Format()) }
+        return try await callForReply(ReadingReport.timeline.name, arguments: arguments)
+    }
+
     /// Search this planet's latest reports before slicing the result for the offline answer.
     public func collectionReports(query: String, state: CollectionNote.State?, category: CollectionNote.Category?,
                                   after: Date?, offset: Int, limit: Int) async throws -> Reply {
@@ -219,9 +229,9 @@ public struct LocalPlanetSession: Sendable {
         var nextOffset: Int?
         var outing: CreatureOutingSelection?
         var nextPriceChange: Date?
-        var evidence: ReadingEvidence?
+        var observations: [ReadingEvidence] = []
         if name == "latest_planet_reading", let latest = readings.first {
-            evidence = ReadingEvidence(earlier: nil, latest: latest)
+            observations.append(ReadingEvidence(earlier: nil, latest: latest))
         }
         if name == CreatureOutingTool.tool.name {
             outing = try CreatureOutingTool.selection(arguments ?? [:])
@@ -238,10 +248,10 @@ public struct LocalPlanetSession: Sendable {
             if case .int(let second) = metadata?[Self.priceChangeKey] {
                 nextPriceChange = Date(timeIntervalSince1970: TimeInterval(second))
             }
-            if name == "compare_planet_readings",
+            if name == "compare_planet_readings" || name == ReadingReport.timeline.name,
                case .int(let earlier) = metadata?[Self.earlierKey], readings.indices.contains(earlier),
                case .int(let latest) = metadata?[Self.latestKey], readings.indices.contains(latest) {
-                evidence = ReadingEvidence(earlier: readings[earlier], latest: readings[latest])
+                observations.append(ReadingEvidence(earlier: readings[earlier], latest: readings[latest]))
             }
             if case .string(let query) = metadata?[Self.outingQueryKey] {
                 outing = CreatureOutingSelection(query: query, conditions: .init())
@@ -249,7 +259,7 @@ public struct LocalPlanetSession: Sendable {
         }
         return Reply(text: lines.joined(separator: "\n"), collection: collection,
                      wantedCategory: wantedCategory, search: search, nextOffset: nextOffset,
-                     outing: outing, nextPriceChange: nextPriceChange, evidence: evidence)
+                     outing: outing, nextPriceChange: nextPriceChange, observations: observations)
     }
 
     public static func open(for role: PlanetReading.Role, readings: [PlanetReading],
@@ -399,6 +409,7 @@ public struct LocalPlanetSession: Sendable {
                  inputSchema: ["type": "object", "additionalProperties": false,
                                "properties": ["since": ["type": "string", "format": "date-time"], "source": ["type": "string"]]],
                  annotations: .init(readOnlyHint: true, openWorldHint: false)),
+            ReadingReport.timeline,
             Tool(name: "latest_planet_reading", title: "What’s in my latest planet reading?",
                  description: "Read the latest saved profile, resident and Omnidex counters with their source and date. Includes registration, last login and status at observation when reported. Never infer current presence.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false))
@@ -604,7 +615,19 @@ public struct LocalPlanetSession: Sendable {
                 let metadata = request.name == CropBagTools.sale.name ? Self.replyMetadata(priceChange: nextChange()) : nil
                 return .init(content: [.text(text: report, annotations: nil, _meta: metadata)])
             }
-            guard ["plan_play_session", "get_home_crop_bids", "change_price_watch", "compare_planet_readings", "compare_neighbor_rosters",
+            if request.name == "compare_planet_readings" || request.name == ReadingReport.timeline.name {
+                let reports = try ReadingReport.reports(selected, arguments: request.arguments ?? [:],
+                                                        history: request.name == ReadingReport.timeline.name)
+                return .init(content: reports.map { report in
+                    var fields: [String: Value] = [:]
+                    if let from = report.earlierIndex { fields[Self.earlierKey] = .int(from) }
+                    if let to = report.latestIndex { fields[Self.latestKey] = .int(to) }
+                    if let next = report.nextOffset { fields[Self.nextOffsetKey] = .int(next) }
+                    let metadata = fields.isEmpty ? nil : Metadata(additionalFields: fields)
+                    return .text(text: report.text, annotations: nil, _meta: metadata)
+                })
+            }
+            guard ["plan_play_session", "get_home_crop_bids", "change_price_watch", "compare_neighbor_rosters",
                    "set_neighbor_visited", PlayGoalTools.addTask.name, PlayGoalTools.setTask.name, PlayGoalTools.change.name].contains(request.name) || request.arguments?.isEmpty != false else {
                 throw MCPError.invalidParams("This operation uses the selected planet and takes no arguments.")
             }
@@ -766,9 +789,6 @@ public struct LocalPlanetSession: Sendable {
                     lines += progress.categories.filter { $0.remaining == nil }.map { "\($0.id.capitalized): \($0.counts) · cannot rank" }
                     answer = lines.joined(separator: "\n")
                 } else { answer = "No saved reading of this planet reports Omnidex categories." }
-            case "compare_planet_readings":
-                let report = try Self.compare(selected, arguments: request.arguments ?? [:])
-                return .init(content: [.text(text: report.text, annotations: nil, _meta: report.metadata)])
             case "compare_neighbor_rosters":
                 let since = try Self.comparisonStart(request.arguments ?? [:])
                 if let role = scope.role, let change = RosterComparison(for: role, in: selected, since: since?.instant) {
@@ -886,62 +906,6 @@ public struct LocalPlanetSession: Sendable {
             throw MCPError.invalidParams("Give since as a timestamp with a time zone, such as 2026-01-03T10:00:00Z.")
         }
         return (stamp, since)
-    }
-
-    private static func compare(_ selected: [PlanetReading], arguments: [String: Value]) throws -> (text: String, metadata: Metadata?) {
-        var options = arguments
-        let readings: [PlanetReading]
-        if let source = options.removeValue(forKey: "source") {
-            guard case .string(let name) = source, !name.isEmpty else {
-                throw MCPError.invalidParams("Give the source name as it appears in the journal.")
-            }
-            readings = selected.filter { $0.source == name }
-            if readings.isEmpty, !selected.isEmpty {
-                return ("Choose a saved source: " + Set(selected.map(\.source)).sorted().joined(separator: ", "), nil)
-            }
-        } else {
-            readings = selected
-        }
-        let earlier: PlanetReading
-        let latest: PlanetReading
-        if let (stamp, since) = try comparisonStart(options) {
-            guard let baseline = readings.first(where: { $0.observedAt <= since }) else {
-                return ("There is no saved reading at or before \(stamp) for this selection.", nil)
-            }
-            guard let newest = readings.first, newest.observedAt > since else {
-                return ("There is no newer reading since \(stamp). Latest: \(baseline.source) · \(baseline.observedAt.ISO8601Format()).", nil)
-            }
-            earlier = baseline
-            latest = newest
-        } else {
-            if arguments["source"] != nil, readings.count == 1, let only = readings.first {
-                return ("Only one reading from \(only.source) · \(only.observedAt.ISO8601Format()). Save another from this source to compare.", nil)
-            }
-            guard readings.count >= 2 else { return ("Save two dated readings of this planet to compare its progress.", nil) }
-            earlier = readings[1]
-            latest = readings[0]
-        }
-        let comparison = try PlanetProgress(earlier: earlier, latest: latest)
-        var lines = ["\(earlier.source) (\(earlier.observedAt.ISO8601Format())) → \(latest.source) (\(latest.observedAt.ISO8601Format()))"]
-        if let note = comparison.comparisonNote { lines.append(note) }
-        if comparison.comparable.isEmpty { lines.append("No counter appeared in both readings.") }
-        else if comparison.changes.isEmpty { lines.append("The comparable counters stayed the same.") }
-        for change in comparison.changes { lines.append("\(change.field): \(change.before) → \(change.after)") }
-        let unfinished = comparison.unchangedUnfinished
-        if !unfinished.isEmpty {
-            lines.append("Unfinished collections with the same count")
-            for visit in unfinished { lines.append("\(visit.category.capitalized) · \(visit.collected) of \(visit.total)") }
-            lines.append("Both readings show these counts. They can’t tell what you played in between.")
-        }
-        if !comparison.onlyInEarlier.isEmpty { lines.append("Only in the earlier reading: " + comparison.onlyInEarlier.joined(separator: ", ")) }
-        if !comparison.onlyInLatest.isEmpty { lines.append("Only in the latest reading: " + comparison.onlyInLatest.joined(separator: ", ")) }
-        let metadata: Metadata?
-        if let from = selected.firstIndex(of: earlier), let to = selected.firstIndex(of: latest) {
-            metadata = Metadata(additionalFields: [earlierKey: .int(from), latestKey: .int(to)])
-        } else {
-            metadata = nil
-        }
-        return (lines.joined(separator: "\n"), metadata)
     }
 
     public func close() async {

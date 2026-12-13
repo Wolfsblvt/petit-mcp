@@ -12,6 +12,12 @@ To try reading directly, choose **Open HoYoLAB Planet Card**, sign in on the pro
 
 When the provider supplies them, **Profile activity** shows the registration date, last login and whether the profile was online at the time of the reading. Review these fields before saving a card or open a date under **Saved readings**. The app shows dates in your device time zone. **What’s in my latest planet reading?** reports times in UTC for the latest reading only. A past status cannot tell you who is online now or how long a session lasted.
 
+## Follow progress over several visits
+
+Open **Ask about this planet → How did my progress change over time?** This works offline. If a counter went from 10 to 13 and back to 10, both changes appear. Each page shows up to five consecutive comparisons in time order, starting with the most recent page. Use **Older comparisons** and **Newer comparisons** to move between pages, or **Open this comparison** to check both readings.
+
+Choose **Reading source** to compare only readings from one source. **Compare from a date** includes the last matching reading at or before your chosen time as the starting point. When there is no such reading, the timeline starts with the first saved one and tells you about the gap. A shared timestamp cannot establish which reading came first.
+
 ## Compare two readings
 
 On the sample planet, open the oldest **Synthetic Planet Card**. Compare it with the latest reading to see the warning about mixed sources. Go back and choose **Compare with latest from Synthetic Planet Card**. Dishes rose from six to seven. Expand **Unfinished collections with the same count** to see Plants at three of eight on both cards.
