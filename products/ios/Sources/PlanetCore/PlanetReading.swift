@@ -1,7 +1,7 @@
 import Foundation
 
 /// One dated Planet Card or Chronicle reading. Missing counters stay absent.
-public struct PlanetReading: Decodable, Sendable {
+public struct PlanetReading: Decodable, Equatable, Sendable {
     public struct Role: Codable, Hashable, Sendable {
         public let uid: String
         public let server: String

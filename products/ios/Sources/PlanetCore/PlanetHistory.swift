@@ -98,15 +98,28 @@ public final class PlanetHistory {
         if let limit, limit <= 0 { return [] }
         return try context.performAndWait {
             let request = Self.request(for: role)
-            request.sortDescriptors = [NSSortDescriptor(key: "observedAt", ascending: false), NSSortDescriptor(key: "source", ascending: true)]
             request.fetchLimit = limit ?? 0
             return try context.fetch(request).map(Self.reading)
+        }
+    }
+
+    public enum RemovalError: Error { case changedReadings }
+
+    /// Remove only the reviewed timeline in this journal, including any rosters on those readings.
+    public func removeReadings(for role: PlanetReading.Role, matching reviewed: [PlanetReading]) throws {
+        try context.performAndWait {
+            let rows = try context.fetch(Self.request(for: role))
+            guard try rows.map(Self.reading) == reviewed else { throw RemovalError.changedReadings }
+            rows.forEach(context.delete)
+            do { if context.hasChanges { try context.save() } }
+            catch { context.rollback(); throw error }
         }
     }
 
     private static func request(for role: PlanetReading.Role) -> NSFetchRequest<NSManagedObject> {
         let request = NSFetchRequest<NSManagedObject>(entityName: "Reading")
         request.predicate = NSPredicate(format: "uid == %@ AND server == %@", role.uid, role.server)
+        request.sortDescriptors = [NSSortDescriptor(key: "observedAt", ascending: false), NSSortDescriptor(key: "source", ascending: true)]
         return request
     }
 

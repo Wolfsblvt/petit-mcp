@@ -240,6 +240,28 @@ final class JournalNavigationTests: XCTestCase {
         edit.tap()
         app.buttons["Transfer play plan"].tap()
         XCTAssertTrue(app.buttons["Export this planet’s readings to Files"].waitForExistence(timeout: 5))
+
+        // This launch uses a disposable imported journal. Check cancellation before deleting the fixture.
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(planet.waitForExistence(timeout: 10))
+        app.buttons["Connection"].firstMatch.tap()
+        app.buttons["Manage saved data"].tap()
+        let imported = app.buttons["Planet 1 · fixture"]
+        XCTAssertTrue(imported.waitForExistence(timeout: 5), app.debugDescription)
+        imported.tap()
+        let remove = app.buttons["Delete this planet"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 5))
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(remove.waitForNonExistence(timeout: 5))
+        imported.tap()
+        remove.tap()
+        XCTAssertTrue(app.staticTexts["local-data-result"].waitForExistence(timeout: 5))
+        XCTAssertTrue(imported.waitForNonExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.staticTexts["No readings saved on this device."].waitForExistence(timeout: 10))
+        XCTAssertFalse(planet.exists)
     }
 
     func testCompareSavedDishesWithOneStackOffline() {

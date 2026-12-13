@@ -9,6 +9,7 @@ struct PlanetJournalView: View {
     @State private var cardJournal = DeviceJournal(.planetCard)
     @State private var savedCards: [PlanetReading.Role] = []
     @State private var showingCard = false
+    @State private var managingData = false
     @State private var confirmingSignOut = false
     @State private var clearingSignIn = false
     @State private var roles: [PlanetReading.Role] = []
@@ -76,6 +77,8 @@ struct PlanetJournalView: View {
             .navigationTitle("Planet journal")
             .toolbar {
                 Menu("Connection") {
+                    Button("Manage saved data") { managingData = true }
+                        .disabled(loading || importing || clearingSignIn)
                     Button("Clear game website sign-ins", role: .destructive) { confirmingSignOut = true }
                         .disabled(clearingSignIn)
                 }
@@ -89,6 +92,9 @@ struct PlanetJournalView: View {
                     }
                 }
             } message: { Text("This clears website data used by both connections. Your saved planet readings, shop display and play plans stay on this device.") }
+            .sheet(isPresented: $managingData) {
+                SavedDataView(files: journal, cards: cardJournal, imported: $roles, viewed: $savedCards)
+            }
             .sheet(isPresented: $showingCard) {
                 PlanetCardSheet { card in savedCards = try await cardJournal.save(card) }
             }
