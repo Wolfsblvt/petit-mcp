@@ -16,7 +16,7 @@ Petit Planet MCP is an unofficial companion that builds answers like this from y
 
 <p align="center">
   <a href="docs/private-origin.md#read-a-play-plan"><img src="docs/images/assistant-play-plan.png" width="300" alt="The play card puts watering first, leaves five minutes free and shows the fishing note."></a>
-  <a href="docs/images/iphone-sample-planet.png"><img src="docs/images/iphone-sample-planet.png" width="223" alt="The iPhone journal suggests Dishes because seven of eight are recorded and shows the reading behind that count."></a>
+  <a href="docs/images/iphone-sample-planet.png"><img src="docs/images/iphone-sample-planet.png" width="223" alt="The sample planet shows seven of eight dishes recorded and offers Discover a dish below the dated reading."></a>
 </p>
 <p align="center"><em>Assistant card preview and iPhone simulator, both using sample data.</em></p>
 
@@ -46,7 +46,7 @@ Try the two goals from the example in a fresh journal. These stay in your [local
 
 **Planet Journal** runs on the phone without a companion server. On a Mac, open `products/ios/PlanetJournal.xcodeproj`, choose the **PlanetJournal** scheme and run it on an iPhone simulator. Try these offline examples.
 
-- **Explore a sample planet** suggests Dishes because you have seven of eight. Open **View Omnidex progress** to switch from the category closest to finishing to the least explored.
+- **Explore a sample planet** shows seven of eight dishes recorded. Tap **Discover a dish → Ingredient → Wheat** and add **Sample Garden Loaf** to your wanted list. The count alone can’t tell you which dish is missing.
 - From that planet, open **Recipe guide for this planet → Try a sample cooking goal**. Count ten Wheat and tap **Price the remaining harvest**. Four go into the Sample Garden Loaf and the remaining six would earn 126 Dough at Sample Garden.
 - From the main screen, open **Home crop bids → Explore a sample shop** and enter eight units. Compare 136 Dough at home with 168 at Sample Garden.
 
