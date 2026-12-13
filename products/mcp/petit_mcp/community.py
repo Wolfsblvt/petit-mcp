@@ -1464,12 +1464,14 @@ def application(settings: CommunitySettings, keys=None):
                                     visit_estimates: dict[GoalId, Minutes] | None = None,
                                     first_goal_id: GoalId | None = None,
                                     seed_order: seed_shopping.Order | None = None,
-                                    target_dough: DoughTarget | None = None, find_stops: bool = False) -> WorkspacePlayPlan:
+                                    target_dough: DoughTarget | None = None, find_stops: bool = False,
+                                    reserve_goal_ids: list[GoalId] | None = None) -> WorkspacePlayPlan:
         """Choose a first move from goals, time and shared readings. Include a checklist, harvest, reward or invitation.
         Use skip_goal_ids to leave open goals out of this visit without completing or editing them.
         Pass visit_estimates by open goal ID to try player-supplied minutes without changing saved estimates.
         Use first_goal_id to try an open goal first this visit. Skips and the time budget still apply.
-        Use crafts_by_goal for additional batches only if an open goal fits, e.g. {"bake": {"buns": 2}}.
+        Use crafts_by_goal for batches linked to open goals, e.g. {"bake": {"buns": 2}}. They count when scheduled.
+        Add linked IDs to reserve_goal_ids to keep their ingredients even if skipped or out of time, without scheduling them.
         Give seed_order with crops and optional available_dough to compare seed costs with a harvest or recorded surplus.
         Give target_dough with a harvest or recorded surplus for the fewest units to sell. Omit it for seed orders.
         Use crafts_before_sale for batches to reserve regardless of which goals fit. Counts add together.
@@ -1492,7 +1494,7 @@ def application(settings: CommunitySettings, keys=None):
         minutes, collection_focus = settings["minutes"], settings["collection_focus"]
         active = [g for g in await journal.list(player) if not g["done"]]
         suggestions, goals = plan_goals(active, minutes, skip_goal_ids, visit_estimates, first_goal_id)
-        batches, goal_crafts = visit_crafts(active, suggestions, crafts_before_sale, crafts_by_goal)
+        batches, goal_crafts = visit_crafts(active, suggestions, crafts_before_sale, crafts_by_goal, reserve_goal_ids)
         if shop_label is not None or (uid is None and server is None):
             include_price_watches(suggestions, await journal.watch_results(player, shop_label), minutes)
         daily = await daily_tasks.include(suggestions, checklist, language) if checklist is not None else None

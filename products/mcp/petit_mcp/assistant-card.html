@@ -140,6 +140,7 @@
     let toolArguments = null;
     let originalKeep;
     let originalCrafts;
+    let originalReservedGoals;
     let nextId = 2;
     let pending = null;
     let planets = [];
@@ -313,6 +314,9 @@
         if (role && !samePlanet(role, args) && toolArguments?.crafts_before_sale !== originalCrafts) {
           args.crafts_before_sale = originalCrafts ?? null;
         }
+        if (role && !samePlanet(role, args) && toolArguments?.reserve_goal_ids !== originalReservedGoals) {
+          args.reserve_goal_ids = originalReservedGoals ?? [];
+        }
         if (toolArguments?.collection_offset && (!role || !samePlanet(role, args))) args.collection_offset = 0;
         if (role && !samePlanet(role, args) && toolArguments?.checklist) args.checklist = null;
         if (role && !samePlanet(role, args) && toolArguments?.plot) args.plot = null;
@@ -352,6 +356,7 @@
         toolArguments = message.params?.arguments ?? {};
         originalKeep = toolArguments.keep_in_bag;
         originalCrafts = toolArguments.crafts_before_sale;
+        originalReservedGoals = toolArguments.reserve_goal_ids;
         status("Opening your " + viewName + "…");
         if (byId("planet-picker")) showPickers([], null, [], null);
       } else if (ready && message.method === "ui/notifications/tool-result") {
@@ -368,7 +373,10 @@
           return;
         }
         const planet = args.uid && args.server ? {uid: args.uid, server: args.server} : null;
+        const reserved = new Set(args.reserve_goal_ids);
+        const confirmed = data?.recorded_harvest?.goal_crafts?.filter(goal => goal.reserve_for_later) ?? [];
         if (message.error || message.result?.isError || !data ||
+            confirmed.length !== reserved.size || confirmed.some(goal => !reserved.has(goal.goal_id)) ||
             (planet && !matchesPlanet(data, planet)) || (args.shop_label && args.shop_label !== data.shop_label) ||
             (toolName === "get_returning_player_brief" && data.planet_progress?.role &&
               (args.source ?? null) !== (data.planet_progress.source_filter ?? null)) ||
@@ -418,7 +426,12 @@
           selection.crafts_by_goal = args.crafts_by_goal;
           selection.included_cooking_goals = data.recorded_harvest.goal_crafts.filter(goal => goal.included).map(goal => goal.goal_id);
           labels.push(selection.included_cooking_goals.length
-            ? "cook for these goals " + selection.included_cooking_goals.join(", ") : "no batches from linked goals");
+            ? "set aside ingredients for goals " + selection.included_cooking_goals.join(", ") : "no batches from linked goals");
+          if (args.reserve_goal_ids) {
+            selection.reserve_goal_ids = [...reserved];
+            labels.push(reserved.size ? "keep ingredients even if skipped for " + selection.reserve_goal_ids.join(", ")
+              : "only keep linked ingredients when scheduled");
+          }
         }
         if (Object.hasOwn(args, "target_dough")) {
           selection.target_dough = args.target_dough;

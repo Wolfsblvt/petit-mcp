@@ -904,6 +904,27 @@ async def browser_specimen():
                         await bag.get_by_text("Outside this visit · Bake a snack · 2 × buns").wait_for()
                         await page.wait_for_function("requests.length === 2")
                         assert await page.evaluate("requests[1].params.structuredContent.included_cooking_goals") == []
+                        keep_later = bag.get_by_role("button", name="Keep ingredients for later · Bake a snack")
+                        assert (await keep_later.bounding_box())["height"] >= 44
+                        await page.evaluate("window.requests=[]")
+                        await keep_later.click()
+                        await page.wait_for_function("requests.length === 1")
+                        await deliver(id=await page.evaluate("requests[0].id"), result={"structuredContent": later})
+                        await frame.get_by_text("Couldn’t open that", exact=False).wait_for()
+                        assert await page.evaluate("requests.length") == 1
+                        await page.evaluate("window.requests=[]")
+                        await keep_later.click()
+                        await page.wait_for_function("requests.length === 1")
+                        hold = await page.evaluate("requests[0]")
+                        assert hold["params"]["arguments"] == {**linked, "skip_goal_ids": ["bake"], "reserve_goal_ids": ["bake"]}
+                        held = await what_should_i_do_next(**hold["params"]["arguments"])
+                        assert held["session_plan"] == later["session_plan"]
+                        await deliver(id=hold["id"], result={"structuredContent": held})
+                        await bag.get_by_text("Keeping for later · Bake a snack · 2 × buns").wait_for()
+                        await page.wait_for_function("requests.length === 2")
+                        assert await page.evaluate("requests[1].params.structuredContent.reserve_goal_ids") == ["bake"]
+                        await bag.locator("summary").click()
+                        assert "keep 4 of 4 counted" in await bag.inner_text()
                         await frame.get_by_role("button", name="Bring back").click()
                         await page.wait_for_function("requests.length === 3")
                         request = await page.evaluate("requests[2]")
@@ -914,6 +935,13 @@ async def browser_specimen():
                         assert await page.evaluate("requests[3].params.structuredContent.included_cooking_goals") == ["bake"]
                         await bag.locator("summary").click()
                         assert "keep 4 of 4 counted" in await bag.inner_text()
+                        await bag.get_by_role("button", name="Keep only when scheduled · Bake a snack").click()
+                        await page.wait_for_function("requests.length === 5")
+                        release = await page.evaluate("requests[4]")
+                        assert release["params"]["arguments"]["reserve_goal_ids"] == []
+                        await deliver(id=release["id"], result={"structuredContent": plan})
+                        await page.wait_for_function("requests.length === 6")
+                        assert await page.evaluate("requests[5].params.structuredContent.reserve_goal_ids") == []
 
                     # Reprice just the seed list, preserving the planned recipe and the visit length.
                     order = {"crops": {"Rice": 4}, "available_dough": 9}

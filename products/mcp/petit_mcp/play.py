@@ -361,7 +361,9 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
         if bag.get("role"):
             lines.append("\nRecorded bag: " + plain(bag["role"]["uid"]) + " | " + plain(bag["role"]["server"]))
         for goal in bag.get("goal_crafts", []):
-            decision = "In this visit" if goal["included"] else "Outside this visit"
+            decision = "In this visit" if goal["in_visit"] else "Outside this visit"
+            if goal["reserve_for_later"]:
+                decision += " | Keep even if skipped"
             batches = ", ".join(f"{count} x {plain(slug)}" for slug, count in goal["crafts"].items())
             lines.append(f"{decision} | {plain(goal['title'])} | {batches}")
         if gifts := bag.get("birthday_reserve"):
@@ -1318,7 +1320,8 @@ def show_packing(args: argparse.Namespace) -> None:
         titles = {g["id"]: g["title"] for g in list_goals()["goals"] if not g["done"]}
         for goal_id, batches in args.crafts_by_goal.items():
             for slug, crafts in batches.items():
-                print(f"   link {plain(slug)} {crafts} | {plain(titles.get(goal_id, 'Goal no longer open'))}")
+                mode = " | Keep even if skipped" if goal_id in args.reserve_goal_ids else ""
+                print(f"   link {plain(slug)} {crafts} | {plain(titles.get(goal_id, 'Goal no longer open'))}{mode}")
     for item, quantity in (args.keep_in_bag or {}).items():
         print(f"   keep {plain(item)} {quantity}")
 
@@ -1329,12 +1332,27 @@ def edit_packing(args: argparse.Namespace, page: dict, command: str, value: str)
         raise ValueError("Type 'harvest off' at the main prompt before pricing your recorded bag.")
     if command == "link" and value.lower() == "off":
         args.crafts_by_goal.clear()
+        args.reserve_goal_ids.clear()
+        return
+    if command in {"reserve", "release"}:
+        if value:
+            raise ValueError("Type 'reserve' or 'release' on its own, then choose a linked goal.")
+        goal = choose_open_goal(command)
+        if goal is None:
+            return
+        if goal["id"] not in args.crafts_by_goal:
+            raise ValueError("Link a recipe to this goal first with 'link DISH CRAFTS'.")
+        if command == "reserve":
+            args.reserve_goal_ids.add(goal["id"])
+        else:
+            args.reserve_goal_ids.discard(goal["id"])
         return
     if command == "sell":
         if value.lower() == "off":
             args.keep_in_bag = args.crafts_before_sale = None
             args.target_dough = None
             args.crafts_by_goal.clear()
+            args.reserve_goal_ids.clear()
         elif not value:
             args.keep_in_bag = args.keep_in_bag or {}
         else:
@@ -1369,6 +1387,7 @@ def edit_packing(args: argparse.Namespace, page: dict, command: str, value: str)
             args.crafts_by_goal[goal["id"]] = updated
         else:
             del args.crafts_by_goal[goal["id"]]
+            args.reserve_goal_ids.discard(goal["id"])
     else:
         keep = dict(args.keep_in_bag or {})
         if quantity:
@@ -1396,6 +1415,7 @@ def session_kitchen(args: argparse.Namespace) -> bool:
     else:
         print("Try 'pack 1 2' for two crafts of dish 1 or use a recipe name. 'keep ITEM_ID MINIMUM' sets a floor.")
         print("Use 'link 1 2' to add two batches only if a goal fits. 'link off' clears just the links.")
+        print("Type 'reserve' to keep a linked goal’s ingredients even if skipped. 'release' restores the usual rule.")
         print("Each entry replaces its previous total. Zero removes it.")
         print("Type 'sell' to price surplus, 'sell off' to clear the list. These are estimates for this visit only.")
         show_packing(args)
@@ -1412,7 +1432,7 @@ def session_kitchen(args: argparse.Namespace) -> bool:
         try:
             if command == "bag":
                 show_bag(role)
-            elif command in {"pack", "link", "keep", "sell"}:
+            elif command in {"pack", "link", "keep", "sell", "reserve", "release"}:
                 edit_packing(args, page, command, value)
                 show_packing(args)
                 changed = True
@@ -2057,6 +2077,7 @@ def play_session(args, keep, cooking) -> None:
     args.keep_in_bag = keep
     args.crafts_before_sale = cooking
     args.crafts_by_goal = {}
+    args.reserve_goal_ids = set()
     args.checklist = None
     args.plot = None
     args.creature_outing = None
@@ -2088,7 +2109,8 @@ def play_session(args, keep, cooking) -> None:
                 result = asyncio.run(what_should_i_do_next(**visit, keep_in_bag=args.keep_in_bag,
                                                            target_dough=args.target_dough if selling else None,
                                                            crafts_before_sale=args.crafts_before_sale,
-                                                           crafts_by_goal=args.crafts_by_goal))
+                                                           crafts_by_goal=args.crafts_by_goal,
+                                                           reserve_goal_ids=sorted(args.reserve_goal_ids)))
             except ConflictingHarvest as error:
                 if not args.interactive or not args.crafts_by_goal:
                     raise

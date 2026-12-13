@@ -942,6 +942,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     later = await answer(reader, "what_should_i_do_next", visit)
                     self.assertFalse(later["recorded_harvest"]["goal_crafts"][0]["included"])
                     self.assertEqual(later["recorded_harvest"]["sale"]["complete_trips"][0]["total_proceeds"], 45)
+                    held = await answer(reader, "what_should_i_do_next", {**visit, "reserve_goal_ids": ["bake"]})
+                    self.assertEqual(held["session_plan"], later["session_plan"])
+                    self.assertEqual(held["recorded_harvest"]["sale"]["complete_trips"][0]["total_proceeds"], 27)
                     quick = await self.http.post("/mcp/v1/play-plan", headers=headers,
                                                  json={**visit, "visit_estimates": {"bake": 12}})
                     self.assertEqual(quick.status_code, 200)

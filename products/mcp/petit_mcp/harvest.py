@@ -26,8 +26,12 @@ class ConflictingHarvest(ValueError):
 
 
 def visit_crafts(active: list[dict], selected: list[dict], always: recipes.CraftingList | None,
-                 by_goal: dict[str, recipes.CraftingList] | None) -> tuple[dict | None, list[dict]]:
-    """Add a goal's batches only when it fits. Never infer recipes from a goal title."""
+                 by_goal: dict[str, recipes.CraftingList] | None,
+                 reserve_goal_ids: list[str] | None = None) -> tuple[dict | None, list[dict]]:
+    """Pack each linked goal once if scheduled or explicitly protected for later."""
+    reserved = set(reserve_goal_ids or ())
+    if reserved.difference(by_goal or {}):
+        raise ConflictingHarvest("Choose goals linked to recipes in crafts_by_goal before setting ingredients aside.")
     if not by_goal:
         return always, []
     titles = {goal["id"]: goal["title"] for goal in active}
@@ -37,8 +41,9 @@ def visit_crafts(active: list[dict], selected: list[dict], always: recipes.Craft
     crafts = dict(always or {})
     choices = []
     for goal_id, batches in by_goal.items():
-        included = goal_id in planned
-        choices.append({"goal_id": goal_id, "title": titles[goal_id], "crafts": batches, "included": included})
+        included = goal_id in planned or goal_id in reserved
+        choices.append({"goal_id": goal_id, "title": titles[goal_id], "crafts": batches, "included": included,
+                        "in_visit": goal_id in planned, "reserve_for_later": goal_id in reserved})
         if included:
             for slug, count in batches.items():
                 crafts[slug] = crafts.get(slug, 0) + count

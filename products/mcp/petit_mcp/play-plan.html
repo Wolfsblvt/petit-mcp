@@ -608,10 +608,25 @@
       const list = document.createElement("ul");
       const cooking = bag.recipe_reserve;
       const choices = [];
+      const selected = role && samePlanet(bag.role, role) ? role : null;
       for (const goal of bag.goal_crafts ?? []) {
         const batches = Object.entries(goal.crafts).map(([slug, count]) => count + " × " + slug).join(", ");
-        const label = goal.included ? "In this visit" : "Outside this visit";
+        const label = goal.in_visit ? "In this visit" : goal.reserve_for_later ? "Keeping for later" : "Outside this visit";
         choices.push(element("p", label + " · " + goal.title + " · " + batches));
+        if (!selected || !toolArguments?.crafts_by_goal?.[goal.goal_id] || (goal.in_visit && !goal.reserve_for_later)) continue;
+        const action = goal.reserve_for_later ? "Keep only when scheduled" : "Keep ingredients for later";
+        const button = element("button", action, "goal-choice");
+        button.type = "button";
+        button.setAttribute("aria-label", action + " · " + goal.title);
+        button.onclick = () => {
+          const ids = new Set(toolArguments.reserve_goal_ids);
+          if (goal.reserve_for_later) ids.delete(goal.goal_id);
+          else ids.add(goal.goal_id);
+          choose("your ingredients", {uid: selected.uid, server: selected.server, reserve_goal_ids: [...ids]});
+        };
+        const controls = element("div", "", "options");
+        controls.append(button);
+        choices.push(controls);
       }
       const gifts = new Map((bag.birthday_reserve ?? []).map(gift => [gift.id, gift]));
       const stacks = new Map((bag.stacks ?? []).map(stack => [stack.item_id, stack]));
@@ -647,7 +662,6 @@
           }
         }
       }
-      const selected = role && samePlanet(bag.role, role) ? role : null;
       const editors = selected ? bagEditors(stacks, selected, plan) : [];
       if (!list.childElementCount && !editors.length) return choices;
       details.append(element("summary", plan ? "What to check before selling" : "What to keep before selling"));

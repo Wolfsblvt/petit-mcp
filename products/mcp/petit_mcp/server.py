@@ -762,7 +762,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                visit_estimates: dict[GoalId, Minutes] | None = None,
                                first_goal_id: GoalId | None = None,
                                seed_order: seed_shopping.Order | None = None,
-                               target_dough: DoughTarget | None = None, find_stops: bool = False) -> PrivatePlayPlan:
+                               target_dough: DoughTarget | None = None, find_stops: bool = False,
+                               reserve_goal_ids: list[GoalId] | None = None) -> PrivatePlayPlan:
     """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, reward priority or
     seasonal invitation target. Give birthdays_on for the in-game birthday date.
     To price this planet's recorded crops, pass keep_in_bag
@@ -772,7 +773,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     Use skip_goal_ids to leave open goals out of this visit without completing or editing them.
     Pass visit_estimates by open goal ID to try player-supplied minutes without changing saved estimates.
     Use first_goal_id to try an open goal first this visit. Skips and the time budget still apply.
-    Use crafts_by_goal for additional batches only if an open goal fits, e.g. {"bake": {"buns": 2}}.
+    Use crafts_by_goal for batches linked to open goals, e.g. {"bake": {"buns": 2}}. They count when scheduled.
+    Add linked IDs to reserve_goal_ids to keep their ingredients even if skipped or out of time, without scheduling them.
     Give seed_order with crops and optional available_dough to compare seed costs with a harvest or recorded surplus.
     Give target_dough with a harvest or recorded surplus for the fewest units to sell. Omit it for seed orders.
     For a single stack to fund seeds, crop and quantity work like a one-item harvest.
@@ -797,7 +799,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     minutes, collection_focus = settings["minutes"], settings["collection_focus"]
     active = [g for g in book.list_goals() if not g["done"]]
     suggestions, goals = plan_goals(active, minutes, skip_goal_ids, visit_estimates, first_goal_id)
-    batches, goal_crafts = visit_crafts(active, suggestions, crafts_before_sale, crafts_by_goal)
+    batches, goal_crafts = visit_crafts(active, suggestions, crafts_before_sale, crafts_by_goal, reserve_goal_ids)
     shop = get_market_observation()
     watches = book.crop_watches()
     board = get_market_observation("crop_list") if watches or harvest is not None or pricing_bag else {}

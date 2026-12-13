@@ -270,10 +270,14 @@ class TerminalPlan(unittest.TestCase):
                 {"label": "Pear", "quantity": crafts * 2, "alternatives": [{"id": "crop.1", "name": "Pear"}]}]}
 
         commands = ["kitchen", "keep crop.1 4", "pack pear-pie 1", "link pear-pie 1", "1", "",
-                    "skip", "back 1", "finish", "undo", "kitchen", "link off", "", ""]
+                    "skip", "kitchen", "reserve", "1", "", "kitchen", "release", "1", "",
+                    "back 1", "finish", "undo", "kitchen", "reserve", "1", "link off", "", ""]
         with patch("builtins.input", side_effect=commands), patch("petit_mcp.recipes.plan", side_effect=recipe):
             output = self.run_plan(*role, "--minutes", "15", "--interactive")
-        _, planned, skipped, restored, finished, undone, unlinked = output.split("Your Petit Planet play plan")[1:]
+        _, planned, skipped, held, released, restored, finished, undone, unlinked = output.split("Your Petit Planet play plan")[1:]
+        self.assertIn("Outside this visit | Keep even if skipped | Make breakfast", held)
+        self.assertIn("4 x Pear [crop.1]", held)
+        self.assertIn("2 x Pear [crop.1]", released)
         for text in (planned, restored, undone):
             self.assertIn("In this visit | Make breakfast | 1 x pear-pie", text)
             self.assertIn("4 x Pear [crop.1]", text)

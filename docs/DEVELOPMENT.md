@@ -264,7 +264,7 @@ To plan several dishes together, use `pack 1 2` for two crafts of dish 1 on the 
 
 Back at the visit prompt, type `gather` to look up stops for the **whole packing list**. Each ingredient slot needs its quantity just once, even when several locations or substitutes could cover it. Check uncounted stacks before heading out. The lookup sends public item and place IDs to Miracle Parade and leaves saved quantities alone.
 
-If a dish depends on an activity, type `link 1 2` and choose an open goal by number. Those two batches of dish 1 are added only when that goal fits this visit. You can also use a recipe name. Skipping the goal drops those batches from the estimate. Bringing it back or changing the time recalculates the list. A separate `pack` entry for the same dish adds batches you want either way.
+If a dish depends on an activity, type `link 1 2` and choose an open goal by number. You can also use a recipe name. By default the estimate includes those two batches of dish 1 only when the goal fits. Type `reserve` in the kitchen and choose that goal to keep the ingredients even if you skip it. Type `release` and choose the goal again to return to the default. Neither command changes your saved counts or schedules the goal. A separate `pack` entry for the same dish adds batches you want either way.
 
 Finishing a linked goal pauses the sale estimate because you may have used ingredients. Check the counts in `kitchen` and use `link off` to clear the visit’s links while keeping ordinary packing and minimums. If you finished by mistake, `undo` from the plan restores the goal and its links.
 
