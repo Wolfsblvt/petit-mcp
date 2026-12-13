@@ -16,10 +16,12 @@ struct PlanetChat: View {
     let cards: [PlanetReading]
     let goals: PlayGoalJournal
     var sample = false
+    var visit: VisitQuestion?
     var harvest: [HarvestStack]?
     @State private var showingQuestions = false
 
     private var openingQuestion: String {
+        if let visit { return visit.draft }
         guard let harvest else { return "" }
         let source = sample ? "the sample shop" : "my saved shop"
         return "Using \(source), what should I sell at home and at most one buyer? Compare \(harvest.harvestSummary)."
@@ -27,10 +29,10 @@ struct PlanetChat: View {
 
     private func unavailable(_ reason: String) -> some View {
         List {
-            if harvest != nil {
+            if !openingQuestion.isEmpty {
                 Section("Unsent question") {
                     Text(openingQuestion).textSelection(.enabled)
-                    Button("Open harvest questions") { showingQuestions = true }
+                    Button(visit == nil ? "Open harvest questions" : "Check this visit") { showingQuestions = true }
                 }
             }
             Text(reason)
@@ -52,7 +54,7 @@ struct PlanetChat: View {
         .toolbar { Button("Ask the journal") { showingQuestions = true } }
         .sheet(isPresented: $showingQuestions) {
             NavigationStack {
-                PlanetQuestions(scope: scope, cards: cards, goals: goals, sample: sample, harvest: harvest)
+                PlanetQuestions(scope: scope, cards: cards, goals: goals, sample: sample, visit: visit, harvest: harvest)
                     .toolbar { Button("Done") { showingQuestions = false } }
             }
         }

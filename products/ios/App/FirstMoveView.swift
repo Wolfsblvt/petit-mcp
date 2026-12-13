@@ -2,6 +2,37 @@ import PlanetCore
 import PlanetTools
 import SwiftUI
 
+/// Freeze the visit the player opened, excluding estimates for goals already finished or removed.
+struct VisitQuestion {
+    let minutes: Int?
+    let skipped: [String]
+    let estimates: [String: Int]
+    let summary: String
+
+    init(plan: PlayGoals, minutes: Int?, skipping ids: Set<UUID>, estimates: [UUID: Int]) {
+        self.minutes = minutes ?? plan.minutes
+        let open = plan.goals.filter { !$0.completed }
+        let deferred = open.filter { ids.contains($0.id) }
+        skipped = deferred.map { $0.id.uuidString }
+        var times: [String: Int] = [:]
+        var lines: [String] = []
+        if !deferred.isEmpty { lines.append("Skip for this visit: " + deferred.map(\.title).joined(separator: ", ")) }
+        for goal in open where !ids.contains(goal.id) {
+            if let time = estimates[goal.id] {
+                times[goal.id.uuidString] = time
+                lines.append("Allow \(time) min for “\(goal.title)” this visit.")
+            }
+        }
+        self.estimates = times
+        summary = lines.joined(separator: "\n")
+    }
+
+    var draft: String {
+        let time = minutes.map { " I have \($0) minutes." } ?? ""
+        return "What should I do first?\(time)" + (summary.isEmpty ? "" : "\n" + summary)
+    }
+}
+
 struct FirstMoveView: View {
     private struct Planet: Hashable {
         let origin: DeviceJournal.Origin
@@ -163,6 +194,12 @@ private struct FirstMoveDetails<Controls: View>: View {
                             .textSelection(.enabled)
                     }
                     if lead == nil { priceTargets(saved, at: now, lead: nil) }
+                    NavigationLink("Ask about this visit") {
+                        PlanetChat(scope: saved.scope, cards: saved.readings, goals: .device,
+                                   visit: VisitQuestion(plan: saved.plan, minutes: Int(visitMinutes),
+                                                        skipping: skipped, estimates: estimates))
+                    }
+                    .disabled(updating)
                     if saved.scope.role != nil, !saved.plan.cropBag.isEmpty {
                         if shopFailed { Text("Couldn’t open the shop. You can still check what to keep.") }
                         NavigationLink("Compare this visit’s surplus") {

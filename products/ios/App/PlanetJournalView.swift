@@ -492,10 +492,12 @@ struct PlanetQuestions: View {
     let cards: [PlanetReading]
     let goals: PlayGoalJournal
     let sample: Bool
+    var visit: VisitQuestion?
     var harvest: [HarvestStack]?
     private struct Selection: Identifiable {
         let question: LocalPlanetSession.Question
         let harvest: [HarvestStack]?
+        var visit: VisitQuestion?
         var id: String { question.id }
     }
 
@@ -508,6 +510,16 @@ struct PlanetQuestions: View {
     var body: some View {
         List {
             if session == nil && failure == nil { ProgressView("Opening planet questions…") }
+            if let visit, let plan = choices.first(where: { $0.id == "plan_play_session" }) {
+                Section("From First move") {
+                    Button("Check original visit") { selected = Selection(question: plan, harvest: nil, visit: visit) }
+                    if let sale = choices.first(where: { $0.id == "plan_bag_sale" }) {
+                        Button("Check surplus for this visit") { selected = Selection(question: sale, harvest: nil, visit: visit) }
+                    }
+                    Text(visit.draft).font(.footnote)
+                    Text("Uses your original visit choices. Edits to the chat draft stay in chat.").font(.footnote)
+                }
+            }
             if let harvest, let bids = choices.first(where: { $0.id == "get_home_crop_bids" }) {
                 Section {
                     Button("Compare original harvest") { selected = Selection(question: bids, harvest: harvest) }
@@ -531,7 +543,7 @@ struct PlanetQuestions: View {
         .sheet(item: $selected) { choice in
             if let session {
                 JournalAnswer(question: choice.question, session: session, scope: scope, cards: cards,
-                              goals: goals, sample: sample, harvest: choice.harvest)
+                              goals: goals, sample: sample, visit: choice.visit, harvest: choice.harvest)
             }
         }
         .task(id: attempt) {
@@ -566,6 +578,7 @@ private struct JournalAnswer: View {
     let cards: [PlanetReading]
     let goals: PlayGoalJournal
     let sample: Bool
+    let visit: VisitQuestion?
     let harvest: [HarvestStack]?
     @Environment(\.dismiss) private var dismiss
     @State private var options = Options()
@@ -586,6 +599,8 @@ private struct JournalAnswer: View {
                 Section {
                     Text(harvest == nil ? question.title : "Where should I sell this harvest?").font(.headline)
                     switch question.id {
+                    case _ where visit != nil:
+                        if let visit { Text(visit.draft) }
                     case "plan_play_session", "plan_bag_sale":
                         TextField("Minutes for this visit", text: $options.minutes).keyboardType(.numberPad)
                         if question.id == "plan_play_session", scope.role != nil {
@@ -642,15 +657,19 @@ private struct JournalAnswer: View {
                 }
                 answer = nil
                 do {
-                    let result = try await session.answer(question.id, availableMinutes: Int(options.minutes),
+                    let result = try await session.answer(question.id, availableMinutes: visit?.minutes ?? Int(options.minutes),
                                                           collectionFocus: options.focus?.rawValue, cropUnits: Int(options.units),
                                                           harvest: harvest,
                                                           since: options.useDate ? options.date.ISO8601Format() : nil,
-                                                          source: options.source)
+                                                          source: options.source, skipGoalIDs: visit?.skipped,
+                                                          visitEstimates: visit?.estimates)
                     try Task.checkCancellation()
                     answer = result
                 } catch {
-                    if !Task.isCancelled { answer = "Couldn’t read this answer. Close it and try again." }
+                    if !Task.isCancelled {
+                        answer = visit == nil ? "Couldn’t read this answer. Close it and try again."
+                            : "Couldn’t check the original visit. Return to First move and reopen it with your current goals."
+                    }
                 }
             }
             .scrollDismissesKeyboard(.interactively)
