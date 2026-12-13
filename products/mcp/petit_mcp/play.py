@@ -12,7 +12,7 @@ from uuid import uuid4
 from pydantic import TypeAdapter, ValidationError, validate_call
 
 from . import catalogue, daily_tasks, farming, hunting, omnidex_rewards, recipes
-from .harvest import Harvest
+from .harvest import ConflictingHarvest, Harvest
 from .ingredients import BagCounts, PlanetRole
 from .market import unit_bid
 from .progress import ReadingSource
@@ -299,6 +299,10 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
     if bag := plan.get("recorded_harvest"):
         if bag.get("role"):
             lines.append("\nRecorded bag: " + plain(bag["role"]["uid"]) + " | " + plain(bag["role"]["server"]))
+        for goal in bag.get("goal_crafts", []):
+            decision = "In this visit" if goal["included"] else "Outside this visit"
+            batches = ", ".join(f"{count} x {plain(slug)}" for slug, count in goal["crafts"].items())
+            lines.append(f"{decision} | {plain(goal['title'])} | {batches}")
         if gifts := bag.get("birthday_reserve"):
             lines.append("Packed for birthday visits:")
             for gift in gifts:
@@ -626,18 +630,23 @@ def goal_number(prompt: str, maximum: int) -> int | None:
         print(f"Enter a whole number from 1 to {maximum} or leave it blank.")
 
 
-def session_estimate(estimates: dict[str, int]) -> bool:
-    """Try another duration without overwriting the journal's saved estimate."""
+def choose_open_goal(action: str) -> dict | None:
+    """Choose from open goals by number, keeping the journal ID for the visit."""
     records = [goal for goal in list_goals()["goals"] if not goal["done"]]
     if not records:
         print("No open goals. Type 'add' to plan one.")
-        return False
+        return None
     print("Open goals and saved times")
     show_goals(records, numbered=True)
-    index = goal_number("Goal number to estimate (Enter to go back): ", len(records))
-    if index is None:
+    index = goal_number(f"Goal number to {action} (Enter to go back): ", len(records))
+    return records[index - 1] if index is not None else None
+
+
+def session_estimate(estimates: dict[str, int]) -> bool:
+    """Try another duration without overwriting the journal's saved estimate."""
+    goal = choose_open_goal("estimate")
+    if goal is None:
         return False
-    goal = records[index - 1]
     duration = goal_number(f"Minutes for {plain(goal['title'])} this visit (Enter to cancel): ", 1440)
     if duration is None:
         return False
@@ -1089,12 +1098,17 @@ def menu_dish(page: dict, number: str) -> str:
 
 def show_packing(args: argparse.Namespace) -> None:
     """Display editable quantities, even if the last recipe lookup failed."""
-    if args.keep_in_bag is None and not args.crafts_before_sale:
+    if args.keep_in_bag is None and not args.crafts_before_sale and not args.crafts_by_goal:
         print("Surplus pricing is off.")
         return
     print("This visit | Press Enter to check the whole menu and price any surplus. Your counts stay unchanged.")
     for slug, crafts in (args.crafts_before_sale or {}).items():
         print(f"   pack {plain(slug)} {crafts}")
+    if args.crafts_by_goal:
+        titles = {g["id"]: g["title"] for g in list_goals()["goals"] if not g["done"]}
+        for goal_id, batches in args.crafts_by_goal.items():
+            for slug, crafts in batches.items():
+                print(f"   link {plain(slug)} {crafts} | {plain(titles.get(goal_id, 'Goal no longer open'))}")
     for item, quantity in (args.keep_in_bag or {}).items():
         print(f"   keep {plain(item)} {quantity}")
 
@@ -1103,9 +1117,13 @@ def edit_packing(args: argparse.Namespace, page: dict, command: str, value: str)
     """Set visit totals. Validate edits before replacing a working reservation."""
     if args.sell:
         raise ValueError("This visit prices explicit --sell quantities. Open a plan without --sell to price a saved bag.")
+    if command == "link" and value.lower() == "off":
+        args.crafts_by_goal.clear()
+        return
     if command == "sell":
         if value.lower() == "off":
             args.keep_in_bag = args.crafts_before_sale = None
+            args.crafts_by_goal.clear()
         elif not value:
             args.keep_in_bag = args.keep_in_bag or {}
         else:
@@ -1114,19 +1132,32 @@ def edit_packing(args: argparse.Namespace, page: dict, command: str, value: str)
     label, _, amount = value.rpartition(" ")
     label = label.strip()
     if not label or not amount.isdecimal():
-        raise ValueError("Use 'pack DISH CRAFTS' or 'keep ITEM_ID QUANTITY'. Zero removes an entry.")
+        raise ValueError("Use 'pack DISH CRAFTS', 'link DISH CRAFTS' or 'keep ITEM_ID QUANTITY'. Zero removes an entry.")
     quantity = int(amount)
-    if command == "pack":
+    if command in {"pack", "link"}:
         if label.isdecimal():
             label = menu_dish(page, label)
         elif not catalogue.SEGMENT.fullmatch(label):
             label = asyncio.run(recipe_slugs([label], "eng"))[label]
-        crafts = dict(args.crafts_before_sale or {})
+        goal = None
+        if command == "link":
+            goal = choose_open_goal("link")
+            if goal is None:
+                return
+            crafts = dict(args.crafts_by_goal.get(goal["id"], {}))
+        else:
+            crafts = dict(args.crafts_before_sale or {})
         if quantity:
             crafts[label] = quantity
         elif crafts.pop(label, None) is None:
             raise ValueError("That dish is not on your packing list.")
-        args.crafts_before_sale = TypeAdapter(recipes.CraftingList).validate_python(crafts) if crafts else None
+        updated = TypeAdapter(recipes.CraftingList).validate_python(crafts) if crafts else None
+        if goal is None:
+            args.crafts_before_sale = updated
+        elif updated:
+            args.crafts_by_goal[goal["id"]] = updated
+        else:
+            del args.crafts_by_goal[goal["id"]]
     else:
         keep = dict(args.keep_in_bag or {})
         if quantity:
@@ -1148,6 +1179,7 @@ def session_kitchen(args: argparse.Namespace) -> bool:
     print("Try 'dishes', 'dishes 2 Cooking Pot' or 'recipe NAME'. Press Enter to return to your visit.")
     if not args.sell:
         print("Try 'pack 1 2' for two crafts of dish 1 or use a recipe name. 'keep ITEM_ID MINIMUM' sets a floor.")
+        print("Use 'link 1 2' to add two batches only if a goal fits. 'link off' clears just the links.")
         print("Each entry replaces its previous total. Zero removes it.")
         print("Type 'sell' to price surplus, 'sell off' to clear the list. These are estimates for this visit only.")
         show_packing(args)
@@ -1163,7 +1195,7 @@ def session_kitchen(args: argparse.Namespace) -> bool:
         try:
             if command == "bag":
                 show_bag(role)
-            elif command in {"pack", "keep", "sell"}:
+            elif command in {"pack", "link", "keep", "sell"}:
                 edit_packing(args, page, command, value)
                 show_packing(args)
                 changed = True
@@ -1199,7 +1231,7 @@ def session_kitchen(args: argparse.Namespace) -> bool:
             elif command == "recipe" and value:
                 asyncio.run(recipe_from_bag(value, role))
             else:
-                print("Choose bag, count, id, forget, dishes, next, recipe, pack, keep or sell. Enter returns to the visit.")
+                print("Choose bag, count, id, forget, dishes, next, recipe, pack, link, keep or sell. Enter returns to the visit.")
         except ValidationError as error:
             print("Check your kitchen entry. " + plain(error.errors(include_input=False)[0]["msg"]))
         except ValueError as error:
@@ -1578,6 +1610,7 @@ def play_session(args, harvest, keep, cooking) -> None:
     minutes = args.minutes
     args.keep_in_bag = keep
     args.crafts_before_sale = cooking
+    args.crafts_by_goal = {}
     args.checklist = None
     args.plot = None
     args.creature_outing = None
@@ -1594,13 +1627,20 @@ def play_session(args, harvest, keep, cooking) -> None:
         if minutes == 0:
             print("That uses the planned time. Enter more minutes to keep playing.")
         else:
-            result = asyncio.run(what_should_i_do_next(minutes=minutes, prioritize_reward=args.reward, uid=args.uid,
-                                                       subgroup_counts=args.subgroup, checklist=args.checklist, plot=args.plot,
-                                                       creature_outing=args.creature_outing,
-                                                       server=args.server, harvest=harvest, birthdays_on=args.birthdays_on,
-                                                       visits_since=args.visits_since, keep_in_bag=args.keep_in_bag,
-                                                       crafts_before_sale=args.crafts_before_sale, skip_goal_ids=args.skip_goal_ids,
-                                                       visit_estimates=args.visit_estimates))
+            visit = dict(minutes=minutes, prioritize_reward=args.reward, uid=args.uid, server=args.server,
+                         subgroup_counts=args.subgroup, checklist=args.checklist, plot=args.plot,
+                         creature_outing=args.creature_outing, harvest=harvest, birthdays_on=args.birthdays_on,
+                         visits_since=args.visits_since, skip_goal_ids=args.skip_goal_ids, visit_estimates=args.visit_estimates)
+            try:
+                result = asyncio.run(what_should_i_do_next(**visit, keep_in_bag=args.keep_in_bag,
+                                                           crafts_before_sale=args.crafts_before_sale,
+                                                           crafts_by_goal=args.crafts_by_goal))
+            except ConflictingHarvest as error:
+                if not args.interactive or not args.crafts_by_goal:
+                    raise
+                print("Surplus pricing paused. " + plain(str(error)))
+                print("Check your counts in 'kitchen'. Use 'link off' to clear the goal links or 'sell off' to clear all packing.")
+                result = asyncio.run(what_should_i_do_next(**visit))
             skipped = result["skipped_goals"]
             args.skip_goal_ids = [goal["goal_id"] for goal in skipped]
             available = None

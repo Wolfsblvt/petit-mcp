@@ -133,6 +133,31 @@ class TerminalPlan(unittest.TestCase):
         self.assertNotIn("Recorded bag:", cleared)
         self.assertIn("crop.1 | 4", self.run_plan(*role, "bag", "list"))
 
+    def test_cooking_link_follows_the_visit_and_pauses_pricing_after_finishing(self):
+        role = ["--uid", "42", "--server", "fixture"]
+        self.run_plan(*role, "bag", "record", "--id", "crop.1", "4")
+        self.run_plan("goal", "set", "bake", "Make breakfast", "--estimate", "10")
+
+        def recipe(slug, crafts, language):
+            return {"status": "ok", "name": slug, "crafts": crafts, "requirements": [
+                {"label": "Pear", "quantity": crafts * 2, "alternatives": [{"id": "crop.1", "name": "Pear"}]}]}
+
+        commands = ["kitchen", "keep crop.1 4", "pack pear-pie 1", "link pear-pie 1", "1", "",
+                    "skip", "back 1", "finish", "undo", "kitchen", "link off", "", ""]
+        with patch("builtins.input", side_effect=commands), patch("petit_mcp.recipes.plan", side_effect=recipe):
+            output = self.run_plan(*role, "--minutes", "15", "--interactive")
+        _, planned, skipped, restored, finished, undone, unlinked = output.split("Your Petit Planet play plan")[1:]
+        for text in (planned, restored, undone):
+            self.assertIn("In this visit | Make breakfast | 1 x pear-pie", text)
+            self.assertIn("4 x Pear [crop.1]", text)
+        self.assertIn("Outside this visit | Make breakfast", skipped)
+        self.assertIn("2 x Pear [crop.1]", skipped)
+        self.assertIn("Surplus pricing paused", restored)
+        self.assertNotIn("Recorded bag:", finished)
+        self.assertIn("2 x Pear [crop.1]", unlinked)
+        self.assertNotIn("In this visit | Make breakfast", unlinked)
+        self.assertIn("crop.1 | 4", self.run_plan(*role, "bag", "list"))
+
     def test_kitchen_refuses_ambiguous_planets_and_counts_without_ending_the_visit(self):
         for server in ("one", "two"):
             self.run_plan("--uid", "42", "--server", server, "bag", "record", "--id", "crop.1", "3")

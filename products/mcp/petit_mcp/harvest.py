@@ -30,7 +30,7 @@ def visit_crafts(active: list[dict], selected: list[dict], always: recipes.Craft
         return always, []
     titles = {goal["id"]: goal["title"] for goal in active}
     if by_goal.keys() - titles.keys():
-        raise ConflictingHarvest("Use open goal IDs from list_goals for crafts_by_goal. Check which dishes to keep.")
+        raise ConflictingHarvest("A linked goal is missing or finished. Check the open goals and choose which dishes to keep.")
     planned = {move["goal_id"] for move in selected}
     crafts = dict(always or {})
     choices = []
