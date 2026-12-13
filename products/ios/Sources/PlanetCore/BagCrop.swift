@@ -33,27 +33,40 @@ extension PlayGoals {
         }).joined(separator: "\n")
     }
 
-    /// Reserve one craft or gift per selected goal before comparing the remaining stacks.
+    public var openPackingGoals: [PlayGoal] {
+        goals.filter { !$0.completed && ($0.recipe != nil || $0.giftVisit != nil) }
+    }
+
+    /// Protect selected later goals without changing the visit or packing a scheduled goal twice.
     public func bagSaleAdvice(using shop: HomeShopReading?, keep: [String: Int] = [:],
                               reserveVisit: Bool = true, availableMinutes: Int? = nil,
                               skipping ids: Set<UUID> = [], firstGoalID: UUID? = nil,
+                              reserveGoalIDs: Set<UUID> = [],
                               at now: Date = .now, targetDough: Int? = nil) -> MarketAdvice {
         let visit = agenda(availableMinutes: availableMinutes, skipping: ids, firstGoalID: firstGoalID)
-        let orders = visit.recipeOrders
-        let gifts = visit.giftGoals
-        let open = goals.filter { !$0.completed && ($0.recipe != nil || $0.giftVisit != nil) }
+        let open = openPackingGoals
+        guard reserveGoalIDs.isSubset(of: Set(open.map(\.id))) else {
+            return MarketAdvice("Choose open recipe or gift goals from this planet before pricing.")
+        }
+        let scheduled = reserveVisit ? Set(visit.selected.map(\.id)) : []
+        let extra = open.filter { reserveGoalIDs.contains($0.id) && !scheduled.contains($0.id) }
+        var orders = reserveVisit ? visit.recipeOrders : []
+        var gifts = reserveVisit ? visit.giftGoals : []
+        for goal in extra {
+            if goal.recipe != nil { orders.append((goal.id, 1)) }
+            else { gifts.append(goal.id) }
+        }
         let advice: MarketAdvice
-        let omitted: Int
-        if reserveVisit && (!orders.isEmpty || !gifts.isEmpty) {
+        if !orders.isEmpty || !gifts.isEmpty {
             let packing = packRecipes(orders, giftGoals: gifts)
             advice = packing.saleAdvice(in: self, using: shop, keep: keep, at: now, targetDough: targetDough)
-            omitted = open.count - orders.count - gifts.count
         } else {
             advice = priceSurplus(using: shop, keep: keep, at: now, targetDough: targetDough)
-            omitted = open.count
         }
         var notes: [String] = []
         if reserveVisit, let notice = visit.firstChoiceNotice(firstGoalID) { notes.append(notice) }
+        if !extra.isEmpty { notes.append("Also packing for: " + extra.map(\.title).joined(separator: ", ")) }
+        let omitted = open.count - orders.count - gifts.count
         if omitted > 0 { notes.append("Open recipe or gift goals excluded from this estimate: \(omitted).") }
         guard !notes.isEmpty else { return advice }
         return MarketAdvice((notes + [advice.text]).joined(separator: "\n"), visitCode: advice.visitCode)
@@ -62,9 +75,11 @@ extension PlayGoals {
     public func bagSale(using shop: HomeShopReading?, keep: [String: Int] = [:],
                         reserveVisit: Bool = true, availableMinutes: Int? = nil,
                         skipping ids: Set<UUID> = [], firstGoalID: UUID? = nil,
+                        reserveGoalIDs: Set<UUID> = [],
                         at now: Date = .now, targetDough: Int? = nil) -> String {
         bagSaleAdvice(using: shop, keep: keep, reserveVisit: reserveVisit, availableMinutes: availableMinutes,
-                      skipping: ids, firstGoalID: firstGoalID, at: now, targetDough: targetDough).text
+                      skipping: ids, firstGoalID: firstGoalID, reserveGoalIDs: reserveGoalIDs,
+                      at: now, targetDough: targetDough).text
     }
 
     func priceSurplus(using shop: HomeShopReading?, keep: [String: Int], packed: [String: Int] = [:],

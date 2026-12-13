@@ -73,7 +73,7 @@ public struct LocalPlanetSession: Sendable {
                        keep: [String: Int]? = nil,
                        reserveVisit: Bool? = nil, since: String? = nil, source: String? = nil,
                        skipGoalIDs: [String]? = nil, visitEstimates: [String: Int]? = nil,
-                       firstGoalID: String? = nil) async throws -> String {
+                       firstGoalID: String? = nil, reserveGoalIDs: [String]? = nil) async throws -> String {
         var arguments: [String: Value] = [:]
         arguments["available_minutes"] = availableMinutes.map(Value.int)
         arguments["collection_focus"] = collectionFocus.map(Value.string)
@@ -83,6 +83,7 @@ public struct LocalPlanetSession: Sendable {
         arguments["crop_units"] = cropUnits.map(Value.int)
         arguments["keep"] = keep.map { .object($0.mapValues(Value.int)) }
         arguments["reserve_visit"] = reserveVisit.map(Value.bool)
+        arguments["reserve_goal_ids"] = reserveGoalIDs.map { .array($0.map(Value.string)) }
         arguments["skip_goal_ids"] = skipGoalIDs.map { .array($0.map(Value.string)) }
         arguments["visit_estimates"] = visitEstimates.map { .object($0.mapValues(Value.int)) }
         arguments["first_goal_id"] = firstGoalID.map(Value.string)
@@ -166,7 +167,7 @@ public struct LocalPlanetSession: Sendable {
 
     static let skippedGoalsSchema: Value = [
         "type": "array", "items": ["type": "string", "format": "uuid"],
-        "description": "Open IDs from list_play_goals to omit from this visit and packing. Leaves the journal unchanged."
+        "description": "Open IDs from list_play_goals to omit from this visit and its automatic packing. Leaves the journal unchanged."
     ]
 
     static let visitEstimatesSchema: Value = [
@@ -191,7 +192,7 @@ public struct LocalPlanetSession: Sendable {
         return plan.forVisit(estimates: durations)
     }
 
-    static func skippedGoals(_ value: Value?, in plan: PlayGoals) throws -> Set<UUID> {
+    static func openGoalIDs(_ value: Value?, in plan: PlayGoals) throws -> Set<UUID> {
         guard let value else { return [] }
         guard case .array(let values) = value else { throw MCPError.invalidParams("Supply a list of goal IDs.") }
         let open = Set(plan.goals.filter { !$0.completed }.map(\.id))
@@ -549,7 +550,7 @@ public struct LocalPlanetSession: Sendable {
                     }
                     focus = chosen
                 }
-                let skipped = try Self.skippedGoals(arguments["skip_goal_ids"], in: plan)
+                let skipped = try Self.openGoalIDs(arguments["skip_goal_ids"], in: plan)
                 let first = try Self.firstGoal(arguments["first_goal_id"], in: plan)
                 let agenda = plan.agenda(availableMinutes: minutes, skipping: skipped, firstGoalID: first)
                 var moves = Self.firstMoves(plan: plan, agenda: agenda, progress: progress, focus: focus, rosterCard: rosterCard)

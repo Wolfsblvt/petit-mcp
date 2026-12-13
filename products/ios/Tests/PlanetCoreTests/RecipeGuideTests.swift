@@ -409,6 +409,18 @@ final class RecipeGuideTests: XCTestCase {
         let tooLong = try await session.answer("plan_bag_sale", availableMinutes: 9,
                                               visitEstimates: times, firstGoalID: food.id.uuidString)
         XCTAssertTrue(tooLong.contains("needs more time") && tooLong.contains("keep 1 · 5 available"), tooLong)
+        let later = try await session.answer("plan_bag_sale", availableMinutes: 9, targetDough: 30,
+                                             keep: ["001": 3], visitEstimates: times,
+                                             reserveGoalIDs: [food.id.uuidString, gift.id.uuidString, food.id.uuidString])
+        XCTAssertTrue(later.contains("Also packing for: " + food.title), later)
+        XCTAssertTrue(later.contains("keep 5 · 1 available"), later)
+        XCTAssertTrue(later.contains("still short by 9"), later)
+        let skippedButPacked = try await session.answer("plan_bag_sale", skipGoalIDs: skip, reserveGoalIDs: skip)
+        XCTAssertTrue(skippedButPacked.contains("keep 5 · 1 available"), skippedButPacked)
+        let justGift = try await session.answer("plan_bag_sale", reserveVisit: false, reserveGoalIDs: skip)
+        XCTAssertTrue(justGift.contains("keep 1 · 5 available"), justGift)
+        let badReserve = try? await session.answer("plan_bag_sale", reserveGoalIDs: [UUID().uuidString])
+        XCTAssertNil(badReserve)
         let unknown = try await session.answer("plan_play_session", availableMinutes: 15, firstGoalID: food.id.uuidString)
         XCTAssertTrue(unknown.contains("needs a time estimate"), unknown)
         for tool in ["plan_play_session", "plan_bag_sale"] {
@@ -419,6 +431,8 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertEqual(original, ready)
         let beforeGift = Date.now
         let finished = try await book.setCompleted(true, id: gift.id, in: scope)
+        let oldGift = try? await session.answer("plan_bag_sale", reserveGoalIDs: skip)
+        XCTAssertNil(oldGift)
         XCTAssertTrue(finished.agenda().giftGoals.isEmpty)
         XCTAssertFalse(finished.packRecipes([], giftGoals: [gift.id]).covered)
         let afterVisit = try await session.answer("plan_bag_sale")

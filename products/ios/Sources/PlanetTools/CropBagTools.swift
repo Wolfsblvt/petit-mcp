@@ -12,6 +12,8 @@ enum CropBagTools {
         description: "Compare this planet’s counts against the device shop and board (no planet ID). Pack one craft or gift per goal in Next up. Pass keep as minimum totals by exact market ID, including packed units. Set reserve_visit false only to ignore planned goals on request. Supply target_dough to sell the fewest surplus units for that amount.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "reserve_visit": ["type": "boolean", "default": true],
+            "reserve_goal_ids": ["type": "array", "items": ["type": "string", "format": "uuid"],
+                                 "description": "Also pack once for these open recipe or gift goals, even when skipped or outside the visit. Does not schedule them."],
             "target_dough": ["type": "integer", "minimum": 1],
             "available_minutes": LocalPlanetSession.visitMinutesSchema,
             "skip_goal_ids": LocalPlanetSession.skippedGoalsSchema,
@@ -37,7 +39,7 @@ enum CropBagTools {
         case sale.name:
             var keep: [String: Int] = [:]
             guard Set(arguments.keys).isSubset(of: ["keep", "reserve_visit", "available_minutes", "skip_goal_ids",
-                                                    "visit_estimates", "first_goal_id", "target_dough"]),
+                                                    "visit_estimates", "first_goal_id", "target_dough", "reserve_goal_ids"]),
                   case .bool(let reserve) = arguments["reserve_visit"] ?? .bool(true),
                   case .object(let values) = arguments["keep"] ?? .object([:]) else {
                 throw MCPError.invalidParams("Use true or false for reserve_visit and keep quantities by exact market ID.")
@@ -49,12 +51,16 @@ enum CropBagTools {
             let target = try LocalPlanetSession.doughTarget(arguments["target_dough"])
             let minutes = try LocalPlanetSession.visitMinutes(arguments["available_minutes"])
             let plan = try await LocalPlanetSession.visitPlan(journal.read(scope), estimates: arguments["visit_estimates"])
-            let skipped = try LocalPlanetSession.skippedGoals(arguments["skip_goal_ids"], in: plan)
+            let skipped = try LocalPlanetSession.openGoalIDs(arguments["skip_goal_ids"], in: plan)
+            let extra = try LocalPlanetSession.openGoalIDs(arguments["reserve_goal_ids"], in: plan)
+            guard extra.isSubset(of: Set(plan.openPackingGoals.map(\.id))) else {
+                throw MCPError.invalidParams("Only open recipes and gift visits can be packed.")
+            }
             let first = try LocalPlanetSession.firstGoal(arguments["first_goal_id"], in: plan)
             let prefix = sampleDate == nil ? "" : "Sample prices at the time of the reading.\n"
             return prefix + plan.bagSale(using: shop, keep: keep, reserveVisit: reserve,
                                          availableMinutes: minutes, skipping: skipped, firstGoalID: first,
-                                         at: sampleDate ?? .now, targetDough: target)
+                                         reserveGoalIDs: extra, at: sampleDate ?? .now, targetDough: target)
         default:
             guard case .string(let action) = arguments["action"], case .string(let id) = arguments["item_id"],
                   !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {

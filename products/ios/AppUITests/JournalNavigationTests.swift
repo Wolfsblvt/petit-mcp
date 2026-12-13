@@ -385,6 +385,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testCompareSavedDishesWithOneStackOffline() {
+        executionTimeAllowance = 300
         let app = XCUIApplication()
         app.launch()
         app.buttons["Explore a sample planet"].tap()
@@ -409,6 +410,23 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(short.exists, app.debugDescription)
         covered.tap()
         XCTAssertTrue(wheat.waitForExistence(timeout: 5))
+        goBack(in: app)
+        goBack(in: app)
+        goBack(in: app)
+        let bag = app.buttons["Crop bag"]
+        for _ in 0..<4 where !bag.isHittable { app.swipeDown() }
+        openJournalRow("Crop bag", in: app)
+        app.buttons["Compare bag at home shop"].tap()
+        let automatic = app.switches["Pack for this visit"]
+        if automatic.waitForExistence(timeout: 3) { changeSwitch(automatic, to: "0") }
+        app.buttons["Keep ingredients or gifts for later"].tap()
+        let later = app.switches["Cook Sample Wheat Crackers"]
+        XCTAssertTrue(later.waitForExistence(timeout: 10))
+        changeSwitch(later, to: "1")
+        let kept = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Also packing for: Cook Sample Wheat Crackers", "keep 3 · 0 available")).firstMatch
+        if !kept.isHittable { app.swipeUp() }
+        XCTAssertTrue(kept.waitForExistence(timeout: 10), app.debugDescription)
     }
 
     func testReserveWheatForBothRecipesBeforePricing() {
