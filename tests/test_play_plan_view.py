@@ -137,6 +137,40 @@ async def browser_specimen():
                     await deliver(method="ui/notifications/tool-input", params={"arguments": options})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": full.structuredContent})
                     await frame.get_by_role("heading", name="Plant fruit").wait_for()
+                    # Return to the same plan after trying a different first move with no journal edits.
+                    await page.evaluate("window.beforeSkip=requests; window.requests=[]")
+                    skip = frame.get_by_role("button", name="Skip goal for now")
+                    await skip.click()
+                    await page.wait_for_function("requests.length === 1")
+                    alternate = await page.evaluate("requests[0]")
+                    assert alternate["params"] == {"name": "what_should_i_do_next",
+                                                   "arguments": {**options, "skip_goal_ids": ["plant"]}}
+                    assert await skip.is_disabled()
+                    await deliver(id=alternate["id"], result={"structuredContent": full.structuredContent})
+                    await frame.get_by_text("Choose again or ask your assistant.", exact=False).wait_for()
+                    await skip.click()
+                    await page.wait_for_function("requests.length === 2")
+                    retry = await page.evaluate("requests[1]")
+                    alternate_plan = await client.call_tool(**retry["params"])
+                    await deliver(id=retry["id"], result={"structuredContent": alternate_plan.structuredContent})
+                    await frame.get_by_role("heading", name="Water seedlings").wait_for()
+                    assert "Plant fruit" in await frame.locator("#skipped").inner_text()
+                    assert "4 of 15 min" in await frame.locator("#time").inner_text()
+                    await page.wait_for_function("requests.length === 3")
+                    assert await page.evaluate("requests[2].params.structuredContent.skip_goal_ids") == ["plant"]
+                    await frame.get_by_role("button", name="Bring back").click()
+                    await page.wait_for_function("requests.length === 4")
+                    undo = await page.evaluate("requests[3]")
+                    assert undo["params"]["arguments"] == {**options, "skip_goal_ids": []}
+                    restored = await client.call_tool(**undo["params"])
+                    await deliver(id=undo["id"], result={"structuredContent": restored.structuredContent})
+                    await frame.get_by_role("heading", name="Plant fruit").wait_for()
+                    await page.wait_for_function("requests.length === 5")
+                    assert await page.evaluate("requests[4].params.structuredContent.skip_goal_ids") == []
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": options})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": full.structuredContent})
+                    await frame.get_by_role("heading", name="Plant fruit").wait_for()
+                    await page.evaluate("window.requests=window.beforeSkip")
                     minutes = frame.get_by_role("spinbutton", name="Minutes for this visit")
                     assert await minutes.input_value() == "15"
                     await minutes.fill("0")

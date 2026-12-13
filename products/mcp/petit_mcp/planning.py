@@ -66,6 +66,7 @@ class PlayPlan(TypedDict):
     session_plan: SessionBudget | None
     session_settings: SessionSettings
     open_goals: int
+    skipped_goals: list[dict[str, str]]
     matching_planets: list[dict[str, Any]]
     coverage: str
     reward_status: NotRequired[str | None]
@@ -115,17 +116,21 @@ def session_settings(saved: dict, minutes: int | None, focus: CollectionFocus | 
     return settings
 
 
-def plan_goals(active: list[dict], minutes: int | None) -> tuple[list[dict], dict | None]:
+def plan_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str] | None = None
+               ) -> tuple[list[dict], dict | None, list[dict[str, str]]]:
     """Return recommended goals in play order and account for the shared time budget."""
+    excluded = set(skip_goal_ids or ())
+    skipped = [{"goal_id": g["id"], "title": g["title"]} for g in active if g["id"] in excluded]
+    eligible = [g for g in active if g["id"] not in excluded]
     remaining = minutes
     unknown = []
     outside_budget = []
     selected = []
     if minutes is None:
-        ranked = sorted(active, key=lambda g: (-g["priority"], g["id"]))[:3]
+        ranked = sorted(eligible, key=lambda g: (-g["priority"], g["id"]))[:3]
     else:
         # Within a priority, shorter tasks leave room for another goal.
-        ranked = sorted(active, key=lambda g: (-g["priority"], g["minutes"] is None, g["minutes"] or 0, g["id"]))
+        ranked = sorted(eligible, key=lambda g: (-g["priority"], g["minutes"] is None, g["minutes"] or 0, g["id"]))
     for goal in ranked:
         duration = goal["minutes"]
         if remaining is not None:
@@ -142,9 +147,9 @@ def plan_goals(active: list[dict], minutes: int | None) -> tuple[list[dict], dic
             move["note"] = goal["note"]
         selected.append(move)
     if minutes is None:
-        return selected, None
+        return selected, None, skipped
     return selected, {"available_minutes": minutes, "planned_minutes": minutes - remaining,
                       "remaining_minutes": remaining, "ordered_goal_ids": [s["goal_id"] for s in selected],
                       "goals_without_estimates": unknown, "goals_outside_budget": len(outside_budget),
                       "goals_that_did_not_fit": outside_budget,
-                      "coverage": "Player-estimated goal time. Market visits, collection suggestions and travel have no time allocated."}
+                      "coverage": "Player-estimated goal time. Market visits, collection suggestions and travel have no time allocated."}, skipped

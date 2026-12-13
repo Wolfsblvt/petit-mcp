@@ -19,6 +19,7 @@
     details summary { cursor: pointer; color: var(--leaf); font-weight: 650; }
     summary:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
     .options { display: flex; flex-wrap: wrap; gap: .5rem; }
+    #skipped .options { align-items: center; justify-content: space-between; margin-block: .45rem; }
     fieldset { margin: 1rem 0 .4rem; padding: 0; border: 0; min-width: 0; }
     fieldset legend { padding: 0; margin-bottom: .35rem; font-weight: 650; }
     .options button { min-height: 44px; padding: .4rem .8rem; font: inherit; color: var(--leaf);
@@ -108,7 +109,7 @@
     }
     function setPending(request) {
       pending = request;
-      const controls = "#checklist button, #checklist input, #task-search fieldset, #plot fieldset, #plot-result button, #outing fieldset, #round fieldset, #birthdays fieldset, #progress fieldset, #footprints button, #reward, #neighbor-picker, #price-history fieldset, #bag fieldset";
+      const controls = ".goal-choice, #checklist button, #checklist input, #task-search fieldset, #plot fieldset, #plot-result button, #outing fieldset, #round fieldset, #birthdays fieldset, #progress fieldset, #footprints button, #reward, #neighbor-picker, #price-history fieldset, #bag fieldset";
       for (const control of document.querySelectorAll(controls)) control.disabled = Boolean(request);
       if (byId("price-history")) {
         for (const picker of document.querySelectorAll("#planet-picker, #source-picker, #shop-picker")) picker.disabled = Boolean(request);
@@ -196,6 +197,9 @@
             (toolName === "get_returning_player_brief" && data.planet_progress?.role &&
               (args.source ?? null) !== (data.planet_progress.source_filter ?? null)) ||
             (minutes && data.session_plan?.available_minutes !== minutes) ||
+            (args.skip_goal_ids && (!Array.isArray(data.skipped_goals) ||
+              data.skipped_goals.some(goal => !args.skip_goal_ids.includes(goal.goal_id)) ||
+              data.recommendations?.some(row => args.skip_goal_ids.includes(row.goal_id)))) ||
             (args.plot && !data.plot_plan?.plot) ||
             (args.birthdays_on && (!data.birthday_plan ||
               (data.birthday_plan.starting && data.birthday_plan.starting !== args.birthdays_on))) ||
@@ -213,6 +217,11 @@
         if (heading) { heading.tabIndex = -1; heading.focus(); }
         const selection = {};
         const labels = [];
+        if (args.skip_goal_ids) {
+          selection.skip_goal_ids = data.skipped_goals.map(goal => goal.goal_id);
+          labels.push(selection.skip_goal_ids.length ? "a visit without goals " + selection.skip_goal_ids.join(", ")
+            : "a visit with no goals skipped");
+        }
         if (toolName === "plan_seed_shopping") {
           selection.crops = args.crops;
           selection.available_dough = args.available_dough;

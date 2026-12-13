@@ -7,6 +7,7 @@
       <fieldset id="planet-picker" hidden><legend>Plan for a planet</legend><div class="options" id="planet-options"></div></fieldset>
       <fieldset id="shop-picker" hidden><legend>Choose a shop</legend><div class="options" id="shop-options"></div></fieldset>
       <p id="planet-status" class="source" role="status" hidden></p>
+      <div id="skipped"></div>
       <div id="bag"></div>
       <p id="time" hidden></p>
       <fieldset id="duration" hidden>
@@ -591,7 +592,14 @@
       details.append(element("p", "Check progress and seasonal rewards in game. Tasks have no time estimate.", "source"));
       return [details];
     }
-    function recommendation(row, heading, sale, outing) {
+    function goalChoice(label, ids) {
+      const button = element("button", label, "goal-choice");
+      button.type = "button";
+      button.onclick = () => choose("this visit", {skip_goal_ids: ids});
+      return button;
+    }
+
+    function recommendation(row, heading, sale, outing, skipped) {
       const block = document.createDocumentFragment();
       block.append(element(heading, row.action));
       if (row.reason) block.append(element("p", row.reason));
@@ -611,6 +619,11 @@
         }
       }
       if (facts.length) block.append(element("p", facts.join(" · "), "source"));
+      if (row.goal_id && hostCapabilities.serverTools && toolArguments !== null) {
+        const options = element("div", "", "options");
+        options.append(goalChoice("Skip goal for now", [...skipped, row.goal_id]));
+        block.append(options);
+      }
       if (row.creature_outing && outing) {
         const report = outing.report;
         const hour = report.planet_hour == null ? "" : report.planet_hour + ":00";
@@ -661,7 +674,21 @@
       if (!rows.length && plan.action) rows.push({action: plan.action});
       if (!rows.length) { status("This plan has no suggested moves."); return; }
       const sale = plan.harvest_comparison ?? plan.recorded_harvest?.sale;
-      byId("first").replaceChildren(recommendation(rows[0], "h1", sale, plan.outing_plan));
+      const skipped = (plan.skipped_goals ?? []).map(goal => goal.goal_id);
+      const skippedList = byId("skipped");
+      skippedList.replaceChildren();
+      if (skipped.length) {
+        skippedList.append(element("h2", "Skipped for this visit"), element("p", "These goals stay open in your journal.", "source"));
+        for (const goal of plan.skipped_goals) {
+          const row = element("div", "", "options");
+          row.append(element("span", goal.title));
+          if (hostCapabilities.serverTools && toolArguments !== null) {
+            row.append(goalChoice("Bring back", skipped.filter(id => id !== goal.goal_id)));
+          }
+          skippedList.append(row);
+        }
+      }
+      byId("first").replaceChildren(recommendation(rows[0], "h1", sale, plan.outing_plan, skipped));
       if (plan.reward_message) byId("first").append(element("p", plan.reward_message, "source"));
       if (plan.birthday_plan?.message) byId("first").append(element("p", plan.birthday_plan.message, "source"));
       const roles = plan.matching_planets ?? [];
@@ -703,11 +730,11 @@
       outingResult.replaceChildren();
       for (const row of rows.slice(1)) {
         if (row.creature_outing) {
-          outingResult.append(recommendation(row, "h2", sale, plan.outing_plan));
+          outingResult.append(recommendation(row, "h2", sale, plan.outing_plan, skipped));
           continue;
         }
         const li = document.createElement("li");
-        li.append(recommendation(row, "h2", sale, plan.outing_plan));
+        li.append(recommendation(row, "h2", sale, plan.outing_plan, skipped));
         later.append(li);
       }
       byId("rest").hidden = later.childElementCount === 0;

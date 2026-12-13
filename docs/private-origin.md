@@ -6,6 +6,8 @@ The private HTTP origin is a single-player MCP server for an operator who contro
 
 ## Read a play plan
 
+If the first goal can wait, choose **Skip goal for now**. The card tries the other open goals against the same time budget. **Bring back** puts a skipped goal back in contention. For example, skipping a twelve-minute planting goal can make room for a four-minute watering goal. Your assistant receives the skipped IDs for this visit. A fresh plan includes the goals again unless you ask to skip them. This leaves your journal unchanged.
+
 When a connected assistant supports MCP Apps, asking “What should I do first in fifteen minutes?” can open a play-plan card. It shows the first suggested action, its reason and source, and any note about that move. Expand **More in this plan** for the remaining suggestions. The budget counts estimated goals. **Goals outside this plan** lists the goals that need more time or an estimate. Travel, market visits and collection suggestions can use the unallocated minutes. The card reads the tool result from the assistant and uses no external fonts, scripts or data services. Clients can also use the structured plan directly. [ChatGPT UI integration](https://developers.openai.com/plugins/build/chatgpt-ui)
 
 <img src="images/assistant-play-plan.png" width="320" alt="Watering the orchard takes ten of fifteen minutes. Baking needs eight minutes and five remain. A pond-fish suggestion includes the player’s note about where to look.">
