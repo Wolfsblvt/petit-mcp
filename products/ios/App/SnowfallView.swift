@@ -31,6 +31,7 @@ struct SnowfallView: View {
             }
             Section {
                 if let guide {
+                    if let notice = guide.offlineNotice { Text(notice).font(.footnote) }
                     Picker("Neighbor", selection: $neighbor) {
                         Text("All").tag(String?.none)
                         ForEach(Snowfall.neighbors, id: \.self) { name in Text(name).tag(Optional(name)) }
@@ -97,6 +98,7 @@ private struct SnowfallPlan: View {
                 Section {
                     Text(reward.title).font(.headline)
                     Text(reward.details)
+                    if let notice = guide.offlineNotice { Text(notice).font(.footnote) }
                     if reward.track == "Travel Pass" { Text("This reward requires a pass.") }
                 }
                 Section {
@@ -117,7 +119,7 @@ private struct SnowfallPlan: View {
                     let result = guide.budget(for: reward, completed: Int(completed), remaining: Int(remaining),
                                               balance: Int(balance), footprints: footprints)
                     let source = sample ? "Sample Keepsakes" : "Miracle Parade"
-                    let context = [reward.details, source, footprints?.summary, footprints?.details].compactMap { $0 }
+                    let context = [reward.details, source, guide.offlineNotice, footprints?.summary, footprints?.details].compactMap { $0 }
                     resultSection(result, title: "Check \(reward.title) with \(neighbor)", context: context.joined(separator: "\n"))
                     if let footprints {
                         Section("Selected Footprints") {

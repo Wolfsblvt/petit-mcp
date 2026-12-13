@@ -38,10 +38,11 @@ public struct OmnidexRewards: Decodable, Sendable {
             return "\(id.capitalized) · \(current) of \(next) · \(gap) to go"
         }
 
-        public func goal(sample: Bool) -> PlayGoal {
+        public func goal(sample: Bool, reference: String? = nil) -> PlayGoal {
             var goal = PlayGoal(title: "Check \(id.capitalized) in the Omnidex")
             let table = sample ? "Sample rewards" : "Miracle Parade"
-            goal.setNote([summary, prizes, source, table, "Check discoveries and claims in game."].filter { !$0.isEmpty }.joined(separator: "\n"))
+            goal.setNote([summary, prizes, source, table, reference ?? "", "Check discoveries and claims in game."]
+                .filter { !$0.isEmpty }.joined(separator: "\n"))
             return goal
         }
     }
@@ -80,8 +81,13 @@ public struct OmnidexRewards: Decodable, Sendable {
     private let milestones: [String: [Row]]
     private let ranks: [Row]
 
+    public private(set) var offlineNotice: String?
+
     public static func load(using reader: CatalogueReader = .shared) async throws -> Self {
-        try await reader.read(Self.self, path: "datasets/omnidex", route: "datasets", params: [])
+        let (table, date) = try await reader.guide(Self.self, from: source)
+        var guide = table
+        guide.offlineNotice = date.map { "Omnidex rewards · Saved reference from \($0.ISO8601Format()). Check milestones in game." }
+        return guide
     }
 
     private enum CodingKeys: CodingKey { case sections }

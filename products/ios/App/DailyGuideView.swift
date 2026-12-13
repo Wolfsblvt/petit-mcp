@@ -39,6 +39,7 @@ struct DailyGuideView: View {
                 }
             }
             if let guide {
+                if let notice = guide.offlineNotice { Text(notice).font(.footnote) }
                 if !openIDs.isEmpty { activities(guide).id("selection") }
                 Section {
                     Picker("Board", selection: $board) {
@@ -109,7 +110,8 @@ struct DailyGuideView: View {
             Button("OK") { saveError = nil }
         } message: { Text(saveError ?? "") }
         .sheet(item: $draft) { item in
-            PlayGoalEditor(goal: item.goal(sample: sample), existing: false, journal: journal, scope: scope, sample: sample,
+            PlayGoalEditor(goal: item.goal(sample: sample, reference: guide?.offlineNotice),
+                           existing: false, journal: journal, scope: scope, sample: sample,
                            save: { edited in
                                _ = try await journal.save(edited, in: scope)
                                saved.insert(item.id)
@@ -260,6 +262,7 @@ struct SavedChecklistView: View {
             Section {
                 Text(checklist.advice() ?? "All selected tasks are checked off.").font(.headline)
                 Text("Saved \(checklist.savedAt.formatted())").foregroundStyle(.secondary)
+                if let notice = checklist.offlineNotice { Text(notice).font(.footnote) }
                 if let footprints = Snowfall.Footprints(checklist.open, savedAt: checklist.savedAt) {
                     NavigationLink("Compare unchecked Footprints") {
                         SnowfallView(journal: journal, scope: scope, sample: sample, footprints: footprints)

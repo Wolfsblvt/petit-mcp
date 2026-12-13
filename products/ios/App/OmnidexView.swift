@@ -86,6 +86,7 @@ struct RewardVisit: View {
                 let counts = entered.compactMapValues { Int($0) }.filter { $0.value >= 0 }
                 let plan = guide.plan(role: scope.role, readings: readings, counts: counts)
                 Section {
+                    if let notice = guide.offlineNotice { Text(notice).font(.footnote) }
                     Text(plan.advice).font(.headline)
                     ForEach(plan.nearest) { track in
                         trackRow(track)
@@ -148,7 +149,8 @@ struct RewardVisit: View {
             }
         }
         .sheet(item: $draft) { track in
-            PlayGoalEditor(goal: track.goal(sample: sample), existing: false, journal: journal, scope: scope, sample: sample,
+            PlayGoalEditor(goal: track.goal(sample: sample, reference: guide?.offlineNotice),
+                           existing: false, journal: journal, scope: scope, sample: sample,
                            save: { edited in
                                _ = try await journal.save(edited, in: scope)
                                saved.insert(track.id)

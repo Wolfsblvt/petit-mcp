@@ -88,8 +88,13 @@ public struct SnowfallGuide: Decodable, Sendable {
     }
 
     public static let source = URL(string: "https://api.miracleparade.com/v1/datasets/season-of-snowfall?langs=eng")!
+    public private(set) var offlineNotice: String?
+
     public static func load(using reader: CatalogueReader = .shared) async throws -> Self {
-        try await reader.read(Self.self, path: "datasets/season-of-snowfall", route: "datasets", params: [])
+        let (table, date) = try await reader.guide(Self.self, from: source)
+        var guide = table
+        guide.offlineNotice = date.map { "Snowfall Keepsakes · Saved reference from \($0.ISO8601Format()). Check rewards in game." }
+        return guide
     }
 
     public let rewards: [Reward]
