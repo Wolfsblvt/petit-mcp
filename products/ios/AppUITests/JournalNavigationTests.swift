@@ -26,13 +26,7 @@ final class JournalNavigationTests: XCTestCase {
     private func openSampleGuide(_ name: String, in app: XCUIApplication) {
         // The journal and the sample planet both offer guides with the same names.
         openSamplePlanet(in: app)
-        let list = app.collectionViews.firstMatch
-        XCTAssertTrue(list.waitForExistence(timeout: 5))
-        // SwiftUI can expose a row below the viewport with no activation point until the list scrolls.
-        list.swipeUp()
-        let guide = list.buttons[name]
-        XCTAssertTrue(guide.waitForExistence(timeout: 5), app.debugDescription)
-        guide.tap()
+        openJournalRow(name, in: app)
     }
 
     func testSaveFeatureFromSampleMemoGuide() {
