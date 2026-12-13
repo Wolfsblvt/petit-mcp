@@ -411,21 +411,23 @@ class Journal:
         latest, earlier = json.loads(rows[0]["payload"]), json.loads(baseline["payload"])
         return compare_rosters(earlier, latest) if neighbor_roster else compare_readings(earlier, latest)
 
-    def timeline(self, uid: str, server: str, since: datetime, limit: int, source: ReadingSource | None = None) -> dict:
+    def timeline(self, uid: str, server: str, since: datetime | None, limit: int, source: ReadingSource | None = None) -> dict:
         with self.open() as db:
             result = db.execute("""WITH history AS MATERIALIZED (
                 SELECT at,utc_instant(at) AS stamp FROM observations WHERE uid=:uid AND server=:server
                 AND (:source IS NULL OR json_extract(payload, '$.source')=:source)),
                 baseline AS (SELECT at,stamp,0 AS later FROM history WHERE stamp<=:since ORDER BY stamp DESC LIMIT 1),
-                subsequent AS (SELECT at,stamp,1 AS later FROM history WHERE stamp>:since ORDER BY stamp LIMIT :count),
+                subsequent AS (SELECT at,stamp,1 AS later FROM history
+                               WHERE :since IS NULL OR stamp>:since ORDER BY stamp LIMIT :count),
                 page AS (SELECT * FROM baseline UNION ALL SELECT * FROM subsequent)
                 SELECT page.later,o.payload FROM page JOIN observations o ON o.uid=:uid AND o.server=:server AND o.at=page.at
                 ORDER BY page.later,page.stamp""",
-                {"uid": uid, "server": server, "since": utc_instant(since.isoformat()), "count": limit + 1,
+                {"uid": uid, "server": server, "since": utc_instant(since.isoformat()) if since else None, "count": limit + 1,
                  "source": source}).fetchall()
         baseline = next((json.loads(row["payload"]) for row in result if not row["later"]), None)
         later = [json.loads(row["payload"]) for row in result if row["later"]]
-        return progress_timeline(baseline, later, since, limit)
+        return {**progress_timeline(baseline, later, since, limit),
+                "role": {"uid": uid, "server": server}, "source_filter": source}
 
     def saved_roles(self):
         with self.open() as db:

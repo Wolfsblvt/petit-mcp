@@ -95,6 +95,9 @@ class ProgressHistory(unittest.TestCase):
         capture("2026-03-01T10:01:01Z", {"profile": {"level": 4}})
         capture("2026-03-01T10:00:00.000001Z", {"omnidex": {"collected": 99}}, "other")
         first = self.book.timeline("1", "home", datetime.fromisoformat("2026-03-01T09:00:00Z"), 2)
+        beginning = self.book.timeline("1", "home", None, 2, source=source)
+        self.assertEqual(beginning, {**first, "role": {"uid": "1", "server": "home"},
+                                     "requested_since": None, "source_filter": source})
         self.assertIsNone(first["baseline_at"])
         self.assertEqual(first["readings"][0]["observed_counts"], {"omnidex.collected": 8})
         self.assertEqual(first["readings"][1]["changes"][0]["delta"], 3)

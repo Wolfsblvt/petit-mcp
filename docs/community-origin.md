@@ -76,7 +76,9 @@ Send `{"minutes":15,"subgroup_counts":{"flowers":9,"fish":0}}` to ask for reward
 
 You can include a `checklist` in a native or MCP play-plan request. Send the task titles, boards and completion marks the player selects. Matching Footprints and Bazaar objectives appear together in the recommendations for that session. The read-only request leaves the workspace unchanged. [Daily task examples](source-coverage.md)
 
-Ask “What changed on this planet while I was away?” Give a starting time if you want to walk through every later shared Planet Card. `get_progress_timeline` compares consecutive readings in order, and lets the assistant continue onto the next page. It distinguishes an observed decrease from a field that a later card omitted. You can also ask for just the net changes with `get_observed_changes`.
+Ask “What changed on this planet while I was away?” On the **What changed?** card, choose **Show progress history** under **Planet progress**. Use **Later readings** or **Earlier readings** to move through your shared readings five at a time. Give a starting time to compare from the last reading on or before that time. With no starting time, history starts at your first shared reading for the selected planet and source.
+
+In a text conversation, ask for `get_progress_timeline` to see the same consecutive comparisons. The assistant can follow `next_since` onto the next page. A counter omitted from the next reading is marked separately from a decrease. Ask for `get_observed_changes` for just the net changes.
 
 Ask for Planet Card readings only or Battle Chronicle readings only to compare counters from the same source. The timeline, net changes and visit summary accept `source` set to `HoYoLAB Planet Card` or `HoYoLAB Battle Chronicle`. That choice leaves the shop comparison alone.
 

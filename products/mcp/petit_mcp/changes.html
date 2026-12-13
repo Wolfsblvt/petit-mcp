@@ -48,6 +48,17 @@
       return field.replace(".categories.", ".").replaceAll("_", " ").split(".")
         .map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(" / ");
     }
+    function counterChange(change) {
+      return counter(change.field) + " · " + change.from + " → " + change.to;
+    }
+    function showRows(section, rows, label) {
+      for (const row of rows.slice(0, 3)) section.append(element("p", row));
+      if (rows.length <= 3) return;
+      const more = document.createElement("details");
+      more.append(element("summary", label + " (" + (rows.length - 3) + ")"));
+      for (const row of rows.slice(3)) more.append(element("p", row));
+      section.append(more);
+    }
     function comparison(title, data) {
       const section = element("section", "", "comparison");
       section.append(element("h2", title));
@@ -79,7 +90,7 @@
       const notes = [];
       if (data.comparison_note) notes.push(data.comparison_note);
       for (const change of data.changes ?? []) {
-        rows.push(change.field ? counter(change.field) + " · " + change.from + " → " + change.to
+        rows.push(change.field ? counterChange(change)
           : (change.name || change.id) + " · " + change.before + " → " + change.after + " Dough each");
       }
       function list(items, label, values, format = item => item.name || item.id || item) {
@@ -102,13 +113,7 @@
         section.append(element("p", data.compared_fields?.length === 0 ? "No counter appeared in both readings."
           : notes.length ? "No confirmed changes." : "No changes in the compared readings."));
       }
-      for (const row of rows.slice(0, 3)) section.append(element("p", row));
-      if (rows.length > 3) {
-        const more = document.createElement("details");
-        more.append(element("summary", "More changes (" + (rows.length - 3) + ")"));
-        for (const row of rows.slice(3)) more.append(element("p", row));
-        section.append(more);
-      }
+      showRows(section, rows, "More changes");
       if (data.unchanged_unfinished?.length) {
         section.append(element("strong", "Unfinished collections with the same count"));
         for (const item of data.unchanged_unfinished) {
@@ -121,6 +126,88 @@
         section.append(element("p", "A change in displayed names alone can’t confirm a move.", "source"));
       }
       return section;
+    }
+    function progressReading(reading) {
+      const row = element("div", "", "comparison");
+      row.append(element("strong", when(reading.observed_at)));
+      const sources = [...new Set([reading.previous_source, reading.source].filter(Boolean))];
+      row.append(element("p", sources.join(" → "), "source"));
+      if (reading.status === "first_observation") {
+        row.append(element("p", "First saved reading", "label"));
+        const counts = Object.entries(reading.observed_counts).map(([field, value]) => counter(field) + " · " + value);
+        if (!counts.length) row.append(element("p", "No progress counters recorded."));
+        showRows(row, counts, "More counters");
+        return row;
+      }
+      if (reading.comparison_note) row.append(element("p", reading.comparison_note, "source"));
+      if (!reading.changes.length) {
+        row.append(element("p", reading.comparable_count ? "Shared counters stayed the same."
+          : "No counter appeared in both readings."));
+      }
+      showRows(row, reading.changes.map(counterChange), "More changes");
+      for (const [label, fields] of [["Earlier only", reading.only_in_previous], ["This reading only", reading.only_in_this_reading]]) {
+        if (fields.length) row.append(element("p", label + " · " + fields.map(counter).join(", "), "source"));
+      }
+      return row;
+    }
+    function progressHistory({role, source_filter: source}, since) {
+      const history = element("div", "");
+      const controls = element("div", "", "options");
+      const toggle = element("button", "Show progress history");
+      const notice = element("div", "", "source");
+      const page = element("div", "");
+      page.id = "progress-history";
+      toggle.setAttribute("aria-controls", page.id);
+      notice.setAttribute("role", "status");
+      controls.append(toggle);
+      history.append(controls, notice, page);
+      function expand(open) {
+        page.hidden = !open;
+        toggle.setAttribute("aria-expanded", String(open));
+        toggle.textContent = open ? "Hide progress history" : "Show progress history";
+        notice.textContent = "";
+      }
+      // Keep microseconds when matching a cursor returned as Python's ISO timestamp.
+      const instant = stamp => stamp?.replace(/Z$/, "+00:00").replace(/\.(\d+)(?=[+-])/, (_, digits) =>
+        Number(digits) ? "." + digits.padEnd(6, "0") : "");
+      function loadPage(cursors) {
+        const cursor = cursors.at(-1);
+        const args = {uid: role.uid, server: role.server, limit: 5};
+        if (source) args.source = source;
+        if (cursor) args.since = cursor;
+        notice.textContent = "Reading progress history…";
+        readCardTool("get_progress_timeline", args, data => {
+          if (!samePlanet(data?.role, role) || data.source_filter !== source ||
+              instant(data.requested_since) !== instant(cursor) || !Array.isArray(data.readings)) {
+            notice.textContent = "Couldn’t open this page. Try again.";
+            return;
+          }
+          const heading = element("p", "Progress history · Page " + cursors.length, "label");
+          heading.tabIndex = -1;
+          page.replaceChildren(heading);
+          const options = element("div", "", "options");
+          function add(label, path) {
+            const button = element("button", label);
+            button.onclick = () => loadPage(path);
+            options.append(button);
+          }
+          if (cursors.length > 1) add("Earlier readings", cursors.slice(0, -1));
+          if (data.next_since) add("Later readings", [...cursors, data.next_since]);
+          page.append(options);
+          if (!data.readings.length) {
+            page.append(element("p", gaps[data.status] ?? "No readings saved for this selection."));
+          } else {
+            const start = data.baseline_at ? "Starting from " + when(data.baseline_at) + ". " : "";
+            page.append(element("p", start + "Each step compares consecutive readings. A lower total can reflect a correction.", "source"));
+            page.append(...data.readings.map(progressReading));
+          }
+          expand(true);
+          heading.focus();
+        });
+      }
+      expand(false);
+      toggle.onclick = () => page.childElementCount ? expand(page.hidden) : loadPage([since]);
+      return history;
     }
     function visitPreview(role, shop) {
       const preview = byId("visit-preview");
@@ -443,7 +530,11 @@
         choose(label, {uid: role.uid, server: role.server, source: label === all ? null : label});
       });
       if (role) {
-        planet.replaceChildren(comparison("Planet progress", progress));
+        const summary = comparison("Planet progress", progress);
+        if (hostCapabilities.serverTools && toolArguments !== null) {
+          summary.append(progressHistory(progress, brief.requested_since));
+        }
+        planet.replaceChildren(summary);
         const reports = brief.collection_reports;
         if (reports && (reports.entries.length || reports.offset)) {
           planet.append(collectionReports(reports, role, brief.requested_since));

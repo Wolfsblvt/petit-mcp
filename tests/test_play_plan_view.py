@@ -1795,6 +1795,46 @@ async def browser_specimen():
                     await page.evaluate("window.ready=false; window.requests=[]")
                     await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
                     await page.wait_for_function("window.ready")
+                    # The totals return to their starting value across a history page boundary.
+                    hill = {"uid": "42", "server": "hill"}
+                    book = Journal(Path(state) / "companion.sqlite3")
+                    for day, level in enumerate((1, 2, 1, 3), start=1):
+                        book.remember({"role": hill, "observed_at": f"2026-02-0{day}T08:00:00Z",
+                                       "source": "HoYoLAB Planet Card", "facts": {"profile": {"level": level}}})
+                    summary = await client.call_tool("get_returning_player_brief", hill)
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": hill})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": summary.structuredContent})
+
+                    async def history_request(label, expected):
+                        await frame.get_by_role("button", name=label, exact=True).click()
+                        await page.wait_for_function("requests.length === 1")
+                        request = await page.evaluate("requests.shift()")
+                        assert request["params"] == {"name": "get_progress_timeline", "arguments": {**expected, "limit": 5}}
+                        return request["id"]
+
+                    first_id = await history_request("Show progress history", hill)
+                    first = (await client.call_tool("get_progress_timeline", {**hill, "limit": 5})).structuredContent
+                    await deliver(id=first_id, result={"structuredContent": first})
+                    await frame.get_by_text("First saved reading", exact=True).wait_for()
+                    await frame.get_by_text("Profile / Level · 3 → 1", exact=True).wait_for()
+                    later = {**hill, "since": "2026-03-01T08:00:00Z"}
+                    next_id = await history_request("Later readings", later)
+                    second = (await client.call_tool("get_progress_timeline", {**later, "limit": 5})).structuredContent
+                    await deliver(id=next_id, result={"structuredContent": {**second, "role": {**hill, "server": "garden"}}})
+                    await frame.get_by_text("Couldn’t open this page. Try again.", exact=True).wait_for()
+                    assert await frame.get_by_text("First saved reading", exact=True).is_visible()
+                    retry = await history_request("Later readings", later)
+                    await deliver(id=retry, result={"structuredContent": second})
+                    await frame.get_by_text("Progress history · Page 2", exact=True).wait_for()
+                    await frame.get_by_text("Profile / Level · 1 → 2", exact=True).wait_for()
+                    assert not await frame.get_by_text("First saved reading", exact=True).count()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    back = await history_request("Earlier readings", hill)
+                    await deliver(id=back, result={"structuredContent": first})
+                    await frame.get_by_text("First saved reading", exact=True).wait_for()
+                    await frame.get_by_role("button", name="Hide progress history").click()
+                    assert not await frame.get_by_text("First saved reading", exact=True).is_visible()
+
                     since = {"since": "2026-03-01T09:00:00+01:00"}
                     result = await client.call_tool("get_returning_player_brief", since)
                     assert not result.isError
@@ -1845,12 +1885,20 @@ async def browser_specimen():
                     assert "what you played in between" in await frame.locator("#planet").inner_text()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     assert "Wheat · 11 → 13" in await frame.locator("#shop").inner_text()
+                    await page.evaluate("window.requests=[]")
+                    selected = source_request["params"]["arguments"]
+                    filtered_id = await history_request("Show progress history", selected)
+                    timeline = (await client.call_tool("get_progress_timeline", selected)).structuredContent
+                    await deliver(id=filtered_id, result={"structuredContent": timeline})
+                    await frame.get_by_text("Shared counters stayed the same.", exact=True).wait_for()
+                    assert "Battle Chronicle" not in await frame.locator("#planet").inner_text()
                     await frame.get_by_role("button", name="All sources").click()
-                    await page.wait_for_function("requests.length === 3")
-                    reset = await page.evaluate("requests[2]")
+                    await page.wait_for_function("requests.length === 1")
+                    reset = await page.evaluate("requests[0]")
                     assert reset["params"]["arguments"]["source"] is None
                     await deliver(id=reset["id"], result={"structuredContent": answer.structuredContent})
-                    await page.wait_for_function("requests.length === 4")
+                    await page.wait_for_function("requests.length === 2")
+                    assert not await frame.get_by_text("Shared counters stayed the same.", exact=True).count()
                     assert "Unfinished collections" not in await frame.locator("#planet").inner_text()
                     await page.evaluate("window.requests=[]")
 

@@ -92,7 +92,7 @@ def progress_timeline(baseline: dict | None, later: list[dict], since, limit: in
         entries.append(entry)
         previous = reading
     return {"status": "observed" if entries else ("no_newer_reading" if baseline else "no_readings"),
-            "requested_since": since.isoformat(), "baseline_at": baseline["observed_at"] if baseline else None,
+            "requested_since": since.isoformat() if since else None, "baseline_at": baseline["observed_at"] if baseline else None,
             "readings": entries, "next_since": entries[-1]["observed_at"] if len(later) > limit else None,
             "coverage": "Each change compares consecutive saved readings. A lower total can reflect a source correction. "
                         "These observations do not establish which events happened or exactly when."}

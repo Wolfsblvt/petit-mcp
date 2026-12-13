@@ -1205,7 +1205,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             result = await self.call(token, name, args)
             self.assertFalse(result["isError"], result["content"])
             text = json.loads(result["content"][0]["text"])
-            if name == "what_should_i_do_next":
+            if name in {"what_should_i_do_next", "get_progress_timeline"}:
                 for field, value in text.items():
                     self.assertEqual(result["structuredContent"][field], value, field)
             return text
@@ -1251,6 +1251,12 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await compare("2026-03-01T11:59:59Z"))["status"], "no_baseline_at_requested_time")
                 self.assertEqual((await compare(result["until"]))["status"], "no_later_observation")
                 start = {**role, "since": "2026-03-01T14:00:00+02:00", "limit": 1}
+                beginning = await answer(reader, "get_progress_timeline", {**cards, "limit": 1})
+                self.assertEqual(beginning["role"], role)
+                self.assertEqual(beginning["source_filter"], cards["source"])
+                self.assertIsNone(beginning["requested_since"])
+                self.assertEqual(beginning["readings"][0]["observed_counts"]["omnidex.collected"], 5)
+                self.assertEqual(beginning["next_since"], result["since"])
                 first = await answer(reader, "get_progress_timeline", start)
                 second = await answer(reader, "get_progress_timeline", {**start, "since": first["next_since"]})
                 self.assertEqual([p["readings"][0]["changes"][0]["delta"] for p in (first, second)], [3, 1])

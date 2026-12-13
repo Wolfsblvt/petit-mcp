@@ -744,7 +744,7 @@ class CommunityJournal:
         return {**compare_readings(baseline, latest), "source": "player-shared collector readings",
                 "role": {"uid": uid, "server": region}}
 
-    async def timeline(self, player: str, uid: str, region: str, since: datetime, limit: int,
+    async def timeline(self, player: str, uid: str, region: str, since: datetime | None, limit: int,
                        source: ReadingSource | None = None) -> dict:
         async with self.connect() as conn:
             result = await conn.execute("""WITH history AS NOT MATERIALIZED (
@@ -752,14 +752,16 @@ class CommunityJournal:
                 WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND (%s::text IS NULL OR reported_source=%s))
                 (SELECT false AS later,* FROM history WHERE observed_at<=%s ORDER BY observed_at DESC LIMIT 1)
                 UNION ALL
-                (SELECT true AS later,* FROM history WHERE observed_at>%s ORDER BY observed_at LIMIT %s)
-                ORDER BY later,observed_at""", (self.settings.issuer, player, uid, region, source, source, since, since, limit + 1))
+                (SELECT true AS later,* FROM history WHERE %s::timestamptz IS NULL OR observed_at>%s
+                 ORDER BY observed_at LIMIT %s)
+                ORDER BY later,observed_at""",
+                (self.settings.issuer, player, uid, region, source, source, since, since, since, limit + 1))
             rows = await result.fetchall()
         for row in rows:
             row["observed_at"] = row["observed_at"].astimezone(UTC).isoformat()
         baseline = next((row for row in rows if not row["later"]), None)
         return {**progress_timeline(baseline, [row for row in rows if row["later"]], since, limit),
-                "source": "player-shared collector readings", "role": {"uid": uid, "server": region}}
+                "source": "player-shared collector readings", "source_filter": source, "role": {"uid": uid, "server": region}}
 
     async def remove_planet(self, player: str, uid: str, region: str) -> dict:
         async with self.connect() as conn:
@@ -1481,9 +1483,9 @@ def application(settings: CommunitySettings, keys=None):
                 "home_crop_bids": {**bids, "source": "player-shared Starmigo shop"}}
 
     @app.tool(annotations=READ_LOCAL)
-    async def get_progress_timeline(uid: PlanetUid, server: Region, since: AwareDatetime,
-                                    limit: Annotated[int, Field(ge=1, le=50)] = 10, source: ReadingSource | None = None) -> dict:
-        """Walk through shared readings. Pass next_since as since and keep the same optional source to continue."""
+    async def get_progress_timeline(uid: PlanetUid, server: Region, since: AwareDatetime | None = None,
+                                    limit: Annotated[int, Field(ge=1, le=50)] = 10, source: ReadingSource | None = None) -> dict[str, Any]:
+        """Walk from the first shared reading or a chosen time. Continue with next_since as since and the same source."""
         return await journal.timeline(player_subject(), uid, server, since, limit, source)
 
     @app.tool(annotations=READ_LOCAL)
