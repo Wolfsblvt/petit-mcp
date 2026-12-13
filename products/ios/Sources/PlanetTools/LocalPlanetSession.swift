@@ -72,7 +72,8 @@ public struct LocalPlanetSession: Sendable {
                        cropUnits: Int? = nil, harvest: [HarvestStack]? = nil, targetDough: Int? = nil,
                        keep: [String: Int]? = nil,
                        reserveVisit: Bool? = nil, since: String? = nil, source: String? = nil,
-                       skipGoalIDs: [String]? = nil, visitEstimates: [String: Int]? = nil) async throws -> String {
+                       skipGoalIDs: [String]? = nil, visitEstimates: [String: Int]? = nil,
+                       firstGoalID: String? = nil) async throws -> String {
         var arguments: [String: Value] = [:]
         arguments["available_minutes"] = availableMinutes.map(Value.int)
         arguments["collection_focus"] = collectionFocus.map(Value.string)
@@ -84,6 +85,7 @@ public struct LocalPlanetSession: Sendable {
         arguments["reserve_visit"] = reserveVisit.map(Value.bool)
         arguments["skip_goal_ids"] = skipGoalIDs.map { .array($0.map(Value.string)) }
         arguments["visit_estimates"] = visitEstimates.map { .object($0.mapValues(Value.int)) }
+        arguments["first_goal_id"] = firstGoalID.map(Value.string)
         arguments["harvest"] = harvest.map { stacks in
             .array(stacks.map { .object(["crop": .string($0.crop), "quantity": .int($0.quantity)]) })
         }
@@ -147,6 +149,20 @@ public struct LocalPlanetSession: Sendable {
         "type": "integer", "minimum": 1, "maximum": 1440,
         "description": "Time available for this visit. Omit to use the saved budget."
     ]
+
+    static let firstGoalSchema: Value = [
+        "type": "string", "format": "uuid",
+        "description": "Open ID from list_play_goals to try first this visit. Skips and available minutes still apply."
+    ]
+
+    static func firstGoal(_ value: Value?, in plan: PlayGoals) throws -> UUID? {
+        guard let value else { return nil }
+        guard case .string(let key) = value, let id = UUID(uuidString: key),
+              plan.goals.contains(where: { $0.id == id && !$0.completed }) else {
+            throw MCPError.invalidParams("Choose an open first goal from list_play_goals.")
+        }
+        return id
+    }
 
     static let skippedGoalsSchema: Value = [
         "type": "array", "items": ["type": "string", "format": "uuid"],
@@ -226,7 +242,7 @@ public struct LocalPlanetSession: Sendable {
         let server = Server(name: "Petit Planet", version: "0.1", capabilities: .init(tools: .init()))
         let schema: Value = ["type": "object", "properties": .object([:]), "additionalProperties": false]
         var planProperties = ["available_minutes": visitMinutesSchema, "skip_goal_ids": skippedGoalsSchema,
-                              "visit_estimates": visitEstimatesSchema]
+                              "visit_estimates": visitEstimatesSchema, "first_goal_id": firstGoalSchema]
         if scope.role != nil {
             planProperties["collection_focus"] = ["type": "string", "enum": ["nearest_finish", "least_complete"],
                 "description": "Override the usual collection focus for this visit."]
@@ -480,7 +496,8 @@ public struct LocalPlanetSession: Sendable {
                 answer = try await PlayGoalTools.apply(request.arguments ?? [:], journal: goals, scope: scope, recipes: recipes)
             case "plan_play_session":
                 let arguments = request.arguments ?? [:]
-                guard arguments.keys.allSatisfy({ $0 == "available_minutes" || $0 == "skip_goal_ids" || $0 == "visit_estimates" ||
+                guard arguments.keys.allSatisfy({ $0 == "available_minutes" || $0 == "first_goal_id" ||
+                                                  $0 == "skip_goal_ids" || $0 == "visit_estimates" ||
                                                   ($0 == "collection_focus" && scope.role != nil) }) else {
                     throw MCPError.invalidParams("Choose arguments available for this plan.")
                 }
@@ -494,8 +511,10 @@ public struct LocalPlanetSession: Sendable {
                     focus = chosen
                 }
                 let skipped = try Self.skippedGoals(arguments["skip_goal_ids"], in: plan)
-                let agenda = plan.agenda(availableMinutes: minutes, skipping: skipped)
+                let first = try Self.firstGoal(arguments["first_goal_id"], in: plan)
+                let agenda = plan.agenda(availableMinutes: minutes, skipping: skipped, firstGoalID: first)
                 var moves = Self.firstMoves(plan: plan, agenda: agenda, progress: progress, focus: focus, rosterCard: rosterCard)
+                if let notice = agenda.firstChoiceNotice(first) { moves.append(notice) }
                 if !agenda.skipped.isEmpty { moves.append("Skipped this visit: " + agenda.skipped.map(\.title).joined(separator: ", ")) }
                 if !agenda.needsEstimate.isEmpty { moves.append("Needs an estimate: " + agenda.needsEstimate.map(\.title).joined(separator: ", ")) }
                 if !agenda.outsideBudget.isEmpty { moves.append("Outside this budget: " + agenda.outsideBudget.map(\.title).joined(separator: ", ")) }

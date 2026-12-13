@@ -51,6 +51,14 @@ public struct OmnidexProgress: Sendable {
         }
     }
 
+    /// Only offer a different approach when it would change where the player goes.
+    public func alternative(to focus: CollectionFocus) -> (focus: CollectionFocus, visit: CollectionVisit)? {
+        let other: CollectionFocus = focus == .nearestFinish ? .leastComplete : .nearestFinish
+        guard let current = unfinished(focus).first, let next = unfinished(other).first,
+              current.category != next.category else { return nil }
+        return (other, next)
+    }
+
     public func unfinished(_ focus: CollectionFocus) -> [CollectionVisit] {
         categories.compactMap { row -> CollectionVisit? in
             guard let remaining = row.remaining, remaining > 0, let have = row.collected, let total = row.total else { return nil }

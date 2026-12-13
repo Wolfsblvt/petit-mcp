@@ -853,6 +853,53 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Explore a sample shop"].waitForExistence(timeout: 5))
     }
 
+    func testTryFirstGoalWithoutChangingSavedPriorities() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["What should I do first?"].tap()
+        let budget = app.textFields["Minutes for this visit"]
+        budget.tap()
+        budget.typeText("12")
+        app.buttons["Done"].tap()
+        let goals = [("Pick fruit", "4"), ("Plant seedlings", "10")]
+        for (name, minutes) in goals {
+            openJournalRow("Add goal", in: app)
+            let title = app.textFields["Goal title"]
+            guard title.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+            title.tap()
+            title.typeText(name)
+            let duration = app.textFields["Estimated minutes (optional)"]
+            duration.tap()
+            duration.typeText(minutes)
+            app.buttons["Save"].tap()
+            XCTAssertTrue(title.waitForNonExistence(timeout: 10))
+        }
+        let first = app.buttons["Choose a first goal"]
+        let finish = app.buttons["finish-first-goal"]
+        guard first.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        if !first.isHittable { app.collectionViews.firstMatch.swipeDown() }
+        guard first.isHittable else { return XCTFail(app.debugDescription) }
+        XCTAssertEqual(finish.label, "Finish and plan for 8 min")
+        first.tap()
+        openJournalRow("Plant seedlings · 10 min", in: app)
+        XCTAssertTrue(app.staticTexts["2 min left after planned goals."].waitForExistence(timeout: 5))
+        XCTAssertEqual(finish.label, "Finish and plan for 2 min")
+        openJournalRow("First choice · Plant seedlings", in: app)
+        openJournalRow("Use usual goal order", in: app)
+        XCTAssertTrue(app.staticTexts["8 min left after planned goals."].waitForExistence(timeout: 5))
+        XCTAssertEqual(finish.label, "Finish and plan for 8 min")
+        goBack(in: app)
+        openJournalRow("My play plan", in: app)
+        for (name, _) in goals {
+            let goal = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
+            XCTAssertTrue(goal.waitForExistence(timeout: 10))
+            goal.tap()
+            app.buttons["Delete goal"].tap()
+            app.buttons["Delete"].tap()
+            XCTAssertTrue(goal.waitForNonExistence(timeout: 10))
+        }
+    }
+
     func testPlanFifteenMinutesAndRecoverTheSavedGoal() {
         executionTimeAllowance = 300
         let app = XCUIApplication()

@@ -15,6 +15,7 @@ enum CropBagTools {
             "target_dough": ["type": "integer", "minimum": 1],
             "available_minutes": LocalPlanetSession.visitMinutesSchema,
             "skip_goal_ids": LocalPlanetSession.skippedGoalsSchema,
+            "first_goal_id": LocalPlanetSession.firstGoalSchema,
             "visit_estimates": LocalPlanetSession.visitEstimatesSchema,
             "keep": ["type": "object", "additionalProperties": ["type": "integer", "minimum": 0]]]],
         annotations: .init(readOnlyHint: true, openWorldHint: false))
@@ -36,7 +37,7 @@ enum CropBagTools {
         case sale.name:
             var keep: [String: Int] = [:]
             guard Set(arguments.keys).isSubset(of: ["keep", "reserve_visit", "available_minutes", "skip_goal_ids",
-                                                    "visit_estimates", "target_dough"]),
+                                                    "visit_estimates", "first_goal_id", "target_dough"]),
                   case .bool(let reserve) = arguments["reserve_visit"] ?? .bool(true),
                   case .object(let values) = arguments["keep"] ?? .object([:]) else {
                 throw MCPError.invalidParams("Use true or false for reserve_visit and keep quantities by exact market ID.")
@@ -49,9 +50,11 @@ enum CropBagTools {
             let minutes = try LocalPlanetSession.visitMinutes(arguments["available_minutes"])
             let plan = try await LocalPlanetSession.visitPlan(journal.read(scope), estimates: arguments["visit_estimates"])
             let skipped = try LocalPlanetSession.skippedGoals(arguments["skip_goal_ids"], in: plan)
+            let first = try LocalPlanetSession.firstGoal(arguments["first_goal_id"], in: plan)
             let prefix = sampleDate == nil ? "" : "Sample prices at the time of the reading.\n"
             return prefix + plan.bagSale(using: shop, keep: keep, reserveVisit: reserve,
-                                         availableMinutes: minutes, skipping: skipped, at: sampleDate ?? .now, targetDough: target)
+                                         availableMinutes: minutes, skipping: skipped, firstGoalID: first,
+                                         at: sampleDate ?? .now, targetDough: target)
         default:
             guard case .string(let action) = arguments["action"], case .string(let id) = arguments["item_id"],
                   !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {

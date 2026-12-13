@@ -133,6 +133,13 @@ final class PlayGoalTests: XCTestCase {
         XCTAssertEqual(revised.addingGoal?.minutes, 11)
         XCTAssertEqual(plan.agenda(availableMinutes: 4).longerVisit?.goal, short)
         XCTAssertEqual(plan.agenda(availableMinutes: 5).longerVisit?.minutes, 8)
+        let preferred = plan.agenda(availableMinutes: 8, firstGoalID: long.id)
+        XCTAssertEqual(preferred.selected, [first])
+        XCTAssertEqual(preferred.longerVisit?.minutes, 10)
+        XCTAssertEqual(preferred.longerVisit?.goal, long)
+        XCTAssertEqual(preferred.addingGoal?.minutes, 18)
+        XCTAssertEqual(plan.agenda(availableMinutes: preferred.addingGoal?.minutes, firstGoalID: long.id).selected,
+                       [long, first])
         let done = try await restored.setCompleted(true, id: first.id, in: .personal)
         XCTAssertEqual(done.agenda().selected, [long, short])
         XCTAssertTrue(done.goals.contains { $0.id == first.id && $0.completed })

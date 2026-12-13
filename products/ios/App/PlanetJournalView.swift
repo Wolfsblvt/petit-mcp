@@ -687,12 +687,13 @@ private struct JournalAnswer: View {
                 }
                 answer = nil
                 do {
+                    let focus = question.id == "plan_play_session" ? visit?.collectionFocus ?? options.focus : nil
                     let result = try await session.answer(question.id, availableMinutes: visit?.minutes ?? Int(options.minutes),
-                                                          collectionFocus: options.focus?.rawValue, cropUnits: Int(options.units),
+                                                          collectionFocus: focus?.rawValue, cropUnits: Int(options.units),
                                                           harvest: harvest, targetDough: targetDough,
                                                           since: (options.useDate ? options.date : options.reportsAfter)?.ISO8601Format(),
                                                           source: options.source, skipGoalIDs: visit?.skipped,
-                                                          visitEstimates: visit?.estimates)
+                                                          visitEstimates: visit?.estimates, firstGoalID: visit?.firstGoalID)
                     try Task.checkCancellation()
                     answer = result
                 } catch {

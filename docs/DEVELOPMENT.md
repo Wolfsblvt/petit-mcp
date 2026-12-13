@@ -474,6 +474,8 @@ For goals specific to a saved planet, open it and choose **Plan this planet visi
 
 Use **Note for this goal** to remember where to start or what to bring. For example, “Water my seedlings” can carry “Start by the pond.” The first-move view and assistant include your note when they suggest that goal. You can also ask the assistant to set or clear the note. Finishing and reopening the goal preserves it.
 
+With two or more open goals, tap **Choose a first goal** to put one ahead of your usual priorities for this visit. A goal that needs an estimate, takes too long or is skipped stays out of the packing list. **Use usual goal order** restores the original order. Both **Check original visit** and **Check surplus for this visit** follow your choice. The local tools `plan_play_session` and `plan_bag_sale` accept an open `first_goal_id` from `list_play_goals`.
+
 On **What should I do first?**, choose **Skip goal for now** to try another activity. This frees its time for other goals. **Compare this visit’s surplus** also leaves out any ingredients or gifts for that skipped goal. Tap **Bring back** to include it again. Closing the first-move screen or switching plans clears these choices. In chat, ask to skip the goal for this visit when planning or comparing surplus. The two local operations accept the same open goal IDs in `skip_goal_ids`.
 
 If a longer visit would change your first scheduled goal, **Try … minutes** offers the shortest budget that would do it. This keeps the goals you skipped and any temporary estimates. For example, a ten-minute goal that won’t fit in four minutes can be tried with six more minutes. The usual budget stays saved. The local assistant reports the extra minutes and the new total in `plan_play_session`.
@@ -489,6 +491,8 @@ When on-device chat is available, try “Remember to check the market. That take
 Open a saved planet to see a collection activity when a dated reading includes both counts for an unfinished Omnidex category. The journal suggests the one with the fewest discoveries left and shows the source date. In the sample, Dishes has seven of eight discoveries. Open the in-game Omnidex to inspect individual entries.
 
 Choose **View Omnidex progress** to see unfinished categories, completed ones and counts that need checking. **Closest to finishing** ranks by how many discoveries remain. **Least explored** ranks by the fraction already collected. Your choice is saved for this planet and also changes its next-visit recommendation. In chat, you can ask for the other focus for one visit. A newer reading containing only profile information leaves the dated category reading available.
+
+On **First move**, a different suggestion appears only when the two approaches lead to different categories. Tap **Try least explored** or **Try closest to finishing** to compare them without changing your preference. **Ask about this visit** carries your choice into the draft and **Check original visit**. Tap **Use usual focus** to switch back.
 
 Choose **Find my next reward** to compare known counts with the English Miracle Parade milestones. The phone matches Dishes, Furniture and Clothing directly. Enter individual counts for Fish, Insects, Shore-Dwellers, Crops or Flowers when you know them. Leave a field blank for unknown. If several rewards are equally close, choose one to save as a goal. Only the goal and its note persist from this screen. The next Archivist rank uses the latest dated score separately.
 

@@ -5,17 +5,29 @@ import SwiftUI
 /// Freeze the visit the player opened, excluding estimates for goals already finished or removed.
 struct VisitQuestion {
     let minutes: Int?
+    let collectionFocus: CollectionFocus?
     let skipped: [String]
+    let firstGoalID: String?
     let estimates: [String: Int]
     let summary: String
 
-    init(plan: PlayGoals, minutes: Int?, skipping ids: Set<UUID>, estimates: [UUID: Int]) {
+    init(plan: PlayGoals, minutes: Int?, skipping ids: Set<UUID>, estimates: [UUID: Int],
+         firstGoalID: UUID?, collectionFocus: CollectionFocus?) {
         self.minutes = minutes ?? plan.minutes
+        self.collectionFocus = collectionFocus
         let open = plan.goals.filter { !$0.completed }
         let deferred = open.filter { ids.contains($0.id) }
         skipped = deferred.map { $0.id.uuidString }
         var times: [String: Int] = [:]
         var lines: [String] = []
+        let preferred = open.first { $0.id == firstGoalID && !ids.contains($0.id) }
+        self.firstGoalID = preferred?.id.uuidString
+        if let preferred { lines.append("Try “\(preferred.title)” first if it fits.") }
+        if let collectionFocus {
+            lines.append(collectionFocus == .leastComplete
+                         ? "Try my least explored Omnidex category this visit."
+                         : "Try the Omnidex category closest to finishing this visit.")
+        }
         if !deferred.isEmpty { lines.append("Skip for this visit: " + deferred.map(\.title).joined(separator: ", ")) }
         for goal in open where !ids.contains(goal.id) {
             if let time = estimates[goal.id] {
@@ -98,7 +110,10 @@ private struct FirstMoveDetails<Controls: View>: View {
     }
 
     @State private var saved: Visit?
+    @State private var visitFocus: CollectionFocus?
     @State private var skipped: Set<UUID> = []
+    @State private var firstGoalID: UUID?
+    @State private var choosingFirst = false
     @State private var estimates: [UUID: Int] = [:]
     @State private var estimating: PlayGoal?
     @State private var duration = ""
@@ -147,6 +162,49 @@ private struct FirstMoveDetails<Controls: View>: View {
         .disabled(updating)
     }
 
+    @ViewBuilder private func firstChoice(in visit: PlayGoals, agenda: PlayAgenda) -> some View {
+        let open = visit.goals.filter { !$0.completed }
+        let preferred = open.first { $0.id == firstGoalID }
+        if open.count > 1 || preferred != nil {
+            DisclosureGroup(isExpanded: $choosingFirst) {
+                if preferred != nil {
+                    Button("Use usual goal order") {
+                        firstGoalID = nil
+                        choosingFirst = false
+                    }
+                }
+                ForEach(open) { goal in
+                    Button(goal.title + (goal.minutes.map { " · \($0) min" } ?? "")) {
+                        firstGoalID = goal.id
+                        choosingFirst = false
+                    }
+                    .disabled(skipped.contains(goal.id))
+                }
+            } label: {
+                Text(preferred.map { "First choice · " + $0.title } ?? "Choose a first goal")
+                    .accessibilityHint("Reorders goals for this visit only. Your saved priorities stay the same.")
+            }
+            .disabled(updating)
+            if let notice = agenda.firstChoiceNotice(firstGoalID) {
+                Text(notice).font(.footnote)
+            }
+        }
+    }
+
+    @ViewBuilder private func collectionChoice(in saved: Visit) -> some View {
+        let usual = saved.plan.collectionFocus ?? .nearestFinish
+        if visitFocus != nil {
+            Button("Use usual focus · " + usual.title) { visitFocus = nil }
+                .disabled(updating)
+        } else if let other = saved.progress?.alternative(to: usual) {
+            Button("Try \(other.focus.title.lowercased()) · \(other.visit.category.capitalized)") {
+                visitFocus = other.focus
+            }
+            .disabled(updating)
+            Text("Changes this visit only.").font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
     private func suggestions(at now: Date) -> some View {
         Section("This visit") {
             if let saved {
@@ -154,11 +212,13 @@ private struct FirstMoveDetails<Controls: View>: View {
                     Text("That’s all the time planned. Enter more minutes to keep playing.")
                 } else if validMinutes(visitMinutes) {
                     let visit = saved.plan.forVisit(estimates: estimates)
-                    let agenda = visit.agenda(availableMinutes: Int(visitMinutes), skipping: skipped)
+                    let agenda = visit.agenda(availableMinutes: Int(visitMinutes), skipping: skipped, firstGoalID: firstGoalID)
+                    firstChoice(in: visit, agenda: agenda)
                     let lead = shop?.watchLead(at: now, minutes: Int(visitMinutes) ?? saved.plan.minutes, agenda: agenda)
                     if let lead { priceTargets(saved, at: now, lead: lead) }
                     let advice = LocalPlanetSession.firstMoves(plan: saved.plan, agenda: agenda,
-                                                               progress: saved.progress, rosterCard: saved.rosterCard,
+                                                               progress: saved.progress, focus: visitFocus,
+                                                               rosterCard: saved.rosterCard,
                                                                interactiveRows: true)
                     let firstPackingID = agenda.packingGoals.first?.id
                     ForEach(Array(advice.prefix(agenda.selected.count).enumerated()), id: \.offset) { index, line in
@@ -189,7 +249,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                         .id(checklist.savedAt)
                         .disabled(updating)
                     }
-                    let category = saved.progress?.unfinished(saved.plan.collectionFocus ?? .nearestFinish).first
+                    let category = saved.progress?.unfinished(visitFocus ?? saved.plan.collectionFocus ?? .nearestFinish).first
                     let wanted = saved.plan.nextWanted(for: category)
                     let leading = agenda.selected.isEmpty && saved.plan.checklist?.open.first == nil
                     if saved.scope.role != nil {
@@ -202,6 +262,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                         Text(line).font(index == 0 && leading && wanted == nil ? .headline : .body)
                             .textSelection(.enabled)
                     }
+                    collectionChoice(in: saved)
                     if let longer = agenda.longerVisit {
                         Button("Try \(longer.minutes) minutes") { visitMinutes = String(longer.minutes) }
                             .accessibilityHint("Replan this visit. Your usual budget stays the same.")
@@ -216,14 +277,15 @@ private struct FirstMoveDetails<Controls: View>: View {
                     NavigationLink("Ask about this visit") {
                         PlanetChat(scope: saved.scope, cards: saved.readings, goals: .device,
                                    visit: VisitQuestion(plan: saved.plan, minutes: Int(visitMinutes),
-                                                        skipping: skipped, estimates: estimates))
+                                                        skipping: skipped, estimates: estimates,
+                                                        firstGoalID: firstGoalID, collectionFocus: visitFocus))
                     }
                     .disabled(updating)
                     if saved.scope.role != nil, !saved.plan.cropBag.isEmpty {
                         if shopFailed { Text("Couldn’t open the shop. You can still check what to keep.") }
                         NavigationLink("Compare this visit’s surplus") {
                             BagSaleView(plan: visit, shop: shop, sample: false, availableMinutes: Int(visitMinutes),
-                                        skipped: skipped)
+                                        skipped: skipped, firstGoalID: firstGoalID)
                         }
                     }
                     ForEach(agenda.skipped) { goal in
