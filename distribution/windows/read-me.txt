@@ -20,6 +20,17 @@ readings. When a goal is first, type finish to mark it done and use its
 estimate to adjust the remaining time. Type undo to reopen the last goal.
 Press Enter to close. Your usual budget stays the same.
 
+For birthday visits, type birthdays 2026-12-31 using the date in your game.
+Type round to see numbered stops. Check the names in game. After a visit,
+type visited 1 or visited 1 Pear Tart in the list to record the visit and
+optional gift. Use undo visit at the main prompt to remove that report.
+The plan skips reported stops for this round. The reports stay in your
+journal. Update your bag by hand after giving a gift.
+
+Type prices to check home bids and price targets. Try history Wheat or
+watch Wheat 20 for a target of 20 Dough per unit. Use the displayed ID
+when names overlap. Type remove Wheat to clear the target.
+
 On one saved planet, type kitchen to compare dishes with your bag. For
 example, if you have four apples, try these lines one at a time:
 

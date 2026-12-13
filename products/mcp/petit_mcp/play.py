@@ -19,7 +19,8 @@ from .progress import ReadingSource
 from .server import (edit_goal, find_dishes_from_my_bag, forget_crop_watch, forget_ingredient_count, forget_neighbor_visit,
                      get_crop_price_history, get_market_observation, get_returning_player_brief,
                      journal, list_crop_watches, list_goals, list_ingredient_counts,
-                     list_neighbor_visits, plan_recipe_from_journal, record_bag_counts, record_named_bag_counts, record_neighbor_visit,
+                     list_neighbor_visits, plan_neighbor_round, plan_recipe_from_journal, record_bag_counts,
+                     record_named_bag_counts, record_neighbor_visit,
                      plan_snowfall_keepsake, record_collection_page, save_goal, watch_crop_price, what_should_i_do_next)
 
 
@@ -324,9 +325,14 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
         lines.extend(task_lines(checklist, plan.get("daily_plan") or {}))
     if plot := plan.get("plot_plan"):
         lines.extend(plot_lines(plot))
-    birthday_message = (plan.get("birthday_plan") or {}).get("message")
-    if birthday_message:
-        lines.extend(["", plain(birthday_message)])
+    if birthdays := plan.get("birthday_plan"):
+        if birthdays.get("message"):
+            lines.extend(["", plain(birthdays["message"])])
+        if birthdays.get("unresolved"):
+            names = ", ".join(plain(row["name"]) for row in birthdays["unresolved"])
+            lines.append("Check birthdays in game for unmatched or uncertain residents: " + names)
+        if unnamed := birthdays.get("unnamed_roster_rows"):
+            lines.append(f"Roster rows without a name: {unnamed}. Their birthdays are unknown.")
     if available_planets is not None:
         lines.append("\nNo saved planet matches that selection.")
     choices = plan["matching_planets"] if available_planets is None else available_planets
@@ -1257,6 +1263,80 @@ def session_prices() -> bool:
             print(plain(str(error)))
 
 
+def session_birthdays(args: argparse.Namespace, value: str) -> bool:
+    """Use the player's calendar date, independently of the computer's date or the game's reset."""
+    if value == "off":
+        args.birthdays_on = None
+        return True
+    if len(matching_roles(args)) != 1:
+        print("Choose one saved planet to check birthdays.")
+        return False
+    try:
+        day = date.fromisoformat(value)
+    except ValueError:
+        print("Use the date shown in game, for example 'birthdays 2026-12-31'.")
+        return False
+    if args.round_day is not None and day != args.round_day:
+        args.visits_since = datetime.now().astimezone()
+        print("New in-game date. Starting a fresh Neighbor round.")
+    args.birthdays_on = args.round_day = day
+    return True
+
+
+def session_round(args: argparse.Namespace) -> bool:
+    """Number a single snapshot so a report can only target a name the player just saw."""
+    roles = matching_roles(args)
+    if len(roles) != 1:
+        print("Choose one saved planet to start a Neighbor round.")
+        return False
+    role = roles[0]
+    since = args.visits_since or datetime.now().astimezone()
+    itinerary = plan_neighbor_round(**role, since=since, limit=100)
+    if itinerary["status"] == "no_named_candidates":
+        print("No names to visit yet. Save a Planet Card with residents or record a visit by name.")
+        return False
+    print(f"Neighbor round | UID {plain(role['uid'])} | server {plain(role['server'])} | since {observation_time(since.isoformat())}")
+    source = itinerary["candidate_source"]
+    if stamp := itinerary.get("roster_observed_at"):
+        source += " | observed " + observation_time(stamp)
+    print("From " + source + ". Check presence in game.")
+    for row in itinerary["already_visited_since"]:
+        print("   Visited: " + plain(row["name"]) + " | " + observation_time(row["last_reported_visit"]["visited_at"]))
+    options = {str(i): row["name"] for i, row in enumerate(itinerary["suggestions"], 1)}
+    for number, name in options.items():
+        print(f"   {number}. {plain(name)}")
+    if not options:
+        print("All named stops have visit reports this round.")
+        return False
+    if itinerary["eligible_count"] > len(options):
+        print(f"Showing {len(options)} of {itinerary['eligible_count']} open stops.")
+    print("Use 'visited 1' or 'visited 1 Pear' to save your visit now with an optional gift. Bag counts stay unchanged.")
+    while True:
+        answer = input("Round (Enter returns to the plan): ").strip()
+        if not answer:
+            return False
+        parts = answer.split(maxsplit=2)
+        if len(parts) < 2 or parts[0].lower() != "visited" or parts[1] not in options:
+            print("Use 'visited' and a number from the open stops.")
+            continue
+        now = datetime.now().astimezone()
+        if now < since:
+            print("The round starts in the future. Check the start time before recording visits.")
+            return False
+        try:
+            saved = validate_call(record_neighbor_visit)(**role, name=options[parts[1]], visited_at=now,
+                                                          gift=parts[2] if len(parts) == 3 else None)
+        except ValidationError:
+            print("Check the Neighbor name and gift. Nothing was recorded.")
+            continue
+        args.visits_since = since
+        args.last_visit = saved
+        print("Recorded a visit to " + plain(saved["name"]) + ".")
+        if saved["gift"]:
+            print("Update the stack in 'kitchen' before relying on your remaining counts.")
+        return True
+
+
 def session_choice(args, first, remaining, reopen) -> str:
     """Keep the possible actions visible after comparing readings or correcting input."""
     while True:
@@ -1266,6 +1346,11 @@ def session_choice(args, first, remaining, reopen) -> str:
         print("Type 'keepsake' for Neighbors, 'keepsake Heyu' for stages or 'keepsake / NAME' to find a reward.")
         print("Type 'plot wheat' to check a crop or 'prices' for home bids, history and price targets.")
         print("Type 'kitchen' to count ingredients, plan dishes and price your surplus.")
+        print("Type 'round' for Neighbor visits or 'birthdays YYYY-MM-DD' for the date shown in game.")
+        if args.birthdays_on:
+            print(f"Checking birthdays on {args.birthdays_on}. Type 'birthdays off' to stop.")
+        if args.last_visit:
+            print("Type 'undo visit' to remove your last report for " + plain(args.last_visit["name"]) + ".")
         print("Use 'want koi', 'wanted' or 'caught' for creatures. Try 'outing rain 22' or 'outing off'.")
         if args.plot:
             print("Use 'plot watered' after watering, 'plot cleared' after removing pests, or 'plot off' to remove the report.")
@@ -1284,6 +1369,21 @@ def session_choice(args, first, remaining, reopen) -> str:
         try:
             choice = input("> ").strip().lower()
             command, _, query = choice.partition(" ")
+            if command == "birthdays":
+                if session_birthdays(args, query.strip()):
+                    return "refresh"
+                continue
+            if choice == "round":
+                if session_round(args):
+                    return "refresh"
+                continue
+            if choice == "undo visit" and args.last_visit:
+                report = args.last_visit
+                removed = forget_neighbor_visit(report["uid"], report["server"], report["name"],
+                                                datetime.fromisoformat(report["visited_at"]))
+                print("Removed the visit report." if removed["removed"] else "That report was already removed.")
+                args.last_visit = None
+                return "refresh"
             if choice == "prices":
                 if session_prices():
                     return "refresh"
@@ -1339,6 +1439,8 @@ def play_session(args, harvest, keep, cooking) -> None:
     args.plot = None
     args.creature_outing = None
     args.next_outing = None
+    args.round_day = args.birthdays_on
+    args.last_visit = None
     reopen = None
     restore_minutes = None
     while True:

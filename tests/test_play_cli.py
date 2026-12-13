@@ -583,6 +583,52 @@ class TerminalPlan(unittest.TestCase):
         with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
             self.run_plan("--sell", "Turnip", "0")
 
+    def test_round_reports_one_birthday_and_undo_restores_the_stop_without_changing_minutes(self):
+        role = {"uid": "42", "server": "one"}
+        play.journal().remember({"role": role, "source": "card", "observed_at": "2026-03-01T10:00:00Z",
+                                 "facts": {"neighbors": {"entries": [{"name": "Willow"}, {"name": "Alias"}, {}]}}})
+        table = [{"id": "neighbor.1", "kind": "neighbor", "name": {"eng": "Willow"},
+                  "birthday": {"value": {"month": 12, "day": 31}}, "lovedGifts": [{"id": "item.1"}]}]
+        self.run_plan("bag", "record", "--id", "item.1", "1")
+        self.run_plan("goal", "set", "garden", "Plant pears", "--estimate", "5")
+        commands = ["birthdays invalid", "birthdays 2026-12-31", "round", "visited 3", "visited 2 Pear Tart",
+                    "finish", "undo visit", "undo", "round", "visited 2 Pear Tart", "birthdays off",
+                    "birthdays 2027-01-01", ""]
+        with patch("builtins.input", side_effect=commands), patch(
+                "petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": table}), patch(
+                "petit_mcp.catalogue.describe_items", return_value={}):
+            output = self.run_plan("--interactive", "--minutes", "12")
+        self.assertIn("Use the date shown in game", output)
+        self.assertIn("uncertain residents: Alias", output)
+        self.assertIn("Roster rows without a name: 1", output)
+        self.assertIn("a number from the open stops", output)
+        before, after = output.split("Removed the visit report.")
+        self.assertIn("one item.1 (loved)", before)
+        self.assertIn("Birthday visits already recorded this round: Willow", before)
+        restored, reopened, *_ = after.split("Your Petit Planet play plan")[1:]
+        self.assertIn("Look for Willow for a birthday visit", restored)
+        self.assertIn("Your session: 7 minutes", restored)
+        self.assertIn("Your session: 12 minutes", reopened)
+        self.assertIn("New in-game date", after)
+        self.assertIn("No birthday was confirmed", after)
+        reports = play.list_neighbor_visits(**role)["visits"]
+        self.assertEqual([(r["name"], r["gift"]) for r in reports], [("Willow", "Pear Tart")])
+        self.assertIn("item.1 | 1 |", self.run_plan("bag", "list"))
+
+    def test_round_requires_one_planet_and_cancel_does_not_save_a_visit(self):
+        for server in ("one", "two"):
+            play.journal().remember({"role": {"uid": "42", "server": server}, "source": "card",
+                                     "observed_at": "2026-03-01T10:00:00Z",
+                                     "facts": {"neighbors": {"entries": [{"name": "Cove"}]}}})
+        with patch("builtins.input", side_effect=["round", "birthdays 2026-12-31", ""]):
+            self.assertEqual(self.run_plan("--interactive").count("Choose one saved planet"), 2)
+        with patch("builtins.input", side_effect=["round", "", "round", "visited 1", "round", ""]):
+            output = self.run_plan("--interactive", "--server", "two")
+        self.assertIn("All named stops have visit reports", output)
+        self.assertIn("Wrap up your Neighbor round", output)
+        self.assertEqual(play.list_neighbor_visits("42", "one")["visits"], [])
+        self.assertEqual(len(play.list_neighbor_visits("42", "two")["visits"]), 1)
+
     def test_birthday_lookup_without_a_roster_keeps_the_players_plan(self):
         self.run_plan("goal", "set", "fish", "Go fishing")
         output = self.run_plan("--birthdays-on", "2026-12-31")
