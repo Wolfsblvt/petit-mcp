@@ -6,6 +6,7 @@
             <input id="task-query" type="search" maxlength="300" placeholder="Try wheel or fishing">
             <button type="button" id="find-tasks">Search</button>
           </div>
+          <button type="button" id="shared-tasks">Find shared objectives</button>
           <p id="task-feedback" role="status" class="source"></p>
           <div id="task-matches"></div>
           <div class="options"><button type="button" id="add-tasks" hidden>Add to plan</button></div>
@@ -22,6 +23,7 @@
     function presentTaskSearch(listed, enabled, apply, onlyFootprints = false) {
       const search = byId("task-search");
       search.hidden = !enabled;
+      byId("shared-tasks").hidden = onlyFootprints;
       search.open = false;
       clearMatches();
       taskQuery.value = "";
@@ -40,7 +42,7 @@
       byId("task-feedback").textContent = "";
       addTasks.hidden = true;
     }
-    function showMatches(data) {
+    function showMatches(data, shared = false) {
       const feedback = byId("task-feedback");
       if (data?.status !== "ok" || !Array.isArray(data.matches)) {
         feedback.textContent = "Couldn’t load the task guide. Try again or tell your assistant what you see.";
@@ -48,7 +50,8 @@
       }
       const matches = footprintsOnly ? data.matches.filter(t => t.snowfall_archiboos) : data.matches;
       if (!matches.length) {
-        feedback.textContent = footprintsOnly ? "No matching Footprints with Archiboos. Try a shorter word."
+        if (shared) feedback.textContent = "No shared objectives found. Try another word or clear the search.";
+        else feedback.textContent = footprintsOnly ? "No matching Footprints with Archiboos. Try a shorter word."
           : "No matching tasks. Try a shorter word.";
         return;
       }
@@ -83,17 +86,20 @@
         applyTasks({...report, tasks});
       };
     }
-    function findTasks() {
+    function findTasks(shared = false) {
       const query = taskQuery.value.trim();
-      if (!query) { taskQuery.focus(); return; }
+      if (!query && !shared) { taskQuery.focus(); return; }
       clearMatches();
       byId("task-feedback").textContent = "Searching the task guide…";
-      const args = {query, language: toolArguments.language ?? "eng"};
-      readCardTool("search_daily_tasks", args, showMatches);
+      const args = {language: toolArguments.language ?? "eng"};
+      if (query) args.query = query;
+      if (shared) args.shared_only = true;
+      readCardTool("search_daily_tasks", args, data => showMatches(data, shared));
     }
     taskQuery.addEventListener("input", clearMatches);
     taskQuery.addEventListener("keydown", event => { if (event.key === "Enter") findTasks(); });
-    document.getElementById("find-tasks").addEventListener("click", findTasks);
+    document.getElementById("find-tasks").addEventListener("click", () => findTasks());
+    document.getElementById("shared-tasks").addEventListener("click", () => findTasks(true));
     function setLabel(task) {
       const sets = task.listed_sets ?? [];
       return sets.length ? (sets.length === 1 ? "Set " : "Sets ") + sets.join(", ") : "";

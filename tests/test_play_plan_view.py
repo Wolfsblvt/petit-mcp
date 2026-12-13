@@ -89,7 +89,7 @@ async def browser_specimen():
                     await deliver(method="ui/notifications/tool-input", params={"arguments": {"minutes": 10}})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": start.structuredContent})
                     await frame.get_by_role("searchbox", name="Task, objective or board").wait_for()
-                    assert "Footprints and Mingle" in await frame.locator("h1").inner_text()
+                    assert "one activity on two task boards" in await frame.locator("h1").inner_text()
                     assert await page.evaluate("requests.length") == 0
                     await deliver(method="ui/notifications/tool-input", params={"arguments": original})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": result.structuredContent})
@@ -387,11 +387,12 @@ async def browser_specimen():
                         "recommendations": [{"action": "Choose an activity."}]}})
                     await frame.get_by_role("heading", name="Choose an activity.").wait_for()
                     await frame.get_by_text("Find tasks for this visit").click()
-                    await query.fill("wheel")
-                    await query.press("Enter")
+                    await frame.get_by_role("button", name="Find shared objectives").click()
                     await page.wait_for_function("requests.at(-1).params.arguments?.language === 'deu'")
                     search = await page.evaluate("requests.at(-1)")
-                    assert search["params"]["arguments"] == {"query": "wheel", "language": "deu"}
+                    assert search["params"]["arguments"] == {"shared_only": True, "language": "deu"}
+                    with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": table}):
+                        hits = await daily_tasks.search(None, "deu", shared_only=True)
                     await deliver(id=search["id"], result={"structuredContent": hits})
                     await frame.get_by_role("checkbox", name="Footprints · Wheel").check()
                     await frame.get_by_role("checkbox", name="Mingle").check()

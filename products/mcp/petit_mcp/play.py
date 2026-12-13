@@ -286,7 +286,7 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
     for index, rec in enumerate(plan["recommendations"], 1):
         lines.extend(["", f"{index}. {plain(rec['action'])}", "   " + plain(rec["reason"])])
         if interactive and plan.get("suggest_task_search"):
-            lines.append("   Type 'tasks' to find an objective on your boards.")
+            lines.append("   Type 'tasks shared' to compare boards or 'tasks' to search by name.")
         evidence = plain(rec["source"] or "Source unavailable")
         if rec.get("goal_id") and rec.get("estimated_minutes") is not None:
             evidence += " | " + minutes_text(rec["estimated_minutes"])
@@ -846,7 +846,8 @@ def session_rewards(args: argparse.Namespace, counts: list[str]) -> bool:
 
 def find_tasks(query: str) -> list[daily_tasks.VisibleTask]:
     """Search the public table locally. Never send player text to the catalogue."""
-    reference = asyncio.run(daily_tasks.search(query, "eng"))
+    shared = query == "shared"
+    reference = asyncio.run(daily_tasks.search(None if shared else query, "eng", shared_only=shared))
     if reference["status"] != "ok":
         print("Couldn’t load the task guide. Try again later.")
         return []

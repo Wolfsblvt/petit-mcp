@@ -26,6 +26,18 @@ def task(board, title, **fields):
 
 
 class DailyTaskPlan(unittest.IsolatedAsyncioTestCase):
+    async def test_shared_objectives_keep_other_boards_but_never_count_two_sets_as_two_boards(self):
+        table = {"sections": [{"id": "footprints", "rows": [
+            *TABLE["sections"][0]["rows"], row("Pond again", "Catch fish", 2)]}, *TABLE["sections"][1:]]}
+        with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": table}):
+            shared = await server.search_daily_tasks(shared_only=True)
+            self.assertEqual([m["title"] for m in shared["matches"]], ["Wheel", "A Bazaar ride"])
+            self.assertEqual(await server.search_daily_tasks("ride", "bazaar-first-tasks", shared_only=True), shared)
+            self.assertEqual((await server.search_daily_tasks("ride", "footprints", shared_only=True))["matches"], [])
+            self.assertEqual((await server.search_daily_tasks("fish", shared_only=True))["matches"], [])
+            with self.assertRaises(ValueError):
+                await server.search_daily_tasks()
+
     async def test_partial_names_produce_exact_localized_checklist_choices(self):
         with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": TABLE}) as fetch:
             english = await server.search_daily_tasks("port", language="deu")

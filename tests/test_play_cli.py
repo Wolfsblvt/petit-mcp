@@ -29,8 +29,8 @@ class TerminalPlan(unittest.TestCase):
         with patch("builtins.input", return_value=""), patch("petit_mcp.catalogue.fetch") as fetch:
             output = self.run_plan("--interactive")
         fetch.assert_not_called()
-        self.assertIn("Check Footprints and Mingle", output)
-        self.assertIn("Type 'tasks'", output)
+        self.assertIn("one activity on two task boards", output)
+        self.assertIn("Type 'tasks shared'", output)
 
     def test_saved_web_status_does_not_decide_the_next_monthly_reward(self):
         calendar = [SimpleNamespace(name="Pear", amount=3), SimpleNamespace(name="Tea", amount=1)]
@@ -520,7 +520,7 @@ class TerminalPlan(unittest.TestCase):
             {"id": "bazaar-first-rewards", "rows": [{"count": 3, "reward": [{"name": "Jelly", "qty": 5}]}]},
             {"id": "footprints-starter", "rows": [{"set": 1, "task": "Sell", "goal": "Sell fish"},
                                                    {"set": 2, "task": "Sell", "goal": "Sell bugs"}]}]}
-        commands = ["tasks", "wheel", "1 2 2", "tasks sell", "2", "tasks total 2", "tasks done 1",
+        commands = ["tasks", "wheel", "", "tasks shared", "1 2 2", "tasks sell", "2", "tasks total 2", "tasks done 1",
                     "tasks done 2", "7", "tasks reopen 1", "tasks wheel", "2", "tasks remove 3", "", ""]
         with patch("builtins.input", side_effect=commands), patch(
                 "petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": table}) as fetch:

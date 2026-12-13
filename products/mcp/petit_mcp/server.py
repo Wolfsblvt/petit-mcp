@@ -189,10 +189,13 @@ async def get_web_check_in(history_limit: Annotated[int, Field(ge=0, le=31)] = 0
 
 
 @mcp.tool(annotations=READ_SOURCE)
-async def search_daily_tasks(query: Name, board: daily_tasks.Board | None = None, language: Language = "eng") -> dict[str, Any]:
+async def search_daily_tasks(query: Name | None = None, board: daily_tasks.Board | None = None,
+                             language: Language = "eng", shared_only: bool = False) -> dict[str, Any]:
     """Find board tasks by partial name or objective in English or the requested language.
+    Set shared_only to find objectives listed on multiple boards. Optional query and board select a
+    matching task and include its counterparts. Without shared_only, give a search word.
     Pass only player-confirmed checklist_task objects to what_should_i_do_next under checklist.tasks."""
-    return await daily_tasks.search(query, language, board)
+    return await daily_tasks.search(query, language, board, shared_only=shared_only)
 
 
 @mcp.tool(annotations=READ_SOURCE)

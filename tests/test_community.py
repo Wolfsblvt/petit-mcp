@@ -764,7 +764,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 start = await answer(alice, "what_should_i_do_next")
                 self.assertEqual(start["recommendations"], [])
                 self.assertTrue(start["suggest_task_search"])
-                self.assertIn("Check Footprints and Mingle", start["action"])
+                self.assertIn("one activity on two task boards", start["action"])
                 for token, workspace, day, value in [(bob, other, 1, 4), (alice, mine, 2, 8)]:
                     await answer(token, "share_home_shop", {"shop": display(day, value, 4102444800), "expected_workspace": workspace})
                 conflict = await answer(alice, "share_home_shop", {"shop": display(2, 20, 4102444800), "expected_workspace": mine})

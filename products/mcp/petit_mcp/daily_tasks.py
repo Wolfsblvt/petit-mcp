@@ -9,7 +9,7 @@ from .collection import Name
 from .farming import named, rows
 from .omnidex_rewards import thresholds
 
-FIRST_VISIT = "Check Footprints and Mingle for a shared objective."
+FIRST_VISIT = "Look for one activity on two task boards."
 
 Board = Literal["footprints", "footprints-starter", "mingle", "bazaar-first-tasks"]
 BOARD_NAMES = {"footprints": "Footprints", "footprints-starter": "Starter Footprints",
@@ -99,23 +99,44 @@ def _selection(entry: dict, entries: list) -> dict | None:
     return None
 
 
-async def search(query: str, language: str, board: Board | None = None) -> dict:
+async def search(query: str | None, language: str, board: Board | None = None, *, shared_only: bool = False) -> dict:
     """Search the guide locally. Offer a checklist input only when the planner can identify that counter."""
+    key = catalogue.name_key(query)
+    if not key and not shared_only:
+        raise ValueError("Give a search word or request shared objectives.")
     reference, table = await _load(language)
     if reference["status"] != "ok":
         return reference
-    key = catalogue.name_key(query)
-    found = []
-    for name in [board] if board else BOARD_NAMES:
+    matches = []
+    groups = {}
+    matching = set()
+    for name in BOARD_NAMES:
+        if board and board != name and not shared_only:
+            continue
         entries = list(_entries(table, name, language))
-        for _, entry, aliases in entries:
+        for action, entry, aliases in entries:
             set_match = any(key == f"set {n}" for n in entry.get("listed_sets", []))
-            if not set_match and not any(key in field for field in (*aliases, name, BOARD_NAMES[name].casefold())):
+            hit = not key or set_match or any(key in field for field in (*aliases, name, BOARD_NAMES[name].casefold()))
+            if not shared_only and not hit:
                 continue
             if selection := _selection(entry, entries):
                 entry["checklist_task"] = selection
-            found.append(entry)
-    return {**reference, "matches": found,
+            if not shared_only:
+                matches.append(entry)
+            elif action:
+                # The matching title can be unique to one board. Return the other counters alongside it.
+                groups.setdefault(action, []).append(entry)
+                if hit and (board is None or board == name):
+                    matching.add(action)
+    if shared_only:
+        def board_count(group):
+            return len({entry["board"] for entry in group})
+
+        candidates = (group for action, group in groups.items() if action in matching)
+        for group in sorted(candidates, key=board_count, reverse=True):
+            if board_count(group) > 1:
+                matches.extend(group)
+    return {**reference, "matches": matches,
             "coverage": "Reference tasks only. Confirm the board and objective before using checklist_task. "
                         "Listed sets are alternatives. Check seasonal rewards in game."}
 
