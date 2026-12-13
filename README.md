@@ -42,13 +42,15 @@ Try the two goals from the example in a fresh journal. These stay in your [local
 
 ## Try the iPhone journal in Xcode
 
-Open `products/ios/PlanetJournal.xcodeproj` on a Mac, choose the **PlanetJournal** scheme and run it on an iPhone simulator. Try these offline examples.
+<img align="right" width="72" height="72" src="brand/bundle/planet-journal/assets/icon-application/universal.svg" alt="Planet Journal app icon with a smiling sprout above an open book">
+
+**Planet Journal** runs on the phone without a companion server. On a Mac, open `products/ios/PlanetJournal.xcodeproj`, choose the **PlanetJournal** scheme and run it on an iPhone simulator. Try these offline examples.
 
 - **Explore a sample planet** suggests Dishes because you have seven of eight. Open **View Omnidex progress** to switch from the category closest to finishing to the least explored.
 - From that planet, open **Recipe guide for this planet → Try a sample cooking goal**. Count ten Wheat and tap **Price the remaining harvest**. Four go into the Sample Garden Loaf and the remaining six would earn 126 Dough at Sample Garden.
 - From the main screen, open **Home crop bids → Explore a sample shop** and enter eight units. Compare 136 Dough at home with 168 at Sample Garden.
 
-The journal runs on the phone without a companion server. **Chat on this device** needs a compatible iPhone with Apple Intelligence ready. Live sign-in and model conversations still need verification on a physical phone. [Run the iPhone app](docs/DEVELOPMENT.md#native-game-operations) · [Native companion design](docs/ios-companion.md)
+**Chat on this device** needs a compatible iPhone with Apple Intelligence ready. Live sign-in and model conversations still need verification on a physical phone. [Run the iPhone app](docs/DEVELOPMENT.md#native-game-operations) · [Native companion design](docs/ios-companion.md)
 
 ## Connect an assistant
 
