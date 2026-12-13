@@ -541,6 +541,24 @@ class TerminalPlan(unittest.TestCase):
         self.assertNotIn("Sell bugs", final)
         self.assertNotIn("3. [open]", final)
 
+    def test_enter_tasks_during_an_outage_without_reopening_a_completed_counter(self):
+        commands = ["tasks wheel", "tasks add", "1", "Wheel", "3", "tasks done 1",
+                    "tasks add", "1", " wheel ", "3", "tasks add", "1", "Wheel", "4",
+                    "tasks add", "2", "Other", "0", "tasks add", "", "7", ""]
+        with patch("builtins.input", side_effect=commands), patch(
+                "petit_mcp.catalogue.fetch", return_value={"status": "source_unavailable"}) as fetch:
+            output = self.run_plan("--interactive")
+        self.assertIn("Type 'tasks add'", output)
+        self.assertIn("Already on your checklist", output)
+        self.assertIn("positive whole number", output)
+        final = output.rsplit("Your Petit Planet play plan", 1)[1]
+        self.assertIn("1. [done] Footprints | Wheel (set 3)", final)
+        self.assertIn("2. [open] Footprints | Wheel (set 4)", final)
+        self.assertNotIn("Other", final)
+        for call in fetch.await_args_list:
+            self.assertEqual(call.args, ("/datasets/daily-tasks",))
+            self.assertEqual(call.kwargs, {"langs": "eng"})
+
     def test_board_corrections_keep_the_previous_report_when_lookup_fails(self):
         data = {"sections": [{"id": "mingle", "rows": [{"task": "Wave"}]}]}
         commands = ["tasks wave", "1 2", "tasks wave", "1", "tasks remove 0", "tasks total -1",

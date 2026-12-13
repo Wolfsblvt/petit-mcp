@@ -30,6 +30,13 @@ When possible, the plan suggests a wanted item in that category.
 Press Enter to close. Your usual budget stays the same and all open goals
 are eligible again on your next visit.
 
+For a quick first move without signing in, type tasks shared. Choose only
+the tasks you see in game. Type tasks add to enter a board, title and
+optional set number yourself, even when the guide is unavailable.
+Use the numbers under Your task boards to update each counter separately.
+For example, type tasks done 1, tasks reopen 1 or tasks remove 1.
+These task selections last until you close the plan.
+
 For a catch-up, type changes today or changes yesterday. Both start at
 local midnight. You can also use changes 2026-03-01 09:00 for a local time
 or changes 2026-03-01T08:00Z for UTC. Use changes next and changes previous

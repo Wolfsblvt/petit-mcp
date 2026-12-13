@@ -849,7 +849,7 @@ def find_tasks(query: str) -> list[daily_tasks.VisibleTask]:
     shared = query == "shared"
     reference = asyncio.run(daily_tasks.search(None if shared else query, "eng", shared_only=shared))
     if reference["status"] != "ok":
-        print("Couldn’t load the task guide. Try again later.")
+        print("Couldn’t load the task guide. Type 'tasks add' to enter a task by name.")
         return []
     choices = []
     for entry in reference["matches"]:
@@ -867,6 +867,35 @@ def find_tasks(query: str) -> list[daily_tasks.VisibleTask]:
     if not choices:
         print("No matching task. Try a word from its English title, board or objective.")
     return choices
+
+
+def choose_tasks(query: str) -> list[daily_tasks.VisibleTask]:
+    """Collect player reports by name or by selecting rows in the task guide."""
+    if query == "add":
+        boards = list(daily_tasks.BOARD_NAMES)
+        for number, board in enumerate(boards, 1):
+            print(f"   {number}. {daily_tasks.BOARD_NAMES[board]}")
+        choice = goal_number("Board number (Enter to cancel): ", len(boards))
+        if not choice:
+            return []
+        title = input("Task title in game (Enter to cancel): ").strip()
+        if not title:
+            return []
+        number = input("Set number (optional): ").strip()
+        try:
+            return [daily_tasks.VisibleTask(board=boards[choice - 1], title=title,
+                                            set_number=int(number) if number else None)]
+        except ValueError:
+            print("Use up to 300 characters for the title and a positive whole number for the set.")
+            return []
+    choices = find_tasks(query)
+    if not choices:
+        return []
+    selection = input("Numbers of the tasks on your boards, separated by spaces (Enter cancels): ").split()
+    if any(not n.isdecimal() or len(n) > 4 or not 1 <= int(n) <= len(choices) for n in selection):
+        print("Use only numbers from the search results. No tasks added.")
+        return []
+    return [choices[int(n) - 1] for n in selection]
 
 
 def session_tasks(args: argparse.Namespace, query: str) -> bool:
@@ -898,20 +927,17 @@ def session_tasks(args: argparse.Namespace, query: str) -> bool:
         else:
             report.tasks[index].done = action == "done"
     else:
-        choices = find_tasks(query)
-        if not choices:
-            return False
-        selection = input("Numbers of the tasks on your boards, separated by spaces (Enter cancels): ").split()
+        selection = choose_tasks(query)
         if not selection:
             return False
-        if any(not n.isdecimal() or len(n) > 4 or not 1 <= int(n) <= len(choices) for n in selection):
-            print("Use only numbers from the search results. No tasks added.")
-            return False
         tasks = report.tasks.copy()
-        for n in selection:
-            task = choices[int(n) - 1]
-            if not any(t.board == task.board and t.title == task.title and t.set_number == task.set_number for t in tasks):
+        for task in selection:
+            if not any(t.board == task.board and t.title.casefold() == task.title.casefold()
+                       and t.set_number == task.set_number for t in tasks):
                 tasks.append(task)
+        if len(tasks) == len(report.tasks):
+            print("Already on your checklist. Check the board and set number.")
+            return False
         try:
             report = daily_tasks.Checklist(tasks=tasks, bazaar_first_completed=report.bazaar_first_completed)
         except ValidationError:
@@ -1910,7 +1936,8 @@ def session_help() -> None:
     print("Use 'focus finish' for the closest category, 'focus explore' for least explored or 'focus off' to reset.")
     print("Use 'harvest Wheat 2, Turnip 8' to set or replace stacks, 'harvest off' to clear the sale.")
     print("With a harvest or bag sale, use 'raise 50' for the fewest units or 'raise off' for all priced stacks.")
-    print("Type 'tasks wheel' to find a task or 'tasks total 2' to set your First Bazaar count.")
+    print("Type 'tasks shared' to compare boards, 'tasks wheel' to search or 'tasks add' to enter a task by name.")
+    print("Type 'tasks total 2' to set your First Bazaar count.")
     print("Type 'keepsake' for Neighbors, 'keepsake Heyu' for stages or 'keepsake / NAME' to find a reward.")
     print("Type 'plot wheat' to check a crop or 'prices' for home bids, history and price targets.")
     print("Type 'seeds wheat 3, rice 2' to plan shopping, or 'seeds 20 / wheat 3' to budget 20 Dough.")
