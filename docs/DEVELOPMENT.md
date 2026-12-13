@@ -55,7 +55,9 @@ During an interactive visit, enter `harvest Wheat 2, Turnip 8` to set or replace
 
 If you only need 50 Dough, add `--target-dough 50` to a harvest or recorded bag sale. In an interactive plan, type `raise 50` to change the amount or `raise off` to return to the full harvest. The planner uses the fewest priced units it can, preferring home on a tie. If the target is out of reach, it shows the shortfall.
 
-On the play card, choose **Raise a specific amount** and enter the Dough you want from the sale. **Find smallest sale** keeps this visit’s packing choices. Compare the full sale as an alternative. Both routes use the same stacks. With an assistant, give `what_should_i_do_next` a `target_dough` and your harvest or bag sale options. A seed order calculates its own target from the shortfall.
+On the interactive play card, choose **Compare a harvest** or **Edit harvest stacks**. Enter the crops you want to sell and their quantities. Select the market ID if two grades share a name. Set units to zero to leave a stack out. Removing every stack clears the sale and its target. The card sends your changes to the assistant when you choose **Price harvest**. A recorded bag sale uses its own packing controls instead.
+
+Choose **Raise a specific amount** and enter the Dough you want from the sale. **Find smallest sale** keeps this visit’s packing choices. Compare the full sale as an alternative. Both routes use the same stacks. With an assistant, give `what_should_i_do_next` a `target_dough` and your harvest or bag sale options. A seed order calculates its own target from the shortfall.
 
 If you already recorded your bag, ask “What should I sell first if I keep four of these for cooking?” Give the item’s catalogue ID or let the assistant look it up. In the terminal, use `uv run --locked petit-plan --sell-from-bag --keep crop.14 4`, replacing the example ID with yours. Omit `--keep` to price all eligible recorded surplus. Select a planet with `--uid` and `--server` when you have more than one. The plan shows its dated counts, reserves and unpriced crops. A sale estimate leaves the bag unchanged.
 

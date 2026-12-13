@@ -994,6 +994,7 @@ async def browser_specimen():
                     await deliver(method="ui/notifications/tool-input", params={"arguments": from_bag})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": checked})
                     await frame.get_by_role("heading", name="Recount Regular Wheat before selling.").wait_for()
+                    assert await frame.locator("#harvest").is_hidden()
                     assert "Gift reported" in await frame.locator("#first").inner_text()
                     sale_summary = frame.get_by_text("Check the sale and next steps", exact=True)
                     await iframe.evaluate("f => f.contentWindow.scrollTo(0,0)")
@@ -1040,6 +1041,74 @@ async def browser_specimen():
                         await deliver(id=reset["id"], result={"structuredContent": full_sale})
                         await frame.get_by_text("Visit code: Hill", exact=True).wait_for()
                         await page.wait_for_function("requests.length === 4")
+                        # Price a fresh harvest, then disambiguate Wheat without retyping the Corn.
+                        await page.evaluate("window.requests=[]")
+                        await deliver(method="ui/notifications/tool-input", params={"arguments": planets[0]})
+                        await deliver(method="ui/notifications/tool-result", params={
+                            "structuredContent": await what_should_i_do_next(**planets[0])})
+                        await frame.get_by_text("Compare a harvest", exact=True).click()
+                        editor = frame.locator("#harvest")
+                        names = editor.get_by_label("Crop or market ID")
+                        units = editor.get_by_label("Units", exact=True)
+                        await names.first.fill("Wheat")
+                        await units.first.fill("2")
+                        await editor.get_by_role("button", name="Add stack").click()
+                        await names.last.fill("Corn")
+                        await units.last.fill("6")
+                        price = editor.get_by_role("button", name="Price harvest")
+                        await price.click()
+                        await page.wait_for_function("requests.length === 1")
+                        request = await page.evaluate("requests[0]")
+                        assert request["params"]["arguments"] == direct
+                        board["facts"]["entries"].append({"id": 3, "name": "Wheat", "unit_price": 11,
+                                                          "stale_period": False, "visit_code": "Brook"})
+                        unclear = await what_should_i_do_next(**planets[0], harvest=priced_stacks)
+                        await deliver(id=request["id"], result={"structuredContent": unclear})
+                        grade = editor.get_by_label("Grade of Wheat")
+                        await grade.wait_for()
+                        assert await grade.input_value() == ""
+                        assert await units.last.input_value() == "6"
+                        assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                        await grade.select_option("3")
+                        await units.first.fill("4")
+                        await units.last.fill("0")
+                        await price.click()
+                        await page.wait_for_function("requests.length === 3")
+                        request = await page.evaluate("requests[2]")
+                        revised = [{"crop": "3", "quantity": 4}]
+                        assert request["params"]["arguments"] == {**planets[0], "harvest": revised}
+                        quote = await what_should_i_do_next(**planets[0], harvest=[HarvestStack(**revised[0])])
+                        await deliver(id=request["id"], result={"structuredContent": quote})
+                        await frame.get_by_text("Visit code: Brook", exact=True).wait_for()
+                        await page.wait_for_function("requests.length === 4")
+                        assert await page.evaluate("requests[3].params.structuredContent.harvest") == revised
+                        board["facts"]["entries"].pop()
+                        # Recounting a single crop keeps the target until every stack is removed.
+                        single = {**planets[0], "crop": "Wheat", "quantity": 2, "target_dough": 16}
+                        await page.evaluate("window.requests=[]")
+                        await deliver(method="ui/notifications/tool-input", params={"arguments": single})
+                        await deliver(method="ui/notifications/tool-result", params={
+                            "structuredContent": await what_should_i_do_next(**single)})
+                        edit = editor.get_by_text("Edit harvest stacks", exact=True)
+                        await edit.click()
+                        await units.fill("1")
+                        await price.click()
+                        await page.wait_for_function("requests.length === 1")
+                        request = await page.evaluate("requests[0]")
+                        one = [{"crop": "Wheat", "quantity": 1}]
+                        assert request["params"]["arguments"] == {**single, "crop": None, "harvest": one}
+                        quote = await what_should_i_do_next(**planets[0], harvest=[HarvestStack(**one[0])], target_dough=16)
+                        await deliver(id=request["id"], result={"structuredContent": quote})
+                        await page.wait_for_function("requests.length === 2")
+                        await edit.click()
+                        await units.fill("0")
+                        await price.click()
+                        await page.wait_for_function("requests.length === 3")
+                        clear = await page.evaluate("requests[2]")
+                        assert clear["params"]["arguments"] == {**single, "crop": None, "harvest": None, "target_dough": None}
+                        await deliver(id=clear["id"], result={"structuredContent": await what_should_i_do_next(**planets[0])})
+                        await page.wait_for_function("requests.length === 4")
+                        assert await page.evaluate("requests[3].params.structuredContent.harvest") is None
                     trip = {**planets[0], "harvest": stacks, "seed_order": {"crops": {"Rice": 6}, "available_dough": 2}}
                     excessive = {**trip, "seed_order": {"crops": {"Rice": 8}, "available_dough": 2}}
                     await page.evaluate("window.requests=[]")

@@ -12,6 +12,7 @@
       <p id="planet-status" class="source" role="status" hidden></p>
       <div id="skipped"></div>
       <div id="bag"></div>
+      <div id="harvest" class="comparison" hidden></div>
       <div id="longer-visit"></div>
       <fieldset id="duration" hidden>
         <legend>Minutes for this visit</legend>
@@ -400,6 +401,79 @@
     const matchesPlanet = (plan, chosen) => (plan?.recommendations?.length || plan?.action) &&
       plan.matching_planets?.some(role => samePlanet(role, chosen)) &&
       (!plan.recorded_harvest?.role || samePlanet(plan.recorded_harvest.role, chosen));
+    function showHarvest(sale, editable) {
+      const area = byId("harvest");
+      area.replaceChildren();
+      area.hidden = !editable || toolArguments.keep_in_bag != null || Boolean(toolArguments.crafts_before_sale || toolArguments.crafts_by_goal);
+      if (area.hidden) return;
+      const stacks = toolArguments.harvest ?? (toolArguments.crop
+        ? [{crop: toolArguments.crop, quantity: toolArguments.quantity ?? 1}] : []);
+      const ambiguous = sale?.status === "choose_crop_id";
+      const details = document.createElement("details");
+      details.open = ambiguous || sale?.status === "duplicate_crop";
+      const form = document.createElement("form");
+      const field = document.createElement("fieldset");
+      const list = element("div", "");
+      const actions = element("div", "", "options");
+      const add = element("button", "Add stack");
+      add.type = "button";
+      const inputs = [];
+      function addStack(stack) {
+        const row = element("div", "", "harvest-stack");
+        const pickGrade = ambiguous && stack?.crop.trim() === sale.crop;
+        const name = element("label", pickGrade ? "Grade of " + sale.crop : "Crop or market ID");
+        const crop = document.createElement(pickGrade ? "select" : "input");
+        if (pickGrade) {
+          crop.add(new Option("Choose ID", ""));
+          for (const choice of sale.choices) crop.add(new Option((choice.name || sale.crop) + " · " + choice.id, choice.id));
+        } else {
+          crop.maxLength = 100;
+          crop.value = stack?.crop ?? "";
+          crop.placeholder = "Wheat";
+          crop.pattern = ".*\\S.*";
+        }
+        name.append(crop);
+        const units = element("label", "Units");
+        const count = document.createElement("input");
+        count.type = "number";
+        count.inputMode = "numeric";
+        count.min = "0";
+        count.max = String(Number.MAX_SAFE_INTEGER);
+        count.required = true;
+        count.value = stack?.quantity ?? 1;
+        crop.required = true;
+        count.oninput = () => { crop.required = count.valueAsNumber !== 0; };
+        units.append(count);
+        row.append(name, units);
+        list.append(row);
+        inputs.push({crop, count});
+        add.hidden = inputs.length >= 100;
+        return crop;
+      }
+      for (const stack of stacks) addStack(stack);
+      if (!stacks.length) addStack();
+      add.onclick = () => addStack().focus();
+      const compare = element("button", "Price harvest");
+      compare.type = "submit";
+      actions.append(compare, add);
+      field.append(element("legend", "Stacks available to sell"));
+      if (ambiguous) field.append(element("p", "Several grades match " + sale.crop + ". Check the market ID in game."));
+      if (sale?.status === "duplicate_crop") field.append(element("p", "Combine matching quantities in one row and set the other to zero."));
+      field.append(list, actions, element("p",
+        "Set units to zero to leave a stack out. Your assistant receives these quantities. Your saved bag stays the same.", "source"));
+      form.append(field);
+      form.onsubmit = event => {
+        event.preventDefault();
+        const priced = inputs.filter(({count}) => count.valueAsNumber > 0)
+          .map(({crop, count}) => ({crop: crop.value.trim(), quantity: count.valueAsNumber}));
+        const args = {harvest: priced.length ? priced : null};
+        if (toolArguments.crop) args.crop = null;
+        if (!priced.length && toolArguments.target_dough) args.target_dough = null;
+        choose("this harvest", args);
+      };
+      details.append(element("summary", stacks.length ? "Edit harvest stacks" : "Compare a harvest"), form);
+      area.append(details);
+    }
     function harvestDetails(row, sale, title = "What to sell where") {
       if (row.market_status !== "compared" || sale?.status !== "compared") return null;
       const option = row.visit_code
@@ -987,6 +1061,7 @@
       const labels = plan.recorded_harvest?.labels ?? plan.harvest_comparison?.boards?.map(b => b.label) ?? [];
       showPickers(roles, selected ?? (roles.length === 1 ? roles[0] : null), labels, plan.shop_label);
       byId("bag").replaceChildren(...bagPacking(plan.recorded_harvest, editable && roles.length === 1 ? roles[0] : null));
+      showHarvest(plan.harvest_comparison, editable && !plan.recorded_harvest);
       const budget = plan.session_plan;
       byId("longer-visit").replaceChildren(...longerVisit(budget, minutes => choose(minutes + " min", {minutes})));
       byId("duration").hidden = !hostCapabilities.serverTools || toolArguments === null;
