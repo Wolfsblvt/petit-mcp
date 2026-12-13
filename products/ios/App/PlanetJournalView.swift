@@ -1,10 +1,15 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 import PlanetCore
 import PlanetTools
 import WebKit
 
 struct PlanetJournalView: View {
+    // This is the standalone copy of the app icon, not a named image set.
+    private static let sprout = Bundle.main.url(forResource: "universal-1024x1024", withExtension: "png")
+        .flatMap { UIImage(contentsOfFile: $0.path) }
+
     @State private var journal = DeviceJournal(.files)
     @State private var cardJournal = DeviceJournal(.planetCard)
     @State private var savedCards: [PlanetReading.Role] = []
@@ -46,21 +51,24 @@ struct PlanetJournalView: View {
                         SamplePlanetView()
                     } label: {
                         HStack(spacing: 12) {
-                            Image("universal-1024x1024")
-                                .resizable()
-                                .frame(width: 52, height: 52)
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .accessibilityHidden(true)
+                            if let sprout = Self.sprout {
+                                Image(uiImage: sprout)
+                                    .renderingMode(.original)
+                                    .resizable()
+                                    .frame(width: 52, height: 52)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .accessibilityHidden(true)
+                            }
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("Explore a sample planet").font(.headline)
-                                Text("Try a visit offline. No sign-in needed.")
+                                Text("Try it offline without signing in.")
                                     .font(.subheadline).foregroundStyle(.secondary)
                             }
                         }
                         .padding(.vertical, 4)
                     }
                     .accessibilityLabel("Explore a sample planet")
-                    .accessibilityHint("Try a visit offline. No sign-in needed.")
+                    .accessibilityHint("Try it offline without signing in.")
                 }
                 NavigationLink("Home crop bids") { HomeShopView() }.disabled(clearingSignIn)
                 Section {
