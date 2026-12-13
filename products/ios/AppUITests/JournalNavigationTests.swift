@@ -559,7 +559,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Review crop bids"].exists)
         let board = app.switches["Include crop board and listed buyer codes"]
         XCTAssertEqual(board.value as? String, "0")
-        board.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+        board.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         let included = expectation(for: NSPredicate(format: "value == %@", "1"), evaluatedWith: board)
         wait(for: [included], timeout: 5)
         app.buttons["Close"].tap()
@@ -746,6 +746,23 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["What’s in my latest planet reading?"].tap()
         let level = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Profile · Level: 5")).firstMatch
         XCTAssertTrue(level.waitForExistence(timeout: 10))
+    }
+
+    func testOpenSampleRewardsFromAnOmnidexAnswer() {
+        let app = XCUIApplication()
+        app.launch()
+        openJournalRow("Explore a sample planet", in: app)
+        XCTAssertTrue(app.navigationBars["Sample planet"].waitForExistence(timeout: 10))
+        openJournalRow("Ask about this planet", in: app)
+        XCTAssertTrue(app.buttons["What should I do next?"].waitForExistence(timeout: 10))
+        openJournalRow("How is my Omnidex coming along?", in: app)
+        let reward = app.buttons["Find my next reward"]
+        XCTAssertTrue(reward.waitForExistence(timeout: 5))
+        for _ in 0..<3 where !reward.isHittable { app.swipeUp() }
+        reward.tap()
+        XCTAssertTrue(app.navigationBars["Omnidex rewards"].waitForExistence(timeout: 5))
+        let sample = app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "Sample rewards")).firstMatch
+        XCTAssertTrue(sample.waitForExistence(timeout: 5), app.debugDescription)
     }
 
     func testReadNamedAndUnnamedResidentsFromTheDatedSampleCard() {

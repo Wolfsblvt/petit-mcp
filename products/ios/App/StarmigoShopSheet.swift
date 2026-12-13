@@ -142,9 +142,10 @@ struct StarmigoShopSheet: View {
                     VStack(alignment: .leading) {
                         Text(browser.host).font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
                         ShopWebPage(browser: browser)
+                        // Keep the opt-in still while the browser adds or removes a notice.
+                        if let notice = browser.notice { Text(notice).font(.footnote).padding(.horizontal) }
                         Toggle("Include crop board and listed buyer codes", isOn: $includingBoard)
                             .font(.subheadline).padding(.horizontal).disabled(busy)
-                        if let notice = browser.notice { Text(notice).font(.footnote).padding(.horizontal) }
                         HStack {
                             Button("Reopen shop") { browser.openShop() }
                             Spacer()
