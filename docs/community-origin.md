@@ -16,7 +16,7 @@ The visit summary compares shared planet counters, home crop bids and shelves on
 
 Ask for a **Snowfall Keepsake** by reward or Neighbor. The card shows the track, stage cost or personal shortfall, pass requirement and any listed extra-copy price. During the season, **Find open Footprints** lets you select tasks and compare their possible earnings against a reward. Remove tasks from the estimate without changing your reported balance. Browsing the returned matches stays inside the card.
 
-Give your assistant the open task titles and board names or use **Find tasks for this visit** on an interactive play-plan card. Pick the tasks you see in game and choose **Add to plan**. **Your task boards** groups common objectives and shows alternatives for ambiguous titles. Mark, reopen or remove one board’s task at a time. Ask for the closest Omnidex reward to compare the next thresholds against the counts you shared.
+Give your assistant the open task titles and board names or use **Find tasks for this visit** on an interactive play-plan card. Pick the tasks you see in game and choose **Add to plan**. **Your task boards** groups common objectives and shows alternatives for ambiguous titles. Mark, reopen or remove one board’s task at a time. If the guide is unavailable, choose **Skip task guide this visit**. The planner uses the entries you report until you choose **Use task guide**. Ask for the closest Omnidex reward to compare the next thresholds against the counts you shared.
 
 To try a shorter visit, change **Minutes for this visit** on the play-plan card and choose **Replan**. Your selected planet and shop carry over. The workspace keeps your usual budget for next time.
 

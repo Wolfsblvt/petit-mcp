@@ -34,6 +34,8 @@ For a quick first move without signing in, type tasks shared. To narrow
 the list, try tasks shared wheel or tasks shared set 3. Choose only
 the sets and tasks you see in game. Type tasks add to enter a board,
 title and optional set number even when the guide is unavailable.
+If the guide is slow, type tasks manual to plan from your entries only.
+Type tasks guide to match objectives again without losing checkmarks.
 Use the numbers under Your task boards to update each counter separately.
 For example, type tasks done 1, tasks reopen 1 or tasks remove 1.
 These task selections last until you close the plan.

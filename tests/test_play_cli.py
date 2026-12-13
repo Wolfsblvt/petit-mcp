@@ -558,6 +558,26 @@ class TerminalPlan(unittest.TestCase):
         self.assertNotIn("Pond", output)
         self.assertNotIn("Flowers", output)
 
+    def test_manual_checklist_defers_guide_until_requested_and_keeps_counters(self):
+        table = {"sections": [{"id": "footprints", "rows": [
+            {"task": "Wheel", "goal": "Play the wheel", "set": n} for n in (3, 4)]}]}
+        commands = ["tasks manual", "1", "Wheel", "3", "tasks done 1", "tasks total 2",
+                    "tasks add", "1", "Wheel", "4", "tasks guide", "tasks manual", ""]
+        with patch("builtins.input", side_effect=commands), patch(
+                "petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": table}) as fetch:
+            output = self.run_plan("--interactive", "--minutes", "15")
+        fetch.assert_awaited_once_with("/datasets/daily-tasks", langs="eng")
+        manual, guided, final = output.rsplit("Your Petit Planet play plan", 2)
+        self.assertNotIn("Play the wheel", manual)
+        self.assertIn("Play the wheel | check 2", guided)
+        self.assertNotIn("Play the wheel", final)
+        self.assertNotIn("guide is unavailable", final)
+        self.assertIn("Using your entries only", final)
+        for plan in (guided, final):
+            self.assertIn("1. [done] Footprints | Wheel (set 3)", plan)
+            self.assertIn("2. [open] Footprints | Wheel (set 4)", plan)
+            self.assertIn("First Bazaar: 2 completed", plan)
+
     def test_enter_tasks_during_an_outage_without_reopening_a_completed_counter(self):
         commands = ["tasks wheel", "tasks add", "1", "Wheel", "3", "tasks done 1",
                     "tasks add", "1", " wheel ", "3", "tasks add", "1", "Wheel", "4",

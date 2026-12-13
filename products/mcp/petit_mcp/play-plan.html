@@ -713,7 +713,22 @@
       }
       if (plan.status !== "ok") {
         details.open = true;
-        details.append(element("p", "The guide is unavailable. Check objectives and rewards in game."));
+        const skipped = plan.status === "guide_skipped";
+        details.append(element("p", (skipped ? "Using your entries only." : "The guide is unavailable.") +
+          " Check objectives and rewards in game."));
+        if (editable) {
+          const button = element("button", skipped ? "Use task guide" : "Skip task guide this visit");
+          button.type = "button";
+          button.addEventListener("click", () => {
+            const checklist = {...report};
+            if (skipped) delete checklist.skip_guide;
+            else checklist.skip_guide = true;
+            choose("your updated boards", {checklist});
+          });
+          const controls = element("div", "", "options");
+          controls.append(button);
+          details.append(controls);
+        }
         const tasks = plan.player_report?.tasks ?? [];
         const list = element("ul");
         tasks.forEach((task, index) => {

@@ -429,8 +429,10 @@ async def browser_specimen():
                     offline = {"status": "source_unavailable"}
                     async def offline_result():
                         moves = []
-                        with patch("petit_mcp.catalogue.fetch", return_value=offline):
+                        with patch("petit_mcp.catalogue.fetch", return_value=offline) as fetch:
                             boards = await daily_tasks.include(moves, daily_tasks.Checklist(**report), "deu")
+                            if report.get("skip_guide"):
+                                fetch.assert_not_awaited()
                         return {"structuredContent": {"recommendations": moves, "daily_plan": boards, "session_plan": {
                             "planned_minutes": 0, "remaining_minutes": 10, "available_minutes": 10}}}
                     await deliver(method="ui/notifications/tool-result", params=await offline_result())
@@ -460,20 +462,31 @@ async def browser_specimen():
                     await frame.get_by_text("Already on your checklist.", exact=False).wait_for()
                     assert await page.evaluate("requests.length") == before
                     await number.fill("3")
+                    await frame.get_by_role("checkbox", name="Skip task guide when planning this visit").check()
                     await submit.click()
                     await page.wait_for_function("n => requests.length === n + 1", arg=before)
                     call = await page.evaluate("requests.at(-1)")
                     report["tasks"].append({"board": "footprints", "title": "Wheel", "set_number": 3})
+                    report["skip_guide"] = True
                     assert call["params"]["arguments"] == {**visit, "checklist": report}
                     await deliver(id=call["id"], result=await offline_result())
                     await page.wait_for_function("n => requests.length === n + 2", arg=before)
-                    # The guide returns with the same objective in both sets. Completing one leaves the other open.
+                    await frame.get_by_text("Using your entries only.", exact=False).wait_for()
                     wheel = " · Footprints · Wheel · Set "
                     before = await page.evaluate("requests.length")
                     await frame.get_by_role("button", name="Mark done" + wheel + "3", exact=True).click()
                     await page.wait_for_function("n => requests.length === n + 1", arg=before)
                     call = await page.evaluate("requests.at(-1)")
                     report["tasks"][2]["done"] = True
+                    assert call["params"]["arguments"] == {**visit, "checklist": report}
+                    await deliver(id=call["id"], result=await offline_result())
+                    await page.wait_for_function("n => requests.length === n + 2", arg=before)
+                    # The guide returns with the same objective in both sets. Completing one leaves the other open.
+                    before = await page.evaluate("requests.length")
+                    await frame.get_by_role("button", name="Use task guide", exact=True).click()
+                    await page.wait_for_function("n => requests.length === n + 1", arg=before)
+                    call = await page.evaluate("requests.at(-1)")
+                    del report["skip_guide"]
                     assert call["params"]["arguments"] == {**visit, "checklist": report}
                     moves = []
                     with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": table}):

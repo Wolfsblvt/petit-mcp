@@ -32,6 +32,7 @@ class Checklist(BaseModel):
     model_config = ConfigDict(extra="forbid")
     tasks: Annotated[list[VisibleTask], Field(max_length=100)] = Field(default_factory=list)
     bazaar_first_completed: Annotated[int, Field(ge=0)] | None = None
+    skip_guide: StrictBool = Field(default=False, description="Plan from the reported counters without looking up task objectives or rewards.")
 
 
 def _entries(table: dict, board: Board, language: str, set_number: int | None = None, exact: str | None = None):
@@ -150,6 +151,8 @@ async def search(query: str | None, language: str, board: Board | None = None, *
 
 async def plan(report: Checklist, language):
     """Resolve the reported board entries and group open tasks by their underlying activity."""
+    if report.skip_guide:
+        return {"status": "guide_skipped", "player_report": report.model_dump(exclude_none=True)}
     reference, table = await _load(language)
     if reference["status"] != "ok":
         return {**reference, "player_report": report.model_dump(exclude_none=True)}
@@ -200,8 +203,10 @@ async def include(suggestions, report: Checklist, language):
         if pending:
             board = BOARD_NAMES[pending.board]
             where = f"{board} · Set {pending.set_number}" if pending.set_number else board
+            reason = ("You marked this task open. Check the objective in game." if report.skip_guide else
+                      "You marked this task open. The guide is unavailable, so check the objective in game.")
             suggestions.append({"action": f"Check “{pending.title}” on {where}.",
-                                "reason": "You marked this task open. The guide is unavailable, so check the objective in game.",
+                                "reason": reason,
                                 "source": "player checklist"})
         return result
     activities = result.get("activities", [])

@@ -193,8 +193,10 @@ def task_label(task: daily_tasks.VisibleTask) -> str:
 def task_lines(report: daily_tasks.Checklist, daily: dict) -> list[str]:
     """Keep edit numbers stable when a completion changes the recommended order."""
     lines = ["", "Your task boards for this visit"]
-    if daily.get("status") != "ok":
-        lines.append("The task guide is unavailable. Your selections are still here.")
+    if report.skip_guide:
+        lines.append("Using your entries only. Type 'tasks guide' to match objectives and rewards again.")
+    elif daily.get("status") != "ok":
+        lines.append("The task guide is unavailable. Your selections are still here. Type 'tasks manual' to skip lookups.")
     for number, task in enumerate(report.tasks, 1):
         state = "done" if task.done else "open"
         lines.append(f"   {number}. [{state}] {task_label(task)}")
@@ -856,7 +858,7 @@ def find_tasks(query: str) -> list[daily_tasks.VisibleTask]:
         query = term.strip()
     reference = asyncio.run(daily_tasks.search(query or None, "eng", shared_only=shared))
     if reference["status"] != "ok":
-        print("Couldn’t load the task guide. Type 'tasks add' to enter a task by name.")
+        print("Couldn’t load the task guide. Type 'tasks add' to enter a task by name or 'tasks manual' to skip lookups.")
         return []
     choices = []
     for entry in reference["matches"]:
@@ -913,6 +915,15 @@ def session_tasks(args: argparse.Namespace, query: str) -> bool:
         if not query:
             return False
     action, _, value = query.partition(" ")
+    if query in {"manual", "guide"}:
+        if args.checklist is not None:
+            report.skip_guide = query == "manual"
+            return True
+        if query == "guide":
+            print("Try 'tasks shared' to find an objective on two boards.")
+            return False
+        report.skip_guide = True
+        query = "add"
     if query == "total off":
         report.bazaar_first_completed = None
     elif action == "total":
@@ -946,7 +957,8 @@ def session_tasks(args: argparse.Namespace, query: str) -> bool:
             print("Already on your checklist. Check the board and set number.")
             return False
         try:
-            report = daily_tasks.Checklist(tasks=tasks, bazaar_first_completed=report.bazaar_first_completed)
+            report = daily_tasks.Checklist(tasks=tasks, bazaar_first_completed=report.bazaar_first_completed,
+                                           skip_guide=report.skip_guide)
         except ValidationError:
             print("A visit holds up to 100 tasks. Remove a task before adding more.")
             return False
@@ -1944,7 +1956,7 @@ def session_help() -> None:
     print("Use 'harvest Wheat 2, Turnip 8' to set or replace stacks, 'harvest off' to clear the sale.")
     print("With a harvest or bag sale, use 'raise 50' for the fewest units or 'raise off' for all priced stacks.")
     print("Type 'tasks shared' to compare boards, 'tasks shared wheel' to narrow the list or 'tasks wheel' to search all tasks.")
-    print("Type 'tasks add' to enter a task by name.")
+    print("Type 'tasks add' to enter a task by name. 'tasks manual' skips guide lookups while planning. 'tasks guide' restores them.")
     print("Type 'tasks total 2' to set your First Bazaar count.")
     print("Type 'keepsake' for Neighbors, 'keepsake Heyu' for stages or 'keepsake / NAME' to find a reward.")
     print("Type 'plot wheat' to check a crop or 'prices' for home bids, history and price targets.")

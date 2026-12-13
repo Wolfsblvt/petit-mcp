@@ -19,6 +19,7 @@
               <input id="entry-title" required maxlength="300" pattern=".*\S.*">
               <label for="entry-set">Set number (optional)</label>
               <input id="entry-set" type="number" inputmode="numeric" min="1">
+              <label class="guide-choice"><input type="checkbox" id="skip-task-guide">Skip task guide when planning this visit</label>
               <p class="source">Your assistant receives the task you add for this visit.</p>
               <div class="options"><button type="submit">Add this task</button></div>
               <p id="entry-feedback" role="status" class="source"></p>
@@ -44,6 +45,7 @@
       byId("manual-task").hidden = onlyFootprints;
       byId("manual-task").open = false;
       taskEntry.reset();
+      byId("skip-task-guide").checked = Boolean(toolArguments?.checklist?.skip_guide);
       byId("entry-feedback").textContent = "";
       search.open = false;
       clearMatches();
@@ -104,8 +106,7 @@
       byId("task-matches").onchange = () => { addTasks.disabled = !chosen().length; };
       addTasks.onclick = () => appendTasks(chosen(), feedback);
     }
-    function appendTasks(additions, feedback) {
-      const report = toolArguments.checklist ?? {};
+    function appendTasks(additions, feedback, report = toolArguments.checklist ?? {}) {
       const tasks = [...(report.tasks ?? []), ...additions];
       if (tasks.length > 100) {
         feedback.textContent = "A plan holds up to 100 tasks. Remove some or select fewer.";
@@ -125,7 +126,10 @@
         feedback.textContent = "Already on your checklist. Check the board and set number.";
         return;
       }
-      appendTasks([task], feedback);
+      const report = {...toolArguments.checklist};
+      if (byId("skip-task-guide").checked) report.skip_guide = true;
+      else delete report.skip_guide;
+      appendTasks([task], feedback, report);
     });
     function findTasks(shared = false) {
       const query = taskQuery.value.trim();
