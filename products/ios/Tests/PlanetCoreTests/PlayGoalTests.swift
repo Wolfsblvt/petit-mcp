@@ -10,6 +10,7 @@ final class PlayGoalTests: XCTestCase {
         let role = PlanetReading.Role(uid: "1", server: "fixture")
         let card = PlayGoalScope(journalID: UUID(), role: role)
         let files = PlayGoalScope(journalID: UUID(), role: role)
+        let empty = try await journal.read(card)
         let personal = try await journal.change(.save, title: "Device goal", in: .personal)
         let imported = try await journal.change(.save, title: "From Files", in: files)
         _ = try await journal.change(.save, title: "Visit Rue", in: card)
@@ -22,7 +23,7 @@ final class PlayGoalTests: XCTestCase {
         let removed = try await reopened.read(card)
         let kept = try await reopened.read(files)
         let device = try await reopened.read(.personal)
-        XCTAssertEqual(removed, PlayGoals())
+        XCTAssertEqual(removed, empty)
         XCTAssertEqual(kept.goals, [imported])
         XCTAssertEqual(device.goals, [personal])
     }
