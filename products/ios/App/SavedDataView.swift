@@ -1,0 +1,113 @@
+import SwiftUI
+import PlanetCore
+
+/// Review one local source at a time. An imported planet and a viewed card can share the same UID.
+struct SavedDataView: View {
+    let files: DeviceJournal
+    let cards: DeviceJournal
+    @Binding var imported: [PlanetReading.Role]
+    @Binding var viewed: [PlanetReading.Role]
+    @Environment(\.dismiss) private var dismiss
+    @State private var review: Review?
+    @State private var busy = false
+    @State private var message: String?
+
+    private struct Review {
+        let journal: DeviceJournal?
+        let scope: PlayGoalScope
+        let readings: [PlanetReading]
+        let plan: PlayGoals
+        let title: String
+
+        var details: String {
+            let stacks = plan.cropBag.count + plan.ingredientBag.count
+            let counts = "\(plan.goals.count) goals, \(plan.checklist?.entries.count ?? 0) tasks, \(stacks) counted stacks, \(plan.visits.count) visit reports and \(plan.collectionNotes.count) collection notes"
+            if scope.role != nil {
+                return "Delete \(readings.count) readings including rosters and this planet’s plan with \(counts) and preferences? Other planets, the device plan and exports stay."
+            }
+            return "Clear \(counts), \(plan.watches.count) price watches and device preferences? Saved planets, shop displays, reminders and exports stay."
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let message { Text(message).accessibilityIdentifier("local-data-result") }
+                Section {
+                    Text("Choose a journal to review before deleting. To keep a copy, open Transfer play plan first. Export the plan and the planet’s readings as separate files.")
+                    Text("This leaves your game account, website sign-ins and files you exported alone.")
+                }
+                planets(viewed, in: cards, title: "Planet Cards")
+                planets(imported, in: files, title: "Imported planets")
+                Section {
+                    Button("My device plan") { prepare(title: "My device plan") }
+                } footer: {
+                    Text("Manage shop history separately in Home crop bids.")
+                }
+            }
+            .navigationTitle("Saved data")
+            .toolbar { Button("Done") { dismiss() } }
+            .disabled(busy)
+            .interactiveDismissDisabled(busy)
+            .alert(review?.title ?? "Saved data", isPresented: Binding(
+                get: { review != nil }, set: { if !$0 { review = nil } }
+            ), presenting: review) { item in
+                Button(item.scope.role == nil ? "Clear device plan" : "Delete this planet", role: .destructive) {
+                    remove(item)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { item in
+                Text(item.details + " This can’t be undone.")
+            }
+        }
+    }
+
+    @ViewBuilder private func planets(_ roles: [PlanetReading.Role], in journal: DeviceJournal, title: String) -> some View {
+        if !roles.isEmpty {
+            Section(title) {
+                ForEach(roles, id: \.self) { role in
+                    let name = "Planet \(role.uid) · \(role.server)"
+                    Button(name) { prepare(title: "\(title) · \(name)", planet: (journal, role)) }
+                }
+            }
+        }
+    }
+
+    private func prepare(title: String, planet: (DeviceJournal, PlanetReading.Role)? = nil) {
+        busy = true
+        message = nil
+        Task {
+            defer { busy = false }
+            do {
+                var scope = PlayGoalScope.personal
+                var readings: [PlanetReading] = []
+                if let (journal, role) = planet {
+                    scope = PlayGoalScope(journalID: try await journal.journalID(), role: role)
+                    readings = try await journal.readings(for: role)
+                }
+                let plan = try await PlayGoalJournal.device.read(scope)
+                review = Review(journal: planet?.0, scope: scope, readings: readings, plan: plan, title: title)
+            } catch { message = "Couldn’t open the saved data for review. Try again." }
+        }
+    }
+
+    private func remove(_ item: Review) {
+        busy = true
+        Task {
+            defer { busy = false }
+            // Clear the plan first. If its file cannot be saved, keep the planet row that opens it.
+            do { try await PlayGoalJournal.device.clear(item.scope, matching: item.plan) }
+            catch { message = "Couldn’t clear this plan. Review the current data and try again."; return }
+            if let journal = item.journal, let role = item.scope.role {
+                do { try await journal.removeReadings(for: role, matching: item.readings) }
+                catch {
+                    message = "Plan cleared. The readings remain. Review this planet again before deleting it."
+                    return
+                }
+                if journal === files { imported.removeAll { $0 == role } }
+                else { viewed.removeAll { $0 == role } }
+            }
+            message = "Removed from this device · " + item.title
+        }
+    }
+}

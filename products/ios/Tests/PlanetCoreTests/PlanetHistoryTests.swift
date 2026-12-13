@@ -3,6 +3,31 @@ import XCTest
 @testable import PlanetCore
 
 final class PlanetHistoryTests: XCTestCase {
+    func testRemoveReviewedReadingsKeepsOtherServersAndJournals() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let journal = try PlanetHistory(accountID: UUID(), directory: directory)
+        let files = try PlanetHistory(accountID: UUID(), directory: directory)
+        let role = PlanetReading.Role(uid: "1", server: "garden")
+        let other = PlanetReading.Role(uid: "1", server: "hill")
+        let time = Date(timeIntervalSinceReferenceDate: 700_000_000)
+        let reading = PlanetReading(role: role, source: "Card", observedAt: time, counters: ["level": 1])
+        let elsewhere = PlanetReading(role: other, source: "Card", observedAt: time, counters: [:])
+        try journal.remember([reading, elsewhere])
+        try files.remember(reading)
+        let reviewed = try journal.readings(for: role)
+        try journal.remember(PlanetReading(role: role, source: "Card", observedAt: time, counters: [:],
+                                           roster: .init(names: ["Rue"], unnamedCount: 0)))
+        XCTAssertThrowsError(try journal.removeReadings(for: role, matching: reviewed))
+        let updated = try journal.readings(for: role)
+        XCTAssertNotNil(updated.first?.roster)
+        try journal.removeReadings(for: role, matching: updated)
+        let reopened = try PlanetHistory(accountID: journal.accountID, directory: directory)
+        XCTAssertEqual(try reopened.roles(), [other])
+        XCTAssertEqual(try reopened.readings(for: other), [elsewhere])
+        XCTAssertEqual(try files.readings(for: role), reviewed)
+    }
+
     func testMovingOnePlanetsReadingsThroughFilesRestoresItsTimelineOnAnotherDevice() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

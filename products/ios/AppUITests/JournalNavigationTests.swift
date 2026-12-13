@@ -240,6 +240,31 @@ final class JournalNavigationTests: XCTestCase {
         edit.tap()
         app.buttons["Transfer play plan"].tap()
         XCTAssertTrue(app.buttons["Export this planet’s readings to Files"].waitForExistence(timeout: 5))
+
+        // This launch uses a disposable imported journal. Check cancellation before deleting the fixture.
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(planet.waitForExistence(timeout: 10))
+        app.buttons["Connection"].firstMatch.tap()
+        app.buttons["Manage saved data"].tap()
+        let imported = app.buttons["Planet 1 · fixture"]
+        XCTAssertTrue(imported.waitForExistence(timeout: 5), app.debugDescription)
+        imported.tap()
+        let review = app.alerts.firstMatch
+        let remove = review.buttons["Delete this planet"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 5))
+        review.buttons["Cancel"].tap()
+        XCTAssertTrue(review.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(imported.waitForExistence(timeout: 5))
+        imported.tap()
+        XCTAssertTrue(remove.waitForExistence(timeout: 5))
+        remove.tap()
+        XCTAssertTrue(app.staticTexts["local-data-result"].waitForExistence(timeout: 5))
+        XCTAssertTrue(imported.waitForNonExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.staticTexts["No readings saved on this device."].waitForExistence(timeout: 10))
+        XCTAssertFalse(planet.exists)
     }
 
     func testCompareSavedDishesWithOneStackOffline() {
@@ -565,6 +590,15 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(match.exists)
     }
 
+    private func includeBuyerBoard(in app: XCUIApplication) {
+        let board = app.switches["Include crop board and listed buyer codes"]
+        XCTAssertTrue(board.waitForExistence(timeout: 10))
+        XCTAssertEqual(board.value as? String, "0")
+        board.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+        let included = expectation(for: NSPredicate(format: "value == %@", "1"), evaluatedWith: board)
+        wait(for: [included], timeout: 5)
+    }
+
     func testReviewEverySavedBuyerBeforeSavingAndAfterReopening() {
         let app = XCUIApplication()
         app.launchArguments += ["-ReviewSampleBoard"]
@@ -573,11 +607,7 @@ final class JournalNavigationTests: XCTestCase {
         let open = app.buttons["Open Starmigo shop"]
         for _ in 0..<4 where !open.isHittable { app.swipeUp() }
         open.tap()
-        let board = app.switches["Include crop board and listed buyer codes"]
-        XCTAssertTrue(board.waitForExistence(timeout: 10))
-        XCTAssertEqual(board.value as? String, "0")
-        board.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-        guard board.value as? String == "1" else { return XCTFail(app.debugDescription) }
+        includeBuyerBoard(in: app)
         app.buttons["Review crop bids"].tap()
         let preview = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Crop board")).firstMatch
         guard preview.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
@@ -613,14 +643,12 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Home crop bids", in: app)
         XCTAssertTrue(app.navigationBars["Home crop bids"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Open shop reading from Files"].exists)
-        app.buttons["Open Starmigo shop"].tap()
-        XCTAssertTrue(app.navigationBars["Starmigo"].waitForExistence(timeout: 10))
+        openJournalRow("Open Starmigo shop", in: app)
+        guard app.navigationBars["Starmigo"].waitForExistence(timeout: 10) else {
+            return XCTFail("The shop sheet did not open. Home bids still visible: \(app.navigationBars["Home crop bids"].exists)")
+        }
         XCTAssertTrue(app.buttons["Review crop bids"].exists)
-        let board = app.switches["Include crop board and listed buyer codes"]
-        XCTAssertEqual(board.value as? String, "0")
-        board.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-        let included = expectation(for: NSPredicate(format: "value == %@", "1"), evaluatedWith: board)
-        wait(for: [included], timeout: 5)
+        includeBuyerBoard(in: app)
         app.buttons["Close"].tap()
         app.buttons["Explore a sample shop"].tap()
         let units = app.textFields["Units of one crop (optional)"]

@@ -110,7 +110,7 @@ public struct PlayGoalScope: Codable, Equatable, Sendable {
 public actor PlayGoalJournal {
     public static let device = PlayGoalJournal(file: URL.applicationSupportDirectory
         .appendingPathComponent("PlanetJournal", isDirectory: true).appendingPathComponent("play-goals.json"))
-    public enum InputError: Error { case invalidGoal, invalidMinutes, missingGoal, ambiguousGoal, invalidVisit, invalidBagCount, missingGradeTable, supersededCount, invalidWatch, changedChecklist, invalidChecklist, invalidCollectionNote }
+    public enum InputError: Error { case changedPlan, invalidGoal, invalidMinutes, missingGoal, ambiguousGoal, invalidVisit, invalidBagCount, missingGradeTable, supersededCount, invalidWatch, changedChecklist, invalidChecklist, invalidCollectionNote }
     private struct Entry: Codable { let scope: PlayGoalScope; var plan: PlayGoals }
     private let file: URL?
     private var entries: [Entry]?
@@ -348,17 +348,30 @@ public actor PlayGoalJournal {
         }
     }
 
+    /// Remove the whole entry so a later import of this planet starts with an empty plan.
+    public func clear(_ scope: PlayGoalScope, matching reviewed: PlayGoals) throws {
+        guard try read(scope) == reviewed else { throw InputError.changedPlan }
+        var all = try load()
+        guard all.contains(where: { $0.scope == scope }) else { return }
+        all.removeAll { $0.scope == scope }
+        try persist(all)
+    }
+
     private func update(_ scope: PlayGoalScope, change: (inout PlayGoals) throws -> Void) throws -> PlayGoals {
         var all = try load()
         let index = all.firstIndex { $0.scope == scope }
         var plan = index.map { all[$0].plan } ?? PlayGoals()
         try change(&plan)
         if let index { all[index].plan = plan } else { all.append(Entry(scope: scope, plan: plan)) }
+        try persist(all)
+        return plan
+    }
+
+    private func persist(_ all: [Entry]) throws {
         if let file {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try JSONEncoder().encode(all).write(to: file, options: .atomic)
         }
         entries = all
-        return plan
     }
 }
