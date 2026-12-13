@@ -88,8 +88,11 @@ final class HomeShopTests: XCTestCase {
         last["observed_at"] = "2026-12-01T12:00:00.123875Z"
         let reading = try HomeShopJournal.latestDisplay(in: packet(last, history: [first]))
         let page = reading.priceHistoryReport(crop: "41", limit: 1, before: nil)
-        let cursor = try XCTUnwrap(page.split(separator: "\n").dropFirst().first?.split(separator: " ").first)
-        let date = try XCTUnwrap(PlanetReading.instant(String(cursor)))
+        let timestamps = page.split(separator: "\n").compactMap { line in
+            line.split(separator: " ").first.flatMap { PlanetReading.instant(String($0)) }
+        }
+        XCTAssertEqual(timestamps.count, 1, page)
+        let date = try XCTUnwrap(timestamps.first)
         XCTAssertEqual(date, reading.observedAt)
         let previous = reading.priceHistoryReport(crop: "41", limit: 1, before: date)
         XCTAssertTrue(previous.contains("10 Dough per unit"), previous)
