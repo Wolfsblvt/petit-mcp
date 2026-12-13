@@ -877,11 +877,23 @@ final class JournalNavigationTests: XCTestCase {
         wait(for: [changed], timeout: 15)
     }
 
-    private func includeBuyerBoard(in app: XCUIApplication) {
+    private func includeBuyerBoard(in app: XCUIApplication) -> Bool {
         let board = app.switches["Include crop board and listed buyer codes"]
-        XCTAssertTrue(board.waitForExistence(timeout: 10))
-        XCTAssertEqual(board.value as? String, "0")
-        changeSwitch(board, to: "1")
+        // This named element is already the compact switch. Its caption sits outside it.
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            board.exists && board.isEnabled && board.isHittable
+        }, object: nil)
+        guard XCTWaiter.wait(for: [ready], timeout: 10) == .completed, board.value as? String == "0" else {
+            XCTFail("Expected an available, initially off buyer switch. " + app.debugDescription)
+            return false
+        }
+        board.tap()
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1"), object: board)
+        guard XCTWaiter.wait(for: [enabled], timeout: 15) == .completed else {
+            XCTFail("Buyer switch stayed off after tapping it. " + app.debugDescription)
+            return false
+        }
+        return true
     }
 
     func testReviewEverySavedBuyerBeforeSavingAndAfterReopening() {
@@ -892,7 +904,7 @@ final class JournalNavigationTests: XCTestCase {
         let open = app.buttons["Open Starmigo shop"]
         for _ in 0..<4 where !open.isHittable { app.swipeUp() }
         open.tap()
-        includeBuyerBoard(in: app)
+        guard includeBuyerBoard(in: app) else { return }
         app.buttons["Review crop bids"].tap()
         let preview = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Crop board")).firstMatch
         guard preview.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
@@ -933,7 +945,7 @@ final class JournalNavigationTests: XCTestCase {
             return XCTFail("The shop sheet did not open. Home bids still visible: \(app.navigationBars["Home crop bids"].exists)")
         }
         XCTAssertTrue(app.buttons["Review crop bids"].exists)
-        includeBuyerBoard(in: app)
+        guard includeBuyerBoard(in: app) else { return }
         app.buttons["Close"].tap()
         app.buttons["Explore a sample shop"].tap()
         let units = app.textFields["Units of one crop (optional)"]
