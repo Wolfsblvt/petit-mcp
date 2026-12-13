@@ -47,7 +47,9 @@ async def plan(targets: dict[str, int], records: list[dict], language: str) -> d
 
 async def _locations(keys: list[str], language: str) -> tuple[dict, dict, dict]:
     """Resolve public item details and the names of their linked places."""
-    reference = await catalogue.fetch("/entities", ids=",".join(keys), langs=language)
+    # Acquisition facts have translated labels and no stable field ID.
+    langs = "eng" if language == "eng" else f"{language},eng"
+    reference = await catalogue.fetch("/entities", ids=",".join(keys), langs=langs)
     raw = reference.pop("data", None)
     if not isinstance(raw, list):
         if reference["status"] == "ok":
@@ -58,9 +60,21 @@ async def _locations(keys: list[str], language: str) -> tuple[dict, dict, dict]:
     details = {}
     for key in keys:
         entry = entries.get(key, {})
-        facts = [{"label": catalogue.localized(row.get("label"), language),
-                  "value": catalogue.localized(row.get("value"), language)}
-                 for row in entry.get("extra") or [] if isinstance(row, dict)]
+        facts = []
+        clue = None
+        for row in entry.get("extra") or []:
+            if not isinstance(row, dict):
+                continue
+            label = catalogue.localized(row.get("label"), language)
+            value = catalogue.localized(row.get("value"), language)
+            facts.append({"label": label, "value": value})
+            if clue or not value:
+                continue
+            field = catalogue.localized(row.get("label"), "eng")
+            if field == "How to get":
+                clue = value
+            elif field in {"Picked from", "Grows on", "Grown from", "Found in"}:
+                clue = f"{label} {value}"
         locations = {}
         for location in entry.get("locations") or []:
             if isinstance(location, dict) and isinstance(location.get("id"), str) and location["id"]:
@@ -68,6 +82,8 @@ async def _locations(keys: list[str], language: str) -> tuple[dict, dict, dict]:
         places.update(locations)
         details[key] = {"name": catalogue.localized(entry.get("name"), language), "catalogue_details": facts,
                         "location_ids": list(locations)}
+        if clue:
+            details[key]["clue"] = clue
     return reference, details, await catalogue.describe_items(list(places.values()), language)
 
 
@@ -104,14 +120,6 @@ async def recipe_stops(gaps: list[tuple[str | None, dict, int]], language: str) 
         places.update(names)
         if source["status"] != "ok":
             break
-    for row in details.values():
-        for fact in row["catalogue_details"]:
-            if fact["label"] == "How to get" and fact["value"]:
-                row["clue"] = fact["value"]
-                break
-            if fact["label"] in {"Picked from", "Grows on", "Grown from", "Found in"} and fact["value"]:
-                row["clue"] = f"{fact['label']} {fact['value']}"
-                break
     stops = {key: {**place, "slots": []} for key, place in places.items()}
     unplaced = []
     for slug, slot, quantity in gaps:

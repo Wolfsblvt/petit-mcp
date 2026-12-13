@@ -8,6 +8,21 @@ from petit_mcp import gathering, server
 
 
 class GatheringTrip(unittest.IsolatedAsyncioTestCase):
+    async def test_localized_clues_use_the_players_language_for_seeds_and_shops(self):
+        wheat = {"id": "crop.1", "name": {"deu": "Weizen", "eng": "Wheat"}, "extra": [
+            {"label": {"deu": "Gezogen aus", "eng": "Grown from"},
+             "value": {"deu": "Weizensamen", "eng": "Wheat seeds"}}]}
+        milk = {"id": "item.2", "name": {"deu": "Milch", "eng": "Milk"}, "extra": [
+            {"label": {"deu": "So erhältst du es", "eng": "How to get"},
+             "value": {"deu": "Hofladen · 10 Moneten", "eng": "Farm shop · 10 Dough"}}]}
+        gaps = [("cake", {"label": "Getreide", "alternatives": [wheat]}, 3),
+                ("cake", {"label": "Milch", "alternatives": [milk]}, 1)]
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": [wheat, milk]}) as fetch:
+            route = await gathering.recipe_stops(gaps, "deu")
+        self.assertEqual([slot["option_summary"] for slot in route["without_location"]],
+                         ["Weizen (Gezogen aus Weizensamen)", "Milch (Hofladen · 10 Moneten)"])
+        fetch.assert_awaited_once_with("/entities", ids="crop.1,item.2", langs="deu,eng")
+
     async def test_shop_and_shared_growing_clues_do_not_need_a_map_location(self):
         wheat = {"label": "Grown from", "value": "Wheat Seeds"}
         items = [{"id": "crop.1", "name": "Wheat", "extra": [wheat]},
