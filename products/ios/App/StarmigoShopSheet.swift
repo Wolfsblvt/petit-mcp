@@ -144,8 +144,14 @@ struct StarmigoShopSheet: View {
                         ShopWebPage(browser: browser)
                         // Keep the opt-in still while the browser adds or removes a notice.
                         if let notice = browser.notice { Text(notice).font(.footnote).padding(.horizontal) }
-                        Toggle("Include crop board and listed buyer codes", isOn: $includingBoard)
-                            .font(.subheadline).padding(.horizontal).disabled(busy)
+                        // Keep the switch target independent of line wrapping in the caption.
+                        let boardLabel: LocalizedStringKey = "Include crop board and listed buyer codes"
+                        HStack {
+                            Text(boardLabel).accessibilityHidden(true)
+                            Spacer()
+                            Toggle(boardLabel, isOn: $includingBoard)
+                                .labelsHidden().fixedSize().disabled(busy)
+                        }.font(.subheadline).padding(.horizontal)
                         HStack {
                             Button("Reopen shop") { browser.openShop() }
                             Spacer()
