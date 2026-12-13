@@ -26,10 +26,10 @@
       border: 1px solid var(--rule); border-radius: .5rem; background: var(--paper); cursor: pointer; }
     .options button[aria-pressed="true"] { border-color: var(--leaf); font-weight: 650; }
     #checklist .options, #plot-result .options { margin-block: .35rem .65rem; }
-    #duration input, #estimates input, #bag input, #counts input, #checklist input, #progress input, #task-query, #plot input, #outing input, #round-start, #birthday-date, select { width: 6rem; padding: .4rem; border: 1px solid var(--rule); border-radius: .5rem;
+    #duration input, #estimates input, #bag input, #counts input, #checklist input, #progress input, .seed-fields input, #task-query, #plot input, #outing input, #round-start, #birthday-date, select { width: 6rem; padding: .4rem; border: 1px solid var(--rule); border-radius: .5rem;
       color: var(--ink); background: var(--paper); font: inherit; }
-    #counts label, #progress label { display: flex; justify-content: space-between; gap: .5rem; align-items: center; margin: .4rem 0; }
-    #bag input, #counts input, #checklist input, #progress input, #estimates input { min-height: 44px; text-align: right; }
+    #counts label, #progress label, .seed-fields label { display: flex; justify-content: space-between; gap: .5rem; align-items: center; margin: .4rem 0; }
+    #bag input, #counts input, #checklist input, #progress input, .seed-fields input, #estimates input { min-height: 44px; text-align: right; }
     #counts .options { margin-top: .8rem; }
     #task-query { flex: 1 1 9rem; min-width: 0; min-height: 44px; }
     #task-matches label { display: flex; align-items: center; gap: .75rem; min-height: 44px; padding: .45rem 0; }
@@ -210,6 +210,39 @@
         (data.shop_label ?? null) === (args.shop_label ?? null);
     }
 
+    function seedEditor(plan, order, action, blankHint, apply) {
+      const form = element("form", "", "seed-fields");
+      const field = element("fieldset", "");
+      field.append(element("legend", "Seeds to buy"));
+      function amount(name, value, minimum) {
+        const label = element("label", name);
+        const input = document.createElement("input");
+        input.type = "number";
+        input.inputMode = "numeric";
+        input.min = String(minimum);
+        input.max = String(Number.MAX_SAFE_INTEGER);
+        input.required = minimum > 0;
+        input.value = value ?? "";
+        label.append(input);
+        field.append(label);
+        return input;
+      }
+      const rows = [...plan.seeds].sort((a, b) => Number(Boolean(b.exceeds_listed_limit)) - Number(Boolean(a.exceeds_listed_limit)));
+      const quantities = rows.map(row => [row.request, amount(row.request, row.quantity, 1)]);
+      const dough = amount("Trip budget in Dough", order.available_dough, 0);
+      const actions = element("div", "", "options");
+      actions.append(element("button", action));
+      field.append(element("p", "Leave the budget blank to " + blankHint +
+        ". Your assistant receives these choices. Saved counts stay the same.", "source"), actions);
+      form.append(field);
+      form.onsubmit = event => {
+        event.preventDefault();
+        const crops = Object.fromEntries(quantities.map(([name, input]) => [name, input.valueAsNumber]));
+        apply({crops, available_dough: dough.value ? dough.valueAsNumber : null});
+      };
+      return form;
+    }
+
     function showAlternatives(area, plan, order, apply) {
       area.replaceChildren();
       const mixed = plan.variety_option;
@@ -381,7 +414,8 @@
         }
         if (args.seed_order && data.seed_plan?.status === "planned") {
           selection.seed_order = args.seed_order;
-          labels.push("this seed list " + JSON.stringify(args.seed_order.crops));
+          labels.push("this seed list " + JSON.stringify(args.seed_order.crops),
+            args.seed_order.available_dough == null ? "no trip budget override" : args.seed_order.available_dough + " Dough for this trip");
         }
         if (toolName === "plan_seed_shopping") {
           selection.crops = args.crops;

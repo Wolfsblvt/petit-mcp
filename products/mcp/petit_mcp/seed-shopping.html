@@ -10,15 +10,7 @@
       <p class="source" id="planet-status" role="status" hidden></p>
       <details id="progress" hidden>
         <summary>Adjust quantities or budget</summary>
-        <form>
-          <fieldset>
-            <legend>Seeds to buy</legend>
-            <div id="quantities"></div>
-            <label>Trip budget in Dough <input id="dough" type="number" min="0" inputmode="numeric"></label>
-            <p class="source" id="trip-hint"></p>
-            <div class="options"><button>Recalculate</button></div>
-          </fieldset>
-        </form>
+        <div id="seed-editor"></div>
       </details>
     </section>
     <script>
@@ -83,29 +75,8 @@
       showAlternatives(byId("smaller"), data, edit.hidden ? null : toolArguments,
                        crops => choose("this trip", {crops}));
       if (edit.hidden) return;
-      const quantities = byId("quantities");
-      quantities.replaceChildren();
-      for (const row of data.seeds) {
-        const label = element("label", row.request);
-        const input = document.createElement("input");
-        input.type = "number";
-        input.inputMode = "numeric";
-        input.min = "1";
-        input.required = true;
-        input.value = row.quantity;
-        input.dataset.crop = row.request;
-        label.append(input);
-        quantities.append(label);
-      }
-      const dough = byId("dough");
-      dough.value = toolArguments.available_dough ?? "";
       const blank = toolArguments.planet ? "use the selected planet’s recorded Dough if available" : "estimate without a budget";
-      byId("trip-hint").textContent = "Leave the budget blank to " + blank + ". Your assistant receives these choices. Saved counts stay the same.";
-      for (const field of edit.querySelectorAll("input")) field.max = String(Number.MAX_SAFE_INTEGER);
-      edit.querySelector("form").onsubmit = event => {
-        event.preventDefault();
-        const crops = Object.fromEntries([...quantities.querySelectorAll("input")].map(input => [input.dataset.crop, input.valueAsNumber]));
-        choose("this trip", {crops, available_dough: dough.value ? dough.valueAsNumber : null});
-      };
+      byId("seed-editor").replaceChildren(seedEditor(data, toolArguments, "Recalculate", blank,
+        changes => choose("this trip", changes)));
     }
     </script>

@@ -905,6 +905,40 @@ async def browser_specimen():
                         {"id": 1, "name": "Wheat", "unit_price": 9, "stale_period": False, "visit_code": "Garden"},
                         {"id": 2, "name": "Corn", "unit_price": 7, "stale_period": False, "visit_code": "Hill"}]}}
                     markets = {"shop": shop, "crop_list": board, "seed_list": {}}
+                    # A zero budget prices the full order. Change several quantities and the sale together.
+                    single = {**planets[0], "crop": "Wheat", "quantity": 5, "minutes": 15,
+                              "seed_order": {"crops": {"Rice": 1, "Wheat": 1}, "available_dough": 5}}
+                    edit_seeds = frame.get_by_text("Edit seed quantities or budget", exact=True)
+                    funds = frame.get_by_label("Trip budget in Dough")
+                    reprice = frame.get_by_role("button", name="Reprice seeds")
+                    with patch("petit_mcp.server.get_market_observation", side_effect=lambda kind="shop": markets[kind]):
+                        await deliver(method="ui/notifications/tool-input", params={"arguments": single})
+                        await deliver(method="ui/notifications/tool-result", params={"structuredContent": await seed_visit(single)})
+                        await edit_seeds.click()
+                        await frame.get_by_label("Rice", exact=True).fill("4")
+                        await frame.get_by_label("Wheat", exact=True).fill("3")
+                        await funds.fill("0")
+                        await reprice.click()
+                        await page.wait_for_function("requests.length === 1")
+                        request = await page.evaluate("requests[0]")
+                        changed = {**single, "seed_order": {"crops": {"Rice": 4, "Wheat": 3}, "available_dough": 0}}
+                        assert request["params"]["arguments"] == changed
+                        await deliver(id=request["id"], result={"structuredContent": await seed_visit(changed)})
+                        await frame.get_by_text("18 Dough from the sale · 0 Dough left after seeds").wait_for()
+                        await page.wait_for_function("requests.length === 2")
+                        assert await page.evaluate("requests[1].params.structuredContent.seed_order") == changed["seed_order"]
+                        await edit_seeds.click()
+                        assert await funds.input_value() == "0"
+                        await funds.fill("")
+                        await reprice.click()
+                        await page.wait_for_function("requests.length === 3")
+                        request = await page.evaluate("requests[2]")
+                        blank = {**changed, "seed_order": {**changed["seed_order"], "available_dough": None}}
+                        assert request["params"]["arguments"] == blank
+                        await deliver(id=request["id"], result={"structuredContent": await seed_visit(blank)})
+                        await page.wait_for_function("requests.length === 4")
+                        assert "18 Dough from the sale" not in await frame.locator("#first").inner_text()
+                    await page.evaluate("window.requests=[]")
                     report = {**planets[0], "name": "Rue", "visited_at": datetime.now().astimezone().isoformat()}
                     saved = await client.call_tool("record_neighbor_visit", {**report, "gift": "Wheat"})
                     assert not saved.isError
@@ -936,7 +970,7 @@ async def browser_specimen():
                         await deliver(method="ui/notifications/tool-result", params={"structuredContent": over})
                         await frame.get_by_text("8 × Rice · 24 Dough · limit 6").wait_for()
                         assert "buyer Garden" not in await frame.locator("#first").inner_text()
-                        quantity = frame.get_by_role("spinbutton", name="Seeds to buy")
+                        quantity = frame.get_by_label("Rice", exact=True)
                         assert await quantity.input_value() == "8"
                         await quantity.fill("6")
                         await frame.get_by_role("button", name="Reprice seeds").click()
@@ -956,7 +990,7 @@ async def browser_specimen():
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
 
                     # The sale can expire while a player edits an order. Keep the edit and retire both buyers.
-                    await frame.get_by_text("Edit seed quantities", exact=True).click()
+                    await edit_seeds.click()
                     await quantity.fill("5")
                     await page.clock.fast_forward(600_000)
                     closed = frame.get_by_text("The crop price window has closed.", exact=True)
