@@ -1588,10 +1588,38 @@ async def browser_specimen():
                     assert await history.locator("li").first.is_visible()
                     assert await frame.get_by_text("Discovered · River fish 26", exact=True).is_visible()
                     await preview.get_by_text("With 3 more minutes, your first scheduled goal would be “Bake a snack”.").wait_for()
+                    await page.evaluate("window.requests=[]")
+
+                    async def try_move(label, duration, skip=None):
+                        await preview.get_by_role("button", name=label, exact=True).click()
+                        await page.wait_for_function("requests.length === 1")
+                        request = await page.evaluate("requests.shift()")
+                        args = {**planets[0], "minutes": duration}
+                        if skip:
+                            args["skip_goal_ids"] = skip
+                        assert request["params"] == {"name": "what_should_i_do_next", "arguments": args}
+                        plan = await client.call_tool(**request["params"])
+                        assert not plan.isError
+                        await deliver(id=request["id"], result={"structuredContent": plan.structuredContent})
+
+                    await try_move("Skip goal for now", 5, ["water"])
+                    restore = preview.get_by_role("button", name="Bring back Water seedlings")
+                    await restore.wait_for()
+                    assert not await preview.get_by_role("heading", name="Water seedlings").count()
+                    await try_move("Try 8 minutes", 8, ["water"])
+                    await preview.get_by_role("heading", name="Bake a snack").wait_for()
+                    assert await restore.is_visible()
+                    await minutes.fill("5")
+                    await try_move("Bring back Water seedlings", 5)
+                    await preview.get_by_role("heading", name="Water seedlings").wait_for()
+                    assert not await restore.count()
+                    assert await history.locator("li").first.is_visible()
+                    assert await frame.get_by_text("Discovered · River fish 26", exact=True).is_visible()
+                    assert await page.evaluate("requests.length") == 0
                     await preview.get_by_role("button", name="Try 8 minutes").click()
-                    await page.wait_for_function("requests.length === 2")
-                    assert await page.evaluate("requests[1].params.arguments.minutes") == 8
-                    await deliver(id=await page.evaluate("requests[1].id"), result={"structuredContent": first.structuredContent})
+                    await page.wait_for_function("requests.length === 1")
+                    assert await page.evaluate("requests[0].params.arguments.minutes") == 8
+                    await deliver(id=await page.evaluate("requests[0].id"), result={"structuredContent": first.structuredContent})
                     await preview.get_by_text("Couldn’t plan this visit.", exact=False).wait_for()
                     await minutes.fill("7")
                     assert not await preview.locator("#visit-move").inner_text()
