@@ -24,6 +24,28 @@ def wheat(bid):
 
 
 class HomeBidHistory(unittest.TestCase):
+    def test_compare_each_consistent_price_period_once(self):
+        displays = []
+        for day, bid, end in [(1, 25, 4), (2, 25, 4), (3, 25, 4), (4, 0, 5), (5, 12, 6),
+                              (6, 8, 8), (7, 9, 8), (8, None, 9), (9, 14, None), (10, 16, 10),
+                              (11, 12, 13), (12, 12, 13)]:
+            display = shop(day, [wheat(bid)])
+            if end:
+                date = datetime.fromisoformat(f"2026-03-{end:02d}T12:00:00Z")
+                display["facts"]["crop_refresh_end_unix"] = str(int(date.timestamp()))
+            displays.append(display)
+        report = price_history.crop_timeline(price_history.combine([], *displays), "42")
+        self.assertEqual(report["price_periods"], {
+            "observed_periods": 6, "confirmed_periods": 4, "displays_without_valid_period": 2,
+            "newest_vs_earlier": {"earlier_lower": 1, "earlier_equal": 1, "earlier_higher": 1}})
+        self.assertEqual(report["observed_range"]["newest_vs_earlier"]["earlier_higher"], 5)
+        for bid in (None, 20):
+            displays[-1]["facts"]["crops"] = [wheat(bid)]
+            current = price_history.crop_timeline(price_history.combine([], *displays), "42")
+            self.assertNotIn("newest_vs_earlier", current["price_periods"])
+        expired = price_history.crop_timeline(price_history.combine([], *displays[:-2]), "42")
+        self.assertNotIn("newest_vs_earlier", expired["price_periods"])
+
     def test_exact_grade_ids_do_not_collapse_to_lowercase(self):
         readings = price_history.combine([], shop(1, [{"id": "CropA", "unit_price": 17},
                                                        {"id": "cropa", "unit_price": 9}]))

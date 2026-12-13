@@ -107,6 +107,36 @@ def bid_changes(records: list[dict], since: datetime | None) -> dict:
             "unidentified_rows": any(row["id"] is None for row in [*previous_crops, *crops])}
 
 
+def _compare_bids(newest: int, earlier: list[int]) -> dict[str, int]:
+    return {"earlier_lower": sum(price < newest for price in earlier),
+            "earlier_equal": sum(price == newest for price in earlier),
+            "earlier_higher": sum(price > newest for price in earlier)}
+
+
+def _periods(timeline: list[dict]) -> dict:
+    """Keep repeated checks of one period from outweighing a single check of another."""
+    groups: dict[int, set[int | None]] = {}
+    unplaced = 0
+    for point in timeline:
+        end = point["period_ends_unix"]
+        if end is None or end <= datetime.fromisoformat(point["observed_at"]).timestamp():
+            unplaced += 1
+            continue
+        groups.setdefault(end, set()).add(point["unit_bid"])
+
+    confirmed = {end: next(iter(bids)) for end, bids in groups.items() if len(bids) == 1 and None not in bids}
+    result = {"observed_periods": len(groups), "confirmed_periods": len(confirmed),
+              "displays_without_valid_period": unplaced}
+    latest = timeline[-1]
+    latest_at = datetime.fromisoformat(latest["observed_at"]).timestamp()
+    latest_end = latest["period_ends_unix"]
+    if latest_end in confirmed and latest_end > latest_at:
+        earlier = [bid for end, bid in confirmed.items() if end <= latest_at]
+        if earlier:
+            result["newest_vs_earlier"] = _compare_bids(confirmed[latest_end], earlier)
+    return result
+
+
 def crop_timeline(records: list[dict], query: str) -> dict:
     exact_id = query.strip()
     key = exact_id.casefold()
@@ -146,10 +176,7 @@ def crop_timeline(records: list[dict], query: str) -> dict:
     newest = timeline[-1]["unit_bid"]
     if newest is not None and len(confirmed) > 1:
         # Compare displays, not individual listings. Ties are observations too.
-        observed["newest_vs_earlier"] = {
-            "earlier_lower": sum(price < newest for price in confirmed[:-1]),
-            "earlier_equal": sum(price == newest for price in confirmed[:-1]),
-            "earlier_higher": sum(price > newest for price in confirmed[:-1]),
-        }
+        observed["newest_vs_earlier"] = _compare_bids(newest, confirmed[:-1])
     return {**result, "status": "ok", "item_id": item_id, "timeline": timeline, "observed_range": observed,
+            "price_periods": _periods(timeline),
             "coverage": "Dated home shop displays in this private player directory. Changes between reads are unknown."}

@@ -253,8 +253,17 @@
         result.append(element("p", "Observed low " + range.lowest_unit_bid + " · high " + range.highest_unit_bid + " Dough per unit"));
       }
       const earlier = range.newest_vs_earlier;
+      const periods = report.price_periods;
+      const previous = periods?.newest_vs_earlier;
+      if (previous) {
+        const total = previous.earlier_lower + previous.earlier_equal + previous.earlier_higher;
+        result.append(element("p", "Earlier periods with a better bid · " + previous.earlier_higher + " of " + total +
+          ". Repeat checks count once."));
+      } else if (periods && count > 1) {
+        result.append(element("p", "No clear comparison across price periods on this page.", "source"));
+      }
       if (earlier) {
-        result.append(element("p", "Earlier bids compared with the newest · " + earlier.earlier_lower +
+        result.append(element("p", "Earlier displays compared with the newest · " + earlier.earlier_lower +
           " lower · " + earlier.earlier_equal + " equal · " + earlier.earlier_higher + " higher"));
       }
       const gaps = {not_listed: "Not listed", unidentified_rows: "Unidentified crops",

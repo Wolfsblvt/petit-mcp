@@ -31,10 +31,13 @@ def save_visits(state):
                            "source": "HoYoLAB Battle Chronicle" if day == 3 else "HoYoLAB Planet Card", "facts": facts})
         if day != 2:
             shop = {"kind": "shop", "source": "Starmigo", "observed_at": stamp, "facts": {
-                "crops": [{"id": 1, "name": "Wheat", "unit_price": 10 + day}], "crop_refresh_end_unix": 99,
+                "crops": [{"id": 1, "name": "Wheat", "unit_price": 10 + day}],
+                "crop_refresh_end_unix": int(datetime.fromisoformat(stamp).timestamp()) + 3600,
                 "seeds": [{"id": None}] if day == 1 else [{"id": 2, "name": "Mint"}]}}
             with book.open() as db:
                 price_history.remember(db, shop)
+                if day == 1:
+                    price_history.remember(db, {**shop, "observed_at": "2026-03-01T08:30:00Z"})
                 shop_stock.remember(db, shop_stock.from_shop(shop))
 
 
@@ -1538,7 +1541,9 @@ async def browser_specimen():
                     assert not report.isError and report.structuredContent
                     await deliver(id=lookup["id"], result={"structuredContent": report.structuredContent})
                     await history.get_by_text("Observed low 11 · high 13 Dough per unit").wait_for()
-                    await history.get_by_text("1 lower · 0 equal · 0 higher", exact=False).wait_for()
+                    assert report.structuredContent["price_periods"]["confirmed_periods"] == 2
+                    await history.get_by_text("Earlier periods with a better bid · 0 of 1.", exact=False).wait_for()
+                    await history.get_by_text("2 lower · 0 equal · 0 higher", exact=False).wait_for()
                     assert "13 Dough each" in await history.locator("li").first.inner_text()
                     assert "Period end" in await history.locator("li").first.inner_text()
                     await page.clock.fast_forward(600_000)

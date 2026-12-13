@@ -1470,8 +1470,13 @@ def show_crop_history(crop: str) -> None:
     print(f"Displays with a confirmed price | {count} of {result['readings_examined']}")
     if count > 1:
         print(f"Observed low {observed['lowest_unit_bid']} | high {observed['highest_unit_bid']}")
+    if previous := result["price_periods"].get("newest_vs_earlier"):
+        total = sum(previous.values())
+        print(f"Earlier periods with a better bid | {previous['earlier_higher']} of {total}. Repeat checks count once.")
+    elif count > 1:
+        print("No clear comparison across price periods on this page.")
     if comparison := observed.get("newest_vs_earlier"):
-        print(f"Earlier bids compared with the newest | {comparison['earlier_lower']} lower | "
+        print(f"Earlier displays compared with the newest | {comparison['earlier_lower']} lower | "
               f"{comparison['earlier_equal']} equal | {comparison['earlier_higher']} higher")
     for row in result["timeline"]:
         bid = row["unit_bid"]

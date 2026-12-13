@@ -1312,8 +1312,9 @@ def application(settings: CommunitySettings, keys=None):
     @app.tool(annotations=READ_LOCAL)
     async def get_crop_price_history(label: ShopLabel, crop: Annotated[str, Field(min_length=1, max_length=100)],
                                      limit: Annotated[int, Field(ge=1, le=100)] = 14, before: AwareDatetime | None = None) -> dict[str, Any]:
-        """Compare one grade’s home bids under one shop label. The observed range and newest comparison cover only
-        this page. Use before to page back. These prices cannot predict the next bid."""
+        """Compare one grade’s home bids under one shop label. Compare displays or distinct price_periods on this page.
+        Each consistent period ending before or at the latest observation counts once, even after repeated checks.
+        Use before to page back. These prices cannot predict the next bid."""
         rows = await journal.shop_readings(player_subject(), label, limit, crops_only=True, before=before)
         result = price_history.crop_timeline(price_history.combine([], *rows), crop)
         result.update(label=label, source="player-shared Starmigo shop",
