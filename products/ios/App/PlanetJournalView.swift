@@ -356,7 +356,7 @@ private struct PlanetTimeline: View {
                             Text("\(visit.source) · \(visit.observedAt.formatted())")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
-                        CollectionVisitLink(visit: visit, journal: goals, scope: .init(journalID: journalID, role: role),
+                        CollectionVisitLink(categoryName: visit.category, journal: goals, scope: .init(journalID: journalID, role: role),
                                             sample: sample)
                     }
                     NavigationLink("View Omnidex progress") {
@@ -718,7 +718,7 @@ private struct JournalAnswer: View {
     @Environment(\.dismiss) private var dismiss
     @State private var options = Options()
     @State private var answer: String?
-    @State private var collectionVisit: CollectionVisit?
+    @State private var collection: CollectionNote.Category?
 
     private struct Options: Equatable {
         var minutes = ""
@@ -782,15 +782,15 @@ private struct JournalAnswer: View {
                 Section("From your journal") {
                     if let answer { Text(answer).textSelection(.enabled) }
                     else { ProgressView("Reading…") }
-                    if let collectionVisit {
-                        CollectionVisitLink(visit: collectionVisit, journal: goals, scope: scope, sample: sample)
+                    if let collection {
+                        CollectionVisitLink(categoryName: collection.rawValue, journal: goals, scope: scope, sample: sample)
                     }
                 }
                 JournalAnswerLinks(operations: [question.id], scope: scope, cards: cards, goals: goals, sample: sample)
             }
             // Refresh on return from an edit while preserving this answer’s visit settings.
             .task(id: options) {
-                collectionVisit = nil
+                collection = nil
                 guard validMinutes(options.minutes) else {
                     answer = "Enter a whole number from 1 to 1440 minutes."
                     return
@@ -801,23 +801,17 @@ private struct JournalAnswer: View {
                 }
                 answer = nil
                 do {
-                    // Pin the same focus for the local tool and the shortcut, even if another window edits the plan.
-                    var focus: CollectionFocus?
-                    if question.id == "plan_play_session", scope.role != nil {
-                        if let choice = visit?.collectionFocus ?? options.focus { focus = choice }
-                        else { focus = try await goals.read(scope).collectionFocus ?? .nearestFinish }
-                    }
-                    let result = try await session.answer(question.id, availableMinutes: visit?.minutes ?? Int(options.minutes),
-                                                          collectionFocus: focus?.rawValue, cropUnits: Int(options.units),
-                                                          harvest: harvest, targetDough: targetDough,
-                                                          since: (options.useDate ? options.date : options.reportsAfter)?.ISO8601Format(),
-                                                          source: options.source, skipGoalIDs: visit?.skipped,
-                                                          visitEstimates: visit?.estimates, firstGoalID: visit?.firstGoalID)
+                    let focus = question.id == "plan_play_session" ? visit?.collectionFocus ?? options.focus : nil
+                    let result = try await session.reply(
+                        question.id, availableMinutes: visit?.minutes ?? Int(options.minutes),
+                        collectionFocus: focus?.rawValue,
+                        cropUnits: Int(options.units), harvest: harvest, targetDough: targetDough,
+                        since: (options.useDate ? options.date : options.reportsAfter)?.ISO8601Format(),
+                        source: options.source, skipGoalIDs: visit?.skipped,
+                        visitEstimates: visit?.estimates, firstGoalID: visit?.firstGoalID)
                     try Task.checkCancellation()
-                    answer = result
-                    if let role = scope.role, let focus {
-                        collectionVisit = CollectionVisit.next(for: role, in: cards, focus: focus)
-                    }
+                    answer = result.text
+                    collection = result.collection
                 } catch {
                     if !Task.isCancelled {
                         answer = visit == nil ? "Couldn’t read this answer. Close it and try again."
@@ -840,9 +834,15 @@ struct JournalAnswerLinks: View {
     let cards: [PlanetReading]
     let goals: PlayGoalJournal
     let sample: Bool
+    var collections: Set<CollectionNote.Category> = []
 
     var body: some View {
         let used = Set(operations)
+        if scope.role != nil {
+            ForEach(CollectionNote.Category.allCases.filter { collections.contains($0) }, id: \.self) { category in
+                CollectionVisitLink(categoryName: category.rawValue, journal: goals, scope: scope, sample: sample)
+            }
+        }
         if !sample, scope == .personal,
            !used.isDisjoint(with: ["get_home_crop_bids", "get_crop_price_history", "get_shop_stock_changes", "check_price_watches", "change_price_watch"]) {
             NavigationLink("Open home crop bids") { HomeShopView() }
@@ -893,7 +893,7 @@ struct JournalAnswerLinks: View {
             if !used.isDisjoint(with: ["list_collection_entries", "record_collection_entry", "next_collection_visit", "plan_play_session"]) {
                 NavigationLink("My collection notes") { CollectionNotesView(journal: goals, scope: scope, sample: sample) }
             }
-            if used.contains("plan_creature_outing") {
+            if used.contains("plan_creature_outing") && !collections.contains(.creatures) {
                 NavigationLink("Plan a creature outing") { CreatureOutingView(journal: goals, scope: scope, sample: sample) }
             }
             if !used.isDisjoint(with: ["get_crop_bag", "change_crop_bag", "plan_bag_sale"]) {
@@ -901,7 +901,7 @@ struct JournalAnswerLinks: View {
                     CropBagView(journal: goals, scope: scope, sample: sample)
                 }
             }
-            if used.contains("plan_dish_discoveries") {
+            if used.contains("plan_dish_discoveries") && !collections.contains(.dishes) {
                 NavigationLink("Discover a dish") {
                     DishDiscoveryView(journal: goals, scope: scope, sample: sample)
                 }

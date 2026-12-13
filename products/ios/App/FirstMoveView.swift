@@ -219,8 +219,10 @@ private struct FirstMoveDetails<Controls: View>: View {
                     firstChoice(in: visit, agenda: agenda)
                     let lead = shop?.watchLead(at: now, minutes: Int(visitMinutes) ?? saved.plan.minutes, agenda: agenda)
                     if let lead { priceTargets(saved, at: now, lead: lead) }
+                    let focus = visitFocus ?? saved.plan.collectionFocus ?? .nearestFinish
+                    let suggestion = saved.progress?.unfinished(focus).first
                     let advice = LocalPlanetSession.firstMoves(plan: saved.plan, agenda: agenda,
-                                                               progress: saved.progress, focus: visitFocus,
+                                                               visit: suggestion, focus: focus,
                                                                rosterCard: saved.rosterCard,
                                                                interactiveRows: true)
                     let firstPackingID = agenda.packingGoals.first?.id
@@ -252,8 +254,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                         .id(checklist.savedAt)
                         .disabled(updating)
                     }
-                    let category = saved.progress?.unfinished(visitFocus ?? saved.plan.collectionFocus ?? .nearestFinish).first
-                    let wanted = saved.plan.nextWanted(for: category)
+                    let wanted = saved.plan.nextWanted(for: suggestion)
                     let leading = agenda.selected.isEmpty && saved.plan.checklist?.open.first == nil
                     if saved.scope.role != nil {
                         WantedMove(entry: wanted, plan: saved.plan, journal: .device, scope: saved.scope, leading: leading) {
@@ -265,8 +266,8 @@ private struct FirstMoveDetails<Controls: View>: View {
                         Text(line).font(index == 0 && leading && wanted == nil ? .headline : .body)
                             .textSelection(.enabled)
                     }
-                    if let category {
-                        CollectionVisitLink(visit: category, journal: .device, scope: saved.scope, sample: false)
+                    if let suggestion {
+                        CollectionVisitLink(categoryName: suggestion.category, journal: .device, scope: saved.scope, sample: false)
                     }
                     collectionChoice(in: saved)
                     if saved.plan.checklist == nil && saved.plan.goals.allSatisfy(\.completed) {

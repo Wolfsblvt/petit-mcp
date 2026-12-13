@@ -84,13 +84,14 @@ struct PlanetChat: View {
 private struct JournalResult: Hashable, Sendable {
     let operation: String
     let text: String
+    let collection: CollectionNote.Category?
 }
 
 @available(iOS 26, *)
 private actor JournalEvidence {
     private var answers: [JournalResult] = []
-    func record(_ answer: String, operation: String) {
-        let result = JournalResult(operation: operation, text: answer)
+    func record(_ answer: String, operation: String, collection: CollectionNote.Category? = nil) {
+        let result = JournalResult(operation: operation, text: answer, collection: collection)
         if !answers.contains(result) { answers.append(result) }
     }
     func take() -> [JournalResult] {
@@ -137,9 +138,9 @@ private struct PerformJournalTool: FoundationModels.Tool {
     }
 
     func call(arguments: Arguments) async throws -> String {
-        let result = try await catalogue.perform(arguments.operation, argumentsJSON: arguments.argumentsJSON)
-        await evidence.record(result, operation: arguments.operation)
-        return result
+        let result = try await catalogue.reply(arguments.operation, argumentsJSON: arguments.argumentsJSON)
+        await evidence.record(result.text, operation: arguments.operation, collection: result.collection)
+        return result.text
     }
 }
 
@@ -210,7 +211,7 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
             guard estimates[item.goalID] == nil else { return "Use each goal ID only once." }
             estimates[item.goalID] = item.minutes
         }
-        let answer = try await session.answer(arguments.operation, availableMinutes: arguments.availableMinutes,
+        let answer = try await session.reply(arguments.operation, availableMinutes: arguments.availableMinutes,
                                                collectionFocus: arguments.collectionFocus, cropUnits: arguments.cropUnits,
                                                harvest: arguments.harvest?.map { HarvestStack(crop: $0.crop, quantity: $0.quantity) },
                                                targetDough: arguments.targetDough, keep: keep,
@@ -219,8 +220,8 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
                                                visitEstimates: estimates.isEmpty ? nil : estimates, firstGoalID: arguments.firstGoalID,
                                                reserveGoalIDs: arguments.reserveGoalIDs)
         try Task.checkCancellation()
-        await evidence.record(answer, operation: arguments.operation)
-        return answer
+        await evidence.record(answer.text, operation: arguments.operation, collection: answer.collection)
+        return answer.text
     }
 }
 
@@ -540,7 +541,8 @@ private struct ApplePlanetChat: View {
                                     }
                                     if !guidesOnly {
                                         JournalAnswerLinks(operations: message.readings.map(\.operation), scope: scope,
-                                                           cards: cards, goals: goals, sample: sample)
+                                                           cards: cards, goals: goals, sample: sample,
+                                                           collections: Set(message.readings.compactMap(\.collection)))
                                             .disabled(response != nil)
                                     }
                                 }

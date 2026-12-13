@@ -1271,6 +1271,11 @@ final class JournalNavigationTests: XCTestCase {
         openSamplePlanet(in: app)
         openJournalRow("Ask about this planet", in: app)
         XCTAssertTrue(app.buttons["What should I do next?"].waitForExistence(timeout: 10))
+        openJournalRow("Which collection should I visit?", in: app)
+        XCTAssertTrue(app.buttons["Discover a dish"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Plan a creature outing"].exists)
+        app.buttons["Close answer"].tap()
+        XCTAssertTrue(app.buttons["Which collection should I visit?"].waitForExistence(timeout: 5))
         openJournalRow("How is my Omnidex coming along?", in: app)
         let reward = app.buttons["Find my next reward"]
         XCTAssertTrue(reward.waitForExistence(timeout: 5))

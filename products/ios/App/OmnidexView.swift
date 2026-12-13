@@ -3,13 +3,13 @@ import SwiftUI
 
 /// The reading selects a category. The journal and guides supply actual names.
 struct CollectionVisitLink: View {
-    let visit: CollectionVisit
+    let categoryName: String
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let sample: Bool
 
     var body: some View {
-        if let category = CollectionNote.Category(rawValue: visit.category) {
+        if let category = CollectionNote.Category(rawValue: categoryName) {
             switch category {
             case .dishes:
                 NavigationLink("Discover a dish") {
@@ -61,7 +61,7 @@ struct OmnidexView: View {
                             ProgressView(value: Double(visit.collected), total: Double(visit.total))
                                 .accessibilityHidden(true)
                         }
-                        CollectionVisitLink(visit: visit, journal: journal, scope: scope, sample: sample)
+                        CollectionVisitLink(categoryName: visit.category, journal: journal, scope: scope, sample: sample)
                     }
                 }
             }

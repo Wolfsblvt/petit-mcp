@@ -6,6 +6,13 @@ import PlanetCore
 public struct LocalPlanetSession: Sendable {
     public let client: Client
     private let server: Server
+    private static let collectionKey = "planet-journal/collection"
+
+    /// Only the local operation selects a destination. Text from players and models stays text.
+    public struct Reply: Sendable {
+        public let text: String
+        public let collection: CollectionNote.Category?
+    }
 
     public struct Question: Identifiable, Sendable {
         public let id: String
@@ -48,12 +55,17 @@ public struct LocalPlanetSession: Sendable {
 
         /// Execute a newly discovered operation on the same planet that advertised it.
         public func perform(_ id: String, argumentsJSON: String) async throws -> String {
+            try await reply(id, argumentsJSON: argumentsJSON).text
+        }
+
+        /// Preserve the navigation hint when chat discovers an operation during the turn.
+        public func reply(_ id: String, argumentsJSON: String) async throws -> Reply {
             guard contains(id) else {
                 throw MCPError.invalidParams("This operation is unavailable in the open plan.")
             }
             let arguments = try JSONDecoder().decode([String: Value].self, from: Data(argumentsJSON.utf8))
             try Task.checkCancellation()
-            return try await session.call(id, arguments: arguments)
+            return try await session.callForReply(id, arguments: arguments)
         }
     }
 
@@ -74,6 +86,19 @@ public struct LocalPlanetSession: Sendable {
                        reserveVisit: Bool? = nil, since: String? = nil, source: String? = nil,
                        skipGoalIDs: [String]? = nil, visitEstimates: [String: Int]? = nil,
                        firstGoalID: String? = nil, reserveGoalIDs: [String]? = nil) async throws -> String {
+        try await reply(name, availableMinutes: availableMinutes, collectionFocus: collectionFocus,
+                        cropUnits: cropUnits, harvest: harvest, targetDough: targetDough, keep: keep,
+                        reserveVisit: reserveVisit, since: since, source: source, skipGoalIDs: skipGoalIDs,
+                        visitEstimates: visitEstimates, firstGoalID: firstGoalID, reserveGoalIDs: reserveGoalIDs).text
+    }
+
+    /// Read a journal answer and its optional guide shortcut from the same observation.
+    public func reply(_ name: String, availableMinutes: Int? = nil, collectionFocus: String? = nil,
+                      cropUnits: Int? = nil, harvest: [HarvestStack]? = nil, targetDough: Int? = nil,
+                      keep: [String: Int]? = nil,
+                      reserveVisit: Bool? = nil, since: String? = nil, source: String? = nil,
+                      skipGoalIDs: [String]? = nil, visitEstimates: [String: Int]? = nil,
+                      firstGoalID: String? = nil, reserveGoalIDs: [String]? = nil) async throws -> Reply {
         var arguments: [String: Value] = [:]
         arguments["available_minutes"] = availableMinutes.map(Value.int)
         arguments["collection_focus"] = collectionFocus.map(Value.string)
@@ -90,7 +115,7 @@ public struct LocalPlanetSession: Sendable {
         arguments["harvest"] = harvest.map { stacks in
             .array(stacks.map { .object(["crop": .string($0.crop), "quantity": .int($0.quantity)]) })
         }
-        return try await call(name, arguments: arguments)
+        return try await callForReply(name, arguments: arguments)
     }
 
     /// Apply a deliberate player request through MCP and return the persisted goal.
@@ -133,12 +158,21 @@ public struct LocalPlanetSession: Sendable {
     }
 
     private func call(_ name: String, arguments: [String: Value]?) async throws -> String {
+        try await callForReply(name, arguments: arguments).text
+    }
+
+    private func callForReply(_ name: String, arguments: [String: Value]?) async throws -> Reply {
         let result = try await client.callTool(name: name, arguments: arguments)
         guard result.isError != true else { throw MCPError.internalError("The planet operation failed.") }
-        return result.content.compactMap { content in
-            guard case .text(let text, _, _) = content else { return nil }
-            return text
-        }.joined(separator: "\n")
+        var lines: [String] = []
+        var collection: CollectionNote.Category?
+        for case .text(let text, _, let metadata) in result.content {
+            lines.append(text)
+            if case .string(let category) = metadata?[Self.collectionKey] {
+                collection = CollectionNote.Category(rawValue: category)
+            }
+        }
+        return Reply(text: lines.joined(separator: "\n"), collection: collection)
     }
 
     public static func open(for role: PlanetReading.Role, readings: [PlanetReading],
@@ -482,6 +516,7 @@ public struct LocalPlanetSession: Sendable {
                 throw MCPError.invalidParams("This operation uses the selected planet and takes no arguments.")
             }
             let answer: String
+            var collection: CollectionVisit?
             switch request.name {
             case "get_recorded_wallet":
                 guard scope.role != nil else { throw MCPError.invalidParams("Open a planet first.") }
@@ -569,7 +604,8 @@ public struct LocalPlanetSession: Sendable {
                 let skipped = try Self.openGoalIDs(arguments["skip_goal_ids"], in: plan)
                 let first = try Self.firstGoal(arguments["first_goal_id"], in: plan)
                 let agenda = plan.agenda(availableMinutes: minutes, skipping: skipped, firstGoalID: first)
-                var moves = Self.firstMoves(plan: plan, agenda: agenda, progress: progress, focus: focus, rosterCard: rosterCard)
+                collection = progress?.unfinished(focus).first
+                var moves = Self.firstMoves(plan: plan, agenda: agenda, visit: collection, focus: focus, rosterCard: rosterCard)
                 if let notice = agenda.firstChoiceNotice(first) { moves.append(notice) }
                 if !agenda.skipped.isEmpty { moves.append("Skipped this visit: " + agenda.skipped.map(\.title).joined(separator: ", ")) }
                 if !agenda.needsEstimate.isEmpty { moves.append("Needs an estimate: " + agenda.needsEstimate.map(\.title).joined(separator: ", ")) }
@@ -609,6 +645,7 @@ public struct LocalPlanetSession: Sendable {
             case "next_collection_visit":
                 let focus = try await goals.read(scope).collectionFocus ?? .nearestFinish
                 if let visit = progress?.unfinished(focus).first {
+                    collection = visit
                     answer = Self.describe(visit) + " Focus: " + focus.title + "."
                 } else {
                     answer = "The saved readings have no unfinished category with both a collected count and a total."
@@ -642,7 +679,8 @@ public struct LocalPlanetSession: Sendable {
             default:
                 throw MCPError.invalidParams("Unknown planet operation.")
             }
-            return .init(content: [.text(text: answer, annotations: nil, _meta: nil)])
+            let metadata = collection.map { Metadata(additionalFields: [Self.collectionKey: .string($0.category)]) }
+            return .init(content: [.text(text: answer, annotations: nil, _meta: metadata)])
         }
         let client = Client(name: "Planet Journal", version: "0.1")
         let (clientSide, serverSide) = await InMemoryTransport.createConnectedPair()
@@ -666,6 +704,13 @@ public struct LocalPlanetSession: Sendable {
                                   focus: CollectionFocus? = nil, rosterCard: PlanetReading? = nil,
                                   interactiveRows: Bool = false) -> [String] {
         let focus = focus ?? plan.collectionFocus ?? .nearestFinish
+        return firstMoves(plan: plan, agenda: agenda, visit: progress?.unfinished(focus).first, focus: focus,
+                          rosterCard: rosterCard, interactiveRows: interactiveRows)
+    }
+
+    /// Use the same ranked visit for the advice, wanted item and native shortcut.
+    public static func firstMoves(plan: PlayGoals, agenda: PlayAgenda, visit: CollectionVisit?,
+                                  focus: CollectionFocus, rosterCard: PlanetReading?, interactiveRows: Bool = false) -> [String] {
         let firstPackingID = agenda.packingGoals.first?.id
         var lines = agenda.selected.enumerated().map { index, goal in
             let estimate = goal.minutes.map { ", \($0) min" } ?? ""
@@ -679,7 +724,6 @@ public struct LocalPlanetSession: Sendable {
             return title + gift
         }
         let task = plan.checklist?.advice()
-        let visit = progress?.unfinished(focus).first
         let wanted = plan.nextWanted(for: visit)
         if !interactiveRows {
             if let task { lines.append(task) }
