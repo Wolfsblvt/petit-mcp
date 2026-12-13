@@ -110,10 +110,17 @@ private struct CardFacts: Decodable {
             let omnidex = try sections.nestedContainer(keyedBy: Omnidex.self, forKey: .omnidex)
             let categories = try omnidex.decodeIfPresent([Category].self, forKey: .categories) ?? []
             let labels = [1: "creatures", 2: "plants", 3: "dishes", 4: "furniture", 5: "clothing", 6: "miscellaneous"]
+            var seen = Set<String>()
             for category in categories {
                 guard let name = category.type_id?.value.flatMap({ labels[$0] }) ?? category.type,
                       !name.isEmpty, name != "unknown" else { continue }
                 let prefix = "omnidex.categories.\(name)"
+                // Never combine a collected count from one row with a total from another.
+                guard seen.insert(name).inserted else {
+                    result["\(prefix).collected"] = nil
+                    result["\(prefix).total"] = nil
+                    continue
+                }
                 if let have = category.collected?.value { result["\(prefix).collected"] = have }
                 if let total = category.total?.value { result["\(prefix).total"] = total }
             }

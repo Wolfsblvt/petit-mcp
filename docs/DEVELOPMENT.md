@@ -310,6 +310,8 @@ The [official invitation conditions](https://planet.hoyoverse.com/en-us/news/168
 
 To catch up after a break, open an older entry under **Saved readings** and choose **Compare with latest reading**. Both sources and dates appear above the changed counters. Expand either list of counters seen in just one reading to check coverage. The local assistant can also compare from a timestamp, using this planet’s last saved reading at or before that time.
 
+If a different source supplied the latest reading, you can also compare with the newest later reading from the original source when one exists. Expand **Unfinished collections with the same count** to see matching counts and totals, least complete first. The local journal answer includes these too. Neither comparison infers how you spent the time between readings.
+
 Open **Recipe guide** to search Miracle Parade by a recipe name. Select a match to see the listed ingredients, quantities, ingredient options and cooking station when the catalogue supplies them. The lookup sends the search term or recipe slug to the community service. It works before connecting a planet.
 
 For furniture and other crafting recipes, **Crafting materials** shows the quantity of each fixed material. Choose **Add crafting goal** in a planet’s guide to save the list and compare multiple crafts with its recorded bag offline. The phone looks up material names by their public catalogue IDs. When no name is available it keeps the ID so you can still record the matching stack.

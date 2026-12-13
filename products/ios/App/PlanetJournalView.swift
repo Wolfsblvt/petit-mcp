@@ -287,6 +287,13 @@ private struct PlanetTimeline: View {
                                 NavigationLink("Compare with latest reading") {
                                     ReadingComparisonView(progress: progress)
                                 }
+                                if card.source != cards[0].source,
+                                   let newer = cards.first(where: { $0.source == card.source && $0.observedAt > card.observedAt }),
+                                   let same = try? PlanetProgress(earlier: card, latest: newer) {
+                                    NavigationLink("Compare with latest from \(card.source)") {
+                                        ReadingComparisonView(progress: same)
+                                    }
+                                }
                             }
                             ForEach(card.counters.keys.sorted(), id: \.self) { key in
                                 LabeledContent(PlanetReading.counterLabel(key), value: String(card.counters[key, default: 0]))
@@ -378,6 +385,16 @@ private struct CounterChanges: View {
         if let note = progress.comparisonNote { Text(note).font(.footnote).foregroundStyle(.secondary) }
         ForEach(progress.changes, id: \.field) { change in
             LabeledContent(PlanetReading.counterLabel(change.field), value: "\(change.before) → \(change.after)")
+        }
+        let unfinished = progress.unchangedUnfinished
+        if !unfinished.isEmpty {
+            DisclosureGroup("Unfinished collections with the same count") {
+                ForEach(unfinished, id: \.category) { visit in
+                    LabeledContent(visit.category.capitalized, value: "\(visit.collected) of \(visit.total)")
+                }
+                Text("Both readings show these counts. They can’t tell what you played in between.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
         }
     }
 }
