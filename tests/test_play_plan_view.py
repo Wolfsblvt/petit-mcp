@@ -581,6 +581,54 @@ async def browser_specimen():
                     assert "Starsea encounters · 0" in first and "Bond level · unknown" in first
                     assert "Season cutoff" in first and "Invalid Date" not in first
 
+                    # Keep is a visit minimum. Editing the estimate must not change either planet's bag.
+                    await page.evaluate("window.requests=[]")
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": original})
+                    two = await client.call_tool("what_should_i_do_next", original)
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": two.structuredContent})
+                    await frame.get_by_role("button", name="42 · garden").click()
+                    await page.wait_for_function("requests.length === 1")
+                    await answer_visit()
+                    await page.wait_for_function("requests.length === 2")
+                    bag = frame.locator("#bag")
+                    await bag.locator("summary").click()
+                    assert await bag.get_by_label("Bag item").input_value() == "crop.1"
+                    amount = bag.get_by_role("spinbutton", name="Minimum to keep")
+                    assert await amount.input_value() == "10"
+                    await amount.fill("-1")
+                    await bag.get_by_role("button", name="Update estimate").click()
+                    assert await amount.evaluate("e => !e.validity.valid")
+                    await amount.fill("3")
+                    await amount.press("Enter")
+                    await page.wait_for_function("requests.length === 3")
+                    assert await amount.is_disabled()
+                    assert await page.evaluate("requests[2].params.arguments") == {
+                        **original, **planets[0], "keep_in_bag": {"crop.1": 3}}
+                    await deliver(id=await page.evaluate("requests[2].id"), result={"structuredContent": {
+                        "matching_planets": planets[:1], "recommendations": [{"action": "Use the wrong bag."}],
+                        "recorded_harvest": {"role": planets[1]}}})
+                    await frame.get_by_text("Choose again or ask your assistant.", exact=False).wait_for()
+                    assert await amount.input_value() == "3"
+                    await bag.get_by_role("button", name="Update estimate").click()
+                    await page.wait_for_function("requests.length === 4")
+                    await answer_visit()
+                    await page.wait_for_function("requests.length === 5")
+                    assert await page.evaluate("requests[4].params.structuredContent.keep_in_bag") == {"crop.1": 3}
+                    assert "Refresh the shop and board" in await frame.locator("#card").text_content()
+                    await bag.locator("summary").click()
+                    assert await amount.input_value() == "3"
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await frame.get_by_role("button", name="42 · hill").click()
+                    await page.wait_for_function("requests.length === 6")
+                    assert await page.evaluate("requests[5].params.arguments") == {**original, **planets[1]}
+                    await answer_visit()
+                    await page.wait_for_function("requests.length === 7")
+                    await bag.locator("summary").click()
+                    assert "keep 9 of 9 counted" in await bag.inner_text()
+                    assert await amount.input_value() == "10"
+                    unchanged = await client.call_tool("what_should_i_do_next", {**original, **planets[0]})
+                    assert unchanged.structuredContent["recorded_harvest"]["stacks"][0]["quantity"] == 4
+
                     source = (await client.read_resource("ui://petit-planet/snowfall-v1.html")).contents[0].text
                     await page.evaluate("window.ready=false; window.requests=[]")
                     await iframe.evaluate("(f,html)=>f.srcdoc=html", source)

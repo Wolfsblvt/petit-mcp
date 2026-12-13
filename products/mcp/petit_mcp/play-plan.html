@@ -335,7 +335,8 @@
       choose("this visit", {prioritize_reward: false, subgroup_counts: null});
     });
     const matchesPlanet = (plan, chosen) => (plan?.recommendations?.length || plan?.action) &&
-      plan.matching_planets?.some(role => samePlanet(role, chosen));
+      plan.matching_planets?.some(role => samePlanet(role, chosen)) &&
+      (!plan.recorded_harvest?.role || samePlanet(plan.recorded_harvest.role, chosen));
     function harvestDetails(row, sale) {
       if (row.market_status !== "compared" || sale?.status !== "compared") return null;
       const option = row.visit_code
@@ -364,7 +365,43 @@
       }
       return details;
     }
-    function bagPacking(bag) {
+    function reserveEditor(stacks, role) {
+      const current = toolArguments.keep_in_bag ?? {};
+      const choices = new Set([...stacks.keys(), ...Object.keys(current)]);
+      if (!choices.size) return null;
+      const field = document.createElement("fieldset");
+      const grade = document.createElement("select");
+      grade.setAttribute("aria-label", "Bag item");
+      for (const id of choices) {
+        const row = stacks.get(id);
+        const label = row?.name ? row.name + " · " + id : id;
+        grade.add(new Option(row ? label + " · " + row.quantity + " counted" : label, id));
+      }
+      const actions = element("div", "", "options");
+      const amount = document.createElement("input");
+      amount.type = "number";
+      amount.inputMode = "numeric";
+      amount.min = "0";
+      amount.max = String(Number.MAX_SAFE_INTEGER);
+      amount.required = true;
+      amount.setAttribute("aria-label", "Minimum to keep");
+      const loadAmount = () => { amount.value = current[grade.value] ?? 0; };
+      grade.addEventListener("change", loadAmount);
+      loadAmount();
+      const update = element("button", "Update estimate");
+      update.type = "button";
+      update.addEventListener("click", () => {
+        if (!amount.reportValidity()) return;
+        const keep = {...current, [grade.value]: amount.valueAsNumber};
+        choose("your bag", {uid: role.uid, server: role.server, keep_in_bag: keep});
+      });
+      amount.addEventListener("keydown", event => { if (event.key === "Enter") update.click(); });
+      actions.append(amount, update);
+      field.append(element("legend", "Minimum to keep"), grade, actions,
+        element("p", "Includes gifts and cooking. A change here applies to this plan until you switch planets. Your counts stay the same.", "source"));
+      return field;
+    }
+    function bagPacking(bag, role) {
       if (!bag) return [];
       const details = document.createElement("details");
       const list = document.createElement("ul");
@@ -403,8 +440,11 @@
           }
         }
       }
-      if (!list.childElementCount) return [];
-      details.append(element("summary", plan ? "What to check before selling" : "What to keep before selling"), list);
+      const editor = role && samePlanet(bag.role, role) ? reserveEditor(stacks, role) : null;
+      if (!list.childElementCount && !editor) return [];
+      details.append(element("summary", plan ? "What to check before selling" : "What to keep before selling"));
+      if (list.childElementCount) details.append(list);
+      if (editor) details.append(editor);
       return [details];
     }
     function rewards(items) {
@@ -608,7 +648,7 @@
       presentTaskSearch(listed, editable, checklist => choose("your updated boards", {checklist}));
       const labels = plan.recorded_harvest?.labels ?? plan.harvest_comparison?.boards?.map(b => b.label) ?? [];
       showPickers(roles, selected ?? (roles.length === 1 ? roles[0] : null), labels, plan.shop_label);
-      byId("bag").replaceChildren(...bagPacking(plan.recorded_harvest));
+      byId("bag").replaceChildren(...bagPacking(plan.recorded_harvest, editable && roles.length === 1 ? roles[0] : null));
       const budget = plan.session_plan;
       byId("duration").hidden = !hostCapabilities.serverTools || toolArguments === null;
       byId("counts").hidden = byId("duration").hidden || roles.length > 1;

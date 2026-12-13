@@ -25,10 +25,10 @@
       border: 1px solid var(--rule); border-radius: .5rem; background: var(--paper); cursor: pointer; }
     .options button[aria-pressed="true"] { border-color: var(--leaf); font-weight: 650; }
     #checklist .options, #plot-result .options { margin-block: .35rem .65rem; }
-    #duration input, #counts input, #checklist input, #progress input, #task-query, #plot input, #outing input, #round-start, #birthday-date, select { width: 6rem; padding: .4rem; border: 1px solid var(--rule); border-radius: .5rem;
+    #duration input, #bag input, #counts input, #checklist input, #progress input, #task-query, #plot input, #outing input, #round-start, #birthday-date, select { width: 6rem; padding: .4rem; border: 1px solid var(--rule); border-radius: .5rem;
       color: var(--ink); background: var(--paper); font: inherit; }
     #counts label, #progress label { display: flex; justify-content: space-between; gap: .5rem; align-items: center; margin: .4rem 0; }
-    #counts input, #checklist input, #progress input { min-height: 44px; text-align: right; }
+    #bag input, #counts input, #checklist input, #progress input { min-height: 44px; text-align: right; }
     #counts .options { margin-top: .8rem; }
     #task-query { flex: 1 1 9rem; min-width: 0; min-height: 44px; }
     #task-matches label { display: flex; align-items: center; gap: .75rem; min-height: 44px; padding: .45rem 0; }
@@ -42,7 +42,7 @@
     select { width: 100%; min-height: 44px; margin-block: .35rem .7rem; }
     #plot input, #outing input, #round-start, #birthday-date { width: 100%; min-height: 44px; margin-block: .35rem .7rem; }
     .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 0 .75rem; }
-    #duration button, #compare-rewards, #progress button, #apply-plot, #apply-outing, #apply-round, #check-birthdays, #price-history button { background: var(--leaf); color: var(--paper); }
+    #duration button, #compare-rewards, #progress button, #apply-plot, #apply-outing, #apply-round, #check-birthdays, #price-history button, #bag button { background: var(--leaf); color: var(--paper); }
     ol { margin: .5rem 0 0; padding-left: 1.5rem; }
     ul { margin: .5rem 0; padding-left: 1.5rem; }
     li { padding-left: .2rem; }
@@ -74,6 +74,7 @@
     }
     let hostCapabilities = {};
     let toolArguments = null;
+    let originalKeep;
     let nextId = 2;
     let pending = null;
     let planets = [];
@@ -106,7 +107,7 @@
     }
     function setPending(request) {
       pending = request;
-      const controls = "#checklist button, #checklist input, #task-search fieldset, #plot fieldset, #plot-result button, #outing fieldset, #round fieldset, #birthdays fieldset, #progress fieldset, #footprints button, #reward, #neighbor-picker, #price-history fieldset";
+      const controls = "#checklist button, #checklist input, #task-search fieldset, #plot fieldset, #plot-result button, #outing fieldset, #round fieldset, #birthdays fieldset, #progress fieldset, #footprints button, #reward, #neighbor-picker, #price-history fieldset, #bag fieldset";
       for (const control of document.querySelectorAll(controls)) control.disabled = Boolean(request);
       if (byId("price-history")) {
         for (const picker of document.querySelectorAll("#planet-picker, #source-picker, #shop-picker")) picker.disabled = Boolean(request);
@@ -129,6 +130,9 @@
       showChoices("planet", planets.map(planetLabel), role && planetLabel(role), minimum, label => {
         const {uid, server} = planets.find(r => planetLabel(r) === label);
         const args = {uid, server};
+        if (role && !samePlanet(role, args) && toolArguments?.keep_in_bag !== originalKeep) {
+          args.keep_in_bag = originalKeep ?? null;
+        }
         if (role && !samePlanet(role, args) && toolArguments?.checklist) args.checklist = null;
         if (role && !samePlanet(role, args) && toolArguments?.plot) args.plot = null;
         if (role && !samePlanet(role, args) && toolArguments?.creature_outing) args.creature_outing = null;
@@ -165,6 +169,7 @@
       } else if (ready && message.method === "ui/notifications/tool-input") {
         setPending(null);
         toolArguments = message.params?.arguments ?? {};
+        originalKeep = toolArguments.keep_in_bag;
         status("Opening your " + viewName + "…");
         if (byId("planet-picker")) showPickers([], null, [], null);
       } else if (ready && message.method === "ui/notifications/tool-result") {
@@ -194,6 +199,7 @@
           planetStatus("Couldn’t open that " + viewName + ". Choose again or ask your assistant.");
           return;
         }
+        const changedKeep = args.keep_in_bag !== toolArguments.keep_in_bag;
         toolArguments = args;
         render(message.result, planet, true);
         const heading = byId("card").querySelector("h1");
@@ -226,6 +232,10 @@
           const counts = Object.entries(args.subgroup_counts ?? {}).map(([track, count]) => track + " " + count);
           labels.push(args.prioritize_reward ? "Omnidex rewards using " + (counts.join(", ") || "card counts only")
             : "a plan without reward advice");
+        }
+        if (changedKeep || args.keep_in_bag !== originalKeep) {
+          selection.keep_in_bag = args.keep_in_bag;
+          labels.push("these minimum bag quantities " + JSON.stringify(args.keep_in_bag ?? {}));
         }
         if (Object.hasOwn(args, "checklist")) {
           selection.checklist = args.checklist;
