@@ -613,7 +613,7 @@ final class JournalNavigationTests: XCTestCase {
         let board = app.switches["Include crop board and listed buyer codes"]
         XCTAssertTrue(board.waitForExistence(timeout: 10))
         XCTAssertEqual(board.value as? String, "0")
-        board.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+        board.tap()
         let included = expectation(for: NSPredicate(format: "value == %@", "1"), evaluatedWith: board)
         wait(for: [included], timeout: 5)
     }
