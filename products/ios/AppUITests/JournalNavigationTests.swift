@@ -446,8 +446,15 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Explore a sample planet", in: app)
         openJournalRow("Recipe guide for this planet", in: app)
         openJournalRow("Discover a dish", in: app)
+        let ingredient = app.buttons["choose-cooking-ingredient"]
+        guard ingredient.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        ingredient.tap()
+        let wheat = app.buttons["cooking-ingredient-sample.wheat"]
+        guard wheat.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        wheat.tap()
         let loaf = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Sample Garden Loaf")).firstMatch
         guard loaf.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        XCTAssertTrue(loaf.label.contains("Wheat · Cooking link"), loaf.label)
         loaf.tap()
         openJournalRow("Add to wanted", in: app)
         let wanted = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",

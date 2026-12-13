@@ -32,7 +32,19 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
             """
             status = 200
         } else if url.path == "/v1/recipe", fields == ["langs": "eng"] {
-            body = #"[{"id":"recipe.1","slug":"orchard-soup"},{"id":"recipe.9","slug":"fruit-tart","name":{"eng":"Fruit Tart"}}]"#
+            body = """
+            [{"id":"recipe.1","slug":"orchard-soup","extra":[{"label":{"eng":"Ingredients"},"value":{"eng":"Eggplant"}}]},
+             {"id":"recipe.9","slug":"fruit-tart","name":{"eng":"Fruit Tart"},
+              "extra":[{"label":{"eng":"Ingredients"},"value":{"eng":"Fruit + Pear"}}]}]
+            """
+            status = 200
+        } else if url.path == "/v1/forage", fields == ["langs": "eng"] {
+            body = """
+            [{"id":"forage.77","name":{"eng":"Berry"},"countsAs":[{"name":{"eng":"Fruit"}}],
+              "cooksInto":[{"id":"recipe.1"}]},
+             {"id":"forage.78","name":{"eng":"Egg"}},
+             {"id":"forage.80","name":{"eng":"Fig"}},{"id":"forage.81","name":{"eng":"FIG"}}]
+            """
             status = 200
         } else if url.path == "/v1/recipe/orchard-soup", fields == ["langs": "eng"] {
             body = recipe; status = 200
@@ -187,6 +199,41 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertEqual(ideas.map(\.id), ["recipe.3", "recipe.1"])
         XCTAssertTrue(ideas[1].ambiguous)
         XCTAssertNil(ideas[1].entry)
+    }
+
+    func testIngredientLinksAndClassLabelsAreLeadsUntilTheExactChoiceIsListed() async throws {
+        let guide = guide()
+        let book = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
+        let plan = try await book.read(scope)
+        let ingredients = try await guide.cookingIngredients()
+        let berry = try XCTUnwrap(CookingIngredient.resolve(" berry ", among: ingredients))
+        let egg = try XCTUnwrap(CookingIngredient.resolve("forage.78", among: ingredients))
+        XCTAssertNil(CookingIngredient.resolve("Fig", among: ingredients))
+        XCTAssertEqual(CookingIngredient.resolve("forage.81", among: ingredients)?.name, "FIG")
+        let table = try await guide.dishGuide()
+        XCTAssertTrue(table.ideas(in: plan, chefLevel: nil, cookware: nil, ingredient: egg).isEmpty)
+        let menu = try await guide.menu(chefLevel: nil, cookware: nil, offset: 0, ingredient: berry)
+        XCTAssertEqual(menu.total, 2)
+        XCTAssertNil(menu.nextOffset)
+        let ranked = menu.choices(in: plan)
+        XCTAssertEqual(ranked.map(\.id), ["recipe.9", "recipe.1"])
+        XCTAssertEqual(ranked.compactMap(\.dish.ingredientEvidence),
+                       ["Berry · Listed ingredient option", "Berry · Check this ingredient in game"])
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: book, recipes: guide)
+        let tools = try await session.catalogue()
+        let ideas = try await tools.perform("plan_dish_discoveries", argumentsJSON: #"{"ingredient":"Berry"}"#)
+        XCTAssertTrue(ideas.contains("Berry · Cooking link"), ideas)
+        XCTAssertTrue(ideas.contains("Berry · Ingredient label only"), ideas)
+        let result = try await tools.perform("find_dishes_from_my_bag", argumentsJSON:
+            #"{"browse":true,"ingredient":"forage.77"}"#)
+        XCTAssertTrue(result.contains("Berry · Listed ingredient option"), result)
+        XCTAssertTrue(result.contains("Berry · Check this ingredient in game"), result)
+        let offline = try? await tools.perform("find_dishes_from_my_bag", argumentsJSON: #"{"ingredient":"Berry"}"#)
+        XCTAssertNil(offline)
+        let after = try await book.read(scope)
+        XCTAssertEqual(after, plan)
+        await session.close()
     }
 
     func testPantryComparesEachDishSeparatelyAndKeepsUnknownUnlocks() async throws {
