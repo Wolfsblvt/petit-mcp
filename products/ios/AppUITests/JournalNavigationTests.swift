@@ -774,7 +774,9 @@ final class JournalNavigationTests: XCTestCase {
         add.tap()
         let title = app.textFields["Goal title"]
         title.tap()
-        title.typeText("Visit the pond")
+        // Dismiss the title keyboard before switching to the numeric field on a cold launch.
+        title.typeText("Visit the pond\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10))
         let estimate = app.textFields["Estimated minutes (optional)"]
         estimate.tap()
         estimate.typeText("5")
@@ -826,6 +828,13 @@ final class JournalNavigationTests: XCTestCase {
         app.navigationBars.buttons.element(boundBy: 0).tap()
         app.buttons["Resident birthdays"].tap()
         XCTAssertTrue(app.staticTexts["2026-01-05 · Orchard Friend"].waitForExistence(timeout: 5))
+        let stop = app.staticTexts["Birthday stop · Orchard Friend"]
+        XCTAssertTrue(stop.exists)
+        app.buttons["Mark Orchard Friend visited today"].tap()
+        XCTAssertTrue(app.staticTexts["Visited today"].waitForExistence(timeout: 5))
+        XCTAssertFalse(stop.exists)
+        app.buttons["Undo today’s visit to Orchard Friend"].tap()
+        XCTAssertTrue(stop.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Cove Friend · birthday unknown"].exists)
         XCTAssertTrue(app.staticTexts["1 entry had no name."].exists)
         app.navigationBars.buttons.element(boundBy: 0).tap()

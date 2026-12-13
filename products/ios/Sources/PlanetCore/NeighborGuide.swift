@@ -80,12 +80,15 @@ public struct NeighborGuide: Sendable {
             public let neighbor: Neighbor
             public let date: String
             public let gift: SavedGiftVisit?
+            /// Only a birthday on the selected game day can be the next birthday stop.
+            public let visit: NeighborRound.Stop?
             public var id: String { neighbor.id }
         }
 
         public struct Week: Sendable {
             public let occasions: [Occasion]
             public let gaps: [String]
+            public var nextVisit: Occasion? { occasions.first { $0.visit?.visitedToday == false } }
         }
 
         private static var dayFormat: DateFormatter {
@@ -103,13 +106,15 @@ public struct NeighborGuide: Sendable {
         }
 
         /// Match actual calendar days so a leap birthday never moves to March in a shorter year.
-        public func week(starting start: Date, roster: ResidentRoster, plan: PlayGoals) -> Week {
+        public func week(starting start: Date, roster: ResidentRoster, plan: PlayGoals, now: Date = .now) -> Week {
             let calendar = Calendar(identifier: .gregorian)
             let format = Self.dayFormat
             let days = (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
             var occasions: [Occasion] = []
             var gaps: [String] = []
-            for name in roster.names {
+            let stops = NeighborRound.orderedStops(roster, reports: plan.visits, now: now, calendar: .current)
+            for stop in stops {
+                let name = stop.name
                 let matches = entries.filter { entry in
                     [entry.name?["eng"], entry.slug, entry.id].contains { $0?.caseInsensitiveCompare(name) == .orderedSame }
                 }
@@ -127,7 +132,8 @@ public struct NeighborGuide: Sendable {
                     let neighbor = Neighbor(id: row.id, slug: row.slug, name: row.name)
                     let gifts = plan.goals.filter { !$0.completed && $0.giftVisit?.neighborSlug == row.slug }
                     occasions.append(.init(neighbor: neighbor, date: format.string(from: date),
-                                            gift: gifts.count == 1 ? gifts.first?.giftVisit : nil))
+                                            gift: gifts.count == 1 ? gifts.first?.giftVisit : nil,
+                                            visit: calendar.isDate(date, inSameDayAs: start) ? stop : nil))
                 }
             }
             if !roster.coverage.isEmpty { gaps.append(roster.coverage) }

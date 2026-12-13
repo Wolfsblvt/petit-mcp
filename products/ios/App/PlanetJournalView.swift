@@ -407,6 +407,32 @@ private struct ReadingComparisonView: View {
     }
 }
 
+/// Both the birthday calendar and the ordinary round change the same device-day report.
+struct NeighborVisitButton: View {
+    let stop: NeighborRound.Stop
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    @Binding var saving: Bool
+    let changed: (PlayGoals) -> Void
+    @State private var failed = false
+
+    var body: some View {
+        Button(stop.visitedToday ? "Undo today’s visit" : "Mark visited today") {
+            saving = true
+            Task { @MainActor in
+                defer { saving = false }
+                do {
+                    changed(try await journal.setVisited(!stop.visitedToday, name: stop.name, in: scope))
+                } catch { failed = true }
+            }
+        }
+        .buttonStyle(.borderless)
+        .disabled(saving)
+        .accessibilityLabel(stop.visitedToday ? "Undo today’s visit to \(stop.name)" : "Mark \(stop.name) visited today")
+        .alert("Couldn’t save the visit. Try again.", isPresented: $failed) { Button("OK") {} }
+    }
+}
+
 struct NeighborRoundView: View {
     let card: PlanetReading
     let journal: PlayGoalJournal
@@ -434,11 +460,10 @@ struct NeighborRoundView: View {
                                 Text(stop.name).font(.headline)
                                 Text(stop.lastReport.map { "Last reported visit: \($0.formatted())" } ?? "No visit recorded")
                                     .font(.footnote).foregroundStyle(.secondary)
-                                Button(stop.visitedToday ? "Undo today’s visit" : "Mark visited today") {
-                                    saving = true
-                                    Task { await mark(stop) }
-                                }.buttonStyle(.borderless).disabled(saving)
-                                    .accessibilityLabel(stop.visitedToday ? "Undo today’s visit to \(stop.name)" : "Mark \(stop.name) visited today")
+                                NeighborVisitButton(stop: stop, journal: journal, scope: scope, saving: $saving) { updated in
+                                    self.plan = updated
+                                    changed(updated)
+                                }
                             }
                         }
                         if let coverage = card.roster?.coverage, !coverage.isEmpty { Text(coverage).foregroundStyle(.secondary) }
@@ -453,16 +478,6 @@ struct NeighborRoundView: View {
     @MainActor private func load() async {
         do { plan = try await journal.read(scope); failure = nil }
         catch { failure = "Couldn’t read this planet’s visits." }
-    }
-
-    @MainActor private func mark(_ stop: NeighborRound.Stop) async {
-        defer { saving = false }
-        do {
-            let updated = try await journal.setVisited(!stop.visitedToday, name: stop.name, in: scope)
-            plan = updated
-            changed(updated)
-            failure = nil
-        } catch { failure = "Couldn’t save the visit. Try again." }
     }
 }
 
