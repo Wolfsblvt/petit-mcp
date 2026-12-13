@@ -74,6 +74,51 @@
       return node;
     }
     const samePlanet = (role, chosen) => role?.uid === chosen.uid && role?.server === chosen.server;
+    // Keep warnings visible even when the offer is under More in this plan.
+    const watchWarnings = new WeakMap();
+    function appendWatchWarnings(container, plan) {
+      const rows = plan.recommendations ?? [];
+      const goals = [];
+      let elapsed = 0;
+      for (const row of rows) {
+        if (!row?.goal_id) continue;
+        if (!Number.isInteger(row.estimated_minutes)) break;
+        elapsed += row.estimated_minutes;
+        goals.push({action: row.action, minutes: elapsed});
+      }
+      const budget = plan.session_plan?.available_minutes;
+      for (const row of rows) {
+        if (!row?.watch_summary || !Number.isFinite(row.expires_unix)) continue;
+        const warning = element("p", "", "label");
+        warning.dataset.bidEnd = row.expires_unix;
+        warning.setAttribute("role", "status");
+        watchWarnings.set(warning, {goals, budget, action: row === rows[0] ? "" : row.action});
+        container.append(warning);
+      }
+    }
+
+    function updateWarning(warning, timing, end, now) {
+      let next = end;
+      let message = "";
+      for (const goal of timing.goals) {
+        const latest = end - goal.minutes * 60000;
+        if (latest <= now) {
+          message = "If you start now, check the bid before “" + goal.action + "”.";
+          break;
+        }
+        next = latest;
+      }
+      if (!message && Number.isInteger(timing.budget)) {
+        const latest = end - timing.budget * 60000;
+        if (latest <= now) message = "If you start now, the bid ends during your visit.";
+        else next = Math.min(next, latest);
+      }
+      if (message && timing.action) message = timing.action + " " + message;
+      if (warning.textContent !== message) warning.textContent = message;
+      warning.hidden = !message;
+      return next;
+    }
+
     // Update just the affected quotes. Leave form edits and expanded history intact.
     let priceTimer;
     function checkPrices() {
@@ -82,12 +127,14 @@
       let next = Infinity;
       for (const bid of document.querySelectorAll("[data-bid-end]")) {
         const end = Number(bid.dataset.bidEnd) * 1000;
+        const timing = watchWarnings.get(bid);
         if (end > now) {
-          next = Math.min(next, end);
+          next = Math.min(next, timing ? updateWarning(bid, timing, end, now) : end);
           continue;
         }
         delete bid.dataset.bidEnd;
-        expireBid(bid);
+        if (timing) bid.remove();
+        else expireBid(bid);
       }
       if (Number.isFinite(next)) priceTimer = setTimeout(checkPrices, Math.min(next - now, 2147483647));
     }

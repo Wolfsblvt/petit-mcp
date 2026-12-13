@@ -15,6 +15,7 @@ from mcp.client.stdio import stdio_client
 from petit_mcp import daily_tasks, farming, hunting, omnidex_rewards, price_history, seed_shopping, shop_stock, snowfall
 from petit_mcp.harvest import HarvestStack
 from petit_mcp.journal import Journal
+from petit_mcp.market import include_price_watches
 from petit_mcp.server import plan_creature_outing, plan_snowfall_keepsake, what_should_i_do_next
 
 
@@ -1376,6 +1377,38 @@ async def browser_specimen():
                     await frame.get_by_text("Visit code: New Hill", exact=True).wait_for()
                     assert not await closed.count()
 
+                    # Checkpoints change on a saved card without requesting another plan or losing edits.
+                    await page.evaluate("window.requests=[]")
+                    now = await page.evaluate("Math.floor(Date.now() / 1000)")
+                    goals = [{"action": "Water", "goal_id": "garden", "estimated_minutes": 3},
+                             {"action": "Go fishing", "goal_id": "fish", "estimated_minutes": 10}]
+                    match = {"status": "target_met", "crop": "Wheat", "location": "home", "unit_bid": 23,
+                             "minimum_unit_bid": 20, "observed_at": datetime.fromtimestamp(now, UTC).isoformat()}
+                    with patch("petit_mcp.market.datetime") as clock:
+                        clock.now.return_value = datetime.fromtimestamp(now, UTC)
+                        include_price_watches(goals, [{**match, "period_ends_unix": now + 600},
+                                                      {**match, "crop": "Mint", "period_ends_unix": now + 1080}], None)
+                    saved_plan = {"recommendations": goals, "matching_planets": [planets[0]]}
+                    assert goals[0]["check_before_goal_id"] == "fish"
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": saved_plan})
+                    first_move = frame.locator("#first")
+                    await first_move.get_by_text("If you start now, check the bid before “Go fishing”.", exact=True).wait_for()
+                    assert "Mint" not in await first_move.inner_text()
+                    await frame.locator("#minutes").fill("28")
+                    await page.clock.fast_forward(480_000)
+                    water = first_move.get_by_text("If you start now, check the bid before “Water”.", exact=True)
+                    await water.wait_for(timeout=3000)
+                    await first_move.get_by_text("Check your price watch for Mint. If you start now, check the bid before “Go fishing”.").wait_for()
+                    assert await frame.locator("#minutes").input_value() == "28"
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": saved_plan})
+                    await page.wait_for_function("!document.querySelector('iframe').contentDocument.querySelector('#minutes').value")
+                    assert await water.is_visible()
+                    assert "Check before “Go fishing”" not in await first_move.inner_text()
+                    await page.clock.fast_forward(120_000)
+                    await closed.wait_for(timeout=3000)
+                    assert not await water.count()
+                    assert await page.evaluate("requests.length === 0")
+
                     # The target is a player report. The choice of category comes from a dated card.
                     with TemporaryDirectory() as isolated, patch.dict(os.environ, {"PETIT_STATE_DIR": isolated}):
                         from petit_mcp.server import list_collection_entries, record_collection_entry
@@ -2025,12 +2058,16 @@ async def browser_specimen():
                     observed = await iframe.evaluate("f => f.contentWindow.Date.now() / 1000")
                     price = {"matching_planets": [chosen], "shop_label": "orchard", "session_plan": {"available_minutes": 8},
                              "recommendations": [{"action": "Check wheat", "visit_code": "PRIVATE", "note": "PRIVATE",
+                                                  "reason": "Wheat met the target.", "watch_summary": "Wheat met the target.",
                                                   "expires_unix": observed + 600}]}
                     await deliver(id=request["id"], result={"structuredContent": price})
                     await preview.get_by_role("heading", name="Check wheat").wait_for()
                     assert "PRIVATE" not in await preview.inner_text()
-                    await page.clock.fast_forward(600_000)
+                    await page.clock.fast_forward(180_000)
+                    await preview.get_by_text("If you start now, the bid ends during your visit.").wait_for(timeout=3000)
+                    await page.clock.fast_forward(420_000)
                     await preview.get_by_text("Bid period ended", exact=True).wait_for(timeout=3000)
+                    assert "during your visit" not in await preview.inner_text()
                     assert "Check wheat" not in await preview.inner_text()
                     assert await history.locator("li").first.is_visible()
                     assert await page.evaluate("requests.length") == 1

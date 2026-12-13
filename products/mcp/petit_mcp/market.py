@@ -127,6 +127,8 @@ def include_price_watches(suggestions: list[dict], matches: Iterable[dict], minu
         code = code.strip() if isinstance(code, str) else None
         if match["location"] == "board" and not code:
             reason += " Check the board for a visit code."
+        # A reopened card recalculates the timing advice without parsing the original answer.
+        watch_summary = reason
         expires_during_visit = minutes is not None and deadline <= now + minutes * 60
         crossing = next((goal for end, goal in goal_ends if deadline <= end), None)
         if expires_during_visit:
@@ -136,7 +138,7 @@ def include_price_watches(suggestions: list[dict], matches: Iterable[dict], minu
                        "the bid would expire by the time you finish that goal.")
         move = {"action": f"Check your price watch for {match['crop']}{shop}.", "reason": reason,
                 "source": match.get("source", "player watch and Starmigo"), "observed_at": match["observed_at"],
-                "expires_unix": deadline, "watch": match}
+                "expires_unix": deadline, "watch": match, "watch_summary": watch_summary}
         if code:
             move["visit_code"] = code
         if crossing:

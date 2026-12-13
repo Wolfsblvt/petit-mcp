@@ -155,7 +155,7 @@
           }
           const answer = element("div", "");
           answer.append(element("h2", first.action));
-          if (first.reason) answer.append(element("p", first.reason));
+          if (first.reason) answer.append(element("p", first.watch_summary ?? first.reason));
           appendMoveFacts(answer, first);
           if (!Number.isInteger(first.estimated_minutes)) {
             answer.append(element("p", "No time estimate for this suggestion.", "source"));
@@ -184,6 +184,7 @@
             input.value = total;
             button.click();
           }));
+          appendWatchWarnings(move, plan);
           checkPrices();
         }});
         send({id, method: "tools/call", params: {name: "what_should_i_do_next", arguments: args}});
