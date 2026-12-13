@@ -447,6 +447,13 @@ final class JournalNavigationTests: XCTestCase {
         for _ in 0..<4 where !guide.isHittable { app.swipeUp() }
         guide.tap()
         app.buttons["Try a sample cooking goal"].tap()
+        let gather = app.buttons["Find gathering stops"]
+        if !gather.isHittable { app.swipeUp() }
+        XCTAssertTrue(gather.waitForExistence(timeout: 5))
+        gather.tap()
+        let missing = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "4 × Wheat")).firstMatch
+        XCTAssertTrue(missing.waitForExistence(timeout: 5))
+        goBack(in: app)
         let item = app.buttons["ingredient-crop.1"]
         if !item.isHittable { app.swipeUp() }
         item.tap()
@@ -455,7 +462,9 @@ final class JournalNavigationTests: XCTestCase {
         units.typeText("10")
         app.buttons["Save"].tap()
         let price = app.buttons["Price the remaining harvest"]
+        XCTAssertTrue(price.waitForExistence(timeout: 5))
         if !price.isHittable { app.swipeDown() }
+        XCTAssertFalse(gather.exists)
         price.tap()
         let total = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Total: 126 Dough", "Keep 4 × Wheat")).firstMatch
         XCTAssertTrue(total.waitForExistence(timeout: 5))

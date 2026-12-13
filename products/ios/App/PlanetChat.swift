@@ -326,13 +326,15 @@ private struct LookUpRecipe: FoundationModels.Tool {
         @Guide(description: "For a saved recipe, list each open gift goal ID to pack once before cooking.")
         var giftGoals: [String]?
         @Guide(description: "For a saved planet recipe only: true if the player asks to price the remaining harvest.") var priceSurplus: Bool?
+        @Guide(description: "For a saved planet recipe, set true when asked where to gather missing ingredients. Looks up public item IDs online.")
+        var findStops: Bool?
     }
 
     func call(arguments: Arguments) async throws -> String {
         let answer = try await session.lookupRecipe(query: arguments.query, slug: arguments.slug, savedGoalID: arguments.savedGoalID,
                                                    crafts: arguments.crafts, priceSurplus: arguments.priceSurplus,
                                                    alsoMake: arguments.alsoMake?.map { ($0.savedGoalID, $0.crafts) } ?? [],
-                                                   giftGoals: arguments.giftGoals ?? [])
+                                                   giftGoals: arguments.giftGoals ?? [], findStops: arguments.findStops)
         try Task.checkCancellation()
         await evidence.record(answer, operation: name)
         return answer

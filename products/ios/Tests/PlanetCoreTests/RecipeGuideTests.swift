@@ -42,6 +42,19 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
         } else if url.path == "/v1/entities", fields == ["langs": "eng", "ids": "crop.001"] {
             body = #"[{"id":"crop.001","name":{"eng":"Prize Pear"}}]"#
             status = 200
+        } else if url.path == "/v1/entities", fields == ["langs": "eng", "ids": "crop.001,forage.77"] {
+            body = """
+            [{"id":"crop.001","locations":[{"id":"planetoid.orchard"},{"id":"planetoid.orchard"}]},
+             {"id":"forage.77","locations":[{"id":"planetoid.orchard"},{"id":"planetoid.lake"}]},
+             {"id":"crop.999","locations":[{"id":"planetoid.outside"}]}]
+            """
+            status = 200
+        } else if url.path == "/v1/entities", fields == ["langs": "eng", "ids": "planetoid.lake,planetoid.orchard"] {
+            body = #"[{"id":"planetoid.lake","name":{"eng":"Lake"}},{"id":"planetoid.orchard","name":{"eng":"Orchard"}}]"#
+            status = 200
+        } else if url.path == "/v1/entities", fields == ["langs": "eng", "ids": "forage.77"] {
+            body = #"[{"id":"forage.77","extra":[{"label":{"eng":"Picked from"},"value":{"eng":"Berry bush"}}]}]"#
+            status = 200
         } else if url.path == "/v1/recipe/fruit-tart", fields == ["langs": "eng"] {
             body = """
             {"id":"recipe.9","slug":"fruit-tart","name":{"eng":"Fruit Tart"},"dish":{"slots":[
@@ -77,6 +90,48 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
 }
 
 final class RecipeGuideTests: XCTestCase {
+    func testGatheringUsesUnfilledSlotsAndCountsAlternativeItemsOnlyOncePerPlace() async throws {
+        let guide = guide()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
+        let book = PlayGoalJournal()
+        let tart = SavedRecipe(try await guide.recipe("fruit-tart"))
+        let goal = try await book.change(.save, title: "Make tart", recipe: tart, in: scope)
+        let before = try await book.read(scope)
+        let packing = tart.packing(in: before)
+        let places = try await guide.gathering(for: packing)
+        XCTAssertEqual(places.stops.map(\.name), ["Orchard", "Lake"])
+        XCTAssertEqual(places.stops.map { $0.options.count }, [2, 1])
+        XCTAssertTrue(places.stops.first?.options.first?.contains("Pear or Berry") == true, places.report)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: book, recipes: guide)
+        let saved = try await session.lookupRecipe(savedGoalID: goal.id.uuidString)
+        XCTAssertFalse(saved.contains(places.source))
+        let trip = try await session.lookupRecipe(savedGoalID: goal.id.uuidString, findStops: true)
+        XCTAssertTrue(trip.contains(places.report), trip)
+        let after = try await book.read(scope)
+        XCTAssertEqual(after, before)
+        _ = try await book.recordCrop(itemID: "001", name: "Pear", quantity: 4, in: scope)
+        let covered = try await session.lookupRecipe(savedGoalID: goal.id.uuidString, findStops: true)
+        XCTAssertTrue(covered.contains("Recorded counts cover"), covered)
+        XCTAssertFalse(covered.contains(places.source))
+        await session.close()
+    }
+
+    func testPickingCluesSurviveWithoutAStopAndPrivateIDsStayLocal() async throws {
+        let recipe = try JSONDecoder().decode(RecipeGuide.Recipe.self, from: Data("""
+            {"id":"recipe.24","slug":"tart","name":{"eng":"Tart"},"dish":{"slots":[
+              {"label":{"eng":"Fruit"},"qty":1,"options":[{"fits":[
+                {"id":"forage.77","name":{"eng":"Berry"}},{"id":"local.secret","name":{"eng":"My fruit"}}]}]}
+            ]}}
+            """.utf8))
+        let empty = try await PlayGoalJournal().read(.personal)
+        let packing = SavedRecipe(recipe).packing(in: empty)
+        let places = try await guide().gathering(for: packing)
+        XCTAssertTrue(places.stops.isEmpty)
+        XCTAssertTrue(places.report.contains("1 × Fruit"), places.report)
+        XCTAssertTrue(places.report.contains("Picked from Berry bush"), places.report)
+        XCTAssertFalse(places.report.contains("local.secret"))
+    }
+
     func testPantryComparesEachDishSeparatelyAndKeepsUnknownUnlocks() async throws {
         let guide = guide()
         let book = PlayGoalJournal()

@@ -104,6 +104,15 @@ struct RecipeBagView: View {
                             MarketAdviceView(advice: packing.saleAdvice(in: plan, using: shop, at: at))
                         }
                     } else { Text(packing.report).textSelection(.enabled) }
+                    if packing.canLookUpStops {
+                        NavigationLink("Find gathering stops") {
+                            GatheringStopsView(packing: packing, sample: sample)
+                        }
+                        if !sample {
+                            Text("Looks up public item IDs on Miracle Parade. Your counts stay here.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
                     if packing.covered {
                         Button("Price the remaining harvest") {
                             Task {
@@ -233,6 +242,46 @@ struct RecipeBagView: View {
             } catch PlayGoalJournal.InputError.missingGradeTable {
                 error = "Open the recipe or gift online and save it again to refresh its market grade."
             } catch { self.error = "Couldn’t update the count." }
+        }
+    }
+}
+
+private struct GatheringStopsView: View {
+    let packing: RecipePacking
+    let sample: Bool
+    @State private var guide: GatheringGuide?
+    @State private var error: String?
+    @State private var attempt = 0
+
+    var body: some View {
+        List {
+            if let guide {
+                Section(guide.source) {
+                    Text(guide.reminder).font(.footnote)
+                }
+                ForEach(guide.stops) { stop in
+                    Section(stop.name) {
+                        ForEach(stop.options.indices, id: \.self) { Text(stop.options[$0]) }
+                    }
+                }
+                if !guide.otherClues.isEmpty {
+                    Section("Without a listed stop") {
+                        ForEach(guide.otherClues.indices, id: \.self) { Text(guide.otherClues[$0]) }
+                    }
+                }
+            } else if let error {
+                Text(error)
+                Button("Try again") { attempt += 1 }
+            } else {
+                ProgressView("Looking up ingredients…")
+            }
+        }
+        .navigationTitle("Gathering stops")
+        .task(id: attempt) {
+            error = nil
+            do { guide = try await RecipeGuide.shared.gathering(for: packing, sample: sample) }
+            catch let failure as CatalogueReader.Failure { error = failure.localizedDescription }
+            catch { self.error = "Couldn’t load gathering stops. Your packing list is still available." }
         }
     }
 }
