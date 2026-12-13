@@ -48,6 +48,9 @@ For a catch-up, type changes today or changes yesterday. Both start at
 local midnight. You can also use changes 2026-03-01 09:00 for a local time
 or changes 2026-03-01T08:00Z for UTC. Use changes next and changes previous
 to page through collection reports on the planet you selected.
+Type dates between pages to see when each section was last read. A newer
+profile can arrive without a Neighbor list. The list keeps its own date.
+An empty list and a section you have never saved appear separately.
 
 For birthday visits, type birthdays 2026-12-31 using the date in your game.
 Type round to see numbered stops. Check the names in game. After a visit,
@@ -138,6 +141,10 @@ and shop. Add a timestamp with a UTC offset to compare against a particular visi
   Runtime\python.exe companion.py plan changes
   Runtime\python.exe companion.py plan changes --since 2026-03-02T09:00:00+01:00
 
+For reading dates alone, replace UID and SERVER with your planet's values:
+
+  Runtime\python.exe companion.py plan --uid UID --server SERVER dates
+
 After connecting your shop and crop board, compare several stacks for one trip:
 
   Runtime\python.exe companion.py plan --sell Wheat 2 --sell Turnip 8
@@ -194,6 +201,11 @@ to the full path of companion.py and the second to serve. For example:
 Ask "What should I do first on my planet?" To update the readings, ask the
 assistant to refresh your player data or open Connect Petit Planet again.
 A ChatGPT web or mobile connection requires an authenticated remote service.
+
+If your assistant displays interactive cards, ask "What changed since I
+last played?" Open Change start date to compare from local midnight today,
+yesterday or on a day you choose. Under Planet progress, choose How fresh
+are my readings? to see which sources supplied each section.
 
 For optional crop alerts, subscribe to an access-controlled ntfy topic and
 set PETIT_NTFY_SERVER and PETIT_NTFY_TOPIC for this collector. Use a private
