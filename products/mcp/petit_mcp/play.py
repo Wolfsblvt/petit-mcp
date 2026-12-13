@@ -20,7 +20,7 @@ from .market import unit_bid
 from .progress import ReadingSource
 from .server import (GoalId, add_collection_names, edit_goal, find_dishes_from_my_bag,
                      forget_crop_watch, forget_ingredient_count, forget_neighbor_visit,
-                     get_crop_price_history, get_market_observation, get_returning_player_brief, get_web_check_in,
+                     get_crop_price_history, get_market_observation, get_reading_coverage, get_returning_player_brief, get_web_check_in,
                      journal, list_crop_watches, list_goals, list_ingredient_counts,
                      list_neighbor_visits, plan_creature_outing, plan_dish_discoveries, plan_harvest_sale, plan_neighbor_round,
                      plan_recipe_from_journal, plan_seed_shopping, plan_snowfall_keepsake,
@@ -2057,6 +2057,29 @@ def session_check_in(query: str) -> None:
     print(result["page"])
 
 
+def show_reading_dates(role: dict) -> None:
+    """Look up section dates without changing the open comparison or its paging cursor."""
+    report = get_reading_coverage(**role)
+    if report["status"] == "no_saved_observation":
+        print("No saved planet readings here yet. Save a Planet Card to check its dates.")
+        return
+    labels = {"profile": "Profile", "activity": "Account activity", "record_card": "Record card",
+              "omnidex": "Omnidex summary", "categories": "Omnidex categories", "neighbors": "Neighbor list"}
+    print(f"Latest saved readings for UID {plain(role['uid'])} | server {plain(role['server'])}")
+    missing = []
+    for key, label in labels.items():
+        row = report["sections"][key]
+        if row is None:
+            missing.append(label)
+            continue
+        if row.get("empty"):
+            label += " (empty)"
+        print(f"  {label} · {observation_time(row['observed_at'])} · {plain(row['source'] or 'Source unknown')}")
+    if missing:
+        print("No reading saved for " + ", ".join(missing) + ".")
+    print("These dates do not confirm a live connection.")
+
+
 def session_changes(args: argparse.Namespace, query: str) -> None:
     """Keep the original cutoff and resolved planet when the player pages through reports."""
     uid, server = args.uid, args.server
@@ -2088,6 +2111,7 @@ def session_changes(args: argparse.Namespace, query: str) -> None:
 def session_help() -> None:
     """Show command examples on demand so the next move stays in view."""
     print("Try 'changes today', 'changes yesterday' or 'changes 2026-03-01 09:00' in local time.")
+    print("Type 'dates' to see when each section of this planet was last observed.")
     print("Type 'checkin' for web rewards or 'checkin 3' for the next one after three claims.")
     print("Use 'estimate' for a visit-only time, 'estimate reset' to restore one or 'estimate off' to restore all.")
     print("Use 'first' to preview and choose a first goal or 'first off' to use the usual order.")
@@ -2151,6 +2175,15 @@ def session_choice(args, first, remaining, reopen, plan: dict) -> str:
                 continue
             if command == "changes":
                 session_changes(args, query.strip())
+                continue
+            if choice == "dates":
+                roles = matching_roles(args)
+                if len(roles) == 1:
+                    show_reading_dates(roles[0])
+                elif roles:
+                    print("Open one saved planet to check its reading dates.")
+                else:
+                    print("Save a Planet Card to check its dates.")
                 continue
             if command == "checkin":
                 session_check_in(query.strip())
@@ -2388,6 +2421,7 @@ def main(argv=None):
     parser.add_argument("--keep", nargs=2, metavar=("ITEM_ID", "QUANTITY"), action="append",
                         help="Reserve this many units of a recorded bag item before pricing a sale. Repeat for other items.")
     commands = parser.add_subparsers(dest="command")
+    dates = commands.add_parser("dates", help="Show the latest dated source for each section of one saved planet")
     changes = commands.add_parser("changes", help="Compare saved planet progress, Neighbors, crop bids and shop shelves")
     changes.add_argument("--source", choices=get_args(ReadingSource), help="Filter planet counters only")
     changes.add_argument("--collection-offset", type=int, default=0, help="Skip this many collection reports after --since")
@@ -2488,7 +2522,7 @@ def main(argv=None):
         os.environ["PETIT_STATE_DIR"] = str(args.state_dir.resolve())
     if args.choose_planet:
         choose_planet_for_session(args)
-    if args.command in {"bag", "visit", "recipe", "changes"}:
+    if args.command in {"bag", "visit", "recipe", "changes", "dates"}:
         if any(value is not None for value in (args.minutes, args.reward, args.sell, args.birthdays_on, args.visits_since)):
             parser.error("Use session planning options when opening a plan.")
         if args.command == "changes":
@@ -2498,6 +2532,8 @@ def main(argv=None):
                 changes.error("Use a nonnegative --collection-offset with --since.")
             print(display_changes(get_returning_player_brief(args.since, args.uid, args.server, source=args.source,
                                                              collection_offset=args.collection_offset)))
+        elif args.command == "dates":
+            show_reading_dates(selected_role(args, dates))
         elif args.command == "recipe":
             role = selected_role(args, recipe)
             try:

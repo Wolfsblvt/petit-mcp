@@ -302,6 +302,8 @@ You can read the same plan from source with `uv run petit-plan --state-dir PATH`
 
 Try `uv run petit-plan --minutes 15 --subgroup flowers 9 --subgroup fish 0` before signing in. Each count is a discovery total in your Omnidex. You can also give `insects`, `shore-dwellers` or `crops`. Leave unknown totals out. These counts request reward advice for this session and require an internet connection to check the public thresholds.
 
+Type `dates` to see the latest saved source and local time for each section of the selected planet without losing your place in the comparison. A newer profile can arrive without a Neighbor list. An empty list has its own date. You can also run `uv run petit-plan --uid 42 --server garden dates` with your own UID and server.
+
 In **My Play Plan.cmd** or an interactive visit, type `changes today` or `changes yesterday` to compare readings since local midnight on that date. For a particular time, try `changes 2026-03-01 09:00` in your computer's time zone or `changes 2026-03-01T08:00Z` in UTC. Use `changes next` and `changes previous` for more collection reports on the same planet. Entering a new visit length keeps your place. Plain `changes` goes back to the latest two readings per section.
 
 From a terminal, run `uv run petit-plan --state-dir PATH changes`, or `Runtime\python.exe companion.py plan changes` from the Windows companion. Each section compares its latest two saved readings. For a particular visit, use `changes --since 2026-03-02T09:00:00+01:00`. If you have several planets, put `--uid UID --server SERVER` before `changes`. Crop bids and shop shelves use the collector's own readings even when you haven't picked a planet.

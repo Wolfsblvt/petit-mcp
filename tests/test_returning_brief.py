@@ -42,6 +42,25 @@ class ReturningBrief(unittest.TestCase):
         self.assertEqual(list_collection_entries(**role, state="wanted", since=since)["entries"], [])
         self.assertEqual(list_collection_entries(**role, since=since)["entries"][0]["note"], "Private pier")
 
+    def test_terminal_dates_show_only_the_selected_planet_and_keep_roster_names_private(self):
+        role = {"uid": "42", "server": "garden"}
+        old = "2026-03-01T10:00:00+02:00"
+        latest = "2026-03-02T09:00:00Z"
+        self.book.remember({"role": role, "source": "HoYoLAB Planet Card", "observed_at": old,
+                            "facts": {"neighbors": {"entries": [{"name": "Vale"}]}}})
+        self.book.remember({"role": role, "source": "HoYoLAB Battle Chronicle", "observed_at": latest,
+                            "facts": {"profile": {"level": 1}, "omnidex": {"categories": []}}})
+        self.book.remember({"role": {**role, "server": "hill"}, "source": "Other source", "observed_at": latest,
+                            "facts": {"neighbors": {"entries": []}}})
+        with redirect_stdout(StringIO()) as output:
+            play.main(["--uid", "42", "--server", "garden", "dates"])
+        dates = output.getvalue()
+        self.assertIn(f"Neighbor list · {play.observation_time(old)} · HoYoLAB Planet Card", dates)
+        self.assertIn(f"Profile · {play.observation_time(latest)} · HoYoLAB Battle Chronicle", dates)
+        self.assertIn("Omnidex categories (empty)", dates)
+        self.assertNotIn("Vale", dates)
+        self.assertNotIn("Other source", dates)
+
     def test_terminal_can_page_past_a_batch_with_one_timestamp(self):
         role = {"uid": "123", "server": "test"}
         self.book.remember({"role": role, "observed_at": "2026-03-01T10:00:00Z", "facts": {"profile": {"level": 1}}})
@@ -59,7 +78,7 @@ class ReturningBrief(unittest.TestCase):
         self.assertIn("--collection-offset 0", second.getvalue())
         self.assertNotIn("Orchid 24", second.getvalue())
 
-        commands = ["changes next", "changes 2026-03-01T10:00Z", "changes bad-date", "5",
+        commands = ["changes next", "changes 2026-03-01T10:00Z", "changes bad-date", "5", "dates",
                     "changes next", "changes previous", "changes", "changes next", ""]
         with patch("builtins.input", side_effect=commands), redirect_stdout(StringIO()) as visit:
             play.main(["--interactive", "--uid", "123", "--server", "test"])
@@ -68,6 +87,7 @@ class ReturningBrief(unittest.TestCase):
         self.assertEqual(output.count("Wanted · Orchid 25"), 1)
         self.assertEqual(output.count("No next page"), 2)
         self.assertIn("Try 'changes yesterday',", output)
+        self.assertIn("Latest saved readings for UID 123 | server test", output)
         self.assertIn("type 'changes next'", output)
         self.assertIn("type 'changes previous'", output)
         self.assertNotIn("--collection-offset", output)
