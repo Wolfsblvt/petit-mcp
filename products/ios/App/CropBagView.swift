@@ -6,6 +6,7 @@ struct CropBagView: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let sample: Bool
+    var seedGap: Int?
     @State private var plan: PlayGoals?
     @State private var shop: HomeShopReading?
     @State private var editor: CropDraft?
@@ -14,6 +15,18 @@ struct CropBagView: View {
     var body: some View {
         List {
             if let plan {
+                if let seedGap {
+                    Section("Seed shopping") {
+                        Text("You need \(seedGap) more Dough for the full order.")
+                        if plan.cropBag.isEmpty {
+                            Text("Count a crop below to check how much of it you’d need to sell.")
+                        } else {
+                            NavigationLink("Compare surplus for seeds") {
+                                BagSaleView(plan: plan, shop: shop, sample: sample, target: String(seedGap))
+                            }
+                        }
+                    }
+                }
                 Section {
                     Button("Record a crop count") { editor = CropDraft() }
                     ForEach(plan.cropBag) { crop in
@@ -32,7 +45,7 @@ struct CropBagView: View {
                 } header: { Text("Counts you reported") } footer: {
                     if let role = scope.role { Text("Planet \(role.uid) · \(role.server)") }
                 }
-                if !plan.cropBag.isEmpty {
+                if seedGap == nil && !plan.cropBag.isEmpty {
                     NavigationLink("Compare bag at home shop") { BagSaleView(plan: plan, shop: shop, sample: sample) }
                 }
             } else if error == nil { ProgressView("Opening crop bag…") }

@@ -97,6 +97,7 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertFalse(trip.contains("player count"))
         let estimate = try await catalogue.perform("plan_seed_shopping", argumentsJSON: #"{"crops":{"Sunbean":2}}"#)
         XCTAssertTrue(estimate.contains("short by 14"), estimate)
+        XCTAssertFalse(estimate.contains("plan_bag_sale"))
         XCTAssertTrue(estimate.contains(count), estimate)
         XCTAssertFalse(estimate.contains("Skip Sunbean"))
         let other = try await journal.read(.init(journalID: UUID(), role: role))
@@ -122,6 +123,33 @@ final class PublicGuideTests: XCTestCase {
         await session.close()
     }
 
+    func testSeedShortfallLeadsToASurplusSaleWithoutChangingTheBag() async throws {
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
+        let now = Date()
+        let shop = HomeShopReading(observedAt: now, endsAt: now.addingTimeInterval(3600),
+                                   bids: [.init(itemID: "001", name: "Pear", unitPrice: 3)],
+                                   board: CropBoard(observedAt: now, rowsSeen: 1, offers: [
+                                    .init(itemID: "001", code: "Hill", unitPrice: 5, name: "Pear")]))
+        let plan = try await journal.recordCrop(itemID: "001", name: "Pear", quantity: 6, in: scope)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, homeShop: shop,
+                                                        gradeReader: fixtureReader())
+        let catalogue = try await session.catalogue()
+        let estimate = try await catalogue.perform("plan_seed_shopping", argumentsJSON:
+            #"{"crops":{"Sunbean":2},"available_dough":5}"#)
+        XCTAssertTrue(estimate.contains("plan_bag_sale with target_dough 9"), estimate)
+        let sale = try await catalogue.perform("plan_bag_sale", argumentsJSON: #"{"target_dough":9,"keep":{"001":4}}"#)
+        XCTAssertTrue(sale.contains("Target 9 Dough · 2 units"), sale)
+        XCTAssertTrue(sale.contains("Total: 10 Dough"), sale)
+        let overLimit = try await catalogue.perform("plan_seed_shopping", argumentsJSON:
+            #"{"crops":{"Sunbean":3},"available_dough":5}"#)
+        XCTAssertFalse(overLimit.contains("plan_bag_sale"), overLimit)
+        let after = try await journal.read(scope)
+        XCTAssertEqual(after.cropBag, plan.cropBag)
+        XCTAssertNil(after.dough)
+        await session.close()
+    }
+
     func testSeedOptionsKeepTheOtherCropsAndRespectListedLimits() throws {
         let data = Data(#"""
         {"sections":[{"id":"crops","rows":[
@@ -132,11 +160,18 @@ final class PublicGuideTests: XCTestCase {
         let table = try JSONDecoder().decode(CropTable.self, from: data)
         let choices = table.seedEstimate(["Wheat": 3, "Rice": 2], availableDough: 9)
         XCTAssertNil(choices.mix)
+        XCTAssertEqual(choices.fundingGap, 3)
+        XCTAssertEqual(table.seedEstimate(["Rice": 1], availableDough: 0).fundingGap, 3)
+        XCTAssertNil(table.seedEstimate(["Rice": 1], availableDough: nil).fundingGap)
+        XCTAssertNil(table.seedEstimate(["Rice": 1], availableDough: 3).fundingGap)
+        XCTAssertNil(table.seedEstimate(["Rice": 1, "Other": 2], availableDough: 0).fundingGap)
+        XCTAssertNil(table.seedEstimate(["Rice": Int.max], availableDough: 0).fundingGap)
         XCTAssertEqual(choices.options.map(\.label), [
             "Keep 1 × Rice · 9 Dough total · 0 left", "Keep 1 × Wheat · 8 Dough total · 1 left"])
         let skip = table.seedEstimate(["Wheat": 1, "Rice": 1], availableDough: 2)
         XCTAssertEqual(skip.options.map(\.label), ["Skip Rice · 2 Dough total · 0 left"])
         let limited = table.seedEstimate(["Wheat": 5, "Rice": 1], availableDough: 12)
+        XCTAssertNil(limited.fundingGap)
         XCTAssertEqual(limited.options.map(\.label), ["Keep 4 × Wheat · 11 Dough total · 1 left"])
         let both = table.seedEstimate(["Wheat": 5, "Rice": 6], availableDough: 20)
         XCTAssertTrue(both.options.isEmpty)

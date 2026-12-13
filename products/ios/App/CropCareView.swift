@@ -183,6 +183,11 @@ private struct SeedShoppingView: View {
                 ForEach(lines.indices, id: \.self) { i in
                     Text(lines[i]).font(i == 0 ? .headline : .body).textSelection(.enabled)
                 }
+                if let gap = result.fundingGap, plan != nil {
+                    NavigationLink("Find \(gap) Dough in my crop bag") {
+                        CropBagView(journal: journal, scope: scope, sample: sample, seedGap: gap)
+                    }
+                }
             }
             if !result.options.isEmpty {
                 Section("Change one quantity to fit") {

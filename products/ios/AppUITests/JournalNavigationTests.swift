@@ -197,6 +197,24 @@ final class JournalNavigationTests: XCTestCase {
         budget.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2))
         app.buttons["Done"].tap()
         XCTAssertTrue(app.staticTexts["Reference total · 7 Dough · short by 7"].waitForExistence(timeout: 5))
+        app.buttons["Find 7 Dough in my crop bag"].tap()
+        app.buttons["Record a crop count"].tap()
+        app.buttons["Choose from shop"].tap()
+        app.buttons["shop-grade-sample-wheat"].tap()
+        let units = app.textFields["Units counted"]
+        units.tap()
+        units.typeText("3")
+        app.buttons["Save"].tap()
+        app.buttons["Compare surplus for seeds"].tap()
+        let target = app.textFields["Dough to raise (optional)"]
+        XCTAssertTrue(target.waitForExistence(timeout: 5))
+        XCTAssertEqual(target.value as? String, "7")
+        let offer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Target 7 Dough · 1 unit", "Total: 17 Dough")).firstMatch
+        XCTAssertTrue(offer.waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Reference total · 7 Dough · short by 7"].waitForExistence(timeout: 5))
     }
 
     func testSnowfallBudgetBecomesAnEditableGoal() {

@@ -341,7 +341,8 @@ public struct LocalPlanetSession: Sendable {
                 if scope.role != nil && args["available_dough"] == nil {
                     saved = try await goals.read(scope).dough
                 }
-                let report = try await FarmingLookup.shoppingReport(args, reader: gradeReader, saved: saved)
+                let report = try await FarmingLookup.shoppingReport(args, reader: gradeReader, saved: saved,
+                    canPriceBag: tools.contains { $0.name == CropBagTools.sale.name })
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == FarmingLookup.tool.name {
