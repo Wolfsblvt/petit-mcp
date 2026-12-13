@@ -62,7 +62,7 @@ If several planets match, choose one first. Tell the assistant which tasks are o
 
 Choose **Find shared objectives** to look for one activity on multiple boards. Try entering “wheel” first to narrow the results. Tick only the counters you see in the game and choose **Add to plan**. Assistants can use `search_daily_tasks` with `shared_only: true` and an optional query and board.
 
-If the guide stops responding, the card keeps your reported titles, sets and checkmarks. You can still mark, reopen or remove each task. Check objectives and rewards in game until the guide returns.
+Use **Add a task by name** to enter a board, title and optional set number directly. Choose **Add this task** to share it with your assistant for this visit. If the guide stops responding, the card keeps your reported titles, sets and checkmarks. You can still mark, reopen or remove each task. Check objectives and rewards in game until the guide returns.
 
 Expand **Your task boards** to see which counters share an objective. Choose the matching set for a repeated title, then use **Mark done**, **Reopen** or **Remove** to replan. Check each board separately. If the Bazaar credited a task, enter the new completed count and press **Update total** to see the next milestone. The card never increments that total on its own.
 

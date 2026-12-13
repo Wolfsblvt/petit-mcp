@@ -6,10 +6,24 @@
             <input id="task-query" type="search" maxlength="300" placeholder="Try wheel or fishing">
             <button type="button" id="find-tasks">Search</button>
           </div>
-          <button type="button" id="shared-tasks">Find shared objectives</button>
+          <div class="options"><button type="button" id="shared-tasks">Find shared objectives</button></div>
           <p id="task-feedback" role="status" class="source"></p>
           <div id="task-matches"></div>
           <div class="options"><button type="button" id="add-tasks" hidden>Add to plan</button></div>
+          <details id="manual-task">
+            <summary>Add a task by name</summary>
+            <form id="task-entry">
+              <label for="entry-board">Board</label>
+              <select id="entry-board" required><option value="">Choose a board</option></select>
+              <label for="entry-title">Task title in game</label>
+              <input id="entry-title" required maxlength="300" pattern=".*\S.*">
+              <label for="entry-set">Set number (optional)</label>
+              <input id="entry-set" type="number" inputmode="numeric" min="1">
+              <p class="source">Your assistant receives the task you add for this visit.</p>
+              <div class="options"><button type="submit">Add this task</button></div>
+              <p id="entry-feedback" role="status" class="source"></p>
+            </form>
+          </details>
         </fieldset>
       </details>
     <script>
@@ -17,6 +31,9 @@
       mingle: "Mingle", "bazaar-first-tasks": "First Bazaar tasks"};
     const taskQuery = document.getElementById("task-query");
     const addTasks = document.getElementById("add-tasks");
+    const taskEntry = document.getElementById("task-entry");
+    const entryBoard = document.getElementById("entry-board");
+    for (const [id, label] of Object.entries(names)) entryBoard.add(new Option(label, id));
     let listedTasks = [];
     let applyTasks;
     let footprintsOnly;
@@ -24,6 +41,10 @@
       const search = byId("task-search");
       search.hidden = !enabled;
       byId("shared-tasks").hidden = onlyFootprints;
+      byId("manual-task").hidden = onlyFootprints;
+      byId("manual-task").open = false;
+      taskEntry.reset();
+      byId("entry-feedback").textContent = "";
       search.open = false;
       clearMatches();
       taskQuery.value = "";
@@ -45,7 +66,8 @@
     function showMatches(data, shared = false) {
       const feedback = byId("task-feedback");
       if (data?.status !== "ok" || !Array.isArray(data.matches)) {
-        feedback.textContent = "Couldn’t load the task guide. Try again or tell your assistant what you see.";
+        feedback.textContent = footprintsOnly ? "Couldn’t load the task guide. Try again or tell your assistant what you see."
+          : "Couldn’t load the task guide. Try again or add a task by name.";
         return;
       }
       const matches = footprintsOnly ? data.matches.filter(t => t.snowfall_archiboos) : data.matches;
@@ -76,16 +98,31 @@
       addTasks.hidden = false;
       addTasks.disabled = true;
       byId("task-matches").onchange = () => { addTasks.disabled = !chosen().length; };
-      addTasks.onclick = () => {
-        const report = toolArguments.checklist ?? {};
-        const tasks = [...(report.tasks ?? []), ...chosen()];
-        if (tasks.length > 100) {
-          feedback.textContent = "A plan holds up to 100 tasks. Remove some or select fewer.";
-          return;
-        }
-        applyTasks({...report, tasks});
-      };
+      addTasks.onclick = () => appendTasks(chosen(), feedback);
     }
+    function appendTasks(additions, feedback) {
+      const report = toolArguments.checklist ?? {};
+      const tasks = [...(report.tasks ?? []), ...additions];
+      if (tasks.length > 100) {
+        feedback.textContent = "A plan holds up to 100 tasks. Remove some or select fewer.";
+        return;
+      }
+      applyTasks({...report, tasks});
+    }
+    taskEntry.addEventListener("submit", event => {
+      event.preventDefault();
+      const feedback = byId("entry-feedback");
+      const task = {board: entryBoard.value, title: byId("entry-title").value.trim()};
+      const set = byId("entry-set");
+      if (set.value) task.set_number = set.valueAsNumber;
+      const existing = toolArguments.checklist?.tasks ?? [];
+      if (existing.some(t => t.board === task.board && t.title.trim().toLowerCase() === task.title.toLowerCase()
+          && (t.set_number ?? null) === (task.set_number ?? null))) {
+        feedback.textContent = "Already on your checklist. Check the board and set number.";
+        return;
+      }
+      appendTasks([task], feedback);
+    });
     function findTasks(shared = false) {
       const query = taskQuery.value.trim();
       if (!query && !shared) { taskQuery.focus(); return; }
@@ -101,7 +138,7 @@
     document.getElementById("find-tasks").addEventListener("click", () => findTasks());
     document.getElementById("shared-tasks").addEventListener("click", () => findTasks(true));
     function setLabel(task) {
-      const sets = task.listed_sets ?? [];
+      const sets = task.listed_sets ?? (task.set_number ? [task.set_number] : []);
       return sets.length ? (sets.length === 1 ? "Set " : "Sets ") + sets.join(", ") : "";
     }
     </script>

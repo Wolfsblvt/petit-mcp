@@ -26,6 +26,15 @@ def task(board, title, **fields):
 
 
 class DailyTaskPlan(unittest.IsolatedAsyncioTestCase):
+    async def test_same_objective_in_different_sets_keeps_independent_checkmarks(self):
+        report = daily_tasks.Checklist(tasks=[task("footprints", "Wheel", set_number=1),
+                                              task("footprints", "Wheel", set_number=3, done=True),
+                                              task("footprints", "Play the wheel", set_number=3)])
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": TABLE}):
+            daily = await daily_tasks.plan(report, "eng")
+        self.assertEqual(daily["activities"][0]["tasks"][0]["report_indices"], [0])
+        self.assertEqual(daily["reported_done"][0]["report_indices"], [1, 2])
+
     async def test_shared_objectives_keep_other_boards_but_never_count_two_sets_as_two_boards(self):
         table = {"sections": [{"id": "footprints", "rows": [
             *TABLE["sections"][0]["rows"], row("Pond again", "Catch fish", 2)]}, *TABLE["sections"][1:]]}

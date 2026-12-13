@@ -695,7 +695,8 @@
         if (!editable || !indices?.length || !indices.every(i => report.tasks?.[i]?.board === task.board)) return;
         const button = element("button", label);
         button.type = "button";
-        button.setAttribute("aria-label", label + " · " + (names[task.board] || task.board) + " · " + task.title);
+        button.setAttribute("aria-label", [label, names[task.board] || task.board, task.title, setLabel(task)]
+          .filter(Boolean).join(" · "));
         button.addEventListener("click", () => {
           const tasks = changes
             ? report.tasks.map((original, i) => indices.includes(i) ? {...original, ...changes} : original)
@@ -717,7 +718,7 @@
         const list = element("ul");
         tasks.forEach((task, index) => {
           const label = task.done ? "Done" : "Open";
-          const row = entry({...task, listed_sets: task.set_number ? [task.set_number] : []}, label + " · " + task.title);
+          const row = entry(task, label + " · " + task.title);
           const original = report?.tasks?.[index];
           if (original?.title === task.title && (original.set_number ?? null) === (task.set_number ?? null)
               && Boolean(original.done) === task.done) {

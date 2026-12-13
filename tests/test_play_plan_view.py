@@ -442,6 +442,46 @@ async def browser_specimen():
                         await deliver(id=call["id"], result=await offline_result())
                         await page.wait_for_function("n => requests.length === n + 2", arg=before)
                         assert await frame.get_by_role("button", name="Mark done · Mingle").is_visible()
+                    # A player can also add a reported task when the catalogue cannot supply matches.
+                    await frame.get_by_text("Find tasks for this visit").click()
+                    await frame.get_by_text("Add a task by name").click()
+                    await frame.get_by_role("combobox", name="Board", exact=True).select_option("footprints")
+                    await frame.get_by_role("textbox", name="Task title in game").fill(" Wheel ")
+                    number = frame.get_by_role("spinbutton", name="Set number (optional)")
+                    await number.fill("1")
+                    submit = frame.get_by_role("button", name="Add this task")
+                    before = await page.evaluate("requests.length")
+                    await submit.click()
+                    await frame.get_by_text("Already on your checklist.", exact=False).wait_for()
+                    assert await page.evaluate("requests.length") == before
+                    await number.fill("3")
+                    await submit.click()
+                    await page.wait_for_function("n => requests.length === n + 1", arg=before)
+                    call = await page.evaluate("requests.at(-1)")
+                    report["tasks"].append({"board": "footprints", "title": "Wheel", "set_number": 3})
+                    assert call["params"]["arguments"] == {**visit, "checklist": report}
+                    await deliver(id=call["id"], result=await offline_result())
+                    await page.wait_for_function("n => requests.length === n + 2", arg=before)
+                    # The guide returns with the same objective in both sets. Completing one leaves the other open.
+                    wheel = " · Footprints · Wheel · Set "
+                    before = await page.evaluate("requests.length")
+                    await frame.get_by_role("button", name="Mark done" + wheel + "3", exact=True).click()
+                    await page.wait_for_function("n => requests.length === n + 1", arg=before)
+                    call = await page.evaluate("requests.at(-1)")
+                    report["tasks"][2]["done"] = True
+                    assert call["params"]["arguments"] == {**visit, "checklist": report}
+                    table["sections"][0]["rows"].append({"task": {"eng": "Wheel"},
+                                                        "goal": {"eng": "Play the wheel"}, "set": 3})
+                    moves = []
+                    with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": table}):
+                        boards = await daily_tasks.include(moves, daily_tasks.Checklist(**report), "deu")
+                    await deliver(id=call["id"], result={"structuredContent": {
+                        "recommendations": moves, "daily_plan": boards, "session_plan": {
+                            "planned_minutes": 0, "remaining_minutes": 10, "available_minutes": 10}}})
+                    await page.wait_for_function("n => requests.length === n + 2", arg=before)
+                    assert await frame.get_by_role("button", name="Mark done" + wheel + "1", exact=True).is_visible()
+                    assert await frame.get_by_role("button", name="Reopen" + wheel + "3", exact=True).is_visible()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     await page.evaluate("n => requests.splice(n)", prior_requests)
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
                         "recommendations": rows, **omnidex_rewards.prioritize(rows, {"status": "rate_limited"})}})

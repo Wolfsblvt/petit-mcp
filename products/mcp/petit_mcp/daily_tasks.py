@@ -156,14 +156,14 @@ async def plan(report: Checklist, language):
                                "choices": [entry for _, entry in options]})
             continue
         objective, entry = options[0]
-        identity = (task.board, entry["title"], objective)
-        # A player can name the same task by title and by objective. Reopening must update both reports.
+        # A title and its objective can name the same counter, but different sets tick independently.
+        identity = (task.board, entry["title"], objective, tuple(entry.get("listed_sets", ())))
         current = resolved.setdefault(identity, {**entry, "done": False, "report_indices": []})
         current["report_indices"].append(index)
         current["done"] |= task.done
 
     groups = {}
-    for (board, title, objective), entry in resolved.items():
+    for (board, title, objective, _), entry in resolved.items():
         if not entry["done"]:
             group = groups.setdefault(objective or (board, title), {"action": entry["action"], "tasks": []})
             group["tasks"].append(entry)
