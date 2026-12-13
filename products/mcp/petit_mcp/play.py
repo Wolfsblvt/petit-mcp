@@ -285,6 +285,8 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
         lines.append(plain(plan["reward_message"]))
     for index, rec in enumerate(plan["recommendations"], 1):
         lines.extend(["", f"{index}. {plain(rec['action'])}", "   " + plain(rec["reason"])])
+        if interactive and plan.get("suggest_task_search"):
+            lines.append("   Type 'tasks' to find an objective on your boards.")
         evidence = plain(rec["source"] or "Source unavailable")
         if rec.get("goal_id") and rec.get("estimated_minutes") is not None:
             evidence += " | " + minutes_text(rec["estimated_minutes"])

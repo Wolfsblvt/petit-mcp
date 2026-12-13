@@ -1269,6 +1269,7 @@
       const daily = plan.daily_plan;
       const listed = [...(daily?.activities ?? []).flatMap(a => a.tasks), ...(daily?.reported_done ?? [])];
       presentTaskSearch(listed, editable, checklist => choose("your updated boards", {checklist}));
+      if (editable && plan.suggest_task_search) byId("task-search").open = true;
       const labels = plan.recorded_harvest?.labels ?? plan.harvest_comparison?.boards?.map(b => b.label) ?? [];
       showPickers(roles, selected ?? (roles.length === 1 ? roles[0] : null), labels, plan.shop_label);
       byId("bag").replaceChildren(...bagPacking(plan.recorded_harvest,

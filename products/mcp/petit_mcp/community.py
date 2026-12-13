@@ -1612,12 +1612,16 @@ def application(settings: CommunitySettings, keys=None):
         if snowfall_invitation is not None:
             suggestions.insert(0, snowfall.invitation_move(snowfall_invitation, datetime.now(UTC)))
         action = None
-        if not suggestions and active and len(goals["skipped_goals"]) == len(active):
+        suggest_tasks = not suggestions and not active and checklist is None
+        if suggest_tasks:
+            action = daily_tasks.FIRST_VISIT + " Match your open tasks and check each counter in game."
+        elif not suggestions and active and len(goals["skipped_goals"]) == len(active):
             action = "You skipped every open goal for this visit. Bring a goal back or choose a new activity."
         elif not suggestions:
             action = ("Choose a goal to split into a shorter step or give it a time estimate." if active else
                       "Name a creature to find or a dish to cook. You can look these up before sharing a planet.")
         return {"recommendations": suggestions, **goals, "session_settings": settings,
+                "suggest_task_search": suggest_tasks,
                 **({"shop_label": shop_label} if shop_label is not None else {}),
                 **({"target_dough": target_dough} if target_dough is not None else {}),
                 **({"crafts_before_sale": crafts_before_sale} if crafts_before_sale else {}),

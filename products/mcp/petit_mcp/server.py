@@ -917,7 +917,11 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     plot_plan = await farming.include(suggestions, plot, language) if plot is not None else None
     if snowfall_invitation is not None:
         suggestions.insert(0, snowfall.invitation_move(snowfall_invitation, datetime.now(UTC)))
-    if not suggestions and active and len(goals["skipped_goals"]) == len(active):
+    suggest_tasks = not suggestions and not active and checklist is None
+    if suggest_tasks:
+        suggestions.append({"action": daily_tasks.FIRST_VISIT, "source": "planning suggestion",
+                            "reason": "One activity may count on both boards. Match your open tasks and check each counter in game."})
+    elif not suggestions and active and len(goals["skipped_goals"]) == len(active):
         suggestions.append({"action": "Bring a goal back or choose a new activity.",
                             "source": "player goals", "reason": "You skipped every open goal for this visit."})
     if not suggestions:
@@ -926,6 +930,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
         suggestions.append({"action": action, "source": "planning suggestion",
                             "reason": "No recorded goal fits the supplied time." if active else "Your journal has no open goals yet."})
     return {"recommendations": suggestions, **goals, "session_settings": settings, "market_status": shop["status"],
+            "suggest_task_search": suggest_tasks,
             **({"target_dough": target_dough} if target_dough is not None else {}),
             **({"crafts_before_sale": crafts_before_sale} if crafts_before_sale else {}),
             **({"seed_plan": shopping} if shopping is not None else {}),

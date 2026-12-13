@@ -25,6 +25,13 @@ class TerminalPlan(unittest.TestCase):
             play.main(args)
         return output.getvalue()
 
+    def test_empty_visit_offers_board_matching_without_assuming_open_tasks(self):
+        with patch("builtins.input", return_value=""), patch("petit_mcp.catalogue.fetch") as fetch:
+            output = self.run_plan("--interactive")
+        fetch.assert_not_called()
+        self.assertIn("Check Footprints and Mingle", output)
+        self.assertIn("Type 'tasks'", output)
+
     def test_saved_web_status_does_not_decide_the_next_monthly_reward(self):
         calendar = [SimpleNamespace(name="Pear", amount=3), SimpleNamespace(name="Tea", amount=1)]
         public = SimpleNamespace(get_monthly_rewards=AsyncMock(return_value=calendar))

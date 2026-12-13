@@ -761,7 +761,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 busy = await answer(reader, "get_shared_shop", {"label": "garden"})
                 self.assertEqual(busy["last_reported_failure"]["reason"], "profile_in_use")
                 self.assertEqual(busy["facts"], failed["facts"])
-                self.assertEqual((await answer(alice, "what_should_i_do_next"))["recommendations"], [])
+                start = await answer(alice, "what_should_i_do_next")
+                self.assertEqual(start["recommendations"], [])
+                self.assertTrue(start["suggest_task_search"])
+                self.assertIn("Check Footprints and Mingle", start["action"])
                 for token, workspace, day, value in [(bob, other, 1, 4), (alice, mine, 2, 8)]:
                     await answer(token, "share_home_shop", {"shop": display(day, value, 4102444800), "expected_workspace": workspace})
                 conflict = await answer(alice, "share_home_shop", {"shop": display(2, 20, 4102444800), "expected_workspace": mine})
@@ -1319,6 +1322,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 plans = await asyncio.gather(*(answer(t, "what_should_i_do_next", {"minutes": 10}) for t in (alice, bob)))
                 self.assertEqual(plans[0]["recommendations"][0]["action"], "Plant carrots")
                 self.assertEqual(plans[1]["recommendations"], [])
+                self.assertFalse(plans[1]["suggest_task_search"])
                 self.assertEqual(plans[0]["session_plan"]["remaining_minutes"], 5)
                 self.assertEqual(plans[1]["session_plan"]["remaining_minutes"], 10)
                 for goal_id, expected in (("garden", "completed"), ("garden", "completed"), ("absent", "not_found")):

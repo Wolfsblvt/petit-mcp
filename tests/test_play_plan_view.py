@@ -52,6 +52,8 @@ async def browser_specimen():
         async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
             await client.initialize()
             source = (await client.read_resource("ui://petit-planet/play-plan-v1.html")).contents[0].text
+            start = await client.call_tool("what_should_i_do_next", {"minutes": 10})
+            assert not start.isError and start.structuredContent["suggest_task_search"]
             for server, count in [("garden", 4), ("hill", 9)]:
                 saved = await client.call_tool("record_bag_counts", {"uid": "42", "server": server, "counts": {"crop.1": count}})
                 assert not saved.isError
@@ -77,13 +79,18 @@ async def browser_specimen():
                         await iframe.evaluate("(f,m)=>f.contentWindow.postMessage(m,'*')", {"jsonrpc": "2.0", **message})
                     await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
                     await page.wait_for_function("window.ready")
-                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": result.structuredContent})
                     frame = page.frame_locator("iframe")
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": result.structuredContent})
                     await frame.get_by_text("Tell your assistant which UID and server to use.").wait_for()
                     assert await frame.get_by_role("button").count() == 0
                     assert not await frame.locator("#duration").is_visible()
                     assert not await frame.locator("#counts").is_visible()
                     assert not await frame.locator("#round").is_visible()
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": {"minutes": 10}})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": start.structuredContent})
+                    await frame.get_by_role("searchbox", name="Task, objective or board").wait_for()
+                    assert "Footprints and Mingle" in await frame.locator("h1").inner_text()
+                    assert await page.evaluate("requests.length") == 0
                     await deliver(method="ui/notifications/tool-input", params={"arguments": original})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": result.structuredContent})
                     pick = frame.get_by_role("button", name="42 · hill")
@@ -144,6 +151,7 @@ async def browser_specimen():
                     await deliver(method="ui/notifications/tool-input", params={"arguments": options})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": full.structuredContent})
                     await frame.get_by_role("heading", name="Plant fruit").wait_for()
+                    assert not await frame.get_by_role("searchbox", name="Task, objective or board").is_visible()
                     # Return to the same plan after trying a different first move with no journal edits.
                     await page.evaluate("window.beforeSkip=requests; window.requests=[]")
                     await frame.get_by_text("Choose a first goal", exact=True).click()

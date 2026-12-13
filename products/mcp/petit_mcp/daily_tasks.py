@@ -9,6 +9,8 @@ from .collection import Name
 from .farming import named, rows
 from .omnidex_rewards import thresholds
 
+FIRST_VISIT = "Check Footprints and Mingle for a shared objective."
+
 Board = Literal["footprints", "footprints-starter", "mingle", "bazaar-first-tasks"]
 BOARD_NAMES = {"footprints": "Footprints", "footprints-starter": "Starter Footprints",
                "mingle": "Mingle", "bazaar-first-tasks": "First Bazaar"}

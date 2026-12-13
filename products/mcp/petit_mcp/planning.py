@@ -119,6 +119,7 @@ class PlayPlan(GoalPlan):
     crafts_before_sale: NotRequired[dict[str, int] | None]
     harvest_comparison: NotRequired[dict[str, Any] | None]
     daily_plan: NotRequired[dict[str, Any] | None]
+    suggest_task_search: NotRequired[bool]
     plot_plan: NotRequired[dict[str, Any] | None]
     outing_plan: NotRequired[dict[str, Any] | None]
     birthday_plan: NotRequired[dict[str, Any] | None]
