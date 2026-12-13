@@ -616,7 +616,7 @@ final class JournalNavigationTests: XCTestCase {
         let minimum = app.textFields["Minimum Dough per unit"]
         minimum.tap()
         minimum.typeText("20")
-        let history = app.staticTexts["Home bids at 20 Dough or more · 0 of 2 confirmed periods."]
+        let history = app.staticTexts["No confirmed home price periods to check against this target."]
         XCTAssertTrue(history.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertFalse(app.buttons["Stop watching Wheat"].exists)
         app.buttons["Watch this price"].tap()
@@ -805,6 +805,8 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(minimum.waitForExistence(timeout: 5))
         minimum.tap()
         minimum.typeText("20")
+        let history = app.staticTexts["Home bids at 20 Dough or more · 0 of 2 confirmed periods."]
+        XCTAssertTrue(history.waitForExistence(timeout: 5), app.debugDescription)
         app.buttons["Watch this price"].tap()
         let match = app.staticTexts["Target met · 21 Dough per unit · buyer Sample Garden"]
         XCTAssertTrue(match.waitForExistence(timeout: 5), app.debugDescription)
