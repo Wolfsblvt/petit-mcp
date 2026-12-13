@@ -1368,8 +1368,15 @@ final class JournalNavigationTests: XCTestCase {
         openSamplePlanet(in: app)
         openJournalRow("Ask about this planet", in: app)
         openJournalRow("How did my progress change over time?", in: app)
+        let report = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Showing 2 of 2 consecutive comparisons")).firstMatch
+        guard report.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         let pairs = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Open this comparison"))
-        guard pairs.element(boundBy: 1).waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        // The form may not create the links until we scroll past the timeline.
+        let later = pairs.element(boundBy: 1)
+        if !later.exists || !later.isHittable { report.swipeUp() }
+        guard later.waitForExistence(timeout: 5), pairs.firstMatch.isHittable else {
+            return XCTFail(app.debugDescription)
+        }
         pairs.firstMatch.tap()
         guard app.navigationBars["Reading changes"].waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         let delta = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "6 → 7")).firstMatch
