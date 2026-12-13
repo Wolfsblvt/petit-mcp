@@ -1396,6 +1396,44 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(app.buttons["collection-wanted-plants/sample crop bag"].exists)
     }
 
+    func testOfflineCollectionSearchStartsOverWhenTheClueChanges() {
+        let app = XCUIApplication()
+        openSamplePlanet(in: app)
+        openJournalRow("Ask about this planet", in: app)
+        guard app.buttons["What should I do next?"].waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        openJournalRow("What am I looking for?", in: app)
+        let search = app.textFields["Name or clue"]
+        guard search.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        openJournalRow("My collection notes", in: app)
+        app.buttons["Add several names"].tap()
+        let draft = app.textViews.firstMatch
+        guard draft.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        draft.tap()
+        draft.typeText("Blue fin\nBeetle\nMoth\nCarp\nSnail\nGold fish")
+        let save = app.buttons["Save 6 as wanted"]
+        for _ in 0..<4 where !save.isHittable { app.swipeUp() }
+        guard save.isHittable else { return XCTFail(app.debugDescription) }
+        save.tap()
+        guard app.buttons["collection-wanted-creatures/blue fin"].waitForExistence(timeout: 8) else {
+            return XCTFail(app.debugDescription)
+        }
+        goBack(in: app)
+        let next = app.buttons["Next reports"]
+        guard next.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        if !next.isHittable { app.swipeUp() }
+        next.tap()
+        let last = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Gold fish ·")).firstMatch
+        XCTAssertTrue(last.waitForExistence(timeout: 5), app.debugDescription)
+        if !search.isHittable { app.swipeDown() }
+        search.tap()
+        search.typeText("blue")
+        let match = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Blue fin ·")).firstMatch
+        XCTAssertTrue(match.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(last.exists)
+        XCTAssertFalse(app.buttons["Previous reports"].exists)
+        XCTAssertFalse(next.exists)
+    }
+
     func testPlanASampleCreatureOutingFromAName() {
         let app = XCUIApplication()
         app.launch()

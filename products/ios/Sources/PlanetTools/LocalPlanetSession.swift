@@ -8,6 +8,7 @@ public struct LocalPlanetSession: Sendable {
     private let server: Server
     private static let collectionKey = "planet-journal/collection"
     private static let wantedKey = "planet-journal/wanted-category"
+    private static let nextOffsetKey = "planet-journal/next-offset"
 
     private static func collectionMetadata(_ category: String?, wanted: CollectionNote.Category? = nil) -> Metadata? {
         var fields: [String: Value] = [:]
@@ -21,6 +22,7 @@ public struct LocalPlanetSession: Sendable {
         public let text: String
         public let collection: CollectionNote.Category?
         public let wantedCategory: CollectionNote.Category?
+        public let nextOffset: Int?
 
         /// A named want may fall outside the category suggested by the Planet Card.
         public var collections: Set<CollectionNote.Category> {
@@ -132,6 +134,18 @@ public struct LocalPlanetSession: Sendable {
         return try await callForReply(name, arguments: arguments)
     }
 
+    /// Search this planet's latest reports before slicing the result for the offline answer.
+    public func collectionReports(query: String, state: CollectionNote.State?, category: CollectionNote.Category?,
+                                  after: Date?, offset: Int, limit: Int) async throws -> Reply {
+        var args: [String: Value] = ["offset": .int(offset), "limit": .int(limit)]
+        let phrase = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !phrase.isEmpty { args["query"] = .string(phrase) }
+        args["state"] = state.map { .string($0.rawValue) }
+        args["category"] = category.map { .string($0.rawValue) }
+        args["since"] = after.map { .string($0.ISO8601Format()) }
+        return try await callForReply(CollectionTools.list.name, arguments: args)
+    }
+
     /// Apply a deliberate player request through MCP and return the persisted goal.
     public func changeGoal(action: String, title: String, id: String? = nil, priority: Int? = nil,
                            minutes: Int? = nil, recipeSlug: String? = nil, note: String? = nil) async throws -> String {
@@ -181,6 +195,7 @@ public struct LocalPlanetSession: Sendable {
         var lines: [String] = []
         var collection: CollectionNote.Category?
         var wantedCategory: CollectionNote.Category?
+        var nextOffset: Int?
         for case .text(let text, _, let metadata) in result.content {
             lines.append(text)
             if case .string(let category) = metadata?[Self.collectionKey] {
@@ -189,8 +204,10 @@ public struct LocalPlanetSession: Sendable {
             if case .string(let category) = metadata?[Self.wantedKey] {
                 wantedCategory = CollectionNote.Category(rawValue: category)
             }
+            if case .int(let next) = metadata?[Self.nextOffsetKey] { nextOffset = next }
         }
-        return Reply(text: lines.joined(separator: "\n"), collection: collection, wantedCategory: wantedCategory)
+        return Reply(text: lines.joined(separator: "\n"), collection: collection,
+                     wantedCategory: wantedCategory, nextOffset: nextOffset)
     }
 
     public static func open(for role: PlanetReading.Role, readings: [PlanetReading],
@@ -490,12 +507,13 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == CollectionTools.addNames.name {
                 let reply = try await CollectionTools.add(request.arguments ?? [:], journal: goals, scope: scope)
-                let metadata = Self.collectionMetadata(reply.collection?.rawValue)
+                let metadata = Self.collectionMetadata(reply.collection.rawValue)
                 return .init(content: [.text(text: reply.text, annotations: nil, _meta: metadata)])
             }
             if request.name == CollectionTools.list.name || request.name == CollectionTools.record.name {
                 let report = try await CollectionTools.report(request.name, arguments: request.arguments ?? [:], journal: goals, scope: scope)
-                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+                let metadata = report.nextOffset.map { Metadata(additionalFields: [Self.nextOffsetKey: .int($0)]) }
+                return .init(content: [.text(text: report.text, annotations: nil, _meta: metadata)])
             }
             if request.name == PantryLookup.tool.name || request.name == PantryLookup.discover.name {
                 let plan = try await goals.read(scope)

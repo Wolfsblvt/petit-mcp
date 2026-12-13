@@ -752,15 +752,54 @@ private struct JournalAnswer: View {
     @State private var options = Options()
     @State private var answer: String?
     @State private var collections: Set<CollectionNote.Category> = []
+    @State private var nextOffset: Int?
+    private let reportPageSize = 5
 
     private struct Options: Equatable {
         var minutes = ""
         var focus: CollectionFocus?
         var units = ""
         var useDate = false
-        var reportsAfter: Date?
+        var reportOffset = 0
+        var reportsAfter: Date? { didSet { reportOffset = 0 } }
+        var reportQuery = "" { didSet { reportOffset = 0 } }
+        var reportState: CollectionNote.State? { didSet { reportOffset = 0 } }
+        var reportCategory: CollectionNote.Category? { didSet { reportOffset = 0 } }
         var source: String?
         var date = Date()
+    }
+
+    @ViewBuilder private var reportFilters: some View {
+        TextField("Name or clue", text: $options.reportQuery)
+        Picker("Status", selection: $options.reportState) {
+            Text("All").tag(nil as CollectionNote.State?)
+            ForEach(CollectionNote.State.allCases, id: \.self) { state in
+                Text(state.rawValue.capitalized).tag(Optional(state))
+            }
+        }.pickerStyle(.segmented)
+        Picker("Category", selection: $options.reportCategory) {
+            Text("All categories").tag(nil as CollectionNote.Category?)
+            ForEach(CollectionNote.Category.allCases, id: \.self) { category in
+                Text(category.rawValue.capitalized).tag(Optional(category))
+            }
+        }
+        CollectionReportFilter(after: $options.reportsAfter)
+    }
+
+    private func readAnswer() async throws -> LocalPlanetSession.Reply {
+        if question.id == "list_collection_entries" {
+            return try await session.collectionReports(query: options.reportQuery, state: options.reportState,
+                                                       category: options.reportCategory, after: options.reportsAfter,
+                                                       offset: options.reportOffset, limit: reportPageSize)
+        }
+        let focus = question.id == "plan_play_session" ? visit?.collectionFocus ?? options.focus : nil
+        return try await session.reply(
+            question.id, availableMinutes: visit?.minutes ?? Int(options.minutes),
+            collectionFocus: focus?.rawValue,
+            cropUnits: Int(options.units), harvest: harvest, targetDough: targetDough,
+            since: options.useDate ? options.date.ISO8601Format() : nil,
+            source: options.source, skipGoalIDs: visit?.skipped,
+            visitEstimates: visit?.estimates, firstGoalID: visit?.firstGoalID)
     }
 
     var body: some View {
@@ -784,7 +823,7 @@ private struct JournalAnswer: View {
                         Text("Leave minutes blank for your usual budget. Changes apply only to this answer.")
                             .font(.footnote).foregroundStyle(.secondary)
                     case "list_collection_entries":
-                        CollectionReportFilter(after: $options.reportsAfter)
+                        reportFilters
                     case "compare_planet_readings", "compare_neighbor_rosters":
                         if question.id == "compare_planet_readings" {
                             let sources = Set(cards.filter { $0.role == scope.role }.map(\.source)).sorted()
@@ -815,6 +854,12 @@ private struct JournalAnswer: View {
                 Section("From your journal") {
                     if let answer { Text(answer).textSelection(.enabled) }
                     else { ProgressView("Reading…") }
+                    if let nextOffset {
+                        Button("Next reports") { options.reportOffset = nextOffset }
+                    }
+                    if options.reportOffset > 0 {
+                        Button("Previous reports") { options.reportOffset = max(0, options.reportOffset - reportPageSize) }
+                    }
                 }
                 JournalAnswerLinks(operations: [question.id], scope: scope, cards: cards, goals: goals,
                                    sample: sample, collections: collections)
@@ -822,6 +867,7 @@ private struct JournalAnswer: View {
             // Refresh on return from an edit while preserving this answer’s visit settings.
             .task(id: options) {
                 collections = []
+                nextOffset = nil
                 guard validMinutes(options.minutes) else {
                     answer = "Enter a whole number from 1 to 1440 minutes."
                     return
@@ -832,17 +878,11 @@ private struct JournalAnswer: View {
                 }
                 answer = nil
                 do {
-                    let focus = question.id == "plan_play_session" ? visit?.collectionFocus ?? options.focus : nil
-                    let result = try await session.reply(
-                        question.id, availableMinutes: visit?.minutes ?? Int(options.minutes),
-                        collectionFocus: focus?.rawValue,
-                        cropUnits: Int(options.units), harvest: harvest, targetDough: targetDough,
-                        since: (options.useDate ? options.date : options.reportsAfter)?.ISO8601Format(),
-                        source: options.source, skipGoalIDs: visit?.skipped,
-                        visitEstimates: visit?.estimates, firstGoalID: visit?.firstGoalID)
+                    let result = try await readAnswer()
                     try Task.checkCancellation()
                     answer = result.text
                     collections = result.collections
+                    nextOffset = result.nextOffset
                 } catch {
                     if !Task.isCancelled {
                         answer = visit == nil ? "Couldn’t read this answer. Close it and try again."

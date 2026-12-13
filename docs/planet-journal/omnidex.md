@@ -24,7 +24,11 @@ The planet overview and **First move** show a wanted entry from the recommended 
 
 If you’re looking for a fish while Dishes is closest to completion, choose **Plan a creature outing** beside your fish or **Discover a dish** for the Omnidex suggestion. A first-move answer in chat also links to both guides. Even without a category reading, the journal offers the guide or notes for your wanted entry. You can still open **My collection notes** from **First move** after finding the last item.
 
-**Filter by report date** starts at midnight on this device. Choose a different date and time to see entries reported strictly after it, or use **Show all dates**. The filter also works in **Ask the journal → What am I looking for?**. The local MCP collection list accepts a timestamp with a time zone, a category and a state. It includes your clues. Editing a clue changes the report date, so the list alone cannot establish when you first found an item.
+**Filter by report date** starts at midnight on this device. Choose a different date and time to see entries reported strictly after it, or use **Show all dates**. Editing a clue changes the report date, so the list alone cannot establish when you first found an item.
+
+Open **Ask the journal → What am I looking for?** to search offline. Choose **Wanted** or **Discovered**, pick a category or type a clue. You can combine these filters with a report date. Use **Next reports** and **Previous reports** to read five matches at a time. Changing a filter starts again at the first match.
+
+For assistants, the local MCP collection list returns ten matches by default. Keep the same filters and pass the last report number as `offset` to continue. For example, after reports 1–10 of 24, use `offset=10`. Set `limit` to choose a different page size.
 
 Try “I want to find Blue fin in Creatures. Remember to check by the pond.” Later, say “I discovered Blue fin in Creatures.” The assistant can use **What am I looking for?** to check personal records. First-move suggestions favor a wanted entry in the current focus category, then the most recently updated want. These reports never fill gaps in the official totals or count as completed goals.
 

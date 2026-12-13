@@ -170,7 +170,7 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
         var availableMinutes: Int?
         @Guide(description: "For plan_play_session on a planet only. If requested, use nearest_finish for fewest discoveries left or least_complete for lowest fraction collected.")
         var collectionFocus: String?
-        @Guide(description: "For compare_planet_readings, compare_neighbor_rosters or list_collection_entries, the start of the requested interval as an ISO timestamp with time zone. For collection entries this filters by latest report, including edits.")
+        @Guide(description: "For compare_planet_readings or compare_neighbor_rosters, the start of the requested interval as an ISO timestamp with time zone.")
         var since: String?
         @Guide(description: "For compare_planet_readings only, the exact saved source name to restrict both readings to, if requested.")
         var source: String?
@@ -644,7 +644,8 @@ private struct ApplePlanetChat: View {
         ]
         let direct = specialists.filter { selected.contains($0.name) && catalogue.contains($0.name) }
         tools += direct
-        let questions = catalogue.questions.filter { selected.contains($0.id) }
+        // Collection search needs the full filters and page controls from its MCP schema.
+        let questions = catalogue.questions.filter { selected.contains($0.id) && $0.id != "list_collection_entries" }
         if !questions.isEmpty {
             tools.append(ReadPlanetJournal(description: "Read a saved observation or recommendation: " + questions.map(\.id).joined(separator: ", "),
                                            session: connection, operations: Set(questions.map(\.id)), evidence: evidence))

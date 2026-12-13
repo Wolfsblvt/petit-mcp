@@ -51,7 +51,7 @@ final class CollectionNoteTests: XCTestCase {
         let future = try await session.answer("list_collection_entries", since: "2100-01-01T00:00:00Z")
         XCTAssertTrue(future.contains("No matching reports"), future)
         for invalid in [#"{"since":"tomorrow"}"#, #"{"state":"owned"}"#, #"{"category":"fish"}"#,
-                        #"{"query":"  "}"#, #"{"query":7}"#] {
+                        #"{"query":"  "}"#, #"{"query":7}"#, #"{"offset":-1}"#, #"{"limit":0}"#, #"{"limit":"5"}"#] {
             do {
                 _ = try await tools.perform("list_collection_entries", argumentsJSON: invalid)
                 XCTFail("Accepted \(invalid)")
@@ -129,6 +129,37 @@ final class CollectionNoteTests: XCTestCase {
         }
         let after = try await journal.read(scope)
         XCTAssertEqual(after.collectionNotes, before.collectionNotes)
+        await session.close()
+    }
+
+    func testCollectionAnswersFilterBeforePagingAndExposeTheNextOffset() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "5", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let names = (1...11).map { "Fish \($0)" }.joined(separator: "\n")
+        let page = CollectionPage(text: names, category: .creatures, entries: [])
+        try await journal.addCollectionPage(page, state: .wanted, in: scope)
+        _ = try await journal.recordCollection("Fish soup", category: .dishes, state: .wanted,
+                                               replacing: nil, in: scope)
+        _ = try await journal.recordCollection("Fish 12", category: .creatures, state: .discovered,
+                                               replacing: nil, in: scope)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal)
+        let tools = try await session.catalogue()
+        let first = try await tools.reply("list_collection_entries", argumentsJSON:
+            #"{"state":"wanted","category":"creatures","query":"fish"}"#)
+        XCTAssertEqual(first.nextOffset, 10)
+        XCTAssertTrue(first.text.contains("Reports 1–10 of 11"), first.text)
+        XCTAssertTrue(first.text.contains("Fish 10 ·"))
+        XCTAssertFalse(first.text.contains("Fish 11 ·"))
+        XCTAssertFalse(first.text.contains("Fish soup"))
+        let last = try await session.collectionReports(query: " FISH ", state: .wanted, category: .creatures,
+                                                       after: Date(timeIntervalSince1970: 0), offset: 10, limit: 5)
+        XCTAssertNil(last.nextOffset)
+        XCTAssertTrue(last.text.contains("Report 11 of 11"), last.text)
+        XCTAssertTrue(last.text.contains("Fish 11 ·"))
+        XCTAssertFalse(last.text.contains("Fish 10 ·"))
+        let past = try await tools.reply("list_collection_entries", argumentsJSON: #"{"offset":20}"#)
+        XCTAssertNil(past.nextOffset)
+        XCTAssertTrue(past.text.contains("No further matches"))
         await session.close()
     }
 
