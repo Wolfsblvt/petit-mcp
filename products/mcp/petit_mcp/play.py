@@ -12,16 +12,16 @@ from uuid import uuid4
 
 from pydantic import TypeAdapter, ValidationError, validate_call
 
-from . import catalogue, daily_tasks, farming, hunting, omnidex_rewards, recipes, seed_shopping
-from .harvest import ConflictingHarvest, Harvest
+from . import catalogue, daily_tasks, farming, hunting, omnidex_rewards, recipes
+from .harvest import ConflictingHarvest, Harvest, HarvestStack
 from .ingredients import BagCounts, PlanetRole
 from .market import unit_bid
 from .progress import ReadingSource
 from .server import (GoalId, edit_goal, find_dishes_from_my_bag, forget_crop_watch, forget_ingredient_count, forget_neighbor_visit,
                      get_crop_price_history, get_market_observation, get_returning_player_brief,
                      journal, list_crop_watches, list_goals, list_ingredient_counts,
-                     list_neighbor_visits, plan_neighbor_round, plan_recipe_from_journal, plan_seed_shopping, record_bag_counts,
-                     record_named_bag_counts, record_neighbor_visit,
+                     list_neighbor_visits, plan_harvest_sale, plan_neighbor_round, plan_recipe_from_journal, plan_seed_shopping,
+                     record_bag_counts, record_named_bag_counts, record_neighbor_visit,
                      plan_snowfall_keepsake, record_collection_page, save_goal, watch_crop_price, what_should_i_do_next)
 
 
@@ -1315,20 +1315,26 @@ def session_seeds(args: argparse.Namespace, query: str, sale: dict | None) -> No
     if not sale["period_ends_unix"] or time.time() >= sale["period_ends_unix"]:
         print("Refresh the market and replan. The harvest price window is no longer confirmed.")
         return
-    projection = seed_shopping.sale_projection(sale, short)
-    if not projection:
+    # The displayed full-harvest route can omit the best buyer for just the seed money.
+    # Reuse the visit's post-packing quantities and check the same dated market.
+    stacks = [HarvestStack(crop=row["crop"], quantity=row["quantity"]) for row in sale["home"]["lines"]]
+    comparison = plan_harvest_sale(stacks, limit=1, target_dough=short)
+    if comparison["status"] != "compared" or any(
+            comparison[key] != sale[key] for key in ("home_observed_at", "board_observed_at", "period_ends_unix")):
+        print("Market readings changed. Replan this visit before comparing a sale.")
+        return
+    target = comparison["target_sale"]
+    if not target["lines"]:
         print("Check missing bids before counting on this harvest.")
         return
     print("From this visit's harvest estimate | check quantities and bids before selling.")
-    if gap := projection["short_by_dough"]:
-        print(f"Even with {projection['projected_proceeds_dough']} Dough from priced stacks, still short by {gap} Dough.")
-    elif option := projection.get("one_stack_option"):
-        where = "at " + plain(option["visit_code"]) if option["visit_code"] else "at home"
-        print(f"{option['quantity']} x {plain(option['crop'])} {where} could cover the gap "
-              f"({option['proceeds_dough']} Dough, {option['proceeds_dough'] - short} left after seeds).")
+    proceeds = target["proceeds_dough"]
+    lines = [f"{line['quantity']} x {plain(line['crop'])} at {plain(line['visit_code'] or 'home')}" for line in target["lines"]]
+    if gap := target["short_by_dough"]:
+        print(" + ".join(lines))
+        print(f"Even with {proceeds} Dough from priced stacks, still short by {gap} Dough.")
     else:
-        print(f"All priced stacks could bring in {projection['projected_proceeds_dough']} Dough "
-              f"({projection['estimated_remaining_dough']} left after seeds).")
+        print(f"{' + '.join(lines)} could cover the gap ({proceeds} Dough, {proceeds - short} left after seeds).")
 
 
 def show_seed_trip(result: dict, planet: PlanetRole | None) -> None:

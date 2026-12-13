@@ -74,6 +74,8 @@ class PlayerWallet(unittest.IsolatedAsyncioTestCase):
             option = sale["one_stack_option"]
             self.assertEqual((option["quantity"], option["visit_code"], option["proceeds_dough"]), (2, None, 10))
             self.assertIn("2 × Wheat at home", plan["recommendations"][0]["action"])
+            self.assertFalse(any(row.get("market_status") == "compared" for row in plan["recommendations"]))
+            self.assertIn("bag", seeds["whole_harvest_alternative"]["source"])
             travel = (await visit({"Rice": 4}))["seed_plan"]["after_sale"]["one_stack_option"]
             self.assertEqual((travel["quantity"], travel["visit_code"]), (2, "Garden"))
             gap = (await visit({"Rice": 4}, 0, reserve=4))["seed_plan"]["after_sale"]
@@ -94,11 +96,14 @@ class PlayerWallet(unittest.IsolatedAsyncioTestCase):
             target = combined["seed_plan"]["to_cover_gap"]
             self.assertEqual((target["visit_code"], target["units"]), ("Garden", 2))
             self.assertIn("buyer Garden", combined["recommendations"][0]["action"])
+            self.assertEqual(combined["seed_plan"]["whole_harvest_alternative"]["visit_code"], "Hill")
+            self.assertNotIn("Hill", str(combined["recommendations"]))
             # A missing stack does not erase the confirmed units or invent a whole-harvest price.
             stacks.append(HarvestStack(crop="Mystery", quantity=1))
             partial = await server.what_should_i_do_next(seed_order=order, harvest=stacks)
             self.assertNotIn("after_sale", partial["seed_plan"])
             self.assertEqual(partial["seed_plan"]["to_cover_gap"], target)
+            self.assertEqual(partial["seed_plan"]["whole_harvest_alternative"]["unpriced_crops"], ["Mystery"])
             shop["crop_period_expired"] = True
             stale = (await visit({"Rice": 3}))["seed_plan"]
             self.assertNotIn("after_sale", stale)

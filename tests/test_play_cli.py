@@ -75,6 +75,32 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("Refresh the market and replan", output)
         self.assertEqual(output.count("could cover the gap"), 2)
 
+    def test_seed_trip_prices_the_gap_before_selecting_a_buyer(self):
+        shop = {"status": "ok", "visit": "one", "observed_at": "2026-03-01T10:00:00Z", "crop_period_expired": False,
+                "facts": {"crop_refresh_end_unix": 4102444800, "crops": [
+                    {"id": 1, "name": "Wheat", "unit_price": 5}, {"id": 2, "name": "Corn", "unit_price": 3}]}}
+        board = {"visit": "one", "observed_at": shop["observed_at"], "facts": {"entries": [
+            {"id": 1, "name": "Wheat", "unit_price": 9, "stale_period": False, "visit_code": "Garden"},
+            {"id": 2, "name": "Corn", "unit_price": 7, "stale_period": False, "visit_code": "Hill"}]}}
+        markets = {"shop": shop, "crop_list": board, "seed_list": {}}
+        table = {"sections": [{"id": "crops", "rows": [{"crop": {"eng": "Rice"}, "seed_price": 4}]}]}
+
+        def commands():
+            yield "seeds 0 / rice 4"
+            yield "seeds 0 / rice 11"
+            board["observed_at"] = "2026-03-01T10:30:00Z"
+            yield "seeds 0 / rice 4"
+            yield ""
+
+        with patch("builtins.input", side_effect=commands()), \
+                patch("petit_mcp.server.get_market_observation", side_effect=lambda kind="shop": markets[kind]), \
+                patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"data": table, "status": "ok"}):
+            output = self.run_plan("--sell", "Wheat", "2", "--sell", "Corn", "6", "--sell", "Unknown", "1", "--interactive")
+        self.assertIn("2 x Wheat at Garden could cover the gap (18 Dough, 2 left after seeds)", output)
+        self.assertIn("6 x Corn at Hill + 1 x Wheat at home could cover the gap (47 Dough, 3 left after seeds)", output)
+        self.assertIn("Market readings changed", output)
+        self.assertEqual(output.count("could cover the gap"), 2)
+
     def test_kitchen_uses_one_dated_bag_and_keeps_cooking_filters_between_pages(self):
         self.run_plan("--uid", "42", "--server", "other", "bag", "record", "--id", "crop.1", "25")
         role = ["--uid", "42", "--server", "one"]

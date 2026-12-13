@@ -6,7 +6,6 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from . import catalogue, farming, wallet
 from .ingredients import ItemCount
-from .harvest import target_sale
 
 SeedName = Annotated[str, StringConstraints(min_length=1, max_length=100)]
 ShoppingList = Annotated[dict[SeedName, Annotated[int, Field(gt=0, strict=True)]], Field(min_length=1, max_length=100)]
@@ -170,10 +169,10 @@ def funding_gap(shopping: dict | None) -> int | None:
     return shopping["budget"].get("short_by_at_least_dough") or None
 
 
-def sale_projection(sale: dict, short: int) -> dict | None:
+def sale_projection(sale: dict) -> dict | None:
     """Compare the priced stacks on one route. Keep any smaller sale separate from its full proceeds."""
-    if sale.get("status") != "compared":
-        return None
+    target = sale["target_sale"]
+    short = target["target_dough"]
     trip = sale["complete_trips"][0] if sale["complete_trips"] else sale["home"]
     proceeds = trip["total_proceeds"]
     if proceeds is None:
@@ -182,7 +181,6 @@ def sale_projection(sale: dict, short: int) -> dict | None:
               "estimated_remaining_dough": proceeds - short if proceeds >= short else None,
               "short_by_dough": max(0, short - proceeds), "period_ends_unix": sale["period_ends_unix"],
               "home_observed_at": sale["home_observed_at"], "board_observed_at": sale["board_observed_at"]}
-    target = sale.get("target_sale") or target_sale([sale["home"], trip], short)
     if not target["short_by_dough"] and len(target["lines"]) == 1:
         result["one_stack_option"] = target["lines"][0]
     return result
@@ -237,9 +235,16 @@ def include(suggestions: list[dict], shopping: dict, sale: dict | None) -> None:
             move["observed_at"] = budget["observed_at"]
         if sale and (target := sale.get("target_sale")):
             shopping["to_cover_gap"] = target
-            move["source"] += " · Starmigo bids"
+            # The target and the full harvest spend the same stacks. Keep the second route
+            # for comparison without sending the player to a second buyer in this visit.
+            for index, row in enumerate(suggestions):
+                if row.get("market_status") == "compared":
+                    suggestions.pop(index)
+                    shopping["whole_harvest_alternative"] = {k: v for k, v in row.items() if k != "action"}
+                    break
+            move["source"] += " · " + shopping.get("whole_harvest_alternative", {}).get("source", "Starmigo bids")
             move["expires_unix"] = sale["period_ends_unix"]
-            if projection := sale_projection(sale, target["target_dough"]):
+            if projection := sale_projection(sale):
                 shopping["after_sale"] = projection
         action, reason = seed_move(shopping)
         if any(line.get("exceeds_listed_limit") for line in shopping["seeds"]):

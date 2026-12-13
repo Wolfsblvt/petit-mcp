@@ -12,6 +12,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 from petit_mcp import daily_tasks, farming, omnidex_rewards, price_history, seed_shopping, shop_stock, snowfall
+from petit_mcp.harvest import HarvestStack
 from petit_mcp.journal import Journal
 from petit_mcp.server import plan_snowfall_keepsake, what_should_i_do_next
 
@@ -795,6 +796,29 @@ async def browser_specimen():
                     await frame.get_by_text("3 × Rice · 9 Dough", exact=True).wait_for()
                     await page.wait_for_function("requests.length === 2")
                     assert await page.evaluate("requests[1].params.structuredContent.seed_order") == adjusted["seed_order"]
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+
+                    # The best sale for the seed order and the full harvest can use different buyers.
+                    shop = {"status": "ok", "visit": "fixture", "observed_at": "2026-03-01T10:00:00Z",
+                            "crop_period_expired": False, "facts": {"crop_refresh_end_unix": 4102444800, "crops": [
+                                {"id": 1, "name": "Wheat", "unit_price": 5}, {"id": 2, "name": "Corn", "unit_price": 3}]}}
+                    board = {"visit": "fixture", "observed_at": shop["observed_at"], "facts": {"entries": [
+                        {"id": 1, "name": "Wheat", "unit_price": 9, "stale_period": False, "visit_code": "Garden"},
+                        {"id": 2, "name": "Corn", "unit_price": 7, "stale_period": False, "visit_code": "Hill"}]}}
+                    markets = {"shop": shop, "crop_list": board, "seed_list": {}}
+                    stacks = [{"crop": "Wheat", "quantity": 2}, {"crop": "Corn", "quantity": 6}]
+                    trip = {**planets[0], "harvest": stacks, "seed_order": {"crops": {"Rice": 6}, "available_dough": 2}}
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": trip})
+                    with patch("petit_mcp.server.get_market_observation", side_effect=lambda kind="shop": markets[kind]):
+                        priced = await seed_visit({**trip, "harvest": [HarvestStack(**s) for s in stacks]})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": priced})
+                    await frame.get_by_text("2 × Wheat · buyer Garden · 9 each = 18 Dough").wait_for()
+                    await frame.get_by_text("18 Dough from the sale · 2 Dough left after seeds").wait_for()
+                    assert not await frame.get_by_text("Visit code: Hill", exact=True).count()
+                    other = frame.get_by_text("6 × Corn — Hill · 7 Dough each = 42 Dough")
+                    assert not await other.is_visible()
+                    await frame.get_by_text("Compare selling all available stacks instead").click()
+                    await other.wait_for()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
 
                     source = (await client.read_resource("ui://petit-planet/seed-shopping-v1.html")).contents[0].text
