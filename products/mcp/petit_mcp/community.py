@@ -1094,9 +1094,10 @@ def application(settings: CommunitySettings, keys=None):
         return await journal.workspace_data(player, include_records=False, clear_revision=reviewed_revision)
 
     @app.tool(annotations=READ_SOURCE)
-    async def get_web_check_in_calendar() -> dict:
-        """Read the public monthly web reward calendar for Petit Planet."""
-        return await checkin.overview(None, 0)
+    async def get_web_check_in_calendar(days_claimed: Annotated[int, Field(strict=True, ge=0)] | None = None) -> dict[str, Any]:
+        """Read the public monthly web reward calendar. Optionally compare a player count to find the next reward.
+        No sign-in, personal status or reward claims."""
+        return await checkin.overview(None, 0, days_claimed)
 
     @app.tool(annotations=READ_LOCAL)
     async def list_goals() -> dict:

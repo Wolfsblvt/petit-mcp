@@ -32,6 +32,28 @@ class CheckIn(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["calendar"], [{"claim_number": 1, "name": "Tea", "amount": 2}])
         self.assertIsNone(result["today"])
         self.assertEqual(result["history_status"], "not_connected")
+        self.assertEqual(result["next_reward"]["status"], "needs_count")
+
+    async def test_next_reward_uses_the_sequence_without_inventing_a_claim_today(self):
+        tea = SimpleNamespace(name="Tea", amount=2)
+        public = SimpleNamespace(get_monthly_rewards=AsyncMock(return_value=[tea, SimpleNamespace(name="Stone", amount=5), tea]))
+        private = SimpleNamespace(get_reward_info=AsyncMock(return_value=DailyRewardInfo(True, 1)))
+        with patch("petit_mcp.checkin.genshin.Client", return_value=public):
+            live = await overview(private, 0)
+            trial = await overview(private, 0, days_claimed=0)
+            repeated = await overview(None, 0, days_claimed=2)
+            full = await overview(None, 0, days_claimed=3)
+            invalid = await overview(None, 0, days_claimed=4)
+        self.assertEqual(live["next_reward"], {"status": "next_in_sequence", "days_claimed": 1,
+                         "count_source": "live_status", "reward": {"claim_number": 2, "name": "Stone", "amount": 5}})
+        self.assertEqual(trial["today"], {"checked_in": True, "days_claimed": 1})
+        self.assertEqual(trial["next_reward"]["count_source"], "player")
+        self.assertEqual(trial["next_reward"]["reward"]["claim_number"], 1)
+        self.assertEqual(repeated["next_reward"]["reward"], {"claim_number": 3, "name": "Tea", "amount": 2})
+        self.assertIsNone(repeated["today"])
+        self.assertEqual(full["next_reward"]["status"], "sequence_complete")
+        self.assertEqual(invalid["next_reward"]["status"], "check_count")
+        public.get_monthly_rewards.assert_called_with()
 
     async def test_personal_status_and_claimed_history_survive_calendar_failure(self):
         public = SimpleNamespace(get_monthly_rewards=AsyncMock(side_effect=TimeoutError()))
@@ -44,3 +66,4 @@ class CheckIn(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["today"], {"checked_in": False, "days_claimed": 2})
         self.assertEqual(result["history"][0]["claimed_at"], when.isoformat())
         self.assertIsNone(result["calendar"])
+        self.assertEqual(result["next_reward"]["status"], "calendar_unavailable")

@@ -107,7 +107,26 @@ async def browser_status(directory: Path, channel: str, *, fixture=None) -> dict
         return {**source, "status": "source_schema_changed"}
 
 
-async def overview(client, history_limit: int) -> dict:
+def next_reward(calendar: list[dict] | None, today: dict | None, days_claimed: int | None) -> dict:
+    """Compare a current count or a player scenario with the public sequence, never a saved observation."""
+    if days_claimed is not None:
+        source = "player"
+    elif today is not None:
+        days_claimed = today["days_claimed"]
+        source = "live_status"
+    else:
+        return {"status": "needs_count" if calendar else "calendar_unavailable"}
+    basis = {"days_claimed": days_claimed, "count_source": source}
+    if not calendar:
+        return {**basis, "status": "calendar_unavailable"}
+    if not 0 <= days_claimed <= len(calendar):
+        return {**basis, "status": "check_count"}
+    if days_claimed == len(calendar):
+        return {**basis, "status": "sequence_complete"}
+    return {**basis, "status": "next_in_sequence", "reward": calendar[days_claimed]}
+
+
+async def overview(client, history_limit: int, days_claimed: int | None = None) -> dict:
     """Keep the public calendar available when the account session is absent or expired."""
     calendar_client = genshin.Client(game=genshin.Game.PETIT_PLANET)
     tasks = {"calendar": account.read(calendar_client.get_monthly_rewards())}
@@ -121,13 +140,15 @@ async def overview(client, history_limit: int) -> dict:
     history_status, claimed = sections.get("history", ("not_connected" if history_limit else "not_requested", None))
     statuses = [status for status, _ in sections.values()]
     status = "ok" if all(s == "ok" for s in statuses) else "partial" if "ok" in statuses else "unavailable"
+    calendar = [{"claim_number": index, "name": item.name, "amount": item.amount}
+                for index, item in enumerate(rewards, 1)] if rewards is not None else None
+    current = {"checked_in": today.signed_in, "days_claimed": today.claimed_rewards} if today is not None else None
     return {"status": status, "source": "HoYoLAB Petit Planet web check-in", "page": PAGE,
             "observed_at": account.now(), "calendar_status": calendar_status,
-            "calendar": [{"claim_number": index, "name": item.name, "amount": item.amount}
-                         for index, item in enumerate(rewards, 1)] if rewards is not None else None,
-            "today_status": today_status,
-            "today": {"checked_in": today.signed_in, "days_claimed": today.claimed_rewards} if today is not None else None,
+            "calendar": calendar, "next_reward": next_reward(calendar, current, days_claimed),
+            "today_status": today_status, "today": current,
             "history_status": history_status,
             "history": [{"name": item.name, "amount": item.amount, "claimed_at": item.time.isoformat()}
                         for item in claimed] if claimed is not None else None,
-            "coverage": "Reward numbers follow the monthly web check-in sequence. In-game daily tasks have separate progress."}
+            "coverage": "The next reward follows the monthly web sequence. Its position does not show whether "
+                        "you can claim it today. In-game daily tasks have separate progress."}

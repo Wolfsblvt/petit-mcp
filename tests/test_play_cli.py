@@ -7,8 +7,9 @@ import json
 import os
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from petit_mcp import play, snowfall
 from petit_mcp.server import record_collection_entry, record_neighbor_visit, watch_crop_price
@@ -23,6 +24,23 @@ class TerminalPlan(unittest.TestCase):
         with redirect_stdout(StringIO()) as output:
             play.main(args)
         return output.getvalue()
+
+    def test_saved_web_status_does_not_decide_the_next_monthly_reward(self):
+        calendar = [SimpleNamespace(name="Pear", amount=3), SimpleNamespace(name="Tea", amount=1)]
+        public = SimpleNamespace(get_monthly_rewards=AsyncMock(return_value=calendar))
+        old = {"observed_at": "2026-03-01T10:00:00Z", "days_claimed": 2, "checked_in": True}
+        with patch("builtins.input", side_effect=["checkin", "checkin -1", "checkin 1", ""]), \
+                patch("petit_mcp.server.saved_check_in", return_value=old), \
+                patch("petit_mcp.server.account.connected_client", return_value=None), \
+                patch("petit_mcp.checkin.genshin.Client", return_value=public):
+            output = self.run_plan("--interactive")
+        self.assertIn("Last saved at", output)
+        self.assertIn("2 claimed then", output)
+        self.assertIn("Claim 1 | 3 x Pear", output)
+        self.assertIn("Next in sequence from your count | Claim 2 | 1 x Tea", output)
+        self.assertNotIn("covers the full reward sequence", output)
+        self.assertNotIn("Checked in today", output)
+        self.assertEqual(public.get_monthly_rewards.await_count, 2)
 
     def test_seed_trip_uses_one_wallet_and_shows_only_confirmed_board_stops(self):
         role = ["--uid", "42", "--server", "one"]

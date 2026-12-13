@@ -177,9 +177,11 @@ async def plan_snowfall_keepsake(neighbor: Name | None = None, reward: Name | No
 
 
 @mcp.tool(annotations=READ_SOURCE)
-async def get_web_check_in(history_limit: Annotated[int, Field(ge=0, le=31)] = 0) -> dict:
-    """Read the web reward calendar, live SDK status when connected, and the last dated private browser reading."""
-    overview = await checkin.overview(account.connected_client(), history_limit)
+async def get_web_check_in(history_limit: Annotated[int, Field(ge=0, le=31)] = 0,
+                           days_claimed: Annotated[int, Field(strict=True, ge=0)] | None = None) -> dict[str, Any]:
+    """Read the calendar, live SDK status when connected, and the last dated browser reading. For the next
+    reward, supply a player count for this month or omit days_claimed to use live status. Never claims rewards."""
+    overview = await checkin.overview(account.connected_client(), history_limit, days_claimed)
     overview["last_browser_reading"] = saved_check_in(journal())
     return overview
 

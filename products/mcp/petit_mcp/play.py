@@ -19,7 +19,7 @@ from .ingredients import BagCounts, PlanetRole
 from .market import unit_bid
 from .progress import ReadingSource
 from .server import (GoalId, edit_goal, find_dishes_from_my_bag, forget_crop_watch, forget_ingredient_count, forget_neighbor_visit,
-                     get_crop_price_history, get_market_observation, get_returning_player_brief,
+                     get_crop_price_history, get_market_observation, get_returning_player_brief, get_web_check_in,
                      journal, list_crop_watches, list_goals, list_ingredient_counts,
                      list_neighbor_visits, plan_dish_discoveries, plan_harvest_sale, plan_neighbor_round,
                      plan_recipe_from_journal, plan_seed_shopping, plan_snowfall_keepsake,
@@ -1772,6 +1772,40 @@ def session_round(args: argparse.Namespace, birthdays: dict | None) -> bool:
         return True
 
 
+def session_check_in(query: str) -> None:
+    """Keep the saved web status dated even when the new calendar is available."""
+    if query and (not query.isdecimal() or len(query) > 2):
+        print("Try 'checkin 3' if you already claimed three rewards this month.")
+        return
+    result = asyncio.run(get_web_check_in(days_claimed=int(query) if query else None))
+    print("HoYoLAB web check-in | " + observation_time(result["observed_at"]))
+    if today := result["today"]:
+        status = "Checked in" if today["checked_in"] else "Not checked in"
+        print(f"{status} today | {today['days_claimed']} claimed this month")
+    elif saved := result["last_browser_reading"]:
+        status = "checked in" if saved["checked_in"] else "not checked in"
+        print(f"Last saved at {observation_time(saved['observed_at'])} | {status} | {saved['days_claimed']} claimed then")
+    else:
+        print("Today’s check-in status is unknown.")
+    step = result["next_reward"]
+    if reward := step.get("reward"):
+        basis = "your count" if step["count_source"] == "player" else "live status"
+        print(f"Next in sequence from {basis} | Claim {reward['claim_number']} | {reward['amount']} x {plain(reward['name'])}")
+    elif step["status"] == "sequence_complete":
+        print("That count covers the full reward sequence.")
+    elif step["status"] == "check_count":
+        print("Check the number of rewards claimed this month.")
+    elif step["status"] == "needs_count":
+        print("Enter 'checkin 3' for the next reward after three claims this month.")
+    else:
+        print("The monthly calendar is unavailable. Try again later.")
+    if not query and result["calendar"]:
+        for item in result["calendar"]:
+            print(f"Claim {item['claim_number']} | {item['amount']} x {plain(item['name'])}")
+    print("Check availability on HoYoLAB. No reward was claimed.")
+    print(result["page"])
+
+
 def session_changes(args: argparse.Namespace, query: str) -> None:
     """Keep the original cutoff and resolved planet when the player pages through reports."""
     uid, server = args.uid, args.server
@@ -1803,6 +1837,7 @@ def session_changes(args: argparse.Namespace, query: str) -> None:
 def session_help() -> None:
     """Show command examples on demand so the next move stays in view."""
     print("Try 'changes today', 'changes yesterday' or 'changes 2026-03-01 09:00' in local time.")
+    print("Type 'checkin' for web rewards or 'checkin 3' for the next one after three claims.")
     print("Use 'estimate' for a visit-only time or 'estimate off' to restore all saved estimates.")
     print("Use 'first' to try a goal first this visit or 'first off' to use the usual order.")
     print("Use 'focus finish' for the closest category, 'focus explore' for least explored or 'focus off' to reset.")
@@ -1858,6 +1893,9 @@ def session_choice(args, first, remaining, reopen, skipped, sale, birthdays, coo
                 continue
             if command == "changes":
                 session_changes(args, query.strip())
+                continue
+            if command == "checkin":
+                session_check_in(query.strip())
                 continue
             if command == "birthdays":
                 if session_birthdays(args, query.strip()):
