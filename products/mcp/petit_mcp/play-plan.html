@@ -709,7 +709,7 @@
       return button;
     }
 
-    function seedTrip(plan, sale) {
+    function seedSale(plan, sale) {
       const area = element("div", "", "comparison");
       const target = plan.to_cover_gap;
       if (target?.lines.length) {
@@ -726,8 +726,17 @@
       }
       if (plan.whole_harvest_alternative) {
         const other = harvestDetails(plan.whole_harvest_alternative, sale, "Compare selling all available stacks instead");
-        if (other) area.append(other);
+        if (other) {
+          // An over-limit order can still show a full-harvest alternative without a funding bid.
+          if (!target && Number.isFinite(sale.period_ends_unix)) area.dataset.bidEnd = sale.period_ends_unix;
+          area.append(other);
+        }
       }
+      return area;
+    }
+
+    function seedTrip(plan) {
+      const area = element("div", "", "comparison");
       const list = element("ul", "");
       for (const row of plan.seeds) {
         const price = row.reference_cost_dough == null ? "price unknown" : row.reference_cost_dough + " Dough";
@@ -763,9 +772,45 @@
       return area;
     }
 
+    // Replace only timed bids. A full render would discard edits in the rest of the visit.
+    let priceTimer;
+    function checkPrices() {
+      clearTimeout(priceTimer);
+      const now = Date.now();
+      let next = Infinity;
+      for (const bid of document.querySelectorAll("[data-bid-end]")) {
+        const end = Number(bid.dataset.bidEnd) * 1000;
+        if (end > now) {
+          next = Math.min(next, end);
+          continue;
+        }
+        const title = bid.querySelector("h1, h2");
+        if (!title) {
+          bid.remove();
+          continue;
+        }
+        delete bid.dataset.bidEnd;
+        title.textContent = "The crop price window has closed.";
+        bid.replaceChildren(title,
+          element("p", "Get a current shop reading before selling or visiting a buyer."));
+        if (hostCapabilities.serverTools && toolArguments !== null) {
+          const options = element("div", "", "options comparison");
+          const check = element("button", "Recheck saved bids");
+          check.type = "button";
+          check.disabled = Boolean(pending);
+          check.onclick = () => choose("the latest saved bids", {});
+          options.append(check);
+          bid.append(options);
+        }
+      }
+      if (Number.isFinite(next)) priceTimer = setTimeout(checkPrices, Math.min(next - now, 2147483647));
+    }
+    document.addEventListener("visibilitychange", checkPrices);
+
     function recommendation(row, heading, sale, plan, skipped) {
       const outing = plan.outing_plan;
-      const block = document.createDocumentFragment();
+      const result = document.createDocumentFragment();
+      const block = Number.isFinite(row.expires_unix) ? element("div", "") : result;
       block.append(element(heading, row.action));
       if (row.reason) block.append(element("p", row.reason));
       if (row.note) block.append(element("p", row.note));
@@ -778,6 +823,9 @@
         facts.push("Observed " + new Date(date).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}));
       }
       if (Number.isFinite(row.expires_unix)) {
+        block.dataset.bidEnd = row.expires_unix;
+        block.setAttribute("aria-live", "polite");
+        result.append(block);
         const end = new Date(row.expires_unix * 1000);
         if (Number.isFinite(end.getTime())) {
           facts.push("Price window ends " + end.toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}));
@@ -789,7 +837,8 @@
         options.append(goalChoice("Skip goal for now", [...skipped, row.goal_id]));
         block.append(options);
       }
-      if (row.seed_shopping && plan.seed_plan?.status === "planned") block.append(seedTrip(plan.seed_plan, sale));
+      const seeds = row.seed_shopping && plan.seed_plan?.status === "planned" ? plan.seed_plan : null;
+      if (seeds?.to_cover_gap || seeds?.whole_harvest_alternative) block.append(seedSale(seeds, sale));
       if (row.creature_outing && outing) {
         const report = outing.report;
         const hour = report.planet_hour == null ? "" : report.planet_hour + ":00";
@@ -832,7 +881,8 @@
       }
       const harvest = harvestDetails(row, sale);
       if (harvest) block.append(harvest);
-      return block;
+      if (seeds) result.append(seedTrip(seeds));
+      return result;
     }
     function render(result, selected) {
       const plan = result?.structuredContent;
@@ -909,6 +959,7 @@
       }
       byId("rest").hidden = later.childElementCount === 0;
       byId("rest-title").textContent = "More in this plan (" + later.childElementCount + ")";
+      checkPrices();
       byId("status").hidden = true;
       byId("card").hidden = false;
     }

@@ -59,6 +59,7 @@ async def browser_specimen():
                     viewport={"width": 390, "height": 844})
                 try:
                     page = await context.new_page()
+                    await page.clock.install()
                     await page.set_content("""<style>body{margin:0}iframe{width:100%;height:100vh;border:0}</style>
                         <script>window.requests=[]; window.capabilities={serverTools:{},updateModelContext:{structuredContent:{}}};
                         onmessage=e=>{const m=e.data;if(m.method==='ui/initialize')e.source.postMessage({
@@ -839,8 +840,9 @@ async def browser_specimen():
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
 
                     # The best sale for the seed order and the full harvest can use different buyers.
+                    deadline = await page.evaluate("Math.floor(Date.now() / 1000) + 600")
                     shop = {"status": "ok", "visit": "fixture", "observed_at": "2026-03-01T10:00:00Z",
-                            "crop_period_expired": False, "facts": {"crop_refresh_end_unix": 4102444800, "crops": [
+                            "crop_period_expired": False, "facts": {"crop_refresh_end_unix": deadline, "crops": [
                                 {"id": 1, "name": "Wheat", "unit_price": 5}, {"id": 2, "name": "Corn", "unit_price": 3}]}}
                     board = {"visit": "fixture", "observed_at": shop["observed_at"], "facts": {"entries": [
                         {"id": 1, "name": "Wheat", "unit_price": 9, "stale_period": False, "visit_code": "Garden"},
@@ -875,6 +877,38 @@ async def browser_specimen():
                     await frame.get_by_text("Compare selling all available stacks instead").click()
                     await other.wait_for()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+
+                    # The sale can expire while a player edits an order. Keep the edit and retire both buyers.
+                    await frame.get_by_text("Edit seed quantities", exact=True).click()
+                    await quantity.fill("5")
+                    await page.clock.fast_forward(600_000)
+                    closed = frame.get_by_text("The crop price window has closed.", exact=True)
+                    await closed.wait_for(timeout=3000)
+                    assert await quantity.input_value() == "5"
+                    assert not await other.count()
+                    assert "buyer Garden" not in await frame.locator("#first").text_content()
+                    assert "18 Dough from the sale" not in await frame.locator("#first").text_content()
+                    # Reopening an old result must also drop stale watch codes, without hiding other moves.
+                    expired = {"recommendations": [
+                        {"action": "Check your price watch for Wheat.", "expires_unix": deadline, "visit_code": "Old Hill"},
+                        {"action": "Visit Rue."}]}
+                    await page.evaluate("window.requests=[]")
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": planets[0]})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": expired})
+                    await frame.locator("#later").get_by_text("Visit Rue.").wait_for(state="attached")
+                    assert await closed.is_visible()
+                    assert "Old Hill" not in await frame.locator("#card").text_content()
+                    assert await page.evaluate("requests.length === 0")
+                    await frame.get_by_role("button", name="Recheck saved bids").click()
+                    await page.wait_for_function("requests.length === 1")
+                    request = await page.evaluate("requests[0]")
+                    assert request["params"] == {"name": "what_should_i_do_next", "arguments": planets[0]}
+                    renewed = {"matching_planets": [planets[0]], "recommendations": [
+                        {"action": "Check your price watch for Wheat.", "expires_unix": deadline + 3600,
+                         "visit_code": "New Hill"}]}
+                    await deliver(id=request["id"], result={"structuredContent": renewed})
+                    await frame.get_by_text("Visit code: New Hill", exact=True).wait_for()
+                    assert not await closed.count()
 
                     source = (await client.read_resource("ui://petit-planet/seed-shopping-v1.html")).contents[0].text
                     await page.evaluate("window.ready=false; window.requests=[]")

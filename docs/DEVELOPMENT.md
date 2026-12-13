@@ -99,6 +99,8 @@ Ask your assistant to watch a crop and a minimum bid per unit, for example “Te
 
 If a target is met and its price period ends during your visit, the planner puts the match ahead of routine goals. The card and terminal show the deadline and any listed visit code. Check the bid in game before traveling. Travel time is unknown, so a watch takes no minutes from your budget. In the interactive terminal, `finish` still names and completes the first planned goal.
 
+The play card withdraws expired crop bids, buyer codes and projected proceeds when the window closes, including when you reopen an older result. Your seed list and quantity edits stay visible. After a new shop reading arrives, **Recheck saved bids** recalculates the last submitted visit where the assistant supports tool calls. Use **Reprice seeds** instead to include a quantity you just edited. Neither button refreshes the game itself.
+
 Check saved prices once with `uv run petit-connect --state-dir PATH --notify-watches`. To refresh and check while you play, run the command below and keep the collector running. Stop it with Ctrl+C. To remove an individual watch, ask the assistant to forget it.
 
 ```sh
