@@ -1,0 +1,68 @@
+"""Package the approved Sprout artwork for Planet Journal and its install page."""
+
+import hashlib
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+SOURCE = Path(__file__).resolve().parent
+ROOT = SOURCE.parents[2]
+BUNDLE = ROOT / "brand/bundle/planet-journal"
+APP_ICON = ROOT / "products/ios/App/Assets.xcassets/AppIcon.appiconset"
+
+
+def deliver(original: str, path: str) -> dict:
+    """Preserve the exact approved rendition across browser and OS updates."""
+    target = BUNDLE / path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(SOURCE / original, target)
+    data = target.read_bytes()
+    return {"path": path, "byteCount": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+
+
+def export() -> None:
+    """Export from the most recent committed change to the master files."""
+    source = SOURCE.relative_to(ROOT).as_posix()
+    if subprocess.check_output(["git", "status", "--porcelain", "--", source], cwd=ROOT):
+        raise SystemExit("Commit changes to the artwork and exporter before packaging.")
+    commit = subprocess.check_output(
+        ["git", "log", "-1", "--format=%H", "--", source], cwd=ROOT, text=True
+    ).strip()
+    svg = deliver("sprout.svg", "assets/icon-application/universal.svg")
+    png = deliver("sprout.png", "assets/icon-application/universal-1024x1024.png")
+    evidence = deliver("surfaces.png", "qualification/icon-application/universal.png")
+    variant = {
+        "appearance": "universal",
+        "colorMode": "full-color",
+        "minimumWidthPx": 29,
+        "qualifiedBackgrounds": ["light", "dark"],
+        "qualificationEvidence": {"bundleFile": evidence},
+        "representations": [
+            {"format": "svg", "motion": "static", "file": svg},
+            {
+                "format": "png", "motion": "static", "file": png,
+                "width": 1024, "height": 1024, "pixelDensity": 1,
+            },
+        ],
+    }
+    manifest = {
+        "schemaVersion": 1,
+        "brand": {"id": "planet-journal", "displayName": "Planet Journal"},
+        "source": {
+            "repository": "Wolfsblvt/petit-mcp",
+            "commit": commit,
+            "exporter": f"{source}/export.py",
+        },
+        "assets": [{"role": "icon.application", "label": "Sprout", "variants": [variant]}],
+    }
+    # This manifest uses ASCII strings and integers only.
+    canonical = json.dumps(manifest, separators=(",", ":"), sort_keys=True)
+    manifest["bundleSha256"] = hashlib.sha256(canonical.encode()).hexdigest()
+    (BUNDLE / "manifest.json").write_bytes((json.dumps(manifest, indent=2) + "\n").encode())
+    APP_ICON.mkdir(parents=True, exist_ok=True)
+    shutil.copy(BUNDLE / png["path"], APP_ICON)
+
+
+if __name__ == "__main__":
+    export()
