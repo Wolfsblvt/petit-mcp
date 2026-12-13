@@ -198,11 +198,17 @@ final class JournalNavigationTests: XCTestCase {
             let save = app.buttons["Save"]
             // The system Files sheet can take over 15 seconds to expose its Save button on a hosted simulator.
             XCTAssertTrue(save.waitForExistence(timeout: 35), app.debugDescription)
-            // iOS 27 enables Save while Files is still opening the journal folder. Saving then can
-            // write to the parent On My iPhone instead of the folder where the first file went.
+            // Files can reopen On My iPhone for the second export even after the first
+            // landed in Planet Journal. Open that folder before accepting the destination.
             if #available(iOS 27, *) {
                 let folder = app.buttons["Planet Journal, Actions Menu"].firstMatch
-                XCTAssertTrue(folder.waitForExistence(timeout: 25), app.debugDescription)
+                let container = app.cells["Planet Journal, Container"].firstMatch
+                let destination = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                    folder.exists || (container.exists && container.isHittable)
+                }, object: nil)
+                XCTAssertEqual(XCTWaiter.wait(for: [destination], timeout: 25), .completed, app.debugDescription)
+                if !folder.exists { container.tap() }
+                XCTAssertTrue(folder.waitForExistence(timeout: 10), app.debugDescription)
             }
             save.tap()
             let feedback = app.staticTexts["plan-file-feedback"]
