@@ -313,7 +313,7 @@ public struct LocalPlanetSession: Sendable {
                                    "minimum": ["type": "integer", "minimum": 1]]],
                  annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false)),
             Tool(name: "get_crop_price_history", title: "Compare saved home prices",
-                 description: "Compare dated home bids for a crop name or exact grade ID, oldest first. Defaults to 14 displays. Use the first timestamp as before for an earlier page.",
+                 description: "Compare dated home bids and distinct price periods for a crop name or exact grade ID, oldest first. Defaults to 14 displays. Use the first timestamp as before for an earlier page.",
                  inputSchema: ["type": "object", "additionalProperties": false, "required": ["crop"],
                     "properties": ["crop": ["type": "string", "minLength": 1],
                                    "before": ["type": "string", "format": "date-time"],

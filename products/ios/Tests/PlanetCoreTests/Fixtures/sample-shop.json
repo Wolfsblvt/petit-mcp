@@ -4,7 +4,7 @@
   "home_price_history": [
     {
       "source": "Starmigo", "kind": "shop", "observed_at": "2026-02-28T10:00:00Z",
-      "facts": {"crops": [{"id": "sample-wheat", "name": "Wheat", "unit_price": 13}]}
+      "facts": {"crop_refresh_end_unix": 1772280000, "crops": [{"id": "sample-wheat", "name": "Wheat", "unit_price": 13}]}
     }
   ],
   "markets": {

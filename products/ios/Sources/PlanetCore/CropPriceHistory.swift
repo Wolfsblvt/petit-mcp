@@ -38,15 +38,39 @@ public struct CropPricePoint: Identifiable, Sendable {
         var lines = ["Displays with a confirmed price · \(bids.count) of \(points.count)"]
         if bids.count > 1, let low = bids.min(), let high = bids.max() {
             lines.append("Observed low \(low) · high \(high) Dough per unit.")
+            if let periods = comparePeriods(points) {
+                lines.append("Earlier periods with a better bid · \(periods.higher) of \(periods.total). Repeat checks count once.")
+            } else {
+                lines.append("No clear comparison across price periods in these readings.")
+            }
             if let newest = points.last?.unitBid {
                 let earlier = bids.dropLast()
                 let lower = earlier.filter { $0 < newest }.count
                 let higher = earlier.filter { $0 > newest }.count
                 let equal = earlier.count - lower - higher
-                lines.append("Earlier bids compared with the newest · \(lower) lower · \(equal) equal · \(higher) higher.")
+                lines.append("Earlier displays compared with the newest · \(lower) lower · \(equal) equal · \(higher) higher.")
             }
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// Only consistent bids observed before their deadline identify a price for a period.
+    private static func comparePeriods(_ points: [Self]) -> (higher: Int, total: Int)? {
+        guard let latest = points.last, let end = latest.endsAt, end > latest.id,
+              let newest = latest.unitBid else { return nil }
+        var periods: [Date: Set<Int?>] = [:]
+        for point in points {
+            guard let deadline = point.endsAt, deadline > point.id else { continue }
+            periods[deadline, default: []].insert(point.unitBid)
+        }
+        guard periods[end]?.count == 1 else { return nil }
+        var total = 0, higher = 0
+        for (deadline, bids) in periods where deadline <= latest.id {
+            guard bids.count == 1, let first = bids.first, let bid = first else { continue }
+            total += 1
+            if bid > newest { higher += 1 }
+        }
+        return total > 0 ? (higher, total) : nil
     }
 
     // The exported cursor must select the very same instant, even for sub-millisecond readings.

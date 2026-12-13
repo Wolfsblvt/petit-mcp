@@ -98,6 +98,31 @@ final class HomeShopTests: XCTestCase {
         XCTAssertTrue(previous.contains("10 Dough per unit"), previous)
     }
 
+    func testRepeatingOneBidDoesNotOutweighOtherPeriodsInPersonalChat() async throws {
+        func display(_ day: Int, _ bid: Int, ending end: Int) throws -> [String: Any] {
+            let rows = [["id": 41, "unit_price": bid]]
+            var result = shop(day, crops: rows)
+            let date = try XCTUnwrap(PlanetReading.instant("2026-12-0\(end)T12:00:00Z"))
+            result["facts"] = ["crop_refresh_end_unix": Int(date.timeIntervalSince1970), "crops": rows] as [String: Any]
+            return result
+        }
+        let history = try [display(1, 25, ending: 3), display(2, 25, ending: 3), display(3, 0, ending: 4),
+                           display(4, 9, ending: 6), display(5, 10, ending: 6), display(6, 8, ending: 6)]
+        let latest = try display(7, 12, ending: 9)
+        let reading = try HomeShopJournal.latestDisplay(in: packet(latest, history: history))
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), homeShop: reading)
+        let tools = try await session.catalogue()
+        let full = try await tools.perform("get_crop_price_history", argumentsJSON: #"{"crop":"41"}"#)
+        let page = try await tools.perform("get_crop_price_history", argumentsJSON: #"{"crop":"41","limit":4}"#)
+        await session.close()
+        XCTAssertTrue(full.contains("Earlier periods with a better bid · 1 of 2"), full)
+        XCTAssertTrue(full.contains("4 lower · 0 equal · 2 higher"), full)
+        XCTAssertTrue(page.contains("No clear comparison across price periods"), page)
+        let changed = try HomeShopJournal.latestDisplay(in: packet(display(8, 15, ending: 9), history: history + [latest]))
+        let summary = CropPricePoint.summary(changed.priceHistory(itemID: "41"))
+        XCTAssertFalse(summary.contains("Earlier periods with a better bid"), summary)
+    }
+
     func testPriceHistorySeparatesGradesAndNeverCalculatesAcrossAGap() async throws {
         let first = shop(1, crops: [["id": 41, "name": "Wheat", "unit_price": 10]])
         let unknown = shop(2, crops: [["id": 41, "name": "Wheat", "unit_price": NSNull()]])
