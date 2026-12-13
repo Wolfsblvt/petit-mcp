@@ -65,7 +65,8 @@ struct CropCareView: View {
                 } header: { Text("Growing conditions") }
                 if let table, !table.names.isEmpty {
                     NavigationLink("Plan seed shopping") {
-                        SeedShoppingView(table: table, sample: sample, counts: crop.isEmpty ? [:] : [crop: "1"])
+                        SeedShoppingView(table: table, sample: sample, journal: journal, scope: scope,
+                                         counts: crop.isEmpty ? [:] : [crop: "1"])
                     }
                 }
                 lines("Next skill level", plan.nextLevel)
@@ -142,6 +143,10 @@ struct CropCareView: View {
 private struct SeedShoppingView: View {
     let table: CropTable
     let sample: Bool
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    @State private var plan: PlayGoals?
+    @State private var balanceUnavailable = false
     @State var counts: [String: String]
     @State private var budget = ""
     @FocusState private var typing: Bool
@@ -155,7 +160,7 @@ private struct SeedShoppingView: View {
             order[crop] = count
         }
         if order.isEmpty { return ["Enter seed quantities below. Leave other crops blank."] }
-        return table.seedShopping(order, availableDough: funds)
+        return table.seedShopping(order, availableDough: funds ?? plan?.dough?.quantity)
     }
 
     var body: some View {
@@ -163,6 +168,16 @@ private struct SeedShoppingView: View {
             Section(sample ? "Sample shopping list" : "Your shopping list") {
                 TextField("Dough available (optional)", text: $budget)
                     .keyboardType(.numberPad).focused($typing)
+                if let plan {
+                    DoughBalanceRow(journal: journal, scope: scope, count: plan.dough) { self.plan = $0 }
+                    if !budget.isEmpty {
+                        Text("Using the trip budget. Clear it to use your saved balance.").font(.footnote)
+                    } else if plan.dough != nil {
+                        Text("Using your last count. Check it in game before buying.").font(.footnote)
+                    }
+                } else if balanceUnavailable {
+                    Text("Couldn’t open your saved balance. Enter a trip budget to compare prices.")
+                }
                 let lines = estimate
                 ForEach(lines.indices, id: \.self) { i in
                     Text(lines[i]).font(i == 0 ? .headline : .body).textSelection(.enabled)
@@ -180,11 +195,16 @@ private struct SeedShoppingView: View {
                 }
             }
             Section {
-                Text("This estimate clears when you leave. It doesn’t change any saved counts.")
+                Text("Quantities and the trip budget clear when you leave. Shopping estimates never spend Dough.")
                 if !sample { Link("Miracle Parade · Crops and seeds", destination: CropTable.source) }
             }
         }
         .navigationTitle("Seed shopping")
+        .task(id: scope.role) {
+            guard scope.role != nil else { return }
+            do { plan = try await journal.read(scope) }
+            catch { balanceUnavailable = true }
+        }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { typing = false } }
         }

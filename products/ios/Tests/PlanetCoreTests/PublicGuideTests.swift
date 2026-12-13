@@ -78,9 +78,52 @@ final class PublicGuideTests: XCTestCase {
         await session.close()
     }
 
+    func testDoughBelongsToOnePlanetAndOnlyProvidesADefaultBudget() async throws {
+        let journal = PlayGoalJournal()
+        let role = PlanetReading.Role(uid: "7", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: fixtureReader())
+        let catalogue = try await session.catalogue()
+        let unknown = try await session.answer("get_recorded_wallet")
+        XCTAssertTrue(unknown.contains("No Dough count"), unknown)
+        let saved = try await journal.recordDough(0, replacing: nil, in: scope, now: Date(timeIntervalSince1970: 0))
+        let count = try await session.answer("get_recorded_wallet")
+        XCTAssertTrue(count.contains("0 Dough · player count · 1970-01-01T00:00:00Z"), count)
+        let trip = try await catalogue.perform("plan_seed_shopping", argumentsJSON:
+            #"{"crops":{"Sunbean":2},"available_dough":12}"#)
+        XCTAssertTrue(trip.contains("short by 2"), trip)
+        XCTAssertTrue(trip.contains("Trip budget · 12 Dough"), trip)
+        XCTAssertFalse(trip.contains("player count"))
+        let estimate = try await catalogue.perform("plan_seed_shopping", argumentsJSON: #"{"crops":{"Sunbean":2}}"#)
+        XCTAssertTrue(estimate.contains("short by 14"), estimate)
+        XCTAssertTrue(estimate.contains(count), estimate)
+        let other = try await journal.read(.init(journalID: UUID(), role: role))
+        XCTAssertNil(other.dough)
+        let otherRole = PlayGoalScope(journalID: try XCTUnwrap(scope.journalID), role: .init(uid: "8", server: "fixture"))
+        let neighbor = try await journal.read(otherRole)
+        XCTAssertNil(neighbor.dough)
+        let corrected = try await journal.recordDough(45, replacing: saved.dough, in: scope)
+        do {
+            try await journal.recordDough(nil, replacing: saved.dough, in: scope)
+            XCTFail("An older window removed the corrected count")
+        } catch PlayGoalJournal.InputError.supersededCount {}
+        let forgotten = try await journal.recordDough(nil, replacing: corrected.dough, in: scope)
+        XCTAssertNil(forgotten.dough)
+        do {
+            try await journal.recordDough(-1, replacing: nil, in: scope)
+            XCTFail("Accepted negative Dough")
+        } catch PlayGoalJournal.InputError.invalidBagCount {}
+        do {
+            try await journal.recordDough(1, replacing: nil, in: .personal)
+            XCTFail("Stored a planet balance on the device plan")
+        } catch PlayGoalJournal.InputError.invalidBagCount {}
+        await session.close()
+    }
+
     func testSeedShoppingUsesOnlyTheFixedTableAndKeepsIncompleteTotalsDistinct() async throws {
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), gradeReader: fixtureReader())
         let catalogue = try await session.catalogue()
+        XCTAssertFalse(catalogue.contains("get_recorded_wallet"))
         let priced = try await catalogue.perform("plan_seed_shopping", argumentsJSON:
             #"{"crops":{"Sun seeds":3},"available_dough":25}"#)
         XCTAssertTrue(priced.contains("Reference total · 21 Dough · 4 left"), priced)

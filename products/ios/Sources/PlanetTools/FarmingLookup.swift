@@ -3,14 +3,18 @@ import MCP
 import PlanetCore
 
 enum FarmingLookup {
+    static func balanceReport(_ count: BagCrop) -> String {
+        "\(count.quantity) Dough · \(count.sourceLabel) · \(count.observedAt.ISO8601Format())"
+    }
+
     static let shopping = Tool(name: "plan_seed_shopping", title: "How much Dough for these seeds?",
-        description: "Estimate a seed list at Miracle Parade reference prices. Give English crop or seed names and quantities. A one-trip Dough budget is optional. No live stock check.",
+        description: "Estimate a seed list at Miracle Parade reference prices. Give English crop or seed names and quantities. A one-trip budget overrides the selected planet’s last Dough count. No live stock check.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["crops"], "properties": [
             "crops": ["type": "object", "minProperties": 1, "additionalProperties": ["type": "integer", "minimum": 1]],
             "available_dough": ["type": "integer", "minimum": 0]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func shoppingReport(_ args: [String: Value], reader: CatalogueReader) async throws -> String {
+    static func shoppingReport(_ args: [String: Value], reader: CatalogueReader, saved: BagCrop?) async throws -> String {
         guard args.keys.allSatisfy({ ["crops", "available_dough"].contains($0) }),
               case .object(let crops) = args["crops"], !crops.isEmpty else {
             throw MCPError.invalidParams("Give a list of crops and seed quantities.")
@@ -31,7 +35,10 @@ enum FarmingLookup {
             order[name] = count
         }
         let table = try await CropTable.load(using: reader)
-        return (table.seedShopping(order, availableDough: budget) + [CropTable.source.absoluteString]).joined(separator: "\n")
+        var lines = table.seedShopping(order, availableDough: budget ?? saved?.quantity)
+        if let budget { lines.append("Trip budget · \(budget) Dough") }
+        else if let saved { lines.append("Using " + balanceReport(saved)) }
+        return (lines + [CropTable.source.absoluteString]).joined(separator: "\n")
     }
 
     static let tool = Tool(name: "plan_crop_care", title: "Plan the next step for a plot",
