@@ -2249,6 +2249,45 @@ async def browser_specimen():
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     await page.evaluate("window.requests=[]")
 
+                    # A different day starts at local midnight and returns to the first report page.
+                    change_day = frame.get_by_text("Change start date", exact=True)
+                    await change_day.click()
+                    field = frame.get_by_label("Or choose a date")
+                    await field.fill("2026-03-01")
+                    midnight = await field.evaluate("e => new Date(2026, 2, 1).toISOString()")
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await frame.get_by_role("button", name="Use date").click()
+                    await page.wait_for_function("requests.length === 1")
+                    pick = await page.evaluate("requests.shift()")
+                    assert pick["params"] == {"name": "get_returning_player_brief", "arguments": {
+                        **planets[0], "since": midnight, "source": None, "collection_offset": 0}}
+                    assert await field.is_disabled()
+                    await deliver(id=pick["id"], result={"structuredContent": page_two.structuredContent})
+                    await frame.get_by_text("Choose again or ask your assistant.", exact=False).wait_for()
+                    assert await frame.get_by_text("Discovered · River fish 26", exact=True).is_visible()
+                    assert await field.input_value() == "2026-03-01"
+                    await frame.get_by_role("button", name="Use date").click()
+                    await page.wait_for_function("requests.length === 1")
+                    retry = await page.evaluate("requests.shift()")
+                    dated = await client.call_tool(**retry["params"])
+                    assert not dated.isError
+                    await deliver(id=retry["id"], result={"structuredContent": dated.structuredContent})
+                    await frame.get_by_text("Discovered · River fish 00", exact=True).wait_for()
+                    await page.wait_for_function("requests.length === 1")
+                    assert await page.evaluate("requests.shift().params.structuredContent.since") == dated.structuredContent["requested_since"]
+                    assert await minutes.is_visible() and await minutes.input_value() == "7"
+                    await change_day.click()
+                    await frame.get_by_role("button", name="Latest two readings", exact=True).click()
+                    await page.wait_for_function("requests.length === 1")
+                    latest = await page.evaluate("requests.shift()")
+                    assert latest["params"]["arguments"]["since"] is None
+                    pair = await client.call_tool(**latest["params"])
+                    await deliver(id=latest["id"], result={"structuredContent": pair.structuredContent})
+                    await frame.get_by_text("Latest two readings per section").wait_for()
+                    await page.wait_for_function("requests.length === 1")
+                    assert await page.evaluate("requests.shift().params.structuredContent.since === null")
+                    assert not await frame.get_by_text("Your collection reports").count()
+
                     # Shared shops have labels but no role. Choosing one must preserve the other.
                     shared = {"requested_since": since["since"], "shop_status": "choose_shop",
                               "shops": [{"label": "orchard"}, {"label": "garden"}],
@@ -2275,7 +2314,7 @@ async def browser_specimen():
                     await frame.get_by_text("Wheat · 11 → 13 Dough each").wait_for()
                     await page.wait_for_function("requests.length === 4")
                     assert await page.evaluate("requests[3].params.structuredContent") == {
-                        "selected_planet": chosen, "selected_shop": "orchard"}
+                        "selected_planet": chosen, "selected_shop": "orchard", **since}
                     await frame.get_by_role("button", name="42 · hill").click()
                     await page.wait_for_function("requests.length === 5")
                     assert await page.evaluate("requests[4].params.arguments") == {
@@ -2349,6 +2388,17 @@ async def browser_specimen():
                     assert "Check wheat" not in await preview.inner_text()
                     assert await history.locator("li").first.is_visible()
                     assert await page.evaluate("requests.length") == 1
+
+                    await page.evaluate("window.requests=[]")
+                    await change_day.click()
+                    await frame.get_by_role("button", name="Yesterday", exact=True).click()
+                    await page.wait_for_function("requests.length === 1")
+                    yesterday = await page.evaluate("requests.shift().params.arguments")
+                    assert yesterday["shop_label"] == "orchard" and yesterday["server"] == "garden"
+                    assert yesterday["since"] == await iframe.evaluate("""f => {
+                      const d = new f.contentWindow.Date();
+                      return new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1).toISOString();
+                    }""")
 
                     source = (await client.read_resource("ui://petit-planet/web-check-in-v1.html")).contents[0].text
                     await page.evaluate("window.ready=false; window.requests=[]")

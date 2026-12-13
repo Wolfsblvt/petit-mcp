@@ -122,6 +122,8 @@ The assistant can also help you gather ingredients or choose a gift for a Neighb
 
 Ask “What changed since I last played?” for a returning-player brief. It compares your shared planet counters, home crop bids, seeds and goods. When your workspace has one planet and one shop, you can ask without choosing either. With several, select a planet by UID and server and a shop by its label. Each section gives its own observation dates. A shop label belongs to your workspace and can be selected independently of the planet.
 
+Open **Change start date** on the card. Choose **Today**, **Yesterday** or a day on the calendar and **Use date** to compare from local midnight. The card keeps your planet, shop and source filter. **Latest two readings** returns to the most recent pair for each section.
+
 For just the planet counters, use `get_observed_changes`. Give `since` and `until` with time zones to compare two past visits. Each selects the last shared reading on or before that time. With only `until`, the tool compares that reading with the previous one. With neither, it compares the latest two. The answer lists counters seen on just one card separately.
 
 On the card, open **Show progress history → Compare two readings**. Choose a start and end, then tap **Compare selected readings**. You can choose a start, page forward and choose the end on a different page. The comparison stays with your selected planet and source.

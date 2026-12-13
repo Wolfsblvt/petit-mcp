@@ -104,7 +104,9 @@ Open **What to keep before selling** to see cooking ingredients, birthday gifts 
 
 ## Catch up after a break
 
-Ask “What changed since I last played?” for the last two readings of each kind. Give a date, time and timezone to compare with the last reading at or before that point. The **What changed?** card shows when each comparison starts and ends. A new profile can arrive without a fresh Neighbor list.
+Ask “What changed since I last played?” for the last two readings of each kind. Give a date, time and time zone to compare with the last reading at or before that point. The **What changed?** card shows when each comparison starts and ends.
+
+Open **Change start date** and choose **Today**, **Yesterday** or a calendar day and **Use date**. Each section compares its latest reading with the last one at or before local midnight on that day. Collection reports start on the first page again. Your visit preview stays open for the same planet and shop. Choose **Latest two readings** to remove the start date.
 
 Under **Planet progress**, choose **How fresh are my readings?** to see the last saved date for each section of this planet. A new profile can arrive without a Neighbor list. The list keeps its own date. This check uses all saved sources and leaves your comparison dates and filters alone. To ask in chat, use `get_reading_coverage` with the UID and server.
 

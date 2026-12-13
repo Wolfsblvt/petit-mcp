@@ -1,6 +1,23 @@
     <section id="card" hidden>
       <p class="label" id="interval"></p>
       <h1>What changed?</h1>
+      <details id="comparison-start" class="comparison" hidden>
+        <summary>Change start date</summary>
+        <fieldset>
+          <legend>Compare from local midnight</legend>
+          <div class="options">
+            <button type="button" id="today">Today</button>
+            <button type="button" id="yesterday">Yesterday</button>
+          </div>
+          <label for="start-day">Or choose a date</label>
+          <input type="date" id="start-day" max="9999-12-31" required>
+          <div class="options">
+            <button type="button" id="apply-day">Use date</button>
+            <button type="button" id="latest-pair">Latest two readings</button>
+          </div>
+        </fieldset>
+        <p class="source">Uses the last reading at or before midnight for each section. Your visit plan still uses the latest readings.</p>
+      </details>
       <fieldset id="planet-picker" hidden><legend>Compare a planet</legend><div class="options" id="planet-options"></div></fieldset>
       <p id="planet-status" class="source" role="status" hidden></p>
       <fieldset id="source-picker" hidden><legend>Planet counters only</legend><div class="options" id="source-options"></div></fieldset>
@@ -40,6 +57,32 @@
     };
     function when(date) {
       return new Date(date).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"});
+    }
+    function comparisonStart(role, shop) {
+      const panel = byId("comparison-start");
+      panel.hidden = !hostCapabilities.serverTools || toolArguments === null;
+      panel.open = false;
+      if (panel.hidden) return;
+      const input = byId("start-day");
+      input.value = "";
+      function compare(day) {
+        if (pending) return;
+        const args = {since: day?.toISOString() ?? null, collection_offset: 0};
+        if (role) Object.assign(args, {uid: role.uid, server: role.server});
+        if (shop) args.shop_label = shop;
+        choose(day ? day.toLocaleDateString() : "the latest two readings", args);
+      }
+      function midnight(daysAgo) {
+        const now = new Date();
+        return new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo);
+      }
+      byId("today").onclick = () => compare(midnight(0));
+      byId("yesterday").onclick = () => compare(midnight(1));
+      byId("latest-pair").onclick = () => compare(null);
+      byId("apply-day").onclick = () => {
+        // A date-only string parses as UTC. Supply a time to use that day's local offset.
+        if (input.reportValidity()) compare(new Date(input.value + "T00:00"));
+      };
     }
     function expireBid(label) {
       label.textContent = label.classList.contains("watch-offer") ? "Offer expired. Check a fresh reading." : "Bid period ended";
@@ -626,7 +669,8 @@
       section.append(actions, result);
       return section;
     }
-    function render(result) {
+    let previewRole, previewShop;
+    function render(result, _planet, fromChoice = false) {
       const brief = result?.structuredContent;
       const progress = brief?.planet_progress;
       const shared = !!brief?.shop_status;
@@ -641,7 +685,13 @@
       const planet = byId("planet");
       const role = progress.role;
       const labels = (brief.shops ?? []).map(shop => shop.label);
-      visitPreview(role, brief.shop_label ?? null);
+      const shop = brief.shop_label ?? null;
+      comparisonStart(role, shop);
+      if (!fromChoice || !role || !samePlanet(previewRole, role) || previewShop !== shop) {
+        visitPreview(role, shop);
+        previewRole = role;
+        previewShop = shop;
+      }
       showPickers(progress.roles ?? [], role, labels, brief.shop_label, 1);
       const all = "All sources";
       const sources = role ? [all, "HoYoLAB Planet Card", "HoYoLAB Battle Chronicle"] : [];

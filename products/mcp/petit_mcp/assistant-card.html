@@ -31,7 +31,7 @@
       border: 1px solid var(--rule); border-radius: .5rem; background: var(--paper); cursor: pointer; }
     .options button[aria-pressed="true"] { border-color: var(--leaf); font-weight: 650; }
     #checklist .options, #plot-result .options { margin-block: .35rem .65rem; }
-    #price-history input, #duration input, #estimates input, #bag input, #counts input, #checklist input, #progress input, .seed-fields input, #harvest input, #task-query, #task-entry input, #plot input, #outing input, #round-start, #birthday-date, #note-query, select { width: 6rem; padding: .4rem; border: 1px solid var(--rule); border-radius: .5rem;
+    #price-history input, #duration input, #estimates input, #bag input, #counts input, #checklist input, #progress input, .seed-fields input, #harvest input, #task-query, #task-entry input, #plot input, #outing input, #round-start, #birthday-date, #start-day, #note-query, select { width: 6rem; padding: .4rem; border: 1px solid var(--rule); border-radius: .5rem;
       color: var(--ink); background: var(--paper); font: inherit; }
     #price-history label, #counts label, #progress label, .seed-fields label { display: flex; justify-content: space-between; gap: .5rem; align-items: center; margin: .4rem 0; }
     #price-history input, #bag input, #counts input, #checklist input, #progress input, .seed-fields input, #estimates input { min-height: 44px; text-align: right; }
@@ -46,12 +46,14 @@
     #footprints ul { padding-left: 0; }
     #add-tasks { color: var(--paper); background: var(--leaf); }
     select, #note-query { width: 100%; min-height: 44px; margin-block: .35rem .7rem; }
-    #task-entry input, #plot input, #outing input, #round-start, #birthday-date { width: 100%; min-height: 44px; margin-block: .35rem .7rem; }
+    #task-entry input, #plot input, #outing input, #round-start, #birthday-date, #start-day { width: 100%; min-height: 44px; margin-block: .35rem .7rem; }
     .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 0 .75rem; }
     .harvest-stack { display: grid; grid-template-columns: minmax(0, 1fr) 5rem; gap: .6rem; margin-block: .5rem; }
     #harvest input, #harvest select { width: 100%; margin: .2rem 0 0; min-height: 44px; }
     #harvest button[type="submit"] { background: var(--leaf); color: var(--paper); }
-    #duration button, #compare-rewards, #progress button, #apply-plot, #apply-outing, #apply-round, #check-birthdays, #price-history button, #bag button { background: var(--leaf); color: var(--paper); }
+    #duration button, #apply-day, #compare-rewards, #progress button, #apply-plot, #apply-outing, #apply-round, #check-birthdays, #price-history button, #bag button { background: var(--leaf); color: var(--paper); }
+    #comparison-start label { display: block; margin-top: .65rem; }
+    #start-day { display: block; min-width: 0; }
     ol { margin: .5rem 0 0; padding-left: 1.5rem; }
     ul { margin: .5rem 0; padding-left: 1.5rem; }
     li { padding-left: .2rem; }
@@ -556,8 +558,9 @@
             Object.entries(crafts).some(([slug, n]) => args.crafts_before_sale?.[slug] !== n) ||
             confirmed.length !== reserved.size || confirmed.some(goal => !reserved.has(goal.goal_id)) ||
             (planet && !matchesPlanet(data, planet)) || (args.shop_label && args.shop_label !== data.shop_label) ||
-            (toolName === "get_returning_player_brief" && data.planet_progress?.role &&
-              (args.source ?? null) !== (data.planet_progress.source_filter ?? null)) ||
+            (toolName === "get_returning_player_brief" &&
+              ((data.planet_progress?.role && (args.source ?? null) !== (data.planet_progress.source_filter ?? null)) ||
+               (args.since ? Date.parse(args.since) !== Date.parse(data.requested_since) : data.requested_since != null))) ||
             (minutes && data.session_plan?.available_minutes !== minutes) ||
             (args.collection_focus && data.session_settings?.collection_focus !== args.collection_focus) ||
             (toolName === "what_should_i_do_next" && (data.first_choice?.goal_id ?? null) !== (args.first_goal_id ?? null)) ||
@@ -655,6 +658,10 @@
         if (toolName === "get_returning_player_brief" && Object.hasOwn(args, "source")) {
           selection.progress_source = args.source;
           labels.push(args.source ?? "all planet reading sources");
+        }
+        if (toolName === "get_returning_player_brief" && Object.hasOwn(args, "since")) {
+          selection.since = data.requested_since ?? null;
+          labels.push(selection.since ? "changes since " + selection.since : "the latest two readings per section");
         }
         if (args.minutes && data.session_plan?.available_minutes === args.minutes) {
           selection.visit_minutes = args.minutes;
