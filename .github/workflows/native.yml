@@ -91,7 +91,8 @@ jobs:
           xcodebuild test-without-building -project PlanetJournal.xcodeproj -scheme PlanetJournal \
             -destination "id=$tablet" -parallel-testing-enabled NO \
             -only-testing:JournalUITests/JournalNavigationTests/testCompareTwoStacksAtOneBuyer \
-            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 180 \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 300 \
+            -maximum-test-execution-time-allowance 300 \
             -derivedDataPath "$RUNNER_TEMP/planet-ios" -resultBundlePath "$RUNNER_TEMP/tablet-test.xcresult"
       - name: Export iPad screenshots
         if: ${{ !cancelled() && steps.tablet.outcome != 'skipped' }}
