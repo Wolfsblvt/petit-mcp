@@ -57,12 +57,28 @@ public struct SeedEstimate: Sendable {
         }
     }
 
+    /// A replacement draft when editing just one crop cannot satisfy the order constraints.
+    public struct Mix: Sendable {
+        public let crops: [String: Int]
+        public let skipped: [String]
+        public let total: Int
+        public let remaining: Int
+
+        public var summary: String {
+            let items = crops.sorted { $0.key < $1.key }.map { "\($0.value) × \($0.key)" }
+            let omitted = skipped.isEmpty ? "" : "\nSkip " + skipped.joined(separator: ", ")
+            return items.joined(separator: ", ") + omitted + "\n\(total) Dough total · \(remaining) left"
+        }
+    }
+
     public let lines: [String]
     public let options: [Change]
+    public let mix: Mix?
 
-    public init(lines: [String], options: [Change] = []) {
+    public init(lines: [String], options: [Change] = [], mix: Mix? = nil) {
         self.lines = lines
         self.options = options
+        self.mix = mix
     }
 }
 
@@ -73,12 +89,31 @@ private struct SeedOrderLine {
     let limit: Int?
 
     var exceedsLimit: Bool { limit.map { quantity > $0 } ?? false }
+    var cap: Int { min(quantity, limit ?? quantity) }
+
+    /// Buy one of as many crops as possible, then spend the rest on the cheapest extra units.
+    static func smallerMix(_ lines: [Self], funds: Int) -> SeedEstimate.Mix? {
+        let cheapest = lines.sorted { ($0.price, $0.crop) < ($1.price, $1.crop) }
+        var counts: [String: Int] = [:]
+        var remaining = funds
+        for line in cheapest where line.cap > 0 && line.price <= remaining {
+            counts[line.crop] = 1
+            remaining -= line.price
+        }
+        guard !counts.isEmpty else { return nil }
+        for line in cheapest where counts[line.crop] != nil {
+            let extra = line.price == 0 ? line.cap - 1 : min(line.cap - 1, remaining / line.price)
+            counts[line.crop] = 1 + extra
+            remaining -= extra * line.price
+        }
+        let skipped = lines.map(\.crop).filter { counts[$0] == nil }
+        return .init(crops: counts, skipped: skipped, total: funds - remaining, remaining: remaining)
+    }
 
     /// The caller has already checked each full line and the complete total for overflow.
     func smallerOrder(total: Int, funds: Int, onlyCrop: Bool) -> SeedEstimate.Change? {
         let otherCost = total - quantity * price
         guard otherCost <= funds else { return nil }
-        let cap = min(quantity, limit ?? quantity)
         let count = price == 0 ? cap : min(cap, (funds - otherCost) / price)
         guard count < quantity, count > 0 || !onlyCrop else { return nil }
         let cost = otherCost + count * price
@@ -117,6 +152,7 @@ public struct CropTable: Decodable, Sendable {
     /// Price a shopping list at catalogue rates. Unknown prices cannot establish affordability.
     public func seedShopping(_ crops: [String: Int], availableDough: Int?) -> [String] {
         let estimate = seedEstimate(crops, availableDough: availableDough)
+        if let mix = estimate.mix { return estimate.lines + ["Smaller list keeping the most crop types:", mix.summary] }
         if estimate.options.isEmpty { return estimate.lines }
         return estimate.lines + ["Change one quantity to fit the budget and listed limits:"] + estimate.options.map(\.label)
     }
@@ -168,6 +204,7 @@ public struct CropTable: Decodable, Sendable {
             } else if complete { summary += " · \(availableDough - total) left" }
         }
         var options: [SeedEstimate.Change] = []
+        var mix: SeedEstimate.Mix?
         if complete, let availableDough {
             let overLimit = priced.filter(\.exceedsLimit)
             // Reducing one crop can only fix a single exceeded purchase limit.
@@ -177,9 +214,12 @@ public struct CropTable: Decodable, Sendable {
                     $0.smallerOrder(total: total, funds: availableDough, onlyCrop: priced.count == 1)
                 }
             }
+            if options.isEmpty && (total > availableDough || !overLimit.isEmpty) {
+                mix = SeedOrderLine.smallerMix(priced, funds: availableDough)
+            }
         }
         let note = "Reference prices for the requested quantities. Check stock and purchase limits in game."
-        return SeedEstimate(lines: [summary] + lines + [note], options: options)
+        return SeedEstimate(lines: [summary] + lines + [note], options: options, mix: mix)
     }
 
     public func details(for crop: String, grade: FarmingGuide.Grade) -> [String] {

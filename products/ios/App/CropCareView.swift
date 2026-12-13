@@ -194,6 +194,15 @@ private struct SeedShoppingView: View {
                     }
                 }
             }
+            if let mix = result.mix {
+                Section("Keep the most crop types") {
+                    Text(mix.summary)
+                    Button("Try this smaller list") {
+                        typing = false
+                        counts = mix.crops.mapValues { String($0) }
+                    }
+                }
+            }
             Section("Seeds to buy") {
                 ForEach(table.names, id: \.self) { name in
                     HStack {
