@@ -41,6 +41,8 @@ public struct PlayAgenda: Sendable {
     public let needsEstimate: [PlayGoal]
     public let outsideBudget: [PlayGoal]
     public let remainingMinutes: Int?
+    /// Shortest longer budget that changes the first scheduled goal, keeping this visit’s edits.
+    public let longerVisit: (goal: PlayGoal, minutes: Int, extra: Int)?
 }
 
 /// The same priority and shared-minute rules used by the desktop play planner.
@@ -85,17 +87,28 @@ public struct PlayGoals: Codable, Equatable, Sendable {
             if budget != nil && $0.minutes != $1.minutes { return ($0.minutes ?? .max) < ($1.minutes ?? .max) }
             return $0.id.uuidString < $1.id.uuidString
         }
-        guard var remaining = budget else {
-            return PlayAgenda(selected: Array(ranked.prefix(3)), skipped: skipped, needsEstimate: [], outsideBudget: [], remainingMinutes: nil)
+        guard let budget else {
+            return PlayAgenda(selected: Array(ranked.prefix(3)), skipped: skipped, needsEstimate: [],
+                              outsideBudget: [], remainingMinutes: nil, longerVisit: nil)
         }
+        var remaining = budget
+        var longer: (goal: PlayGoal, minutes: Int, extra: Int)?
         var selected: [PlayGoal] = [], unknown: [PlayGoal] = [], outside: [PlayGoal] = []
         for goal in ranked {
             guard let duration = goal.minutes else { unknown.append(goal); continue }
-            if duration > remaining { outside.append(goal); continue }
+            if duration > remaining {
+                outside.append(goal)
+                // Later picks cannot displace the first one. Keep rank order for equal durations.
+                if selected.isEmpty && duration < (longer?.minutes ?? .max) {
+                    longer = (goal, duration, duration - budget)
+                }
+                continue
+            }
             selected.append(goal)
             remaining -= duration
         }
-        return PlayAgenda(selected: selected, skipped: skipped, needsEstimate: unknown, outsideBudget: outside, remainingMinutes: remaining)
+        return PlayAgenda(selected: selected, skipped: skipped, needsEstimate: unknown, outsideBudget: outside,
+                          remainingMinutes: remaining, longerVisit: longer)
     }
 }
 

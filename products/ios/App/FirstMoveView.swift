@@ -193,6 +193,11 @@ private struct FirstMoveDetails<Controls: View>: View {
                         Text(line).font(index == 0 && saved.plan.checklist?.open.first == nil ? .headline : .body)
                             .textSelection(.enabled)
                     }
+                    if let longer = agenda.longerVisit {
+                        Button("Try \(longer.minutes) minutes") { visitMinutes = String(longer.minutes) }
+                            .accessibilityHint("Replan this visit. Your usual budget stays the same.")
+                            .disabled(updating)
+                    }
                     if lead == nil { priceTargets(saved, at: now, lead: nil) }
                     NavigationLink("Ask about this visit") {
                         PlanetChat(scope: saved.scope, cards: saved.readings, goals: .device,
