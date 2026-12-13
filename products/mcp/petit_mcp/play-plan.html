@@ -953,13 +953,14 @@
     function showEstimates(plan, rows, deferred) {
       const budget = plan.session_plan;
       const goals = [...(budget?.goals_without_estimates ?? []), ...(budget?.goals_that_did_not_fit ?? []),
-        ...rows.filter(row => row.goal_id)];
+        ...rows.filter(row => row.goal_id), ...(plan.other_open_goals ?? [])];
       const editor = byId("estimates");
       const selected = editor.querySelector("select")?.value;
       editor.replaceChildren();
       const estimates = plan.visit_estimates ?? {};
       const changed = Object.keys(estimates).length;
-      if (hostCapabilities.serverTools && toolArguments !== null && budget) {
+      const editable = hostCapabilities.serverTools && toolArguments !== null;
+      if (editable) {
         if (goals.length) {
           const choices = goals.map(goal => [goal.goal_id, goal.title ?? goal.action]);
           const current = Object.fromEntries(goals.map(goal => [goal.goal_id, goal.estimated_minutes]));
@@ -971,7 +972,7 @@
         }
         if (changed) {
           const actions = element("div", "", "options");
-          const reset = element("button", "Use saved estimates", "goal-choice");
+          const reset = element("button", changed > 1 ? "Restore all saved times" : "Use saved estimates", "goal-choice");
           reset.type = "button";
           reset.onclick = () => choose("this visit", {visit_estimates: {}});
           actions.append(reset);
@@ -984,7 +985,21 @@
       if (changed) {
         const names = new Map([...goals, ...(plan.skipped_goals ?? [])].map(goal => [goal.goal_id, goal.title ?? goal.action]));
         for (const [id, minutes] of Object.entries(estimates)) {
-          editor.prepend(element("p", (names.get(id) ?? id) + " · " + minutes + " min this visit", "source"));
+          const name = names.get(id) ?? id;
+          const item = element("div", "", "options trial-time");
+          item.append(element("p", name + " · " + minutes + " min this visit", "source"));
+          if (editable && changed > 1) {
+            const restore = element("button", "Use saved time", "goal-choice");
+            restore.type = "button";
+            restore.setAttribute("aria-label", "Use saved time for " + name);
+            restore.onclick = () => {
+              const remaining = {...estimates};
+              delete remaining[id];
+              choose("this visit", {visit_estimates: remaining});
+            };
+            item.append(restore);
+          }
+          editor.prepend(item);
         }
       }
       section.hidden = !deferred.childElementCount && !editor.childElementCount;

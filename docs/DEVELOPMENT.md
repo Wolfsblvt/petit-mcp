@@ -228,7 +228,7 @@ Start without signing in by opening **My Play Plan.cmd** and typing `add`. Enter
 
 Type `help` or `?` for more commands and examples. Type `skip` to set the suggested goal aside for this visit. The next plan can use all of its minutes. Type the command beside the skipped goal, such as `back 1`, to bring it back. The next time you open the planner all open goals are eligible again. From the terminal, use `uv run petit-plan --skip-goal garden` with an ID from `goal list`. Repeat the option to skip several goals.
 
-Type `estimate` to try a different goal time. Choose an open goal by number and enter the minutes you expect to spend this visit. Finishing the goal subtracts that time. Undo restores the previous budget and keeps the visit estimate. Use `estimate off` to return to all saved times, or change one goal’s saved time through `goals` to replace its temporary estimate.
+Type `estimate` to try a different goal time. Choose an open goal by number and enter the minutes you expect to spend this visit. Finishing the goal subtracts that time. Undo restores the previous budget and keeps the visit estimate. Type `estimate reset` and choose a goal to restore only its saved time. Use `estimate off` to return to all saved times. Changing a saved time through `goals` also replaces that goal’s temporary estimate.
 
 If several planets are saved, **My Play Plan.cmd** offers a numbered list with each UID and server. Pick one for this visit or press Enter to keep the shared plan. From a terminal, `uv run petit-plan --choose-planet --minutes 15` opens the same picker with a fifteen-minute budget.
 

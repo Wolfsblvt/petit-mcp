@@ -19,7 +19,8 @@
     details summary { cursor: pointer; color: var(--leaf); font-weight: 650; }
     summary:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
     .options { display: flex; flex-wrap: wrap; gap: .5rem; }
-    #skipped .options { align-items: center; justify-content: space-between; margin-block: .45rem; }
+    #skipped .options, .trial-time { align-items: center; justify-content: space-between; margin-block: .45rem; }
+    .trial-time p { flex: 1; min-width: 7rem; }
     fieldset { margin: 1rem 0 .4rem; padding: 0; border: 0; min-width: 0; }
     fieldset legend { padding: 0; margin-bottom: .35rem; font-weight: 650; }
     .options button { min-height: 44px; padding: .4rem .8rem; font: inherit; color: var(--leaf);

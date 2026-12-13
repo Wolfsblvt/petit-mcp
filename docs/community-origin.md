@@ -102,7 +102,7 @@ When planning a creature outing, supply the in-game season, clock hour, biome or
 
 Tell the assistant how much time you have. It fits your recorded goals into one budget in priority order, gives you the sequence and the minutes left, and identifies goals that still need an estimate. Additional collection suggestions draw on the Planet Cards you have shared.
 
-Try “Change watering to five minutes. Keep my note about starting by the pond.” With write access, the assistant can use `list_goals` to find the ID and `edit_goal` to change just `minutes`. For a one-time estimate, ask to try five minutes **for this visit only**. The planner uses `visit_estimates` and leaves the saved goal alone.
+Try “Change watering to five minutes. Keep my note about starting by the pond.” With write access, the assistant can use `list_goals` to find the ID and `edit_goal` to change just `minutes`. For a one-time estimate, ask to try five minutes **for this visit only**. The planner uses `visit_estimates` and leaves the saved goal alone. On the play card, try estimates under **Goal times** or **Goals outside this plan**. With more than one temporary time, **Use saved time** restores one goal while keeping the others, including skipped goals.
 
 An edit can also rename a goal, adjust its priority, change its note or reopen it with `done: false`. Use `null` to clear the estimate or note. A missing ID returns `not_found`. The first move and workspace export include saved goal notes. The workspace keeps your note when `save_goal` replaces a goal without supplying a new note.
 

@@ -900,6 +900,19 @@ class TerminalPlan(unittest.TestCase):
             output = self.run_plan("--minutes", "5", "--interactive")
         self.assertIn("Outside this budget: Check sprouts (7 min)", output)
 
+    def test_reset_one_visit_estimate_leaves_the_other_in_place(self):
+        self.run_plan("goal", "set", "garden", "Check sprouts", "--priority", "5", "--estimate", "8")
+        self.run_plan("goal", "set", "fish", "Go fishing", "--estimate", "12")
+        before = self.run_plan("goal", "list")
+        with patch("builtins.input", side_effect=["estimate", "1", "3", "estimate", "2", "4", "estimate reset", "1", ""]):
+            output = self.run_plan("--minutes", "12", "--interactive")
+        last = output.rsplit("Your Petit Planet play plan", 1)[-1]
+        self.assertIn("Restored the saved estimate for Check sprouts.", output)
+        self.assertIn("Recorded goals use 12 minutes.", last)
+        self.assertIn("2. Go fishing", last)
+        self.assertEqual(last.count("Using your estimate for this visit."), 1)
+        self.assertEqual(self.run_plan("goal", "list"), before)
+
     def test_interactive_visit_accounts_for_only_the_finished_goal(self):
         self.run_plan("goal", "set", "orchard", "Plant fruit", "--estimate", "10", "--priority", "5")
         self.run_plan("goal", "set", "hill", "Visit Hill", "--estimate", "4", "--note", "Pack pears")

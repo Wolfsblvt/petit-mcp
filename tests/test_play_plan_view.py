@@ -246,6 +246,28 @@ async def browser_specimen():
                     await times.get_by_text("Water seedlings · 4 min, exceeds remaining time").wait_for()
                     await page.wait_for_function("requests.length === 10")
                     assert await page.evaluate("requests[9].params.structuredContent.visit_estimates") == {}
+                    # A visit can have estimates without a budget, including one for a skipped goal.
+                    untimed = {"uid": "42", "server": "garden", "skip_goal_ids": ["water"],
+                               "visit_estimates": {"water": 3, "plant": 8}}
+                    trial = await client.call_tool("what_should_i_do_next", untimed)
+                    assert not trial.isError and trial.structuredContent["session_plan"] is None
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": untimed})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": trial.structuredContent})
+                    restore = times.get_by_role("button", name="Use saved time for Plant fruit")
+                    await restore.wait_for()
+                    assert await amount.input_value() == "8"
+                    await restore.click()
+                    await page.wait_for_function("requests.length === 11")
+                    partial = await page.evaluate("requests[10]")
+                    assert partial["params"]["arguments"] == {**untimed, "visit_estimates": {"water": 3}}
+                    assert await restore.is_disabled()
+                    remaining = await client.call_tool(**partial["params"])
+                    await deliver(id=partial["id"], result={"structuredContent": remaining.structuredContent})
+                    await page.wait_for_function("requests.length === 12")
+                    assert await page.evaluate("requests[11].params.structuredContent.visit_estimates") == {"water": 3}
+                    assert await amount.input_value() == "12"
+                    assert await times.get_by_text("Water seedlings · 3 min this visit").is_visible()
+                    assert not await restore.count()
                     await times.locator("summary").click()
                     await deliver(method="ui/notifications/tool-input", params={"arguments": options})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": full.structuredContent})

@@ -768,11 +768,17 @@ def choose_open_goal(action: str) -> dict | None:
     return records[index - 1] if index is not None else None
 
 
-def session_estimate(estimates: dict[str, int]) -> bool:
-    """Try another duration without overwriting the journal's saved estimate."""
-    goal = choose_open_goal("estimate")
+def session_estimate(estimates: dict[str, int], *, reset: bool = False) -> bool:
+    """Try or remove a visit-only duration without overwriting the journal's estimate."""
+    goal = choose_open_goal("reset" if reset else "estimate")
     if goal is None:
         return False
+    if reset:
+        if estimates.pop(goal["id"], None) is None:
+            print("This goal already uses its saved time.")
+            return False
+        print(f"Restored the saved estimate for {plain(goal['title'])}.")
+        return True
     duration = goal_number(f"Minutes for {plain(goal['title'])} this visit (Enter to cancel): ", 1440)
     if duration is None:
         return False
@@ -2041,7 +2047,7 @@ def session_help() -> None:
     """Show command examples on demand so the next move stays in view."""
     print("Try 'changes today', 'changes yesterday' or 'changes 2026-03-01 09:00' in local time.")
     print("Type 'checkin' for web rewards or 'checkin 3' for the next one after three claims.")
-    print("Use 'estimate' for a visit-only time or 'estimate off' to restore all saved estimates.")
+    print("Use 'estimate' for a visit-only time, 'estimate reset' to restore one or 'estimate off' to restore all.")
     print("Use 'first' to try a goal first this visit or 'first off' to use the usual order.")
     print("Use 'focus finish' for the closest category, 'focus explore' for least explored or 'focus off' to reset.")
     print("Use 'harvest Wheat 2, Turnip 8' to set or replace stacks, 'harvest off' to clear the sale.")
@@ -2088,7 +2094,7 @@ def session_choice(args, first, remaining, reopen, skipped, sale, birthdays, coo
         if skipped:
             print("Type 'back' and the number beside a skipped goal to bring it back.")
         if args.visit_estimates:
-            print("Type 'estimate off' to use saved times again.")
+            print("Type 'estimate reset' to restore one saved time or 'estimate off' to restore all.")
         if reopen:
             print(f"Type 'undo' to reopen {plain(reopen['action'])}.")
         try:
@@ -2192,8 +2198,8 @@ def session_choice(args, first, remaining, reopen, skipped, sale, birthdays, coo
             if choice == "first off":
                 args.first_goal_id = None
                 return "refresh"
-            if choice == "estimate":
-                if session_estimate(args.visit_estimates):
+            if choice in {"estimate", "estimate reset"}:
+                if session_estimate(args.visit_estimates, reset=choice == "estimate reset"):
                     return "refresh"
                 continue
             if choice == "estimate off":
