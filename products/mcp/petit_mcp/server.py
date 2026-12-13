@@ -434,19 +434,26 @@ def forget_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId) -> 
 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
-                                   crafts: Annotated[int, Field(ge=1)] = 1, language: Language = "eng") -> dict:
-    """Show how many crafts this planet's counted bag covers and what to check or gather for the next one."""
+                                   crafts: Annotated[int, Field(ge=1)] = 1, language: Language = "eng",
+                                   find_stops: bool = False) -> dict:
+    """Compare a recipe with dated counts and show the largest counted batch. Set find_stops for missing ingredient locations."""
     recipe = await recipes.plan(slug, crafts, language)
     if recipe["status"] != "ok":
         return recipe
-    return plan_from_records(recipe, uid, server, journal().ingredient_counts(uid, server), batch_size=crafts)
+    plan = plan_from_records(recipe, uid, server, journal().ingredient_counts(uid, server), batch_size=crafts)
+    if find_stops:
+        await gathering.include_recipe_stops(plan, language)
+    return plan
 
 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_crafting_session(uid: PlanetUid, server: Region, crafts_by_recipe: recipes.CraftingList,
-                                language: Language = "eng") -> dict:
-    """Plan several recipes together using one recorded bag. Map each catalogue recipe slug to its number of crafts."""
-    return await recipes.plan_session(crafts_by_recipe, language, uid, server, journal().ingredient_counts(uid, server))
+                                language: Language = "eng", find_stops: bool = False) -> dict:
+    """Allocate one bag across recipe slugs and craft counts. Use find_stops for places covering multiple gaps."""
+    plan = await recipes.plan_session(crafts_by_recipe, language, uid, server, journal().ingredient_counts(uid, server))
+    if find_stops:
+        await gathering.include_recipe_stops(plan, language)
+    return plan
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
@@ -743,7 +750,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                visit_estimates: dict[GoalId, Minutes] | None = None,
                                first_goal_id: GoalId | None = None,
                                seed_order: seed_shopping.Order | None = None,
-                               target_dough: DoughTarget | None = None) -> PrivatePlayPlan:
+                               target_dough: DoughTarget | None = None, find_stops: bool = False) -> PrivatePlayPlan:
     """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, reward priority or
     seasonal invitation target. Give birthdays_on for the in-game birthday date.
     To price this planet's recorded crops, pass keep_in_bag
@@ -758,6 +765,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     Give target_dough with a harvest or recorded surplus for the fewest units to sell. Omit it for seed orders.
     For a single stack to fund seeds, crop and quantity work like a one-item harvest.
     Use crafts_before_sale for batches to reserve regardless of which goals fit. Counts add together.
+    Set find_stops to look up gathering places for recipe shortages before selling.
     Pass reported subgroup_counts to prioritize nearby Omnidex rewards for this visit, even without a card.
     Give plot for one growing crop. Only report watering and pests actually checked this stage.
     Provide creature_outing to compare wanted creatures with this visit's weather, season, biome and planet_hour."""
@@ -821,6 +829,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                     "reason": "No saved planet matches this bag selection.", "source": "player bag journal"})
         if goal_crafts:
             bag_sale["goal_crafts"] = goal_crafts
+        if find_stops and bag_sale.get("crafting_plan"):
+            await gathering.include_recipe_stops(bag_sale["crafting_plan"], language)
     elif offer and (offer["gain_over_home"] is None or offer["gain_over_home"] > 0):
         reason = (f"The board lists {offer['proceeds']} for this quantity. The home bid is unknown."
                   if offer["gain_over_home"] is None else

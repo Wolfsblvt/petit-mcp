@@ -803,6 +803,35 @@ async def browser_specimen():
                         await deliver(method="ui/notifications/tool-result", params={"structuredContent": short})
                         await bag.locator("summary").click()
                         assert "2 × Wheat still unfilled" in await bag.inner_text()
+                        await bag.get_by_role("button", name="Find gathering stops").click()
+                        await page.wait_for_function("requests.length === 1")
+                        request = await page.evaluate("requests[0]")
+                        assert request["params"]["arguments"] == {**batches, "find_stops": True}
+                        def locations(path, ids, langs):
+                            assert path == "/entities" and langs == "eng"
+                            if ids == "crop.1":
+                                return {"status": "ok", "data": [{"id": ids, "name": "Wheat", "locations": [{"id": "planetoid.farm"}]}]}
+                            assert ids == "planetoid.farm"
+                            return {"status": "ok", "data": [{"id": ids, "name": "Hill farm"}]}
+                        with patch("petit_mcp.catalogue.fetch", side_effect=locations):
+                            route = await what_should_i_do_next(**request["params"]["arguments"])
+                        await deliver(id=request["id"], result={"structuredContent": route})
+                        await page.wait_for_function("requests.length === 2")
+                        assert await page.evaluate("requests[1].params.structuredContent.find_stops")
+                        assert "Hill farm" in await bag.inner_text()
+                        assert "Buns · 2 × Wheat" in await bag.inner_text()
+                        assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                        await bag.get_by_role("button", name="Skip gathering stops").click()
+                        await page.wait_for_function("requests.length === 3")
+                        remove = await page.evaluate("requests[2]")
+                        assert remove["params"]["arguments"] == {**batches, "find_stops": False}
+                        await deliver(id=remove["id"], result={"structuredContent": short})
+                        await page.wait_for_function("requests.length === 4")
+                        assert not await page.evaluate("requests[3].params.structuredContent.find_stops")
+                        await page.evaluate("window.requests=[]")
+                        await deliver(method="ui/notifications/tool-input", params={"arguments": batches})
+                        await deliver(method="ui/notifications/tool-result", params={"structuredContent": short})
+                        await bag.locator("summary").click()
                         crafts = bag.get_by_role("spinbutton", name="Crafts before selling")
                         assert await crafts.input_value() == "3"
                         await crafts.fill("2")

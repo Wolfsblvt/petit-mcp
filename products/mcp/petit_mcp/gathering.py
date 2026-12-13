@@ -29,32 +29,13 @@ async def plan(targets: dict[str, int], records: list[dict], language: str) -> d
     if not outstanding:
         return {"status": "covered_by_recorded_counts", "items": list(items.values()), "places": []}
 
-    reference = await catalogue.fetch("/entities", ids=",".join(sorted(outstanding)), langs=language)
-    raw = reference.pop("data", None)
-    if not isinstance(raw, list):
-        if reference["status"] == "ok":
-            reference["status"] = "source_schema_changed"
-        raw = []
-    entries = {row["id"]: row for row in raw if isinstance(row, dict) and row.get("id") in outstanding}
-    places = {}
+    reference, details, names = await _locations(sorted(outstanding), language)
+    places = {key: {"needed_items": [], "check_bag_first": []} for key in names}
     for key in outstanding:
         item = items[key]
-        entry = entries.get(key, {})
-        item["name"] = catalogue.localized(entry.get("name"), language)
-        item["catalogue_details"] = [
-            {"label": catalogue.localized(row.get("label"), language), "value": catalogue.localized(row.get("value"), language)}
-            for row in entry.get("extra") or [] if isinstance(row, dict)]
-        item["location_ids"] = []
-        for location in entry.get("locations") or []:
-            if not isinstance(location, dict) or not isinstance(location.get("id"), str):
-                continue
-            location_id = location["id"]
-            if location_id in item["location_ids"]:
-                continue
-            item["location_ids"].append(location_id)
-            place = places.setdefault(location_id, {"ref": location, "needed_items": [], "check_bag_first": []})
-            place["check_bag_first" if item["needed"] is None else "needed_items"].append(key)
-    names = await catalogue.describe_items([place["ref"] for place in places.values()], language)
+        item.update(details[key])
+        for place in item["location_ids"]:
+            places[place]["check_bag_first" if item["needed"] is None else "needed_items"].append(key)
     stops = [{**names[key], "needed_items": place["needed_items"], "check_bag_first": place["check_bag_first"]}
              for key, place in places.items()]
     stops.sort(key=lambda stop: (-len(stop["needed_items"]), -len(stop["check_bag_first"]), stop["id"]))
@@ -62,3 +43,80 @@ async def plan(targets: dict[str, int], records: list[dict], language: str) -> d
             "items": list(items.values()), "places": stops, "catalogue": reference,
             "coverage": "Locations are published possibilities. A missing location is unknown. Check uncounted stacks "
                         "before travelling, and confirm planet access and availability in game."}
+
+
+async def _locations(keys: list[str], language: str) -> tuple[dict, dict, dict]:
+    """Resolve public item details and the names of their linked places."""
+    reference = await catalogue.fetch("/entities", ids=",".join(keys), langs=language)
+    raw = reference.pop("data", None)
+    if not isinstance(raw, list):
+        if reference["status"] == "ok":
+            reference["status"] = "source_schema_changed"
+        raw = []
+    entries = {row["id"]: row for row in raw if isinstance(row, dict) and row.get("id") in keys}
+    places = {}
+    details = {}
+    for key in keys:
+        entry = entries.get(key, {})
+        facts = [{"label": catalogue.localized(row.get("label"), language),
+                  "value": catalogue.localized(row.get("value"), language)}
+                 for row in entry.get("extra") or [] if isinstance(row, dict)]
+        locations = {}
+        for location in entry.get("locations") or []:
+            if isinstance(location, dict) and isinstance(location.get("id"), str) and location["id"]:
+                locations[location["id"]] = location
+        places.update(locations)
+        details[key] = {"name": catalogue.localized(entry.get("name"), language), "catalogue_details": facts,
+                        "location_ids": list(locations)}
+    return reference, details, await catalogue.describe_items(list(places.values()), language)
+
+
+async def include_recipe_stops(plan: dict, language: str) -> None:
+    """Group unfilled slots by place without subtracting the already allocated bag a second time."""
+    if plan.get("status") != "ok":
+        return
+    gaps = []
+    if "recipes" in plan:
+        for recipe in plan["recipes"]:
+            for slot in recipe["requirements"]:
+                if slot["stock"]["unfilled"]:
+                    gaps.append((recipe["slug"], slot, slot["stock"]["unfilled"]))
+    else:
+        for slot, stock in zip(plan["requirements"], plan["stock_comparison"]["slots"], strict=True):
+            if stock["unfilled"]:
+                gaps.append((plan.get("slug") or plan.get("name"), slot, stock["unfilled"]))
+    if not gaps:
+        return
+
+    keys = sorted({item["id"] for _, slot, _ in gaps for item in slot["alternatives"]
+                   if isinstance(item.get("id"), str) and catalogue.PUBLIC_ITEM.fullmatch(item["id"])})
+    details = {}
+    places = {}
+    sources = []
+    for start in range(0, len(keys), 50):
+        source, rows, names = await _locations(keys[start:start + 50], language)
+        sources.append(source)
+        details.update(rows)
+        places.update(names)
+        if source["status"] != "ok":
+            break
+    stops = {key: {**place, "slots": []} for key, place in places.items()}
+    unplaced = []
+    for slug, slot, quantity in gaps:
+        options = {}
+        for item in slot["alternatives"]:
+            key = item["id"]
+            detail = details.get(key, {})
+            for location in detail.get("location_ids") or [None]:
+                options.setdefault(location, []).append(key)
+        for location, choices in options.items():
+            group = unplaced if location is None else stops[location]["slots"]
+            group.append({"recipe": slug, "label": slot["label"], "unfilled": quantity, "options": choices})
+    plan["gathering"] = {
+        "status": "locations_unavailable" if any(row["status"] != "ok" for row in sources) else "planned",
+        "catalogue": sources,
+        "places": sorted(stops.values(), key=lambda place: (-len(place["slots"]), place["id"])),
+        "items": details, "without_location": unplaced,
+        "coverage": "Check your bag first. Each recipe slot needs its listed amount once, even if several stops offer it. "
+                    "Confirm grades and availability in game.",
+    }

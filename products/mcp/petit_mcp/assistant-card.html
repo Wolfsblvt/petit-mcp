@@ -402,6 +402,10 @@
         if (heading) { heading.tabIndex = -1; heading.focus(); }
         const selection = {};
         const labels = [];
+        if (Object.hasOwn(args, "find_stops")) {
+          selection.find_stops = args.find_stops;
+          labels.push(args.find_stops ? "possible gathering stops for missing recipe ingredients" : "no gathering lookup");
+        }
         if (args.collection_focus) {
           selection.collection_focus = args.collection_focus;
           labels.push("collection focus " + args.collection_focus);

@@ -1,12 +1,52 @@
 """Gathering suggestions combine catalogue locations with just the selected planet's dated counts."""
 
 import unittest
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from petit_mcp import gathering
+from petit_mcp import gathering, server
 
 
 class GatheringTrip(unittest.IsolatedAsyncioTestCase):
+    async def test_gather_for_shared_slots_without_double_counting_the_bag_or_substitutes(self):
+        requests = []
+        pear, berry, salt = "crop.1", "forage.2", "item.3"
+        def recipes(slug, crafts, language):
+            options = [pear, berry] if slug == "tart" else [pear]
+            return {"status": "ok", "name": slug, "requirements": [
+                {"label": "Fruit", "quantity": 2, "alternatives": [{"id": key} for key in options]},
+                {"label": "Salt", "quantity": 1, "alternatives": [{"id": salt}]}]}
+
+        def public(path, ids, langs):
+            requests.append(ids)
+            orchard, pond = {"id": "planetoid.orchard"}, {"id": "planetoid.pond"}
+            if ids == "crop.1,forage.2":
+                return {"status": "ok", "data": [{"id": pear, "locations": [orchard, orchard]},
+                    {"id": berry, "locations": [pond, orchard]}, {"id": "item.9", "locations": [pond]}]}
+            return {"status": "ok", "data": [{**orchard, "name": "Orchard"}, {**pond, "name": "Pond"}]}
+
+        with TemporaryDirectory() as work, patch.dict("os.environ", {"PETIT_STATE_DIR": work}), \
+                patch("petit_mcp.recipes.plan", side_effect=recipes), patch("petit_mcp.catalogue.fetch", side_effect=public):
+            server.record_bag_counts("42", "one", {pear: 1, berry: 0, salt: 3, "local.notes": 2})
+            basket = {"tart": 1, "pear-soup": 1}
+            usual = await server.plan_crafting_session("42", "one", basket)
+            self.assertNotIn("gathering", usual)
+            self.assertEqual(requests, [])
+            trip = await server.plan_crafting_session("42", "one", basket, find_stops=True)
+            self.assertEqual(requests, ["crop.1,forage.2", "planetoid.orchard,planetoid.pond"])
+            first, second = trip["gathering"]["places"]
+            self.assertEqual((first["name"], second["name"]), ("Orchard", "Pond"))
+            self.assertEqual([row["options"] for row in first["slots"]], [[pear, berry], [pear]])
+            self.assertEqual(sum(row["unfilled"] for row in first["slots"]), 3)
+            self.assertEqual(len(second["slots"]), 1)
+            self.assertEqual(trip["stock_comparison"], usual["stock_comparison"])
+            one = await server.plan_recipe_from_journal("42", "one", "tart", find_stops=True)
+            self.assertEqual(one["gathering"]["places"][0]["slots"][0]["unfilled"], 1)
+            with patch("petit_mcp.catalogue.fetch", return_value={"status": "source_unavailable"}):
+                offline = await server.plan_crafting_session("42", "one", basket, find_stops=True)
+            self.assertEqual(offline["gathering"]["status"], "locations_unavailable")
+            self.assertEqual(offline["stock_comparison"], usual["stock_comparison"])
+
     async def test_one_place_can_cover_a_shortage_and_a_stack_to_check(self):
         requests = []
         async def public(path, **params):

@@ -1047,6 +1047,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     a, b = await asyncio.gather(*(answer(t, "plan_recipe_from_journal", {**role, "slug": "fixture"}) for t in (reader, bob)))
                 self.assertEqual(a["stock_comparison"]["slots"][0]["unfilled"], 3)
                 self.assertEqual(b["stock_comparison"]["status"], "covered_by_recorded_counts")
+                self.assertEqual(b["stock_comparison"]["batch_capacity"]["crafts_from_counted_stacks"], 1)
+                with patch("petit_mcp.recipes.plan", return_value=recipe), patch("petit_mcp.catalogue.fetch") as public:
+                    check = {**role, "slug": "fixture", "find_stops": True}
+                    missing = await answer(reader, "plan_recipe_from_journal", check)
+                    self.assertEqual(missing["gathering"]["without_location"][0]["unfilled"], 3)
+                    self.assertNotIn("gathering", await answer(bob, "plan_recipe_from_journal", check))
+                    public.assert_not_awaited()
                 with patch("petit_mcp.recipes.plan", return_value=recipe):
                     basket = {**role, "crafts_by_recipe": {"fixture-table": 1, "fixture-chair": 1}}
                     a, b = await asyncio.gather(*(answer(t, "plan_crafting_session", basket) for t in (reader, bob)))

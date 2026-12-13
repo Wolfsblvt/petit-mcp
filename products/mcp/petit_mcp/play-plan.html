@@ -570,6 +570,44 @@
       }
       return fields;
     }
+    function gatheringStops(plan, role, details) {
+      const guide = plan?.gathering;
+      if (guide) {
+        details.open = true;
+        const titles = new Map(plan.recipes.map(dish => [dish.slug, dish.name || dish.slug]));
+        details.append(element("h3", "Gathering stops"), element("p", guide.coverage, "source"));
+        if (guide.status === "locations_unavailable") {
+          details.append(element("p", "Some locations couldn’t be checked. Try again later."));
+        }
+        function optionLabel(id) {
+          const item = guide.items[id];
+          const clue = item?.catalogue_details.find(row =>
+            row.value && ["Picked from", "Grows on", "Grown from", "Found in"].includes(row.label));
+          return (item?.name || id) + (clue ? " (" + clue.label + " " + clue.value + ")" : "");
+        }
+        function group(title, slots) {
+          if (!slots.length) return;
+          const list = document.createElement("ul");
+          for (const slot of slots) {
+            const label = titles.get(slot.recipe) + " · " + slot.unfilled + " × " + (slot.label || "ingredient");
+            const options = slot.options.map(optionLabel).join(" or ");
+            list.append(element("li", options === slot.label ? label : label + " — " + options));
+          }
+          details.append(element("strong", title), list);
+        }
+        for (const place of guide.places) group(place.name || place.id, place.slots);
+        group("Without a listed stop", guide.without_location);
+      }
+      if (!role || !plan?.recipes?.some(dish =>
+          dish.requirements.some(slot => slot.stock.unfilled > 0 && slot.alternatives.length))) return;
+      const controls = element("div", "", "options");
+      const button = element("button", guide ? "Skip gathering stops" : "Find gathering stops", "goal-choice");
+      button.type = "button";
+      button.onclick = () => choose("your ingredients", {uid: role.uid, server: role.server, find_stops: !guide});
+      controls.append(button);
+      details.append(controls);
+      if (!guide) details.append(element("p", "Looks up public item IDs on Miracle Parade. Your counts stay in the journal.", "source"));
+    }
     function bagPacking(bag, role) {
       if (!bag) return [];
       const details = document.createElement("details");
@@ -615,10 +653,12 @@
           }
         }
       }
-      const editors = role && samePlanet(bag.role, role) ? bagEditors(stacks, role, plan) : [];
+      const selected = role && samePlanet(bag.role, role) ? role : null;
+      const editors = selected ? bagEditors(stacks, selected, plan) : [];
       if (!list.childElementCount && !editors.length) return choices;
       details.append(element("summary", plan ? "What to check before selling" : "What to keep before selling"));
       if (list.childElementCount) details.append(list);
+      gatheringStops(plan, selected, details);
       details.append(...editors);
       return [...choices, details];
     }

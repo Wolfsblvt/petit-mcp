@@ -1044,20 +1044,27 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
-                                       crafts: Annotated[int, Field(ge=1)] = 1, language: Language = "eng") -> dict:
-        """Plan a recipe using the dated ingredient counts recorded in your own workspace."""
+                                       crafts: Annotated[int, Field(ge=1)] = 1, language: Language = "eng",
+                                       find_stops: bool = False) -> dict:
+        """Compare a recipe with dated counts and show the largest counted batch. Set find_stops for missing ingredient locations."""
         player = player_subject()
         recipe = await recipes.plan(slug, crafts, language)
         if recipe["status"] != "ok":
             return recipe
-        return plan_from_records(recipe, uid, server, await journal.ingredient_counts(player, uid, server))
+        plan = plan_from_records(recipe, uid, server, await journal.ingredient_counts(player, uid, server), batch_size=crafts)
+        if find_stops:
+            await gathering.include_recipe_stops(plan, language)
+        return plan
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_crafting_session(uid: PlanetUid, server: Region, crafts_by_recipe: recipes.CraftingList,
-                                    language: Language = "eng") -> dict:
-        """Plan several recipes from the dated counts recorded in this player's workspace."""
+                                    language: Language = "eng", find_stops: bool = False) -> dict:
+        """Allocate one bag across recipe slugs and craft counts. Use find_stops for places covering multiple gaps."""
         records = await journal.ingredient_counts(player_subject(), uid, server)
-        return await recipes.plan_session(crafts_by_recipe, language, uid, server, records)
+        plan = await recipes.plan_session(crafts_by_recipe, language, uid, server, records)
+        if find_stops:
+            await gathering.include_recipe_stops(plan, language)
+        return plan
 
     @app.tool(annotations=READ_LOCAL)
     async def get_workspace(include_data_summary: bool = False) -> dict:
@@ -1447,7 +1454,7 @@ def application(settings: CommunitySettings, keys=None):
                                     visit_estimates: dict[GoalId, Minutes] | None = None,
                                     first_goal_id: GoalId | None = None,
                                     seed_order: seed_shopping.Order | None = None,
-                                    target_dough: DoughTarget | None = None) -> WorkspacePlayPlan:
+                                    target_dough: DoughTarget | None = None, find_stops: bool = False) -> WorkspacePlayPlan:
         """Choose a first move from goals, time and shared readings. Include a checklist, harvest, reward or invitation.
         Use skip_goal_ids to leave open goals out of this visit without completing or editing them.
         Pass visit_estimates by open goal ID to try player-supplied minutes without changing saved estimates.
@@ -1456,6 +1463,7 @@ def application(settings: CommunitySettings, keys=None):
         Give seed_order with crops and optional available_dough to compare seed costs with a harvest or recorded surplus.
         Give target_dough with a harvest or recorded surplus for the fewest units to sell. Omit it for seed orders.
         Use crafts_before_sale for batches to reserve regardless of which goals fit. Counts add together.
+        Set find_stops to look up gathering places for recipe shortages before selling.
         To sell recorded surplus, select a shop label and give keep_in_bag ({} for everything) or crafts_before_sale.
         Supply birthdays_on for the in-game date. Gifts for remaining birthdays are reserved before crafting and sale.
         Give visits_since with a time zone to see the remaining Neighbor round and visits reported since that time.
@@ -1555,6 +1563,8 @@ def application(settings: CommunitySettings, keys=None):
                 suggestions = include_recorded_harvest(suggestions, bag_sale)
             if goal_crafts:
                 bag_sale["goal_crafts"] = goal_crafts
+            if find_stops and bag_sale.get("crafting_plan"):
+                await gathering.include_recipe_stops(bag_sale["crafting_plan"], language)
         if shopping is not None:
             seed_shopping.include(suggestions, shopping, sale or (bag_sale or {}).get("sale"))
         elif harvest is None and not pricing_bag and shop_label is not None:
