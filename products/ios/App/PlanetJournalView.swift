@@ -638,7 +638,7 @@ struct JournalAnswerLinks: View {
                 RecipeGuideView(journal: goals, scope: scope, sample: sample)
             }
         }
-        if used.contains("plan_crop_care") {
+        if !used.isDisjoint(with: ["plan_crop_care", "plan_seed_shopping"]) {
             NavigationLink("Open crop care") {
                 CropCareView(journal: goals, scope: scope, sample: sample)
             }

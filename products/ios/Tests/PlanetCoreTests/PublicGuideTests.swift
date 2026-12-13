@@ -78,6 +78,27 @@ final class PublicGuideTests: XCTestCase {
         await session.close()
     }
 
+    func testSeedShoppingUsesOnlyTheFixedTableAndKeepsIncompleteTotalsDistinct() async throws {
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), gradeReader: fixtureReader())
+        let catalogue = try await session.catalogue()
+        let priced = try await catalogue.perform("plan_seed_shopping", argumentsJSON:
+            #"{"crops":{"Sun seeds":3},"available_dough":25}"#)
+        XCTAssertTrue(priced.contains("Reference total · 21 Dough · 4 left"), priced)
+        XCTAssertTrue(priced.contains("exceeds listed limit of 2"), priced)
+        let partial = try await catalogue.perform("plan_seed_shopping", argumentsJSON:
+            #"{"crops":{"sunbean":1,"Other":2},"available_dough":0}"#)
+        XCTAssertTrue(partial.contains("Known subtotal · 7 Dough · short by at least 7"), partial)
+        XCTAssertTrue(partial.contains("Other · no match"), partial)
+        let duplicate = try await catalogue.perform("plan_seed_shopping", argumentsJSON:
+            #"{"crops":{"sunbean":1,"Sun seeds":2}}"#)
+        XCTAssertTrue(duplicate.contains("Combine the quantities"), duplicate)
+        let table = try await CropTable.load(using: fixtureReader())
+        let enough = table.seedShopping(["Sunbean": 1, "Other": 2], availableDough: 30)
+        XCTAssertFalse(enough.joined().contains("left"))
+        XCTAssertTrue(table.seedShopping(["Sunbean": Int.max], availableDough: nil).joined().contains("too large"))
+        await session.close()
+    }
+
     func testCreatureOutingComparesTheIsletsOwnWindowAndLeavesTransitionsUncertain() async throws {
         let guide = try await CreatureGuide.load(using: fixtureReader())
         let fin = try XCTUnwrap(guide.creatures.first { $0.title == "Blue fin" })
