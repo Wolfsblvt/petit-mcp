@@ -667,7 +667,8 @@ def show_stops(guide: dict, recipes_by_slug: dict[str, str | None] | None = None
         for item in estimate["items"]:
             print(f"   {item['quantity']} x {plain(item['name'])} at {item['unit_dough']} Dough each | {item['subtotal_dough']} Dough")
         print(estimate["coverage"])
-    for stop in [*guide["places"], {"name": "Other sources and items to check", "slots": guide["without_location"]}]:
+    other = [slot for slot in guide["without_location"] if not slot.get("in_shopping_estimate")]
+    for stop in [*guide["places"], {"name": "Other sources and items to check", "slots": other}]:
         if not stop["slots"]:
             continue
         print(plain(stop.get("name") or stop["id"]))

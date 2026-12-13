@@ -576,6 +576,21 @@ class TerminalPlan(unittest.TestCase):
             with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
                 self.run_plan("--cook-before-selling", "pear-tart", "0")
 
+    def test_gather_lists_a_shop_purchase_once_and_keeps_other_clues(self):
+        role = ["--uid", "42", "--server", "fixture"]
+        self.run_plan(*role, "bag", "record", "--id", "forage.1", "0")
+        ingredients = [{"id": "forage.1", "name": "Meat"}, {"id": "forage.2", "name": "Berry"}]
+        recipe = {"status": "ok", "name": "Pie", "requirements": [
+            {"label": item["name"], "quantity": 1, "alternatives": [item]} for item in ingredients]}
+        entries = [{**ingredients[0], "extra": [{"label": "How to get", "value": "Glenn's Goods: 10 Dough"}]},
+                   {**ingredients[1], "extra": [{"label": "Picked from", "value": "Berry bush"}]}]
+        with patch("petit_mcp.recipes.plan", return_value=recipe), \
+                patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": entries}):
+            output = self.run_plan(*role, "recipe", "pie", "--find-stops")
+        self.assertEqual(output.count("Glenn's Goods"), 1)
+        self.assertIn("1 x Meat at 10 Dough each", output)
+        self.assertIn("Picked from Berry bush", output)
+
     def test_gather_for_one_more_or_the_whole_packing_list(self):
         role = ["--uid", "42", "--server", "fixture"]
         self.run_plan(*role, "bag", "record", "--id", "crop.1", "5")
