@@ -69,6 +69,8 @@ For several recipes, ask “Can I make both with what I have, and what should I 
 
 Ask “Where can I get the rest in one trip?” Set `find_stops` on `plan_recipe_from_journal`, `plan_crafting_session` or a play plan that sets aside recipes before selling. The assistant looks up public catalogue IDs for the unfilled slots. Places covering more slots come first. Two interchangeable items count once for the same slot. A location can be missing even when a picking or growing method is known.
 
+When Miracle Parade lists a purchase price at Glenn’s Goods, the guide adds up the cost of buying the listed gaps. The same ingredient in two dishes appears once with the combined quantity. The estimate leaves out grade choices, interchangeable ingredients and incomplete option lists. A gathering trip with explicit target quantities only prices shortfalls against counted stacks. Check uncounted ingredients before shopping. The estimate uses the catalogue’s acquisition clue and says nothing about current stock or what a buyer pays.
+
 If you give an in-game hour, `plan_creature_outing` can suggest a later check. Its `next_check` groups the earliest later targets on this page. The `islet_stops.next_stops` list names only those with a matching Starsea window at that hour. A mainland window alone cannot put a creature on that route.
 
 A fish can already be in season on the mainland and only appear on an islet at night. When the earliest later Starsea window with a listed stop gives a different first stop or set of catches, `islet_stops.next_check` gives that hour and the ranked stops. The play plan shows the first under `outing_plan.next_islet_check`. Choosing Hexia or Tafa leaves islet suggestions out.

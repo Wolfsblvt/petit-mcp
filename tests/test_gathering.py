@@ -8,6 +8,39 @@ from petit_mcp import gathering, server
 
 
 class GatheringTrip(unittest.IsolatedAsyncioTestCase):
+    async def test_shop_estimate_combines_slots_without_choosing_substitutes_or_using_sell_prices(self):
+        egg = {"id": "forage.1", "name": {"eng": "Egg", "deu": "Ei"}, "sellPrice": 55, "extra": [
+            {"label": {"eng": "How to get"}, "value": {"eng": "Glenn's Goods: 10 Dough", "deu": "Hofladen"}}]}
+        milk = {"id": "forage.2", "name": "Milk", "extra": [{"label": "How to get", "value": "Glenn's Goods: 8 Dough"}]}
+        flour = {"id": "forage.3", "name": "Flour", "sellPrice": 9}
+        slot = {"label": "Egg", "alternatives": [egg]}
+        gaps = [("cake", slot, 1), ("pudding", slot, 2), ("pudding", {"label": "Milk", "alternatives": [milk]}, 1),
+                ("pie", {"label": "Either", "alternatives": [egg, milk]}, 4),
+                ("pie", {**slot, "options_partial": True}, 2), ("loaf", {**slot, "grade": "Gold"}, 3),
+                ("loaf", {"label": "Flour", "alternatives": [flour]}, 1)]
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": [egg, milk, flour]}):
+            guide = await gathering.recipe_stops(gaps, "deu")
+        estimate = guide["shopping_estimate"]
+        self.assertEqual((estimate["shop"], estimate["subtotal_dough"]), ("Glenn's Goods", 38))
+        self.assertEqual([(i["name"], i["quantity"], i["subtotal_dough"]) for i in estimate["items"]],
+                         [("Ei", 3, 30), ("Milk", 1, 8)])
+        self.assertEqual(len(guide["without_location"]), len(gaps))
+        self.assertEqual([s["recipe"] for s in guide["without_location"] if s.get("in_shopping_estimate")],
+                         ["cake", "pudding", "pudding"])
+
+    async def test_shop_estimate_uses_only_counted_shortfalls_and_consistent_purchase_clues(self):
+        def price(n):
+            return {"label": "How to get", "value": f"Glenn's Goods: {n} Dough"}
+
+        items = [{"id": "forage.1", "extra": [price(10)]}, {"id": "forage.2", "extra": [price(10)]},
+                 {"id": "forage.3", "extra": [price(4), price(6)]}]
+        counts = [{"item_id": key, "quantity": 1, "observed_at": "yesterday"} for key in ("forage.1", "forage.3")]
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": items}):
+            trip = await gathering.plan({row["id"]: 3 for row in items}, counts, "eng")
+        self.assertEqual(trip["shopping_estimate"]["subtotal_dough"], 20)
+        line, = trip["shopping_estimate"]["items"]
+        self.assertEqual((line["item_id"], line["quantity"]), ("forage.1", 2))
+
     async def test_repeated_fruit_slots_keep_their_recipe_position_after_packing(self):
         pear = {"id": "forage.1", "name": "Pear"}
         fruit = {"label": "Fruit", "qty": 1, "options": [{"fits": [pear]}]}

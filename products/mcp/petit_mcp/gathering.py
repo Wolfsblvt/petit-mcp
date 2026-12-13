@@ -1,5 +1,7 @@
 """Compare a gathering list with the player's last bag count and published item locations."""
 
+import re
+from collections import Counter
 from typing import Annotated
 
 from pydantic import Field
@@ -39,8 +41,10 @@ async def plan(targets: dict[str, int], records: list[dict], language: str) -> d
     stops = [{**names[key], "needed_items": place["needed_items"], "check_bag_first": place["check_bag_first"]}
              for key, place in places.items()]
     stops.sort(key=lambda stop: (-len(stop["needed_items"]), -len(stop["check_bag_first"]), stop["id"]))
+    shortages = {key: items[key]["needed"] for key in outstanding if items[key]["needed"] is not None}
     return {"status": "planned" if reference["status"] == "ok" else "locations_unavailable",
             "items": list(items.values()), "places": stops, "catalogue": reference,
+            **_shopping_estimate(shortages, details),
             "coverage": "Locations are published possibilities. A missing location is unknown. Check uncounted stacks "
                         "before travelling, and confirm planet access and availability in game."}
 
@@ -61,6 +65,7 @@ async def _locations(keys: list[str], language: str) -> tuple[dict, dict, dict]:
     for key in keys:
         entry = entries.get(key, {})
         facts = []
+        shop_prices = set()
         clue = None
         for row in entry.get("extra") or []:
             if not isinstance(row, dict):
@@ -68,9 +73,14 @@ async def _locations(keys: list[str], language: str) -> tuple[dict, dict, dict]:
             label = catalogue.localized(row.get("label"), language)
             value = catalogue.localized(row.get("value"), language)
             facts.append({"label": label, "value": value})
+            field = catalogue.localized(row.get("label"), "eng")
+            if field == "How to get":
+                # Only this acquisition clue names a supported shop and currency. Ignore sellPrice.
+                offer = catalogue.localized(row.get("value"), "eng") or ""
+                if match := re.fullmatch(r"Glenn's Goods: ([1-9][0-9]*) Dough", offer):
+                    shop_prices.add(int(match[1]))
             if clue or not value:
                 continue
-            field = catalogue.localized(row.get("label"), "eng")
             if field == "How to get":
                 clue = value
             elif field in {"Picked from", "Grows on", "Grown from", "Found in"}:
@@ -84,7 +94,25 @@ async def _locations(keys: list[str], language: str) -> tuple[dict, dict, dict]:
                         "location_ids": list(locations)}
         if clue:
             details[key]["clue"] = clue
+        if len(shop_prices) == 1:
+            details[key]["glenn_unit_dough"] = shop_prices.pop()
     return reference, details, await catalogue.describe_items(list(places.values()), language)
+
+
+def _shopping_estimate(quantities: dict[str, int], details: dict) -> dict:
+    """Price only the named gaps with a catalogue purchase clue."""
+    lines = []
+    for key, quantity in quantities.items():
+        item = details.get(key, {})
+        if price := item.get("glenn_unit_dough"):
+            lines.append({"item_id": key, "name": item.get("name") or key, "quantity": quantity,
+                          "unit_dough": price, "subtotal_dough": quantity * price})
+    if not lines:
+        return {}
+    return {"shopping_estimate": {
+        "shop": "Glenn's Goods", "items": lines, "subtotal_dough": sum(row["subtotal_dough"] for row in lines),
+        "coverage": "This subtotal assumes you buy every unit listed here. Confirm prices and stock in game.",
+    }}
 
 
 async def include_recipe_stops(plan: dict, language: str) -> None:
@@ -122,7 +150,13 @@ async def recipe_stops(gaps: list[tuple[str | None, dict, int]], language: str) 
             break
     stops = {key: {**place, "slots": []} for key, place in places.items()}
     unplaced = []
+    shopping = Counter()
     for slug, slot, quantity in gaps:
+        # A substitute or grade choice belongs to the player. Count each gap once before grouping places.
+        priced = (len(slot["alternatives"]) == 1 and not slot.get("options_partial") and not slot.get("grade")
+                  and "glenn_unit_dough" in details.get(slot["alternatives"][0]["id"], {}))
+        if priced:
+            shopping[slot["alternatives"][0]["id"]] += quantity
         options = {}
         for item in slot["alternatives"]:
             key = item["id"]
@@ -132,11 +166,13 @@ async def recipe_stops(gaps: list[tuple[str | None, dict, int]], language: str) 
         for location, choices in options.items():
             group = unplaced if location is None else stops[location]["slots"]
             group.append({"recipe": slug, "label": slot["label"], "unfilled": quantity, "options": choices,
+                          **({"in_shopping_estimate": True} if priced else {}),
                           **({"slot_index": slot["slot_index"]} if "slot_index" in slot else {}),
                           "option_summary": _option_summary(choices, details)})
     return {
         "status": "locations_unavailable" if any(row["status"] != "ok" for row in sources) else "planned",
         "catalogue": sources,
+        **_shopping_estimate(shopping, details),
         "places": sorted(stops.values(), key=lambda place: (-len(place["slots"]), place["id"])),
         "items": details, "without_location": unplaced,
         "coverage": "Check your bag first. Each recipe slot needs its listed amount once, even if several stops offer it. "

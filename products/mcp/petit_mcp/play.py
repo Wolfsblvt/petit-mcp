@@ -657,6 +657,11 @@ def show_stops(guide: dict, recipes_by_slug: dict[str, str | None] | None = None
     print(guide["coverage"])
     if guide["status"] != "planned":
         print("Some locations couldn’t be checked. Try again later.")
+    if estimate := guide.get("shopping_estimate"):
+        print(f"{plain(estimate['shop'])} | {estimate['subtotal_dough']} Dough estimate")
+        for item in estimate["items"]:
+            print(f"   {item['quantity']} x {plain(item['name'])} at {item['unit_dough']} Dough each | {item['subtotal_dough']} Dough")
+        print(estimate["coverage"])
     for stop in [*guide["places"], {"name": "Other sources and items to check", "slots": guide["without_location"]}]:
         if not stop["slots"]:
             continue

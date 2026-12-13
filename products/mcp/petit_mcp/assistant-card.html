@@ -199,6 +199,16 @@
       if (guide.status === "locations_unavailable") {
         details.append(element("p", "Some locations couldn’t be checked. Try again later."));
       }
+      const estimate = guide.shopping_estimate;
+      if (estimate) {
+        const items = element("ul", "");
+        for (const item of estimate.items) {
+          const unit = item.quantity > 1 ? " at " + item.unit_dough + " Dough each" : "";
+          items.append(element("li", item.quantity + " × " + item.name + unit + " · " + item.subtotal_dough + " Dough"));
+        }
+        details.append(element("strong", estimate.shop + " · " + estimate.subtotal_dough + " Dough estimate"),
+          items, element("p", estimate.coverage, "source"));
+      }
       function group(title, slots) {
         if (!slots.length) return;
         const list = document.createElement("ul");
@@ -211,7 +221,7 @@
         details.append(element("strong", title), list);
       }
       for (const place of guide.places) group(place.name || place.id, place.slots);
-      group("Other sources and items to check", guide.without_location);
+      group("Other sources and items to check", guide.without_location.filter(slot => !slot.in_shopping_estimate));
     }
     function appendSeedRoute(area, plan) {
       const route = plan.suggested_route;

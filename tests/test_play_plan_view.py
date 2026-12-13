@@ -1986,7 +1986,14 @@ async def browser_specimen():
                     await selected.get_by_role("button", name="Find gathering stops").click()
                     request_id, args = await dish_request(11, "plan_crafting_session")
                     assert args == {**together, "find_stops": True}
-                    await deliver(id=request_id, result={"structuredContent": {**split, "gathering": guide}})
+                    groceries = {"shop": "Sample store", "subtotal_dough": 14, "coverage": "Check prices in game.",
+                                 "items": [{"name": "Pear", "quantity": 2, "unit_dough": 7, "subtotal_dough": 14}]}
+                    shopping = {**guide, "shopping_estimate": groceries, "without_location": [
+                        {**gap, "option_summary": "Pear from Sample store", "in_shopping_estimate": True}]}
+                    await deliver(id=request_id, result={"structuredContent": {**split, "gathering": shopping}})
+                    await selected.get_by_text("Sample store · 14 Dough estimate", exact=True).wait_for()
+                    await selected.get_by_text("2 × Pear at 7 Dough each · 14 Dough", exact=True).wait_for()
+                    assert "Pear from Sample store" not in await selected.inner_text()
                     await selected.get_by_text("Pear Tart · 1 × Fruit — Pear or Apple", exact=True).wait_for()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     await selected.get_by_role("button", name="Remove Pear Tart").click()
