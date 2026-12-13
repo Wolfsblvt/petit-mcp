@@ -118,7 +118,9 @@ The assistant can also help you gather ingredients or choose a gift for a Neighb
 
 Ask “What changed since I last played?” for a returning-player brief. It compares your shared planet counters, home crop bids, seeds and goods. When your workspace has one planet and one shop, you can ask without choosing either. With several, select a planet by UID and server and a shop by its label. Each section gives its own observation dates. A shop label belongs to your workspace and can be selected independently of the planet.
 
-For just the planet counters, use `get_observed_changes`. A date and time with a timezone selects the last card observed on or before that moment as the baseline. A counter seen on just one card is listed separately. With only one reading the assistant can tell you when it was taken.
+For just the planet counters, use `get_observed_changes`. Give `since` and `until` with time zones to compare two past visits. Each selects the last shared reading on or before that time. With only `until`, the tool compares that reading with the previous one. With neither, it compares the latest two. The answer lists counters seen on just one card separately.
+
+On the card, open **Show progress history → Compare two readings**. Choose a start and end, then tap **Compare selected readings**. You can choose a start, page forward and choose the end on a different page. The comparison stays with your selected planet and source.
 
 Ask “What can I take to this Neighbor from my bag?” to match their listed favorites against counts recorded for this planet. The suggestion names the gift, the last count and its date. The assistant can also start from an item and use `find_item_uses` to look up its reported gifts, crafts and dishes.
 

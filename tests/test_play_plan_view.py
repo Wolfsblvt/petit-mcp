@@ -1817,6 +1817,10 @@ async def browser_specimen():
                     await deliver(id=first_id, result={"structuredContent": first})
                     await frame.get_by_text("First saved reading", exact=True).wait_for()
                     await frame.get_by_text("Profile / Level · 3 → 1", exact=True).wait_for()
+                    await frame.get_by_text("Compare two readings", exact=True).click()
+                    start_date = frame.get_by_role("combobox", name="From reading", exact=True)
+                    end_date = frame.get_by_role("combobox", name="To reading", exact=True)
+                    await start_date.select_option("2026-02-04T08:00:00Z")
                     later = {**hill, "since": "2026-03-01T08:00:00Z"}
                     next_id = await history_request("Later readings", later)
                     second = (await client.call_tool("get_progress_timeline", {**later, "limit": 5})).structuredContent
@@ -1827,6 +1831,21 @@ async def browser_specimen():
                     await deliver(id=retry, result={"structuredContent": second})
                     await frame.get_by_text("Progress history · Page 2", exact=True).wait_for()
                     await frame.get_by_text("Profile / Level · 1 → 2", exact=True).wait_for()
+                    assert await start_date.input_value() == "2026-02-04T08:00:00Z"
+                    await end_date.select_option("2026-03-02T08:00:00Z")
+                    compare_selected = frame.get_by_role("button", name="Compare selected readings")
+                    await compare_selected.click()
+                    await page.wait_for_function("requests.length === 1")
+                    interval = await page.evaluate("requests.shift()")
+                    assert interval["params"] == {"name": "get_observed_changes", "arguments": {
+                        **hill, "since": "2026-02-04T08:00:00Z", "until": "2026-03-02T08:00:00Z"}}
+                    pair = (await client.call_tool(**interval["params"])).structuredContent
+                    await deliver(id=interval["id"], result={"structuredContent": pair})
+                    await frame.get_by_text("Profile / Level · 3 → 2", exact=True).wait_for()
+                    await start_date.select_option("2026-03-03T08:00:00Z")
+                    await compare_selected.click()
+                    await frame.get_by_text("Choose an end reading after the start.", exact=True).wait_for()
+                    assert not await frame.get_by_text("Profile / Level · 3 → 2", exact=True).count()
                     assert not await frame.get_by_text("First saved reading", exact=True).count()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     back = await history_request("Earlier readings", hill)

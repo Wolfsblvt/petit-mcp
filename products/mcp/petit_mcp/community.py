@@ -35,7 +35,8 @@ from .harvest import (ConflictingHarvest, DoughTarget, Harvest, harvest_sale, in
                       include_recorded_harvest, planet_bag_sale, prioritize_target, check_sale_target, visit_crafts)
 from .market import include_price_watches
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedRoster, SubmittedSeedBoard, SubmittedShop, workspace_market_inputs, workspace_watch_results
-from .progress import CollectionFocus, ReadingSource, collection_progress, collection_suggestion, compare_readings, progress_timeline
+from .progress import (CollectionFocus, ReadingSource, check_comparison_dates, collection_progress, collection_suggestion,
+                       compare_readings, progress_timeline)
 from .planning import GoalEdits, Minutes, PlayPlan, PlayPreferences, choose_planet_move, plan_goals, session_settings
 from .server import (CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SNOWFALL_VIEW, register_cards,
                      GoalId, Language, READ_LOCAL, READ_SOURCE,
@@ -717,19 +718,25 @@ class CommunityJournal:
         newest = reading(latest)
         return newest, newest if latest is row else reading(row)
 
-    async def changes(self, player: str, uid: str, region: str, since: datetime | None, source: ReadingSource | None = None) -> dict:
+    async def changes(self, player: str, uid: str, region: str, since: datetime | None,
+                      source: ReadingSource | None = None, until: datetime | None = None) -> dict:
+        check_comparison_dates(since, until)
         # Both endpoints of the comparison come from the same database snapshot.
         async with self.connect() as conn:
             result = await conn.execute("""WITH history AS NOT MATERIALIZED (
                 SELECT observed_at,reported_source AS source,facts FROM petit_submitted_cards
-                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND (%s::text IS NULL OR reported_source=%s))
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND (%s::text IS NULL OR reported_source=%s)
+                AND (%s::timestamptz IS NULL OR observed_at<=%s))
                 (SELECT 0 AS position,* FROM history ORDER BY observed_at DESC LIMIT 1)
                 UNION ALL
                 (SELECT 1 AS position,* FROM history WHERE (%s::timestamptz IS NULL OR observed_at<=%s)
                  ORDER BY observed_at DESC LIMIT 1 OFFSET %s)
-                ORDER BY position""", (self.settings.issuer, player, uid, region, source, source, since, since, int(since is None)))
+                ORDER BY position""", (self.settings.issuer, player, uid, region, source, source, until, until,
+                                       since, since, int(since is None)))
             rows = await result.fetchall()
         if not rows:
+            if until is not None:
+                return {"status": "no_reading_by_end", "requested_until": until.isoformat()}
             return {"status": "needs_baseline", "available_observations": 0}
         for row in rows:
             row["observed_at"] = row["observed_at"].astimezone(UTC).isoformat()
@@ -1440,9 +1447,11 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_LOCAL)
     async def get_observed_changes(uid: PlanetUid, server: Region, since: AwareDatetime | None = None,
-                                   source: ReadingSource | None = None) -> dict:
-        """Compare the latest two shared readings or start at or before since. Filter by source to spot unchanged unfinished collections."""
-        return await journal.changes(player_subject(), uid, server, since, source)
+                                   source: ReadingSource | None = None, until: AwareDatetime | None = None) -> dict[str, Any]:
+        """Compare shared counters. Each of since and until selects the last reading at or before that time.
+        By default compare the latest reading with its predecessor. Filter by source and report the actual dates returned."""
+        result = await journal.changes(player_subject(), uid, server, since, source, until)
+        return {**result, "role": {"uid": uid, "server": server}, "source_filter": source}
 
     @app.tool(title="What changed since I last played?", annotations=READ_LOCAL, meta={"ui": {"resourceUri": CHANGES_VIEW}})
     async def get_returning_player_brief(since: AwareDatetime | None = None, uid: PlanetUid | None = None,

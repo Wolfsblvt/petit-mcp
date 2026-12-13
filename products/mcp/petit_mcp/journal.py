@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import sqlite3
 
-from .progress import ReadingSource, compare_readings, count, progress_timeline
+from .progress import ReadingSource, check_comparison_dates, compare_readings, count, progress_timeline
 from .collection import CollectionAdditions, CollectionEntry, CollectionPage, EntryState
 from .ingredients import BagSource, bag_receipt
 from .planning import GoalEdits, PlayPreferences
@@ -381,12 +381,14 @@ class Journal:
                        (role["uid"], role["server"], snap["observed_at"], json.dumps(snap)))
 
     def changes(self, uid: str, server: str, since: datetime | None = None, *, neighbor_roster: bool = False,
-                source: ReadingSource | None = None):
-        """Compare dated snapshots, using the last baseline at or before a requested instant."""
-        if since is not None and since.utcoffset() is None:
-            raise ValueError("Include a timezone offset in the comparison date.")
+                source: ReadingSource | None = None, until: datetime | None = None):
+        """Use the last matching reading at or before each requested instant."""
+        check_comparison_dates(since, until)
         readings = "SELECT at, payload FROM observations WHERE uid=? AND server=?"
         params = (uid, server)
+        if until is not None:
+            readings += " AND utc_instant(at)<=?"
+            params += (utc_instant(until.isoformat()),)
         if source is not None:
             readings += " AND json_extract(payload, '$.source')=?"
             params += (source,)
@@ -396,6 +398,8 @@ class Journal:
             db.execute("BEGIN")
             rows = db.execute(readings + " ORDER BY utc_instant(at) DESC LIMIT 2", params).fetchall()
             if not rows:
+                if until is not None:
+                    return {"status": "no_reading_by_end", "requested_until": until.isoformat()}
                 return {"status": "needs_baseline", "available_observations": 0}
             if since is None:
                 if len(rows) < 2:

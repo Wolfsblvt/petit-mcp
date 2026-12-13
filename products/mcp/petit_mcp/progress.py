@@ -1,6 +1,7 @@
 """Comparable counters shared by saved Planet Card and Battle Chronicle observations."""
 
 from collections import Counter
+from datetime import datetime
 from typing import Literal
 
 CATEGORY_NAMES = {1: "creatures", 2: "plants", 3: "dishes", 4: "furniture", 5: "clothing", 6: "miscellaneous"}
@@ -48,6 +49,14 @@ def counters(facts: dict) -> dict[str, int]:
         if name and name != "unknown" and "reason" not in row:
             include(f"omnidex.categories.{name}", row, ("collected", "total"))
     return result
+
+
+def check_comparison_dates(since: datetime | None, until: datetime | None) -> None:
+    """Keep ambiguous local times and reversed intervals out of both journals."""
+    if any(value is not None and value.utcoffset() is None for value in (since, until)):
+        raise ValueError("Include a timezone offset in the comparison date.")
+    if since is not None and until is not None and since >= until:
+        raise ValueError("Choose an end time after the start of the comparison.")
 
 
 def compare_readings(earlier: dict, latest: dict) -> dict:

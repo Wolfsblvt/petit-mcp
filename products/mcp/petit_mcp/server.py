@@ -143,9 +143,12 @@ async def plan_omnidex_rewards(uid: str | None = None, server: Region | None = N
 
 
 @mcp.tool(annotations=READ_LOCAL)
-def get_observed_changes(uid: str, server: str, since: datetime | None = None, source: ReadingSource | None = None) -> dict:
-    """Compare the latest two readings or start at or before since. Filter by source to spot unchanged unfinished collections."""
-    return journal().changes(uid, server, since, source=source)
+def get_observed_changes(uid: str, server: str, since: AwareDatetime | None = None,
+                         source: ReadingSource | None = None, until: AwareDatetime | None = None) -> dict[str, Any]:
+    """Compare planet counters. Each of since and until selects the last reading at or before that time.
+    By default compare the latest reading with its predecessor. Filter by source and report the actual dates returned."""
+    result = journal().changes(uid, server, since, source=source, until=until)
+    return {**result, "role": {"uid": uid, "server": server}, "source_filter": source}
 
 
 @mcp.tool(annotations=READ_SOURCE)

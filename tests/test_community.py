@@ -1205,7 +1205,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             result = await self.call(token, name, args)
             self.assertFalse(result["isError"], result["content"])
             text = json.loads(result["content"][0]["text"])
-            if name in {"what_should_i_do_next", "get_progress_timeline"}:
+            if name in {"what_should_i_do_next", "get_progress_timeline", "get_observed_changes"}:
                 for field, value in text.items():
                     self.assertEqual(result["structuredContent"][field], value, field)
             return text
@@ -1227,6 +1227,16 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("may count differently", (await compare())["comparison_note"])
                 cards = {**role, "source": "HoYoLAB Planet Card"}
                 self.assertEqual((await answer(reader, "get_observed_changes", cards))["changes"][0]["delta"], 4)
+                end = "2026-03-02T13:00:00+01:00"
+                interval = {**role, "since": "2026-03-01T12:00:00Z", "until": end}
+                earlier = await answer(reader, "get_observed_changes", interval)
+                self.assertEqual(earlier["changes"][0]["delta"], 3)
+                self.assertEqual(earlier["until"], "2026-03-02T12:00:00+00:00")
+                self.assertEqual(earlier["role"], role)
+                same = await answer(reader, "get_observed_changes", {**interval, **cards})
+                self.assertEqual(same["status"], "no_later_observation")
+                self.assertEqual(same["source_filter"], cards["source"])
+                self.assertEqual((await answer(other, "get_observed_changes", interval))["status"], "no_reading_by_end")
                 brief = await answer(reader, "get_returning_player_brief", {**role, "source": "HoYoLAB Battle Chronicle"})
                 self.assertEqual(brief["planet_progress"]["status"], "first_observation")
                 # A wanted item would also change the next-move check later in this journey.

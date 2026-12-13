@@ -30,6 +30,24 @@ class ProgressHistory(unittest.TestCase):
         self.assertEqual(result["incomparable_fields"], ["omnidex.total"])
         self.assertEqual(self.book.changes("1", "home")["changes"][0]["delta"], 5)
 
+    def test_end_time_limits_both_readings_before_applying_the_baseline(self):
+        for day, value in enumerate((5, 9, 6, 12), 1):
+            self.observe(day, value)
+        end = datetime.fromisoformat("2026-01-03T07:00:00-05:00")
+        start = datetime.fromisoformat("2026-01-01T14:00:00+01:00")
+        pair = self.book.changes("1", "home", start, until=end)
+        self.assertEqual((pair["since"], pair["until"]), ("2026-01-01T12:00:00+00:00", "2026-01-03T12:00:00+00:00"))
+        self.assertEqual(pair["changes"][0]["delta"], 1)
+        self.assertEqual(self.book.changes("1", "home", until=end)["changes"][0]["delta"], -3)
+        self.assertEqual(self.book.changes("1", "home", until=start)["status"], "first_observation")
+        before = start.replace(hour=12)
+        self.assertEqual(self.book.changes("1", "home", until=before)["status"], "no_reading_by_end")
+        self.assertEqual(self.book.changes("1", "home", start, until=start.replace(hour=17))["status"], "no_later_observation")
+        with self.assertRaisesRegex(ValueError, "after"):
+            self.book.changes("1", "home", end, until=start)
+        with self.assertRaisesRegex(ValueError, "timezone"):
+            self.book.changes("1", "home", until=end.replace(tzinfo=None))
+
     def test_partial_rows_for_one_category_do_not_create_a_combined_counter(self):
         self.observe(1, 10, categories=[{"type": "plants", "collected": 2, "total": 9}])
         self.observe(2, 12, categories=[{"type_id": "2", "collected": 3}, {"type": "plants", "total": 10}])
@@ -70,6 +88,9 @@ class ProgressHistory(unittest.TestCase):
         net = self.book.changes("1", "home", since, source=card)
         self.assertEqual(net["changes"][0]["delta"], 4)
         self.assertNotIn("comparison_note", net)
+        end = datetime.fromisoformat("2026-03-04T08:00:00Z")
+        pair = self.book.changes("1", "home", since, source=card, until=end)
+        self.assertEqual(pair["changes"][0], {"field": "profile.level", "from": 1, "to": 3, "delta": 2})
         first = self.book.timeline("1", "home", since, 1, source=card)
         last = self.book.timeline("1", "home", datetime.fromisoformat(first["next_since"]), 1, source=card)
         self.assertEqual([page["readings"][0]["changes"][0]["to"] for page in [first, last]], [3, 5])

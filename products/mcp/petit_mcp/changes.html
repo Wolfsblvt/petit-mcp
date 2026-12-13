@@ -150,7 +150,66 @@
       }
       return row;
     }
+    function readingComparison(role, source) {
+      const panel = element("details", "");
+      const fields = element("fieldset", "");
+      const options = element("div", "", "options");
+      const compare = element("button", "Compare selected readings");
+      const result = element("div", "");
+      result.setAttribute("role", "status");
+      panel.append(element("summary", "Compare two readings"), fields, result);
+      fields.append(element("p", "Choose dates from this page. Your choices stay selected when you change pages.", "source"));
+      function picker(label) {
+        const field = element("label", label);
+        const select = element("select", "");
+        select.onchange = () => result.replaceChildren();
+        field.append(select);
+        fields.append(field);
+        return select;
+      }
+      const from = picker("From reading");
+      const to = picker("To reading");
+      options.append(compare);
+      fields.append(options);
+      compare.onclick = () => {
+        const args = {uid: role.uid, server: role.server, since: from.value, until: to.value};
+        if (source) args.source = source;
+        if (args.since === args.until || Date.parse(args.since) > Date.parse(args.until)) {
+          result.textContent = "Choose an end reading after the start.";
+          return;
+        }
+        result.textContent = "Comparing readings…";
+        readCardTool("get_observed_changes", args, data => {
+          if (!samePlanet(data?.role, role) || data.status !== "ok" || data.source_filter !== source ||
+              data.since !== args.since || data.until !== args.until) {
+            result.textContent = "Couldn’t match both readings. Check the dates and try again.";
+            return;
+          }
+          result.replaceChildren(comparison("Selected readings", data));
+        });
+      };
+      return function update(data) {
+        const dates = new Map();
+        const first = data.readings[0];
+        if (data.baseline_at) dates.set(data.baseline_at, first.previous_source);
+        for (const reading of data.readings) dates.set(reading.observed_at, reading.source);
+        for (const select of [from, to]) {
+          const selected = select.selectedOptions[0];
+          select.replaceChildren();
+          if (selected && !dates.has(selected.value)) select.append(selected);
+          for (const [at, name] of dates) {
+            const time = new Date(at).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "medium"});
+            select.append(new Option(name ? time + " · " + name.replace(/^HoYoLAB /, "") : time, at));
+          }
+          select.value = selected?.value ?? (select === from ? select.options[0].value : select.options[select.length - 1].value);
+        }
+        panel.hidden = from.length === 1 && to.length === 1 && !data.next_since;
+        return panel;
+      };
+    }
+
     function progressHistory({role, source_filter: source}, since) {
+      const updateComparison = readingComparison(role, source);
       const history = element("div", "");
       const controls = element("div", "", "options");
       const toggle = element("button", "Show progress history");
@@ -199,7 +258,7 @@
           } else {
             const start = data.baseline_at ? "Starting from " + when(data.baseline_at) + ". " : "";
             page.append(element("p", start + "Each step compares consecutive readings. A lower total can reflect a correction.", "source"));
-            page.append(...data.readings.map(progressReading));
+            page.append(updateComparison(data), ...data.readings.map(progressReading));
           }
           expand(true);
           heading.focus();
