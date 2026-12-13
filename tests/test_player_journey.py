@@ -49,6 +49,8 @@ class PlayerJourney(unittest.IsolatedAsyncioTestCase):
                         wanted = await client.call_tool("record_collection_entry", {"uid": "1", "server": "test",
                             "entry_id": "local.pond-fish", "name": "Pond fish", "state": "wanted", "note": "Try the pond"})
                         self.assertFalse(wanted.isError)
+                        self.assertEqual(wanted.structuredContent, json.loads(wanted.content[0].text))
+                        self.assertEqual(wanted.structuredContent, {"entry_id": "local.pond-fish", "status": "recorded"})
                         added = await client.call_tool("record_bag_counts", {"uid": "1", "server": "test",
                             "counts": {"crop.1": 0, "forage.2": 3}, "observed_at": "2026-03-01T10:00:00Z"})
                         self.assertFalse(added.isError)
@@ -106,11 +108,19 @@ class PlayerJourney(unittest.IsolatedAsyncioTestCase):
                         found = await client.call_tool("set_collection_state", {
                             **role, "entry_id": answer["recommendations"][1]["entry_id"], "state": "discovered"})
                         self.assertFalse(found.isError)
-                        self.assertEqual(json.loads(found.content[0].text)["status"], "recorded")
+                        self.assertEqual(found.structuredContent, json.loads(found.content[0].text))
+                        self.assertEqual(found.structuredContent["status"], "recorded")
                         saved = await client.call_tool("list_collection_entries", {**role, "state": "discovered"})
                         self.assertEqual(json.loads(saved.content[0].text)["entries"][0]["note"], "Try the pond")
                         revised = await client.call_tool("what_should_i_do_next", {})
                         self.assertFalse(any("entry_id" in row for row in revised.structuredContent["recommendations"]))
+                        page = await client.call_tool("record_collection_page", {
+                            **role, "category": "plants", "state": "wanted", "entries": {"local.fern": "Fern"}})
+                        self.assertEqual(page.structuredContent, json.loads(page.content[0].text))
+                        self.assertEqual(page.structuredContent["recorded"], ["local.fern"])
+                        forgotten = await client.call_tool("forget_collection_entry", {**role, "entry_id": "local.fern"})
+                        self.assertEqual(forgotten.structuredContent, json.loads(forgotten.content[0].text))
+                        self.assertEqual(forgotten.structuredContent, {"entry_id": "local.fern", "removed": True})
                     status = await client.call_tool("get_planet_snapshot", {})
                     self.assertEqual(json.loads(status.content[0].text)["status"], "not_connected")
                     self.assertFalse((await client.call_tool("compare_crop_bids", {"crop": "Test crop", "quantity": 8, "currency": "test", "home_unit_bid": 32, "visiting_unit_bid": 45})).isError)

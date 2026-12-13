@@ -567,7 +567,11 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         async def answer(token, name, args=None):
             result = await self.call(token, name, args)
             self.assertFalse(result["isError"], result["content"])
-            return json.loads(result["content"][0]["text"])
+            data = json.loads(result["content"][0]["text"])
+            if name in {"record_collection_entry", "set_collection_state", "record_collection_page",
+                        "add_collection_names", "forget_collection_entry"}:
+                self.assertEqual(result["structuredContent"], data, name)
+            return data
         role = {"uid": "42", "server": "test"}
         card = {"role": role, "source": "HoYoLAB Planet Card", "observed_at": "2026-03-01T10:00:00Z",
                 "facts": {"profile": {"level": 7}}}

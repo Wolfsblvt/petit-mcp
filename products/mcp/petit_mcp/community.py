@@ -950,14 +950,14 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
     async def record_collection_entry(uid: PlanetUid, server: Region, entry_id: ItemId, name: Name, state: EntryState,
-                                      category: Category | None = None, note: Note = "", observed_at: AwareDatetime | None = None) -> dict:
+                                      category: Category | None = None, note: Note = "", observed_at: AwareDatetime | None = None) -> dict[str, Any]:
         """Replace one player-reported entry and note by catalogue or local.name ID. For state alone use set_collection_state."""
         return await journal.record_collection(player_subject(write=True), CollectionEntry(uid=uid, server=server,
             entry_id=entry_id, name=name, state=state, category=category, note=note, observed_at=observed_at or datetime.now(UTC)))
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
     async def set_collection_state(uid: PlanetUid, server: Region, entry_id: ItemId, state: EntryState,
-                                   observed_at: AwareDatetime | None = None) -> dict:
+                                   observed_at: AwareDatetime | None = None) -> dict[str, Any]:
         """Mark a saved target discovered or wanted again when the player says so. Keep its name, category and note.
         Use the exact entry_id from the plan or journal. A missing or newer entry stays untouched.
         """
@@ -966,7 +966,7 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
     async def record_collection_page(uid: PlanetUid, server: Region, category: Category, state: EntryState, entries: EntryNames,
-                                     observed_at: AwareDatetime | None = None) -> dict:
+                                     observed_at: AwareDatetime | None = None) -> dict[str, Any]:
         """Record named discoveries or wants the player identified together. Preserve previous notes and omitted entries."""
         return await journal.record_collection_page(player_subject(write=True), CollectionPage(uid=uid, server=server,
             category=category, state=state, entries=entries, observed_at=observed_at or datetime.now(UTC)))
@@ -1024,7 +1024,7 @@ def application(settings: CommunitySettings, keys=None):
         return {**trip, "role": {"uid": uid, "server": server}, "offset": offset, "query": query}
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
-    async def forget_collection_entry(uid: PlanetUid, server: Region, entry_id: ItemId) -> dict:
+    async def forget_collection_entry(uid: PlanetUid, server: Region, entry_id: ItemId) -> dict[str, Any]:
         """Remove one collection entry and its note from this workspace and planet."""
         return await journal.forget_collection(player_subject(write=True), uid, server, entry_id)
 

@@ -319,7 +319,7 @@ async def plan_recipe(slug: str, crafts: Annotated[int, Field(ge=1)] = 1,
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
 def record_collection_entry(uid: PlanetUid, server: Region, entry_id: ItemId, name: Name, state: EntryState,
-                            category: Category | None = None, note: Note = "", observed_at: AwareDatetime | None = None) -> dict:
+                            category: Category | None = None, note: Note = "", observed_at: AwareDatetime | None = None) -> dict[str, Any]:
     """Replace your note about a wanted or discovered entry. Use its catalogue ID or a stable local.name ID.
     For a change between wanted and discovered, use set_collection_state to keep the name, category and note.
     Record a discovery only when the player reports it.
@@ -330,7 +330,7 @@ def record_collection_entry(uid: PlanetUid, server: Region, entry_id: ItemId, na
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
 def set_collection_state(uid: PlanetUid, server: Region, entry_id: ItemId, state: EntryState,
-                         observed_at: AwareDatetime | None = None) -> dict:
+                         observed_at: AwareDatetime | None = None) -> dict[str, Any]:
     """Mark a saved target discovered or wanted again when the player says so. Keep its name, category and note.
     Use the exact entry_id from the plan or journal. A missing or newer entry stays untouched.
     """
@@ -339,7 +339,7 @@ def set_collection_state(uid: PlanetUid, server: Region, entry_id: ItemId, state
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
 def record_collection_page(uid: PlanetUid, server: Region, category: Category, state: EntryState, entries: EntryNames,
-                           observed_at: AwareDatetime | None = None) -> dict:
+                           observed_at: AwareDatetime | None = None) -> dict[str, Any]:
     """Record named discoveries or wants the player identified together. Supply catalogue or stable local IDs mapped to names.
     Preserve notes and omitted entries. Never fill this page from an aggregate Omnidex count.
     """
@@ -402,7 +402,7 @@ async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | N
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
-def forget_collection_entry(uid: PlanetUid, server: Region, entry_id: ItemId) -> dict:
+def forget_collection_entry(uid: PlanetUid, server: Region, entry_id: ItemId) -> dict[str, Any]:
     """Forget one collection record on the chosen planet. Its discovery status returns to unknown."""
     return journal().forget_collection(uid, server, entry_id)
 
