@@ -18,7 +18,10 @@ edit a goal or reopen one. All planets in this journal share these goals.
 Enter your available minutes to replan, or type changes to compare saved
 readings. When a goal is first, type finish to mark it done and use its
 estimate to adjust the remaining time. Type undo to reopen the last goal.
-Press Enter to close. Your usual budget stays the same.
+Type skip to set a goal aside without using any minutes. Type the command
+beside it, such as back 1, to bring it back. Type help for more examples.
+Press Enter to close. Your usual budget stays the same and all open goals
+are eligible again on your next visit.
 
 For birthday visits, type birthdays 2026-12-31 using the date in your game.
 Type round to see numbered stops. Check the names in game. After a visit,

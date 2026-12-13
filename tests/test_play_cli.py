@@ -489,6 +489,29 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("2. Check your price watch for Wheat", short)
         self.assertNotIn("ends during your visit", short)
 
+    def test_skip_releases_time_without_finishing_or_overwriting_undo(self):
+        self.run_plan("goal", "set", "orchard", "Plant fruit", "--estimate", "10", "--priority", "5")
+        self.run_plan("goal", "set", "hill", "Visit Hill", "--estimate", "4")
+        before = self.run_plan("goal", "list")
+        with patch("builtins.input", side_effect=["help", "skip", "finish", "undo", "back 2", "back 1", ""]):
+            output = self.run_plan("--minutes", "15", "--interactive")
+        self.assertEqual(output.count("seeds wheat 3, rice 2"), 1)
+        self.assertIn("Skipped this visit: Plant fruit | back 1", output)
+        self.assertIn("Your session: 15 minutes. Recorded goals use 4 minutes.", output)
+        self.assertIn("1. Visit Hill", output)
+        self.assertIn("Your session: 11 minutes.", output)
+        self.assertIn("You skipped every open goal", output)
+        self.assertIn("Reopened Visit Hill.", output)
+        self.assertIn("Use the number shown", output)
+        self.assertIn("1. Plant fruit", output.rsplit("Your Petit Planet play plan", 1)[-1])
+        self.assertEqual(self.run_plan("goal", "list"), before)
+        one = self.run_plan("--skip-goal", "orchard")
+        self.assertIn("1. Visit Hill", one)
+        self.assertNotIn("back 1", one)
+        self.assertIn("1. Plant fruit", self.run_plan())
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            self.run_plan("--skip-goal", "not a valid id")
+
     def test_interactive_visit_accounts_for_only_the_finished_goal(self):
         self.run_plan("goal", "set", "orchard", "Plant fruit", "--estimate", "10", "--priority", "5")
         self.run_plan("goal", "set", "hill", "Visit Hill", "--estimate", "4", "--note", "Pack pears")

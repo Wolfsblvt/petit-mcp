@@ -16,7 +16,7 @@ from .harvest import Harvest
 from .ingredients import BagCounts, PlanetRole
 from .market import unit_bid
 from .progress import ReadingSource
-from .server import (edit_goal, find_dishes_from_my_bag, forget_crop_watch, forget_ingredient_count, forget_neighbor_visit,
+from .server import (GoalId, edit_goal, find_dishes_from_my_bag, forget_crop_watch, forget_ingredient_count, forget_neighbor_visit,
                      get_crop_price_history, get_market_observation, get_returning_player_brief,
                      journal, list_crop_watches, list_goals, list_ingredient_counts,
                      list_neighbor_visits, plan_neighbor_round, plan_recipe_from_journal, plan_seed_shopping, record_bag_counts,
@@ -222,6 +222,9 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
             lines.append(f"   Outside this budget: {plain(goal['title'])} ({goal['estimated_minutes']} min)")
         for goal in budget.get("goals_without_estimates", []):
             lines.append(f"   No estimate yet: {plain(goal['title'])}")
+    for index, goal in enumerate(plan.get("skipped_goals", []), 1):
+        command = f" | back {index}" if interactive else ""
+        lines.append(f"   Skipped this visit: {plain(goal['title'])}{command}")
     if plan.get("reward_message"):
         lines.append(plain(plan["reward_message"]))
     for index, rec in enumerate(plan["recommendations"], 1):
@@ -1415,22 +1418,27 @@ def session_round(args: argparse.Namespace) -> bool:
         return True
 
 
-def session_choice(args, first, remaining, reopen) -> str:
+def session_help() -> None:
+    """Show command examples on demand so the next move stays in view."""
+    print("Type 'tasks wheel' to find a task or 'tasks total 2' to set your First Bazaar count.")
+    print("Type 'keepsake' for Neighbors, 'keepsake Heyu' for stages or 'keepsake / NAME' to find a reward.")
+    print("Type 'plot wheat' to check a crop or 'prices' for home bids, history and price targets.")
+    print("Type 'seeds wheat 3, rice 2' to plan shopping, or 'seeds 20 / wheat 3' to budget 20 Dough.")
+    print("Type 'kitchen' to count ingredients, plan dishes and price your surplus.")
+    print("Type 'round' for Neighbor visits or 'birthdays YYYY-MM-DD' for the date shown in game.")
+    print("Use 'want koi', 'wanted' or 'caught' for creatures. Try 'outing rain 22' or 'outing off'.")
+    print("Type 'rewards' to compare Omnidex counts or 'rewards off' to skip rewards.")
+
+
+def session_choice(args, first, remaining, reopen, skipped) -> str:
     """Keep the possible actions visible after comparing readings or correcting input."""
     while True:
         print("\nEnter minutes to replan, 'changes' to catch up, or press Enter to close.")
-        print("Type 'add' for a new goal or 'goals' to view and edit your list.")
-        print("Type 'tasks wheel' to find a task or 'tasks total 2' to set your First Bazaar count.")
-        print("Type 'keepsake' for Neighbors, 'keepsake Heyu' for stages or 'keepsake / NAME' to find a reward.")
-        print("Type 'plot wheat' to check a crop or 'prices' for home bids, history and price targets.")
-        print("Type 'seeds wheat 3, rice 2' to plan shopping, or 'seeds 20 / wheat 3' to budget 20 Dough.")
-        print("Type 'kitchen' to count ingredients, plan dishes and price your surplus.")
-        print("Type 'round' for Neighbor visits or 'birthdays YYYY-MM-DD' for the date shown in game.")
+        print("Type 'add' or 'goals' for plans, 'help' for tasks, crops, cooking, Neighbors and more.")
         if args.birthdays_on:
             print(f"Checking birthdays on {args.birthdays_on}. Type 'birthdays off' to stop.")
         if args.last_visit:
             print("Type 'undo visit' to remove your last report for " + plain(args.last_visit["name"]) + ".")
-        print("Use 'want koi', 'wanted' or 'caught' for creatures. Try 'outing rain 22' or 'outing off'.")
         if args.plot:
             print("Use 'plot watered' after watering, 'plot cleared' after removing pests, or 'plot off' to remove the report.")
         if args.checklist and args.checklist.bazaar_first_completed is not None:
@@ -1439,15 +1447,21 @@ def session_choice(args, first, remaining, reopen) -> str:
             print("Use your board numbers with 'tasks done 1', 'tasks reopen 1' or 'tasks remove 1'.")
         if args.subgroup:
             print("This visit's discovery counts: " + ", ".join(f"{key} {count}" for key, count in args.subgroup.items()))
-        print("Type 'rewards' to compare Omnidex counts or 'rewards off' to skip rewards.")
+        if args.reward:
+            print("Type 'rewards off' to stop prioritizing rewards.")
         if first:
             suffix = f" and allow {minutes_text(remaining)} for the rest" if remaining is not None else ""
-            print(f"Type 'finish' to complete {plain(first['action'])}{suffix}.")
+            print(f"Type 'finish' to complete {plain(first['action'])}{suffix}, or 'skip' to leave it open for later.")
+        if skipped:
+            print("Type 'back' and the number beside a skipped goal to bring it back.")
         if reopen:
             print(f"Type 'undo' to reopen {plain(reopen['action'])}.")
         try:
             choice = input("> ").strip().lower()
             command, _, query = choice.partition(" ")
+            if choice in {"?", "help"}:
+                session_help()
+                continue
             if command == "birthdays":
                 if session_birthdays(args, query.strip()):
                     return "refresh"
@@ -1502,6 +1516,16 @@ def session_choice(args, first, remaining, reopen) -> str:
                 continue
         except EOFError:
             return ""
+        if choice == "skip" and first:
+            args.skip_goal_ids.append(first["goal_id"])
+            return "refresh"
+        if command == "back" and skipped:
+            goal = next((goal for i, goal in enumerate(skipped, 1) if str(i) == query.strip()), None)
+            if goal:
+                args.skip_goal_ids.remove(goal["goal_id"])
+                return "refresh"
+            print("Use the number shown after 'back' beside a skipped goal.")
+            continue
         if not choice or (choice == "finish" and first) or (choice == "undo" and reopen):
             return choice
         if choice.isdecimal() and len(choice) <= 4 and 1 <= int(choice) <= 1440:
@@ -1528,6 +1552,7 @@ def play_session(args, harvest, keep, cooking) -> None:
     while True:
         first = None
         remaining = None
+        skipped = []
         if minutes == 0:
             print("That uses the planned time. Enter more minutes to keep playing.")
         else:
@@ -1536,7 +1561,9 @@ def play_session(args, harvest, keep, cooking) -> None:
                                                        creature_outing=args.creature_outing,
                                                        server=args.server, harvest=harvest, birthdays_on=args.birthdays_on,
                                                        visits_since=args.visits_since, keep_in_bag=args.keep_in_bag,
-                                                       crafts_before_sale=args.crafts_before_sale))
+                                                       crafts_before_sale=args.crafts_before_sale, skip_goal_ids=args.skip_goal_ids))
+            skipped = result["skipped_goals"]
+            args.skip_goal_ids = [goal["goal_id"] for goal in skipped]
             available = None
             if (args.uid is not None or args.server is not None) and not result["matching_planets"]:
                 available = journal().planning_roles()
@@ -1548,7 +1575,7 @@ def play_session(args, harvest, keep, cooking) -> None:
             if first and (budget := result["session_plan"]):
                 remaining = budget["available_minutes"] - first["estimated_minutes"]
 
-        choice = session_choice(args, first, remaining, reopen)
+        choice = session_choice(args, first, remaining, reopen, skipped)
         if not choice:
             return
         if choice == "refresh":
@@ -1587,6 +1614,8 @@ def main(argv=None):
     parser.add_argument("--server", help="Select a saved planet's server")
     parser.add_argument("--choose-planet", action="store_true", help="Choose between matching saved planets before opening a plan")
     parser.add_argument("--interactive", action="store_true", help="Keep a plan open to adjust time, compare visits or finish a goal")
+    parser.add_argument("--skip-goal", dest="skip_goal_ids", action="append", metavar="ID", default=[],
+                        help="Leave an open goal out of this visit only. Repeat for more goals.")
     parser.add_argument("--birthdays-on", type=date.fromisoformat, metavar="YYYY-MM-DD",
                         help="Check resident birthdays for the date shown in game")
     parser.add_argument("--visits-since", type=datetime.fromisoformat, metavar="TIMESTAMP",
@@ -1661,6 +1690,13 @@ def main(argv=None):
         parser.error("--choose-planet is for opening a session plan.")
     if args.interactive and args.command:
         parser.error("--interactive is for opening a session plan.")
+    if args.skip_goal_ids:
+        if args.command:
+            parser.error("--skip-goal is for opening a session plan.")
+        try:
+            TypeAdapter(list[GoalId]).validate_python(args.skip_goal_ids)
+        except ValidationError:
+            parser.error("--skip-goal needs an ID from goal list.")
     if args.subgroup:
         if args.command or args.reward is False:
             parser.error("Use --subgroup when opening a plan with reward advice.")
