@@ -236,15 +236,19 @@ final class JournalNavigationTests: XCTestCase {
                 format: "label == %@ OR label == %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@",
                 name, stem, name + ",", stem + ",")).firstMatch
             if #available(iOS 27, *), !exported.waitForExistence(timeout: 8) {
-                // In Browse, Files can still show the app folder while the export is one level up.
-                let folder = app.buttons["Planet Journal, Actions Menu"]
-                let back = app.buttons["DOC.navBarButton.backInHistory"]
-                if folder.exists && back.exists && back.isHittable { back.tap() }
-                if !exported.waitForExistence(timeout: 5) {
-                    let browseTab = app.buttons["Browse"].firstMatch
-                    if browseTab.exists && browseTab.isHittable { browseTab.tap() }
-                    let local = app.cells.containing(.staticText, identifier: "On My iPhone").firstMatch
-                    if local.waitForExistence(timeout: 4) { local.tap() }
+                // Back follows Files history, which can reopen the same empty app folder.
+                // If Browse restores that folder, tap the selected tab again for Locations.
+                let browseTab = app.buttons["Browse"].firstMatch
+                let local = app.cells["DOC.sidebar.item.On My iPhone"].firstMatch
+                if !local.exists && browseTab.exists && browseTab.isHittable { browseTab.tap() }
+                if !local.waitForExistence(timeout: 5), !exported.exists,
+                   app.buttons["Planet Journal, Actions Menu"].exists && browseTab.exists && browseTab.isHittable {
+                    browseTab.tap()
+                }
+                if !exported.exists && local.waitForExistence(timeout: 5) { local.tap() }
+                if !exported.waitForExistence(timeout: 8) {
+                    let recents = app.buttons["Recents"].firstMatch
+                    if recents.exists && recents.isHittable { recents.tap() }
                 }
             }
             guard exported.waitForExistence(timeout: 15) else { return XCTFail(app.debugDescription) }
