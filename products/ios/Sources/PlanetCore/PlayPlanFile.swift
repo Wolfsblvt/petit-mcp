@@ -10,6 +10,7 @@ private struct PlayPlanFile: Codable {
 
 public enum PlayPlanFileError: LocalizedError {
     case unreadable, wrongPlan(PlanetReading.Role?), planChanged
+    case readingsOnly(String)
 
     public var errorDescription: String? {
         switch self {
@@ -18,6 +19,8 @@ public enum PlayPlanFileError: LocalizedError {
             role.map { "Open the play plan for planet \($0.uid) on \($0.server) to import this file." }
                 ?? "Open My play plan on the journal home screen to import this device plan."
         case .planChanged: "This plan changed while the file was open. Import the file again to review the current plan."
+        case .readingsOnly(let filename):
+            "Saved only \(filename) in Planet Journal. The plan could not be saved. Check free space and export the plan separately."
         }
     }
 }
@@ -31,6 +34,25 @@ public struct PlayPlanRestore: Sendable {
 }
 
 extension PlayGoalJournal {
+    /// Save a matched pair using the two existing import formats. Never replace a previous export.
+    public func saveTransfer(in scope: PlayGoalScope, readings: [PlanetReading], to directory: URL,
+                             at date: Date = .now) throws -> (readings: URL, plan: URL) {
+        guard let role = scope.role else { throw PlanetHistory.ImportError.noPlanetReadings }
+        let progress = try PlanetReading.exportProgress(for: role, in: readings)
+        let plan = try exportPlan(in: scope, at: date)
+        let stamp = date.ISO8601Format().replacingOccurrences(of: ":", with: "-")
+        let prefix = "Petit Planet " + stamp
+        let readingsURL = directory.appendingPathComponent(prefix + " readings.json")
+        let planURL = directory.appendingPathComponent(prefix + " play plan.json")
+        try progress.write(to: readingsURL, options: .withoutOverwriting)
+        do {
+            try plan.write(to: planURL, options: .withoutOverwriting)
+        } catch {
+            throw PlayPlanFileError.readingsOnly(readingsURL.lastPathComponent)
+        }
+        return (readingsURL, planURL)
+    }
+
     public func exportPlan(in scope: PlayGoalScope, at date: Date = .now) throws -> Data {
         let file = PlayPlanFile(format: "petit-play-plan-v1", exportedAt: date, role: scope.role, plan: try read(scope))
         return try JSONEncoder().encode(file)

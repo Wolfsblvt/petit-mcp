@@ -237,8 +237,22 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Added to your play plan"].waitForExistence(timeout: 5))
     }
 
+    func testExportDevicePlanUsingFiles() {
+        let app = XCUIApplication()
+        app.launch()
+        openJournalRow("My play plan", in: app)
+        openJournalRow("Transfer play plan", in: app)
+        app.buttons["Export this plan to Files"].tap()
+        let save = app.buttons["Save"]
+        guard save.waitForExistence(timeout: 35) else { return XCTFail(app.debugDescription) }
+        save.tap()
+        let feedback = app.staticTexts["plan-file-feedback"]
+        XCTAssertTrue(feedback.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(feedback.label.hasPrefix("Exported Petit Planet play plan"), feedback.label)
+    }
+
     func testMoveAPlanetAndItsPlayPlanThroughFiles() {
-        // Two Files exports, two imports and relaunches can finish successfully after three minutes.
+        // This journey includes two imports and four relaunches.
         executionTimeAllowance = 300
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -250,49 +264,10 @@ final class JournalNavigationTests: XCTestCase {
             for _ in 0..<4 where !plan.isHittable { app.swipeUp() }
             plan.tap()
         }
-        func export(_ button: String) -> String {
-            let action = app.buttons[button]
-            if !action.isHittable { app.swipeUp() }
-            action.tap()
-            let save = app.buttons["Save"]
-            // The system Files sheet can take over 15 seconds to expose its Save button on a hosted simulator.
-            XCTAssertTrue(save.waitForExistence(timeout: 35), app.debugDescription)
-            // Use the offered location. Files can put the second export outside the app folder.
-            save.tap()
-            let feedback = app.staticTexts["plan-file-feedback"]
-            XCTAssertTrue(feedback.waitForExistence(timeout: 10), app.debugDescription)
-            XCTAssertTrue(feedback.label.hasPrefix("Exported "), feedback.label)
-            return String(feedback.label.dropFirst("Exported ".count))
-        }
         func chooseFile(_ name: String) {
             let file = app.buttons[name]
-            let browse = app.buttons["Browse other locations…"]
-            if browse.waitForExistence(timeout: 5) {
-                if file.waitForExistence(timeout: 3) { file.tap(); return }
-                browse.tap()
-            }
-            let stem = (name as NSString).deletingPathExtension
-            let exported = app.descendants(matching: .any).matching(NSPredicate(
-                format: "label == %@ OR label == %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@",
-                name, stem, name + ",", stem + ",")).firstMatch
-            if #available(iOS 27, *), !exported.waitForExistence(timeout: 8) {
-                // Back follows Files history, which can reopen the same empty app folder.
-                // If Browse restores that folder, tap the selected tab again for Locations.
-                let browseTab = app.buttons["Browse"].firstMatch
-                let local = app.cells["DOC.sidebar.item.On My iPhone"].firstMatch
-                if !local.exists && browseTab.exists && browseTab.isHittable { browseTab.tap() }
-                if !local.waitForExistence(timeout: 5), !exported.exists,
-                   app.buttons["Planet Journal, Actions Menu"].exists && browseTab.exists && browseTab.isHittable {
-                    browseTab.tap()
-                }
-                if !exported.exists && local.waitForExistence(timeout: 5) { local.tap() }
-                if !exported.waitForExistence(timeout: 8) {
-                    let recents = app.buttons["Recents"].firstMatch
-                    if recents.exists && recents.isHittable { recents.tap() }
-                }
-            }
-            guard exported.waitForExistence(timeout: 15) else { return XCTFail(app.debugDescription) }
-            exported.tap()
+            guard file.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+            file.tap()
         }
         openJournalRow("Explore a sample planet", in: app)
         openPlan()
@@ -308,8 +283,16 @@ final class JournalNavigationTests: XCTestCase {
             return XCTFail(app.debugDescription)
         }
         transfer.tap()
-        let planFile = export("Export this plan to Files")
-        let readingsFile = export("Export this planet’s readings to Files")
+        let saveBoth = app.buttons["Save both files in Planet Journal"]
+        if !saveBoth.isHittable { app.swipeUp() }
+        saveBoth.tap()
+        let receipt = app.staticTexts["plan-file-feedback"]
+        guard receipt.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        let names = receipt.label.components(separatedBy: "\n")
+        guard names.count == 3, names[1].hasSuffix(" readings.json"), names[2].hasSuffix(" play plan.json")
+        else { return XCTFail(receipt.label) }
+        let readingsFile = names[1]
+        let planFile = names[2]
         app.terminate()
         app.launch()
         app.buttons["Import progress readings"].tap()
