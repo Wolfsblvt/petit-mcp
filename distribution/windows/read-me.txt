@@ -57,8 +57,14 @@ can keep. Repeat harvest with the new list to replace all stacks. Type
 raise off to compare the whole harvest again. Type harvest off to clear
 the stacks and target. These commands leave your recorded bag alone.
 
-On one saved planet, type kitchen to compare dishes with your bag. For
-example, if you have four apples, try these lines one at a time:
+On one saved planet, type kitchen and then discover to see recipes you
+haven't marked discovered. Try discover 2 Cooking Pot to filter by Chef
+Level and cookware. These lists also work before you count your bag.
+Type want 1 to save dish 1 as wanted, or found 1 if you discovered it.
+Your clue stays with the dish. Type discover again for the updated list.
+
+To compare dishes with your bag, try these lines one at a time in the
+kitchen if you have four apples:
 
   count Apple 4
   dishes 2 Cooking Pot

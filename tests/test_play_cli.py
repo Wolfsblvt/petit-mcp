@@ -146,6 +146,34 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("crop.1 | 0", self.run_plan(*role, "bag", "list"))
         self.assertIn("crop.1 | 25", self.run_plan("--server", "other", "bag", "list"))
 
+    def test_kitchen_discovery_uses_the_selected_recipe_without_bag_counts(self):
+        record_collection_entry("42", "one", "recipe.9", "Tart 9", "wanted", "dishes", "Serve warm")
+        record_collection_entry("42", "two", "recipe.9", "Tart 9", "wanted", "dishes", "Other planet")
+        rows = [{"chef": 1, "cookware": "Oven", "dish": [{"ref": f"recipe.{i}", "name": f"Tart {i}"}]}
+                for i in range(1, 10)]
+        rows.append({"chef": 2, "cookware": "Oven", "dish": [{"ref": "recipe.10", "name": "Too advanced"}]})
+
+        def public(path, **params):
+            if path == "/datasets/cooking":
+                return {"status": "ok", "data": {"sections": [{"id": "dishes", "rows": rows}]}}
+            self.assertEqual(path, "/entities")
+            return {"status": "ok", "data": []}
+
+        commands = ["kitchen", "discover 1 Oven", "next", "want 1", "found 1", "discover 1 Oven",
+                    "found 2", "discover 1 Oven", "", "collection", ""]
+        with patch("builtins.input", side_effect=commands), patch("petit_mcp.catalogue.fetch", side_effect=public):
+            output = self.run_plan("--uid", "42", "--server", "one", "--interactive")
+        self.assertIn("Marked Tart 8 wanted.", output)
+        self.assertIn("Choose a number from the current", output)
+        self.assertIn("Marked Tart 9 discovered.", output)
+        self.assertNotIn("Too advanced", output)
+        self.assertNotIn("Tart 9 | Chef", output.split("Marked Tart 9 discovered.")[1])
+        self.assertIn("Serve warm", output)
+        self.assertEqual(play.journal().recipe_collection_states("42", "one"),
+                         {"recipe.8": "wanted", "recipe.9": "discovered"})
+        self.assertEqual(play.journal().recipe_collection_states("42", "two"), {"recipe.9": "wanted"})
+        self.assertEqual(play.journal().ingredient_counts("42", "one"), [])
+
     def test_kitchen_reserves_one_shared_bag_and_replans_after_corrections(self):
         role = ["--uid", "42", "--server", "fixture"]
         self.run_plan(*role, "bag", "record", "--id", "crop.1", "4")

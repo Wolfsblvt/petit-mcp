@@ -21,9 +21,10 @@ from .progress import ReadingSource
 from .server import (GoalId, edit_goal, find_dishes_from_my_bag, forget_crop_watch, forget_ingredient_count, forget_neighbor_visit,
                      get_crop_price_history, get_market_observation, get_returning_player_brief,
                      journal, list_crop_watches, list_goals, list_ingredient_counts,
-                     list_neighbor_visits, plan_harvest_sale, plan_neighbor_round, plan_recipe_from_journal, plan_seed_shopping,
+                     list_neighbor_visits, plan_dish_discoveries, plan_harvest_sale, plan_neighbor_round,
+                     plan_recipe_from_journal, plan_seed_shopping, plan_snowfall_keepsake,
                      record_bag_counts, record_named_bag_counts, record_neighbor_visit,
-                     plan_snowfall_keepsake, record_collection_entry, record_collection_page, save_goal, set_collection_state,
+                     record_collection_entry, record_collection_page, save_goal, set_collection_state,
                      watch_crop_price, what_should_i_do_next)
 
 
@@ -1151,9 +1152,14 @@ def session_collection(args: argparse.Namespace, command: str, query: str) -> bo
     if command == "want" and key in records:
         print("Already " + records[key]["state"] + ". Your entry is unchanged.")
         return False
+    return report_entry(role, key, name, state, new_category="creatures" if command == "want" else None)
+
+
+def report_entry(role: dict, key: str, name: str, state: str, *, new_category: Category | None) -> bool:
+    """Only supply name and category when adding a new catalogue entry."""
     try:
-        if command == "want":
-            result = validate_call(record_collection_page)(**role, category="creatures", state=state, entries={key: name})
+        if new_category:
+            result = validate_call(record_collection_page)(**role, category=new_category, state=state, entries={key: name})
             saved = key in result["recorded"]
         else:
             result = validate_call(set_collection_state)(**role, entry_id=key, state=state)
@@ -1204,7 +1210,7 @@ def session_outing(args: argparse.Namespace, query: str) -> bool:
     return True
 
 
-def show_dishes(page: dict) -> None:
+def show_dishes(page: dict, *, discoveries: bool = False) -> None:
     """Compare alternatives without implying a shared bag can cover the whole menu."""
     if page["status"] == "needs_bag_counts":
         print(page["action"])
@@ -1213,32 +1219,59 @@ def show_dishes(page: dict) -> None:
         print(f"Cooking guide unavailable: {plain(page['status'])}. Try again later.")
         return
     if not page["dishes"]:
-        print("No matching dishes on this page. Try 'dishes' without filters.")
+        if discoveries:
+            print("No more matching dishes to check. Try 'discover' without filters.")
+        else:
+            print("No matching dishes on this page. Try 'dishes' without filters.")
         return
     labels = {"covered_by_recorded_counts": "Counted stacks cover one craft",
               "check_ingredient_grades": "Check grades", "check_unrecorded_counts": "Check uncounted stacks",
               "need_more_ingredients": "Short of ingredients", "incomplete_recipe": "Incomplete recipe",
               "recipe_unavailable": "Recipe unavailable"}
-    print("Miracle Parade | Each dish uses your saved counts separately. Check unlocks and stock in game.")
+    if discoveries:
+        print("Miracle Parade | Not marked discovered in this journal. Check your Omnidex and unlocks in game.")
+    else:
+        print("Miracle Parade | Each dish uses your saved counts separately. Check unlocks and stock in game.")
     for number, dish in enumerate(page["dishes"], 1):
         name = plain(dish["name"] or dish["recipe_id"])
         level = dish["chef_level"] or "?"
         station = plain(dish["cookware"] or "Cookware unknown")
-        print(f"  {number}. {name} | Chef {level} | {station} | {labels[dish['stock_status']]}")
+        details = f"  {number}. {name} | Chef {level} | {station}"
+        if not discoveries:
+            details += " | " + labels[dish["stock_status"]]
+        print(details + " | " + dish.get("journal_state", "unrecorded"))
         show_shortages(dish.get("slots", []))
         for check in dish.get("check_grades_for", []):
             print(f"     {plain(check['ingredient'] or 'Ingredient')} grade: {plain(str(check['grade']))}")
     print("Enter a dish number for batch sizes, missing ingredients and count dates.")
+    print("Use 'want 1' to save the first dish as wanted or 'found 1' if you discovered it.")
     if page["next_offset"] is not None:
         print("Type 'next' for more dishes.")
 
 
-def menu_dish(page: dict, number: str) -> str:
-    """Only resolve a number against the most recent comparison for this bag."""
+def dish_choice(page: dict, number: str) -> dict:
+    """Resolve a number against the current menu, even when a recipe has no details page."""
     dishes = page.get("dishes", [])
-    if len(number) > 2 or not 1 <= int(number) <= len(dishes):
-        raise ValueError("Choose a number from the current 'dishes' list.")
-    slug = dishes[int(number) - 1].get("slug")
+    if not number.isdecimal() or len(number) > 2 or not 1 <= int(number) <= len(dishes):
+        raise ValueError("Choose a number from the current 'dishes' or 'discover' list.")
+    return dishes[int(number) - 1]
+
+
+def report_dish(role: dict, dish: dict, command: str) -> bool:
+    """Use the selected catalogue identity. A discovery report never consumes ingredients."""
+    key = dish["recipe_id"]
+    name = dish["name"] or key
+    state = "wanted" if command == "want" else "discovered"
+    current = journal().recipe_collection_states(**role).get(key)
+    if current == state or current == "discovered":
+        print(f"{plain(name)} is already {current}. Your entry is unchanged.")
+        return False
+    return report_entry(role, key, name, state, new_category=None if current else "dishes")
+
+
+def menu_dish(page: dict, number: str) -> str:
+    """Open the catalogue details for a numbered dish."""
+    slug = dish_choice(page, number).get("slug")
     if not slug:
         raise ValueError("This dish has no catalogue details. Check the recipe in game.")
     return slug
@@ -1326,6 +1359,7 @@ def session_kitchen(args: argparse.Namespace) -> bool:
     print(f"Kitchen | UID {plain(role['uid'])} | server {plain(role['server'])}")
     print("Use 'count Apple 4' or 'id ITEM_ID 4' to save an absolute count. 'bag' lists counts. 'forget ITEM_ID' removes one.")
     print("Try 'dishes', 'dishes 2 Cooking Pot' or 'recipe NAME'. Press Enter to return to your visit.")
+    print("Type 'discover' to find dishes not yet marked discovered. No bag counts needed.")
     print("Use 'gather NAME' or 'gather 1' to find ingredients for one more craft.")
     if args.harvest:
         print("Pricing a harvest. Use 'harvest off' at the main prompt to switch to your recorded bag.")
@@ -1337,6 +1371,7 @@ def session_kitchen(args: argparse.Namespace) -> bool:
         show_packing(args)
     page = {}
     filters = {}
+    discoveries = False
     changed = False
     while True:
         line = input("Kitchen > ").strip()
@@ -1362,8 +1397,15 @@ def session_kitchen(args: argparse.Namespace) -> bool:
                     record_stack(role, item.strip(), int(quantity), by_id=command == "id")
                 page = {}
                 changed = True
-            elif command in {"dishes", "next"}:
-                if command == "dishes":
+            elif command in {"want", "found"}:
+                if report_dish(role, dish_choice(page, value), command):
+                    # Marking a dish changes the discovery order and subsequent page offsets.
+                    page = {}
+                    changed = True
+                    print("Your bag is unchanged. Type 'discover' or 'dishes' for the updated list.")
+            elif command in {"dishes", "discover", "next"}:
+                if command != "next":
+                    discoveries = command == "discover"
                     page = {}
                     level, _, station = value.partition(" ")
                     if level.isdecimal():
@@ -1374,17 +1416,18 @@ def session_kitchen(args: argparse.Namespace) -> bool:
                 else:
                     offset = page.get("next_offset")
                     if offset is None:
-                        print("No next page. Type 'dishes' to start a comparison.")
+                        print("No next page. Type 'dishes' or 'discover' to start again.")
                         continue
-                page = asyncio.run(validate_call(find_dishes_from_my_bag)(**role, **filters, offset=offset))
-                show_dishes(page)
+                lookup = plan_dish_discoveries if discoveries else find_dishes_from_my_bag
+                page = asyncio.run(validate_call(lookup)(**role, **filters, offset=offset))
+                show_dishes(page, discoveries=discoveries)
             elif line.isdecimal():
                 asyncio.run(recipe_from_bag(menu_dish(page, line), role))
             elif command in {"recipe", "gather"} and value:
                 dish = menu_dish(page, value) if command == "gather" and value.isdecimal() else value
                 asyncio.run(recipe_from_bag(dish, role, find_stops=command == "gather"))
             else:
-                print("Choose bag, count, id, forget, dishes, next, recipe, gather, pack, link, keep or sell. Enter returns to the visit.")
+                print("Choose bag, count, id, forget, dishes, discover, next, want, found, recipe, gather, pack, link, keep or sell. Enter returns to the visit.")
         except ValidationError as error:
             print("Check your kitchen entry. " + plain(error.errors(include_input=False)[0]["msg"]))
         except ValueError as error:
