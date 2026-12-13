@@ -312,10 +312,20 @@ async def plan_recipe(slug: str, crafts: Annotated[int, Field(ge=1)] = 1,
 def record_collection_entry(uid: PlanetUid, server: Region, entry_id: ItemId, name: Name, state: EntryState,
                             category: Category | None = None, note: Note = "", observed_at: AwareDatetime | None = None) -> dict:
     """Replace your note about a wanted or discovered entry. Use its catalogue ID or a stable local.name ID.
-    Preserve the category and note you want to keep. Record a discovery only when the player reports it.
+    For a change between wanted and discovered, use set_collection_state to keep the name, category and note.
+    Record a discovery only when the player reports it.
     """
     return journal().record_collection(CollectionEntry(uid=uid, server=server, entry_id=entry_id, name=name,
         state=state, category=category, note=note, observed_at=observed_at or datetime.now(UTC)))
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
+def set_collection_state(uid: PlanetUid, server: Region, entry_id: ItemId, state: EntryState,
+                         observed_at: AwareDatetime | None = None) -> dict:
+    """Mark a saved target discovered or wanted again when the player says so. Keep its name, category and note.
+    Use the exact entry_id from the plan or journal. A missing or newer entry stays untouched.
+    """
+    return journal().set_collection_state(uid, server, entry_id, state, observed_at or datetime.now(UTC))
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))

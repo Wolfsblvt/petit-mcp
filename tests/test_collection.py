@@ -31,13 +31,23 @@ class PlayerCollection(unittest.IsolatedAsyncioTestCase):
             other = await server.what_should_i_do_next(**role, collection_focus="least_complete")
             self.assertEqual(other["recommendations"][0]["entry_id"], "local.koi")
             self.assertEqual(server.list_collection_entries(**role)["entries"][0]["name"], "Tart")
-            server.record_collection_entry(**role, entry_id="local.koi", name="Koi", state="discovered",
-                                           category="creatures", observed_at=day + timedelta(days=4))
+            key = other["recommendations"][0]["entry_id"]
+            state = server.set_collection_state(**role, entry_id=key, state="discovered", observed_at=day + timedelta(days=4))
+            self.assertEqual(state, {"entry_id": key, "status": "recorded"})
             fallback = await server.what_should_i_do_next(**role, collection_focus="least_complete")
             self.assertEqual(fallback["recommendations"][0]["entry_id"], "local.tart")
             self.assertIn("no wanted entries labeled creatures", fallback["recommendations"][0]["reason"])
             again = await server.what_should_i_do_next(**role)
             self.assertEqual(again["recommendations"][0], target)
+            for uid, stamp in [("42", day), ("77", day + timedelta(days=5))]:
+                result = server.set_collection_state(uid, "garden", key, "wanted", stamp)
+                self.assertEqual(result["status"], "missing_or_newer")
+            self.assertEqual(server.list_collection_entries("77", "garden")["entries"], [])
+            koi, = server.list_collection_entries(**role, state="discovered")["entries"]
+            self.assertEqual((koi["name"], koi["category"], koi["note"]), ("Koi", "creatures", "Find Koi"))
+            server.set_collection_state(**role, entry_id=key, state="wanted", observed_at=day + timedelta(days=5))
+            revised = await server.what_should_i_do_next(**role, collection_focus="least_complete")
+            self.assertEqual(revised["recommendations"][0]["note"], "Find Koi")
 
     async def test_transcribed_names_lead_to_a_specific_wanted_entry_without_sending_the_page(self):
         rows = [{"kind": "critter", "id": "critter.1", "name": "Falter", "alt": "Moth"},

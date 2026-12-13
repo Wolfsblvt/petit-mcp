@@ -221,6 +221,29 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("No bag counts recorded", output)
         self.assertIn("crop.1 | 3", self.run_plan("--server", "two", "bag", "list"))
 
+    def test_find_and_return_one_named_target_without_replacing_its_clue(self):
+        record_collection_entry("42", "one", "local.herb", "Mint", "wanted", "plants", "Near the gate",
+                                datetime.fromisoformat("2026-03-01T10:00:00Z"))
+        record_collection_entry("42", "one", "local.sweet", "Mint", "wanted", "dishes", "Bring sugar",
+                                datetime.fromisoformat("2026-03-02T10:00:00Z"))
+        record_collection_entry("42", "two", "local.herb", "Mint", "wanted", note="Another planet")
+        args = ("--interactive", "--uid", "42", "--server", "one")
+        with patch("builtins.input", side_effect=["found mint", "", "found mint", "1", ""]), \
+                patch("petit_mcp.catalogue.fetch") as lookup:
+            output = self.run_plan(*args)
+            lookup.assert_not_awaited()
+        self.assertIn("Mint | dishes | local.sweet", output)
+        self.assertIn("Mint | plants | local.herb", output)
+        self.assertNotIn("Another planet", output)
+        self.assertEqual(output.count("Marked Mint discovered."), 1)
+        saved, = play.journal().collection_entries("42", "one", "discovered", None, 25, 0)["entries"]
+        self.assertEqual((saved["entry_id"], saved["note"]), ("local.sweet", "Bring sugar"))
+        with patch("builtins.input", side_effect=["rewant mint", "1", ""]):
+            output = self.run_plan(*args)
+        self.assertIn("Marked Mint wanted.", output)
+        self.assertIn("Bring sugar", output)
+        self.assertEqual(play.journal().collection_entries("42", "one", "discovered", None, 25, 0)["entries"], [])
+
     def test_want_plan_and_record_a_catch_for_one_planet(self):
         record_collection_entry("42", "one", "critter.2", "Snail", "wanted", "creatures", "my private clue")
         record_collection_entry("42", "two", "critter.3", "Other planet", "wanted", "creatures")

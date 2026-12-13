@@ -155,6 +155,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 ("record_named_bag_counts", {**dated, "readings": [{"name": "Wheat", "quantity": 3}]}),
                 ("record_neighbor_visit", {**role, "name": "Vale", "visited_at": future}),
                 ("record_collection_entry", {**dated, "entry_id": "fish.1", "name": "Fish", "state": "wanted"}),
+                ("set_collection_state", {**dated, "entry_id": "fish.1", "state": "discovered"}),
                 ("record_collection_page", {**dated, "category": "creatures", "state": "wanted", "entries": {"fish.1": "Fish"}}),
             ]
             with patch.object(CommunityJournal, "connect") as database, patch("petit_mcp.bag_names.resolve") as catalogue:
@@ -584,6 +585,15 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 entry = {**role, "entry_id": "local.pond-fish", "name": "Pond fish", "state": "wanted", "category": "creatures"}
                 self.assertTrue((await self.call(reader, "record_collection_entry", entry))["isError"])
                 await answer(alice, "record_collection_entry", {**entry, "note": "Try my pond", "observed_at": "2026-03-02T10:00:00Z"})
+                change = {**role, "entry_id": entry["entry_id"], "state": "discovered", "observed_at": "2026-03-02T11:00:00Z"}
+                self.assertTrue((await self.call(reader, "set_collection_state", change))["isError"])
+                self.assertEqual((await answer(bob, "set_collection_state", change))["status"], "missing_or_newer")
+                self.assertEqual((await answer(alice, "set_collection_state", change))["status"], "recorded")
+                correction = {**change, "state": "wanted", "observed_at": "2026-03-02T10:30:00Z"}
+                self.assertEqual((await answer(alice, "set_collection_state", correction))["status"], "missing_or_newer")
+                saved, = (await answer(reader, "list_collection_entries", {**role, "state": "discovered"}))["entries"]
+                self.assertEqual((saved["name"], saved["category"], saved["note"]), ("Pond fish", "creatures", "Try my pond"))
+                await answer(alice, "set_collection_state", {**correction, "observed_at": "2026-03-02T12:00:00Z"})
                 patch_prefs = {"preferences": {"default_minutes": 15, "collection_focus": "least_complete"}}
                 self.assertTrue((await self.call(reader, "update_play_preferences", patch_prefs))["isError"])
                 await answer(alice, "update_play_preferences", patch_prefs)

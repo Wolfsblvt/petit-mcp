@@ -22,7 +22,8 @@ from .server import (GoalId, edit_goal, find_dishes_from_my_bag, forget_crop_wat
                      journal, list_crop_watches, list_goals, list_ingredient_counts,
                      list_neighbor_visits, plan_harvest_sale, plan_neighbor_round, plan_recipe_from_journal, plan_seed_shopping,
                      record_bag_counts, record_named_bag_counts, record_neighbor_visit,
-                     plan_snowfall_keepsake, record_collection_page, save_goal, watch_crop_price, what_should_i_do_next)
+                     plan_snowfall_keepsake, record_collection_page, save_goal, set_collection_state,
+                     watch_crop_price, what_should_i_do_next)
 
 
 def plain(value: str) -> str:
@@ -350,6 +351,8 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
                 lines.append(f"   Check {plain(grade['ingredient'] or 'ingredient')} grade: {plain(str(grade['grade']))}.")
         if rec.get("note"):
             lines.append("   " + plain(rec["note"]))
+        if interactive and rec.get("source") == "player collection journal" and rec.get("entry_id"):
+            lines.append("   Type 'found' to pick a discovery, or 'rewant' to put one back.")
     if sale := plan.get("harvest_comparison"):
         lines.extend(harvest_lines(sale))
     if bag := plan.get("recorded_harvest"):
@@ -1021,8 +1024,8 @@ def session_keepsake(query: str, checklist: daily_tasks.Checklist | None) -> Non
                 print(f"         Extra copy: {plain(str(track['extra_copy_archiboos']))} Archiboos separately")
 
 
-def session_creature(args: argparse.Namespace, command: str, query: str) -> bool:
-    """Keep local names and notes when marking a wanted creature discovered."""
+def session_collection(args: argparse.Namespace, command: str, query: str) -> bool:
+    """Choose one named entry on this planet before recording any change."""
     roles = matching_roles(args)
     if len(roles) != 1:
         print("Open one saved planet to use its wanted list.")
@@ -1031,8 +1034,11 @@ def session_creature(args: argparse.Namespace, command: str, query: str) -> bool
     book = journal()
     records = {}
     offset = 0
+    creatures_only = command in {"want", "wanted", "caught"}
+    current = "discovered" if command == "rewant" else "wanted"
     while offset is not None:
-        page = book.collection_entries(**role, state=None, category=None, limit=200, offset=offset, creatures_only=True)
+        page = book.collection_entries(**role, state=None if command == "want" else current,
+                                       category=None, limit=200, offset=offset, creatures_only=creatures_only)
         records.update({row["entry_id"]: row for row in page["entries"]})
         offset = page["next_offset"]
     term = catalogue.name_key(query)
@@ -1053,17 +1059,20 @@ def session_creature(args: argparse.Namespace, command: str, query: str) -> bool
                 choices.append((row["id"], name))
     else:
         choices = [(key, row["name"]) for key, row in records.items()
-                   if row["state"] == "wanted" and term in catalogue.name_key(row["name"])]
+                   if term in catalogue.name_key(row["name"])]
     if not choices:
-        print("No matching creatures. Try a shorter name." if command == "want" else "No matching wanted creatures.")
+        kind = "creatures" if creatures_only else "entries"
+        print("No matching creatures. Try a shorter name." if command == "want" else f"No matching {current} {kind}.")
         return False
     print(f"Planet {plain(role['uid'])} | {plain(role['server'])}")
     for number, (key, name) in enumerate(choices, 1):
         state = records[key]["state"] if key in records else "not recorded"
-        print(f"  {number}. {plain(name)} | {plain(key)} | {state}")
+        category = records.get(key, {}).get("category")
+        label = f" | {plain(category)}" if category and not creatures_only else ""
+        print(f"  {number}. {plain(name)}{label} | {plain(key)} | {state}")
     if command == "wanted":
         return False
-    state = "wanted" if command == "want" else "discovered"
+    state = "wanted" if command in {"want", "rewant"} else "discovered"
     selected = goal_number(f"Number to mark {state}, or Enter to cancel: ", len(choices))
     if selected is None:
         return False
@@ -1072,12 +1081,17 @@ def session_creature(args: argparse.Namespace, command: str, query: str) -> bool
         print("Already " + records[key]["state"] + ". Your entry is unchanged.")
         return False
     try:
-        result = validate_call(record_collection_page)(**role, category="creatures", state=state, entries={key: name})
+        if command == "want":
+            result = validate_call(record_collection_page)(**role, category="creatures", state=state, entries={key: name})
+            saved = key in result["recorded"]
+        else:
+            result = validate_call(set_collection_state)(**role, entry_id=key, state=state)
+            saved = result["status"] == "recorded"
     except ValidationError:
-        print("Couldn’t record this entry. Check the planet and creature name.")
+        print("Couldn’t record this entry. Check the planet and item.")
         return False
-    if key not in result["recorded"]:
-        print("Kept a newer entry for this creature.")
+    if not saved:
+        print("The entry is missing or has a newer report. Nothing changed.")
         return False
     print(f"Marked {plain(name)} {state}.")
     if args.creature_outing:
@@ -1668,6 +1682,7 @@ def session_help() -> None:
     print("Type 'kitchen' to count ingredients, plan dishes and price your surplus.")
     print("Type 'round' for Neighbor visits or 'birthdays YYYY-MM-DD' for the date shown in game.")
     print("Use 'want koi', 'wanted' or 'caught' for creatures. Try 'outing rain 22' or 'outing off'.")
+    print("For any collection, type 'found mint' to mark a discovery or 'rewant mint' to put it back.")
     print("Type 'rewards' to compare Omnidex counts or 'rewards off' to skip rewards.")
 
 
@@ -1734,8 +1749,8 @@ def session_choice(args, first, remaining, reopen, skipped, sale, birthdays) -> 
                 if session_kitchen(args):
                     return "refresh"
                 continue
-            if command in {"want", "wanted", "caught"}:
-                if session_creature(args, command, query.strip()):
+            if command in {"want", "wanted", "caught", "found", "rewant"}:
+                if session_collection(args, command, query.strip()):
                     return "refresh"
                 continue
             if command == "outing":

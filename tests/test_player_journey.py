@@ -100,6 +100,16 @@ class PlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertFalse(reserved.isError)
                     self.assertEqual(reserved.structuredContent["session_plan"]["ordered_goal_ids"], ["garden"])
                     self.assertEqual(reserved.structuredContent["recorded_harvest"]["status"], "all_reserved")
+                    if visit == 1:
+                        role = {"uid": "1", "server": "test"}
+                        found = await client.call_tool("set_collection_state", {
+                            **role, "entry_id": answer["recommendations"][1]["entry_id"], "state": "discovered"})
+                        self.assertFalse(found.isError)
+                        self.assertEqual(json.loads(found.content[0].text)["status"], "recorded")
+                        saved = await client.call_tool("list_collection_entries", {**role, "state": "discovered"})
+                        self.assertEqual(json.loads(saved.content[0].text)["entries"][0]["note"], "Try the pond")
+                        revised = await client.call_tool("what_should_i_do_next", {})
+                        self.assertFalse(any("entry_id" in row for row in revised.structuredContent["recommendations"]))
                     status = await client.call_tool("get_planet_snapshot", {})
                     self.assertEqual(json.loads(status.content[0].text)["status"], "not_connected")
                     self.assertFalse((await client.call_tool("compare_crop_bids", {"crop": "Test crop", "quantity": 8, "currency": "test", "home_unit_bid": 32, "visiting_unit_bid": 45})).isError)

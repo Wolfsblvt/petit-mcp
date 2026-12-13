@@ -7,7 +7,7 @@ from pathlib import Path
 import sqlite3
 
 from .progress import ReadingSource, compare_readings, count, progress_timeline
-from .collection import CollectionEntry, CollectionPage
+from .collection import CollectionEntry, CollectionPage, EntryState
 from .ingredients import BagSource, bag_receipt
 from .planning import GoalEdits, PlayPreferences
 from .visits import Visit, compare_rosters
@@ -269,6 +269,15 @@ class Journal:
                 category=excluded.category, note=excluded.note, observed_at=excluded.observed_at
                 WHERE excluded.observed_at >= collection_entries.observed_at""", entry.values()).rowcount
         return {"entry_id": entry.entry_id, "status": "recorded" if changed else "newer_entry_preserved"}
+
+    def set_collection_state(self, uid: str, server: str, entry_id: str, state: EntryState, observed_at: datetime) -> dict:
+        """Change only the report and its date, even if the player edited the clue since planning."""
+        stamp = observed_at.astimezone(UTC).isoformat(timespec="microseconds")
+        with self.open() as db:
+            changed = db.execute("""UPDATE collection_entries SET state=?, observed_at=?
+                WHERE uid=? AND server=? AND entry_id=? AND observed_at<=?""",
+                (state, stamp, uid, server, entry_id, stamp)).rowcount
+        return {"entry_id": entry_id, "status": "recorded" if changed else "missing_or_newer"}
 
     def record_collection_page(self, page: CollectionPage) -> dict:
         recorded = set()

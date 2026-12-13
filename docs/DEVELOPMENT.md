@@ -234,6 +234,8 @@ Type `plot wheat` to check a plot. Enter what you see, for example `dry pests 2 
 
 On one saved planet, type `want koi` to search the public English creature list locally. Enter a result number to mark it wanted, or press Enter to cancel. Use `wanted` to review your list and `caught koi` to mark a creature discovered after you catch it. Your notes stay with the entry. A search cannot turn a discovery back into a wanted entry.
 
+For any saved collection target, type `found mint` and choose the matching number to record your discovery. Use `rewant mint` to put it back on the wanted list. Leave off the name to see all candidates on this planet. Check the category and ID when two items share a name, or press Enter to cancel. Each change keeps your clue and replans the visit.
+
 Use `outing rain 22` for a rainy 10 pm visit. Each new report replaces the previous conditions. Combine an hour from 0 to 23, a season, weather (`rain`, `snow` or `dry`) and a location (`starsea`, `hexia` or `tafa`). Omit anything unknown. Use `outing next` for the next 25 targets and `outing off` to clear the report. The conditions disappear when you close the shortcut. Your collection stays saved.
 
 On one saved planet, type `birthdays 2026-12-31` with the date shown in game. The plan checks residents from the dated Planet Card against the community catalogue. It sets aside matching gifts from your recorded bag before planning dishes and surplus. Use `birthdays off` to skip this check. Changing the in-game date starts a fresh round.
