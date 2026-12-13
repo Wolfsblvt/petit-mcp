@@ -68,6 +68,8 @@ Tap the suggestion or use **Gift to bring**, then **Save gift visit** to put tha
 
 [Check gifts against your bag](cooking-and-crafting.md#pack-gifts-and-several-recipes).
 
+To try this offline, open **Explore a sample planet → Resident roster → Plan Neighbor visits → Gift guide for Cove Friend**. Tap **Try a gift for Cove Friend**, choose **Wheat · Liked** and save the visit. Go back to the round, open **Check gifts for this round** and count one Wheat. Return to the guide and try Orchard Friend. Choose the suggested Wheat and save. Now the round shows which friend still needs a gift. These preferences are fictional. The practice bag also supplies the sample recipes.
+
 ## Memos and unlocks
 
 Open **Memos and unlocks** to browse feature requirements or search by title, Neighbor name or catalogue ID. The phone downloads the English Miracle Parade quest table and filters it locally. A story may span several stages. Check the current objective in the game and edit the suggested note before saving a goal. Opening the guide on a planet saves to that planet’s plan. The main guide uses the device plan.

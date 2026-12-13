@@ -326,7 +326,8 @@ struct PlayGoalEditor: View {
                                 RecipeBagView(goalID: goal.id, journal: journal, scope: scope, sample: sample)
                             }
                         }
-                        Link("View on Miracle Parade", destination: visit.source)
+                        if let source = visit.source { Link("View on Miracle Parade", destination: source) }
+                        else { Text("Sample planet · fictional gift preferences") }
                     }
                 }
                 if let recipe = goal.recipe {

@@ -7,7 +7,10 @@ public struct SavedGiftVisit: Codable, Equatable, Sendable {
     public let savedAt: Date
     public let marketIDs: [String: String]?
     public var item: RecipeIngredient { .init(id: giftID, name: giftName) }
-    public var source: URL { URL(string: "https://miracleparade.com/neighbors/")!.appendingPathComponent(neighborSlug) }
+    var syntheticExample: Bool?
+    public var source: URL? {
+        syntheticExample == true ? nil : URL(string: "https://miracleparade.com/neighbors/")!.appendingPathComponent(neighborSlug)
+    }
     public var packingNote: String { "Bring \(giftName) to \(neighborName). Catalogue reaction: \(reaction.rawValue)." }
 }
 
@@ -16,7 +19,10 @@ extension PlayGoalJournal {
     @discardableResult
     public func planGiftVisit(_ visit: NeighborGuide.Visit, giftID: String, in scope: PlayGoalScope) throws -> PlayGoal {
         guard let gift = visit.gifts.first(where: { $0.id == giftID }) else { throw InputError.invalidGoal }
-        let open = try read(scope).goals.filter { !$0.completed && $0.giftVisit?.neighborSlug == visit.neighbor.slug }
+        let open = try read(scope).goals.filter {
+            !$0.completed && $0.giftVisit?.neighborSlug == visit.neighbor.slug &&
+                ($0.giftVisit?.syntheticExample ?? false) == visit.syntheticExample
+        }
         guard open.count <= 1 else { throw InputError.ambiguousGoal }
         var goal = open.first ?? PlayGoal(title: "Visit " + visit.neighbor.title)
         var savedGrades = visit.marketIDs?.filter { $0.key == giftID }
@@ -27,7 +33,7 @@ extension PlayGoalJournal {
         }
         goal.giftVisit = SavedGiftVisit(neighborSlug: visit.neighbor.slug, neighborName: visit.neighbor.title,
                                        giftID: gift.id, giftName: gift.title, reaction: gift.reaction, savedAt: Date(),
-                                       marketIDs: savedGrades)
+                                       marketIDs: savedGrades, syntheticExample: visit.syntheticExample ? true : nil)
         try save(goal, in: scope)
         return goal
     }

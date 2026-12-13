@@ -1,4 +1,14 @@
 [
-  {"kind":"neighbor","id":"neighbor.1","slug":"orchard-friend","name":{"eng":"Orchard Friend"},"birthday":{"value":{"month":1,"day":5}}},
-  {"kind":"neighbor","id":"neighbor.2","slug":"cove-friend","name":{"eng":"Cove Friend"},"birthday":{"value":null}}
+  {
+    "kind":"neighbor","id":"neighbor.1","slug":"orchard-friend","name":{"eng":"Orchard Friend"},
+    "birthday":{"value":{"month":1,"day":5}},
+    "gifts":[{"id":"crop.1","title":"Wheat","reaction":"Loved"},{"id":"sample.1","title":"Pear Lantern","reaction":"Liked"}],
+    "marketIDs":{"crop.1":"sample-wheat"}
+  },
+  {
+    "kind":"neighbor","id":"neighbor.2","slug":"cove-friend","name":{"eng":"Cove Friend"},
+    "birthday":{"value":null},
+    "gifts":[{"id":"sample.1","title":"Pear Lantern","reaction":"Loved"},{"id":"crop.1","title":"Wheat","reaction":"Liked"}],
+    "marketIDs":{"crop.1":"sample-wheat"}
+  }
 ]

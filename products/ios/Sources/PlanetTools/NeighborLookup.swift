@@ -49,7 +49,7 @@ enum NeighborLookup {
         }
         let visit = try await guide.visit(slug)
         let favorites = visit.favorites(in: plan)
-        var lines = [visit.neighbor.title + " · " + visit.source.absoluteString]
+        var lines = [visit.neighbor.title + " · " + (visit.source?.absoluteString ?? "Sample planet")]
         if let match = favorites.first(where: \.canSuggest) {
             lines.append("Check \(match.gift.title) first. Confirm your bag and today’s gift eligibility in game.")
         } else {

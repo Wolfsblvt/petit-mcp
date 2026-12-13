@@ -711,8 +711,12 @@ struct NeighborRoundView: View {
                 if let plan, let round = NeighborRound(card: card, reports: plan.visits, goals: plan.goals, now: clock.date) {
                     let gifts = round.remainingGiftIDs
                     Section {
-                        if let next = round.next { Text("Next visit: \(next.name)").font(.headline) }
-                        else { Text(round.advice) }
+                        if let next = round.next {
+                            Text("Next visit: \(next.name)").font(.headline)
+                            NavigationLink("Gift guide for " + next.name) {
+                                NeighborGuideView(journal: journal, scope: scope, sample: sample, initialName: next.name)
+                            }
+                        } else { Text(round.advice) }
                     } footer: { Text("\(card.source) · \(card.observedAt.formatted()). Today follows your device calendar.") }
                     if let first = gifts.first {
                         Section {
@@ -751,8 +755,12 @@ struct NeighborRoundView: View {
     }
 
     @MainActor private func load() async {
-        do { plan = try await journal.read(scope); failure = nil }
-        catch { failure = "Couldn’t read this planet’s visits." }
+        do {
+            let latest = try await journal.read(scope)
+            if let plan, plan != latest { changed(latest) }
+            plan = latest
+            failure = nil
+        } catch { failure = "Couldn’t read this planet’s visits." }
     }
 }
 

@@ -15,7 +15,7 @@ public struct NeighborGuide: Sendable {
     public enum Reaction: String, CaseIterable, Codable, Sendable {
         case loved = "Loved", liked = "Liked", disliked = "Disliked", conflicting = "Conflicting reports"
     }
-    public struct Gift: Identifiable, Sendable {
+    public struct Gift: Decodable, Identifiable, Sendable {
         public let id, title: String
         public let reaction: Reaction
     }
@@ -44,7 +44,10 @@ public struct NeighborGuide: Sendable {
         public let gifts: [Gift]
         public let namesUnavailable: Bool
         let marketIDs: [String: String]?
-        public var source: URL { URL(string: "https://miracleparade.com/neighbors/")!.appendingPathComponent(neighbor.slug) }
+        var syntheticExample = false
+        public var source: URL? {
+            syntheticExample ? nil : URL(string: "https://miracleparade.com/neighbors/")!.appendingPathComponent(neighbor.slug)
+        }
 
         /// Preserve catalogue order within each reaction. Conflicting and disliked gifts stay in the guide only.
         public func favorites(in plan: PlayGoals) -> [Favorite] {
@@ -70,7 +73,7 @@ public struct NeighborGuide: Sendable {
             }
             if gifts.isEmpty { lines.append("No gift preferences are listed for this Neighbor.") }
             if namesUnavailable { lines.append("Some gift names are unavailable. Their catalogue IDs are shown.") }
-            lines.append("Source: " + source.absoluteString)
+            lines.append("Source: " + (source?.absoluteString ?? "Sample planet"))
             lines.append("An unlisted gift has an unknown reaction. Check your bag and today's gift availability.")
             return lines.joined(separator: "\n")
         }
@@ -88,6 +91,23 @@ public struct NeighborGuide: Sendable {
         let birthday: Birthday?
     }
     private struct Entity: Decodable { let id: String; let name: [String: String]? }
+
+    /// Load fictional preferences only from the bundled practice calendar.
+    public static func sampleVisits(from data: Data) throws -> [Visit] {
+        struct Example: Decodable {
+            let id, slug: String
+            let name: [String: String]
+            let birthday: Detail.Birthday
+            let gifts: [Gift]
+            let marketIDs: [String: String]
+        }
+        return try JSONDecoder().decode([Example].self, from: data).map { row in
+            let neighbor = Neighbor(id: row.id, slug: row.slug, name: row.name)
+            let date = row.birthday.value.map { String(format: "%02d-%02d", $0.month, $0.day) }
+            return Visit(neighbor: neighbor, birthday: date, gifts: row.gifts, namesUnavailable: false,
+                         marketIDs: row.marketIDs, syntheticExample: true)
+        }
+    }
 
     /// Fetch the same public table for every planet. Matching and dates stay on the phone.
     public func birthdays() async throws -> BirthdayCalendar {

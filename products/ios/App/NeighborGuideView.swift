@@ -1,6 +1,13 @@
 import PlanetCore
 import SwiftUI
 
+private func sampleCalendar() throws -> Data {
+    guard let file = Bundle.main.url(forResource: "sample-birthdays", withExtension: "json") else {
+        throw CocoaError(.fileNoSuchFile)
+    }
+    return try Data(contentsOf: file)
+}
+
 struct NeighborGuideView: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
@@ -9,6 +16,7 @@ struct NeighborGuideView: View {
     @State private var query = ""
     @State private var request: UUID?
     @State private var matches: [NeighborGuide.Neighbor] = []
+    @State private var examples: [NeighborGuide.Visit] = []
     @State private var loading = false
     @State private var notice: String?
 
@@ -22,6 +30,18 @@ struct NeighborGuideView: View {
 
     var body: some View {
         List {
+            if !examples.isEmpty {
+                Section {
+                    ForEach(examples, id: \.neighbor.id) { example in
+                        NavigationLink("Try a gift for " + example.neighbor.title) {
+                            NeighborGiftView(neighbor: example.neighbor, journal: journal, scope: scope,
+                                             sample: true, example: example)
+                        }
+                    }
+                } header: { Text("Sample planet") } footer: {
+                    Text("Practice offline with fictional gifts. Both friends like Wheat from the sample recipes.")
+                }
+            }
             Section {
                 TextField("Neighbor name", text: $draft).submitLabel(.search).onSubmit(search)
                 Button("Find Neighbor", action: search).disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -41,6 +61,11 @@ struct NeighborGuideView: View {
             }
         }
         .navigationTitle("Neighbor gift guide")
+        .task {
+            guard sample, examples.isEmpty else { return }
+            do { examples = try NeighborGuide.sampleVisits(from: sampleCalendar()) }
+            catch { notice = "Couldn’t open the sample gifts." }
+        }
         .task(id: request) {
             guard request != nil else { return }
             do {
@@ -91,10 +116,7 @@ struct ResidentBirthdayView: View {
                 plan = try await journal.read(scope)
                 guard guide == nil else { return }
                 if sample {
-                    guard let file = Bundle.main.url(forResource: "sample-birthdays", withExtension: "json") else {
-                        throw CocoaError(.fileNoSuchFile)
-                    }
-                    guide = try JSONDecoder().decode(NeighborGuide.BirthdayCalendar.self, from: Data(contentsOf: file))
+                    guide = try JSONDecoder().decode(NeighborGuide.BirthdayCalendar.self, from: sampleCalendar())
                 } else { guide = try await NeighborGuide.shared.birthdays() }
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }
@@ -162,6 +184,7 @@ private struct NeighborGiftView: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let sample: Bool
+    var example: NeighborGuide.Visit?
     @State private var selectedGift: String?
     @State private var saving = false
     @State private var saveNotice: String?
@@ -190,7 +213,9 @@ private struct NeighborGiftView: View {
                             ForEach(visit.gifts) { gift in
                                 Text("\(gift.title) · \(gift.reaction.rawValue)").tag(Optional(gift.id))
                             }
-                        }.onChange(of: selectedGift) { _ in saveNotice = nil }
+                        }
+                        .accessibilityIdentifier("gift-choice")
+                        .onChange(of: selectedGift) { _ in saveNotice = nil }
                         Button("Save gift visit") {
                             guard let selectedGift else { return }
                             saving = true
@@ -231,7 +256,8 @@ private struct NeighborGiftView: View {
                 }
                 if visit.namesUnavailable { Text("Some names are unavailable. Their catalogue IDs are shown.").font(.footnote) }
                 Section {
-                    Link("View on Miracle Parade", destination: visit.source)
+                    if let source = visit.source { Link("View on Miracle Parade", destination: source) }
+                    else { Text("Sample planet · fictional gift preferences") }
                 } footer: { Text("An unlisted gift has an unknown reaction. Check your bag and today’s gift availability.") }
             } else if let failure {
                 Text(failure)
@@ -242,7 +268,8 @@ private struct NeighborGiftView: View {
         .task(id: attempt) {
             failure = nil
             do {
-                if visit == nil { visit = try await NeighborGuide.shared.visit(neighbor.slug) }
+                if let example { visit = example }
+                else if visit == nil { visit = try await NeighborGuide.shared.visit(neighbor.slug) }
                 if let visit, scope.role != nil {
                     do {
                         favorites = visit.favorites(in: try await journal.read(scope))

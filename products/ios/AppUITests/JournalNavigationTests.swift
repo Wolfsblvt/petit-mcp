@@ -1448,6 +1448,51 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(sample.waitForExistence(timeout: 5), app.debugDescription)
     }
 
+    func testPackASampleGiftAndOfferTheSameWheatAtTheNextStop() {
+        let app = XCUIApplication()
+        openSamplePlanet(in: app)
+        openJournalRow("Resident roster", in: app)
+        openJournalRow("Plan Neighbor visits", in: app)
+        let guide = app.buttons["Gift guide for Cove Friend"]
+        guard guide.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        guide.tap()
+        let cove = app.buttons["Try a gift for Cove Friend"]
+        guard cove.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        cove.tap()
+        let choice = app.buttons["gift-choice"]
+        guard choice.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        choice.tap()
+        app.buttons["Wheat · Liked"].tap()
+        app.buttons["Save gift visit"].tap()
+        guard app.staticTexts["Saved for this visit: Wheat"].waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        goBack(in: app)
+        guard cove.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        goBack(in: app)
+        let bag = app.buttons["Check gifts for this round"]
+        guard bag.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        bag.tap()
+        let wheat = app.buttons["ingredient-crop.1"]
+        guard wheat.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        if !wheat.isHittable { app.swipeUp() }
+        wheat.tap()
+        let units = app.textFields["Units counted"]
+        units.tap()
+        units.typeText("1")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(units.waitForNonExistence(timeout: 5))
+        goBack(in: app)
+        guard guide.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        guide.tap()
+        let orchard = app.buttons["Try a gift for Orchard Friend"]
+        guard orchard.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        orchard.tap()
+        let offer = app.buttons["Choose Wheat · Loved"]
+        guard offer.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        XCTAssertFalse(app.buttons["Save gift visit"].isEnabled)
+        offer.tap()
+        XCTAssertTrue(app.buttons["Save gift visit"].isEnabled)
+    }
+
     func testReadNamedAndUnnamedResidentsFromTheDatedSampleCard() {
         let app = XCUIApplication()
         app.launch()

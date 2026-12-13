@@ -49,6 +49,38 @@ private final class GiftCatalogue: URLProtocol, @unchecked Sendable {
 }
 
 final class NeighborGuideTests: XCTestCase {
+    func testPracticeGiftsShareTheSampleCropBagWithoutClaimingACatalogueSource() async throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-birthdays", withExtension: "json", subdirectory: "Fixtures"))
+        let data = try Data(contentsOf: url)
+        let visits = try NeighborGuide.sampleVisits(from: data)
+        let orchard = try XCTUnwrap(visits.first { $0.neighbor.title == "Orchard Friend" })
+        let cove = try XCTUnwrap(visits.first { $0.neighbor.title == "Cove Friend" })
+        XCTAssertFalse(cove.report.contains("miracleparade.com"))
+        let role = PlanetReading.Role(uid: "7", server: "sample")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let book = PlayGoalJournal()
+        let first = try await book.planGiftVisit(cove, giftID: "crop.1", in: scope)
+        let counted = try await book.countIngredient(goalID: first.id, itemID: "crop.1", quantity: 1, in: scope)
+        XCTAssertEqual(counted.cropBag.first?.itemID, "sample-wheat")
+        let choice = try XCTUnwrap(orchard.favorites(in: counted).first(where: \.canSuggest))
+        XCTAssertEqual(choice.gift.reaction, .loved)
+        let second = try await book.planGiftVisit(orchard, giftID: choice.id, in: scope)
+        let plan = try await book.read(scope)
+        XCTAssertFalse(plan.packRecipes([], giftGoals: [first.id, second.id]).covered)
+        let calendar = try JSONDecoder().decode(NeighborGuide.BirthdayCalendar.self, from: data)
+        let start = try XCTUnwrap(NeighborGuide.BirthdayCalendar.gameDate("2026-01-05"))
+        let roster = ResidentRoster(names: visits.map(\.neighbor.title), unnamedCount: 0)
+        let birthday = try XCTUnwrap(calendar.week(starting: start, roster: roster, plan: plan).occasions.first)
+        XCTAssertEqual(birthday.gift?.giftName, "Wheat")
+        let saved = try JSONDecoder().decode(PlayGoals.self, from: JSONEncoder().encode(plan))
+        XCTAssertNil(saved.goals.first?.giftVisit?.source)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: book)
+        let summary = try await session.answer("list_play_goals")
+        XCTAssertTrue(summary.contains("Sample planet"), summary)
+        XCTAssertFalse(summary.contains("miracleparade.com"))
+        await session.close()
+    }
+
     func testCalendarUsesGameDatesAndDoesNotInventLeapBirthdays() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [GiftCatalogue.self]
