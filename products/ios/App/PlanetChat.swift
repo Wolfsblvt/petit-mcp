@@ -85,13 +85,15 @@ private struct JournalResult: Hashable, Sendable {
     let operation: String
     let text: String
     let collections: Set<CollectionNote.Category>
+    let outing: CreatureOutingSelection?
 }
 
 @available(iOS 26, *)
 private actor JournalEvidence {
     private var answers: [JournalResult] = []
-    func record(_ answer: String, operation: String, collections: Set<CollectionNote.Category> = []) {
-        let result = JournalResult(operation: operation, text: answer, collections: collections)
+    func record(_ answer: String, operation: String, collections: Set<CollectionNote.Category> = [],
+                outing: CreatureOutingSelection? = nil) {
+        let result = JournalResult(operation: operation, text: answer, collections: collections, outing: outing)
         if !answers.contains(result) { answers.append(result) }
     }
     func take() -> [JournalResult] {
@@ -139,7 +141,8 @@ private struct PerformJournalTool: FoundationModels.Tool {
 
     func call(arguments: Arguments) async throws -> String {
         let result = try await catalogue.reply(arguments.operation, argumentsJSON: arguments.argumentsJSON)
-        await evidence.record(result.text, operation: arguments.operation, collections: result.collections)
+        await evidence.record(result.text, operation: arguments.operation, collections: result.collections,
+                              outing: result.outing)
         return result.text
     }
 }
@@ -220,7 +223,8 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
                                                visitEstimates: estimates.isEmpty ? nil : estimates, firstGoalID: arguments.firstGoalID,
                                                reserveGoalIDs: arguments.reserveGoalIDs)
         try Task.checkCancellation()
-        await evidence.record(answer.text, operation: arguments.operation, collections: answer.collections)
+        await evidence.record(answer.text, operation: arguments.operation, collections: answer.collections,
+                              outing: answer.outing)
         return answer.text
     }
 }
@@ -522,6 +526,11 @@ private struct ApplePlanetChat: View {
         let speaker: String
         let text: String
         var readings: [JournalResult] = []
+
+        var outings: [CreatureOutingSelection] {
+            var seen = Set<CreatureOutingSelection>()
+            return readings.compactMap(\.outing).filter { seen.insert($0).inserted }
+        }
     }
 
     var body: some View {
@@ -542,7 +551,8 @@ private struct ApplePlanetChat: View {
                                     if !guidesOnly {
                                         JournalAnswerLinks(operations: message.readings.map(\.operation), scope: scope,
                                                            cards: cards, goals: goals, sample: sample,
-                                                           collections: Set(message.readings.flatMap(\.collections)))
+                                                           collections: Set(message.readings.flatMap(\.collections)),
+                                                           outings: message.outings)
                                             .disabled(response != nil)
                                     }
                                 }

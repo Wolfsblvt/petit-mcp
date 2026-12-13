@@ -2,6 +2,12 @@ import Foundation
 import MCP
 import PlanetCore
 
+/// The filters behind a journal answer. Opening the guide reads the current wanted list.
+public struct CreatureOutingSelection: Hashable, Sendable {
+    public let query: String
+    public let conditions: CreatureGuide.Conditions
+}
+
 /// Use the in-game conditions supplied by the player. The phone's clock and weather can differ.
 enum CreatureOutingTool {
     static let tool = Tool(name: "plan_creature_outing", title: "Where could I find my wanted creatures?",
@@ -14,7 +20,7 @@ enum CreatureOutingTool {
             "planet_hour": ["type": "integer", "minimum": 0, "maximum": 23]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
-    static func report(_ arguments: [String: Value], plan: PlayGoals, reader: CatalogueReader) async throws -> String {
+    static func selection(_ arguments: [String: Value]) throws -> CreatureOutingSelection {
         guard arguments.keys.allSatisfy(["query", "biome", "season", "weather", "planet_hour"].contains) else {
             throw MCPError.invalidParams("Use a name or clue and the planet’s biome, season, weather or hour.")
         }
@@ -23,7 +29,7 @@ enum CreatureOutingTool {
             guard case .string(let value) = field, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw MCPError.invalidParams("Supply part of a name or a written clue, or omit query.")
             }
-            query = value
+            query = value.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         var conditions = CreatureGuide.Conditions()
         if let field = arguments["biome"] {
@@ -50,6 +56,13 @@ enum CreatureOutingTool {
             }
             conditions.hour = hour
         }
+        return CreatureOutingSelection(query: query, conditions: conditions)
+    }
+
+    static func report(_ arguments: [String: Value], plan: PlayGoals, reader: CatalogueReader) async throws -> String {
+        let filters = try selection(arguments)
+        let query = filters.query
+        let conditions = filters.conditions
         let wanted = plan.wantedCreatures(matching: query)
         guard !wanted.isEmpty else {
             if !query.isEmpty { return "No wanted creatures matched your search on this planet." }

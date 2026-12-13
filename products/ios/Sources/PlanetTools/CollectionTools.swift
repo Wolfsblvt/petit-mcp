@@ -68,7 +68,7 @@ enum CollectionTools {
     }
 
     static func report(_ operation: String, arguments: [String: Value], journal: PlayGoalJournal,
-                       scope: PlayGoalScope) async throws -> (text: String, nextOffset: Int?) {
+                       scope: PlayGoalScope) async throws -> (text: String, nextOffset: Int?, outingQuery: String?) {
         if operation == list.name {
             var options = arguments
             guard case .int(let offset) = options.removeValue(forKey: "offset") ?? .int(0), offset >= 0,
@@ -98,13 +98,13 @@ enum CollectionTools {
             }
             let since = try LocalPlanetSession.comparisonStart(options)
             let notes = try await journal.read(scope).collectionNotes
-            if notes.isEmpty { return ("No collection notes on this planet. Name something you want to find.", nil) }
+            if notes.isEmpty { return ("No collection notes on this planet. Name something you want to find.", nil, nil) }
             let matches = notes.reported(after: since?.instant).filter {
                 (state == nil || state == $0.state) && (category == nil || category == $0.category) && $0.matches(query)
             }
             let timing = since.map { " After \($0.stamp). Edits count as reports." } ?? ""
-            if matches.isEmpty { return ("No matching reports on this planet." + timing, nil) }
-            guard offset < matches.count else { return ("No further matches." + timing, nil) }
+            if matches.isEmpty { return ("No matching reports on this planet." + timing, nil, nil) }
+            guard offset < matches.count else { return ("No further matches." + timing, nil, nil) }
             let end = offset + min(limit, matches.count - offset)
             let page = matches[offset..<end]
             let next = end < matches.count ? end : nil
@@ -112,7 +112,8 @@ enum CollectionTools {
             var lines = ["Your reports only. Unlisted entries are unknown." + timing,
                          "\(range) of \(matches.count)"]
             lines += page.map(\.description)
-            return (lines.joined(separator: "\n"), next)
+            let hasTarget = page.contains { $0.state == .wanted && $0.category == .creatures }
+            return (lines.joined(separator: "\n"), next, hasTarget ? query : nil)
         }
         guard arguments.keys.allSatisfy(["name", "category", "state", "note"].contains),
               case .string(let name) = arguments["name"], !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -128,6 +129,6 @@ enum CollectionTools {
         let previous = try await journal.read(scope).collectionEntry(named: name, category: category)
         let saved = try await journal.recordCollection(name, category: category, state: state, note: note,
                                                        replacing: previous, in: scope)
-        return ("Your report · \(saved.description)\nOfficial counts are unchanged.", nil)
+        return ("Your report · \(saved.description)\nOfficial counts are unchanged.", nil, nil)
     }
 }

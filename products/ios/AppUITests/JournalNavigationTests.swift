@@ -1432,6 +1432,12 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(last.exists)
         XCTAssertFalse(app.buttons["Previous reports"].exists)
         XCTAssertFalse(next.exists)
+        openJournalRow("Plan a creature outing · “blue”", in: app)
+        let filter = app.textFields["Wanted creature or clue"]
+        guard filter.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        XCTAssertEqual(filter.value as? String, "blue")
+        XCTAssertTrue(app.staticTexts["Listed here · Blue fin"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["No unique English match"].exists)
     }
 
     func testPlanASampleCreatureOutingFromAName() {

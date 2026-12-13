@@ -753,6 +753,7 @@ private struct JournalAnswer: View {
     @State private var answer: String?
     @State private var collections: Set<CollectionNote.Category> = []
     @State private var nextOffset: Int?
+    @State private var outing: CreatureOutingSelection?
     private let reportPageSize = 5
 
     private struct Options: Equatable {
@@ -862,12 +863,13 @@ private struct JournalAnswer: View {
                     }
                 }
                 JournalAnswerLinks(operations: [question.id], scope: scope, cards: cards, goals: goals,
-                                   sample: sample, collections: collections)
+                                   sample: sample, collections: collections, outings: outing.map { [$0] } ?? [])
             }
             // Refresh on return from an edit while preserving this answer’s visit settings.
             .task(id: options) {
                 collections = []
                 nextOffset = nil
+                outing = nil
                 guard validMinutes(options.minutes) else {
                     answer = "Enter a whole number from 1 to 1440 minutes."
                     return
@@ -883,6 +885,7 @@ private struct JournalAnswer: View {
                     answer = result.text
                     collections = result.collections
                     nextOffset = result.nextOffset
+                    outing = result.outing
                 } catch {
                     if !Task.isCancelled {
                         answer = visit == nil ? "Couldn’t read this answer. Close it and try again."
@@ -906,12 +909,31 @@ struct JournalAnswerLinks: View {
     let goals: PlayGoalJournal
     let sample: Bool
     var collections: Set<CollectionNote.Category> = []
+    var outings: [CreatureOutingSelection] = []
+
+    private func outingTitle(_ selection: CreatureOutingSelection) -> String {
+        let conditions = selection.conditions
+        var parts = ["Plan a creature outing"]
+        if !selection.query.isEmpty { parts.append("“\(selection.query)”") }
+        if let location = conditions.biome { parts.append(location.title) }
+        if let season = conditions.season { parts.append(season.rawValue.capitalized) }
+        if let weather = conditions.weather { parts.append(weather.rawValue.capitalized) }
+        if let hour = conditions.hour { parts.append("\(hour):00") }
+        return parts.joined(separator: " · ")
+    }
 
     var body: some View {
         let used = Set(operations)
         if scope.role != nil {
-            ForEach(CollectionNote.Category.allCases.filter { collections.contains($0) }, id: \.self) { category in
+            let categories = outings.isEmpty ? collections : collections.subtracting([.creatures])
+            ForEach(CollectionNote.Category.allCases.filter { categories.contains($0) }, id: \.self) { category in
                 CollectionVisitLink(categoryName: category.rawValue, journal: goals, scope: scope, sample: sample)
+            }
+            ForEach(outings, id: \.self) { selection in
+                NavigationLink(outingTitle(selection)) {
+                    CreatureOutingView(journal: goals, scope: scope, sample: sample,
+                                       clue: selection.query, conditions: selection.conditions)
+                }
             }
         }
         if !sample, scope == .personal,
@@ -964,9 +986,6 @@ struct JournalAnswerLinks: View {
             if !used.isDisjoint(with: ["list_collection_entries", "record_collection_entry", "add_collection_names",
                                        "next_collection_visit", "plan_play_session"]) {
                 NavigationLink("My collection notes") { CollectionNotesView(journal: goals, scope: scope, sample: sample) }
-            }
-            if used.contains("plan_creature_outing") && !collections.contains(.creatures) {
-                NavigationLink("Plan a creature outing") { CreatureOutingView(journal: goals, scope: scope, sample: sample) }
             }
             if !used.isDisjoint(with: ["get_crop_bag", "change_crop_bag", "plan_bag_sale"]) {
                 NavigationLink("Check this crop bag") {

@@ -29,7 +29,7 @@ public struct CreatureGuide: Decodable, Sendable {
     }
     public enum Fit: String, Sendable { case possible = "Check here", unknown = "Check conditions", outside = "Outside your conditions" }
 
-    public struct Conditions: Sendable {
+    public struct Conditions: Hashable, Sendable {
         public var season: Season?
         public var weather: Weather?
         public var hour: Int?

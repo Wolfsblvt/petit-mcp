@@ -11,18 +11,20 @@ struct CreatureOutingView: View {
     @State private var lastCatch: CollectionNote?
     @FocusState private var searching: Bool
     @FocusState private var filtering: Bool
-    @State private var conditions = CreatureGuide.Conditions()
+    @State private var conditions: CreatureGuide.Conditions
     @State private var query = ""
     @State private var wantedQuery: String
     @State private var error: String?
     @State private var attempt = 0
     @State private var saving = false
 
-    init(journal: PlayGoalJournal, scope: PlayGoalScope, sample: Bool, clue: String = "") {
+    init(journal: PlayGoalJournal, scope: PlayGoalScope, sample: Bool, clue: String = "",
+         conditions: CreatureGuide.Conditions = .init()) {
         self.journal = journal
         self.scope = scope
         self.sample = sample
         _wantedQuery = State(initialValue: clue)
+        _conditions = State(initialValue: conditions)
     }
 
     var body: some View {

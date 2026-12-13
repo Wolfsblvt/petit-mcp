@@ -52,6 +52,8 @@ If you remember a clue, search **My collection notes** and tap **Plan an outing 
 
 **Location** can narrow the outing to Hexia, Tafa or the Starsea islets. **Any** ranks islets and shows each creature’s clues across locations. A mainland catch window cannot qualify an islet stop. Confirm unlocks and sightings in game.
 
+Open **Plan a creature outing** below a chat answer to try the same clue, location and conditions. When the assistant compares hours, each distinct search has its own link. The guide checks your current wanted list when you open it. In the offline **What am I looking for?** answer, a page with a wanted creature offers the same shortcut using your search text. The outing checks all wanted creatures matching that text, even those on other pages or outside the report dates.
+
 Under **Your targets**, tap **Caught** beside a name to mark it discovered and recalculate the stops. **Undo catch** puts it back on the route. Both keep your clue and leave official counts alone.
 
 On the sample planet, search for **Blue fin** and **Gold beetle**. On a rainy summer night at 22:00, Sample Bend shows Blue fin under **Fits your report** and Gold beetle under **Check conditions**. At noon only the beetle remains possible on that islet. **Later on the islets** suggests checking for the fish at 19:00 if those conditions hold. Choose dry weather and that suggestion disappears. On Hexia at 22:00, check again at 7:00 the next morning for Blue fin. The calculation uses your reported hour, independent of the phone’s time zone.

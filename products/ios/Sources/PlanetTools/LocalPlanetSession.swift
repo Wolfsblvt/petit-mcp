@@ -9,6 +9,7 @@ public struct LocalPlanetSession: Sendable {
     private static let collectionKey = "planet-journal/collection"
     private static let wantedKey = "planet-journal/wanted-category"
     private static let nextOffsetKey = "planet-journal/next-offset"
+    private static let outingQueryKey = "planet-journal/outing-query"
 
     private static func collectionMetadata(_ category: String?, wanted: CollectionNote.Category? = nil) -> Metadata? {
         var fields: [String: Value] = [:]
@@ -23,6 +24,7 @@ public struct LocalPlanetSession: Sendable {
         public let collection: CollectionNote.Category?
         public let wantedCategory: CollectionNote.Category?
         public let nextOffset: Int?
+        public let outing: CreatureOutingSelection?
 
         /// A named want may fall outside the category suggested by the Planet Card.
         public var collections: Set<CollectionNote.Category> {
@@ -196,6 +198,10 @@ public struct LocalPlanetSession: Sendable {
         var collection: CollectionNote.Category?
         var wantedCategory: CollectionNote.Category?
         var nextOffset: Int?
+        var outing: CreatureOutingSelection?
+        if name == CreatureOutingTool.tool.name {
+            outing = try CreatureOutingTool.selection(arguments ?? [:])
+        }
         for case .text(let text, _, let metadata) in result.content {
             lines.append(text)
             if case .string(let category) = metadata?[Self.collectionKey] {
@@ -205,9 +211,12 @@ public struct LocalPlanetSession: Sendable {
                 wantedCategory = CollectionNote.Category(rawValue: category)
             }
             if case .int(let next) = metadata?[Self.nextOffsetKey] { nextOffset = next }
+            if case .string(let query) = metadata?[Self.outingQueryKey] {
+                outing = CreatureOutingSelection(query: query, conditions: .init())
+            }
         }
         return Reply(text: lines.joined(separator: "\n"), collection: collection,
-                     wantedCategory: wantedCategory, nextOffset: nextOffset)
+                     wantedCategory: wantedCategory, nextOffset: nextOffset, outing: outing)
     }
 
     public static func open(for role: PlanetReading.Role, readings: [PlanetReading],
@@ -512,7 +521,10 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == CollectionTools.list.name || request.name == CollectionTools.record.name {
                 let report = try await CollectionTools.report(request.name, arguments: request.arguments ?? [:], journal: goals, scope: scope)
-                let metadata = report.nextOffset.map { Metadata(additionalFields: [Self.nextOffsetKey: .int($0)]) }
+                var fields: [String: Value] = [:]
+                if let next = report.nextOffset { fields[Self.nextOffsetKey] = .int(next) }
+                if let query = report.outingQuery { fields[Self.outingQueryKey] = .string(query) }
+                let metadata = fields.isEmpty ? nil : Metadata(additionalFields: fields)
                 return .init(content: [.text(text: report.text, annotations: nil, _meta: metadata)])
             }
             if request.name == PantryLookup.tool.name || request.name == PantryLookup.discover.name {

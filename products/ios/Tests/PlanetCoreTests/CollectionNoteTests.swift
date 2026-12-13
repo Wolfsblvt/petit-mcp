@@ -147,6 +147,12 @@ final class CollectionNoteTests: XCTestCase {
         let first = try await tools.reply("list_collection_entries", argumentsJSON:
             #"{"state":"wanted","category":"creatures","query":"fish"}"#)
         XCTAssertEqual(first.nextOffset, 10)
+        XCTAssertEqual(first.outing?.query, "fish")
+        XCTAssertEqual(first.outing?.conditions, CreatureGuide.Conditions())
+        let found = try await tools.reply("list_collection_entries", argumentsJSON: #"{"state":"discovered"}"#)
+        XCTAssertNil(found.outing)
+        let dishes = try await tools.reply("list_collection_entries", argumentsJSON: #"{"category":"dishes"}"#)
+        XCTAssertNil(dishes.outing)
         XCTAssertTrue(first.text.contains("Reports 1–10 of 11"), first.text)
         XCTAssertTrue(first.text.contains("Fish 10 ·"))
         XCTAssertFalse(first.text.contains("Fish 11 ·"))
@@ -154,11 +160,13 @@ final class CollectionNoteTests: XCTestCase {
         let last = try await session.collectionReports(query: " FISH ", state: .wanted, category: .creatures,
                                                        after: Date(timeIntervalSince1970: 0), offset: 10, limit: 5)
         XCTAssertNil(last.nextOffset)
+        XCTAssertEqual(last.outing?.query, "FISH")
         XCTAssertTrue(last.text.contains("Report 11 of 11"), last.text)
         XCTAssertTrue(last.text.contains("Fish 11 ·"))
         XCTAssertFalse(last.text.contains("Fish 10 ·"))
         let past = try await tools.reply("list_collection_entries", argumentsJSON: #"{"offset":20}"#)
         XCTAssertNil(past.nextOffset)
+        XCTAssertNil(past.outing)
         XCTAssertTrue(past.text.contains("No further matches"))
         await session.close()
     }

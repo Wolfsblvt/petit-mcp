@@ -292,14 +292,20 @@ final class PublicGuideTests: XCTestCase {
         try await journal.recordCollection("Pond snail", category: .creatures, state: .discovered, replacing: nil, in: scope)
         let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, gradeReader: fixtureReader())
         let tools = try await session.catalogue()
-        let night = try await tools.perform("plan_creature_outing", argumentsJSON:
+        let nightReply = try await tools.reply("plan_creature_outing", argumentsJSON:
             #"{"planet_hour":22,"season":"summer","weather":"rain"}"#)
+        let night = nightReply.text
+        XCTAssertEqual(nightReply.outing?.conditions, CreatureGuide.Conditions(season: .summer, weather: .rain, hour: 22))
+        XCTAssertEqual(nightReply.outing?.query, "")
         XCTAssertTrue(night.contains("Sample Bend · Open the sample river route\nFits your report · Blue fin\nCheck conditions · Gold beetle"), night)
         XCTAssertFalse(night.contains("Try Sample Bend"))
         XCTAssertTrue(night.contains("No unique English match · Unlisted sample"))
         XCTAssertFalse(night.contains("Pond snail"))
-        let filtered = try await tools.perform("plan_creature_outing", argumentsJSON:
-            #"{"query":" BRIDGE ", "planet_hour":12}"#)
+        let reply = try await tools.reply("plan_creature_outing", argumentsJSON:
+            #"{"query":" BRIDGE ", "planet_hour":12,"biome":"planetoid.starsea"}"#)
+        let filtered = reply.text
+        XCTAssertEqual(reply.outing?.query, "BRIDGE")
+        XCTAssertEqual(reply.outing?.conditions, CreatureGuide.Conditions(hour: 12, biome: .starsea))
         XCTAssertTrue(filtered.contains("Try Sample Bend at 19:00 today in game for Blue fin."), filtered)
         XCTAssertTrue(filtered.contains("Your note · By the bridge"))
         XCTAssertFalse(filtered.contains("Gold beetle"))
