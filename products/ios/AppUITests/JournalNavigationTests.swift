@@ -1449,10 +1449,18 @@ final class JournalNavigationTests: XCTestCase {
         goBack(in: app)
         let discover = app.buttons["Mark Blue fin discovered"]
         XCTAssertTrue(discover.waitForExistence(timeout: 5), app.debugDescription)
+        let outing = app.buttons["Plan a creature outing"]
+        XCTAssertTrue(outing.exists)
+        XCTAssertTrue(app.buttons["Discover a dish"].exists)
+        outing.tap()
+        XCTAssertTrue(app.staticTexts["Listed here · Blue fin"].waitForExistence(timeout: 8), app.debugDescription)
+        goBack(in: app)
+        XCTAssertTrue(discover.waitForExistence(timeout: 5))
         discover.tap()
         let reopen = app.buttons["Return Blue fin to wanted"]
         XCTAssertTrue(reopen.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertFalse(discover.exists)
+        XCTAssertFalse(outing.exists)
         XCTAssertTrue(app.staticTexts["Open Dishes in your Omnidex"].exists)
         reopen.tap()
         XCTAssertTrue(discover.waitForExistence(timeout: 5))

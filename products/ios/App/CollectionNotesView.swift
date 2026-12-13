@@ -18,10 +18,11 @@ struct CollectionReportFilter: View {
 
 /// A report updates a named journal entry. The observed category count stays independent.
 struct WantedMove: View {
-    let entry: CollectionNote?
+    let focus: CollectionVisit?
     let plan: PlayGoals
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
+    let sample: Bool
     let leading: Bool
     let changed: (PlayGoals) -> Void
     @State private var found: CollectionNote?
@@ -29,8 +30,11 @@ struct WantedMove: View {
     @State private var failed = false
 
     var body: some View {
-        if let entry {
+        if let entry = plan.nextWanted(for: focus) {
             Text(entry.wantedAdvice).font(leading ? .headline : .body).textSelection(.enabled)
+            if entry.category.rawValue != focus?.category {
+                CollectionVisitLink(categoryName: entry.category.rawValue, journal: journal, scope: scope, sample: sample)
+            }
             Button("Mark \(entry.name) discovered") { report(entry, as: .discovered) }
                 .disabled(saving)
         }

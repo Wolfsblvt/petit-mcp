@@ -115,6 +115,9 @@ final class CollectionNoteTests: XCTestCase {
         let before = try await journal.read(scope)
         XCTAssertEqual(before.collectionNotes.last, fish)
         XCTAssertEqual(before.nextWanted(for: nil)?.name, "Gold beetle")
+        let visit = try await session.reply("plan_play_session")
+        XCTAssertNil(visit.collection)
+        XCTAssertEqual(visit.collections, [.creatures])
         let retry = try await tools.perform(name, argumentsJSON: input)
         XCTAssertFalse(retry.contains("Added as"))
         for invalid in [#"["Pear","   "]"#, #"["Pear",3]"#, #"["Pear\nMint"]"#, #"[]"#] {

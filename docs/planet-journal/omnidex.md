@@ -22,6 +22,8 @@ Choose **My collection notes** from a planet’s play plan or Omnidex progress. 
 
 The planet overview and **First move** show a wanted entry from the recommended category when possible, then fall back to your most recent other request. Choose **Mark … discovered** to record a find and see the next suggestion. **Return … to wanted** records a correction to the most recent find on this screen. Both keep your clue and leave the dated Omnidex totals unchanged.
 
+If you’re looking for a fish while Dishes is closest to completion, choose **Plan a creature outing** beside your fish or **Discover a dish** for the Omnidex suggestion. A first-move answer in chat also links to both guides. Even without a category reading, the journal offers the guide or notes for your wanted entry. You can still open **My collection notes** from **First move** after finding the last item.
+
 **Filter by report date** starts at midnight on this device. Choose a different date and time to see entries reported strictly after it, or use **Show all dates**. The filter also works in **Ask the journal → What am I looking for?**. The local MCP collection list accepts a timestamp with a time zone, a category and a state. It includes your clues. Editing a clue changes the report date, so the list alone cannot establish when you first found an item.
 
 Try “I want to find Blue fin in Creatures. Remember to check by the pond.” Later, say “I discovered Blue fin in Creatures.” The assistant can use **What am I looking for?** to check personal records. First-move suggestions favor a wanted entry in the current focus category, then the most recently updated want. These reports never fill gaps in the official totals or count as completed goals.

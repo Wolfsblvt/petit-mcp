@@ -7,15 +7,25 @@ public struct LocalPlanetSession: Sendable {
     public let client: Client
     private let server: Server
     private static let collectionKey = "planet-journal/collection"
+    private static let wantedKey = "planet-journal/wanted-category"
 
-    private static func collectionMetadata(_ category: String?) -> Metadata? {
-        category.map { Metadata(additionalFields: [collectionKey: .string($0)]) }
+    private static func collectionMetadata(_ category: String?, wanted: CollectionNote.Category? = nil) -> Metadata? {
+        var fields: [String: Value] = [:]
+        if let category { fields[collectionKey] = .string(category) }
+        if let wanted { fields[wantedKey] = .string(wanted.rawValue) }
+        return fields.isEmpty ? nil : Metadata(additionalFields: fields)
     }
 
     /// Only the local operation selects a destination. Text from players and models stays text.
     public struct Reply: Sendable {
         public let text: String
         public let collection: CollectionNote.Category?
+        public let wantedCategory: CollectionNote.Category?
+
+        /// A named want may fall outside the category suggested by the Planet Card.
+        public var collections: Set<CollectionNote.Category> {
+            Set([collection, wantedCategory].compactMap { $0 })
+        }
     }
 
     public struct Question: Identifiable, Sendable {
@@ -170,13 +180,17 @@ public struct LocalPlanetSession: Sendable {
         guard result.isError != true else { throw MCPError.internalError("The planet operation failed.") }
         var lines: [String] = []
         var collection: CollectionNote.Category?
+        var wantedCategory: CollectionNote.Category?
         for case .text(let text, _, let metadata) in result.content {
             lines.append(text)
             if case .string(let category) = metadata?[Self.collectionKey] {
                 collection = CollectionNote.Category(rawValue: category)
             }
+            if case .string(let category) = metadata?[Self.wantedKey] {
+                wantedCategory = CollectionNote.Category(rawValue: category)
+            }
         }
-        return Reply(text: lines.joined(separator: "\n"), collection: collection)
+        return Reply(text: lines.joined(separator: "\n"), collection: collection, wantedCategory: wantedCategory)
     }
 
     public static func open(for role: PlanetReading.Role, readings: [PlanetReading],
@@ -526,6 +540,7 @@ public struct LocalPlanetSession: Sendable {
             }
             let answer: String
             var collection: CollectionVisit?
+            var wantedCategory: CollectionNote.Category?
             switch request.name {
             case "get_recorded_wallet":
                 guard scope.role != nil else { throw MCPError.invalidParams("Open a planet first.") }
@@ -614,6 +629,7 @@ public struct LocalPlanetSession: Sendable {
                 let first = try Self.firstGoal(arguments["first_goal_id"], in: plan)
                 let agenda = plan.agenda(availableMinutes: minutes, skipping: skipped, firstGoalID: first)
                 collection = progress?.unfinished(focus).first
+                wantedCategory = plan.nextWanted(for: collection)?.category
                 var moves = Self.firstMoves(plan: plan, agenda: agenda, visit: collection, focus: focus, rosterCard: rosterCard)
                 if let notice = agenda.firstChoiceNotice(first) { moves.append(notice) }
                 if !agenda.skipped.isEmpty { moves.append("Skipped this visit: " + agenda.skipped.map(\.title).joined(separator: ", ")) }
@@ -688,7 +704,7 @@ public struct LocalPlanetSession: Sendable {
             default:
                 throw MCPError.invalidParams("Unknown planet operation.")
             }
-            let metadata = Self.collectionMetadata(collection?.category)
+            let metadata = Self.collectionMetadata(collection?.category, wanted: wantedCategory)
             return .init(content: [.text(text: answer, annotations: nil, _meta: metadata)])
         }
         let client = Client(name: "Planet Journal", version: "0.1")

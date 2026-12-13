@@ -246,6 +246,31 @@ final class LocalPlanetSessionTests: XCTestCase {
         XCTAssertNil(separatePlan.collectionFocus)
     }
 
+    func testFirstMoveLinksTheWantedGuideEvenWhenTheCardSuggestsSomethingElse() async throws {
+        let role = PlanetReading.Role(uid: "1", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let card = PlanetReading(role: role, source: "Sample", observedAt: .now, counters: [
+            "omnidex.categories.dishes.collected": 7, "omnidex.categories.dishes.total": 8
+        ])
+        let fish = try await journal.recordCollection("Blue fin", category: .creatures, state: .wanted,
+                                                      replacing: nil, in: scope)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [card], goals: journal)
+        let tools = try await session.catalogue()
+        let plan = try await tools.reply("plan_play_session", argumentsJSON: "{}")
+        XCTAssertTrue(plan.text.contains("Look for Blue fin"))
+        XCTAssertTrue(plan.text.contains("Open Dishes"))
+        XCTAssertEqual(plan.collections, [.creatures, .dishes])
+        let focusOnly = try await session.reply("next_collection_visit")
+        XCTAssertEqual(focusOnly.collections, [.dishes])
+        _ = try await journal.recordCollection(fish.name, category: fish.category, state: .discovered,
+                                               replacing: fish, in: scope)
+        let after = try await session.reply("plan_play_session")
+        XCTAssertEqual(after.collections, [.dishes])
+        XCTAssertFalse(after.text.contains("Blue fin"))
+        await session.close()
+    }
+
     func testTimeAloneStillProducesAnActionAndAnUnestimatedGoalCanBeUsed() async throws {
         let goals = PlayGoalJournal()
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: goals)

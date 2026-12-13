@@ -258,7 +258,8 @@ private struct FirstMoveDetails<Controls: View>: View {
                     let wanted = saved.plan.nextWanted(for: suggestion)
                     let leading = agenda.selected.isEmpty && saved.plan.checklist?.open.first == nil
                     if saved.scope.role != nil {
-                        WantedMove(entry: wanted, plan: saved.plan, journal: .device, scope: saved.scope, leading: leading) {
+                        WantedMove(focus: suggestion, plan: saved.plan, journal: .device, scope: saved.scope,
+                                   sample: false, leading: leading) {
                             self.saved?.plan = $0
                         }
                         .disabled(updating)
@@ -334,7 +335,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                 NavigationLink("Edit this plan") {
                     PlayPlanView(journal: .device, scope: saved.scope, readings: saved.readings)
                 }
-                if saved.plan.collectionNotes.contains(where: { $0.state == .wanted }) {
+                if saved.scope.role != nil, !saved.plan.collectionNotes.isEmpty {
                     NavigationLink("My collection notes") { CollectionNotesView(journal: .device, scope: saved.scope) }
                 }
                 if let checklist = saved.plan.checklist, !validMinutes(visitMinutes) {

@@ -84,14 +84,14 @@ struct PlanetChat: View {
 private struct JournalResult: Hashable, Sendable {
     let operation: String
     let text: String
-    let collection: CollectionNote.Category?
+    let collections: Set<CollectionNote.Category>
 }
 
 @available(iOS 26, *)
 private actor JournalEvidence {
     private var answers: [JournalResult] = []
-    func record(_ answer: String, operation: String, collection: CollectionNote.Category? = nil) {
-        let result = JournalResult(operation: operation, text: answer, collection: collection)
+    func record(_ answer: String, operation: String, collections: Set<CollectionNote.Category> = []) {
+        let result = JournalResult(operation: operation, text: answer, collections: collections)
         if !answers.contains(result) { answers.append(result) }
     }
     func take() -> [JournalResult] {
@@ -139,7 +139,7 @@ private struct PerformJournalTool: FoundationModels.Tool {
 
     func call(arguments: Arguments) async throws -> String {
         let result = try await catalogue.reply(arguments.operation, argumentsJSON: arguments.argumentsJSON)
-        await evidence.record(result.text, operation: arguments.operation, collection: result.collection)
+        await evidence.record(result.text, operation: arguments.operation, collections: result.collections)
         return result.text
     }
 }
@@ -220,7 +220,7 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
                                                visitEstimates: estimates.isEmpty ? nil : estimates, firstGoalID: arguments.firstGoalID,
                                                reserveGoalIDs: arguments.reserveGoalIDs)
         try Task.checkCancellation()
-        await evidence.record(answer.text, operation: arguments.operation, collection: answer.collection)
+        await evidence.record(answer.text, operation: arguments.operation, collections: answer.collections)
         return answer.text
     }
 }
@@ -542,7 +542,7 @@ private struct ApplePlanetChat: View {
                                     if !guidesOnly {
                                         JournalAnswerLinks(operations: message.readings.map(\.operation), scope: scope,
                                                            cards: cards, goals: goals, sample: sample,
-                                                           collections: Set(message.readings.compactMap(\.collection)))
+                                                           collections: Set(message.readings.flatMap(\.collections)))
                                             .disabled(response != nil)
                                     }
                                 }

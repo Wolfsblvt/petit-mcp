@@ -377,8 +377,8 @@ private struct PlanetTimeline: View {
             let progress = cards.first.flatMap { OmnidexProgress(for: $0.role, in: cards) }
             let category = progress?.unfinished(focus).first
             if let role = cards.first?.role, let plan {
-                WantedMove(entry: plan.nextWanted(for: category), plan: plan, journal: goals,
-                           scope: .init(journalID: journalID, role: role), leading: true) { self.plan = $0 }
+                WantedMove(focus: category, plan: plan, journal: goals, scope: .init(journalID: journalID, role: role),
+                           sample: sample, leading: true) { self.plan = $0 }
             }
             if let role = cards.first?.role, let progress {
                 Section {
@@ -751,7 +751,7 @@ private struct JournalAnswer: View {
     @Environment(\.dismiss) private var dismiss
     @State private var options = Options()
     @State private var answer: String?
-    @State private var collection: CollectionNote.Category?
+    @State private var collections: Set<CollectionNote.Category> = []
 
     private struct Options: Equatable {
         var minutes = ""
@@ -815,15 +815,13 @@ private struct JournalAnswer: View {
                 Section("From your journal") {
                     if let answer { Text(answer).textSelection(.enabled) }
                     else { ProgressView("Reading…") }
-                    if let collection {
-                        CollectionVisitLink(categoryName: collection.rawValue, journal: goals, scope: scope, sample: sample)
-                    }
                 }
-                JournalAnswerLinks(operations: [question.id], scope: scope, cards: cards, goals: goals, sample: sample)
+                JournalAnswerLinks(operations: [question.id], scope: scope, cards: cards, goals: goals,
+                                   sample: sample, collections: collections)
             }
             // Refresh on return from an edit while preserving this answer’s visit settings.
             .task(id: options) {
-                collection = nil
+                collections = []
                 guard validMinutes(options.minutes) else {
                     answer = "Enter a whole number from 1 to 1440 minutes."
                     return
@@ -844,7 +842,7 @@ private struct JournalAnswer: View {
                         visitEstimates: visit?.estimates, firstGoalID: visit?.firstGoalID)
                     try Task.checkCancellation()
                     answer = result.text
-                    collection = result.collection
+                    collections = result.collections
                 } catch {
                     if !Task.isCancelled {
                         answer = visit == nil ? "Couldn’t read this answer. Close it and try again."
