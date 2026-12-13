@@ -87,7 +87,11 @@ async def include_recipe_stops(plan: dict, language: str) -> None:
                 gaps.append((plan.get("slug") or plan.get("name"), slot, stock["unfilled"]))
     if not gaps:
         return
+    plan["gathering"] = await recipe_stops(gaps, language)
 
+
+async def recipe_stops(gaps: list[tuple[str | None, dict, int]], language: str) -> dict:
+    """Rank locations by distinct unfilled slots. Multiple substitutes still fill just one slot."""
     keys = sorted({item["id"] for _, slot, _ in gaps for item in slot["alternatives"]
                    if isinstance(item.get("id"), str) and catalogue.PUBLIC_ITEM.fullmatch(item["id"])})
     details = {}
@@ -100,6 +104,14 @@ async def include_recipe_stops(plan: dict, language: str) -> None:
         places.update(names)
         if source["status"] != "ok":
             break
+    for row in details.values():
+        for fact in row["catalogue_details"]:
+            if fact["label"] == "How to get" and fact["value"]:
+                row["clue"] = fact["value"]
+                break
+            if fact["label"] in {"Picked from", "Grows on", "Grown from", "Found in"} and fact["value"]:
+                row["clue"] = f"{fact['label']} {fact['value']}"
+                break
     stops = {key: {**place, "slots": []} for key, place in places.items()}
     unplaced = []
     for slug, slot, quantity in gaps:
@@ -111,8 +123,9 @@ async def include_recipe_stops(plan: dict, language: str) -> None:
                 options.setdefault(location, []).append(key)
         for location, choices in options.items():
             group = unplaced if location is None else stops[location]["slots"]
-            group.append({"recipe": slug, "label": slot["label"], "unfilled": quantity, "options": choices})
-    plan["gathering"] = {
+            group.append({"recipe": slug, "label": slot["label"], "unfilled": quantity, "options": choices,
+                          "option_summary": _option_summary(choices, details)})
+    return {
         "status": "locations_unavailable" if any(row["status"] != "ok" for row in sources) else "planned",
         "catalogue": sources,
         "places": sorted(stops.values(), key=lambda place: (-len(place["slots"]), place["id"])),
@@ -120,3 +133,12 @@ async def include_recipe_stops(plan: dict, language: str) -> None:
         "coverage": "Check your bag first. Each recipe slot needs its listed amount once, even if several stops offer it. "
                     "Confirm grades and availability in game.",
     }
+
+
+def _option_summary(choices: list[str], details: dict) -> str:
+    """Keep distinct grades visible but say a shared growing or buying clue just once."""
+    groups = {}
+    for key in choices:
+        item = details.get(key, {})
+        groups.setdefault(item.get("clue"), []).append(item.get("name") or key)
+    return " or ".join(" or ".join(names) + (f" ({clue})" if clue else "") for clue, names in groups.items())

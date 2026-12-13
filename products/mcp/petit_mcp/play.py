@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from pydantic import TypeAdapter, ValidationError, validate_call
 
-from . import catalogue, daily_tasks, farming, hunting, omnidex_rewards, recipes, seed_shopping, visits
+from . import catalogue, daily_tasks, farming, gathering, hunting, omnidex_rewards, recipes, seed_shopping, visits
 from .harvest import ConflictingHarvest, Harvest, HarvestStack
 from .ingredients import BagCounts, PlanetRole
 from .market import unit_bid
@@ -647,7 +647,26 @@ def show_shortages(slots: list[dict]) -> None:
         print(f"   {plain(label)}: {sum(amounts)} still unfilled{suffix}")
 
 
-async def recipe_from_bag(dish: str, role: dict, language: str = "eng") -> None:
+def show_stops(guide: dict, recipes_by_slug: dict[str, str | None] | None = None) -> None:
+    """Show one shared amount for interchangeable ingredients at each potential stop."""
+    print("Gathering stops | Miracle Parade")
+    print(guide["coverage"])
+    if guide["status"] != "planned":
+        print("Some locations couldn’t be checked. Try again later.")
+    for stop in [*guide["places"], {"name": "Other sources and items to check", "slots": guide["without_location"]}]:
+        if not stop["slots"]:
+            continue
+        print(plain(stop.get("name") or stop["id"]))
+        for slot in stop["slots"]:
+            label = plain(slot["label"] or "Ingredient")
+            choices = plain(slot["option_summary"])
+            detail = " — " + choices if choices != label else ""
+            recipe = slot["recipe"]
+            title = (recipes_by_slug or {}).get(recipe) or recipe or "Recipe"
+            print(f"   {plain(title)} | {slot['unfilled']} x {label}{detail}")
+
+
+async def recipe_from_bag(dish: str, role: dict, language: str = "eng", *, find_stops: bool = False) -> None:
     """Show the largest counted batch and the missing ingredients for one more craft."""
     direct = catalogue.SEGMENT.fullmatch(dish)
     slug = dish if direct else (await recipe_slugs([dish], language))[dish]
@@ -686,6 +705,11 @@ async def recipe_from_bag(dish: str, role: dict, language: str = "eng") -> None:
     for row in comparison["records_used"]:
         print(f"   {row['quantity']} x {plain(row.get('name') or row['item_id'])} | counted {observation_time(row['observed_at'])}")
     print("Confirm your recipe unlock and bag in game.")
+    if find_stops and shortages:
+        # An ingredient label can occur in more than one slot with different eligible items.
+        gaps = [(result.get("name") or dish, result["requirements"][row["slot_index"]], row["unfilled"])
+                for row in shortages]
+        show_stops(await gathering.recipe_stops(gaps, language))
 
 
 def goal_number(prompt: str, maximum: int) -> int | None:
@@ -1257,6 +1281,7 @@ def session_kitchen(args: argparse.Namespace) -> bool:
     print(f"Kitchen | UID {plain(role['uid'])} | server {plain(role['server'])}")
     print("Use 'count Apple 4' or 'id ITEM_ID 4' to save an absolute count. 'bag' lists counts. 'forget ITEM_ID' removes one.")
     print("Try 'dishes', 'dishes 2 Cooking Pot' or 'recipe NAME'. Press Enter to return to your visit.")
+    print("Use 'gather NAME' or 'gather 1' to find ingredients for one more craft.")
     if args.harvest:
         print("Pricing a harvest. Use 'harvest off' at the main prompt to switch to your recorded bag.")
     else:
@@ -1310,10 +1335,11 @@ def session_kitchen(args: argparse.Namespace) -> bool:
                 show_dishes(page)
             elif line.isdecimal():
                 asyncio.run(recipe_from_bag(menu_dish(page, line), role))
-            elif command == "recipe" and value:
-                asyncio.run(recipe_from_bag(value, role))
+            elif command in {"recipe", "gather"} and value:
+                dish = menu_dish(page, value) if command == "gather" and value.isdecimal() else value
+                asyncio.run(recipe_from_bag(dish, role, find_stops=command == "gather"))
             else:
-                print("Choose bag, count, id, forget, dishes, next, recipe, pack, link, keep or sell. Enter returns to the visit.")
+                print("Choose bag, count, id, forget, dishes, next, recipe, gather, pack, link, keep or sell. Enter returns to the visit.")
         except ValidationError as error:
             print("Check your kitchen entry. " + plain(error.errors(include_input=False)[0]["msg"]))
         except ValueError as error:
@@ -1686,7 +1712,7 @@ def session_help() -> None:
     print("Type 'rewards' to compare Omnidex counts or 'rewards off' to skip rewards.")
 
 
-def session_choice(args, first, remaining, reopen, skipped, sale, birthdays) -> str:
+def session_choice(args, first, remaining, reopen, skipped, sale, birthdays, cooking) -> str:
     """Keep the possible actions visible after comparing readings or correcting input."""
     while True:
         print("\nEnter minutes to replan, 'changes' to catch up, or press Enter to close.")
@@ -1705,6 +1731,8 @@ def session_choice(args, first, remaining, reopen, skipped, sale, birthdays) -> 
             print("This visit's discovery counts: " + ", ".join(f"{key} {count}" for key, count in args.subgroup.items()))
         if args.reward:
             print("Type 'rewards off' to stop prioritizing rewards.")
+        if cooking and cooking.get("recipes"):
+            print("Type 'gather' for possible stops for this visit’s missing ingredients.")
         if first:
             suffix = f" and allow {minutes_text(remaining)} for the rest" if remaining is not None else ""
             print(f"Type 'finish' to complete {plain(first['action'])}{suffix}, or 'skip' to leave it open for later.")
@@ -1744,6 +1772,16 @@ def session_choice(args, first, remaining, reopen, skipped, sale, birthdays) -> 
             if choice == "prices":
                 if session_prices():
                     return "refresh"
+                continue
+            if choice == "gather":
+                if cooking:
+                    if cooking.get("gathering", {}).get("status") != "planned":
+                        asyncio.run(gathering.include_recipe_stops(cooking, "eng"))
+                    if "gathering" in cooking:
+                        titles = {dish["slug"]: dish.get("name") for dish in cooking["recipes"]}
+                        show_stops(cooking["gathering"], titles)
+                        continue
+                print("Check the packing list in 'kitchen'. No ingredient shortages to look up.")
                 continue
             if choice == "kitchen":
                 if session_kitchen(args):
@@ -1856,6 +1894,7 @@ def play_session(args, keep, cooking) -> None:
         skipped = []
         sale = None
         birthdays = None
+        cooking_plan = None
         if minutes == 0:
             print("That uses the planned time. Enter more minutes to keep playing.")
         else:
@@ -1877,6 +1916,7 @@ def play_session(args, keep, cooking) -> None:
                 print("Check your counts in 'kitchen'. Use 'link off' to clear the goal links or 'sell off' to clear all packing.")
                 result = asyncio.run(what_should_i_do_next(**visit))
             sale = result.get("harvest_comparison") or result.get("recorded_harvest", {}).get("sale")
+            cooking_plan = result.get("recorded_harvest", {}).get("crafting_plan")
             skipped = result["skipped_goals"]
             birthdays = result.get("birthday_plan")
             args.skip_goal_ids = [goal["goal_id"] for goal in skipped]
@@ -1891,7 +1931,7 @@ def play_session(args, keep, cooking) -> None:
             if first and (budget := result["session_plan"]):
                 remaining = budget["available_minutes"] - first["estimated_minutes"]
 
-        choice = session_choice(args, first, remaining, reopen, skipped, sale, birthdays)
+        choice = session_choice(args, first, remaining, reopen, skipped, sale, birthdays, cooking_plan)
         if not choice:
             return
         if choice == "refresh":
@@ -1955,6 +1995,7 @@ def main(argv=None):
     recipe = commands.add_parser("recipe", help="See how many crafts your recorded bag covers and what to gather next")
     recipe.add_argument("dish", help="A recipe name or catalogue slug")
     recipe.add_argument("--language", default="eng", help="Recipe language, such as eng or deu")
+    recipe.add_argument("--find-stops", action="store_true", help="Look up gathering locations for one more craft")
     bag = commands.add_parser("bag", help="Record, read or forget dated bag counts for one planet")
     bag_actions = bag.add_subparsers(dest="bag_action", required=True)
     bag_actions.add_parser("list", help="Show the catalogue ID, count, source and observation time")
@@ -2060,7 +2101,7 @@ def main(argv=None):
             role = selected_role(args, recipe)
             try:
                 logging.getLogger("httpx").setLevel(logging.WARNING)
-                asyncio.run(recipe_from_bag(args.dish, role, args.language))
+                asyncio.run(recipe_from_bag(args.dish, role, args.language, find_stops=args.find_stops))
             except ValueError as error:
                 recipe.error(str(error))
         elif args.command == "bag":

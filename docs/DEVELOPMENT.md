@@ -67,6 +67,8 @@ If you already recorded your bag, ask “What should I sell first if I keep four
 
 To find out how many crafts your counted stacks cover, run `uv run --locked petit-plan recipe "Gingerbread Cookie"`. The answer includes the dated counts it used and what you would need for one more craft. Use a catalogue slug or supply a localized recipe name with `--language`, for example `--language deu`. If several planets have counts, put `--uid` and `--server` before `recipe` to select one.
 
+Add `--find-stops` after the recipe name to see possible gathering locations for **one more craft**. For example, if you have five pears and each tart takes two, the lookup looks for the one pear missing from the third tart. In the interactive kitchen, use `gather NAME` or `gather 1` for the first dish in a comparison.
+
 To reserve ingredients by dish, run `uv run --locked petit-plan --cook-before-selling "Gingerbread Cookie" 4`. Enter an English recipe name or the lowercase slug from its catalogue page. Repeat the flag for other dishes. The player terminal lists the ingredients set aside across the whole cooking plan and prices the remaining harvest. If the bag cannot cover it, the plan shows what to check first.
 
 Enter an absolute count with `uv run --locked petit-plan --uid UID --server SERVER bag record Wheat 10`. Name matching uses the public index for the selected language. If several items match, choose one of the returned IDs and rerun with `bag record --id ITEM_ID 10`. Exact ID entry works offline. Use `bag list` to read back the item, source and observation time. For a count transcribed from an image, add `--source screenshot --at 2026-03-01T10:00:00+01:00` with its actual capture time. Record zero for a known empty stack or use `bag forget ITEM_ID` to remove its record.
@@ -251,6 +253,8 @@ Type `kitchen` on a saved planet. Use `count Apple 4` if you have four apples. T
 Try `dishes 2 Cooking Pot` to check six alternatives at a time for Chef Level 2. Either filter can be omitted. Use `next` to keep the filters and turn the page. A dish number opens the batch estimate, dated counts and what you still need for one more craft. You can also use `recipe Aromatic Fruit Tea` directly. Each comparison uses your whole bag independently. The planner leaves your stock unchanged. Press Enter to return to the same visit.
 
 To plan several dishes together, use `pack 1 2` for two crafts of dish 1 on the current page or `pack Aromatic Fruit Tea 2` by name. Add other dishes the same way. Press Enter to check the whole menu against one shared bag and price only the surplus. If the ingredients fall short, the plan shows what to check before selling. Reopen `kitchen` to see the list and change a total. Use zero to remove a dish.
+
+Back at the visit prompt, type `gather` to look up stops for the **whole packing list**. Each ingredient slot needs its quantity just once, even when several locations or substitutes could cover it. Check uncounted stacks before heading out. The lookup sends public item and place IDs to Miracle Parade and leaves saved quantities alone.
 
 If a dish depends on an activity, type `link 1 2` and choose an open goal by number. Those two batches of dish 1 are added only when that goal fits this visit. You can also use a recipe name. Skipping the goal drops those batches from the estimate. Bringing it back or changing the time recalculates the list. A separate `pack` entry for the same dish adds batches you want either way.
 

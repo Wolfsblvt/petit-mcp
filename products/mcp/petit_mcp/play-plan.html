@@ -579,24 +579,18 @@
         if (guide.status === "locations_unavailable") {
           details.append(element("p", "Some locations couldn’t be checked. Try again later."));
         }
-        function optionLabel(id) {
-          const item = guide.items[id];
-          const clue = item?.catalogue_details.find(row =>
-            row.value && ["Picked from", "Grows on", "Grown from", "Found in"].includes(row.label));
-          return (item?.name || id) + (clue ? " (" + clue.label + " " + clue.value + ")" : "");
-        }
         function group(title, slots) {
           if (!slots.length) return;
           const list = document.createElement("ul");
           for (const slot of slots) {
             const label = titles.get(slot.recipe) + " · " + slot.unfilled + " × " + (slot.label || "ingredient");
-            const options = slot.options.map(optionLabel).join(" or ");
+            const options = slot.option_summary;
             list.append(element("li", options === slot.label ? label : label + " — " + options));
           }
           details.append(element("strong", title), list);
         }
         for (const place of guide.places) group(place.name || place.id, place.slots);
-        group("Without a listed stop", guide.without_location);
+        group("Other sources and items to check", guide.without_location);
       }
       if (!role || !plan?.recipes?.some(dish =>
           dish.requirements.some(slot => slot.stock.unfilled > 0 && slot.alternatives.length))) return;

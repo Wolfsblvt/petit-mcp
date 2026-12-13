@@ -175,7 +175,8 @@ def _batch_capacity(requirements: list[dict], counts: dict[str, int], batch_size
             upper = candidate - 1
     next_batch = allocation(lower + 1)
     return {"crafts_from_counted_stacks": lower, "next_batch_status": next_batch["status"],
-            "next_batch_shortages": [slot for slot in next_batch["slots"] if slot["unfilled"]],
+            "next_batch_shortages": [{**slot, "slot_index": index} for index, slot in enumerate(next_batch["slots"])
+                                     if slot["unfilled"]],
             "check_grades_for": [{"ingredient": slot["label"], "grade": slot["grade"]}
                                  for slot in requirements if slot.get("grade")],
             "coverage": "Uses counted quantities and listed alternatives. Check required grades, unlocks and equipment in game."}

@@ -8,6 +8,20 @@ from petit_mcp import gathering, server
 
 
 class GatheringTrip(unittest.IsolatedAsyncioTestCase):
+    async def test_shop_and_shared_growing_clues_do_not_need_a_map_location(self):
+        wheat = {"label": "Grown from", "value": "Wheat Seeds"}
+        items = [{"id": "crop.1", "name": "Wheat", "extra": [wheat]},
+                 {"id": "crop.2", "name": "Gold Wheat", "extra": [wheat]},
+                 {"id": "item.3", "name": "Egg", "extra": [{"label": "How to get", "value": "Corner shop · 10 Dough"}]}]
+        gaps = [("buns", {"label": "Grain", "alternatives": items[:2]}, 3),
+                ("buns", {"label": "Egg", "alternatives": items[2:]}, 1)]
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": items}):
+            route = await gathering.recipe_stops(gaps, "eng")
+        self.assertEqual(route["places"], [])
+        grain, egg = route["without_location"]
+        self.assertEqual(grain["option_summary"], "Wheat or Gold Wheat (Grown from Wheat Seeds)")
+        self.assertEqual(egg["option_summary"], "Egg (Corner shop · 10 Dough)")
+
     async def test_gather_for_shared_slots_without_double_counting_the_bag_or_substitutes(self):
         requests = []
         pear, berry, salt = "crop.1", "forage.2", "item.3"

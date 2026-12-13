@@ -472,6 +472,35 @@ class TerminalPlan(unittest.TestCase):
             with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
                 self.run_plan("--cook-before-selling", "pear-tart", "0")
 
+    def test_gather_for_one_more_or_the_whole_packing_list(self):
+        role = ["--uid", "42", "--server", "fixture"]
+        self.run_plan(*role, "bag", "record", "--id", "crop.1", "5")
+        self.run_plan(*role, "bag", "record", "--id", "forage.2", "8")
+
+        def recipe(slug, crafts, language):
+            return {"status": "ok", "name": "Tart", "crafts": crafts, "requirements": [
+                {"label": "Fruit", "quantity": crafts, "alternatives": [{"id": "forage.2"}]},
+                {"label": "Fruit", "quantity": crafts * 2, "alternatives": [{"id": "crop.1"}]}]}
+
+        def public(path, ids, langs):
+            self.assertEqual(path, "/entities")
+            if ids == "crop.1":
+                return {"status": "ok", "data": [{"id": ids, "name": "Pear", "locations": [{"id": "planetoid.orchard"}],
+                        "extra": [{"label": "Grows on", "value": "Pear tree"}]}]}
+            self.assertEqual(ids, "planetoid.orchard")
+            return {"status": "ok", "data": [{"id": ids, "name": "Orchard"}]}
+
+        with patch("petit_mcp.recipes.plan", side_effect=recipe), patch("petit_mcp.catalogue.fetch", side_effect=public):
+            output = self.run_plan(*role, "recipe", "tart", "--find-stops")
+            self.assertIn("For craft 3:", output)
+            self.assertIn("Orchard", output)
+            self.assertIn("Tart | 1 x Fruit — Pear (Grows on Pear tree)", output)
+            with patch("builtins.input", side_effect=["kitchen", "gather tart", "pack tart 4", "", "gather", ""]):
+                visit = self.run_plan(*role, "--interactive")
+            self.assertIn("Tart | 1 x Fruit — Pear", visit)
+            self.assertIn("Tart | 3 x Fruit — Pear", visit)
+        self.assertIn("crop.1 | 5", self.run_plan(*role, "bag", "list"))
+
     def test_recipe_command_uses_one_planets_dated_bag_and_explains_the_next_craft(self):
         self.run_plan("--uid", "42", "--server", "fixture", "bag", "record", "--id", "crop.1", "5")
         self.run_plan("--uid", "42", "--server", "other", "bag", "record", "--id", "crop.1", "25")
