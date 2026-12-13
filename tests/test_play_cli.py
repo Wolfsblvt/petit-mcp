@@ -542,6 +542,22 @@ class TerminalPlan(unittest.TestCase):
         self.assertNotIn("Sell bugs", final)
         self.assertNotIn("3. [open]", final)
 
+    def test_find_a_shared_task_by_set_keeps_the_other_boards_title(self):
+        table = {"sections": [
+            {"id": "footprints", "rows": [{"set": n, "task": "Lucky Wheel", "goal": "Spin"} for n in (3, 4)]
+             + [{"set": 3, "task": "Flowers", "goal": "Water flowers"}]},
+            {"id": "mingle", "rows": [{"task": "Go fishing"}, {"task": "Spin"}]},
+            {"id": "bazaar-first-tasks", "rows": [{"task": "Pond", "goal": "Go fishing"}]}]}
+        with patch("builtins.input", side_effect=["tasks shared set 3", "1 2", ""]), patch(
+                "petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": table}):
+            output = self.run_plan("--interactive")
+        self.assertIn("1. [open] Footprints | Lucky Wheel (set 3)", output)
+        self.assertIn("2. [open] Mingle | Spin", output)
+        self.assertIn("Spin | check 1, 2", output)
+        self.assertNotIn("Lucky Wheel (set 4)", output)
+        self.assertNotIn("Pond", output)
+        self.assertNotIn("Flowers", output)
+
     def test_enter_tasks_during_an_outage_without_reopening_a_completed_counter(self):
         commands = ["tasks wheel", "tasks add", "1", "Wheel", "3", "tasks done 1",
                     "tasks add", "1", " wheel ", "3", "tasks add", "1", "Wheel", "4",

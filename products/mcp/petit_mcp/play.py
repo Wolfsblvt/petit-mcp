@@ -850,8 +850,11 @@ def session_rewards(args: argparse.Namespace, counts: list[str]) -> bool:
 
 def find_tasks(query: str) -> list[daily_tasks.VisibleTask]:
     """Search the public table locally. Never send player text to the catalogue."""
-    shared = query == "shared"
-    reference = asyncio.run(daily_tasks.search(None if shared else query, "eng", shared_only=shared))
+    command, _, term = query.partition(" ")
+    shared = command.casefold() == "shared"
+    if shared:
+        query = term.strip()
+    reference = asyncio.run(daily_tasks.search(query or None, "eng", shared_only=shared))
     if reference["status"] != "ok":
         print("Couldn’t load the task guide. Type 'tasks add' to enter a task by name.")
         return []
@@ -1940,7 +1943,8 @@ def session_help() -> None:
     print("Use 'focus finish' for the closest category, 'focus explore' for least explored or 'focus off' to reset.")
     print("Use 'harvest Wheat 2, Turnip 8' to set or replace stacks, 'harvest off' to clear the sale.")
     print("With a harvest or bag sale, use 'raise 50' for the fewest units or 'raise off' for all priced stacks.")
-    print("Type 'tasks shared' to compare boards, 'tasks wheel' to search or 'tasks add' to enter a task by name.")
+    print("Type 'tasks shared' to compare boards, 'tasks shared wheel' to narrow the list or 'tasks wheel' to search all tasks.")
+    print("Type 'tasks add' to enter a task by name.")
     print("Type 'tasks total 2' to set your First Bazaar count.")
     print("Type 'keepsake' for Neighbors, 'keepsake Heyu' for stages or 'keepsake / NAME' to find a reward.")
     print("Type 'plot wheat' to check a crop or 'prices' for home bids, history and price targets.")
