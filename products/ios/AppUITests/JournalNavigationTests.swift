@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
@@ -408,6 +409,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Stop watching Pear"].waitForExistence(timeout: 5), app.debugDescription)
     }
 
+    @MainActor
     func testCompareTwoStacksAtOneBuyer() {
         let app = XCUIApplication()
         app.launch()
@@ -430,6 +432,16 @@ final class JournalNavigationTests: XCTestCase {
         let copy = app.buttons["Copy Star Code"]
         for _ in 0..<3 where !copy.isHittable { app.swipeUp() }
         XCTAssertEqual(copy.value as? String, "Sample Hill")
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            XCTAssertTrue(wheat.isHittable && turnip.isHittable)
+            XCTAssertLessThan(turnip.frame.maxX, result.frame.minX)
+            XCTAssertEqual(wheat.value as? String, "2")
+            XCTAssertEqual(turnip.value as? String, "8")
+            let screenshot = XCTAttachment(screenshot: app.screenshot())
+            screenshot.name = "Sample harvest on iPad"
+            screenshot.lifetime = .keepAlways
+            add(screenshot)
+        }
         copy.tap()
         XCTAssertTrue(app.buttons["Star Code copied"].waitForExistence(timeout: 5))
         let chat = app.buttons["Ask about this harvest"]

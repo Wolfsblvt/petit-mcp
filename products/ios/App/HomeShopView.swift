@@ -361,6 +361,8 @@ private struct HarvestView: View {
     let reading: HomeShopReading
     let sample: Bool
     let goals: PlayGoalJournal
+    @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var amounts: [String: String] = [:]
     @State private var others: [ExtraCrop] = []
     @FocusState private var editing: Bool
@@ -386,61 +388,79 @@ private struct HarvestView: View {
     }
 
     var body: some View {
-        List {
-            Section {
-                ForEach(Array(choices.enumerated()), id: \.offset) { _, bid in
-                    let key = bid.itemID ?? bid.label
-                    HStack {
-                        VStack(alignment: .leading) {
-                            Text(bid.label)
-                            if let id = bid.itemID { Text(id).font(.caption).foregroundStyle(.secondary) }
-                        }
-                        Spacer()
-                        TextField("Units", text: Binding(get: { amounts[key] ?? "" }, set: { amounts[key] = $0 }))
-                            .keyboardType(.numberPad).multilineTextAlignment(.trailing)
-                            .accessibilityLabel("Units of \(bid.label)").focused($editing)
-                    }
+        Group {
+            if width == .regular && !typeSize.isAccessibilitySize {
+                HStack(spacing: 0) {
+                    List { quantities }
+                    Divider()
+                    List { comparison }
                 }
-                ForEach($others) { $other in
-                    VStack(alignment: .leading) {
-                        TextField("Crop name or item ID", text: $other.crop).focused($editing)
-                        TextField("Units to sell", text: $other.amount).keyboardType(.numberPad).focused($editing)
-                    }
-                }.onDelete { others.remove(atOffsets: $0) }
-                Button("Add another crop") { others.append(ExtraCrop()) }
-            } header: {
-                Text(sample ? "Sample harvest" : "My harvest")
-            } footer: {
-                Text("Enter how many units you want to sell. Leave other crops blank.")
-            }
-            Section("Where to sell") {
-                let entries = choices.compactMap { bid -> HarvestStack? in
-                    let key = bid.itemID ?? bid.label
-                    guard let text = amounts[key], !text.isEmpty else { return nil }
-                    return HarvestStack(crop: key, quantity: Int(text) ?? 0)
-                } + others.filter { !$0.crop.isEmpty || !$0.amount.isEmpty }.map {
-                    HarvestStack(crop: $0.crop, quantity: Int($0.amount) ?? 0)
-                }
-                if entries.isEmpty { Text("Enter a quantity to compare home with one buyer visit.") }
-                else {
-                    let dates = [Date.now, reading.observedAt] + [reading.board?.observedAt, reading.endsAt].compactMap { $0 }
-                    TimelineView(.explicit(dates.sorted())) { context in
-                        let at = sample ? max(reading.observedAt, reading.board?.observedAt ?? reading.observedAt) : context.date
-                        MarketAdviceView(advice: reading.harvestAdvice(entries, at: at))
-                    }
-                    if sample { Text("Synthetic prices at the time of the sample reading.").font(.footnote) }
-                    if entries.count <= 100 && entries.allSatisfy({ $0.quantity > 0 && !$0.crop.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
-                        NavigationLink("Ask about this harvest") {
-                            PlanetChat(scope: .personal, cards: [], goals: goals, sample: sample,
-                                       openingQuestion: question(for: entries))
-                        }
-                    }
+            } else {
+                List {
+                    quantities
+                    comparison
                 }
             }
         }
         .navigationTitle("Compare my harvest")
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { editing = false } }
+        }
+    }
+
+    private var quantities: some View {
+        Section {
+            ForEach(Array(choices.enumerated()), id: \.offset) { _, bid in
+                let key = bid.itemID ?? bid.label
+                HStack {
+                    VStack(alignment: .leading) {
+                        Text(bid.label)
+                        if let id = bid.itemID { Text(id).font(.caption).foregroundStyle(.secondary) }
+                    }
+                    Spacer()
+                    TextField("Units", text: Binding(get: { amounts[key] ?? "" }, set: { amounts[key] = $0 }))
+                        .keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                        .accessibilityLabel("Units of \(bid.label)").focused($editing)
+                }
+            }
+            ForEach($others) { $other in
+                VStack(alignment: .leading) {
+                    TextField("Crop name or item ID", text: $other.crop).focused($editing)
+                    TextField("Units to sell", text: $other.amount).keyboardType(.numberPad).focused($editing)
+                }
+            }.onDelete { others.remove(atOffsets: $0) }
+            Button("Add another crop") { others.append(ExtraCrop()) }
+        } header: {
+            Text(sample ? "Sample harvest" : "My harvest")
+        } footer: {
+            Text("Enter how many units you want to sell. Leave other crops blank.")
+        }
+    }
+
+    private var comparison: some View {
+        Section("Where to sell") {
+            let entries = choices.compactMap { bid -> HarvestStack? in
+                let key = bid.itemID ?? bid.label
+                guard let text = amounts[key], !text.isEmpty else { return nil }
+                return HarvestStack(crop: key, quantity: Int(text) ?? 0)
+            } + others.filter { !$0.crop.isEmpty || !$0.amount.isEmpty }.map {
+                HarvestStack(crop: $0.crop, quantity: Int($0.amount) ?? 0)
+            }
+            if entries.isEmpty { Text("Enter a quantity to compare home with one buyer visit.") }
+            else {
+                let dates = [Date.now, reading.observedAt] + [reading.board?.observedAt, reading.endsAt].compactMap { $0 }
+                TimelineView(.explicit(dates.sorted())) { context in
+                    let at = sample ? max(reading.observedAt, reading.board?.observedAt ?? reading.observedAt) : context.date
+                    MarketAdviceView(advice: reading.harvestAdvice(entries, at: at))
+                }
+                if sample { Text("Synthetic prices at the time of the sample reading.").font(.footnote) }
+                if entries.count <= 100 && entries.allSatisfy({ $0.quantity > 0 && !$0.crop.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
+                    NavigationLink("Ask about this harvest") {
+                        PlanetChat(scope: .personal, cards: [], goals: goals, sample: sample,
+                                   openingQuestion: question(for: entries))
+                    }
+                }
+            }
         }
     }
 }
