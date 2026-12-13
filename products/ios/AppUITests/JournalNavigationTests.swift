@@ -1403,7 +1403,13 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         XCTAssertTrue(app.staticTexts["No readings saved on this device."].waitForExistence(timeout: 10))
-        openJournalRow("Explore a sample planet", in: app)
+        let invitation = app.buttons["Explore a sample planet"]
+        guard invitation.isHittable else { return XCTFail(app.debugDescription) }
+        let home = XCTAttachment(screenshot: app.screenshot())
+        home.name = "First visit to Planet Journal"
+        home.lifetime = .keepAlways
+        add(home)
+        invitation.tap()
         XCTAssertTrue(app.navigationBars["Sample planet"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Open Dishes in your Omnidex"].exists)
         app.buttons["View Omnidex progress"].tap()

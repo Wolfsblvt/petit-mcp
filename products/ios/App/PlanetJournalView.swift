@@ -22,6 +22,8 @@ struct PlanetJournalView: View {
         recentPlanets.count == 1 ? recentPlanets.first : nil
     }
 
+    private var hasReadings: Bool { !savedCards.isEmpty || !roles.isEmpty }
+
     var body: some View {
         NavigationStack {
             List {
@@ -39,6 +41,27 @@ struct PlanetJournalView: View {
                     }
                 }
                 .disabled(loading || importing)
+                if !loading && !hasReadings {
+                    NavigationLink {
+                        SamplePlanetView()
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image("universal-1024x1024")
+                                .resizable()
+                                .frame(width: 52, height: 52)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Explore a sample planet").font(.headline)
+                                Text("Try a visit offline. No sign-in needed.")
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                    .accessibilityLabel("Explore a sample planet")
+                    .accessibilityHint("Try a visit offline. No sign-in needed.")
+                }
                 NavigationLink("Home crop bids") { HomeShopView() }.disabled(clearingSignIn)
                 Section {
                     Button("Open HoYoLAB Planet Card") { showingCard = true }
@@ -70,7 +93,9 @@ struct PlanetJournalView: View {
                     Text("Choose a Petit Planet readings export from Files to save progress and resident rosters on this device.")
                 }
                 Section {
-                    NavigationLink("Explore a sample planet") { SamplePlanetView() }
+                    if hasReadings {
+                        NavigationLink("Explore a sample planet") { SamplePlanetView() }
+                    }
                     NavigationLink("My play plan") { PlayPlanView(journal: .device, scope: .personal) }
                     NavigationLink("Omnidex rewards") {
                         RewardVisit(readings: [], journal: .device, scope: .personal, sample: false)
