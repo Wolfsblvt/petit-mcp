@@ -7,7 +7,8 @@ final class CropBoardTests: XCTestCase {
     let observed = Date(timeIntervalSinceNow: -300)
     var end: Date { observed.addingTimeInterval(3600) }
 
-    func packet(boardVisit: String = "joint", newerHome: Bool = false, deadline: Date? = nil) throws -> Data {
+    func packet(boardVisit: String = "joint", newerHome: Bool = false, deadline: Date? = nil,
+                meadowPrice: Int = 21) throws -> Data {
         let home: [String: Any] = [
             "source": "Starmigo", "kind": "shop", "visit": "joint", "observed_at": observed.ISO8601Format(),
             "facts": ["crop_refresh_end_unix": Int((deadline ?? end).timeIntervalSince1970),
@@ -24,7 +25,7 @@ final class CropBoardTests: XCTestCase {
             "facts": ["entries": [
                 offer("41", 21, "Garden"), offer("41", 80, "Gone", stale: true),
                 offer("41", 42, "Disputed"), offer("41", 29, "Disputed"), offer("41", 50, "Unclear", stale: nil),
-                offer("042", 100, "OtherGrade"), offer("41", 85, " "), offer("41", 21, "Meadow"),
+                offer("042", 100, "OtherGrade"), offer("41", 85, " "), offer("41", meadowPrice, "Meadow"),
                 offer("41", 38, "Missing"), offer("41", nil, "Missing")
             ]]
         ]
@@ -43,6 +44,8 @@ final class CropBoardTests: XCTestCase {
         let plan = try await journal.setWatch(itemID: "41", minimum: 21, display: shop)
         let target = try XCTUnwrap(plan.watches.first)
         XCTAssertEqual(target.evaluate(shop, at: observed).advice.visitCode, "Garden")
+        XCTAssertEqual(target.evaluate(shop, at: observed).advice.backupVisitCode, "Meadow")
+        XCTAssertNil(target.evaluate(shop, at: end).advice.backupVisitCode)
         XCTAssertFalse(target.evaluate(shop, at: end).reached)
         XCTAssertFalse(target.evaluate(shop, at: observed.addingTimeInterval(-1)).reached)
         let higher = try await journal.setWatch(itemID: "41", minimum: 22, display: shop)
@@ -56,6 +59,31 @@ final class CropBoardTests: XCTestCase {
         let advice = home.watchReport(lower.watches, at: observed, matchesOnly: true)
         XCTAssertTrue(advice.contains("17 Dough per unit · home"))
         XCTAssertFalse(advice.contains("OtherGrade"))
+        let tied = try HomeShopJournal.latestDisplay(in: packet(meadowPrice: 17))
+        let lowTarget = try XCTUnwrap(lower.watches.first { $0.itemID == "41" })
+        XCTAssertNil(lowTarget.evaluate(tied, at: observed).advice.backupVisitCode)
+    }
+
+    func testWatchOffersOnlyBackupsThatMeetTheTargetAndImproveOnHome() async throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-shop", withExtension: "json", subdirectory: "Fixtures"))
+        let shop = try HomeShopJournal.latestDisplay(in: Data(contentsOf: url))
+        let date = try XCTUnwrap(shop.board?.observedAt)
+        let journal = PlayGoalJournal()
+        func watch(_ minimum: Int) async throws -> MarketAdvice {
+            let plan = try await journal.setWatch(itemID: "sample-wheat", minimum: minimum, display: shop)
+            return try XCTUnwrap(plan.watches.first).evaluate(shop, at: date).advice
+        }
+        let high = try await watch(20)
+        XCTAssertEqual(high.visitCode, "Sample Garden")
+        XCTAssertNil(high.backupVisitCode)
+        XCTAssertTrue(high.text.contains("Home · 17 Dough per unit · 3 below target"))
+        let matched = try await watch(18)
+        XCTAssertEqual(matched.backupVisitCode, "Sample Brook")
+        let low = try await watch(17)
+        XCTAssertTrue(low.text.contains("also meets target"))
+        let missed = try await watch(22)
+        XCTAssertNil(missed.visitCode)
+        XCTAssertNil(missed.backupVisitCode)
     }
 
     func testWatchOrderingFollowsTheVisitWithoutSpendingGoalMinutes() async throws {
@@ -160,8 +188,10 @@ final class CropBoardTests: XCTestCase {
         _ = try await catalogue.perform("change_price_watch", argumentsJSON: change)
         let summary = try await personal.answer("plan_play_session")
         XCTAssertTrue(summary.contains("Target met · 21 Dough per unit · buyer Garden"))
+        XCTAssertTrue(summary.contains("Backup buyer Meadow · 21 Dough per unit"))
         let checked = try await personal.answer("check_price_watches")
         XCTAssertTrue(checked.contains("Wheat [41]"))
+        XCTAssertTrue(checked.contains("Backup buyer Meadow · 21 Dough per unit"))
         let data = try await journal.exportPlan(in: .personal)
         let other = PlayGoalJournal()
         let preview = try await other.previewPlan(data, in: .personal)
@@ -178,6 +208,7 @@ final class CropBoardTests: XCTestCase {
         XCTAssertFalse(planetCatalogue.contains("check_price_watches"))
         let planetPlan = try await planet.answer("plan_play_session")
         XCTAssertFalse(planetPlan.contains("buyer Garden"))
+        XCTAssertFalse(planetPlan.contains("buyer Meadow"))
         await planet.close()
     }
 

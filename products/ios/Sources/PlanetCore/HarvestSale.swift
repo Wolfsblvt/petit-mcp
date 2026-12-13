@@ -18,10 +18,10 @@ public struct MarketAdvice: Equatable, Sendable {
     public let backupVisitCode: String?
     public let harvest: HarvestBreakdown?
 
-    init(_ text: String, visitCode: String? = nil) {
+    init(_ text: String, visitCode: String? = nil, backupVisitCode: String? = nil) {
         self.text = text
         self.visitCode = visitCode
-        backupVisitCode = nil
+        self.backupVisitCode = backupVisitCode
         harvest = nil
     }
 

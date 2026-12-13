@@ -873,12 +873,16 @@ final class JournalNavigationTests: XCTestCase {
         let minimum = app.textFields["Minimum Dough per unit"]
         XCTAssertTrue(minimum.waitForExistence(timeout: 5))
         minimum.tap()
-        minimum.typeText("20")
-        let history = app.staticTexts["Home bids at 20 Dough or more · 0 of 2 confirmed periods."]
+        minimum.typeText("18")
+        let history = app.staticTexts["Home bids at 18 Dough or more · 0 of 2 confirmed periods."]
         XCTAssertTrue(history.waitForExistence(timeout: 5), app.debugDescription)
         app.buttons["Watch this price"].tap()
-        let match = app.staticTexts["Target met · 21 Dough per unit · buyer Sample Garden"]
+        let match = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Target met · 21 Dough per unit · buyer Sample Garden", "Home · 17 Dough per unit · 1 below target")).firstMatch
         XCTAssertTrue(match.waitForExistence(timeout: 5), app.debugDescription)
+        let backup = app.buttons["Copy backup Star Code"]
+        XCTAssertTrue(backup.waitForExistence(timeout: 5))
+        XCTAssertEqual(backup.value as? String, "Sample Brook")
         let stop = app.buttons["Stop watching Wheat"]
         if !stop.isHittable { app.swipeUp() }
         stop.tap()

@@ -19,10 +19,10 @@ public struct PriceWatch: Codable, Equatable, Identifiable, Sendable {
         }
         let homeRows = reading.bids.filter { $0.itemID == itemID }
         let home = homeRows.allSatisfy { $0.unitPrice == homeRows.first?.unitPrice } ? homeRows.first?.unitPrice : nil
-        let board = reading.board.flatMap { $0.observedAt <= now ? $0.bestOffer(itemID: itemID).best : nil }
+        let buyers = reading.board.flatMap { $0.observedAt <= now ? $0.rankedOffers(itemID: itemID).ranked : nil } ?? []
         let price: Int
         let code: String?
-        if let board, board.unitPrice > (home ?? -1) {
+        if let board = buyers.first, board.unitPrice > (home ?? -1) {
             price = board.unitPrice
             code = board.code
         } else if let home {
@@ -34,8 +34,17 @@ public struct PriceWatch: Codable, Equatable, Identifiable, Sendable {
         let reached = price >= minimum
         let status = reached ? "Target met" : "Below target"
         let buyer = code.map { "buyer " + $0 } ?? "home"
-        let text = "\(status) · \(price) Dough per unit · \(buyer)"
-        return Result(reached: reached, advice: MarketAdvice(text, visitCode: reached ? code : nil))
+        var text = "\(status) · \(price) Dough per unit · \(buyer)"
+        guard reached, let code else { return Result(reached: reached, advice: MarketAdvice(text)) }
+        let backup = buyers.dropFirst().first { $0.unitPrice >= minimum && $0.unitPrice > (home ?? -1) }
+        if let backup { text += "\nBackup buyer \(backup.code) · \(backup.unitPrice) Dough per unit" }
+        if let home {
+            let comparison = home >= minimum ? "also meets target" : "\(minimum - home) below target"
+            text += "\nHome · \(home) Dough per unit · \(comparison)"
+        } else {
+            text += "\nNo confirmed home bid for this grade."
+        }
+        return Result(reached: true, advice: MarketAdvice(text, visitCode: code, backupVisitCode: backup?.code))
     }
 }
 
