@@ -63,13 +63,11 @@ struct FirstMoveView: View {
     @State private var visitMinutes = ""
     @FocusState private var editingMinutes: Bool
 
-    init(files: DeviceJournal, imported: [PlanetReading.Role], cards: DeviceJournal, saved: [PlanetReading.Role],
-         recent: Planet?) {
+    init(files: DeviceJournal, cards: DeviceJournal, planets: [Planet], initial: Planet?) {
         self.files = files
         self.cards = cards
-        let choices = saved.map { Planet(origin: .planetCard, role: $0) } + imported.map { Planet(origin: .files, role: $0) }
-        planets = choices
-        _planet = State(initialValue: choices.count == 1 ? choices[0] : choices.first { $0 == recent })
+        self.planets = planets
+        _planet = State(initialValue: initial)
     }
 
     var body: some View {

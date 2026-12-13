@@ -13,7 +13,7 @@ struct PlanetJournalView: View {
     @State private var journal = DeviceJournal(.files)
     @State private var cardJournal = DeviceJournal(.planetCard)
     @State private var savedCards: [PlanetReading.Role] = []
-    @State private var recentPlanets: [FirstMoveView.Planet] = []
+    @State private var recentPlanet: FirstMoveView.Planet?
     @State private var showingCard = false
     @State private var managingData = false
     @State private var confirmingSignOut = false
@@ -23,30 +23,27 @@ struct PlanetJournalView: View {
     @State private var importing = false
     @State private var errorMessage: String?
 
-    private var recentPlanet: FirstMoveView.Planet? {
-        recentPlanets.count == 1 ? recentPlanets.first : nil
-    }
-
-    private var hasReadings: Bool { !savedCards.isEmpty || !roles.isEmpty }
-
     var body: some View {
+        let planets = savedCards.map { FirstMoveView.Planet(origin: .planetCard, role: $0) }
+            + roles.map { FirstMoveView.Planet(origin: .files, role: $0) }
+        let initial = planets.count == 1 ? planets.first : planets.first { $0 == recentPlanet }
         NavigationStack {
             List {
                 NavigationLink {
-                    FirstMoveView(files: journal, imported: roles, cards: cardJournal, saved: savedCards, recent: recentPlanet)
+                    FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial)
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("What should I do first?")
-                        if let planet = recentPlanet {
+                        if let planet = initial {
                             Text("Saved · \(planet.title)").font(.subheadline).foregroundStyle(.secondary)
-                        } else if !recentPlanets.isEmpty {
-                            Text("Imported \(recentPlanets.count) planets. Choose one in Plan.")
+                        } else if !planets.isEmpty {
+                            Text("My device plan · Choose from \(planets.count) saved planets in Plan.")
                                 .font(.subheadline).foregroundStyle(.secondary)
                         }
                     }
                 }
                 .disabled(loading || importing)
-                if !loading && !hasReadings {
+                if !loading && planets.isEmpty {
                     NavigationLink {
                         SamplePlanetView()
                     } label: {
@@ -101,7 +98,7 @@ struct PlanetJournalView: View {
                     Text("Choose a Petit Planet readings export from Files to save progress and resident rosters on this device.")
                 }
                 Section {
-                    if hasReadings {
+                    if !planets.isEmpty {
                         NavigationLink("Explore a sample planet") { SamplePlanetView() }
                     }
                     NavigationLink("My play plan") { PlayPlanView(journal: .device, scope: .personal) }
@@ -129,10 +126,7 @@ struct PlanetJournalView: View {
             .navigationTitle("Planet journal")
             .toolbar {
                 Menu("Connection") {
-                    Button("Manage saved data") {
-                        recentPlanets = []
-                        managingData = true
-                    }
+                    Button("Manage saved data") { managingData = true }
                     .disabled(loading || importing || clearingSignIn)
                     Button("Clear game website sign-ins", role: .destructive) { confirmingSignOut = true }
                         .disabled(clearingSignIn)
@@ -153,7 +147,7 @@ struct PlanetJournalView: View {
             .sheet(isPresented: $showingCard) {
                 PlanetCardSheet { card in
                     savedCards = try await cardJournal.save(card)
-                    recentPlanets = [.init(origin: .planetCard, role: card.role)]
+                    recentPlanet = .init(origin: .planetCard, role: card.role)
                 }
             }
             .navigationDestination(for: PlanetReading.Role.self) { role in
@@ -188,7 +182,8 @@ struct PlanetJournalView: View {
                 let url = try result.get()
                 let receipt = try await journal.importProgress(from: url)
                 roles = receipt.all
-                recentPlanets = receipt.imported.map { .init(origin: .files, role: $0) }
+                recentPlanet = receipt.imported.count == 1
+                    ? receipt.imported.first.map { .init(origin: .files, role: $0) } : nil
             }
             catch {
                 if (error as NSError).code != NSUserCancelledError {

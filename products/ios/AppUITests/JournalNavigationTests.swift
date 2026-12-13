@@ -342,7 +342,8 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(orchard.waitForExistence(timeout: 5))
         app.terminate()
         app.launch()
-        app.buttons["What should I do first?"].tap()
+        XCTAssertTrue(saved.waitForExistence(timeout: 10), app.debugDescription)
+        saved.tap()
         let edit = app.buttons["Edit this plan"]
         for _ in 0..<3 where !edit.isHittable { app.swipeUp() }
         edit.tap()
@@ -369,6 +370,9 @@ final class JournalNavigationTests: XCTestCase {
         remove.tap()
         XCTAssertTrue(app.staticTexts["local-data-result"].waitForExistence(timeout: 5))
         XCTAssertTrue(imported.waitForNonExistence(timeout: 5))
+        app.navigationBars["Saved data"].buttons["Done"].tap()
+        XCTAssertTrue(app.staticTexts["No readings saved on this device."].waitForExistence(timeout: 5))
+        XCTAssertFalse(saved.exists)
         app.terminate()
         app.launch()
         XCTAssertTrue(app.staticTexts["No readings saved on this device."].waitForExistence(timeout: 10))
