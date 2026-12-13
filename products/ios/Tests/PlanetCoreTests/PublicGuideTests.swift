@@ -167,12 +167,15 @@ final class PublicGuideTests: XCTestCase {
         let guide = try await CreatureGuide.load(using: fixtureReader())
         let fin = try XCTUnwrap(guide.creatures.first { $0.title == "Blue fin" })
         XCTAssertEqual(fin.fit(.init(hour: 12)), .possible)
-        XCTAssertEqual(fin.fit(.init(hour: 12), onIslet: true), .outside)
-        XCTAssertEqual(fin.fit(.init(hour: 18), onIslet: true), .unknown)
-        XCTAssertEqual(fin.fit(.init(hour: 6), onIslet: true), .unknown)
-        XCTAssertEqual(fin.fit(.init(season: .summer, weather: .rain, hour: 0), onIslet: true), .possible)
-        XCTAssertEqual(fin.fit(.init(weather: .dry, hour: 22), onIslet: true), .outside)
-        XCTAssertEqual(fin.fit(.init(season: .winter, hour: 22), onIslet: true), .outside)
+        XCTAssertEqual(fin.fit(.init(hour: 12, biome: .starsea)), .outside)
+        XCTAssertEqual(fin.fit(.init(hour: 18, biome: .starsea)), .unknown)
+        XCTAssertEqual(fin.fit(.init(hour: 6, biome: .starsea)), .unknown)
+        XCTAssertEqual(fin.fit(.init(season: .summer, weather: .rain, hour: 0, biome: .starsea)), .possible)
+        XCTAssertEqual(fin.fit(.init(weather: .dry, hour: 22, biome: .starsea)), .outside)
+        XCTAssertEqual(fin.fit(.init(season: .winter, hour: 22, biome: .starsea)), .outside)
+        XCTAssertEqual(fin.fit(.init(hour: 12, biome: .hexia)), .possible)
+        XCTAssertEqual(fin.fit(.init(hour: 12, biome: .tafa)), .outside)
+        XCTAssertEqual(fin.fit(.init(hour: 18, biome: .hexia)), .unknown)
         XCTAssertTrue(fin.clues.contains("Shadow size · Small"))
     }
 
@@ -214,6 +217,21 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertFalse(dry.contains("Try Sample Bend"))
         let unknown = try await tools.perform("plan_creature_outing", argumentsJSON: "{}")
         XCTAssertFalse(unknown.contains("Try Sample Bend"))
+        let local = try await tools.perform("plan_creature_outing", argumentsJSON:
+            #"{"planet_hour":12,"biome":"planetoid.hexia"}"#)
+        XCTAssertTrue(local.contains("Hexia · Blue fin"), local)
+        XCTAssertTrue(local.contains("Gold beetle · Outside your conditions"), local)
+        XCTAssertFalse(local.contains("Sample Bend"))
+        let tomorrow = try await tools.perform("plan_creature_outing", argumentsJSON:
+            #"{"planet_hour":22,"biome":"planetoid.hexia"}"#)
+        XCTAssertTrue(tomorrow.contains("Try Hexia at 7:00 tomorrow in game for Blue fin."), tomorrow)
+        XCTAssertFalse(tomorrow.contains("Sample Bend"))
+        let elsewhere = try await tools.perform("plan_creature_outing", argumentsJSON:
+            #"{"planet_hour":12,"biome":"planetoid.tafa"}"#)
+        XCTAssertTrue(elsewhere.contains("No matching stops"), elsewhere)
+        XCTAssertFalse(elsewhere.contains("Try "))
+        let invalid = try? await tools.perform("plan_creature_outing", argumentsJSON: #"{"biome":"unknown"}"#)
+        XCTAssertNil(invalid)
         await session.close()
     }
 

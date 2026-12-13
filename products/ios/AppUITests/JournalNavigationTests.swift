@@ -1071,6 +1071,14 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Sample Bend"].waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(app.staticTexts["Open the sample river route"].exists)
         XCTAssertFalse(app.staticTexts["Sample Grove"].exists)
+        let location = app.descendants(matching: .any).matching(identifier: "outing-location").firstMatch
+        location.tap()
+        app.buttons["Hexia"].tap()
+        XCTAssertTrue(app.staticTexts["Sample Bend"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Hexia"].waitForExistence(timeout: 5))
+        location.tap()
+        app.buttons["Any"].tap()
+        XCTAssertTrue(app.staticTexts["Sample Bend"].waitForExistence(timeout: 5))
         let caught = app.buttons["Caught Blue fin"]
         for _ in 0..<3 where !caught.isHittable { app.collectionViews.firstMatch.swipeUp() }
         caught.tap()

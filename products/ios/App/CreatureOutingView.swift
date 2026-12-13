@@ -54,7 +54,7 @@ struct CreatureOutingView: View {
                 if !outing.targets.isEmpty {
                     filters
                     Section {
-                        if outing.stops.isEmpty { Text("No matching islets listed. Check the habitats below.") }
+                        if outing.stops.isEmpty { Text("No matching stops listed. Check the habitats below.") }
                         ForEach(outing.stops) { stop in
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(stop.title).font(.headline)
@@ -62,8 +62,9 @@ struct CreatureOutingView: View {
                                 if let unlock = stop.unlock { Text(unlock).font(.footnote).foregroundStyle(.secondary) }
                             }
                         }
-                    } header: { Text("Possible islet stops") } footer: {
-                        Text("Stops with more targets come first. Check access and conditions in game. Missing rules and exact changeover hours stay on the list.")
+                    } header: { Text(conditions.includesIslets ? "Possible islet stops" : "Possible catches here") } footer: {
+                        if conditions.includesIslets { Text("Stops with more targets come first. Check access in game.") }
+                        Text("Check conditions in game. Missing rules and exact changeover hours stay on the list.")
                     }
                     if let later = outing.later {
                         Section {
@@ -72,7 +73,7 @@ struct CreatureOutingView: View {
                                 Text(unlock).font(.footnote).foregroundStyle(.secondary)
                             }
                         } header: {
-                            Text("Later on the islets")
+                            Text(conditions.includesIslets ? "Later on the islets" : "Later here")
                         } footer: {
                             Text("This hour is inside a listed window. Check the weather and season again before you go.")
                         }
@@ -131,6 +132,11 @@ struct CreatureOutingView: View {
 
     private var filters: some View {
         Section("On your planet") {
+            Picker("Location", selection: $conditions.biome) {
+                Text("Any").tag(CreatureGuide.Biome?.none)
+                ForEach(CreatureGuide.Biome.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
+            }
+            .accessibilityIdentifier("outing-location")
             Picker("Season", selection: $conditions.season) {
                 Text("Any").tag(CreatureGuide.Season?.none)
                 ForEach(CreatureGuide.Season.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0)) }
