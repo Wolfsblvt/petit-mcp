@@ -9,9 +9,10 @@ enum CropBagTools {
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 
     static let sale = Tool(name: "plan_bag_sale", title: "What surplus could I sell at the home shop?",
-        description: "Compare this planet’s counts against the device shop and board (no planet ID). Pack one craft or gift per goal in Next up. Pass keep as minimum totals by exact market ID, including packed units. Set reserve_visit false only to ignore planned goals on request.",
+        description: "Compare this planet’s counts against the device shop and board (no planet ID). Pack one craft or gift per goal in Next up. Pass keep as minimum totals by exact market ID, including packed units. Set reserve_visit false only to ignore planned goals on request. Supply target_dough to sell the fewest surplus units for that amount.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "reserve_visit": ["type": "boolean", "default": true],
+            "target_dough": ["type": "integer", "minimum": 1],
             "available_minutes": LocalPlanetSession.visitMinutesSchema,
             "skip_goal_ids": LocalPlanetSession.skippedGoalsSchema,
             "visit_estimates": LocalPlanetSession.visitEstimatesSchema,
@@ -34,7 +35,8 @@ enum CropBagTools {
             return try await journal.read(scope).bagReport
         case sale.name:
             var keep: [String: Int] = [:]
-            guard arguments.keys.allSatisfy({ ["keep", "reserve_visit", "available_minutes", "skip_goal_ids", "visit_estimates"].contains($0) }),
+            guard Set(arguments.keys).isSubset(of: ["keep", "reserve_visit", "available_minutes", "skip_goal_ids",
+                                                    "visit_estimates", "target_dough"]),
                   case .bool(let reserve) = arguments["reserve_visit"] ?? .bool(true),
                   case .object(let values) = arguments["keep"] ?? .object([:]) else {
                 throw MCPError.invalidParams("Use true or false for reserve_visit and keep quantities by exact market ID.")
@@ -43,12 +45,13 @@ enum CropBagTools {
                 guard case .int(let count) = value, count >= 0 else { throw MCPError.invalidParams("Use nonnegative whole quantities.") }
                 keep[id] = count
             }
+            let target = try LocalPlanetSession.doughTarget(arguments["target_dough"])
             let minutes = try LocalPlanetSession.visitMinutes(arguments["available_minutes"])
             let plan = try await LocalPlanetSession.visitPlan(journal.read(scope), estimates: arguments["visit_estimates"])
             let skipped = try LocalPlanetSession.skippedGoals(arguments["skip_goal_ids"], in: plan)
             let prefix = sampleDate == nil ? "" : "Sample prices at the time of the reading.\n"
             return prefix + plan.bagSale(using: shop, keep: keep, reserveVisit: reserve,
-                                         availableMinutes: minutes, skipping: skipped, at: sampleDate ?? .now)
+                                         availableMinutes: minutes, skipping: skipped, at: sampleDate ?? .now, targetDough: target)
         default:
             guard case .string(let action) = arguments["action"], case .string(let id) = arguments["item_id"],
                   !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {

@@ -36,7 +36,7 @@ extension PlayGoals {
     /// Reserve one craft or gift per selected goal before comparing the remaining stacks.
     public func bagSaleAdvice(using shop: HomeShopReading?, keep: [String: Int] = [:],
                               reserveVisit: Bool = true, availableMinutes: Int? = nil,
-                              skipping ids: Set<UUID> = [], at now: Date = .now) -> MarketAdvice {
+                              skipping ids: Set<UUID> = [], at now: Date = .now, targetDough: Int? = nil) -> MarketAdvice {
         let visit = agenda(availableMinutes: availableMinutes, skipping: ids)
         let orders = visit.recipeOrders
         let gifts = visit.giftGoals
@@ -45,10 +45,10 @@ extension PlayGoals {
         let omitted: Int
         if reserveVisit && (!orders.isEmpty || !gifts.isEmpty) {
             let packing = packRecipes(orders, giftGoals: gifts)
-            advice = packing.saleAdvice(in: self, using: shop, keep: keep, at: now)
+            advice = packing.saleAdvice(in: self, using: shop, keep: keep, at: now, targetDough: targetDough)
             omitted = open.count - orders.count - gifts.count
         } else {
-            advice = priceSurplus(using: shop, keep: keep, at: now)
+            advice = priceSurplus(using: shop, keep: keep, at: now, targetDough: targetDough)
             omitted = open.count
         }
         guard omitted > 0 else { return advice }
@@ -58,12 +58,13 @@ extension PlayGoals {
 
     public func bagSale(using shop: HomeShopReading?, keep: [String: Int] = [:],
                         reserveVisit: Bool = true, availableMinutes: Int? = nil,
-                        skipping ids: Set<UUID> = [], at now: Date = .now) -> String {
+                        skipping ids: Set<UUID> = [], at now: Date = .now, targetDough: Int? = nil) -> String {
         bagSaleAdvice(using: shop, keep: keep, reserveVisit: reserveVisit, availableMinutes: availableMinutes,
-                      skipping: ids, at: now).text
+                      skipping: ids, at: now, targetDough: targetDough).text
     }
 
-    func priceSurplus(using shop: HomeShopReading?, keep: [String: Int], packed: [String: Int] = [:], at now: Date) -> MarketAdvice {
+    func priceSurplus(using shop: HomeShopReading?, keep: [String: Int], packed: [String: Int] = [:],
+                      at now: Date, targetDough: Int? = nil) -> MarketAdvice {
         let bag = cropBag
         guard !bag.isEmpty else { return MarketAdvice(bagReport) }
         let ids = Set(bag.map(\.itemID))
@@ -85,7 +86,7 @@ extension PlayGoals {
         }
         let advice: MarketAdvice
         if stacks.isEmpty { advice = MarketAdvice("No recorded surplus to sell.") }
-        else if let shop { advice = shop.harvestAdvice(stacks, at: now, exactItemIDs: true) }
+        else if let shop { advice = shop.harvestAdvice(stacks, at: now, exactItemIDs: true, targetDough: targetDough) }
         else { advice = MarketAdvice("Open a dated shop and board in Home crop bids to price your surplus.") }
         var summary: [String] = []
         if !recheck.isEmpty {

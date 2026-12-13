@@ -364,6 +364,7 @@ struct BagSaleView: View {
     var skipped: Set<UUID> = []
     @State private var reserves: [String: String] = [:]
     @State private var reserveVisit = true
+    @State private var target = ""
     @FocusState private var editing: Bool
 
     var body: some View {
@@ -397,13 +398,19 @@ struct BagSaleView: View {
             } header: { Text("Units to keep") } footer: {
                 Text("Use this device’s home shop prices for the selected bag. Starmigo supplies no planet ID for the shop.")
             }
+            HarvestTarget(target: $target, editing: $editing)
             Section(sample ? "Sample sale at the reading time" : "Sale estimate") {
                 let keep = reserves.filter { !$0.value.isEmpty }.mapValues { Int($0) ?? -1 }
                 let dates = [Date.now] + [shop?.observedAt, shop?.board?.observedAt, shop?.endsAt].compactMap { $0 }
                 TimelineView(.explicit(dates.sorted())) { context in
                     let at = sample ? (shop?.board?.observedAt ?? shop?.observedAt ?? context.date) : context.date
-                    MarketAdviceView(advice: plan.bagSaleAdvice(using: shop, keep: keep, reserveVisit: reserveVisit,
-                                                                availableMinutes: availableMinutes, skipping: skipped, at: at))
+                    if !target.isEmpty && (Int(target) ?? 0) <= 0 {
+                        Text("Enter a positive whole Dough target.")
+                    } else {
+                        MarketAdviceView(advice: plan.bagSaleAdvice(using: shop, keep: keep, reserveVisit: reserveVisit,
+                                                                    availableMinutes: availableMinutes, skipping: skipped,
+                                                                    at: at, targetDough: Int(target)))
+                    }
                 }
             }
         }

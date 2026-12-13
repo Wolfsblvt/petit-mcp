@@ -390,6 +390,20 @@ private struct PriceWatchesView: View {
     }
 }
 
+/// Both sale screens use the same target and a blank field means the full available harvest.
+struct HarvestTarget: View {
+    @Binding var target: String
+    let editing: FocusState<Bool>.Binding
+
+    var body: some View {
+        Section {
+            TextField("Dough to raise (optional)", text: $target).keyboardType(.numberPad).focused(editing)
+        } footer: {
+            Text("Leave blank to compare every available stack. A target uses the fewest units at confirmed bids, preferring home on a tie.")
+        }
+    }
+}
+
 private struct HarvestView: View {
     let reading: HomeShopReading
     let sample: Bool
@@ -464,11 +478,7 @@ private struct HarvestView: View {
         } footer: {
             Text("Enter the quantities available to sell. Leave other crops blank.")
         }
-        Section {
-            TextField("Dough to raise (optional)", text: $target).keyboardType(.numberPad).focused($editing)
-        } footer: {
-            Text("Leave blank to compare every stack. A target uses the fewest units at confirmed bids, preferring home on a tie.")
-        }
+        HarvestTarget(target: $target, editing: $editing)
     }
 
     private var comparison: some View {

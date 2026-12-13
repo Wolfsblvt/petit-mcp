@@ -504,6 +504,13 @@ final class JournalNavigationTests: XCTestCase {
         let estimate = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
             "Total: 126 Dough", "10 counted · keep 4 · 6 available")).firstMatch
         XCTAssertTrue(estimate.waitForExistence(timeout: 5))
+        let target = app.textFields["Dough to raise (optional)"]
+        target.tap()
+        target.typeText("40")
+        app.buttons["Done"].tap()
+        let partial = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@ AND label CONTAINS %@",
+            "Total: 42 Dough", "Target 40 Dough · 2 units", "10 counted · keep 4 · 6 available")).firstMatch
+        XCTAssertTrue(partial.waitForExistence(timeout: 5))
     }
 
     func testConfirmScreenshotCountForChosenGrade() {

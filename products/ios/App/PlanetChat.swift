@@ -163,7 +163,7 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
         var cropUnits: Int?
         @Guide(description: "For get_home_crop_bids only: the player's harvest stacks for a single buyer trip. Omit cropUnits when using harvest.")
         var harvest: [CropStack]?
-        @Guide(description: "For get_home_crop_bids with harvest only, a positive Dough amount the player wants to raise. Omit for a whole harvest comparison.")
+        @Guide(description: "For plan_bag_sale or get_home_crop_bids with harvest, a positive Dough amount to raise. Omit to compare all available units.")
         var targetDough: Int?
         @Guide(description: "For plan_bag_sale only, use the exact market item ID in crop and minimum total to keep in quantity. This includes units packed for this visit.")
         var reserves: [CropStack]?

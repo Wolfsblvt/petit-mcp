@@ -187,6 +187,14 @@ public struct LocalPlanetSession: Sendable {
         })
     }
 
+    static func doughTarget(_ value: Value?) throws -> Int? {
+        guard let value else { return nil }
+        guard case .int(let amount) = value, amount > 0 else {
+            throw MCPError.invalidParams("Give a positive whole Dough target.")
+        }
+        return amount
+    }
+
     static func visitMinutes(_ value: Value?) throws -> Int? {
         guard let value else { return nil }
         guard case .int(let count) = value, (1...1440).contains(count) else {
@@ -442,13 +450,7 @@ public struct LocalPlanetSession: Sendable {
                     guard Set(arguments.keys).isSubset(of: ["harvest", "target_dough"]), (1...100).contains(rows.count) else {
                         throw MCPError.invalidParams("Supply 1 to 100 harvest stacks and an optional Dough target.")
                     }
-                    var target: Int?
-                    if let supplied = arguments["target_dough"] {
-                        guard case .int(let amount) = supplied, amount > 0 else {
-                            throw MCPError.invalidParams("Give a positive whole Dough target.")
-                        }
-                        target = amount
-                    }
+                    let target = try Self.doughTarget(arguments["target_dough"])
                     let stacks = try rows.map { row -> HarvestStack in
                         guard case .object(let fields) = row, fields.count == 2, case .string(let crop) = fields["crop"],
                               !crop.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
