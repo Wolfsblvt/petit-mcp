@@ -3,6 +3,46 @@ import XCTest
 @testable import PlanetCore
 
 final class PlanetHistoryTests: XCTestCase {
+    func testEmptyListSupersedesOldCountsWhileAnOmittedListLeavesThemAvailable() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let journal = try PlanetHistory(accountID: UUID(), directory: directory)
+        func card(_ day: Int, _ omnidex: String) throws -> PlanetReading {
+            let data = Data(#"""
+            {"role":{"uid":"42","server":"garden"},"source":"Card","observed_at":"2026-03-0\#(day)T10:00:00Z",
+             "facts":{"omnidex":\#(omnidex)}}
+            """#.utf8)
+            return try JSONDecoder().decode(PlanetReading.self, from: data)
+        }
+        let counts = #"{"categories":[{"type_id":3,"collected":7,"total":8}]}"#
+        let old = try card(1, counts)
+        let role = old.role
+        let partial = try card(2, #"{"score":10,"categories":null}"#)
+        try journal.remember([old, partial])
+        let initial = try journal.readings(for: role)
+        XCTAssertEqual(CollectionVisit.next(for: role, in: initial)?.category, "dishes")
+
+        let empty = try card(2, #"{"categories":[]}"#)
+        try journal.remember([empty, partial, try card(3, #"{"score":12}"#)])
+        let reopened = try PlanetHistory(accountID: journal.accountID, directory: directory)
+        let saved = try reopened.readings(for: role)
+        let latest = try XCTUnwrap(OmnidexProgress(for: role, in: saved))
+        XCTAssertEqual(latest.observedAt, empty.observedAt)
+        XCTAssertTrue(latest.categories.isEmpty)
+        XCTAssertNil(CollectionVisit.next(for: role, in: saved))
+        XCTAssertEqual(saved.last, old)
+        let imported = try PlanetHistory(accountID: UUID(), directory: directory)
+        try imported.importProgress(PlanetReading.exportProgress(for: role, in: saved))
+        XCTAssertEqual(try imported.readings(for: role), saved)
+
+        // A corrected list at the same instant replaces the empty one, in either direction.
+        try imported.remember(card(2, counts))
+        let corrected = try imported.readings(for: role)
+        XCTAssertEqual(CollectionVisit.next(for: role, in: corrected)?.observedAt, empty.observedAt)
+        try imported.remember(empty)
+        XCTAssertEqual(try imported.readings(for: role), saved)
+    }
+
     func testRemoveReviewedReadingsKeepsOtherServersAndJournals() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

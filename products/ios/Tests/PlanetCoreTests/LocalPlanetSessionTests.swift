@@ -86,6 +86,25 @@ final class LocalPlanetSessionTests: XCTestCase {
         await empty.close()
     }
 
+    func testEmptyOmnidexIsDatedAndDoesNotRecommendAnOlderCategory() async throws {
+        let role = PlanetReading.Role(uid: "1", server: "fixture")
+        let old = PlanetReading(role: role, source: "Card", observedAt: Date(timeIntervalSince1970: 1),
+                                counters: ["omnidex.categories.plants.collected": 3, "omnidex.categories.plants.total": 10])
+        let empty = PlanetReading(role: role, source: "Chronicle", observedAt: Date(timeIntervalSince1970: 2),
+                                  counters: [:], emptyCategoryList: true)
+        let session = try await LocalPlanetSession.open(for: role, readings: [old, empty])
+        let dates = try await session.reply("get_reading_coverage")
+        XCTAssertEqual(dates.observations.map(\.latest), [empty])
+        for operation in ["get_collection_progress", "next_collection_visit", "latest_planet_reading"] {
+            let answer = try await session.answer(operation)
+            XCTAssertTrue(answer.contains("empty category list"), answer)
+            XCTAssertFalse(answer.lowercased().contains("plants"), answer)
+        }
+        let plan = try await session.answer("plan_play_session")
+        XCTAssertFalse(plan.lowercased().contains("plants"), plan)
+        await session.close()
+    }
+
     func testReadingSourceFiltersBothEndsBeforeChoosingTheDate() async throws {
         let role = PlanetReading.Role(uid: "1", server: "fixture")
         func reading(_ seconds: TimeInterval, _ source: String, _ count: Int) -> PlanetReading {

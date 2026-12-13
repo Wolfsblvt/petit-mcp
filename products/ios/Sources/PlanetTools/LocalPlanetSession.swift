@@ -826,6 +826,8 @@ public struct LocalPlanetSession: Sendable {
                 if let visit = progress?.unfinished(focus).first {
                     collection = visit
                     answer = Self.describe(visit) + " Focus: " + focus.title + "."
+                } else if let progress, progress.categories.isEmpty {
+                    answer = "\(progress.source) · \(progress.observedAt.ISO8601Format())\n" + OmnidexProgress.emptyListNotice
                 } else {
                     answer = "The saved readings have no unfinished category with both a collected count and a total."
                 }
@@ -838,6 +840,7 @@ public struct LocalPlanetSession: Sendable {
                 if let progress {
                     let focus = try await goals.read(scope).collectionFocus ?? .nearestFinish
                     var lines = ["\(progress.source) · \(progress.observedAt.ISO8601Format())", "Focus: " + focus.title]
+                    if progress.categories.isEmpty { lines.append(OmnidexProgress.emptyListNotice) }
                     lines += progress.unfinished(focus).map { "\($0.category.capitalized): \($0.collected) of \($0.total) · \($0.remaining) remaining" }
                     lines += progress.categories.filter { $0.remaining == 0 }.map { "\($0.id.capitalized): \($0.counts) · complete" }
                     lines += progress.categories.filter { $0.remaining == nil }.map { "\($0.id.capitalized): \($0.counts) · cannot rank" }
@@ -944,6 +947,7 @@ public struct LocalPlanetSession: Sendable {
         if let online = reading.activity.onlineAtObservation {
             lines.append("At observation only: \(online ? "online" : "offline"). Current status unknown.")
         }
+        if reading.emptyCategoryList { lines.append(OmnidexProgress.emptyListNotice) }
         if reading.counters.isEmpty {
             lines.append("This reading includes no recognized progress counters.")
         } else {

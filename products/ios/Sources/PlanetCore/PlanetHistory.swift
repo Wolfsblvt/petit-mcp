@@ -66,13 +66,17 @@ public final class PlanetHistory {
         request.fetchLimit = 1
         let existing = try context.fetch(request).first
         let previous = try existing.map(Self.reading)
-        let counters = (previous?.counters ?? [:]).merging(reading.counters) { _, latest in latest }
+        var counters = (previous?.counters ?? [:]).merging(reading.counters) { _, latest in latest }
+        // A profile-only update at the same instant leaves the last category report intact.
+        let emptyList = reading.hasCategoryList ? reading.emptyCategoryList : (previous?.emptyCategoryList ?? false)
+        if emptyList { counters = counters.filter { !$0.key.hasPrefix("omnidex.categories.") } }
         let roster = reading.roster ?? previous?.roster
         let activity = PlanetReading.Activity(
             registeredAt: reading.activity.registeredAt ?? previous?.activity.registeredAt,
             lastLoginAt: reading.activity.lastLoginAt ?? previous?.activity.lastLoginAt,
             onlineAtObservation: reading.activity.onlineAtObservation ?? previous?.activity.onlineAtObservation)
-        if let previous, previous.counters == counters && previous.roster == roster && previous.activity == activity { return }
+        if let previous, previous.counters == counters, previous.emptyCategoryList == emptyList,
+           previous.roster == roster, previous.activity == activity { return }
         let row = existing ?? NSEntityDescription.insertNewObject(forEntityName: "Reading", into: context)
         row.setValue(reading.role.uid, forKey: "uid")
         row.setValue(reading.role.server, forKey: "server")
@@ -80,10 +84,11 @@ public final class PlanetHistory {
         row.setValue(reading.observedAt, forKey: "observedAt")
         let encoder = JSONEncoder()
         let data: Data
-        if roster == nil && activity.isEmpty {
+        if roster == nil && activity.isEmpty && !emptyList {
             data = try encoder.encode(counters)
         } else {
-            data = try encoder.encode(StoredFacts(counters: counters, roster: roster, activity: activity.isEmpty ? nil : activity))
+            data = try encoder.encode(StoredFacts(counters: counters, roster: roster, activity: activity.isEmpty ? nil : activity,
+                                                  emptyCategoryList: emptyList ? true : nil))
         }
         row.setValue(data, forKey: "counters")
     }
@@ -138,6 +143,7 @@ public final class PlanetHistory {
         let counters: [String: Int]
         let roster: ResidentRoster?
         let activity: PlanetReading.Activity?
+        let emptyCategoryList: Bool?
     }
 
     private static func reading(_ row: NSManagedObject) throws -> PlanetReading {
@@ -148,7 +154,8 @@ public final class PlanetHistory {
         let role = PlanetReading.Role(uid: uid, server: server)
         if let facts = try? decoder.decode(StoredFacts.self, from: data) {
             return PlanetReading(role: role, source: source, observedAt: date, counters: facts.counters,
-                                 roster: facts.roster, activity: facts.activity ?? .init())
+                                 roster: facts.roster, activity: facts.activity ?? .init(),
+                                 emptyCategoryList: facts.emptyCategoryList ?? false)
         }
         return PlanetReading(role: role, source: source, observedAt: date, counters: try decoder.decode([String: Int].self, from: data))
     }

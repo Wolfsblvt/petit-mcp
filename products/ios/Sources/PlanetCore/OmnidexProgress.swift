@@ -14,6 +14,8 @@ public enum CollectionFocus: String, Codable, CaseIterable, Sendable {
 
 /// All categories come from one dated observation of the selected planet.
 public struct OmnidexProgress: Sendable {
+    public static let emptyListNotice = "This reading returned an empty category list. Check the Omnidex in game before choosing a collection."
+
     public struct Category: Identifiable, Sendable {
         public let id: String
         public let collected: Int?
@@ -33,7 +35,7 @@ public struct OmnidexProgress: Sendable {
 
     public init?(for role: PlanetReading.Role, in readings: [PlanetReading]) {
         let prefix = "omnidex.categories."
-        let relevant = readings.filter { $0.role == role && $0.counters.keys.contains { $0.hasPrefix(prefix) } }
+        let relevant = readings.filter { $0.role == role && $0.hasCategoryList }
         guard let reading = relevant.sorted(by: {
             $0.observedAt == $1.observedAt ? $0.source < $1.source : $0.observedAt > $1.observedAt
         }).first else { return nil }

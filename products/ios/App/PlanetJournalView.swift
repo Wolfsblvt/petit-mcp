@@ -611,6 +611,7 @@ private struct SavedReadingView: View {
                 NavigationLink("Compare with another reading") { ReadingBrowser(cards: timeline, comparing: card) }
             }
             ProfileActivitySection(activity: card.activity)
+            if card.emptyCategoryList { Text(OmnidexProgress.emptyListNotice) }
             if let roster = card.roster {
                 Section("Neighbors listed at this reading") {
                     ForEach(roster.names, id: \.self) { name in Text(name) }

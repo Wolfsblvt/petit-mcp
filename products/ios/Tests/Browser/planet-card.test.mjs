@@ -9,7 +9,8 @@ const page = new URL("https://act.hoyolab.com/app/hyg-game-record/index.html");
 const api = "https://sg-act-public-api.hoyolab.com/event/game_record_hyg/api/hyg/";
 const uid = "100000001";
 
-async function visit({origin = page, regions = ["test_region"], changeRole = false, declined = false, profile = {}} = {}) {
+async function visit({origin = page, regions = ["test_region"], changeRole = false, declined = false, profile = {},
+                      codex = {list: [{codex_type: 3, cur: "7", total: 8}], total_progress: {cur: 7, total: 8}}} = {}) {
     let displayed = uid;
     const card = {getClientRects: () => [1], querySelector: () => ({textContent: "UID：" + displayed})};
     const document = {querySelectorAll: () => [card]};
@@ -24,7 +25,7 @@ async function visit({origin = page, regions = ["test_region"], changeRole = fal
         assert.equal(options.credentials, "include");
         if (changeRole) displayed = "200000002";
         const data = url.pathname.endsWith("/index")
-            ? {codex: {list: [{codex_type: 3, cur: "7", total: 8}], total_progress: {cur: 7, total: 8}}}
+            ? {codex}
             : {main_land_name: "Unexported private name", level: "24", ...profile};
         return {ok: true, json: async () => ({retcode: declined ? -1 : 0, data})};
     }
@@ -41,6 +42,16 @@ test("the reviewed card contains the displayed role and only supported progress"
     assert.deepEqual(facts.profile, {level: 24, tree_level: null, active_days: null});
     assert.deepEqual(facts.omnidex.categories, [{type_id: 3, collected: 7, total: 8}]);
     assert.equal(JSON.stringify(result).includes("private name"), false);
+});
+
+test("a missing or unreadable list cannot replace the last category reading with an empty one", async () => {
+    for (const list of [undefined, null, [null], "unavailable"]) {
+        const {result} = await visit({codex: {list, codex_score: 9}});
+        assert.equal(result.reading.facts.omnidex.score, 9);
+        assert.equal(result.reading.facts.omnidex.categories, undefined);
+    }
+    const empty = await visit({codex: {list: []}});
+    assert.deepEqual(empty.result.reading.facts.omnidex.categories, []);
 });
 
 test("activity retains a dated false flag without treating unknown or zero times as login dates", async () => {

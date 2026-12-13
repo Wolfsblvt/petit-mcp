@@ -21,7 +21,7 @@ extension PlanetReading {
                 sections[String(key[..<dot]), default: [:]][String(key[key.index(after: dot)...])] = count
             }
         }
-        if !categories.isEmpty {
+        if hasCategoryList {
             sections["omnidex", default: [:]]["categories"] = categories.sorted { $0.key < $1.key }.map(\.value)
         }
         if !activity.isEmpty {

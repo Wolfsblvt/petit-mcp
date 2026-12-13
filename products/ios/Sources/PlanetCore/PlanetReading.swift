@@ -25,6 +25,11 @@ public struct PlanetReading: Decodable, Hashable, Sendable {
     public let source: String
     public let observedAt: Date
     public let counters: [String: Int]
+    /// An explicit empty list has no counters, but supersedes earlier category readings.
+    public let emptyCategoryList: Bool
+    public var hasCategoryList: Bool {
+        emptyCategoryList || counters.keys.contains { $0.hasPrefix("omnidex.categories.") }
+    }
     public let roster: ResidentRoster?
     public let activity: Activity
 
@@ -35,11 +40,12 @@ public struct PlanetReading: Decodable, Hashable, Sendable {
     }
 
     init(role: Role, source: String, observedAt: Date, counters: [String: Int], roster: ResidentRoster? = nil,
-         activity: Activity = .init()) {
+         activity: Activity = .init(), emptyCategoryList: Bool = false) {
         self.role = role
         self.source = source
         self.observedAt = observedAt
         self.counters = counters
+        self.emptyCategoryList = emptyCategoryList
         self.roster = roster
         self.activity = activity
     }
@@ -60,6 +66,7 @@ public struct PlanetReading: Decodable, Hashable, Sendable {
         observedAt = instant
         let facts = try fields.decode(CardFacts.self, forKey: .facts)
         counters = facts.counters
+        emptyCategoryList = facts.emptyCategoryList
         roster = facts.roster
         activity = facts.activity
     }
@@ -94,6 +101,7 @@ private struct ObservedCount: Decodable {
 
 private struct CardFacts: Decodable {
     let counters: [String: Int]
+    let emptyCategoryList: Bool
     let roster: ResidentRoster?
     let activity: PlanetReading.Activity
     private enum Profile: String, CodingKey { case activity }
@@ -133,10 +141,11 @@ private struct CardFacts: Decodable {
         }
         if sections.contains(.omnidex), try !sections.decodeNil(forKey: .omnidex) {
             let omnidex = try sections.nestedContainer(keyedBy: Omnidex.self, forKey: .omnidex)
-            let categories = try omnidex.decodeIfPresent([Category].self, forKey: .categories) ?? []
+            let categories = try omnidex.decodeIfPresent([Category].self, forKey: .categories)
+            emptyCategoryList = categories?.isEmpty == true
             let labels = [1: "creatures", 2: "plants", 3: "dishes", 4: "furniture", 5: "clothing", 6: "miscellaneous"]
             var seen = Set<String>()
-            for category in categories {
+            for category in categories ?? [] {
                 guard let name = category.type_id?.value.flatMap({ labels[$0] }) ?? category.type,
                       !name.isEmpty, name != "unknown" else { continue }
                 let prefix = "omnidex.categories.\(name)"
@@ -149,6 +158,8 @@ private struct CardFacts: Decodable {
                 if let have = category.collected?.value { result["\(prefix).collected"] = have }
                 if let total = category.total?.value { result["\(prefix).total"] = total }
             }
+        } else {
+            emptyCategoryList = false
         }
         counters = result
     }

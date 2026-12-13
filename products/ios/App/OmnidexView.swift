@@ -53,6 +53,7 @@ struct OmnidexView: View {
             }
             NavigationLink("My collection notes") { CollectionNotesView(journal: journal, scope: scope, sample: sample) }
             let unfinished = progress.unfinished(focus)
+            if progress.categories.isEmpty { Text(OmnidexProgress.emptyListNotice) }
             if !unfinished.isEmpty {
                 Section("Unfinished") {
                     ForEach(unfinished, id: \.category) { visit in

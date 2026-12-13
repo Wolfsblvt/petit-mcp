@@ -63,12 +63,15 @@ async function readDisplayedCard() {
         }
         if (section === "omnidex" && data.codex) {
             const codex = data.codex;
-            const categories = Array.isArray(codex.list) ? codex.list.filter(row => row != null).map(row => ({
-                type_id: count(row.codex_type), collected: count(row.cur), total: count(row.total)
-            })) : [];
             facts.omnidex = {collected: count(codex.total_progress?.cur), total: count(codex.total_progress?.total),
                              score: count(codex.codex_score), recent_score: count(codex.most_recent_score),
-                             recent_achievement_score: count(data.achievement?.most_recent_score), categories};
+                             recent_achievement_score: count(data.achievement?.most_recent_score)};
+            if (Array.isArray(codex.list)) {
+                const rows = codex.list.filter(row => row && typeof row === "object").map(row => ({
+                    type_id: count(row.codex_type), collected: count(row.cur), total: count(row.total)
+                }));
+                if (!codex.list.length || rows.length) facts.omnidex.categories = rows;
+            }
         }
     }
     if (displayedUID() !== uid) return {status: "card_changed"};

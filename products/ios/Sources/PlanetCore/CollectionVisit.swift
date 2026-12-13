@@ -9,7 +9,7 @@ public struct CollectionVisit: Sendable {
     public let observedAt: Date
     public var remaining: Int { total - collected }
 
-    /// Use the newest role-scoped reading with category counters. Keep all comparisons on that reading.
+    /// Use the newest category list for this planet, even when it is empty.
     public static func next(for role: PlanetReading.Role, in readings: [PlanetReading], focus: CollectionFocus = .nearestFinish) -> CollectionVisit? {
         OmnidexProgress(for: role, in: readings)?.unfinished(focus).first
     }

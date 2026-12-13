@@ -39,13 +39,14 @@ struct ReadingReport {
         latest("Omnidex summary") { reading in
             reading.counters.keys.contains { $0.hasPrefix("omnidex.") && !$0.hasPrefix("omnidex.categories.") }
         }
-        latest("Omnidex categories") { $0.counters.keys.contains { $0.hasPrefix("omnidex.categories.") } }
+        let categoryIndex = latest("Omnidex categories") { $0.hasCategoryList }
         let rosterIndex = latest("Neighbor list") { $0.roster != nil }
 
         var reports = [Self(text: "Latest saved reading for each section. These dates don’t confirm a live connection.")]
         for (index, names) in sections.sorted(by: { $0.key < $1.key }) {
             let reading = selected[index]
             var line = "\(reading.source) · \(reading.observedAt.ISO8601Format())\n" + names.joined(separator: ", ")
+            if index == categoryIndex, reading.emptyCategoryList { line += "\n" + OmnidexProgress.emptyListNotice }
             if index == rosterIndex, let roster = reading.roster, !roster.coverage.isEmpty {
                 line += "\n" + roster.coverage
             }
