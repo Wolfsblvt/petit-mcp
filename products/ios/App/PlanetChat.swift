@@ -183,6 +183,8 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
         var reserves: [CropStack]?
         @Guide(description: "For plan_bag_sale only, set false only if the player asks to ignore this visit’s recipes and gifts. Otherwise omit.")
         var reserveVisit: Bool?
+        @Guide(description: "For plan_bag_sale only, open recipe or gift IDs from list_play_goals to pack even if the player is leaving those goals for later.")
+        var reserveGoalIDs: [String]?
         @Guide(description: "For plan_play_session or plan_bag_sale only, omit these open goal IDs from list_play_goals when the player asks to skip them this visit.")
         var skipGoalIDs: [String]?
         @Guide(description: "For plan_play_session or plan_bag_sale only, an open goal ID from list_play_goals the player wants to try first this visit.")
@@ -214,7 +216,8 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
                                                targetDough: arguments.targetDough, keep: keep,
                                                reserveVisit: arguments.reserveVisit, since: arguments.since, source: arguments.source,
                                                skipGoalIDs: arguments.skipGoalIDs,
-                                               visitEstimates: estimates.isEmpty ? nil : estimates, firstGoalID: arguments.firstGoalID)
+                                               visitEstimates: estimates.isEmpty ? nil : estimates, firstGoalID: arguments.firstGoalID,
+                                               reserveGoalIDs: arguments.reserveGoalIDs)
         try Task.checkCancellation()
         await evidence.record(answer, operation: arguments.operation)
         return answer

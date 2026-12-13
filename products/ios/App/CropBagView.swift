@@ -378,11 +378,14 @@ struct BagSaleView: View {
     var firstGoalID: UUID?
     @State private var reserves: [String: String] = [:]
     @State private var reserveVisit = true
+    @State private var reserveGoalIDs: Set<UUID> = []
     @State var target = ""
     @FocusState private var editing: Bool
 
     var body: some View {
         let visit = plan.agenda(availableMinutes: availableMinutes, skipping: skipped, firstGoalID: firstGoalID)
+        let packed = reserveVisit ? Set(visit.selected.map(\.id)) : []
+        let otherGoals = plan.openPackingGoals.filter { !packed.contains($0.id) }
         List {
             if let minutes = availableMinutes ?? plan.minutes {
                 LabeledContent("Visit budget", value: "\(minutes) min")
@@ -395,6 +398,22 @@ struct BagSaleView: View {
                     Toggle("Pack for this visit", isOn: $reserveVisit)
                 } footer: {
                     Text("Set aside one craft or gift for each recipe or gift in Next up. Units to keep are minimum totals, including anything packed.")
+                }
+            }
+            if !otherGoals.isEmpty {
+                Section {
+                    DisclosureGroup("Keep ingredients or gifts for later") {
+                        ForEach(otherGoals) { goal in
+                            Toggle(goal.title, isOn: Binding(
+                                get: { reserveGoalIDs.contains(goal.id) },
+                                set: { keep in
+                                    if keep { reserveGoalIDs.insert(goal.id) }
+                                    else { reserveGoalIDs.remove(goal.id) }
+                                }))
+                        }
+                        Text("Pack once for each selected goal before pricing. This won’t change your schedule or counts.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
             }
             Section {
@@ -423,7 +442,8 @@ struct BagSaleView: View {
                     } else {
                         MarketAdviceView(advice: plan.bagSaleAdvice(using: shop, keep: keep, reserveVisit: reserveVisit,
                                                                     availableMinutes: availableMinutes, skipping: skipped,
-                                                                    firstGoalID: firstGoalID, at: at, targetDough: Int(target)))
+                                                                    firstGoalID: firstGoalID, reserveGoalIDs: reserveGoalIDs,
+                                                                    at: at, targetDough: Int(target)))
                     }
                 }
             }
