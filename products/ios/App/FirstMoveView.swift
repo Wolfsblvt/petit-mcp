@@ -107,8 +107,9 @@ private struct FirstMoveDetails<Controls: View>: View {
                     let lead = shop?.watchLead(at: now, minutes: Int(visitMinutes) ?? saved.plan.minutes, agenda: agenda)
                     if let lead { priceTargets(saved, at: now, lead: lead) }
                     let advice = LocalPlanetSession.firstMoves(plan: saved.plan, agenda: agenda,
-                                                               progress: saved.progress, rosterCard: saved.rosterCard)
-                    ForEach(Array(advice.enumerated()), id: \.offset) { index, line in
+                                                               progress: saved.progress, rosterCard: saved.rosterCard,
+                                                               checklistShownSeparately: true)
+                    ForEach(Array(advice.prefix(agenda.selected.count).enumerated()), id: \.offset) { index, line in
                         Text(line).font(index == 0 ? .headline : .body).textSelection(.enabled)
                         if index == 0, let goal = agenda.selected.first {
                             RecipeIngredientLink(agenda: agenda, journal: .device, scope: saved.scope, sample: false) { updated in
@@ -121,6 +122,17 @@ private struct FirstMoveDetails<Controls: View>: View {
                             .accessibilityIdentifier("finish-first-goal")
                             .disabled(updating)
                         }
+                    }
+                    if let checklist = saved.plan.checklist {
+                        ChecklistMove(journal: .device, scope: saved.scope, checklist: checklist, sample: false) {
+                            self.saved?.plan = $0
+                        }
+                        .id(checklist.savedAt)
+                        .disabled(updating)
+                    }
+                    ForEach(Array(advice.enumerated().dropFirst(agenda.selected.count)), id: \.offset) { index, line in
+                        Text(line).font(index == 0 && saved.plan.checklist?.open.first == nil ? .headline : .body)
+                            .textSelection(.enabled)
                     }
                     if lead == nil { priceTargets(saved, at: now, lead: nil) }
                     ForEach(agenda.needsEstimate) { goal in
@@ -154,7 +166,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                 if saved.plan.collectionNotes.contains(where: { $0.state == .wanted }) {
                     NavigationLink("My collection notes") { CollectionNotesView(journal: .device, scope: saved.scope) }
                 }
-                if let checklist = saved.plan.checklist {
+                if let checklist = saved.plan.checklist, !validMinutes(visitMinutes) {
                     NavigationLink("Saved checklist") {
                         SavedChecklistView(journal: .device, scope: saved.scope, checklist: checklist)
                     }

@@ -491,7 +491,8 @@ public struct LocalPlanetSession: Sendable {
 
     /// Ordered advice for this visit. The caller presents deferred goals as text or editable rows.
     public static func firstMoves(plan: PlayGoals, agenda: PlayAgenda, progress: OmnidexProgress?,
-                                  focus: CollectionFocus? = nil, rosterCard: PlanetReading? = nil) -> [String] {
+                                  focus: CollectionFocus? = nil, rosterCard: PlanetReading? = nil,
+                                  checklistShownSeparately: Bool = false) -> [String] {
         let focus = focus ?? plan.collectionFocus ?? .nearestFinish
         var lines = agenda.selected.enumerated().map { index, goal in
             let estimate = goal.minutes.map { ", \($0) min" } ?? ""
@@ -503,7 +504,8 @@ public struct LocalPlanetSession: Sendable {
             }
             return title + gift
         }
-        if let next = plan.checklist?.advice() { lines.append(next) }
+        let task = plan.checklist?.advice()
+        if !checklistShownSeparately, let task { lines.append(task) }
         let visit = progress?.unfinished(focus).first
         if let suggestion = plan.collectionSuggestion(for: visit) { lines.append(suggestion) }
         if let visit {
@@ -512,7 +514,7 @@ public struct LocalPlanetSession: Sendable {
         if let round = NeighborRound(card: rosterCard, reports: plan.visits), round.next != nil {
             lines.append(round.advice + " Time needed is unknown.")
         }
-        if lines.isEmpty {
+        if lines.isEmpty && task == nil {
             if let goal = agenda.needsEstimate.first {
                 lines.append("Estimate how long “\(goal.title)” will take to see if it fits.")
             } else if !agenda.outsideBudget.isEmpty {
