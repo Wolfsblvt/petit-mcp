@@ -88,6 +88,17 @@ public actor ModelTurn {
         return try JSONEncoder().encode(body)
     }
 
+    /// Use the player's API access for this question only. The key stays out of conversation history.
+    public func run(apiKey: String) async throws -> String {
+        try await run(apiKey: apiKey, configuration: .ephemeral)
+    }
+
+    func run(apiKey: String, configuration: URLSessionConfiguration) async throws -> String {
+        let exchange = try ModelExchange(provider: provider, apiKey: apiKey, configuration: configuration)
+        defer { exchange.close() }
+        return try await run { try await exchange.send($0) }
+    }
+
     /// Send a question and continue with completed local tool results until the model answers.
     /// The caller owns provider access and cancellation. A dropped connection never retries on its own.
     public func run(send: @Sendable (Data) async throws -> Data) async throws -> String {
