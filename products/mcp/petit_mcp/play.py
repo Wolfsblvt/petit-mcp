@@ -13,13 +13,13 @@ from pydantic import TypeAdapter, ValidationError, validate_call
 
 from . import catalogue, daily_tasks, farming, hunting, omnidex_rewards, recipes
 from .harvest import Harvest
-from .ingredients import BagCounts
+from .ingredients import BagCounts, PlanetRole
 from .market import unit_bid
 from .progress import ReadingSource
 from .server import (edit_goal, find_dishes_from_my_bag, forget_crop_watch, forget_ingredient_count, forget_neighbor_visit,
                      get_crop_price_history, get_market_observation, get_returning_player_brief,
                      journal, list_crop_watches, list_goals, list_ingredient_counts,
-                     list_neighbor_visits, plan_neighbor_round, plan_recipe_from_journal, record_bag_counts,
+                     list_neighbor_visits, plan_neighbor_round, plan_recipe_from_journal, plan_seed_shopping, record_bag_counts,
                      record_named_bag_counts, record_neighbor_visit,
                      plan_snowfall_keepsake, record_collection_page, save_goal, watch_crop_price, what_should_i_do_next)
 
@@ -1223,6 +1223,69 @@ def show_crop_history(crop: str) -> None:
         print(f"   {observation_time(row['observed_at'])} | {price}")
 
 
+def session_seeds(args: argparse.Namespace, query: str) -> None:
+    """Compare one shopping list with a trip budget or one planet's recorded Dough."""
+    funds, slash, order = query.partition("/")
+    crops = {}
+    try:
+        for entry in (order if slash else query).split(","):
+            name, number = entry.strip().rsplit(maxsplit=1)
+            if name in crops:
+                print("Combine quantities for " + plain(name) + " into one entry.")
+                return
+            crops[name] = int(number)
+        matches = [] if slash else matching_roles(args)
+        planet = PlanetRole(**matches[0]) if len(matches) == 1 else None
+        request = validate_call(plan_seed_shopping)
+        result = asyncio.run(request(crops, planet=planet, available_dough=int(funds) if slash else None))
+    except ValueError:
+        print("Try 'seeds wheat 3, rice 2' or 'seeds 20 / wheat 3' with a Dough budget.")
+        return
+    if result["status"] == "duplicate_crop":
+        print("Combine seed and crop names for " + plain(result["request"]) + " into one entry.")
+        return
+
+    show_seed_trip(result, planet)
+
+
+def show_seed_trip(result: dict, planet: PlanetRole | None) -> None:
+    """Keep dated market sightings separate from reference prices and player funds."""
+    total = result["estimated_total_dough"]
+    print(f"Reference total: {total} Dough" if total is not None else
+          f"Known subtotal: {result['known_subtotal_dough']} Dough | some prices unknown")
+    budget = result["budget"]
+    if budget["status"] == "balance_unknown":
+        print("No selected balance. Put a Dough budget before '/' to compare.")
+    else:
+        source = budget["source"]
+        if planet:
+            source += f" | {planet.uid} {planet.server} | " + observation_time(budget["observed_at"])
+        print(f"Budget: {budget['available_dough']} Dough | {source}")
+        if short := budget["short_by_at_least_dough"]:
+            print("Short by " + ("at least " if total is None else "") + f"{short} Dough.")
+        elif budget["estimated_remaining_dough"] is not None:
+            print(f"Estimated remainder: {budget['estimated_remaining_dough']} Dough.")
+
+    for row in result["seeds"]:
+        cost = row["reference_cost_dough"]
+        label = plain(row.get("crop") or row["request"])
+        line = f"  {row['quantity']} x {label} | " + (f"{cost} Dough" if cost is not None else "price unknown")
+        if row.get("listed_purchase_limit") is not None:
+            line += " | " + ("exceeds " if row["exceeds_listed_limit"] else "") + f"listed limit {row['listed_purchase_limit']}"
+        home = row["home"]
+        if row.get("item_identity") or home["status"] == "ambiguous_item_ids":
+            line += " | check matching item IDs"
+        elif home["status"] == "on_home_shelf":
+            line += " | seen at home " + observation_time(home["observed_at"] or "at an unknown time")
+        print(line)
+    if result["listed_stops"]:
+        stamp = result["seeds"][0]["board"]["observed_at"]
+        print("Seed board | " + observation_time(stamp or "unknown time"))
+        for stop in result["listed_stops"]:
+            print("  " + plain(stop["visit_code"]) + " | " + ", ".join(map(plain, stop["requests"])))
+    print("Check current stock, price and purchase allowance in game.")
+
+
 def session_prices() -> bool:
     """Inspect saved Starmigo prices and edit the same targets used by the assistant."""
     print("Starmigo | Shared across this journal. The shop has no planet ID.")
@@ -1353,6 +1416,7 @@ def session_choice(args, first, remaining, reopen) -> str:
         print("Type 'tasks wheel' to find a task or 'tasks total 2' to set your First Bazaar count.")
         print("Type 'keepsake' for Neighbors, 'keepsake Heyu' for stages or 'keepsake / NAME' to find a reward.")
         print("Type 'plot wheat' to check a crop or 'prices' for home bids, history and price targets.")
+        print("Type 'seeds wheat 3, rice 2' to plan shopping, or 'seeds 20 / wheat 3' to budget 20 Dough.")
         print("Type 'kitchen' to count ingredients, plan dishes and price your surplus.")
         print("Type 'round' for Neighbor visits or 'birthdays YYYY-MM-DD' for the date shown in game.")
         if args.birthdays_on:
@@ -1392,6 +1456,9 @@ def session_choice(args, first, remaining, reopen) -> str:
                 print("Removed the visit report." if removed["removed"] else "That report was already removed.")
                 args.last_visit = None
                 return "refresh"
+            if command == "seeds":
+                session_seeds(args, query)
+                continue
             if choice == "prices":
                 if session_prices():
                     return "refresh"

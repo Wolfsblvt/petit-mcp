@@ -24,6 +24,34 @@ class TerminalPlan(unittest.TestCase):
             play.main(args)
         return output.getvalue()
 
+    def test_seed_trip_uses_one_wallet_and_shows_only_confirmed_board_stops(self):
+        role = ["--uid", "42", "--server", "one"]
+        self.run_plan(*role, "bag", "record", "--id", "currency.200002", "4")
+        wheat = {"id": 41, "name": "Wheat Seeds"}
+        table = [{"crop": {"eng": "Wheat"}, "seed": [{"name": {"eng": "Wheat Seeds"}}],
+                  "seed_price": 2, "limit": 2}]
+        shop = {"status": "ok", "observed_at": "2026-03-01T10:00:00Z", "facts": {"seeds": [wheat]}}
+        board = {"observed_at": "2026-03-02T10:00:00Z", "facts": {"entries": [
+            {**wheat, "stale_period": False, "visit_code": "Garden"},
+            {**wheat, "stale_period": True, "visit_code": "Old Hill"}]}}
+        commands = ["seeds wheat", "seeds wheat 3, other 1", "seeds 10 / wheat seeds 3",
+                    "seeds wheat 3, wheat seeds 2", "seeds wheat 2", ""]
+        with patch("builtins.input", side_effect=commands), \
+                patch("petit_mcp.server.get_market_observation", side_effect=lambda kind="shop": board if kind == "seed_list" else shop), \
+                patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {
+                    "status": "ok", "data": {"sections": [{"id": "crops", "rows": table}]}}):
+            output = self.run_plan(*role, "--interactive")
+        self.assertIn("Try 'seeds wheat 3", output)
+        self.assertIn("Known subtotal: 6 Dough", output)
+        self.assertIn("Short by at least 2 Dough", output)
+        self.assertIn("exceeds listed limit 2 | seen at home", output)
+        self.assertIn("Garden | wheat", output)
+        self.assertNotIn("Old Hill", output)
+        self.assertIn("Combine seed and crop names", output)
+        self.assertIn("Estimated remainder: 4 Dough", output)
+        self.assertIn("Estimated remainder: 0 Dough", output)
+        self.assertEqual(output.count("Budget: 4 Dough"), 2)
+
     def test_kitchen_uses_one_dated_bag_and_keeps_cooking_filters_between_pages(self):
         self.run_plan("--uid", "42", "--server", "other", "bag", "record", "--id", "crop.1", "25")
         role = ["--uid", "42", "--server", "one"]
