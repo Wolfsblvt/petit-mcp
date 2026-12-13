@@ -426,6 +426,11 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(await share_to_workspace(session, login, selected, lambda *_: True), "saved")
             self.assertEqual((await answer(writer, "share_neighbor_roster", args))["status"], "already_saved")
             self.assertEqual((await answer(other, "get_observed_neighbors", role))["status"], "no_neighbor_observation")
+            coverage = await answer(reader, "get_reading_coverage", role)
+            self.assertFalse(coverage["sections"]["neighbors"]["empty"])
+            self.assertIsNone(coverage["sections"]["profile"])
+            self.assertNotIn("Vale", str(coverage))
+            self.assertEqual((await answer(other, "get_reading_coverage", role))["status"], "no_saved_observation")
             native = await self.http.get(path, headers=headers)
             self.assertEqual(native.json(), await answer(reader, "get_observed_neighbors", role))
             self.assertEqual(native.json()["entries"], [{"name": "Vale"}])
@@ -1212,7 +1217,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             result = await self.call(token, name, args)
             self.assertFalse(result["isError"], result["content"])
             text = json.loads(result["content"][0]["text"])
-            if name in {"what_should_i_do_next", "get_progress_timeline", "get_observed_changes"}:
+            if name in {"what_should_i_do_next", "get_progress_timeline", "get_observed_changes", "get_reading_coverage"}:
                 for field, value in text.items():
                     self.assertEqual(result["structuredContent"][field], value, field)
             return text
@@ -1230,6 +1235,12 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await compare())["status"], "first_observation")
                 await share(writer, role, 3, {"omnidex": {"collected": 9}, "profile": {"level": 4}})
                 await share(writer, role, 2, {"omnidex": {"collected": 8}}, "HoYoLAB Battle Chronicle")
+                dates = (await answer(reader, "get_reading_coverage", role))["sections"]
+                self.assertEqual(dates["profile"]["observed_at"], "2026-03-03T12:00:00+00:00")
+                self.assertEqual(dates["omnidex"], dates["profile"])
+                self.assertEqual(dates["categories"], {"observed_at": "2026-03-01T12:00:00+00:00",
+                                                       "source": "HoYoLAB Planet Card", "empty": False})
+                self.assertIsNone(dates["neighbors"])
                 self.assertEqual((await compare())["changes"][0]["delta"], 1)
                 self.assertIn("may count differently", (await compare())["comparison_note"])
                 cards = {**role, "source": "HoYoLAB Planet Card"}

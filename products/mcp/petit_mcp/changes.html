@@ -208,6 +208,56 @@
       };
     }
 
+    function readingCoverage(role) {
+      const panel = element("div", "");
+      const button = element("button", "How fresh are my readings?");
+      const labels = {profile: "Profile", activity: "Account activity", record_card: "Record card",
+        omnidex: "Omnidex summary", categories: "Omnidex categories", neighbors: "Neighbor list"};
+      panel.id = "reading-coverage";
+      panel.setAttribute("role", "status");
+      button.setAttribute("aria-controls", panel.id);
+      function expand(open) {
+        panel.hidden = !open;
+        button.setAttribute("aria-expanded", String(open));
+        button.textContent = open ? "Hide reading dates" : "How fresh are my readings?";
+      }
+      expand(false);
+      button.onclick = () => {
+        if (pending) return;
+        if (!panel.hidden) return expand(false);
+        expand(true);
+        panel.textContent = "Checking saved readings…";
+        readCardTool("get_reading_coverage", {uid: role.uid, server: role.server}, data => {
+          if (!samePlanet(data?.role, role) || !data.sections || !Object.hasOwn(data.sections, "profile")) {
+            panel.textContent = "Couldn’t check reading dates. Close this section and try again.";
+            return;
+          }
+          const readings = new Map();
+          const missing = [];
+          for (const [key, label] of Object.entries(labels)) {
+            if (!Object.hasOwn(data.sections, key)) continue;
+            const row = data.sections[key];
+            if (!Number.isFinite(Date.parse(row?.observed_at))) {
+              missing.push(label);
+              continue;
+            }
+            const id = JSON.stringify([row.observed_at, row.source]);
+            if (!readings.has(id)) readings.set(id, {date: row.observed_at, source: row.source, names: []});
+            readings.get(id).names.push(row.empty ? label + " (empty)" : label);
+          }
+          const heading = data.origin === "player-shared readings" ? "Latest shared readings" : "Latest saved readings";
+          panel.replaceChildren(element("p", heading + " · All sources", "label"));
+          for (const row of [...readings.values()].sort((a, b) => Date.parse(b.date) - Date.parse(a.date))) {
+            panel.append(element("p", row.names.join(" · ")),
+              element("p", [row.source, when(row.date)].filter(Boolean).join(" · "), "source"));
+          }
+          if (missing.length) panel.append(element("p", "No reading saved for " + missing.join(", ") + ".", "source"));
+          panel.append(element("p", "These dates don’t confirm a live connection.", "source"));
+        });
+      };
+      return {button, panel};
+    }
+
     function progressHistory({role, source_filter: source}, since) {
       const updateComparison = readingComparison(role, source);
       const history = element("div", "");
@@ -218,8 +268,9 @@
       page.id = "progress-history";
       toggle.setAttribute("aria-controls", page.id);
       notice.setAttribute("role", "status");
-      controls.append(toggle);
-      history.append(controls, notice, page);
+      const coverage = readingCoverage(role);
+      controls.append(toggle, coverage.button);
+      history.append(controls, coverage.panel, notice, page);
       function expand(open) {
         page.hidden = !open;
         toggle.setAttribute("aria-expanded", String(open));

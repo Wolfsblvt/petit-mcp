@@ -78,6 +78,8 @@ You can include a `checklist` in a native or MCP play-plan request. Send the tas
 
 Ask “What changed on this planet while I was away?” On the **What changed?** card, choose **Show progress history** under **Planet progress**. Use **Later readings** or **Earlier readings** to move through your shared readings five at a time. Give a starting time to compare from the last reading on or before that time. With no starting time, history starts at your first shared reading for the selected planet and source.
 
+Choose **How fresh are my readings?** to see which sources supplied each section and when. This uses all shared readings for the selected planet, even when you’ve narrowed the comparison to one source. Your comparison stays open. In chat, `get_reading_coverage` takes the UID and server. It can date a separately shared Neighbor list even without a shared planet profile. An empty list means the reading included a list with no entries. A missing list leaves the roster unknown.
+
 In a text conversation, ask for `get_progress_timeline` to see the same consecutive comparisons. The assistant can follow `next_since` onto the next page. A counter omitted from the next reading is marked separately from a decrease. Ask for `get_observed_changes` for just the net changes.
 
 Ask for Planet Card readings only or Battle Chronicle readings only to compare counters from the same source. The timeline, net changes and visit summary accept `source` set to `HoYoLAB Planet Card` or `HoYoLAB Battle Chronicle`. That choice leaves the shop comparison alone.

@@ -36,7 +36,7 @@ from .harvest import (ConflictingHarvest, DoughTarget, Harvest, harvest_sale, in
 from .market import include_price_watches
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedRoster, SubmittedSeedBoard, SubmittedShop, workspace_market_inputs, workspace_watch_results
 from .progress import (CollectionFocus, ReadingSource, check_comparison_dates, collection_progress, collection_suggestion,
-                       compare_readings, progress_timeline)
+                       compare_readings, progress_timeline, reading_coverage)
 from .planning import GoalEdits, Minutes, PlayPlan, PlayPreferences, choose_planet_move, plan_goals, session_settings
 from .server import (CHANGES_VIEW, CHECK_IN_VIEW, DISH_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SNOWFALL_VIEW, register_cards,
                      GoalId, Language, READ_LOCAL, READ_SOURCE,
@@ -667,6 +667,33 @@ class CommunityJournal:
             result = await conn.execute("DELETE FROM petit_home_shops WHERE issuer=%s AND player=%s AND label=%s",
                                         (self.settings.issuer, player, label))
             return {"label": label, "removed_observations": result.rowcount}
+
+    async def coverage(self, player: str, uid: str, server: str) -> dict:
+        """A separately shared roster may be newer than every card, or the only reading."""
+        key = (self.settings.issuer, player, uid, server)
+        async with self.connect() as conn:
+            result = await conn.execute("""
+                SELECT DISTINCT ON (section) section,observed_at,source,empty FROM (
+                    SELECT part.section,observed_at,reported_source AS source,part.empty
+                    FROM petit_submitted_cards
+                    CROSS JOIN LATERAL (VALUES
+                        ('profile', facts->'profile' <> '{}'::jsonb, NULL::boolean),
+                        ('omnidex', (facts->'omnidex') - 'categories' <> '{}'::jsonb, NULL::boolean),
+                        ('categories', jsonb_typeof(facts->'omnidex'->'categories') = 'array',
+                            facts->'omnidex'->'categories' = '[]'::jsonb)
+                    ) AS part(section,present,empty)
+                    WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND part.present
+                    UNION ALL
+                    SELECT 'neighbors',observed_at,'HoYoLAB Planet Card',cardinality(names)=0 AND unnamed_rows=0
+                    FROM petit_neighbor_rosters WHERE issuer=%s AND player=%s AND uid=%s AND server=%s
+                ) AS available ORDER BY section,observed_at DESC""", (*key, *key))
+            sections = {}
+            for row in await result.fetchall():
+                stamp = {"observed_at": row["observed_at"].isoformat(), "source": row["source"]}
+                if row["empty"] is not None:
+                    stamp["empty"] = row["empty"]
+                sections[row["section"]] = stamp
+        return reading_coverage(uid, server, sections, shared=True)
 
     async def planets(self, player: str) -> list:
         async with self.connect() as conn:
@@ -1490,6 +1517,11 @@ def application(settings: CommunitySettings, keys=None):
         shelves = {shelf: await get_shop_stock_changes(shop_label, shelf, since) for shelf in shop_stock.SHELVES}
         return {**result, "shop_status": "selected", "shop_label": shop_label, "home_shelves": shelves,
                 "home_crop_bids": {**bids, "source": "player-shared Starmigo shop"}}
+
+    @app.tool(annotations=READ_LOCAL)
+    async def get_reading_coverage(uid: PlanetUid, server: Region) -> dict[str, Any]:
+        """Find the latest shared date and reported source per section, including separately shared Neighbor lists."""
+        return await journal.coverage(player_subject(), uid, server)
 
     @app.tool(annotations=READ_LOCAL)
     async def get_progress_timeline(uid: PlanetUid, server: Region, since: AwareDatetime | None = None,

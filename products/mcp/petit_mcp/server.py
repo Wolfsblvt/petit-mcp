@@ -166,6 +166,12 @@ async def plan_luca_arbor(planet: PlanetRole | None = None, current_level: farmi
 
 
 @mcp.tool(annotations=READ_LOCAL)
+def get_reading_coverage(uid: PlanetUid, server: Region) -> dict[str, Any]:
+    """Find the last saved date and source per planet section, including older Neighbor lists. No live check."""
+    return journal().coverage(uid, server)
+
+
+@mcp.tool(annotations=READ_LOCAL)
 def get_progress_timeline(uid: PlanetUid, server: Region, since: AwareDatetime | None = None,
                           limit: Annotated[int, Field(ge=1, le=50)] = 10, source: ReadingSource | None = None) -> dict[str, Any]:
     """Walk from the first saved reading or a chosen time. Continue with next_since as since and the same source."""

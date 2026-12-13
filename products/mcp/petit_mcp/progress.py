@@ -51,6 +51,19 @@ def counters(facts: dict) -> dict[str, int]:
     return result
 
 
+def reading_coverage(uid: str, server: str, sections: dict, *, shared: bool = False) -> dict:
+    """Keep unknown sections distinct from saved empty lists and unsupported sharing fields."""
+    names = ["profile", "omnidex", "categories", "neighbors"]
+    if not shared:
+        names.extend(["activity", "record_card"])
+    return {"role": {"uid": uid, "server": server},
+            "status": "observed" if sections else "no_saved_observation",
+            "origin": "player-shared readings" if shared else "saved readings",
+            "sections": {key: sections.get(key) for key in names},
+            "coverage": "Latest observation per section across sources. A missing section is unknown. "
+                        "Observation times do not confirm a live connection or an upstream update."}
+
+
 def check_comparison_dates(since: datetime | None, until: datetime | None) -> None:
     """Keep ambiguous local times and reversed intervals out of both journals."""
     if any(value is not None and value.utcoffset() is None for value in (since, until)):

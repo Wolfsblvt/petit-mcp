@@ -1925,6 +1925,29 @@ async def browser_specimen():
                     start_date = frame.get_by_role("combobox", name="From reading", exact=True)
                     end_date = frame.get_by_role("combobox", name="To reading", exact=True)
                     await start_date.select_option("2026-02-04T08:00:00Z")
+                    dates = frame.locator("#reading-coverage")
+                    for mismatch in (True, False):
+                        await frame.get_by_role("button", name="How fresh are my readings?").click()
+                        await page.wait_for_function("requests.length === 1")
+                        request = await page.evaluate("requests.shift()")
+                        assert request["params"] == {"name": "get_reading_coverage", "arguments": hill}
+                        selected_role = {**hill, "server": "garden"} if mismatch else hill
+                        coverage = (await client.call_tool("get_reading_coverage", selected_role)).structuredContent
+                        await deliver(id=request["id"], result={"structuredContent": coverage})
+                        if mismatch:
+                            await dates.get_by_text("Couldn’t check reading dates.", exact=False).wait_for()
+                            assert "Planet Card" not in await dates.inner_text()
+                        else:
+                            await dates.get_by_text("Profile · Omnidex categories", exact=True).wait_for()
+                            await dates.get_by_text("Neighbor list", exact=True).wait_for()
+                            assert coverage["sections"]["neighbors"] == {
+                                "observed_at": "2026-03-02T08:00:00Z", "source": "HoYoLAB Planet Card", "empty": False}
+                            assert "Battle Chronicle" in await dates.inner_text()
+                            assert "Planet Card" in await dates.inner_text()
+                            assert "Rue" not in await dates.inner_text()
+                            assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                        await frame.get_by_role("button", name="Hide reading dates").click()
+                        assert await start_date.input_value() == "2026-02-04T08:00:00Z"
                     later = {**hill, "since": "2026-03-01T08:00:00Z"}
                     next_id = await history_request("Later readings", later)
                     second = (await client.call_tool("get_progress_timeline", {**later, "limit": 5})).structuredContent

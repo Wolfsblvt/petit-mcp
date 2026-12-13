@@ -19,6 +19,30 @@ class ProgressHistory(unittest.TestCase):
             "observed_at": f"2026-01-{day:02d}T12:00:00+00:00",
             "facts": {"omnidex": {"collected": value, **fields}}})
 
+    def test_coverage_dates_each_section_without_exposing_values_or_reviving_an_empty_list(self):
+        role = {"uid": "1", "server": "home"}
+        old = {"observed_at": "2026-03-01T10:00:00+02:00", "source": "HoYoLAB Planet Card"}
+        new = {"observed_at": "2026-03-01T09:00:00Z", "source": "HoYoLAB Battle Chronicle"}
+        self.book.remember({**old, "role": role, "facts": {
+            "profile": {"level": 2, "activity": {"online_at_observation": False}},
+            "omnidex": {"collected": 5, "categories": [{"type_id": 1, "collected": 2}]},
+            "neighbors": {"entries": [{"name": "Vale"}]}}})
+        self.book.remember({**new, "role": role, "facts": {
+            "record_card": {"residents": 0}, "profile": {"active_days": 0},
+            "omnidex": {"collected": 0, "categories": None}}})
+        self.observe(2, 55, server="another")
+        self.assertEqual(self.book.coverage(**role)["sections"], {
+            "profile": new, "record_card": new, "activity": old, "omnidex": new,
+            "categories": {**old, "empty": False}, "neighbors": {**old, "empty": False}})
+        empty = {**old, "observed_at": "2026-03-02T09:00:00Z"}
+        self.book.remember({**empty, "role": role, "facts": {
+            "neighbors": {"entries": []}, "omnidex": {"collected": None, "categories": []}}})
+        report = self.book.coverage(**role)
+        self.assertEqual(report["sections"]["omnidex"], new)
+        for key in ("categories", "neighbors"):
+            self.assertEqual(report["sections"][key], {**empty, "empty": True})
+        self.assertEqual(self.book.coverage("2", "home")["status"], "no_saved_observation")
+
     def test_timezone_boundary_and_partial_observations(self):
         self.observe(1, "10", total=90, categories=[{"type_id": "2", "collected": "3"}])
         self.observe(2, 20)

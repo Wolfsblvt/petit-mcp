@@ -106,6 +106,8 @@ Open **What to keep before selling** to see cooking ingredients, birthday gifts 
 
 Ask “What changed since I last played?” for the last two readings of each kind. Give a date, time and timezone to compare with the last reading at or before that point. The **What changed?** card shows when each comparison starts and ends. A new profile can arrive without a fresh Neighbor list.
 
+Under **Planet progress**, choose **How fresh are my readings?** to see the last saved date for each section of this planet. A new profile can arrive without a Neighbor list. The list keeps its own date. This check uses all saved sources and leaves your comparison dates and filters alone. To ask in chat, use `get_reading_coverage` with the UID and server.
+
 Under **Planet progress**, choose **Show progress history** to see each step. For example, a count of 8 on Monday and Wednesday can hide a Tuesday reading of 11. The history starts with your first saved reading unless you gave a starting time. It follows the selected planet and source. **Later readings** and **Earlier readings** move five readings at a time without closing your plan preview. A lower total can reflect a correction. A missing counter tells you only that the reading left it out.
 
 Open **Compare two readings** and choose the start and end of a visit. If the dates are on separate pages, choose one before changing pages. **Compare selected readings** shows the net change while keeping the individual steps below. In chat, try “Compare my planet on Monday evening with Wednesday at noon.” Give the time zone. `get_observed_changes` uses the last matching reading on or before each time, so check the dates in the answer.

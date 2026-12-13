@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import sqlite3
 
-from .progress import ReadingSource, check_comparison_dates, compare_readings, count, progress_timeline
+from .progress import ReadingSource, check_comparison_dates, compare_readings, count, progress_timeline, reading_coverage
 from .collection import CollectionAdditions, CollectionEntry, CollectionPage, EntryState
 from .ingredients import BagSource, bag_receipt
 from .planning import GoalEdits, PlayPreferences
@@ -432,6 +432,33 @@ class Journal:
         later = [json.loads(row["payload"]) for row in result if row["later"]]
         return {**progress_timeline(baseline, later, since, limit),
                 "role": {"uid": uid, "server": server}, "source_filter": source}
+
+    def coverage(self, uid: str, server: str) -> dict:
+        """Find the newest evidence for each section, even when the last read was partial."""
+        sections = {}
+        with self.open() as db:
+            rows = db.execute("""SELECT at,payload FROM observations WHERE uid=? AND server=?
+                ORDER BY utc_instant(at) DESC""", (uid, server))
+            for row in rows:
+                card = json.loads(row["payload"])
+                facts = card["facts"]
+                stamp = {"observed_at": row["at"], "source": card.get("source")}
+                profile = facts.get("profile") or {}
+                if any(value is not None for key, value in profile.items() if key != "activity"):
+                    sections.setdefault("profile", stamp)
+                if profile.get("activity"):
+                    sections.setdefault("activity", stamp)
+                if facts.get("record_card"):
+                    sections.setdefault("record_card", stamp)
+                omnidex = facts.get("omnidex") or {}
+                if any(value is not None for key, value in omnidex.items() if key != "categories"):
+                    sections.setdefault("omnidex", stamp)
+                if isinstance(categories := omnidex.get("categories"), list):
+                    sections.setdefault("categories", {**stamp, "empty": not categories})
+                neighbors = facts.get("neighbors") or {}
+                if isinstance(entries := neighbors.get("entries"), list):
+                    sections.setdefault("neighbors", {**stamp, "empty": not entries and not count(neighbors.get("returned_count"))})
+        return reading_coverage(uid, server, sections)
 
     def saved_roles(self):
         with self.open() as db:
