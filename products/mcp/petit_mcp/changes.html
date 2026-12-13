@@ -184,7 +184,7 @@
             input.value = total;
             button.click();
           }));
-          appendWatchWarnings(move, plan);
+          appendVisitTiming(move, plan);
           checkPrices();
         }});
         send({id, method: "tools/call", params: {name: "what_should_i_do_next", arguments: args}});

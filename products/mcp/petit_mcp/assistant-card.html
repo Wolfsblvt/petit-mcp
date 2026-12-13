@@ -76,7 +76,7 @@
     const samePlanet = (role, chosen) => role?.uid === chosen.uid && role?.server === chosen.server;
     // Keep warnings visible even when the offer is under More in this plan.
     const watchWarnings = new WeakMap();
-    function appendWatchWarnings(container, plan) {
+    function appendVisitTiming(container, plan) {
       const rows = plan.recommendations ?? [];
       const goals = [];
       let elapsed = 0;
@@ -94,6 +94,14 @@
         warning.setAttribute("role", "status");
         watchWarnings.set(warning, {goals, budget, action: row === rows[0] ? "" : row.action});
         container.append(warning);
+      }
+      // The first quote can expire while the rest of the plan is collapsed.
+      if (Number.isFinite(rows[0]?.expires_unix)) {
+        const first = rows.find(row => row?.goal_id && row.action);
+        if (first) {
+          const time = Number.isInteger(first.estimated_minutes) ? first.estimated_minutes + " min" : "no estimate";
+          container.append(element("p", "First planned goal · " + first.action + " · " + time));
+        }
       }
     }
 

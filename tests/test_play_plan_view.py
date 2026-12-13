@@ -1393,6 +1393,8 @@ async def browser_specimen():
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": saved_plan})
                     first_move = frame.locator("#first")
                     await first_move.get_by_text("If you start now, check the bid before “Go fishing”.", exact=True).wait_for()
+                    first_goal = first_move.get_by_text("First planned goal · Water · 3 min", exact=True)
+                    assert await first_goal.is_visible()
                     assert "Mint" not in await first_move.inner_text()
                     await frame.locator("#minutes").fill("28")
                     await page.clock.fast_forward(480_000)
@@ -1407,6 +1409,7 @@ async def browser_specimen():
                     await page.clock.fast_forward(120_000)
                     await closed.wait_for(timeout=3000)
                     assert not await water.count()
+                    assert await first_goal.is_visible()
                     assert await page.evaluate("requests.length === 0")
 
                     # The target is a player report. The choice of category comes from a dated card.
@@ -2059,7 +2062,8 @@ async def browser_specimen():
                     price = {"matching_planets": [chosen], "shop_label": "orchard", "session_plan": {"available_minutes": 8},
                              "recommendations": [{"action": "Check wheat", "visit_code": "PRIVATE", "note": "PRIVATE",
                                                   "reason": "Wheat met the target.", "watch_summary": "Wheat met the target.",
-                                                  "expires_unix": observed + 600}]}
+                                                  "expires_unix": observed + 600},
+                                                 {"action": "Water", "goal_id": "garden", "estimated_minutes": 5}]}
                     await deliver(id=request["id"], result={"structuredContent": price})
                     await preview.get_by_role("heading", name="Check wheat").wait_for()
                     assert "PRIVATE" not in await preview.inner_text()
@@ -2068,6 +2072,7 @@ async def browser_specimen():
                     await page.clock.fast_forward(420_000)
                     await preview.get_by_text("Bid period ended", exact=True).wait_for(timeout=3000)
                     assert "during your visit" not in await preview.inner_text()
+                    assert await preview.get_by_text("First planned goal · Water · 5 min", exact=True).is_visible()
                     assert "Check wheat" not in await preview.inner_text()
                     assert await history.locator("li").first.is_visible()
                     assert await page.evaluate("requests.length") == 1
