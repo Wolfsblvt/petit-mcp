@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 import PlanetCore
 
@@ -5,6 +6,49 @@ import PlanetCore
 struct PlanetCompanionApp: App {
     var body: some Scene {
         WindowGroup { PlanetJournalView() }
+    }
+}
+
+/// A shortcut can arrive before SwiftUI has opened either journal or while a player is editing.
+/// Only the latest request survives until home is ready. Nothing is written to the saved plan.
+@MainActor
+final class FirstMoveRequest: ObservableObject {
+    static let shared = FirstMoveRequest()
+    @Published var pending: String?
+}
+
+struct PlanFirstMoveIntent: AppIntent {
+    static var title: LocalizedStringResource = "Plan My First Move"
+    static var description = IntentDescription("Open the journal’s offline plan. Leave minutes empty to use your saved budget.")
+    static var openAppWhenRun: Bool { true }
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { .foreground(.immediate) }
+
+    @Parameter(title: "Minutes for this visit")
+    var minutes: Int?
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        let time = minutes.map(String.init) ?? ""
+        guard validMinutes(time) else {
+            throw $minutes.needsValueError("Enter 1 to 1440 minutes for this visit.")
+        }
+        FirstMoveRequest.shared.pending = time
+        return .result()
+    }
+}
+
+struct PlanetJournalShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(
+            intent: PlanFirstMoveIntent(),
+            phrases: [
+                "Plan my first move in \(.applicationName)",
+                "What should I do first in \(.applicationName)"
+            ],
+            shortTitle: "Plan My First Move",
+            systemImageName: "list.bullet.clipboard"
+        )
     }
 }
 

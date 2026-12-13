@@ -24,7 +24,17 @@ struct PlanetJournalView: View {
     @State private var roles: [PlanetReading.Role] = []
     @State private var loading = true
     @State private var importing = false
+    @State private var choosingFile = false
     @State private var errorMessage: String?
+    @ObservedObject private var shortcut = FirstMoveRequest.shared
+    @State private var atHome = false
+    @State private var shortcutMinutes: String?
+
+    private var readyRequest: String? {
+        guard atHome, !loading, !choosingFile, !importing, !showingCard, !managingData, !confirmingSignOut,
+              !clearingSignIn, errorMessage == nil, shortcutMinutes == nil else { return nil }
+        return shortcut.pending
+    }
 
     var body: some View {
         let planets = savedCards.map { FirstMoveView.Planet(origin: .planetCard, role: $0) }
@@ -98,7 +108,8 @@ struct PlanetJournalView: View {
                     }
                 }
                 Section {
-                    JournalImportButton(title: importing ? "Importing…" : "Import progress readings", select: importReadings)
+                    JournalImportButton(title: importing ? "Importing…" : "Import progress readings",
+                                        select: importReadings, choosing: $choosingFile)
                         .disabled(loading || importing)
                 } footer: {
                     Text("Choose a Petit Planet readings export from Files to save progress and resident rosters on this device.")
@@ -130,6 +141,13 @@ struct PlanetJournalView: View {
                 }
             }
             .navigationTitle("Planet journal")
+            .onAppear { atHome = true }
+            .navigationDestination(isPresented: Binding(get: { shortcutMinutes != nil }, set: {
+                if !$0 { shortcutMinutes = nil }
+            })) {
+                FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial,
+                              minutes: shortcutMinutes ?? "")
+            }
             .safeAreaInset(edge: .bottom) {
                 if clearingSignIn {
                     ProgressView("Clearing website data…").padding()
@@ -153,6 +171,7 @@ struct PlanetJournalView: View {
             }
             .navigationDestination(isPresented: $reviewingBids) { HomeShopView() }
             .onDisappear {
+                atHome = false
                 if websiteReset == .cleared { websiteReset = .idle }
             }
             .toolbar {
@@ -186,6 +205,13 @@ struct PlanetJournalView: View {
             }
             .task {
                 do {
+                    #if targetEnvironment(simulator)
+                    if loading, let time = ProcessInfo.processInfo.environment["JOURNAL_TEST_FIRST_MOVE"] {
+                        var intent = PlanFirstMoveIntent()
+                        intent.minutes = Int(time)
+                        _ = try await intent.perform()
+                    }
+                    #endif
                     savedCards = try await cardJournal.roles()
                     roles = try await journal.roles()
                 }
@@ -195,6 +221,11 @@ struct PlanetJournalView: View {
             .alert("Planet journal", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
                 Button("OK") { errorMessage = nil }
             } message: { Text(errorMessage ?? "") }
+        }
+        .onChange(of: readyRequest) { minutes in
+            guard let minutes else { return }
+            shortcut.pending = nil
+            shortcutMinutes = minutes
         }
     }
 
@@ -229,6 +260,7 @@ struct PlanetJournalView: View {
 struct JournalImportButton: View {
     let title: String
     let select: (Result<URL, Error>) -> Void
+    var choosing: Binding<Bool>? = nil
     private struct FolderListing: Identifiable {
         let id = UUID()
         let files: [URL]
@@ -267,6 +299,7 @@ struct JournalImportButton: View {
         }
         // The app folder was already offered above. Let Files reopen the player's other location.
         .fileImporter(isPresented: $browsing, allowedContentTypes: [.json], onCompletion: select)
+        .onChange(of: listing != nil || browsing || browseAfterDismiss) { choosing?.wrappedValue = $0 }
     }
 }
 

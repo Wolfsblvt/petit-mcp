@@ -955,6 +955,25 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Explore a sample shop"].waitForExistence(timeout: 5))
     }
 
+    func testFirstMoveShortcutOpensOnceWithoutChangingTheUsualBudget() {
+        let app = XCUIApplication()
+        app.launchEnvironment["JOURNAL_TEST_FIRST_MOVE"] = "17"
+        app.launch()
+        let budget = app.textFields["Minutes for this visit"]
+        guard budget.waitForExistence(timeout: 12) else { return XCTFail(app.debugDescription) }
+        XCTAssertEqual(budget.value as? String, "17")
+        let remaining = app.staticTexts["17 min left after planned goals."]
+        XCTAssertTrue(remaining.waitForExistence(timeout: 8), app.debugDescription)
+        goBack(in: app)
+        let first = app.buttons["What should I do first?"]
+        guard first.waitForExistence(timeout: 8) else { return XCTFail(app.debugDescription) }
+        first.tap()
+        XCTAssertTrue(budget.waitForExistence(timeout: 8))
+        XCTAssertNotEqual(budget.value as? String, "17")
+        XCTAssertTrue(app.buttons["Add goal"].waitForExistence(timeout: 8))
+        XCTAssertFalse(remaining.exists)
+    }
+
     func testTryFirstGoalWithoutChangingSavedPriorities() {
         let app = XCUIApplication()
         app.launch()

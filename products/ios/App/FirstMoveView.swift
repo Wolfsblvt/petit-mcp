@@ -63,11 +63,12 @@ struct FirstMoveView: View {
     @State private var visitMinutes = ""
     @FocusState private var editingMinutes: Bool
 
-    init(files: DeviceJournal, cards: DeviceJournal, planets: [Planet], initial: Planet?) {
+    init(files: DeviceJournal, cards: DeviceJournal, planets: [Planet], initial: Planet?, minutes: String = "") {
         self.files = files
         self.cards = cards
         self.planets = planets
         _planet = State(initialValue: initial)
+        _visitMinutes = State(initialValue: minutes)
     }
 
     var body: some View {
