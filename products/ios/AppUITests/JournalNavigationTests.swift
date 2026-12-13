@@ -1451,6 +1451,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(last.waitForExistence(timeout: 5), app.debugDescription)
         if !search.isHittable { app.swipeDown() }
         search.tap()
+        // Follow the live result without pressing Done. Returning must not refocus the clue.
         search.typeText("blue")
         let match = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Blue fin ·")).firstMatch
         XCTAssertTrue(match.waitForExistence(timeout: 5), app.debugDescription)
@@ -1469,6 +1470,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(beetle.waitForExistence(timeout: 5))
         app.navigationBars["Collection notes"].buttons.firstMatch.tap()
         XCTAssertTrue(match.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), app.debugDescription)
         let outing = app.buttons["Plan a creature outing · “blue”"]
         for _ in 0..<3 where !outing.isHittable { app.swipeUp() }
         guard outing.isHittable else { return XCTFail(app.debugDescription) }

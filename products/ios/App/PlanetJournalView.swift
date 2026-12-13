@@ -769,6 +769,7 @@ private struct JournalAnswer: View {
     let targetDough: Int?
     @Environment(\.dismiss) private var dismiss
     @State private var options = Options()
+    @FocusState private var editingAnswer: Bool
     @State private var answer: String?
     @State private var collections: Set<CollectionNote.Category> = []
     @State private var nextOffset: Int?
@@ -790,6 +791,9 @@ private struct JournalAnswer: View {
 
     @ViewBuilder private var reportFilters: some View {
         TextField("Name or clue", text: $options.search.query)
+            .focused($editingAnswer)
+            .submitLabel(.done)
+            .onSubmit { editingAnswer = false }
         Picker("Status", selection: $options.search.state) {
             Text("All").tag(nil as CollectionNote.State?)
             ForEach(CollectionNote.State.allCases, id: \.self) { state in
@@ -835,6 +839,7 @@ private struct JournalAnswer: View {
                         if let visit { Text(visit.draft) }
                     case "plan_play_session", "plan_bag_sale":
                         TextField("Minutes for this visit", text: $options.minutes).keyboardType(.numberPad)
+                            .focused($editingAnswer)
                         if question.id == "plan_play_session", scope.role != nil {
                             Picker("Collection focus", selection: $options.focus) {
                                 Text("Usual focus").tag(nil as CollectionFocus?)
@@ -870,6 +875,7 @@ private struct JournalAnswer: View {
                             if let targetDough { Text("Raise at least \(targetDough) Dough") }
                         } else {
                             TextField("Units to price per crop", text: $options.units).keyboardType(.numberPad)
+                                .focused($editingAnswer)
                         }
                     default: EmptyView()
                     }
@@ -926,10 +932,19 @@ private struct JournalAnswer: View {
                     }
                 }
             }
-            .scrollDismissesKeyboard(.interactively)
+            .scrollDismissesKeyboard(.immediately)
+            .onDisappear { editingAnswer = false }
             .navigationTitle("Journal answer")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Close answer") { dismiss() } }
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) { Button("Close answer") { dismiss() } }
+                ToolbarItemGroup(placement: .keyboard) {
+                    if question.id != "list_collection_entries" {
+                        Spacer()
+                        Button("Done") { editingAnswer = false }
+                    }
+                }
+            }
         }
     }
 }
