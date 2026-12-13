@@ -1,6 +1,17 @@
 import PlanetCore
 import SwiftUI
 
+extension CollectionSearch {
+    var summary: String {
+        var parts: [String] = []
+        if !query.isEmpty { parts.append("“\(query)”") }
+        if let state { parts.append(state.rawValue.capitalized) }
+        if let category { parts.append(category.rawValue.capitalized) }
+        if let after { parts.append("After \(after.formatted())") }
+        return parts.joined(separator: " · ")
+    }
+}
+
 struct CollectionReportFilter: View {
     @Binding var after: Date?
 
@@ -68,14 +79,22 @@ struct WantedMove: View {
 struct CollectionNotesView: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
-    var sample = false
-    var category: CollectionNote.Category?
+    let sample: Bool
+    let category: CollectionNote.Category?
     @State private var entries: [CollectionNote] = []
-    @State private var search = ""
-    @State private var after: Date?
+    @State private var search: CollectionSearch
     @State private var editor: Draft?
     @State private var addingPage = false
     @State private var failed = false
+
+    init(journal: PlayGoalJournal, scope: PlayGoalScope, sample: Bool = false,
+         category: CollectionNote.Category? = nil, search: CollectionSearch = .init()) {
+        self.journal = journal
+        self.scope = scope
+        self.sample = sample
+        self.category = category
+        _search = State(initialValue: search)
+    }
 
     private struct Draft: Identifiable {
         let id = UUID()
@@ -87,8 +106,9 @@ struct CollectionNotesView: View {
             Section {
                 Button("Add entry") { editor = Draft(existing: nil) }
                 Button("Add several names") { addingPage = true }
-                if category == nil || category == .creatures {
-                    let clue = search.trimmingCharacters(in: .whitespacesAndNewlines)
+                let group = category ?? search.category
+                if group == nil || group == .creatures {
+                    let clue = search.query.trimmingCharacters(in: .whitespacesAndNewlines)
                     NavigationLink(clue.isEmpty ? "Plan a creature outing" : "Plan an outing with this clue") {
                         CreatureOutingView(journal: journal, scope: scope, sample: sample, clue: clue)
                     }
@@ -99,12 +119,17 @@ struct CollectionNotesView: View {
             if failed {
                 Text("Couldn’t read this planet’s notes.")
                 Button("Try again") { Task { await reload() } }
-            } else if entries.isEmpty {
+            } else if entries.isEmpty && search == CollectionSearch() {
                 Text("What do you want to find? Start with a name from your Omnidex.")
             } else {
-                Section { CollectionReportFilter(after: $after) }
-                let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
-                let shown = entries.reported(after: after).filter { $0.matches(query) }
+                Section {
+                    if !search.query.isEmpty || search.state != nil || search.category != nil {
+                        Text(search.summary).font(.subheadline)
+                        Button("Clear filters") { search = .init() }
+                    }
+                    CollectionReportFilter(after: $search.after)
+                }
+                let shown = search.matches(in: entries)
                 if shown.isEmpty { Text("No matching notes.") }
                 ForEach(CollectionNote.State.allCases, id: \.self) { state in
                     let group = shown.filter { $0.state == state }
@@ -127,7 +152,7 @@ struct CollectionNotesView: View {
             }
         }
         .navigationTitle(category.map { "My notes · " + $0.rawValue.capitalized } ?? "Collection notes")
-        .searchable(text: $search, prompt: "Name, category or clue")
+        .searchable(text: $search.query, prompt: "Name, category or clue")
         .task { await reload() }
         .sheet(item: $editor, onDismiss: { Task { await reload() } }) { draft in
             CollectionNoteEditor(journal: journal, scope: scope, existing: draft.existing, sample: sample,

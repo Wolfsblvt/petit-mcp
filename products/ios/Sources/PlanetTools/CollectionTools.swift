@@ -67,42 +67,47 @@ enum CollectionTools {
         return (lines.joined(separator: "\n"), category)
     }
 
+    static func selection(_ arguments: [String: Value]) throws
+        -> (search: CollectionSearch, stamp: String?, offset: Int, limit: Int) {
+        var options = arguments
+        guard case .int(let offset) = options.removeValue(forKey: "offset") ?? .int(0), offset >= 0,
+              case .int(let limit) = options.removeValue(forKey: "limit") ?? .int(10), limit > 0 else {
+            throw MCPError.invalidParams("Use a nonnegative offset and a positive limit.")
+        }
+        var state: CollectionNote.State?
+        var category: CollectionNote.Category?
+        var query = ""
+        if let value = options.removeValue(forKey: "query") {
+            guard case .string(let text) = value, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw MCPError.invalidParams("Give part of a name, category or clue, or leave out query.")
+            }
+            query = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if let value = options.removeValue(forKey: "state") {
+            guard case .string(let key) = value, let match = CollectionNote.State(rawValue: key) else {
+                throw MCPError.invalidParams("Choose wanted or discovered.")
+            }
+            state = match
+        }
+        if let value = options.removeValue(forKey: "category") {
+            guard case .string(let key) = value, let match = CollectionNote.Category(rawValue: key) else {
+                throw MCPError.invalidParams("Choose an Omnidex category.")
+            }
+            category = match
+        }
+        let since = try LocalPlanetSession.comparisonStart(options)
+        let search = CollectionSearch(query: query, state: state, category: category, after: since?.instant)
+        return (search, since?.stamp, offset, limit)
+    }
+
     static func report(_ operation: String, arguments: [String: Value], journal: PlayGoalJournal,
                        scope: PlayGoalScope) async throws -> (text: String, nextOffset: Int?, outingQuery: String?) {
         if operation == list.name {
-            var options = arguments
-            guard case .int(let offset) = options.removeValue(forKey: "offset") ?? .int(0), offset >= 0,
-                  case .int(let limit) = options.removeValue(forKey: "limit") ?? .int(10), limit > 0 else {
-                throw MCPError.invalidParams("Use a nonnegative offset and a positive limit.")
-            }
-            var state: CollectionNote.State?
-            var category: CollectionNote.Category?
-            var query = ""
-            if let value = options.removeValue(forKey: "query") {
-                guard case .string(let text) = value, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                    throw MCPError.invalidParams("Give part of a name, category or clue, or leave out query.")
-                }
-                query = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-            if let value = options.removeValue(forKey: "state") {
-                guard case .string(let key) = value, let match = CollectionNote.State(rawValue: key) else {
-                    throw MCPError.invalidParams("Choose wanted or discovered.")
-                }
-                state = match
-            }
-            if let value = options.removeValue(forKey: "category") {
-                guard case .string(let key) = value, let match = CollectionNote.Category(rawValue: key) else {
-                    throw MCPError.invalidParams("Choose an Omnidex category.")
-                }
-                category = match
-            }
-            let since = try LocalPlanetSession.comparisonStart(options)
+            let (search, stamp, offset, limit) = try selection(arguments)
             let notes = try await journal.read(scope).collectionNotes
             if notes.isEmpty { return ("No collection notes on this planet. Name something you want to find.", nil, nil) }
-            let matches = notes.reported(after: since?.instant).filter {
-                (state == nil || state == $0.state) && (category == nil || category == $0.category) && $0.matches(query)
-            }
-            let timing = since.map { " After \($0.stamp). Edits count as reports." } ?? ""
+            let matches = search.matches(in: notes)
+            let timing = stamp.map { " After \($0). Edits count as reports." } ?? ""
             if matches.isEmpty { return ("No matching reports on this planet." + timing, nil, nil) }
             guard offset < matches.count else { return ("No further matches." + timing, nil, nil) }
             let end = offset + min(limit, matches.count - offset)
@@ -113,7 +118,7 @@ enum CollectionTools {
                          "\(range) of \(matches.count)"]
             lines += page.map(\.description)
             let hasTarget = page.contains { $0.state == .wanted && $0.category == .creatures }
-            return (lines.joined(separator: "\n"), next, hasTarget ? query : nil)
+            return (lines.joined(separator: "\n"), next, hasTarget ? search.query : nil)
         }
         guard arguments.keys.allSatisfy(["name", "category", "state", "note"].contains),
               case .string(let name) = arguments["name"], !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,

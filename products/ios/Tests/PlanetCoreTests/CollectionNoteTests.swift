@@ -161,6 +161,13 @@ final class CollectionNoteTests: XCTestCase {
                                                        after: Date(timeIntervalSince1970: 0), offset: 10, limit: 5)
         XCTAssertNil(last.nextOffset)
         XCTAssertEqual(last.outing?.query, "FISH")
+        let search = try XCTUnwrap(last.search)
+        XCTAssertEqual(search, CollectionSearch(query: "FISH", state: .wanted, category: .creatures,
+                                                after: Date(timeIntervalSince1970: 0)))
+        let notes = try await journal.read(scope).collectionNotes
+        XCTAssertEqual(search.matches(in: notes).count, 11)
+        XCTAssertEqual(found.search?.state, .discovered)
+        XCTAssertEqual(dishes.search?.category, .dishes)
         XCTAssertTrue(last.text.contains("Report 11 of 11"), last.text)
         XCTAssertTrue(last.text.contains("Fish 11 ·"))
         XCTAssertFalse(last.text.contains("Fish 10 ·"))

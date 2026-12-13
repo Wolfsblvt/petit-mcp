@@ -762,35 +762,32 @@ private struct JournalAnswer: View {
         var units = ""
         var useDate = false
         var reportOffset = 0
-        var reportsAfter: Date? { didSet { reportOffset = 0 } }
-        var reportQuery = "" { didSet { reportOffset = 0 } }
-        var reportState: CollectionNote.State? { didSet { reportOffset = 0 } }
-        var reportCategory: CollectionNote.Category? { didSet { reportOffset = 0 } }
+        var search = CollectionSearch() { didSet { reportOffset = 0 } }
         var source: String?
         var date = Date()
     }
 
     @ViewBuilder private var reportFilters: some View {
-        TextField("Name or clue", text: $options.reportQuery)
-        Picker("Status", selection: $options.reportState) {
+        TextField("Name or clue", text: $options.search.query)
+        Picker("Status", selection: $options.search.state) {
             Text("All").tag(nil as CollectionNote.State?)
             ForEach(CollectionNote.State.allCases, id: \.self) { state in
                 Text(state.rawValue.capitalized).tag(Optional(state))
             }
         }.pickerStyle(.segmented)
-        Picker("Category", selection: $options.reportCategory) {
+        Picker("Category", selection: $options.search.category) {
             Text("All categories").tag(nil as CollectionNote.Category?)
             ForEach(CollectionNote.Category.allCases, id: \.self) { category in
                 Text(category.rawValue.capitalized).tag(Optional(category))
             }
         }
-        CollectionReportFilter(after: $options.reportsAfter)
+        CollectionReportFilter(after: $options.search.after)
     }
 
     private func readAnswer() async throws -> LocalPlanetSession.Reply {
         if question.id == "list_collection_entries" {
-            return try await session.collectionReports(query: options.reportQuery, state: options.reportState,
-                                                       category: options.reportCategory, after: options.reportsAfter,
+            return try await session.collectionReports(query: options.search.query, state: options.search.state,
+                                                       category: options.search.category, after: options.search.after,
                                                        offset: options.reportOffset, limit: reportPageSize)
         }
         let focus = question.id == "plan_play_session" ? visit?.collectionFocus ?? options.focus : nil
@@ -863,7 +860,8 @@ private struct JournalAnswer: View {
                     }
                 }
                 JournalAnswerLinks(operations: [question.id], scope: scope, cards: cards, goals: goals,
-                                   sample: sample, collections: collections, outings: outing.map { [$0] } ?? [])
+                                   sample: sample, collections: collections, outings: outing.map { [$0] } ?? [],
+                                   searches: question.id == "list_collection_entries" ? [options.search] : [])
             }
             // Refresh on return from an edit while preserving this answer’s visit settings.
             .task(id: options) {
@@ -914,6 +912,7 @@ struct JournalAnswerLinks: View {
     let sample: Bool
     var collections: Set<CollectionNote.Category> = []
     var outings: [CreatureOutingSelection] = []
+    var searches: [CollectionSearch] = []
 
     private func outingTitle(_ selection: CreatureOutingSelection) -> String {
         let conditions = selection.conditions
@@ -989,7 +988,13 @@ struct JournalAnswerLinks: View {
         if let role = scope.role {
             if !used.isDisjoint(with: ["list_collection_entries", "record_collection_entry", "add_collection_names",
                                        "next_collection_visit", "plan_play_session"]) {
-                NavigationLink("My collection notes") { CollectionNotesView(journal: goals, scope: scope, sample: sample) }
+                ForEach(searches.isEmpty ? [CollectionSearch()] : searches, id: \.self) { search in
+                    let label = searches.count > 1 && !search.summary.isEmpty
+                        ? "My collection notes · \(search.summary)" : "My collection notes"
+                    NavigationLink(label) {
+                        CollectionNotesView(journal: goals, scope: scope, sample: sample, search: search)
+                    }
+                }
             }
             if !used.isDisjoint(with: ["get_crop_bag", "change_crop_bag", "plan_bag_sale"]) {
                 NavigationLink("Check this crop bag") {

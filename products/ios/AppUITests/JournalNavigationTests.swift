@@ -1435,6 +1435,18 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(last.exists)
         XCTAssertFalse(app.buttons["Previous reports"].exists)
         XCTAssertFalse(next.exists)
+        for _ in 0..<3 where !notes.isHittable { app.swipeUp() }
+        guard notes.isHittable else { return XCTFail(app.debugDescription) }
+        notes.tap()
+        let clear = app.buttons["Clear filters"]
+        guard clear.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        XCTAssertTrue(app.buttons["collection-wanted-creatures/blue fin"].waitForExistence(timeout: 5))
+        let beetle = app.buttons["collection-wanted-creatures/beetle"]
+        XCTAssertFalse(beetle.exists)
+        clear.tap()
+        XCTAssertTrue(beetle.waitForExistence(timeout: 5))
+        app.navigationBars["Collection notes"].buttons.firstMatch.tap()
+        XCTAssertTrue(match.waitForExistence(timeout: 5), app.debugDescription)
         let outing = app.buttons["Plan a creature outing · “blue”"]
         for _ in 0..<3 where !outing.isHittable { app.swipeUp() }
         guard outing.isHittable else { return XCTFail(app.debugDescription) }

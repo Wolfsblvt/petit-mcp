@@ -31,6 +31,29 @@ public struct CollectionNote: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// Filters shared by a journal answer and its editable list. Paging belongs only to the answer.
+public struct CollectionSearch: Hashable, Sendable {
+    public var query: String
+    public var state: CollectionNote.State?
+    public var category: CollectionNote.Category?
+    public var after: Date?
+
+    public init(query: String = "", state: CollectionNote.State? = nil,
+                category: CollectionNote.Category? = nil, after: Date? = nil) {
+        self.query = query
+        self.state = state
+        self.category = category
+        self.after = after
+    }
+
+    public func matches(in notes: [CollectionNote]) -> [CollectionNote] {
+        let phrase = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return notes.reported(after: after).filter {
+            (state == nil || state == $0.state) && (category == nil || category == $0.category) && $0.matches(phrase)
+        }
+    }
+}
+
 /// A player's reviewed lines for one category. Preserve the first spelling and the player's order.
 public struct CollectionPage: Sendable {
     public let category: CollectionNote.Category

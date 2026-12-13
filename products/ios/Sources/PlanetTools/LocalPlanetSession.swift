@@ -28,6 +28,7 @@ public struct LocalPlanetSession: Sendable {
         public let text: String
         public let collection: CollectionNote.Category?
         public let wantedCategory: CollectionNote.Category?
+        public let search: CollectionSearch?
         public let nextOffset: Int?
         public let outing: CreatureOutingSelection?
         public let nextPriceChange: Date?
@@ -203,6 +204,7 @@ public struct LocalPlanetSession: Sendable {
         var lines: [String] = []
         var collection: CollectionNote.Category?
         var wantedCategory: CollectionNote.Category?
+        let search = name == CollectionTools.list.name ? try CollectionTools.selection(arguments ?? [:]).search : nil
         var nextOffset: Int?
         var outing: CreatureOutingSelection?
         var nextPriceChange: Date?
@@ -226,7 +228,8 @@ public struct LocalPlanetSession: Sendable {
             }
         }
         return Reply(text: lines.joined(separator: "\n"), collection: collection,
-                     wantedCategory: wantedCategory, nextOffset: nextOffset, outing: outing, nextPriceChange: nextPriceChange)
+                     wantedCategory: wantedCategory, search: search, nextOffset: nextOffset,
+                     outing: outing, nextPriceChange: nextPriceChange)
     }
 
     public static func open(for role: PlanetReading.Role, readings: [PlanetReading],

@@ -28,6 +28,8 @@ If you’re looking for a fish while Dishes is closest to completion, choose **P
 
 Open **Ask the journal → What am I looking for?** to search offline. Choose **Wanted** or **Discovered**, pick a category or type a clue. You can combine these filters with a report date. Use **Next reports** and **Previous reports** to read five matches at a time. Changing a filter starts again at the first match.
 
+Choose **My collection notes** from a search answer to edit the matches. The list includes every match on this planet across all pages, with the same clue, status, category and date. **Clear filters** shows the rest of the journal. If you filtered only by date, use **Show all dates**. Going back keeps the original search and reads your edits. Planet chat also carries the filters when it uses the collection search tool.
+
 For assistants, the local MCP collection list returns ten matches by default. Keep the same filters and pass the last report number as `offset` to continue. For example, after reports 1–10 of 24, use `offset=10`. Set `limit` to choose a different page size.
 
 Try “I want to find Blue fin in Creatures. Remember to check by the pond.” Later, say “I discovered Blue fin in Creatures.” The assistant can use **What am I looking for?** to check personal records. First-move suggestions favor a wanted entry in the current focus category, then the most recently updated want. These reports never fill gaps in the official totals or count as completed goals.
