@@ -380,7 +380,7 @@ public struct LocalPlanetSession: Sendable {
                                "properties": ["since": ["type": "string", "format": "date-time"], "source": ["type": "string"]]],
                  annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "latest_planet_reading", title: "What’s in my latest planet reading?",
-                 description: "Read this planet’s latest saved profile, resident and Omnidex counters with their source and date. Use for level, activity, and collection totals.",
+                 description: "Read the latest saved profile, resident and Omnidex counters with their source and date. Includes registration, last login and status at observation when reported. Never infer current presence.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         ]
         let calendar = Tool(name: "get_web_check_in_calendar", title: "What are this month’s web rewards?",
@@ -844,6 +844,11 @@ public struct LocalPlanetSession: Sendable {
     private static func describe(_ reading: PlanetReading?) -> String {
         guard let reading else { return "There are no saved readings for this planet." }
         var lines = ["\(reading.source) · \(reading.observedAt.ISO8601Format())"]
+        if let date = reading.activity.registeredAt { lines.append("Registered: \(date.ISO8601Format())") }
+        if let date = reading.activity.lastLoginAt { lines.append("Last login reported: \(date.ISO8601Format())") }
+        if let online = reading.activity.onlineAtObservation {
+            lines.append("At observation only: \(online ? "online" : "offline"). Current status unknown.")
+        }
         if reading.counters.isEmpty {
             lines.append("This reading includes no recognized progress counters.")
         } else {

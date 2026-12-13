@@ -1,5 +1,5 @@
 // Runs on request in WebKit's isolated client world on the official Planet Card.
-// Only return the dated game counters the local journal understands.
+// Only return the progress and dated activity fields shown in the review.
 async function readDisplayedCard() {
     const origin = "https://act.hoyolab.com";
     const path = "/app/hyg-game-record/index.html";
@@ -35,6 +35,12 @@ async function readDisplayedCard() {
         if (typeof value === "string" && /^\d+$/.test(value)) value = Number(value);
         return Number.isSafeInteger(value) && value >= 0 ? value : null;
     }
+    function activityTime(value) {
+        const seconds = count(value);
+        // The profile uses Unix seconds. Ignore absent dates and millisecond values.
+        if (!seconds || seconds > 253402300799) return undefined;
+        return new Date(seconds * 1000).toISOString();
+    }
     const facts = {};
     for (const [section, target] of resources) {
         let data;
@@ -48,6 +54,12 @@ async function readDisplayedCard() {
         if (section === "profile" && typeof data.main_land_name === "string") {
             facts.profile = {level: count(data.level), tree_level: count(data.planet_tree_level),
                              active_days: count(data.cumulative_login_days)};
+            const activity = {
+                registered_at: activityTime(data.register_time),
+                last_login_at: activityTime(data.last_login_time),
+                online_at_observation: typeof data.is_online === "boolean" ? data.is_online : undefined
+            };
+            if (Object.values(activity).some(value => value !== undefined)) facts.profile.activity = activity;
         }
         if (section === "omnidex" && data.codex) {
             const codex = data.codex;

@@ -24,6 +24,13 @@ extension PlanetReading {
         if !categories.isEmpty {
             sections["omnidex", default: [:]]["categories"] = categories.sorted { $0.key < $1.key }.map(\.value)
         }
+        if !activity.isEmpty {
+            var profile: [String: Any] = [:]
+            profile["registered_at"] = activity.registeredAt.map(Self.exportTimestamp)
+            profile["last_login_at"] = activity.lastLoginAt.map(Self.exportTimestamp)
+            profile["online_at_observation"] = activity.onlineAtObservation
+            sections["profile", default: [:]]["activity"] = profile
+        }
         if let roster {
             sections["neighbors"] = ["entries": roster.names.map { ["npc_name": $0] },
                                      "returned_count": roster.names.count + roster.unnamedCount]

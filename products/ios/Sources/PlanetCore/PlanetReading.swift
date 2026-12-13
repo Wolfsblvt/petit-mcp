@@ -12,11 +12,21 @@ public struct PlanetReading: Decodable, Equatable, Sendable {
         }
     }
 
+    /// What the profile reported at this observation, never live presence.
+    public struct Activity: Codable, Equatable, Sendable {
+        public internal(set) var registeredAt: Date?
+        public internal(set) var lastLoginAt: Date?
+        public internal(set) var onlineAtObservation: Bool?
+
+        public var isEmpty: Bool { registeredAt == nil && lastLoginAt == nil && onlineAtObservation == nil }
+    }
+
     public let role: Role
     public let source: String
     public let observedAt: Date
     public let counters: [String: Int]
     public let roster: ResidentRoster?
+    public let activity: Activity
 
     /// Display a stored counter consistently in the journal and local tool answers.
     public static func counterLabel(_ key: String) -> String {
@@ -24,12 +34,14 @@ public struct PlanetReading: Decodable, Equatable, Sendable {
             .replacingOccurrences(of: ".", with: " · ").replacingOccurrences(of: "_", with: " ").capitalized
     }
 
-    init(role: Role, source: String, observedAt: Date, counters: [String: Int], roster: ResidentRoster? = nil) {
+    init(role: Role, source: String, observedAt: Date, counters: [String: Int], roster: ResidentRoster? = nil,
+         activity: Activity = .init()) {
         self.role = role
         self.source = source
         self.observedAt = observedAt
         self.counters = counters
         self.roster = roster
+        self.activity = activity
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -49,6 +61,7 @@ public struct PlanetReading: Decodable, Equatable, Sendable {
         let facts = try fields.decode(CardFacts.self, forKey: .facts)
         counters = facts.counters
         roster = facts.roster
+        activity = facts.activity
     }
 
     /// Parse a journal timestamp with its UTC offset, retaining fractional seconds.
@@ -82,6 +95,9 @@ private struct ObservedCount: Decodable {
 private struct CardFacts: Decodable {
     let counters: [String: Int]
     let roster: ResidentRoster?
+    let activity: PlanetReading.Activity
+    private enum Profile: String, CodingKey { case activity }
+    private enum ActivityKey: String, CodingKey { case registered_at, last_login_at, online_at_observation }
     private enum Sections: String, CodingKey { case profile, record_card, omnidex, neighbors }
     private enum Omnidex: String, CodingKey { case categories }
     private struct Category: Decodable {
@@ -93,6 +109,15 @@ private struct CardFacts: Decodable {
 
     init(from decoder: Decoder) throws {
         let sections = try decoder.container(keyedBy: Sections.self)
+        let profile = try? sections.nestedContainer(keyedBy: Profile.self, forKey: .profile)
+        let details = try? profile?.nestedContainer(keyedBy: ActivityKey.self, forKey: .activity)
+        func date(_ key: ActivityKey) -> Date? {
+            guard let stamp = try? details?.decode(String.self, forKey: key),
+                  let instant = PlanetReading.instant(stamp), instant.timeIntervalSince1970 > 0 else { return nil }
+            return instant
+        }
+        activity = .init(registeredAt: date(.registered_at), lastLoginAt: date(.last_login_at),
+                         onlineAtObservation: try? details?.decode(Bool.self, forKey: .online_at_observation))
         roster = (try? sections.decode(CardNeighbors.self, forKey: .neighbors))?.roster
         var result: [String: Int] = [:]
         let fields: [(Sections, [String])] = [

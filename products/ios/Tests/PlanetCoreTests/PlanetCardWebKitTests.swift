@@ -27,10 +27,11 @@ final class PlanetCardWebKitTests: XCTestCase {
         let reader = try String(contentsOf: root.appendingPathComponent("App/read-planet-card.js"), encoding: .utf8)
         // Only the provider transport is simulated. The DOM, origin, content world, bridge and storage are real.
         let provider = """
-            const performance = {getEntriesByType: () => [{name:
-              'https://sg-act-public-api.hoyolab.com/event/game_record_hyg/api/hyg/index?uid=100000001&region=test_region'}]};
-            const fetch = async () => ({ok: true, json: async () => ({retcode: 0, data: {codex: {
-              list: [{codex_type: 3, cur: 7, total: 8}]}}})});
+            const performance = {getEntriesByType: () => ['index', 'role/basicInfo'].map(section => ({name:
+              'https://sg-act-public-api.hoyolab.com/event/game_record_hyg/api/hyg/' + section + '?uid=100000001&region=test_region'}))};
+            const fetch = async url => ({ok: true, json: async () => ({retcode: 0,
+              data: url.pathname.endsWith('/index') ? {codex: {list: [{codex_type: 3, cur: 7, total: 8}]}}
+                : {main_land_name: 'Omitted', register_time: 1700000000, last_login_time: '1700000300', is_online: false}})});
 
             """
         let raw = try await browser.callAsyncJavaScript(provider + reader, arguments: [:], in: nil, contentWorld: .defaultClient)
@@ -46,6 +47,9 @@ final class PlanetCardWebKitTests: XCTestCase {
         let reopened = try PlanetHistory(accountID: account, directory: directory)
         let role = PlanetReading.Role(uid: "100000001", server: "test_region")
         let saved = try reopened.readings(for: role)
+        XCTAssertEqual(saved.first?.activity.onlineAtObservation, false)
+        XCTAssertEqual(saved.first?.activity.registeredAt, Date(timeIntervalSince1970: 1700000000))
+        XCTAssertEqual(saved.first?.activity.lastLoginAt, Date(timeIntervalSince1970: 1700000300))
         XCTAssertEqual(saved.first?.counters, ["omnidex.categories.dishes.collected": 7, "omnidex.categories.dishes.total": 8])
 
         let goals = PlayGoalJournal()
@@ -53,7 +57,11 @@ final class PlanetCardWebKitTests: XCTestCase {
         try await goals.save(PlayGoal(title: "Device-only errand"), in: .personal)
         let session = try await LocalPlanetSession.open(for: role, readings: saved, goals: goals, journalID: reopened.accountID)
         let answer = try await session.answer("plan_play_session", availableMinutes: 15)
+        let profile = try await session.answer("latest_planet_reading")
         await session.close()
+        XCTAssertTrue(profile.contains("Last login reported: 2023-11-14T22:18:20Z"), profile)
+        XCTAssertTrue(profile.contains("At observation only: offline. Current status unknown."))
+        XCTAssertFalse(answer.contains("Last login"))
         XCTAssertTrue(answer.contains("Water seedlings"))
         XCTAssertTrue(answer.contains("5 min left"))
         XCTAssertTrue(answer.contains("7 of 8"))

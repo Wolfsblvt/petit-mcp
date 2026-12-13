@@ -68,15 +68,23 @@ public final class PlanetHistory {
         let previous = try existing.map(Self.reading)
         let counters = (previous?.counters ?? [:]).merging(reading.counters) { _, latest in latest }
         let roster = reading.roster ?? previous?.roster
-        if let previous, previous.counters == counters && previous.roster == roster { return }
+        let activity = PlanetReading.Activity(
+            registeredAt: reading.activity.registeredAt ?? previous?.activity.registeredAt,
+            lastLoginAt: reading.activity.lastLoginAt ?? previous?.activity.lastLoginAt,
+            onlineAtObservation: reading.activity.onlineAtObservation ?? previous?.activity.onlineAtObservation)
+        if let previous, previous.counters == counters && previous.roster == roster && previous.activity == activity { return }
         let row = existing ?? NSEntityDescription.insertNewObject(forEntityName: "Reading", into: context)
         row.setValue(reading.role.uid, forKey: "uid")
         row.setValue(reading.role.server, forKey: "server")
         row.setValue(reading.source, forKey: "source")
         row.setValue(reading.observedAt, forKey: "observedAt")
         let encoder = JSONEncoder()
-        let data = try roster.map { try encoder.encode(StoredFacts(counters: counters, roster: $0)) }
-            ?? encoder.encode(counters)
+        let data: Data
+        if roster == nil && activity.isEmpty {
+            data = try encoder.encode(counters)
+        } else {
+            data = try encoder.encode(StoredFacts(counters: counters, roster: roster, activity: activity.isEmpty ? nil : activity))
+        }
         row.setValue(data, forKey: "counters")
     }
 
@@ -128,7 +136,8 @@ public final class PlanetHistory {
     // Counter-only readings retain the original journal's flat dictionary representation.
     private struct StoredFacts: Codable {
         let counters: [String: Int]
-        let roster: ResidentRoster
+        let roster: ResidentRoster?
+        let activity: PlanetReading.Activity?
     }
 
     private static func reading(_ row: NSManagedObject) throws -> PlanetReading {
@@ -138,7 +147,8 @@ public final class PlanetHistory {
         let decoder = JSONDecoder()
         let role = PlanetReading.Role(uid: uid, server: server)
         if let facts = try? decoder.decode(StoredFacts.self, from: data) {
-            return PlanetReading(role: role, source: source, observedAt: date, counters: facts.counters, roster: facts.roster)
+            return PlanetReading(role: role, source: source, observedAt: date, counters: facts.counters,
+                                 roster: facts.roster, activity: facts.activity ?? .init())
         }
         return PlanetReading(role: role, source: source, observedAt: date, counters: try decoder.decode([String: Int].self, from: data))
     }

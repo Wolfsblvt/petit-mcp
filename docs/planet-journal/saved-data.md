@@ -10,6 +10,8 @@ To try reading directly, choose **Open HoYoLAB Planet Card**, sign in on the pro
 
 **Import progress readings** reads the Planet Card and Chronicle observations from a `petit-data export-readings` JSON file through Files.
 
+When the provider supplies them, **Profile activity** shows the registration date, last login and whether the profile was online at the time of the reading. Review these fields before saving a card or open a date under **Saved readings**. The app shows dates in your device time zone. **What’s in my latest planet reading?** reports times in UTC for the latest reading only. A past status cannot tell you who is online now or how long a session lasted.
+
 ## Compare two readings
 
 On the sample planet, open the oldest **Synthetic Planet Card**. Compare it with the latest reading to see the warning about mixed sources. Go back and choose **Compare with latest from Synthetic Planet Card**. Dishes rose from six to seven. Expand **Unfinished collections with the same count** to see Plants at three of eight on both cards.
@@ -37,7 +39,7 @@ To move a saved plan to another installation, open **My play plan → Transfer p
 
 For a planet, **Save both files in Planet Journal** saves a copy of the readings and the play plan in **Files → On My iPhone → Planet Journal**. The two JSON files share a timestamp. Check that the app shows both names. If only the readings could be written, keep that file and export the plan separately. These files contain your planet ID and personal progress. Keep them private and move both to the new device before removing the old app.
 
-To choose another location for the readings, use **Export this planet’s readings to Files** on the same screen. This second file holds the selected planet’s saved dates, sources, progress counters and observed resident rosters. You can keep these exports in **On My iPhone → Planet Journal** and share them from Files, or save them to another private location. On the new installation, choose **Import progress readings** from the journal home screen. In Files, use **Browse** to open the folder where you saved or received the readings file. Select it to add the planet under **Imported planets**.
+To choose another location for the readings, use **Export this planet’s readings to Files** on the same screen. This second file holds the selected planet’s saved dates, sources, progress counters, observed resident rosters and any profile activity, including login times. You can keep these exports in **On My iPhone → Planet Journal** and share them from Files, or save them to another private location. On the new installation, choose **Import progress readings** from the journal home screen. In Files, use **Browse** to open the folder where you saved or received the readings file. Select it to add the planet under **Imported planets**.
 
 Open the matching planet’s plan or **My play plan** for device goals. Choose **Import a plan from Files**, select the play-plan file, review the two summaries and tap **Restore this plan** to replace the selected plan. The file includes any saved checklist and checkmarks. Restoring a file without one clears the current checklist. Export the current version first if you want to keep both. Other planets keep their own plans. Market observations and website sign-ins live separately.
 

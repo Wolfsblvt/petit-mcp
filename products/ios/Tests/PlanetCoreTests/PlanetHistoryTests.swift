@@ -178,6 +178,37 @@ final class PlanetHistoryTests: XCTestCase {
         XCTAssertGreaterThan(results[0].observedAt, results[2].observedAt)
     }
 
+    func testActivityExtendsOnlyTheSameObservationAndTravelsWithTheReading() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let account = UUID()
+        let role = PlanetReading.Role(uid: "7", server: "fixture")
+        func reading(_ time: String, _ activity: String) throws -> PlanetReading {
+            let json = #"""
+            {"role":{"uid":"7","server":"fixture"},"source":"Card","observed_at":"\#(time)",
+             "facts":{"profile":{"level":2,"activity":\#(activity)}}}
+            """#
+            return try JSONDecoder().decode(PlanetReading.self, from: Data(json.utf8))
+        }
+        let stamp = "2026-01-03T10:00:00Z"
+        let earlier = try reading(stamp, #"{"registered_at":"2025-01-01T04:00:00+02:00","online_at_observation":true}"#)
+        let partial = try reading(stamp, #"{"last_login_at":"2026-01-03T09:00:00.123456Z","online_at_observation":false}"#)
+        let newer = try reading("2026-01-03T11:00:00Z", #"{"registered_at":0,"last_login_at":"unknown","online_at_observation":"false"}"#)
+        let original = try PlanetHistory(accountID: account, directory: directory)
+        try original.remember([earlier, partial, newer])
+        let saved = try PlanetHistory(accountID: account, directory: directory).readings(for: role)
+        XCTAssertEqual(saved.count, 2)
+        XCTAssertTrue(try XCTUnwrap(saved.first).activity.isEmpty)
+        let merged = try XCTUnwrap(saved.last)
+        XCTAssertEqual(merged.counters, ["profile.level": 2])
+        XCTAssertEqual(merged.activity.registeredAt, PlanetReading.instant("2025-01-01T02:00:00Z"))
+        XCTAssertEqual(merged.activity.lastLoginAt, PlanetReading.instant("2026-01-03T09:00:00.123456Z"))
+        XCTAssertEqual(merged.activity.onlineAtObservation, false)
+        let destination = try PlanetHistory(accountID: UUID(), directory: directory)
+        try destination.importProgress(PlanetReading.exportProgress(for: role, in: saved))
+        XCTAssertEqual(try destination.readings(for: role), saved)
+    }
+
     func testReopenedRosterRetainsNamesAcrossPartialImportsAndAcceptsAnExplicitEmptyList() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

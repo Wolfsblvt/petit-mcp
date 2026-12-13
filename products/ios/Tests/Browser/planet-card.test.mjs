@@ -9,7 +9,7 @@ const page = new URL("https://act.hoyolab.com/app/hyg-game-record/index.html");
 const api = "https://sg-act-public-api.hoyolab.com/event/game_record_hyg/api/hyg/";
 const uid = "100000001";
 
-async function visit({origin = page, regions = ["test_region"], changeRole = false, declined = false} = {}) {
+async function visit({origin = page, regions = ["test_region"], changeRole = false, declined = false, profile = {}} = {}) {
     let displayed = uid;
     const card = {getClientRects: () => [1], querySelector: () => ({textContent: "UID：" + displayed})};
     const document = {querySelectorAll: () => [card]};
@@ -25,7 +25,7 @@ async function visit({origin = page, regions = ["test_region"], changeRole = fal
         if (changeRole) displayed = "200000002";
         const data = url.pathname.endsWith("/index")
             ? {codex: {list: [{codex_type: 3, cur: "7", total: 8}], total_progress: {cur: 7, total: 8}}}
-            : {main_land_name: "Unexported private name", level: "24", is_online: true};
+            : {main_land_name: "Unexported private name", level: "24", ...profile};
         return {ok: true, json: async () => ({retcode: declined ? -1 : 0, data})};
     }
     const result = await read(origin, document, {getEntriesByType: () => resources}, fetch);
@@ -41,6 +41,15 @@ test("the reviewed card contains the displayed role and only supported progress"
     assert.deepEqual(facts.profile, {level: 24, tree_level: null, active_days: null});
     assert.deepEqual(facts.omnidex.categories, [{type_id: 3, collected: 7, total: 8}]);
     assert.equal(JSON.stringify(result).includes("private name"), false);
+});
+
+test("activity retains a dated false flag without treating unknown or zero times as login dates", async () => {
+    const {result} = await visit({profile: {is_online: false, register_time: "1700000000", last_login_time: 1700000300}});
+    assert.deepEqual(result.reading.facts.profile.activity, {
+        registered_at: "2023-11-14T22:13:20.000Z", last_login_at: "2023-11-14T22:18:20.000Z", online_at_observation: false
+    });
+    const missing = await visit({profile: {is_online: "false", register_time: 0, last_login_time: "1700000000000"}});
+    assert.equal(missing.result.reading.facts.profile.activity, undefined);
 });
 
 test("a different page or ambiguous region cannot initiate reads", async () => {

@@ -112,7 +112,7 @@ struct PlanetJournalView: View {
                                         select: importReadings, choosing: $choosingFile)
                         .disabled(loading || importing)
                 } footer: {
-                    Text("Choose a Petit Planet readings export from Files to save progress and resident rosters on this device.")
+                    Text("Import progress, resident rosters and any profile activity from a readings file, including login times and status when checked.")
                 }
                 Section {
                     if !planets.isEmpty {
@@ -425,6 +425,7 @@ private struct PlanetTimeline: View {
                                     }
                                 }
                             }
+                            ProfileActivitySection(activity: card.activity)
                             ForEach(card.counters.keys.sorted(), id: \.self) { key in
                                 LabeledContent(PlanetReading.counterLabel(key), value: String(card.counters[key, default: 0]))
                             }

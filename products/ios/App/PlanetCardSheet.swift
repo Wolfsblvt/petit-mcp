@@ -2,7 +2,32 @@ import PlanetCore
 import SwiftUI
 import WebKit
 
-/// Keep sign-in inside the provider's page. The native app receives only a reviewed progress reading.
+/// The review and the saved reading show the same dated facts.
+struct ProfileActivitySection: View {
+    let activity: PlanetReading.Activity
+
+    var body: some View {
+        if !activity.isEmpty {
+            Section {
+                if let date = activity.registeredAt {
+                    LabeledContent("Registered", value: date.formatted())
+                }
+                if let date = activity.lastLoginAt {
+                    LabeledContent("Last login", value: date.formatted())
+                }
+                if let online = activity.onlineAtObservation {
+                    LabeledContent("When checked", value: online ? "Online" : "Offline")
+                }
+            } header: {
+                Text("Profile activity")
+            } footer: {
+                Text("As reported on this reading. Times use your device time zone. This does not show current presence.")
+            }
+        }
+    }
+}
+
+/// Keep sign-in inside the provider's page. The native app receives only the fields available for review.
 @MainActor
 private final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     let view = WKWebView()
@@ -96,6 +121,7 @@ struct PlanetCardSheet: View {
                             LabeledContent("Region", value: reviewed.role.server)
                             LabeledContent("Observed", value: reviewed.observedAt.formatted())
                         }
+                        ProfileActivitySection(activity: reviewed.activity)
                         Button("Save to this device") {
                             busy = true
                             Task { @MainActor in
