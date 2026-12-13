@@ -207,7 +207,10 @@ final class JournalNavigationTests: XCTestCase {
                     folder.exists || (container.exists && container.isHittable)
                 }, object: nil)
                 XCTAssertEqual(XCTWaiter.wait(for: [destination], timeout: 25), .completed, app.debugDescription)
-                if !folder.exists { container.tap() }
+                if !folder.exists {
+                    // The cell includes the name and item count. Aim inside its folder icon.
+                    container.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
+                }
                 XCTAssertTrue(folder.waitForExistence(timeout: 10), app.debugDescription)
             }
             save.tap()
@@ -901,6 +904,8 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testAskForTheNextActivityFromLocalTools() {
+        // The first hosted iOS 27 launch took 153 seconds before automation connected.
+        executionTimeAllowance = 300
         let app = XCUIApplication()
         openSamplePlanet(in: app)
         let questions = app.buttons["Ask about this planet"]
