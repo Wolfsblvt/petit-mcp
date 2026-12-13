@@ -19,7 +19,7 @@ public struct GatheringGuide: Sendable {
             lines.append(stop.name)
             lines += stop.options
         }
-        if !otherClues.isEmpty { lines += ["Without a listed stop"] + otherClues }
+        if !otherClues.isEmpty { lines += ["Other sources and items to check"] + otherClues }
         return lines.joined(separator: "\n")
     }
 }
@@ -36,8 +36,9 @@ private struct PlaceEntry: Decodable, Sendable {
 
     var methods: [String] {
         (extra ?? []).compactMap { fact in
-            guard let label = fact.label.eng, let value = fact.value.eng, !value.isEmpty,
-                  ["Grows on", "Picked from", "Grown from", "Obtained from", "Found in"].contains(label) else { return nil }
+            guard let label = fact.label.eng, let value = fact.value.eng, !value.isEmpty else { return nil }
+            if label == "How to get" { return value }
+            guard ["Grows on", "Picked from", "Grown from", "Obtained from", "Found in"].contains(label) else { return nil }
             return label + " " + value
         }
     }
@@ -71,24 +72,33 @@ extension RecipeGuide {
         } else {
             items = try await entities(itemIDs)
         }
+        // Several grades can grow from the same seed. Show that clue once per slot.
+        func summary(_ choices: [RecipeIngredient]) -> String {
+            let groups = Dictionary(grouping: choices) { item in
+                items[item.id]?.methods.joined(separator: " · ") ?? ""
+            }
+            return groups.keys.sorted().map { method in
+                let names = (groups[method] ?? []).map(\.name).joined(separator: " or ")
+                return method.isEmpty ? names : names + " (" + method + ")"
+            }.joined(separator: " or ")
+        }
         var options: [String: [String]] = [:]
         var other: [String] = []
         for gap in packing.gaps {
             let label = "\(gap.goal) · \(gap.remaining) × \(gap.slot.label)"
-            var byPlace: [String: [String]] = [:]
-            var unplaced: [String] = []
+            var byPlace: [String: [RecipeIngredient]] = [:]
+            var unplaced: [RecipeIngredient] = []
             for choice in gap.slot.choices {
                 let entry = items[choice.id]
-                let methods = entry?.methods ?? []
-                let clue = ([choice.name] + methods).joined(separator: " · ")
                 let locations = Set((entry?.locations ?? []).map(\.id))
-                if locations.isEmpty { unplaced.append(clue) }
-                for id in locations { byPlace[id, default: []].append(clue) }
+                if locations.isEmpty { unplaced.append(choice) }
+                for id in locations { byPlace[id, default: []].append(choice) }
             }
             for (id, clues) in byPlace {
-                options[id, default: []].append(label + " — " + clues.joined(separator: " or "))
+                let description = summary(clues)
+                options[id, default: []].append(description == gap.slot.label ? label : label + " — " + description)
             }
-            if !unplaced.isEmpty { other.append(label + " — " + unplaced.joined(separator: " or ")) }
+            if !unplaced.isEmpty { other.append(label + " — " + summary(unplaced)) }
         }
         var names: [String: String] = [:]
         if sample {

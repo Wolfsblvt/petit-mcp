@@ -53,7 +53,10 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
             body = #"[{"id":"planetoid.lake","name":{"eng":"Lake"}},{"id":"planetoid.orchard","name":{"eng":"Orchard"}}]"#
             status = 200
         } else if url.path == "/v1/entities", fields == ["langs": "eng", "ids": "forage.77"] {
-            body = #"[{"id":"forage.77","extra":[{"label":{"eng":"Picked from"},"value":{"eng":"Berry bush"}}]}]"#
+            body = """
+            [{"id":"forage.77","extra":[{"label":{"eng":"Picked from"},"value":{"eng":"Berry bush"}},
+            {"label":{"eng":"How to get"},"value":{"eng":"Corner shop · 10 Dough"}}]}]
+            """
             status = 200
         } else if url.path == "/v1/recipe/fruit-tart", fields == ["langs": "eng"] {
             body = """
@@ -129,6 +132,7 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(places.stops.isEmpty)
         XCTAssertTrue(places.report.contains("1 × Fruit"), places.report)
         XCTAssertTrue(places.report.contains("Picked from Berry bush"), places.report)
+        XCTAssertTrue(places.report.contains("Corner shop · 10 Dough"), places.report)
         XCTAssertFalse(places.report.contains("local.secret"))
     }
 

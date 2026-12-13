@@ -265,7 +265,7 @@ private struct GatheringStopsView: View {
                     }
                 }
                 if !guide.otherClues.isEmpty {
-                    Section("Without a listed stop") {
+                    Section("Other sources and items to check") {
                         ForEach(guide.otherClues.indices, id: \.self) { Text(guide.otherClues[$0]) }
                     }
                 }
