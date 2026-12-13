@@ -1114,6 +1114,18 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await answer(reader, "get_observed_changes", cards))["changes"][0]["delta"], 4)
                 brief = await answer(reader, "get_returning_player_brief", {**role, "source": "HoYoLAB Battle Chronicle"})
                 self.assertEqual(brief["planet_progress"]["status"], "first_observation")
+                report = {**role, "state": "wanted", "entry_id": "fish.1", "name": "Blue fin",
+                          "note": "Try my pier", "observed_at": "2026-03-02T10:00:00Z"}
+                await answer(writer, "record_collection_entry", report)
+                await answer(writer, "record_collection_entry", {**report, **second_role, "name": "Other pond"})
+                await answer(other, "record_collection_entry", {**report, "name": "Other player"})
+                visit = {**role, "since": "2026-03-01T14:00:00+02:00"}
+                named = await answer(reader, "get_returning_player_brief", visit)
+                entries = named["collection_reports"]["entries"]
+                self.assertEqual([row["name"] for row in entries], ["Blue fin"])
+                self.assertNotIn("note", entries[0])
+                exact = {**role, "since": "2026-03-02T11:00:00+01:00"}
+                self.assertEqual((await answer(reader, "list_collection_entries", exact))["entries"], [])
                 result = await compare("2026-03-01T14:00:00+02:00")
                 self.assertEqual(result["changes"], [{"field": "omnidex.collected", "from": 5, "to": 9, "delta": 4}])
                 self.assertEqual(result["only_in_earlier"], ["omnidex.categories.plants.collected"])

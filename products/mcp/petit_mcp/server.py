@@ -16,7 +16,8 @@ from .journal import Journal
 from . import arbor, bag_names, daily_tasks, memos, seed_shopping, snowfall, wallet
 from .connection_status import connection_status, saved_check_in
 from .harvest import ConflictingHarvest, DoughTarget, Harvest, harvest_sale, include_harvest, include_recorded_harvest, planet_bag_sale, visit_crafts
-from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
+from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
+                         Name, Note, ReportOffset, recent_reports, target_suggestion)
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, compare_stock, observation_time, plan_from_records
 from .market import crop_quotes, include_price_watches, latest_market, saved_market, stock_matches, unix_seconds, watch_result
 from .planning import GoalEdits, Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, plan_goals, session_settings
@@ -328,9 +329,10 @@ def record_collection_page(uid: PlanetUid, server: Region, category: Category, s
 
 @mcp.tool(annotations=READ_LOCAL)
 def list_collection_entries(uid: PlanetUid, server: Region, state: EntryState | None = None, category: Category | None = None,
-                            limit: Annotated[int, Field(ge=1, le=200)] = 50, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
-    """List dated player records on this planet, optionally filtering by collection state and Omnidex category."""
-    return journal().collection_entries(uid, server, state, category, limit, offset)
+                            limit: Annotated[int, Field(ge=1, le=200)] = 50, offset: Annotated[int, Field(ge=0)] = 0,
+                            since: AwareDatetime | None = None) -> dict:
+    """List latest player reports with notes. Filter by state, category or reports strictly after since."""
+    return journal().collection_entries(uid, server, state, category, limit, offset, since=since)
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -521,6 +523,7 @@ class ReturningBrief(TypedDict):
     requested_since: str | None
     planet_progress: dict[str, Any]
     neighbor_roster: dict[str, Any]
+    collection_reports: dict[str, Any] | None
     home_crop_bids: dict[str, Any]
     home_shelves: dict[str, dict[str, Any]]
     coverage: str
@@ -528,14 +531,20 @@ class ReturningBrief(TypedDict):
 
 @mcp.tool(title="What changed since I last played?", annotations=READ_LOCAL, meta={"ui": {"resourceUri": CHANGES_VIEW}})
 def get_returning_player_brief(since: AwareDatetime | None = None, uid: PlanetUid | None = None,
-                               server: Region | None = None, source: ReadingSource | None = None) -> ReturningBrief:
-    """Compare progress, Neighbor names, home bids and shelves since a time or across the last two reads. Source filters only planet counters."""
+                               server: Region | None = None, source: ReadingSource | None = None,
+                               collection_offset: ReportOffset = 0) -> ReturningBrief:
+    """Compare progress, Neighbor names, bids and shelves. Give since for named player collection reports too.
+    Source filters only planet counters. For more reports keep the planet and since, and pass next_offset as collection_offset."""
     book = journal()
     card = get_saved_planet(uid, server)
+    reports = None
     if card.get("retrieval") == "saved_observation":
         role = card["role"]
         progress = {**book.changes(role["uid"], role["server"], since, source=source), "role": role, "source_filter": source}
         roster = {**book.changes(role["uid"], role["server"], since, neighbor_roster=True), "role": role}
+        if since:
+            page = book.collection_entries(role["uid"], role["server"], None, None, REPORT_PAGE_SIZE, collection_offset, since=since)
+            reports = recent_reports(page, collection_offset)
     else:
         progress = card
         roster = card
@@ -546,6 +555,7 @@ def get_returning_player_brief(since: AwareDatetime | None = None, uid: PlanetUi
             bids.extend(price_history.saved(db, 1, cutoff, inclusive=True))
     readings = price_history.combine(bids, book.imported_market("shop"), latest_market(private_dir(), "shop", None))
     return {"requested_since": since.isoformat() if since else None, "planet_progress": progress, "neighbor_roster": roster,
+            "collection_reports": reports,
             "home_crop_bids": price_history.bid_changes(readings, since),
             "home_shelves": {shelf: get_shop_stock_changes(shelf, since) for shelf in shop_stock.SHELVES},
             "coverage": "Each section compares its own dated observations. Shop data belongs to this player's "

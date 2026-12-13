@@ -28,7 +28,8 @@ from starlette.routing import Route
 from . import arbor, bag_names, checkin, crop_prices, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, snowfall, visits, wallet
 from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
-from .collection import Category, CollectionEntry, CollectionPage, EntryNames, EntryState, Name, Note, target_suggestion
+from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
+                         Name, Note, ReportOffset, recent_reports, target_suggestion)
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetUid, Region, bag_receipt, observation_time, plan_from_records
 from .harvest import ConflictingHarvest, DoughTarget, Harvest, harvest_sale, include_harvest, include_recorded_harvest, planet_bag_sale, visit_crafts
 from .market import include_price_watches
@@ -122,6 +123,7 @@ class WorkspaceBrief(TypedDict):
 
     requested_since: str | None
     planet_progress: dict
+    collection_reports: dict | None
     shop_status: Literal["selected", "choose_shop", "no_matching_shared_shop"]
     # FastMCP serializes missing optional fields as null in structuredContent.
     shops: NotRequired[list[dict] | None]
@@ -274,14 +276,16 @@ class CommunityJournal:
             recorded = {row["entry_id"] for row in await result.fetchall()}
         return page.receipt(recorded)
 
-    async def collection_entries(self, player, uid, server, state, category, limit, offset, *, creatures_only=False):
+    async def collection_entries(self, player, uid, server, state, category, limit, offset, *, creatures_only=False, since=None):
         async with self.connect() as conn:
             result = await conn.execute("""SELECT entry_id,name,state,category,note,observed_at FROM petit_collection_entries
                 WHERE issuer=%s AND player=%s AND uid=%s AND server=%s
                 AND (%s::text IS NULL OR state=%s) AND (%s::text IS NULL OR category=%s)
                 AND (NOT %s OR category='creatures' OR entry_id LIKE 'critter.%%')
+                AND (%s::timestamptz IS NULL OR observed_at>%s)
                 ORDER BY observed_at DESC,entry_id LIMIT %s OFFSET %s""",
-                (self.settings.issuer, player, uid, server, state, state, category, category, creatures_only, limit + 1, offset))
+                (self.settings.issuer, player, uid, server, state, state, category, category, creatures_only,
+                 since, since, limit + 1, offset))
             rows = await result.fetchall()
             return {"source": "player collection journal",
                     "entries": [{**row, "observed_at": row["observed_at"].isoformat()} for row in rows[:limit]],
@@ -919,9 +923,10 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_LOCAL)
     async def list_collection_entries(uid: PlanetUid, server: Region, state: EntryState | None = None, category: Category | None = None,
-                                      limit: Annotated[int, Field(ge=1, le=200)] = 50, offset: Annotated[int, Field(ge=0)] = 0) -> dict:
-        """List wanted or discovered entries from the selected planet in your collection journal."""
-        return await journal.collection_entries(player_subject(), uid, server, state, category, limit, offset)
+                                      limit: Annotated[int, Field(ge=1, le=200)] = 50, offset: Annotated[int, Field(ge=0)] = 0,
+                                      since: AwareDatetime | None = None) -> dict:
+        """List latest player reports with notes. Filter by state, category or reports strictly after since."""
+        return await journal.collection_entries(player_subject(), uid, server, state, category, limit, offset, since=since)
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_dish_discoveries(uid: PlanetUid, server: Region, chef_level: recipes.ChefLevel | None = None,
@@ -1333,18 +1338,25 @@ def application(settings: CommunitySettings, keys=None):
     @app.tool(title="What changed since I last played?", annotations=READ_LOCAL, meta={"ui": {"resourceUri": CHANGES_VIEW}})
     async def get_returning_player_brief(since: AwareDatetime | None = None, uid: PlanetUid | None = None,
                                          server: Region | None = None, shop_label: ShopLabel | None = None,
-                                         source: ReadingSource | None = None) -> WorkspaceBrief:
-        """Compare dated progress, home crop bids and shelves. Source filters planet counters independently of the shop."""
+                                         source: ReadingSource | None = None, collection_offset: ReportOffset = 0) -> WorkspaceBrief:
+        """Compare progress, bids and shelves. Give since for named player collection reports too.
+        Source filters only planet counters. For more reports keep the planet and since, and pass next_offset as collection_offset."""
         player = player_subject()
+        reports = None
         roles = await journal.planets(player)
         matches = [r for r in roles if (uid is None or uid == r["uid"]) and (server is None or server == r["server"])]
         if len(matches) == 1:
             role = {k: matches[0][k] for k in ("uid", "server")}
             progress = {**await journal.changes(player, role["uid"], role["server"], since, source),
                         "role": role, "source_filter": source}
+            if since:
+                page = await journal.collection_entries(player, role["uid"], role["server"], None, None,
+                                                        REPORT_PAGE_SIZE, collection_offset, since=since)
+                reports = recent_reports(page, collection_offset)
         else:
             progress = {"status": "choose_role" if matches else "no_matching_shared_planet", "roles": matches or roles}
         result = {"requested_since": since.isoformat() if since else None, "planet_progress": progress,
+                  "collection_reports": reports,
                   "coverage": "Each section compares its own dated player-shared readings. "
                               "A shop label has no inferred connection to a planet. Events between readings are unknown."}
         shops = await journal.shops(player)

@@ -9,7 +9,8 @@ import unittest
 from unittest.mock import patch
 
 from petit_mcp import play, price_history, shop_stock
-from petit_mcp.server import get_returning_player_brief, journal
+from petit_mcp.server import (get_returning_player_brief, journal, list_collection_entries,
+                              record_collection_entry, record_collection_page)
 
 
 class ReturningBrief(unittest.TestCase):
@@ -17,6 +18,46 @@ class ReturningBrief(unittest.TestCase):
         state = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch("petit_mcp.server.private_dir", return_value=Path(state)))
         self.book = journal()
+
+    def test_collection_reports_use_their_own_dates_and_latest_state_without_notes(self):
+        role = {"uid": "123", "server": "test"}
+        since = datetime.fromisoformat("2026-03-01T10:00:00+02:00")
+        later = datetime.fromisoformat("2026-03-01T08:00:00.000001Z")
+        for server in ("test", "second"):
+            self.book.remember({"role": {**role, "server": server, "nickname": "Fern"},
+                                "observed_at": since.isoformat(), "facts": {"omnidex": {"collected": 23}}})
+        record_collection_entry(uid="123", server="second", entry_id="fish.2", name="Other pond",
+                                state="wanted", observed_at=later)
+        record_collection_entry(**role, entry_id="fish.1", name="Fin", state="wanted", note="Private pier", observed_at=since)
+        record_collection_entry(**role, entry_id="fish.2", name="Eel", state="wanted", observed_at=since)
+        record_collection_page(**role, category="creatures", state="discovered", entries={"fish.1": "Blue fin"}, observed_at=later)
+        self.assertIsNone(get_returning_player_brief(since)["collection_reports"])
+        self.assertIsNone(get_returning_player_brief(**role)["collection_reports"])
+        brief = get_returning_player_brief(since, **role, source="HoYoLAB Battle Chronicle")
+        entries = brief["collection_reports"]["entries"]
+        self.assertEqual([(e["name"], e["state"]) for e in entries], [("Blue fin", "discovered")])
+        self.assertNotIn("note", entries[0])
+        self.assertNotIn("Private pier", str(brief))
+        self.assertIn("Discovered · Blue fin", play.display_changes(brief))
+        self.assertEqual(list_collection_entries(**role, state="wanted", since=since)["entries"], [])
+        self.assertEqual(list_collection_entries(**role, since=since)["entries"][0]["note"], "Private pier")
+
+    def test_terminal_can_page_past_a_batch_with_one_timestamp(self):
+        role = {"uid": "123", "server": "test"}
+        self.book.remember({"role": role, "observed_at": "2026-03-01T10:00:00Z", "facts": {"profile": {"level": 1}}})
+        record_collection_page(**role, category="plants", state="wanted", observed_at=datetime.fromisoformat("2026-03-02T10:00:00Z"),
+                               entries={f"plant.{i:02}": f"Orchid {i:02}" for i in range(26)})
+        args = ["changes", "--since", "2026-03-01T10:00:00Z"]
+        with redirect_stdout(StringIO()) as first:
+            play.main(args)
+        self.assertIn("Wanted · Orchid 24", first.getvalue())
+        self.assertNotIn("Orchid 25", first.getvalue())
+        self.assertIn("--collection-offset 25", first.getvalue())
+        with redirect_stdout(StringIO()) as second:
+            play.main([*args, "--collection-offset", "25"])
+        self.assertIn("Wanted · Orchid 25", second.getvalue())
+        self.assertIn("--collection-offset 0", second.getvalue())
+        self.assertNotIn("Orchid 24", second.getvalue())
 
     def test_comparisons_use_each_sources_baseline_and_require_a_matching_role(self):
         for day in (1, 2, 3, 4):

@@ -1120,6 +1120,11 @@ async def browser_specimen():
                     assert not await frame.locator("#task-search").is_visible()
 
                     save_visits(state)
+                    catches = {f"fish.{i:02}": f"River fish {i:02}" for i in range(27)}
+                    saved = await client.call_tool("record_collection_page", {
+                        **planets[0], "state": "discovered", "category": "creatures", "entries": catches,
+                        "observed_at": "2026-03-02T08:00:00Z"})
+                    assert not saved.isError
                     source = (await client.read_resource("ui://petit-planet/changes-v1.html")).contents[0].text
                     await page.evaluate("window.ready=false; window.requests=[]")
                     await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
@@ -1204,6 +1209,28 @@ async def browser_specimen():
                     assert "Wheat · 11 → 13" in await frame.locator("#shop").inner_text()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     assert await page.evaluate("requests.length") == 1
+                    await page.evaluate("window.requests=[]")
+
+                    # Paging the collection must not close history or silently accept a mismatched page.
+                    await frame.get_by_text("Discovered · River fish 00", exact=True).wait_for()
+                    await frame.get_by_role("button", name="Next reports").click()
+                    await page.wait_for_function("requests.length === 1")
+                    next_page = await page.evaluate("requests[0]")
+                    assert next_page["params"] == {"name": "get_returning_player_brief", "arguments": {
+                        **planets[0], **since, "source": None, "collection_offset": 25}}
+                    page_two = await client.call_tool(**next_page["params"])
+                    assert not page_two.isError
+                    await deliver(id=next_page["id"], result={"structuredContent": page_two.structuredContent})
+                    await frame.get_by_text("Discovered · River fish 26", exact=True).wait_for()
+                    assert await history.locator("li").first.is_visible()
+                    assert await page.evaluate("requests.length") == 1
+                    await frame.get_by_role("button", name="Previous reports").click()
+                    await page.wait_for_function("requests.length === 2")
+                    prev = await page.evaluate("requests[1]")
+                    assert prev["params"]["arguments"]["collection_offset"] == 0
+                    await deliver(id=prev["id"], result={"structuredContent": page_two.structuredContent})
+                    await frame.get_by_text("Couldn’t open this page. Try again.").wait_for()
+                    assert await frame.get_by_text("Discovered · River fish 26", exact=True).is_visible()
                     await page.evaluate("window.requests=[]")
 
                     # Shared shops have labels but no role. Choosing one must preserve the other.

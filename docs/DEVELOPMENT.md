@@ -250,6 +250,10 @@ Use `changes --source "HoYoLAB Planet Card"` or `changes --source "HoYoLAB Battl
 
 In the **What changed?** card, **Crop bids** shows when the latest price period ends. The label changes to **Bid period ended** when it closes. Historical prices stay visible. Open **Home price history** to see a grade’s earlier quotes, each with its own observation time and period end when available.
 
+To see named items, ask “Which catches did I report since Monday morning?” or run `uv run petit-plan changes --since 2026-03-02T08:00:00+01:00`. With a single matching planet, **Your collection reports** shows the latest report for each wanted or discovered item dated strictly after that time. A note edit can update the date. Earlier states and forgotten entries are unavailable. Omnidex totals alone never supply names.
+
+**Next reports** and **Previous reports** page through that planet’s journal without including notes. In the terminal, keep the same date and planet and use the displayed `--collection-offset`. On either MCP server, pass `collection_reports.next_offset` as `collection_offset` to `get_returning_player_brief`. The separate `list_collection_entries` tool accepts `since`, state and category filters and includes journal notes.
+
 The extracted folder contains `read-me.txt` with the local MCP client configuration. The collector and server use the same adjacent `Player` folder, or an explicit `PETIT_STATE_DIR`. Keep that folder when replacing the software. The distribution build takes application sources from the checkout and never needs a player's directory. This is a local Windows route. ChatGPT web and mobile still require remote service access.
 
 ## Catalogue provider

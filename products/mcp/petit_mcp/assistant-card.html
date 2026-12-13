@@ -199,6 +199,7 @@
         if (role && !samePlanet(role, args) && toolArguments?.crafts_before_sale !== originalCrafts) {
           args.crafts_before_sale = originalCrafts ?? null;
         }
+        if (toolArguments?.collection_offset && (!role || !samePlanet(role, args))) args.collection_offset = 0;
         if (role && !samePlanet(role, args) && toolArguments?.checklist) args.checklist = null;
         if (role && !samePlanet(role, args) && toolArguments?.plot) args.plot = null;
         if (role && !samePlanet(role, args) && toolArguments?.creature_outing) args.creature_outing = null;

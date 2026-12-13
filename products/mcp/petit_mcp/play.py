@@ -51,6 +51,17 @@ def display_changes(brief: dict) -> str:
         lines.append("Requested since " + observation_time(brief["requested_since"]))
     if role := plan.get("role"):
         lines.append(f"Planet {plain(role['uid'])} | {plain(role['server'])}")
+        reports = brief.get("collection_reports")
+        if reports and (reports["entries"] or reports["offset"]):
+            lines.extend(["", "Your collection reports", reports["coverage"]])
+            if not reports["entries"]:
+                lines.append("No reports on this page.")
+            for entry in reports["entries"]:
+                lines.append(f"   {entry['state'].capitalize()} · {plain(entry['name'])} · {plain(entry['entry_id'])}"
+                             f" · {observation_time(entry['observed_at'])}")
+            for label, key in [("Previous", "previous_offset"), ("Next", "next_offset")]:
+                if reports[key] is not None:
+                    lines.append(f"{label} reports · use the same command with --collection-offset {reports[key]}")
     else:
         roles = plan.get("roles", [])
         if roles:
@@ -1759,6 +1770,7 @@ def main(argv=None):
     commands = parser.add_subparsers(dest="command")
     changes = commands.add_parser("changes", help="Compare saved planet progress, Neighbors, crop bids and shop shelves")
     changes.add_argument("--source", choices=get_args(ReadingSource), help="Filter planet counters only")
+    changes.add_argument("--collection-offset", type=int, default=0, help="Skip this many collection reports after --since")
     changes.add_argument("--since", type=datetime.fromisoformat, metavar="TIMESTAMP",
                          help="Compare against the last reading at or before this time, including its UTC offset")
     recipe = commands.add_parser("recipe", help="See how many crafts your recorded bag covers and what to gather next")
@@ -1857,7 +1869,10 @@ def main(argv=None):
         if args.command == "changes":
             if args.since is not None and args.since.utcoffset() is None:
                 changes.error("--since requires a time zone, for example 2026-03-01T10:00:00+01:00")
-            print(display_changes(get_returning_player_brief(args.since, args.uid, args.server, source=args.source)))
+            if args.collection_offset < 0 or (args.collection_offset and args.since is None):
+                changes.error("Use a nonnegative --collection-offset with --since.")
+            print(display_changes(get_returning_player_brief(args.since, args.uid, args.server, source=args.source,
+                                                             collection_offset=args.collection_offset)))
         elif args.command == "recipe":
             role = selected_role(args, recipe)
             try:

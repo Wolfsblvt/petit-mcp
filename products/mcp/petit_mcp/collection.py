@@ -51,6 +51,20 @@ class CollectionEntry(BaseModel):
                 self.observed_at.astimezone(UTC).isoformat(timespec="microseconds"))
 
 
+REPORT_PAGE_SIZE = 25
+ReportOffset = Annotated[int, Field(ge=0)]
+
+
+def recent_reports(page: dict, offset: int) -> dict:
+    """Keep the player's own reports separate from counters and leave notes in the journal."""
+    fields = ("entry_id", "name", "state", "category", "observed_at")
+    return {"source": page["source"], "offset": offset, "next_offset": page["next_offset"],
+            "previous_offset": max(0, offset - REPORT_PAGE_SIZE) if offset else None,
+            "entries": [{field: row[field] for field in fields} for row in page["entries"]],
+            "coverage": "Latest player report per item after the requested time. A report can be a correction "
+                        "or a note edit. It does not establish a first discovery."}
+
+
 def target_suggestion(entry: dict) -> dict:
     """Use a player's stated target without claiming that the game has verified ownership."""
     return {"action": f"Look for {entry['name']}.", "source": "player collection journal",

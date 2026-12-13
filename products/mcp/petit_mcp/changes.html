@@ -101,6 +101,56 @@
       }
       return section;
     }
+    function collectionReports(reports, role, since) {
+      const section = element("section", "", "comparison");
+      const title = element("h2", "Your collection reports");
+      section.append(title, element("p", reports.coverage, "source"));
+      if (!reports.entries.length) section.append(element("p", "No reports on this page."));
+      const more = document.createElement("details");
+      const entries = reports.entries;
+      if (entries.length > 3) more.append(element("summary", "More reports (" + (entries.length - 3) + ")"));
+      for (const [index, entry] of entries.entries()) {
+        const label = entry.state === "wanted" ? "Wanted" : "Discovered";
+        const row = element("p", label + " · " + entry.name);
+        const facts = element("p", entry.entry_id + " · " + when(entry.observed_at), "source");
+        (index < 3 ? section : more).append(row, facts);
+      }
+      if (entries.length > 3) section.append(more);
+      if (reports.previous_offset == null && reports.next_offset == null) return section;
+      if (!hostCapabilities.serverTools) {
+        section.append(element("p", "Ask your assistant for another page of reports."));
+        return section;
+      }
+      const options = element("div", "", "options");
+      const notice = element("p", "", "source");
+      notice.setAttribute("role", "status");
+      for (const [text, offset] of [["Previous reports", reports.previous_offset], ["Next reports", reports.next_offset]]) {
+        if (offset == null) continue;
+        const button = element("button", text);
+        button.type = "button";
+        button.onclick = () => {
+          const id = nextId++;
+          const args = {...toolArguments, uid: role.uid, server: role.server, since, collection_offset: offset};
+          notice.textContent = "Reading your reports…";
+          setPending({id, onSearch(data) {
+            if (!matchesPlanet(data, role) || data.requested_since !== since || data.collection_reports?.offset !== offset) {
+              notice.textContent = "Couldn’t open this page. Try again.";
+              return;
+            }
+            const page = collectionReports(data.collection_reports, role, since);
+            section.replaceWith(page);
+            const heading = page.querySelector("h2");
+            heading.tabIndex = -1;
+            heading.focus();
+          }});
+          send({id, method: "tools/call", params: {name: toolName, arguments: args}});
+        };
+        options.append(button);
+      }
+      section.append(options, notice);
+      return section;
+    }
+
     function showHistory(report, crop, label, result) {
       result.replaceChildren();
       if (report?.status !== "ok" || report.item_id !== crop || report.label !== label ||
@@ -187,6 +237,10 @@
       });
       if (role) {
         planet.replaceChildren(comparison("Planet progress", progress));
+        const reports = brief.collection_reports;
+        if (reports && (reports.entries.length || reports.offset)) {
+          planet.append(collectionReports(reports, role, brief.requested_since));
+        }
         if (brief.neighbor_roster) planet.append(comparison("Neighbor names", brief.neighbor_roster));
       } else {
         const prompt = progress.status === "choose_role" ? "Choose a planet to compare your progress."
