@@ -1294,6 +1294,36 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Synthetic Chronicle"].waitForExistence(timeout: 10))
     }
 
+    func testBrowseReadingsByDayAndCompareAnOlderPair() {
+        let app = XCUIApplication()
+        openSamplePlanet(in: app)
+        openJournalRow("Browse all readings (3)", in: app)
+        openJournalRow("Filter by day", in: app)
+        guard app.datePickers.firstMatch.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        let rows = app.collectionViews.firstMatch.buttons
+        let cards = rows.matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic Planet Card"))
+        XCTAssertEqual(cards.count, 1)
+        openJournalRow("Show all dates", in: app)
+        XCTAssertEqual(cards.count, 2)
+        let source = rows.matching(NSPredicate(format: "label CONTAINS %@", "Reading source")).firstMatch
+        guard source.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        source.tap()
+        let sameSource = app.buttons["Synthetic Planet Card"]
+        guard sameSource.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        sameSource.tap()
+        XCTAssertFalse(rows.matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic Chronicle")).firstMatch.exists)
+        cards.firstMatch.tap()
+        openJournalRow("Compare with another reading", in: app)
+        guard app.navigationBars["Choose another reading"].waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        let older = cards.firstMatch
+        guard older.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        older.tap()
+        guard app.navigationBars["Reading changes"].waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        let changes = app.descendants(matching: .any)
+        XCTAssertTrue(changes.matching(NSPredicate(format: "label CONTAINS %@", "6 → 7")).firstMatch.exists)
+        XCTAssertFalse(changes.matching(NSPredicate(format: "label CONTAINS %@", "Synthetic Chronicle")).firstMatch.exists)
+    }
+
     func testFollowTheSampleTimelineIntoTheEarlierPair() {
         let app = XCUIApplication()
         openSamplePlanet(in: app)

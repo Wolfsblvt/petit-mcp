@@ -408,16 +408,16 @@ private struct PlanetTimeline: View {
                 }
             }
             Section("Saved readings") {
-                ForEach(cards.indices, id: \.self) { index in
+                ForEach(cards.indices.prefix(3), id: \.self) { index in
                     let card = cards[index]
                     NavigationLink {
                         SavedReadingView(card: card, timeline: cards)
                     } label: {
-                        VStack(alignment: .leading) {
-                            Text(card.source)
-                            Text(card.observedAt.formatted()).font(.caption).foregroundStyle(.secondary)
-                        }
+                        ReadingLabel(card: card)
                     }
+                }
+                if cards.count > 1 {
+                    NavigationLink("Browse all readings (\(cards.count))") { ReadingBrowser(cards: cards) }
                 }
             }
             if let role = cards.first?.role {
@@ -512,6 +512,79 @@ private struct CounterChanges: View {
     }
 }
 
+private struct ReadingLabel: View {
+    let card: PlanetReading
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            Text(card.source)
+            Text(card.observedAt.formatted(date: .abbreviated, time: .standard))
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Browse the open planet's newest-first history or pick the other end of a comparison.
+private struct ReadingBrowser: View {
+    let cards: [PlanetReading]
+    var comparing: PlanetReading?
+    @State private var source: String?
+    @State private var day: Date?
+    @Environment(\.calendar) private var calendar
+
+    var body: some View {
+        let candidates = cards.indices.filter { cards[$0] != comparing }
+        let sources = Set(candidates.map { cards[$0].source }).sorted()
+        let matching = candidates.filter { source == nil || cards[$0].source == source }
+        let visible = matching.filter { index in
+            day.map { calendar.isDate(cards[index].observedAt, inSameDayAs: $0) } ?? true
+        }
+        List {
+            if let comparing {
+                Section("Compare with") { ReadingLabel(card: comparing) }
+            }
+            Section {
+                if sources.count > 1 {
+                    Picker("Reading source", selection: $source) {
+                        Text("All sources").tag(nil as String?)
+                        ForEach(sources, id: \.self) { Text($0).tag(Optional($0)) }
+                    }
+                }
+                if let selectedDay = Binding($day) {
+                    DatePicker("Reading day", selection: selectedDay, displayedComponents: .date)
+                    Button("Show all dates") { day = nil }
+                } else if let first = matching.first {
+                    Button("Filter by day") { day = cards[first].observedAt }
+                }
+            }
+            Section("Readings (\(visible.count))") {
+                if visible.isEmpty {
+                    Text("No readings match. Try another day or show all dates.")
+                }
+                ForEach(visible, id: \.self) { index in
+                    let card = cards[index]
+                    NavigationLink {
+                        if let comparing {
+                            let older = card.observedAt < comparing.observedAt
+                            if let progress = try? PlanetProgress(earlier: older ? card : comparing,
+                                                                  latest: older ? comparing : card) {
+                                ReadingComparisonView(progress: progress)
+                            } else {
+                                Text("Choose two readings from the same planet.")
+                            }
+                        } else {
+                            SavedReadingView(card: card, timeline: cards)
+                        }
+                    } label: {
+                        ReadingLabel(card: card)
+                    }
+                }
+            }
+        }
+        .navigationTitle(comparing == nil ? "Saved readings" : "Choose another reading")
+    }
+}
+
 private struct SavedReadingView: View {
     let card: PlanetReading
     var timeline: [PlanetReading] = []
@@ -531,6 +604,9 @@ private struct SavedReadingView: View {
                         ReadingComparisonView(progress: same)
                     }
                 }
+            }
+            if timeline.count > 1 {
+                NavigationLink("Compare with another reading") { ReadingBrowser(cards: timeline, comparing: card) }
             }
             ProfileActivitySection(activity: card.activity)
             ForEach(card.counters.keys.sorted(), id: \.self) { key in

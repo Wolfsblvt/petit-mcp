@@ -20,6 +20,10 @@ Choose **Reading source** to compare only readings from one source. **Compare fr
 
 ## Compare two readings
 
+The planet page shows the three newest readings. With two or more readings, choose **Browse all readings** for the full list. **Filter by day** starts on the day of the latest matching reading. Choose a day in your local time zone or tap **Show all dates**. When several sources are available, **Reading source** narrows the list.
+
+Open a reading and choose **Compare with another reading**. Pick a second one from any date, even if both are older than your latest visit. The comparison puts the earlier reading first. If the timestamps match, the two readings can show different values without telling you which came first.
+
 On the sample planet, open the oldest **Synthetic Planet Card**. Compare it with the latest reading to see the warning about mixed sources. Go back and choose **Compare with latest from Synthetic Planet Card**. Dishes rose from six to seven. Expand **Unfinished collections with the same count** to see Plants at three of eight on both cards.
 
 From a journal answer or a chat that used your saved readings, choose **Open this reading** or **Open this comparison**. A comparison keeps the source and date selection used for that answer. Tap **From** or **To** to inspect either reading. If only one reading matches, choose another source or save a later reading before comparing.
