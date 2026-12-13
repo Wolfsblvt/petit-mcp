@@ -173,7 +173,7 @@ private struct SeedShoppingView: View {
                     HStack {
                         Text(name)
                         Spacer()
-                        TextField("Quantity", text: $counts[name, default: ""])
+                        TextField("Quantity", text: Binding(get: { counts[name] ?? "" }, set: { counts[name] = $0 }))
                             .keyboardType(.numberPad).multilineTextAlignment(.trailing)
                             .accessibilityLabel("Seeds for \(name)").focused($typing)
                     }
