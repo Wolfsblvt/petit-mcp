@@ -83,6 +83,12 @@ outing rain 22 if it is raining at 22:00 in game. The plan can suggest
 a later time and an islet. Type caught koi to record a discovery or
 wanted to see what remains. The weather and hour last for this visit.
 
+On one saved planet, type collect to add a personal target or discovery.
+Enter its name, choose a category and add a clue if you like. Pick Wanted
+or Discovered to save it. Press Enter at that last step to cancel.
+Use collection to read your notes, or collection Mint to filter by name.
+These notes work offline and leave the game's Omnidex totals alone.
+
 For any saved collection target, type found Mint and choose the matching
 number. Type rewant Mint to put it back on the wanted list. Leave off the
 name to see all candidates on this planet. Check the category and ID

@@ -13,6 +13,7 @@ from uuid import uuid4
 from pydantic import TypeAdapter, ValidationError, validate_call
 
 from . import catalogue, daily_tasks, farming, gathering, hunting, omnidex_rewards, recipes, seed_shopping, visits
+from .collection import Category
 from .harvest import ConflictingHarvest, Harvest, HarvestStack
 from .ingredients import BagCounts, PlanetRole
 from .market import unit_bid
@@ -22,7 +23,7 @@ from .server import (GoalId, edit_goal, find_dishes_from_my_bag, forget_crop_wat
                      journal, list_crop_watches, list_goals, list_ingredient_counts,
                      list_neighbor_visits, plan_harvest_sale, plan_neighbor_round, plan_recipe_from_journal, plan_seed_shopping,
                      record_bag_counts, record_named_bag_counts, record_neighbor_visit,
-                     plan_snowfall_keepsake, record_collection_page, save_goal, set_collection_state,
+                     plan_snowfall_keepsake, record_collection_entry, record_collection_page, save_goal, set_collection_state,
                      watch_crop_price, what_should_i_do_next)
 
 
@@ -1048,11 +1049,49 @@ def session_keepsake(query: str, checklist: daily_tasks.Checklist | None) -> Non
                 print(f"         Extra copy: {plain(str(track['extra_copy_archiboos']))} Archiboos separately")
 
 
+def add_collection_note(role: dict, records: dict) -> bool:
+    """Give a player-named target a local identity, independent of catalogue or account counts."""
+    print(f"Planet {plain(role['uid'])} | {plain(role['server'])} | Personal collection note")
+    name = input("Entry name (Enter to cancel): ").strip()
+    if not name:
+        return False
+    categories = get_args(Category)
+    for number, category in enumerate(categories, 1):
+        print(f"  {number}. {category.capitalize()}")
+    index = goal_number("Category number (Enter to cancel): ", len(categories))
+    if index is None:
+        return False
+    category = categories[index - 1]
+    for row in records.values():
+        if row["category"] == category and catalogue.name_key(row["name"]) == catalogue.name_key(name):
+            print(f"Already {row['state']} in {category}. Use 'found' or 'rewant' to change its state.")
+            return False
+    if category == "creatures":
+        print("For habitat and weather clues, cancel and use 'want' with a creature name instead.")
+    note = input("Your clue (optional): ").strip()
+    print(f"{plain(name)} | {category}")
+    choice = goal_number("Save as 1. Wanted or 2. Discovered (Enter to cancel): ", 2)
+    if choice is None:
+        return False
+    state = "wanted" if choice == 1 else "discovered"
+    try:
+        result = validate_call(record_collection_entry)(**role, entry_id=f"local.{uuid4().hex}", name=name,
+                                                        state=state, category=category, note=note)
+    except ValidationError:
+        print("Nothing saved. Use up to 300 characters for the name and 1500 for the clue.")
+        return False
+    if result["status"] != "recorded":
+        print("A newer report was kept. Nothing changed.")
+        return False
+    print(f"Marked {plain(name)} {state}. Your Omnidex totals are unchanged.")
+    return True
+
+
 def session_collection(args: argparse.Namespace, command: str, query: str) -> bool:
     """Choose one named entry on this planet before recording any change."""
     roles = matching_roles(args)
     if len(roles) != 1:
-        print("Open one saved planet to use its wanted list.")
+        print("Open one saved planet to use its collection notes.")
         return False
     role = roles[0]
     book = journal()
@@ -1061,10 +1100,12 @@ def session_collection(args: argparse.Namespace, command: str, query: str) -> bo
     creatures_only = command in {"want", "wanted", "caught"}
     current = "discovered" if command == "rewant" else "wanted"
     while offset is not None:
-        page = book.collection_entries(**role, state=None if command == "want" else current,
+        page = book.collection_entries(**role, state=None if command in {"want", "collect", "collection"} else current,
                                        category=None, limit=200, offset=offset, creatures_only=creatures_only)
         records.update({row["entry_id"]: row for row in page["entries"]})
         offset = page["next_offset"]
+    if command == "collect":
+        return add_collection_note(role, records)
     term = catalogue.name_key(query)
     if command == "want":
         if not term:
@@ -1085,6 +1126,9 @@ def session_collection(args: argparse.Namespace, command: str, query: str) -> bo
         choices = [(key, row["name"]) for key, row in records.items()
                    if term in catalogue.name_key(row["name"])]
     if not choices:
+        if command == "collection":
+            print("No matching collection notes. Type 'collect' to add one.")
+            return False
         kind = "creatures" if creatures_only else "entries"
         print("No matching creatures. Try a shorter name." if command == "want" else f"No matching {current} {kind}.")
         return False
@@ -1094,7 +1138,10 @@ def session_collection(args: argparse.Namespace, command: str, query: str) -> bo
         category = records.get(key, {}).get("category")
         label = f" | {plain(category)}" if category and not creatures_only else ""
         print(f"  {number}. {plain(name)}{label} | {plain(key)} | {state}")
-    if command == "wanted":
+        if command == "collection":
+            row = records[key]
+            print(f"     {observation_time(row['observed_at'])} | {plain(row['note']) or 'No clue recorded'}")
+    if command in {"wanted", "collection"}:
         return False
     state = "wanted" if command in {"want", "rewant"} else "discovered"
     selected = goal_number(f"Number to mark {state}, or Enter to cancel: ", len(choices))
@@ -1118,8 +1165,6 @@ def session_collection(args: argparse.Namespace, command: str, query: str) -> bo
         print("The entry is missing or has a newer report. Nothing changed.")
         return False
     print(f"Marked {plain(name)} {state}.")
-    if args.creature_outing:
-        args.creature_outing = args.creature_outing.model_copy(update={"offset": 0})
     return True
 
 
@@ -1708,6 +1753,7 @@ def session_help() -> None:
     print("Type 'kitchen' to count ingredients, plan dishes and price your surplus.")
     print("Type 'round' for Neighbor visits or 'birthdays YYYY-MM-DD' for the date shown in game.")
     print("Use 'want koi', 'wanted' or 'caught' for creatures. Try 'outing rain 22' or 'outing off'.")
+    print("Type 'collect' to add a personal target or discovery, 'collection' or 'collection mint' to read your notes.")
     print("For any collection, type 'found mint' to mark a discovery or 'rewant mint' to put it back.")
     print("Type 'rewards' to compare Omnidex counts or 'rewards off' to skip rewards.")
 
@@ -1787,8 +1833,10 @@ def session_choice(args, first, remaining, reopen, skipped, sale, birthdays, coo
                 if session_kitchen(args):
                     return "refresh"
                 continue
-            if command in {"want", "wanted", "caught", "found", "rewant"}:
+            if choice == "collect" or command in {"want", "wanted", "caught", "found", "rewant", "collection"}:
                 if session_collection(args, command, query.strip()):
+                    if args.creature_outing:
+                        args.creature_outing = args.creature_outing.model_copy(update={"offset": 0})
                     return "refresh"
                 continue
             if command == "outing":

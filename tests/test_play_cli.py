@@ -221,6 +221,28 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("No bag counts recorded", output)
         self.assertIn("crop.1 | 3", self.run_plan("--server", "two", "bag", "list"))
 
+    def test_add_and_read_personal_collection_notes_on_one_planet_offline(self):
+        self.run_plan("--uid", "42", "--server", "one", "bag", "record", "--id", "crop.1", "0")
+        record_collection_entry("42", "two", "local.mint", "Blaue Minze", "wanted", "plants", "Private elsewhere")
+        commands = ["collect", "Blaue Minze", "2", "By the pond", "1",
+                    "collect", "blaue minze", "2", "collect", "Blaue Minze", "3", "Use an oven", "2",
+                    "collect", "Cancel me", "5", "Unsaved clue", "", "collection MINZE", ""]
+        with patch("builtins.input", side_effect=commands), patch("petit_mcp.catalogue.fetch") as public:
+            output = self.run_plan("--interactive", "--uid", "42", "--server", "one")
+            public.assert_not_awaited()
+        self.assertIn("Already wanted in plants", output)
+        self.assertIn("Blaue Minze | dishes | local.", output)
+        self.assertIn("Use an oven", output)
+        self.assertNotIn("Private elsewhere", output)
+        notes = play.journal().collection_entries("42", "one", None, None, 25, 0)["entries"]
+        self.assertCountEqual([(row["name"], row["category"], row["note"], row["state"]) for row in notes],
+                              [("Blaue Minze", "plants", "By the pond", "wanted"),
+                               ("Blaue Minze", "dishes", "Use an oven", "discovered")])
+        with patch("builtins.input", side_effect=["found minze", "1", "collection", ""]):
+            output = self.run_plan("--interactive", "--uid", "42", "--server", "one")
+        self.assertIn("Marked Blaue Minze discovered.", output)
+        self.assertIn("By the pond", output)
+
     def test_find_and_return_one_named_target_without_replacing_its_clue(self):
         record_collection_entry("42", "one", "local.herb", "Mint", "wanted", "plants", "Near the gate",
                                 datetime.fromisoformat("2026-03-01T10:00:00Z"))
