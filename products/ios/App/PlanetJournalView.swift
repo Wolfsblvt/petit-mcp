@@ -297,6 +297,8 @@ private struct PlanetTimeline: View {
                             Text("\(visit.source) · \(visit.observedAt.formatted())")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
+                        CollectionVisitLink(visit: visit, journal: goals, scope: .init(journalID: journalID, role: role),
+                                            sample: sample)
                     }
                     NavigationLink("View Omnidex progress") {
                         OmnidexView(progress: progress, focus: $focus, journal: goals,

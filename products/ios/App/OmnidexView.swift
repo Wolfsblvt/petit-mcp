@@ -1,6 +1,33 @@
 import PlanetCore
 import SwiftUI
 
+/// The reading selects a category. The journal and guides supply actual names.
+struct CollectionVisitLink: View {
+    let visit: CollectionVisit
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let sample: Bool
+
+    var body: some View {
+        if let category = CollectionNote.Category(rawValue: visit.category) {
+            switch category {
+            case .dishes:
+                NavigationLink("Discover a dish") {
+                    DishDiscoveryView(journal: journal, scope: scope, sample: sample)
+                }
+            case .creatures:
+                NavigationLink("Plan a creature outing") {
+                    CreatureOutingView(journal: journal, scope: scope, sample: sample)
+                }
+            default:
+                NavigationLink("My notes · " + category.rawValue.capitalized) {
+                    CollectionNotesView(journal: journal, scope: scope, sample: sample, category: category)
+                }
+            }
+        }
+    }
+}
+
 struct OmnidexView: View {
     let progress: OmnidexProgress
     @Binding var focus: CollectionFocus
@@ -34,6 +61,7 @@ struct OmnidexView: View {
                             ProgressView(value: Double(visit.collected), total: Double(visit.total))
                                 .accessibilityHidden(true)
                         }
+                        CollectionVisitLink(visit: visit, journal: journal, scope: scope, sample: sample)
                     }
                 }
             }
