@@ -443,7 +443,7 @@ To try reading directly, choose **Open HoYoLAB Planet Card**, sign in on the pro
 
 ### Switch accounts or remove local data
 
-**Switching accounts on the same phone?** Clear the website sign-ins, then review **Home crop bids** before saving a new shop display. Starmigo supplies no planet ID. Keeping both accounts’ displays in one history can make the journal compare prices and stock across accounts. Anyone using the app on this device can still open saved readings after sign-out.
+**Switching accounts on the same phone?** Clear the website sign-ins. When **Website data cleared** appears, tap **Review home crop bids** before saving a new shop display. Starmigo supplies no planet ID. Keeping both accounts’ displays in one history can make the journal compare prices and stock across accounts. Anyone using the app on this device can still open saved readings after sign-out.
 
 | What you want to do | Where to go | What changes |
 | --- | --- | --- |

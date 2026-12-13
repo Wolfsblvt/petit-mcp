@@ -1450,6 +1450,19 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Close"].tap()
         XCTAssertTrue(app.staticTexts["No readings saved on this device."].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Planet 1'")).firstMatch.exists)
+        // Clear only the simulator app’s website data. This never requires a live account.
+        app.buttons["Connection"].firstMatch.tap()
+        app.buttons["Clear game website sign-ins"].tap()
+        let clear = app.buttons["Clear sign-in"]
+        guard clear.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        clear.tap()
+        let receipt = app.staticTexts["Website data cleared"]
+        guard receipt.waitForExistence(timeout: 15) else { return XCTFail(app.debugDescription) }
+        app.buttons["Review home crop bids"].tap()
+        XCTAssertTrue(app.navigationBars["Home crop bids"].waitForExistence(timeout: 5))
+        goBack(in: app)
+        XCTAssertTrue(app.buttons["Open HoYoLAB Planet Card"].waitForExistence(timeout: 5))
+        XCTAssertFalse(receipt.exists)
     }
 
     func testOpenASampleReadingWithoutCreatingPersonalHistory() {

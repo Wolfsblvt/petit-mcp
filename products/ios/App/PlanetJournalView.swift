@@ -17,7 +17,10 @@ struct PlanetJournalView: View {
     @State private var showingCard = false
     @State private var managingData = false
     @State private var confirmingSignOut = false
-    @State private var clearingSignIn = false
+    private enum WebsiteReset { case idle, clearing, cleared }
+    @State private var reviewingBids = false
+    @State private var websiteReset = WebsiteReset.idle
+    private var clearingSignIn: Bool { websiteReset == .clearing }
     @State private var roles: [PlanetReading.Role] = []
     @State private var loading = true
     @State private var importing = false
@@ -69,8 +72,11 @@ struct PlanetJournalView: View {
                 }
                 NavigationLink("Home crop bids") { HomeShopView() }.disabled(clearingSignIn)
                 Section {
-                    Button("Open HoYoLAB Planet Card") { showingCard = true }
-                        .disabled(loading || importing || clearingSignIn)
+                    Button("Open HoYoLAB Planet Card") {
+                        websiteReset = .idle
+                        showingCard = true
+                    }
+                    .disabled(loading || importing || clearingSignIn)
                     ForEach(savedCards, id: \.self) { role in
                         NavigationLink {
                             SavedPlanetView(role: role, journal: cardJournal)
@@ -124,6 +130,31 @@ struct PlanetJournalView: View {
                 }
             }
             .navigationTitle("Planet journal")
+            .safeAreaInset(edge: .bottom) {
+                if clearingSignIn {
+                    ProgressView("Clearing website data…").padding()
+                } else if websiteReset == .cleared {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Website data cleared").font(.headline)
+                        Text("Saved readings, plans and prices are still here. Switching accounts? Check your shop history first. Bids have no planet ID.")
+                            .font(.subheadline)
+                        HStack {
+                            Button("Review home crop bids") {
+                                websiteReset = .idle
+                                reviewingBids = true
+                            }
+                            Spacer()
+                            Button("Done") { websiteReset = .idle }
+                        }
+                    }
+                    .padding()
+                    .background(.regularMaterial)
+                }
+            }
+            .navigationDestination(isPresented: $reviewingBids) { HomeShopView() }
+            .onDisappear {
+                if websiteReset == .cleared { websiteReset = .idle }
+            }
             .toolbar {
                 Menu("Connection") {
                     Button("Manage saved data") { managingData = true }
@@ -134,10 +165,10 @@ struct PlanetJournalView: View {
             }
             .confirmationDialog("Clear Planet Card and Starmigo sign-ins on this device?", isPresented: $confirmingSignOut) {
                 Button("Clear sign-in", role: .destructive) {
-                    clearingSignIn = true
+                    websiteReset = .clearing
                     Task { @MainActor in
                         await WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
-                        clearingSignIn = false
+                        websiteReset = .cleared
                     }
                 }
             } message: { Text("This clears website data used by both connections. Your saved planet readings, shop display and play plans stay on this device.") }
