@@ -133,10 +133,13 @@ async def islet_stops(targets: list[dict], biome: str | None, season: Season | N
         return {"status": "other_biome_selected", "stops": []}
     eligible = {}
     windows = {}
+    journal_ids = {}
     for row in targets:
         key = row["entry_id"]
-        if not PUBLIC_ID.fullmatch(key):
+        public_id = row.get("catalogue_id", key)
+        if not PUBLIC_ID.fullmatch(public_id):
             continue
+        journal_ids[public_id] = key
         fit = condition_fit(row["spawn"], STARSEA_ISLETS, season, hour, weather)
         if fit != "outside":
             eligible[key] = fit
@@ -153,14 +156,14 @@ async def islet_stops(targets: list[dict], biome: str | None, season: Season | N
     rows = source.pop("data")
     if not isinstance(rows, list):
         return {"status": "source_schema_changed", "source": catalogue.SOURCE, "stops": []}
-    result = {**source, "stops": rank_stops(rows, eligible, language)}
+    result = {**source, "stops": rank_stops(rows, eligible, journal_ids, language)}
     if later:
         shared = windows.get((later["next_day"], later["planet_hour"]), {})
         upcoming = {key: shared[key] for key in later["targets"] if key in shared}
         if upcoming:
-            result["next_stops"] = rank_stops(rows, upcoming, language)
+            result["next_stops"] = rank_stops(rows, upcoming, journal_ids, language)
     for (next_day, when), candidates in sorted(windows.items()):
-        stops = rank_stops(rows, candidates, language)
+        stops = rank_stops(rows, candidates, journal_ids, language)
         if stops:
             if not result.get("next_stops") or stops[0] != result["next_stops"][0]:
                 result["next_check"] = {"planet_hour": when, "next_day": next_day, "stops": stops}
@@ -168,7 +171,7 @@ async def islet_stops(targets: list[dict], biome: str | None, season: Season | N
     return result
 
 
-def rank_stops(rows: list, eligible: dict, language: str) -> list[dict]:
+def rank_stops(rows: list, eligible: dict, journal_ids: dict, language: str) -> list[dict]:
     """Rank one clock window using the shared directory, keeping possible catches separate."""
     if not eligible:
         return []
@@ -176,7 +179,8 @@ def rank_stops(rows: list, eligible: dict, language: str) -> list[dict]:
     for row in rows:
         if not isinstance(row, dict) or row.get("kind") != "islet" or not isinstance(row.get("id"), str):
             continue
-        linked = {ref.get("id") for ref in row.get("creatures") or [] if isinstance(ref, dict)}
+        linked = {journal_ids.get(ref["id"]) for ref in row.get("creatures") or []
+                  if isinstance(ref, dict) and isinstance(ref.get("id"), str)}
         ids = sorted(eligible.keys() & linked)
         if ids:
             unlock = row["unlock"] if isinstance(row.get("unlock"), dict) else {}
@@ -189,37 +193,77 @@ def rank_stops(rows: list, eligible: dict, language: str) -> list[dict]:
     return stops
 
 
+async def creature_references(entries: list[dict], language: str) -> tuple[dict, dict, dict]:
+    """Resolve journal names locally. A page of catalogue IDs alone needs only the requested rows."""
+    ids = [row["entry_id"] for row in entries if PUBLIC_ID.fullmatch(row["entry_id"])]
+    names = {catalogue.name_key(row["name"]): set() for row in entries
+             if row.get("category") == "creatures" and row["entry_id"] not in ids}
+    if not ids and not names:
+        return {"status": "no_catalogue_ids", "source": catalogue.SOURCE}, {}, {}
+    langs = "eng" if language == "eng" else f"{language},eng"
+
+    async def read(path, **params):
+        source = await catalogue.fetch(path, langs=langs, **params)
+        rows = source.pop("data", None)
+        if source["status"] == "ok" and not isinstance(rows, list):
+            source["status"] = "source_schema_changed"
+        if source["status"] != "ok":
+            return source, {}
+        return source, {row["id"]: row for row in rows if isinstance(row, dict) and row.get("kind") == "critter"
+                        and isinstance(row.get("id"), str) and PUBLIC_ID.fullmatch(row["id"])}
+
+    if names:
+        source, refs = await read("/critter")
+        if source["status"] == "ok":
+            for key, ref in refs.items():
+                for label in catalogue.title_keys(ref.get("name"), language) & names.keys():
+                    names[label].add(key)
+            return source, refs, names
+        if not ids:
+            return source, {}, {}
+    # A missing directory must not break lookups for explicitly selected creatures.
+    direct, refs = await read("/entities", ids=",".join(ids))
+    if names:
+        direct["name_lookup"] = source
+    return direct, refs, {}
+
+
 async def outing(page: dict, biome: str | None, season: Season | None, hour: int | None,
                  language: str, weather: Weather | None = None) -> dict:
     entries = page["entries"]
-    ids = [row["entry_id"] for row in entries if PUBLIC_ID.fullmatch(row["entry_id"])]
-    refs = {}
-    source = {"status": "no_catalogue_ids", "source": catalogue.SOURCE}
-    if ids:
-        source = await catalogue.fetch("/entities", ids=",".join(ids), langs="eng" if language == "eng" else f"{language},eng")
-        if source["status"] == "ok":
-            data = source.pop("data")
-            if isinstance(data, list):
-                refs = {row["id"]: row for row in data if isinstance(row, dict) and row.get("kind") == "critter"
-                        and row.get("id") in ids}
-            else:
-                source["status"] = "source_schema_changed"
+    source, refs, names = await creature_references(entries, language)
+    # Keep every note visible, but count a catch only once per page. Prefer its explicit ID.
+    primary = {row["entry_id"]: row["entry_id"] for row in entries if PUBLIC_ID.fullmatch(row["entry_id"])}
 
     targets = []
     for entry in entries:
-        ref = refs.get(entry["entry_id"]) or {}
+        key = entry["entry_id"]
+        match = {}
+        if key not in primary and entry.get("category") == "creatures":
+            options = names.get(catalogue.name_key(entry["name"]))
+            if options is None:
+                match["name_match"] = "unavailable"
+            elif len(options) == 1:
+                key, = options
+                match = {"name_match": "exact", "catalogue_id": key}
+                if primary.setdefault(key, entry["entry_id"]) != entry["entry_id"]:
+                    match["duplicate_of"] = primary[key]
+            else:
+                match["name_match"] = "ambiguous" if options else "no_match"
+        ref = refs.get(key) or {}
         raw = ref.get("spawn")
         rules = raw if isinstance(raw, list) else []
         fit = condition_fit(rules, biome, season, hour, weather)
         later = next_check(rules, biome, season, hour, weather) if rules and hour is not None and fit != "matches" else None
-        targets.append({"entry_id": entry["entry_id"], "name": entry["name"], "player_note": entry["note"],
+        targets.append({**match, "entry_id": entry["entry_id"], "name": entry["name"], "player_note": entry["note"],
                         "player_recorded_at": entry["observed_at"], "catalogue_slug": ref.get("slug"),
                         "habitat": catalogue.localized(ref.get("habitat"), language), "catch_clues": catch_clues(ref, language),
                         "spawn": rules, "fit": fit, **({"next_check": later} if later else {})})
-    later = earliest_check(targets)
+    distinct = [row for row in targets if "duplicate_of" not in row]
+    later = earliest_check(distinct)
     rank = {"matches": 0, "unconfirmed": 1, "outside": 2}
     return {"targets": sorted(targets, key=lambda row: rank[row["fit"]]), "catalogue": source,
-            "islet_stops": await islet_stops(targets, biome, season, hour, language, weather, later),
+            "islet_stops": await islet_stops(distinct, biome, season, hour, language, weather, later),
             **({"next_check": later} if later else {}),
             "conditions": {"biome": biome, "season": season, "planet_hour": hour, "weather": weather},
             "next_offset": page["next_offset"],
@@ -228,10 +272,22 @@ async def outing(page: dict, biome: str | None, season: Season | None, hour: int
                         "reported conditions hold. Confirm access, local conditions and sightings in game."}
 
 
+def field_note(target: dict) -> str | None:
+    """Keep recognition clues next to the catch they describe, including on a shared stop."""
+    parts = [target["name"]]
+    habitat = target["habitat"]
+    if isinstance(habitat, str) and habitat:
+        parts.append({"InlandRiver": "Inland river", "IntertidalZone": "Intertidal zone"}.get(habitat, habitat))
+    for key, label in (("shadow_size", "Shadow size"), ("catch_difficulty", "Catch difficulty")):
+        if value := target["catch_clues"].get(key):
+            parts.append(f"{label} {value}")
+    return " · ".join(parts) if len(parts) > 1 else None
+
+
 async def include(suggestions: list[dict], page: dict, report: Outing, language: str) -> dict:
     """Pick a conditional first stop without blending mainland and islet rules."""
     trip = await outing(page, report.biome, report.season, report.planet_hour, language, report.weather)
-    targets = {row["entry_id"]: row for row in trip["targets"]}
+    targets = {row["entry_id"]: row for row in trip["targets"] if "duplicate_of" not in row}
     stops = trip["islet_stops"]["stops"]
     best = stops[0] if stops else None
     has_conditions = any(value is not None for value in trip["conditions"].values())
@@ -271,9 +327,11 @@ async def include(suggestions: list[dict], page: dict, report: Outing, language:
     source = "player collection journal"
     if trip["catalogue"]["status"] == "ok" or trip["islet_stops"]["status"] == "ok":
         source += " and Miracle Parade"
+    focus = []
     if best and (confirmed_stop or not matched):
         ids = confirmed_stop or best["targets"]
-        names = ", ".join(targets[key]["name"] for key in ids)
+        focus = [targets[key] for key in ids]
+        names = ", ".join(row["name"] for row in focus)
         place = best["name"] or best["id"]
         action = f"Check {place} for {names}."
         reason = ("The listed islet rules fit your report. Confirm access and sightings in game."
@@ -282,17 +340,26 @@ async def include(suggestions: list[dict], page: dict, report: Outing, language:
                            "possible": [targets[key]["name"] for key in best["targets"] if key not in ids]}
     elif matched or possible:
         target = (matched or possible)[0]
+        focus = [target]
         action = f"Look for {target['name']}." if matched else f"Check the conditions for {target['name']}."
         reason = ("The listed rules fit your report. Confirm the catch in game." if matched else
                   "Your wanted list names this creature. The catalogue could not confirm a matching window.")
-        if target["habitat"]:
-            reason += " Habitat: " + target["habitat"]
+        if target.get("name_match") == "ambiguous":
+            reason = "Several creatures share this name. Choose a catalogue entry to check its conditions."
+        elif target.get("name_match") == "no_match":
+            reason = "No exact catalogue match. Check the full name in your game or use the English name."
+        elif target.get("name_match") == "unavailable":
+            reason = "The creature list is unavailable. Try checking this name again later."
     elif targets:
         action = advice or "Try another time or change the outing conditions."
+        if later:
+            focus = [targets[key] for key in later["targets"]]
         reason = "The listed rules exclude every wanted creature on this page."
     else:
         action = "Choose a creature to add to your wanted list." if not report.offset else "Return to the first outing page."
         reason = "There are no wanted creatures on this page."
+    if notes := [note for row in focus if (note := field_note(row))]:
+        details["field_notes"] = notes
     if advice and (matched or possible):
         reason += " " + advice
     reason += route

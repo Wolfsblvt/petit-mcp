@@ -36,11 +36,11 @@ After you check the plot in game, use **I watered it** or **I cleared the pests*
 
 Try “It’s raining at 10 pm on my planet. Which of my wanted creatures should I look for first?” Both MCP servers accept `creature_outing` in `what_should_i_do_next`, for example `{"weather":"rain","planet_hour":22}`. Choose one planet. In a compatible play-plan card, **Plan a creature outing** also lets you select the season and location, check the next 25 entries or clear the request. Switching planets clears the conditions.
 
-A matching window can put a catch ahead of ordinary goals. Uncertain stops stay visible beside the controls. The plan leaves goal durations alone and never records a catch. Ask for `plan_creature_outing` for the detailed conditions and alternative stops.
+When the card suggests a wanted creature, **Check outing conditions** opens the controls. Enter what you know and press **Check wanted creatures** to check the list for this planet. A matching window can put a catch ahead of ordinary goals. Uncertain stops stay visible beside the controls. The plan leaves goal durations alone and never records a catch. Ask for `plan_creature_outing` for the detailed conditions and alternative stops.
 
 Include the in-game hour to see when to check again. For a night window of 18:00–06:00, a noon visit suggests 19:00 today. The planner skips uncertain boundary hours, holds the other reported conditions fixed and groups the earliest later matches on this page. If an islet fits that window, it names a stop, the catches to look for there and any listed access requirement. Check the weather again before you go. The time refers to your planet’s clock.
 
-Leave Location on **Any** to see a later Starsea opportunity even when the same creature is available on the mainland now. In an interactive card, tap **Preview** to check that hour for the same planet and page of wanted creatures. The preview keeps your season and weather. It leaves the original hour in the plan and sends no change to the assistant’s context.
+Leave Location on **Any** to see a later Starsea opportunity even when the same creature is available on the mainland now. In an interactive card, tap **Preview** to check that hour for the same planet and page of wanted creatures. The plan and preview include the habitat, shadow size and catch difficulty when listed for the suggested creatures. The preview keeps your season and weather. It leaves the original hour in the plan and sends no change to the assistant’s context.
 
 For a scriptable sequence, use a stable goal ID such as `garden`. Reusing an ID with `goal set` replaces that goal.
 
@@ -238,7 +238,7 @@ Type `plot wheat` to check a plot. Enter what you see, for example `dry pests 2 
 
 On one saved planet, type `want koi` to search the public English creature list locally. Enter a result number to mark it wanted, or press Enter to cancel. Use `wanted` to review your list and `caught koi` to mark a creature discovered after you catch it. Your notes stay with the entry. A search cannot turn a discovery back into a wanted entry.
 
-Use `collect` on one saved planet to add a personal entry in any Omnidex category without looking it up online. Enter its name, category and optional clue, then choose Wanted or Discovered to save it. Press Enter at that last step to cancel. A personal entry gets a local ID and leaves account totals untouched. Use `want` instead for a creature you want to match with habitat and weather information.
+Use `collect` on one saved planet to add a personal entry in any Omnidex category without looking it up online. Enter its name, category and optional clue, then choose Wanted or Discovered to save it. Press Enter at that last step to cancel. A personal entry gets a local ID and leaves account totals untouched. For a wanted creature, use the full English name, such as `Calico Koi`. The next `outing` can check a unique exact name against the public list without sending it to the catalogue. If you only know part of the name, use `want koi` to choose a specific creature.
 
 Type `collection` to read dated notes for all categories and both states, or `collection mint` to filter by name. For any saved collection target, type `found mint` and choose the matching number to record your discovery. Use `rewant mint` to put it back on the wanted list. Leave off the name to see all candidates on this planet. Check the category and ID when two items share a name, or press Enter to cancel. Each change keeps your clue and replans the visit.
 

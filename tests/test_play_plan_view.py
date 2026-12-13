@@ -12,7 +12,7 @@ from unittest.mock import patch
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from petit_mcp import daily_tasks, farming, omnidex_rewards, price_history, seed_shopping, shop_stock, snowfall
+from petit_mcp import daily_tasks, farming, hunting, omnidex_rewards, price_history, seed_shopping, shop_stock, snowfall
 from petit_mcp.harvest import HarvestStack
 from petit_mcp.journal import Journal
 from petit_mcp.server import plan_snowfall_keepsake, what_should_i_do_next
@@ -703,7 +703,18 @@ async def browser_specimen():
                     await page.wait_for_function("requests.length === 3")
                     conditions = {"weather": "rain", "planet_hour": 0, "offset": 0}
                     assert await page.evaluate("requests[2].params.arguments") == {**planets[0], "creature_outing": conditions}
-                    await answer_visit()
+                    fish = {"kind": "critter", "id": "critter.1", "name": "Pond fish",
+                            "habitat": "InlandRiver", "extra": [{"label": "Shadow size", "value": "Large"}],
+                            "spawn": [{"weather": ["rain"], "hours": [[18, 6]],
+                                       "biomes": [{"id": hunting.STARSEA_ISLETS}]}]}
+                    lake = {"kind": "islet", "id": "islet.1", "name": "Lake", "creatures": [fish]}
+                    tables = {"/critter": [fish], "/islet": [lake]}
+                    with patch.dict(os.environ, {"PETIT_STATE_DIR": state}), patch(
+                            "petit_mcp.catalogue.fetch", side_effect=lambda path, **k: {"status": "ok", "data": tables[path]}):
+                        trip = await what_should_i_do_next(**planets[0], creature_outing=hunting.Outing(**conditions))
+                    await deliver(id=await page.evaluate("requests[2].id"), result={"structuredContent": trip})
+                    await frame.get_by_role("heading", name="Check Lake for Pond fish.").wait_for()
+                    await frame.get_by_text("Pond fish · Inland river · Shadow size Large", exact=True).wait_for()
                     await page.wait_for_function("requests.length === 4")
                     assert await page.evaluate("requests[3].params.structuredContent.creature_outing") == conditions
                     await frame.get_by_text("rain · 0:00").wait_for()
@@ -736,9 +747,11 @@ async def browser_specimen():
                     await page.wait_for_function("requests.length === 2")
                     future = {"matching_planets": planets[:1],
                               "recommendations": [{"action": "Check Cove for Night fin.", "creature_outing": True}],
-                              "outing_plan": {"report": projected, "outside": [], "stop": {"unlock": "Find the dock"}}}
+                              "outing_plan": {"report": projected, "outside": [], "stop": {"unlock": "Find the dock"},
+                                              "field_notes": ["Night fin · Sea · Shadow size Small"]}}
                     await deliver(id=await page.evaluate("requests[1].id"), result={"structuredContent": future})
                     await frame.get_by_text("Starsea at 19:00 today · Check Cove for Night fin.").wait_for()
+                    await frame.get_by_text("Night fin · Sea · Shadow size Small").wait_for()
                     await frame.get_by_text("Access · Find the dock").wait_for()
                     assert await frame.locator("h1").inner_text() == "Look for Night fin."
                     assert await outing.get_by_label("In-game hour").input_value() == "12"
@@ -1396,6 +1409,20 @@ async def browser_specimen():
                         await page.wait_for_function("requests.length === 2")
                         assert await page.evaluate("requests[1].params.structuredContent.collection_focus") == "least_complete"
                         await frame.get_by_role("button", name="Try closest to finishing · plants").wait_for()
+                        await frame.get_by_role("button", name="Check outing conditions").click()
+                        outing = frame.locator("#outing")
+                        assert await outing.get_by_label("Weather").evaluate("(el) => el === document.activeElement")
+                        assert await page.evaluate("requests.length") == 2
+                        await outing.get_by_label("In-game hour").fill("22")
+                        await outing.get_by_role("button", name="Check wanted creatures").click()
+                        await page.wait_for_function("requests.length === 3")
+                        report = {"offset": 0, "planet_hour": 22}
+                        assert await page.evaluate("requests[2].params.arguments") == {**changed, "creature_outing": report}
+                        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": []}):
+                            trip = await what_should_i_do_next(**changed, creature_outing=hunting.Outing(**report))
+                        await deliver(id=await page.evaluate("requests[2].id"), result={"structuredContent": trip})
+                        await frame.get_by_text("No exact catalogue match.", exact=False).wait_for()
+                        assert not await frame.get_by_role("button", name="Check outing conditions").count()
 
                     source = (await client.read_resource("ui://petit-planet/seed-shopping-v1.html")).contents[0].text
                     await page.evaluate("window.ready=false; window.requests=[]")

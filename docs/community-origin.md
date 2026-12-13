@@ -98,7 +98,7 @@ Ask the assistant to remember your usual session length or whether you prefer to
 
 You can keep a collection journal even before sharing a Planet Card. Tell the assistant “I’m looking for this fish on my planet. Remember where I want to try next.” With your planet’s UID and server, it can record a wanted entry, recommend it on your next visit, and mark it discovered when you tell it you found one. You can list entries by category, edit the note or forget the entry. Your notes appear in a full workspace export and are removed by a confirmed workspace clear.
 
-When planning a creature outing, supply the in-game season, clock hour, biome or weather (`rain`, `snow` or `dry`) to compare your wanted creatures with their listed spawn conditions. Only numeric creature catalogue IDs enter the external lookup. Your planet identity and personal notes stay in the workspace and its response to your assistant.
+When planning a creature outing, supply the in-game season, clock hour, biome or weather (`rain`, `snow` or `dry`) to compare your wanted creatures with their listed spawn conditions. A page of saved catalogue selections sends only public creature IDs and the language to the creature lookup. For personal entries the companion requests the public creature directory by language and compares names locally. Your planet identity and personal notes stay in the workspace and its response to your assistant.
 
 Tell the assistant how much time you have. It fits your recorded goals into one budget in priority order, gives you the sequence and the minutes left, and identifies goals that still need an estimate. Additional collection suggestions draw on the Planet Cards you have shared.
 

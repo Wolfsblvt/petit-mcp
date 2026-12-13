@@ -14,7 +14,7 @@ class CreatureOuting(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(hunting.hour_matches([[3]], 14))
         self.assertTrue(hunting.hour_matches([[18, 6], [3, 10]], 6))
 
-    async def test_one_outing_joins_only_this_planets_wanted_public_creature_ids(self):
+    async def test_mixed_outing_joins_only_this_planets_wanted_creatures(self):
         with TemporaryDirectory() as root, patch.dict("os.environ", {"PETIT_STATE_DIR": root}):
             for entry_id, cat in (("critter.1", None), ("critter.2", "creatures"), ("local.secret", "creatures"),
                                   ("local.chair", "furniture")):
@@ -30,12 +30,12 @@ class CreatureOuting(unittest.IsolatedAsyncioTestCase):
             islets = [{"kind": "islet", "id": "islet.lake", "name": {"deu": "Seeinsel"},
                        "creatures": [{"id": "critter.1"}, {"id": "critter.2"}, {"id": "critter.3"}]}]
             def public(path, **params):
-                return {"status": "ok", "data": {"/entities": data, "/islet": islets}[path]}
+                return {"status": "ok", "data": {"/critter": data, "/islet": islets}[path]}
             with patch("petit_mcp.catalogue.fetch", side_effect=public) as fetch:
                 answer = await server.plan_creature_outing("42", "one", season="summer", planet_hour=22, language="deu")
             args, places = fetch.await_args_list
-            self.assertEqual(args.args, ("/entities",))
-            self.assertEqual(set(args.kwargs["ids"].split(",")), {"critter.1", "critter.2"})
+            self.assertEqual(args.args, ("/critter",))
+            self.assertEqual(args.kwargs, {"langs": "deu,eng"})
             self.assertEqual(places.args, ("/islet",))
             self.assertEqual(places.kwargs, {"langs": "deu"})
             self.assertEqual([(t["entry_id"], t["fit"]) for t in answer["targets"]],
@@ -52,6 +52,73 @@ class CreatureOuting(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(answer["catalogue"]["retry_after"], "60")
             self.assertEqual(answer["islet_stops"]["status"], "rate_limited")
             self.assertTrue(all(t["fit"] == "unconfirmed" for t in answer["targets"]))
+
+    async def test_personal_creature_names_keep_their_ids_through_current_and_later_stops(self):
+        night = {"biomes": [{"id": hunting.STARSEA_ISLETS}], "hours": [[18, 6]]}
+        fish = [{"id": "critter.1", "kind": "critter", "name": {"deu": "Goldfisch", "eng": "Goldfish"},
+                 "spawn": [night], "habitat": {"deu": "Fluss"}},
+                {"id": "critter.2", "kind": "critter", "name": {"eng": "Fisher’s Koi"}, "spawn": [night]}]
+        places = [{"id": "islet.1", "kind": "islet", "name": "Cove", "creatures": fish}]
+
+        def public(path, **params):
+            self.assertEqual(params, {"langs": {"/critter": "deu,eng", "/islet": "deu"}[path]})
+            return {"status": "ok", "data": {"/critter": fish, "/islet": places}[path]}
+
+        with TemporaryDirectory() as root, patch.dict("os.environ", {"PETIT_STATE_DIR": root}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=public) as fetch:
+            for key, name in [("local.gold", "GOLDFISCH"), ("local.koi", "Fisher's Koi")]:
+                server.record_collection_entry("42", "one", key, name, "wanted", "creatures", "My private pond")
+            before = server.list_collection_entries("42", "one")
+            await server.what_should_i_do_next()
+            fetch.assert_not_awaited()
+            trip = await server.plan_creature_outing("42", "one", planet_hour=12, language="deu")
+            target = next(t for t in trip["targets"] if t["entry_id"] == "local.gold")
+            self.assertEqual((target["name_match"], target["catalogue_id"], target["habitat"]),
+                             ("exact", "critter.1", "Fluss"))
+            self.assertEqual(target["player_note"], "My private pond")
+            self.assertEqual(trip["next_check"]["planet_hour"], 19)
+            self.assertCountEqual(trip["next_check"]["targets"], ["local.gold", "local.koi"])
+            self.assertEqual(trip["islet_stops"]["next_stops"][0]["targets"], ["local.gold", "local.koi"])
+            plan = await server.what_should_i_do_next(language="deu", creature_outing=hunting.Outing(planet_hour=22))
+            self.assertEqual(plan["recommendations"][0]["action"], "Check Cove for GOLDFISCH, Fisher's Koi.")
+            self.assertEqual(plan["outing_plan"]["field_notes"], ["GOLDFISCH · Fluss"])
+            self.assertEqual(server.list_collection_entries("42", "one"), before)
+
+    async def test_ambiguous_partial_and_duplicate_names_never_add_a_catch(self):
+        def fish(key, name):
+            return {"id": key, "kind": "critter", "name": name,
+                    "spawn": [{"biomes": [{"id": "planetoid.tafa"}], "hours": [[6, 18]]}]}
+        rows = [fish("critter.1", "Calico Koi"), fish("critter.2", "Twin"), fish("critter.3", "Twin"),
+                fish("critter.4", {"eng": ["broken"]})]
+        with TemporaryDirectory() as root, patch.dict("os.environ", {"PETIT_STATE_DIR": root}), \
+                patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": rows}):
+            for key, name in [("critter.1", "My favourite"), ("local.alias", "Calico Koi"),
+                              ("local.short", "Koi"), ("local.twin", "Twin")]:
+                server.record_collection_entry("42", "one", key, name, "wanted", "creatures")
+            trip = await server.plan_creature_outing("42", "one", biome="planetoid.tafa", planet_hour=22)
+            targets = {t["entry_id"]: t for t in trip["targets"]}
+            self.assertEqual(targets["local.alias"]["duplicate_of"], "critter.1")
+            self.assertEqual(targets["local.short"]["name_match"], "no_match")
+            self.assertEqual(targets["local.twin"]["name_match"], "ambiguous")
+            self.assertEqual(trip["next_check"]["targets"], ["critter.1"])
+            self.assertEqual([t["fit"] for t in trip["targets"][:2]], ["unconfirmed", "unconfirmed"])
+
+    async def test_directory_failure_preserves_direct_lookup_and_reports_uncertain_names(self):
+        with TemporaryDirectory() as root, patch.dict("os.environ", {"PETIT_STATE_DIR": root}), \
+                patch("petit_mcp.catalogue.fetch") as fetch:
+            server.record_collection_entry("42", "one", "critter.1", "Fish", "wanted")
+            direct = {"kind": "critter", "id": "critter.1", "spawn": [{"weather": ["rain"]}]}
+            fetch.side_effect = [{"status": "ok", "data": [direct]}, {"status": "source_unavailable"},
+                                 {"status": "ok", "data": [direct]}]
+            conditions = {"biome": "planetoid.tafa", "weather": "snow"}
+            await server.plan_creature_outing("42", "one", **conditions)
+            fetch.assert_awaited_once_with("/entities", ids="critter.1", langs="eng")
+            server.record_collection_entry("42", "one", "local.secret", "Fish", "wanted", "creatures")
+            trip = await server.plan_creature_outing("42", "one", **conditions)
+            fetch.assert_awaited_with("/entities", ids="critter.1", langs="eng")
+            self.assertEqual(trip["catalogue"]["name_lookup"]["status"], "source_unavailable")
+            self.assertEqual(trip["targets"][0]["name_match"], "unavailable")
+            self.assertEqual(trip["targets"][1]["fit"], "outside")
 
     async def test_weather_must_fit_the_same_window_as_the_islet_and_hour(self):
         islet = [{"id": hunting.STARSEA_ISLETS}]

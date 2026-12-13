@@ -171,7 +171,8 @@ async def match_names(names: list[str], language: str, *, kind: str | None = Non
 
 
 def title_keys(value, language):
-    return {name_key(localized(value, lang)) for lang in (language, "eng")} - {""}
+    return {name_key(label) for lang in (language, "eng")
+            if isinstance(label := localized(value, lang), str)} - {""}
 
 
 def item_summary(item: dict, language: str) -> dict:

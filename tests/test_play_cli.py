@@ -359,6 +359,7 @@ class TerminalPlan(unittest.TestCase):
         record_collection_entry("42", "one", "critter.2", "Snail", "wanted", "creatures", "my private clue")
         record_collection_entry("42", "two", "critter.3", "Other planet", "wanted", "creatures")
         koi = {"name": {"eng": "Rain Koi"}, "id": "critter.1", "kind": "critter",
+               "habitat": "InlandRiver", "extra": [{"label": "Shadow size", "value": "Large"}],
                "spawn": [{"weather": ["rain"], "hours": [[18, 6]], "biomes": [{"id": "planetoid.starsea"}]}]}
         tables = {"/critter": [koi], "/entities": [koi], "/islet": [
             {"kind": "islet", "id": "islet.1", "name": "Lake", "creatures": [{"id": "critter.1"}],
@@ -375,6 +376,7 @@ class TerminalPlan(unittest.TestCase):
             output = self.run_plan("--interactive", "--uid", "42", "--server", "one")
         self.assertIn("Marked Rain Koi wanted.", output)
         self.assertIn("Check Lake for Rain Koi.", output)
+        self.assertIn("Rain Koi · Inland river · Shadow size Large", output)
         self.assertIn("Access: Find the dock", output)
         self.assertIn("Try Rain Koi at 19:00 today in game if the other conditions hold.", output)
         self.assertIn("Check Lake for Rain Koi. Access: Find the dock", output)

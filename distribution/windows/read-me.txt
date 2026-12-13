@@ -104,6 +104,10 @@ Enter its name, choose a category and add a clue if you like. Pick Wanted
 or Discovered to save it. Press Enter at that last step to cancel.
 Use collection to read your notes, or collection Mint to filter by name.
 These notes work offline and leave the game's Omnidex totals alone.
+For a wanted creature, try the full English name, such as Calico Koi.
+When you ask for an outing, the companion checks for a unique match
+locally against the public list. Your entry stays as you wrote it.
+Look for habitat, shadow size and catch difficulty beside the suggestion.
 
 For any saved collection target, type found Mint and choose the matching
 number. Type rewant Mint to put it back on the wanted list. Leave off the

@@ -216,6 +216,11 @@
     }
     document.getElementById("apply-outing").addEventListener("click", () => checkOuting(0));
     document.getElementById("clear-outing").addEventListener("click", () => choose("the rest of this visit", {creature_outing: null}));
+    function appendCatchClues(block, outing) {
+      if (outing.stop?.unlock) block.append(element("p", "Access · " + outing.stop.unlock));
+      for (const note of outing.field_notes ?? []) block.append(element("p", note));
+      if (outing.stop?.possible?.length) block.append(element("p", "Check conditions · " + outing.stop.possible.join(", ")));
+    }
     function outingPreview(outing, role) {
       const area = element("div", "", "options");
       const result = element("div", "");
@@ -244,8 +249,7 @@
             }
             result.replaceChildren(element("h3", label + " · " + move.action),
               element("p", "If the other conditions hold. Your current plan stays the same.", "source"));
-            if (plan.stop?.unlock) result.append(element("p", "Access · " + plan.stop.unlock));
-            if (plan.stop?.possible?.length) result.append(element("p", "Check conditions · " + plan.stop.possible.join(", ")));
+            appendCatchClues(result, plan);
           }});
           send({id, method: "tools/call", params: {name: toolName, arguments: args}});
         });
@@ -1057,7 +1061,7 @@
       return {uid, server};
     }
 
-    function collectionNotes(move, role) {
+    function collectionNotes(move, role, outing) {
       const {category} = move;
       const panel = element("div", "");
       const controls = element("div", "", "options");
@@ -1073,6 +1077,14 @@
       }
       function close() {
         controls.replaceChildren();
+        if (category === "creatures" && move.entry_id && !outing) {
+          button("Check outing conditions", () => {
+            const panel = byId("outing");
+            panel.open = true;
+            byId("outing-weather").focus();
+            panel.scrollIntoView({block: "nearest"});
+          });
+        }
         button("My notes · " + category, () => read("wanted", 0));
         list.replaceChildren();
         list.hidden = true;
@@ -1193,7 +1205,7 @@
           ["creatures", "plants", "dishes", "furniture", "clothing", "miscellaneous"].includes(row.category) &&
           row === plan.recommendations.find(item => item.category === row.category)) {
         const role = collectionPlanet(plan);
-        if (role) block.append(collectionNotes(row, role));
+        if (role) block.append(collectionNotes(row, role, outing));
       }
       if (row.category === "dishes" || row.dish_to_check || row.milestones?.some(item => item.track === "dishes")) {
         const suggestion = plan.recommendations.find(item => item.milestones?.some(track => track.track === "dishes"))
@@ -1225,8 +1237,7 @@
         const hour = report.planet_hour == null ? "" : report.planet_hour + ":00";
         const summary = [report.weather, report.season, hour, report.biome?.replace("planetoid.", "")].filter(Boolean);
         if (summary.length) block.append(element("p", summary.join(" · "), "source"));
-        if (outing.stop?.unlock) block.append(element("p", "Access · " + outing.stop.unlock));
-        if (outing.stop?.possible?.length) block.append(element("p", "Check conditions · " + outing.stop.possible.join(", ")));
+        appendCatchClues(block, outing);
         if (outing.outside.length) block.append(element("p", "Outside these conditions · " + outing.outside.join(", "), "source"));
         if (hostCapabilities.serverTools && toolArguments !== null && plan.matching_planets?.length === 1 &&
             (outing.next_check || outing.next_islet_check)) {

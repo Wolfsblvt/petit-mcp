@@ -634,14 +634,17 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertIsNone((await answer(bob, "what_should_i_do_next"))["session_plan"])
                 self.assertEqual((await answer(reader, "what_should_i_do_next", {"minutes": 5}))["session_settings"]["minutes_source"], "session")
                 self.assertEqual(next(row["note"] for row in plan["recommendations"] if "entry_id" in row), "Try my pond")
-                with patch("petit_mcp.catalogue.fetch") as public_lookup:
+                pond = {"id": "critter.8", "name": "Pond fish", "kind": "critter", "spawn": [{"hours": [[6, 18]]}]}
+                with patch("petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": [pond]},
+                                                                    {"status": "ok", "data": []}]) as public_lookup:
                     outing = await answer(reader, "plan_creature_outing", {**role, "planet_hour": 14})
                     self.assertEqual(outing["targets"][0]["player_note"], "Try my pond")
+                    self.assertEqual(outing["targets"][0]["fit"], "matches")
                     self.assertEqual((await answer(bob, "plan_creature_outing", role))["targets"], [])
-                    public_lookup.assert_not_awaited()
+                    self.assertEqual([call.args for call in public_lookup.await_args_list], [("/critter",), ("/islet",)])
                 await answer(alice, "record_collection_entry", {**role, "state": "wanted", "category": "creatures",
                              "name": "Koi", "entry_id": "critter.41001"})
-                catalogue_rows = {"/entities": [{"id": "critter.41001", "kind": "critter",
+                catalogue_rows = {"/critter": [{"id": "critter.41001", "kind": "critter",
                                                   "spawn": [{"weather": ["rain"]}]}],
                                   "/islet": [{"id": "islet.lake", "kind": "islet", "name": "Lake",
                                               "creatures": [{"id": "critter.41001"}]}]}

@@ -326,6 +326,8 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
             stop = trip.get("stop") or {}
             if stop.get("unlock"):
                 lines.append("   Access: " + plain(stop["unlock"]))
+            for note in trip.get("field_notes", []):
+                lines.append("   " + plain(note))
             if stop.get("possible"):
                 lines.append("   Check conditions: " + ", ".join(map(plain, stop["possible"])))
             if trip["outside"]:
@@ -1130,7 +1132,7 @@ def add_collection_note(role: dict, records: dict) -> bool:
             print(f"Already {row['state']} in {category}. Use 'found' or 'rewant' to change its state.")
             return False
     if category == "creatures":
-        print("For habitat and weather clues, cancel and use 'want' with a creature name instead.")
+        print("An outing can check a unique full English name. Use 'want koi' to choose from partial matches.")
     note = input("Your clue (optional): ").strip()
     print(f"{plain(name)} | {category}")
     choice = goal_number("Save as 1. Wanted or 2. Discovered (Enter to cancel): ", 2)
