@@ -24,8 +24,8 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     private func openSampleGuide(_ name: String, in app: XCUIApplication) {
-        app.launch()
-        openJournalRow("Explore a sample planet", in: app)
+        // The journal and the sample planet both offer guides with the same names.
+        openSamplePlanet(in: app)
         let list = app.collectionViews.firstMatch
         XCTAssertTrue(list.waitForExistence(timeout: 5))
         // SwiftUI can expose a row below the viewport with no activation point until the list scrolls.
