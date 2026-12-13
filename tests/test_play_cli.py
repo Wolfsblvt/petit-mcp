@@ -421,6 +421,7 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("Sweet Pear [41] | 0", output)
         self.assertIn("one ID: 41, 42", output)
         self.assertIn("Home bids for 41", output)
+        self.assertIn("Displays with a confirmed price | 1 of 1", output)
         self.assertIn("Use an ID | IDs: 41, 42", output)
         self.assertIn("42 | target 20 Dough per unit | Target met | home 25", output)
         self.assertIn("Check your price entry", output)

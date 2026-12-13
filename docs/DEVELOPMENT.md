@@ -204,7 +204,7 @@ Type `round` to see the open stops by number. Check the names and event in game.
 
 Reports stay in your journal. The round starts when you first record a visit from the list unless you supplied `--visits-since`. Closing the plan ends the filter. Update any gifts you used in `kitchen` before relying on your remaining counts. Reporting a visit releases its birthday reservation without subtracting stock.
 
-Type `prices` from the main prompt to see saved home bids and price targets. Try `history Wheat` for the latest 14 home readings and `watch Wheat 20` to look for at least 20 Dough per unit. If several grades share a name, use the displayed Starmigo ID. Use `remove Wheat` to remove a target saved by name. Press Enter to replan. Targets stay in this journal across visits. Starmigo supplies no planet ID.
+Type `prices` from the main prompt to see saved home bids and price targets. Try `history Wheat` to see the observed range and compare the newest bid with earlier prices across up to 14 home displays, or `watch Wheat 20` to look for at least 20 Dough per unit. If several grades share a name, use the displayed Starmigo ID. Use `remove Wheat` to remove a target saved by name. Press Enter to replan. Targets stay in this journal across visits. Starmigo supplies no planet ID.
 
 Type `kitchen` on a saved planet. Use `count Apple 4` if you have four apples. This replaces the saved count for that item. Enter zero for an empty stack or use `forget ITEM_ID` to return it to unknown. Type `bag` to see dated counts and IDs. An ambiguous English name stays unsaved. Use `id ITEM_ID 4` with the exact ID to record a count offline.
 

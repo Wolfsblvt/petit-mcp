@@ -44,6 +44,8 @@ If you have less time than expected, change **Minutes for this visit** and choos
 
 With several matching planets, choose a UID and server under **Plan for a planet** to rerun the same question. The budget, recipe quantities and other choices carry forward. You can switch planets again to compare the answers. Hosts that provide tool calls and the original question arguments can display the buttons. Other hosts list the UIDs and servers for you to give your assistant.
 
+Ask “How does my latest wheat price compare with my earlier bids?” `get_crop_price_history` compares the newest home bid on the page with earlier confirmed bids for one exact grade. It shows the observed low and high and counts lower, equal and higher earlier bids. The default page covers up to 14 displays. A missing or conflicting newest bid leaves the comparison open. A confirmed zero counts.
+
 For a harvest recommendation, expand **What to sell where**. Each stack shows the quantity to take, the home bid or listed buyer, and the expected Dough. A partial estimate identifies crops with no confirmed price. If a buyer is recommended, the visit code appears alongside the action so you can check the bid in game.
 
 Open **What to keep before selling** to see cooking ingredients, birthday gifts and counted quantities. If the recorded bag cannot cover a recipe, **What to check before selling** lists the missing or unconfirmed ingredients.

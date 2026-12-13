@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 import json
 
-from .market import unix_seconds
+from .market import unit_bid, unix_seconds
 
 
 def reading(shop: dict | None) -> dict | None:
@@ -87,7 +87,7 @@ def bid_changes(records: list[dict], since: datetime | None) -> dict:
         bids = {}
         for row in rows:
             if row["id"] is not None:
-                bids.setdefault(row["id"], set()).add(row["unit_price"])
+                bids.setdefault(row["id"], set()).add(unit_bid(row))
         return bids
 
     previous_crops = previous["facts"]["crops"]
@@ -108,14 +108,15 @@ def bid_changes(records: list[dict], since: datetime | None) -> dict:
 
 
 def crop_timeline(records: list[dict], query: str) -> dict:
-    key = query.strip().casefold()
+    exact_id = query.strip()
+    key = exact_id.casefold()
     if not key:
         raise ValueError("Enter a crop name or Starmigo item ID.")
     result = {"source": "Starmigo home shop", "query": query, "readings_examined": len(records)}
     if not records:
         return {**result, "status": "needs_shop_reading", "timeline": []}
     ids = {row["id"] for entry in records for row in entry["facts"]["crops"]
-           if row["id"] and (row["id"] == key or (row["name"] or "").casefold() == key)}
+           if row["id"] and (row["id"] == exact_id or (row["name"] or "").casefold() == key)}
     if len(ids) != 1:
         return {**result, "status": "choose_crop_id" if ids else "no_matching_crop_in_range",
                 "matching_ids": sorted(ids), "timeline": []}
@@ -124,7 +125,7 @@ def crop_timeline(records: list[dict], query: str) -> dict:
     previous = None
     for entry in records:
         crops = entry["facts"]["crops"]
-        bids = {crop["unit_price"] for crop in crops if crop["id"] == item_id}
+        bids = {unit_bid(crop) for crop in crops if crop["id"] == item_id}
         bid = None
         if not bids:
             status = "unidentified_rows" if any(row["id"] is None for row in crops) else "not_listed"
@@ -139,5 +140,16 @@ def crop_timeline(records: list[dict], query: str) -> dict:
             point.update(delta=bid - previous["unit_bid"], compared_with=previous["observed_at"])
         timeline.append(point)
         previous = point
-    return {**result, "status": "ok", "item_id": item_id, "timeline": timeline,
+    confirmed = [point["unit_bid"] for point in timeline if point["unit_bid"] is not None]
+    observed = {"confirmed_readings": len(confirmed), "lowest_unit_bid": min(confirmed, default=None),
+                "highest_unit_bid": max(confirmed, default=None)}
+    newest = timeline[-1]["unit_bid"]
+    if newest is not None and len(confirmed) > 1:
+        # Compare displays, not individual listings. Ties are observations too.
+        observed["newest_vs_earlier"] = {
+            "earlier_lower": sum(price < newest for price in confirmed[:-1]),
+            "earlier_equal": sum(price == newest for price in confirmed[:-1]),
+            "earlier_higher": sum(price > newest for price in confirmed[:-1]),
+        }
+    return {**result, "status": "ok", "item_id": item_id, "timeline": timeline, "observed_range": observed,
             "coverage": "Dated home shop displays in this private player directory. Changes between reads are unknown."}

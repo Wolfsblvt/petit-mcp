@@ -478,7 +478,8 @@ def get_market_observation(kind: Literal["shop", "crop_list", "seed_list"] = "sh
 @mcp.tool(annotations=READ_LOCAL)
 def get_crop_price_history(crop: Annotated[str, Field(min_length=1, max_length=100)],
                            limit: Annotated[int, Field(ge=1, le=100)] = 14, before: datetime | None = None) -> dict:
-    """Compare saved home unit bids, oldest first. Use the oldest timestamp as before to see earlier readings."""
+    """Compare one grade’s home bids, oldest first. The observed range and newest comparison cover only this page.
+    Pass the oldest timestamp as before to see earlier readings. These prices cannot predict the next bid."""
     if before is not None and before.utcoffset() is None:
         raise ValueError("Include a timezone offset in the history date.")
     cutoff = before.astimezone(UTC).isoformat(timespec="microseconds") if before is not None else None

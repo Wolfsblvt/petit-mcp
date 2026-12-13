@@ -1207,6 +1207,14 @@ def show_crop_history(crop: str) -> None:
         print("No matching crop in the recent home readings.")
         return
     print(f"Home bids for {plain(result['item_id'])} | Dough per unit, oldest first")
+    observed = result["observed_range"]
+    count = observed["confirmed_readings"]
+    print(f"Displays with a confirmed price | {count} of {result['readings_examined']}")
+    if count > 1:
+        print(f"Observed low {observed['lowest_unit_bid']} | high {observed['highest_unit_bid']}")
+    if comparison := observed.get("newest_vs_earlier"):
+        print(f"Earlier bids compared with the newest | {comparison['earlier_lower']} lower | "
+              f"{comparison['earlier_equal']} equal | {comparison['earlier_higher']} higher")
     for row in result["timeline"]:
         bid = row["unit_bid"]
         price = str(bid) if bid is not None else row["status"].replace("_", " ")

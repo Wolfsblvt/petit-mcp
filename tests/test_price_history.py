@@ -24,6 +24,26 @@ def wheat(bid):
 
 
 class HomeBidHistory(unittest.TestCase):
+    def test_exact_grade_ids_do_not_collapse_to_lowercase(self):
+        readings = price_history.combine([], shop(1, [{"id": "CropA", "unit_price": 17},
+                                                       {"id": "cropa", "unit_price": 9}]))
+        self.assertEqual(price_history.crop_timeline(readings, " CropA ")["observed_range"]["highest_unit_bid"], 17)
+
+    def test_range_counts_each_display_once_and_never_ranks_an_unknown_last_bid(self):
+        displays = [shop(1, [wheat(0)]), shop(2, [wheat(-1)]), shop(3, [wheat(18), wheat(18)]),
+                    shop(4, [wheat(30)]), shop(5, [wheat(24), wheat(8)]), shop(6, [wheat(18)])]
+        history = price_history.combine([], *displays)
+        report = price_history.crop_timeline(history, "Wheat")
+        self.assertEqual(report["readings_examined"], 6)
+        self.assertEqual(report["observed_range"], {
+            "confirmed_readings": 4, "lowest_unit_bid": 0, "highest_unit_bid": 30,
+            "newest_vs_earlier": {"earlier_lower": 1, "earlier_equal": 1, "earlier_higher": 1}})
+        self.assertNotIn("delta", report["timeline"][-1])
+        self.assertEqual(price_history.bid_changes(history[:2], None)["incomparable_ids"], ["42"])
+        self.assertNotIn("newest_vs_earlier", price_history.crop_timeline(history[:-1], "42")["observed_range"])
+        self.assertEqual(price_history.crop_timeline(history[1:2], "42")["observed_range"],
+                         {"confirmed_readings": 0, "lowest_unit_bid": None, "highest_unit_bid": None})
+
     def test_conflicting_bids_do_not_create_a_price_trend(self):
         displays = [shop(1, [wheat(8)]), shop(2, [wheat(9), wheat(16)]),
                     shop(3, [wheat(13), wheat(13)]), shop(4, [wheat(12)])]
@@ -79,7 +99,9 @@ class HomeBidHistory(unittest.TestCase):
             self.assertEqual(ingest_readings(packet, receiver)["historical_readings_added"], 3)
             self.assertEqual(ingest_readings(packet, receiver)["historical_readings_added"], 0)
             with patch("petit_mcp.server.private_dir", return_value=receiver):
-                points = get_crop_price_history("wheat", 2)["timeline"]
+                page = get_crop_price_history("wheat", 2)
+                self.assertEqual(page["observed_range"]["lowest_unit_bid"], 9)
+                points = page["timeline"]
                 self.assertEqual([p["unit_bid"] for p in points], [9, 12])
                 self.assertEqual(points[-1]["delta"], 3)
                 previous = get_crop_price_history("wheat", before=datetime.fromisoformat(points[0]["observed_at"]))
