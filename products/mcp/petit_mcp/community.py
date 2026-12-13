@@ -1541,6 +1541,7 @@ def application(settings: CommunitySettings, keys=None):
         Use skip_goal_ids to leave open goals out of this visit without completing or editing them.
         Pass visit_estimates by open goal ID to try player-supplied minutes without changing saved estimates.
         Use first_goal_id to try an open goal first this visit. Skips and the time budget still apply.
+        When there are alternatives, first_goal_previews compares each choice by goal ID with this plan.
         For a deferred goal, session_plan.minutes_to_include gives the shortest total time by ID that keeps scheduled goals.
         Use crafts_by_goal for batches linked to open goals, e.g. {"bake": {"buns": 2}}. They count when scheduled.
         Add linked IDs to reserve_goal_ids to keep their ingredients even if skipped or out of time, without scheduling them.

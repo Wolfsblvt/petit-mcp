@@ -158,7 +158,16 @@ async def browser_specimen():
                     await page.evaluate("window.beforeSkip=requests; window.requests=[]")
                     await frame.get_by_text("Choose a first goal", exact=True).click()
                     picker = frame.get_by_role("combobox", name="First goal for this visit")
+                    order_preview = frame.locator("#first-choice").get_by_role("status")
+                    await picker.select_option("plant")
+                    assert await order_preview.inner_text() == "Already first in this plan."
                     await picker.select_option("water")
+                    assert "“Water seedlings” would replace “Plant fruit”" in await order_preview.inner_text()
+                    assert "11 min free instead of 3" in await order_preview.inner_text()
+                    assert await frame.get_by_role("heading", name="Plant fruit").is_visible()
+                    assert "12 of 15 min" in await frame.locator("#time").inner_text()
+                    assert await page.evaluate("requests.length") == 0
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     await frame.get_by_role("button", name="Try this goal first").click()
                     await page.wait_for_function("requests.length === 1")
                     preference = await page.evaluate("requests[0]")
@@ -169,6 +178,10 @@ async def browser_specimen():
                     assert "4 of 15 min" in await frame.locator("#time").inner_text()
                     assert "“Water seedlings” takes the place of “Plant fruit”" in await frame.locator("#first-choice").inner_text()
                     assert "8 more minutes free" in await frame.locator("#first-choice").inner_text()
+                    await frame.get_by_text("Choose a first goal", exact=True).click()
+                    await picker.select_option("plant")
+                    assert "“Plant fruit” would replace “Water seedlings”" in await order_preview.inner_text()
+                    assert "3 min free instead of 11" in await order_preview.inner_text()
                     await page.wait_for_function("requests.length === 2")
                     assert await page.evaluate("requests[1].params.structuredContent.first_goal_status") == "scheduled"
                     await frame.get_by_role("button", name="Use usual goal order").click()
@@ -1045,6 +1058,9 @@ async def browser_specimen():
                     await frame.get_by_text("Choose a first goal", exact=True).click()
                     assert await picker.locator("option").count() == 4
                     await picker.select_option("explore")
+                    assert "first three goals" in await order_preview.inner_text()
+                    assert "Explore the shore" in await order_preview.inner_text()
+                    assert await page.evaluate("requests.length") == 0
                     await frame.get_by_role("button", name="Try this goal first").click()
                     await page.wait_for_function("requests.length === 1")
                     request = await page.evaluate("requests[0]")

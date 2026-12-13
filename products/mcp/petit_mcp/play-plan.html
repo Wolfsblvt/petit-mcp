@@ -901,11 +901,20 @@
         }
         const preferred = goals.find(goal => goal.goal_id === choice?.goal_id);
         picker.value = (preferred || goals[1]).goal_id;
+        const preview = element("p", "");
+        preview.setAttribute("role", "status");
+        const showPreview = () => {
+          const message = plan.first_goal_previews?.[picker.value];
+          preview.textContent = typeof message === "string" ? message : "";
+          preview.hidden = !preview.textContent;
+        };
+        picker.addEventListener("change", showPreview);
+        showPreview();
         const actions = element("div", "", "options");
         const tryFirst = element("button", "Try this goal first");
         tryFirst.onclick = () => choose("this visit", {first_goal_id: picker.value});
         actions.append(tryFirst);
-        field.append(picker, actions, element("p", "Replan with your assistant. Your time limit and skips still apply. Saved priorities stay the same.", "source"));
+        field.append(picker, preview, actions, element("p", "Replan with your assistant. Your time limit and skips still apply. Saved priorities stay the same.", "source"));
         change.append(element("summary", "Choose a first goal"), field);
         area.append(change);
       }

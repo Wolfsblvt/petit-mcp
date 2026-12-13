@@ -1380,6 +1380,11 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(plans[1]["suggest_task_search"])
                 self.assertEqual(plans[0]["session_plan"]["remaining_minutes"], 5)
                 self.assertEqual(plans[1]["session_plan"]["remaining_minutes"], 10)
+                await answer(alice, "save_goal", {"id": "fish", "title": "Go fishing", "priority": 1, "minutes": 8})
+                first = await answer(alice, "what_should_i_do_next", {"minutes": 10})
+                self.assertIn("“Go fishing” would replace “Plant carrots”", first["first_goal_previews"]["fish"])
+                self.assertFalse((await answer(bob, "what_should_i_do_next", {"minutes": 10})).get("first_goal_previews"))
+                await answer(alice, "delete_goal", {"id": "fish"})
                 for goal_id, expected in (("garden", "completed"), ("garden", "completed"), ("absent", "not_found")):
                     self.assertEqual((await answer(alice, "finish_goal", {"id": goal_id}))["status"], expected)
                 self.assertEqual((await answer(alice, "list_goals"))["goals"],

@@ -268,6 +268,29 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(book.update_preferences(PlayPreferences(collection_focus=None)), {})
         self.assertIsNone((await what_should_i_do_next())["session_plan"])
 
+    async def test_preview_replaces_the_current_choice_and_can_bring_back_another_goal(self):
+        book = Journal(self.root / "companion.sqlite3")
+        for key, priority, duration in [("garden", 5, 10), ("fish", 4, 8), ("visit", 3, 5), ("gift", 2, 3),
+                                        ("learn", 1, None), ("explore", 1, 25)]:
+            book.save_goal(key, key.title(), priority, duration, False)
+        book.save_goal("done", "Completed goal", 5, 3, True)
+        before = book.list_goals()
+        options = {"minutes": 15, "visit_estimates": {"garden": 12}, "skip_goal_ids": ["gift"]}
+        plan = await what_should_i_do_next(**options)
+        self.assertEqual(plan["session_plan"]["ordered_goal_ids"], ["garden"])
+        previews = plan["first_goal_previews"]
+        self.assertEqual(set(previews), {"garden", "fish", "visit", "learn", "explore"})
+        self.assertIn("“Fish”, “Visit” would replace “Garden”", previews["fish"])
+        self.assertIn("2 min free instead of 3", previews["fish"])
+        self.assertIn("time estimate", previews["learn"])
+        self.assertIn("needs 25 min", previews["explore"])
+        trial = await what_should_i_do_next(**options, first_goal_id="fish")
+        self.assertEqual(trial["session_plan"]["ordered_goal_ids"], ["fish", "visit"])
+        self.assertIn("“Garden” would replace “Fish”, “Visit”", trial["first_goal_previews"]["garden"])
+        self.assertIn("3 min free instead of 2", trial["first_goal_previews"]["garden"])
+        self.assertEqual(trial["first_goal_previews"]["visit"], "Same goals, in a different order.")
+        self.assertEqual(book.list_goals(), before)
+
     async def test_try_a_different_goal_first_keeps_budget_and_saved_priorities(self):
         book = Journal(self.root / "companion.sqlite3")
         for key, priority, duration in [("garden", 5, 10), ("fish", 4, 8), ("gift", 3, 4), ("learn", 1, None)]:

@@ -1,5 +1,7 @@
 """Use the player's priorities and estimates to fit goals into one play session."""
 
+from collections.abc import Iterable
+from itertools import islice
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, with_config
@@ -103,6 +105,7 @@ class GoalPlan(TypedDict):
     visit_estimates: dict[str, int]
     first_choice: NotRequired[FirstChoice | None]
     first_choice_effect: NotRequired[FirstChoiceEffect | None]
+    first_goal_previews: NotRequired[dict[str, str] | None]
     other_open_goals: NotRequired[list[OtherGoal] | None]
 
 
@@ -181,39 +184,60 @@ def _minutes_to_include(ranked: list[dict], scheduled: set[str], target: str) ->
     return required
 
 
-def plan_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str] | None = None,
-               visit_estimates: dict[str, int] | None = None, first_goal_id: str | None = None
-               ) -> tuple[list[dict], GoalPlan]:
-    """Return recommended goals in play order and account for the shared time budget."""
-    selected, details = _schedule_goals(active, minutes, skip_goal_ids, visit_estimates, first_goal_id)
-    if first_goal_id is not None and selected and selected[0]["goal_id"] == first_goal_id:
-        usual, baseline = _schedule_goals(active, minutes, skip_goal_ids, visit_estimates, None)
-        details["first_choice_effect"] = _first_choice_effect(selected, usual, details["session_plan"], baseline["session_plan"])
-    return selected, details
+def _put_first(usual: list[dict], first: dict | None) -> Iterable[dict]:
+    # A preview can stop as soon as the visit fills.
+    if first is not None:
+        yield first
+    yield from (goal for goal in usual if goal is not first)
 
 
-def _first_choice_effect(selected: list[dict], usual: list[dict], budget: SessionBudget | None,
-                         baseline: SessionBudget | None) -> FirstChoiceEffect:
-    current = {row["goal_id"]: row["action"] for row in selected}
-    original = {row["goal_id"]: row["action"] for row in usual}
+def _fit(ranked: Iterable[dict], minutes: int | None) -> list[dict]:
+    """Use one selection rule for the actual schedule and its alternatives."""
+    if minutes is None:
+        return list(islice(ranked, 3))
+    picked = []
+    for goal in ranked:
+        duration = goal["minutes"]
+        if duration is not None and duration <= minutes:
+            picked.append(goal)
+            minutes -= duration
+            if not minutes:
+                break
+    return picked
+
+
+def _first_choice_effect(selected: list[dict], previous: list[dict], minutes: int | None,
+                         *, preview: bool = False) -> FirstChoiceEffect:
+    current = {row["id"]: row["title"] for row in selected}
+    original = {row["id"]: row["title"] for row in previous}
     added = [key for key in current if key not in original]
     displaced = [key for key in original if key not in current]
-    change = budget["remaining_minutes"] - baseline["remaining_minutes"] if budget and baseline else None
+    change = None
+    if minutes is not None:
+        change = sum(g["minutes"] for g in previous) - sum(g["minutes"] for g in selected)
     if not added and not displaced:
-        summary = ("Already first in your usual order." if selected[0]["goal_id"] == usual[0]["goal_id"]
-                   else "Same goals as usual, in a different order.")
+        if preview:
+            summary = "Already first in this plan." if selected == previous else "Same goals, in a different order."
+        else:
+            summary = ("Already first in your usual order." if selected == previous
+                       else "Same goals as usual, in a different order.")
     else:
-        group = "this visit" if budget else "your first three goals"
+        group = "this visit" if minutes is not None else "your first three goals"
         new = ", ".join(f"“{current[key]}”" for key in added)
         old = ", ".join(f"“{original[key]}”" for key in displaced)
         if added and displaced:
             verb = "takes" if len(added) == 1 else "take"
-            summary = f"For {group}, {new} {verb} the place of {old}."
+            action = "would replace" if preview else f"{verb} the place of"
+            summary = f"For {group}, {new} {action} {old}."
         elif added:
-            summary = f"You can also fit {new} into {group}."
+            summary = f"You could also fit {new} into {group}." if preview else f"You can also fit {new} into {group}."
         else:
-            summary = f"This leaves {old} out of {group}."
-        if change:
+            verb = "would leave" if preview else "leaves"
+            summary = f"This {verb} {old} out of {group}."
+        if preview and change:
+            before = minutes - sum(g["minutes"] for g in previous)
+            summary += f" You’d have {before + change} min free instead of {before}."
+        elif change:
             direction = "more" if change > 0 else "fewer"
             unit = "minute" if abs(change) == 1 else "minutes"
             summary += f" That leaves {abs(change)} {direction} {unit} free."
@@ -221,8 +245,22 @@ def _first_choice_effect(selected: list[dict], usual: list[dict], budget: Sessio
             "summary": summary}
 
 
-def _schedule_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str] | None,
-                    visit_estimates: dict[str, int] | None, first_goal_id: str | None) -> tuple[list[dict], GoalPlan]:
+def _preview_first(goal: dict, usual: list[dict], picked: list[dict], minutes: int | None) -> str:
+    """Compare with the displayed plan, even if it already has a first choice."""
+    duration = goal["minutes"]
+    if minutes is not None:
+        if duration is None:
+            return "Give this goal a time estimate to fit it into your visit."
+        if duration > minutes:
+            return f"This goal needs {duration} min. Your visit allows {minutes} min."
+    trial = _fit(_put_first(usual, goal), minutes)
+    return _first_choice_effect(trial, picked, minutes, preview=True)["summary"]
+
+
+def plan_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str] | None = None,
+               visit_estimates: dict[str, int] | None = None, first_goal_id: str | None = None
+               ) -> tuple[list[dict], GoalPlan]:
+    """Return recommended goals in play order and account for the shared time budget."""
     excluded = set(skip_goal_ids or ())
     # Keep estimates for a skipped goal so bringing it back restores the same visit.
     estimates = {g["id"]: visit_estimates[g["id"]] for g in active if visit_estimates and g["id"] in visit_estimates}
@@ -230,36 +268,43 @@ def _schedule_goals(active: list[dict], minutes: int | None, skip_goal_ids: list
     eligible = [{**g, "minutes": estimates.get(g["id"], g["minutes"])} for g in active if g["id"] not in excluded]
     details: GoalPlan = {"session_plan": None, "open_goals": len(active), "skipped_goals": skipped,
                          "visit_estimates": estimates}
+    if minutes is None:
+        usual = sorted(eligible, key=lambda g: (-g["priority"], g["id"]))
+    else:
+        # Within a priority, shorter tasks leave room for another goal.
+        usual = sorted(eligible, key=lambda g: (-g["priority"], g["minutes"] is None, g["minutes"] or 0, g["id"]))
+    preferred = next((g for g in usual if g["id"] == first_goal_id), None)
+    ranked = list(_put_first(usual, preferred)) if preferred else usual
+    picked = _fit(ranked, minutes)
+    if first_goal_id is not None and picked and picked[0]["id"] == first_goal_id:
+        details["first_choice_effect"] = _first_choice_effect(picked, _fit(usual, minutes), minutes)
+    if len(usual) > 1:
+        details["first_goal_previews"] = {g["id"]: _preview_first(g, usual, picked, minutes) for g in usual}
+
+    if minutes is None and len(ranked) > len(picked):
+        details["other_open_goals"] = [
+            {"goal_id": g["id"], "title": g["title"], "estimated_minutes": g["minutes"]}
+            for g in ranked[len(picked):]
+        ]
     remaining = minutes
     unknown = []
     outside_budget = []
     next_first = None
     selected = []
-    if minutes is None:
-        ranked = sorted(eligible, key=lambda g: (g["id"] != first_goal_id, -g["priority"], g["id"]))
-        if len(ranked) > 3:
-            details["other_open_goals"] = [
-                {"goal_id": g["id"], "title": g["title"], "estimated_minutes": g["minutes"]}
-                for g in ranked[3:]
-            ]
-            ranked = ranked[:3]
-    else:
-        # Within a priority, shorter tasks leave room for another goal.
-        ranked = sorted(eligible, key=lambda g: (g["id"] != first_goal_id, -g["priority"],
-                                                 g["minutes"] is None, g["minutes"] or 0, g["id"]))
-    for goal in ranked:
+    scheduled = {g["id"] for g in picked}
+    for goal in ranked if minutes is not None else picked:
         duration = goal["minutes"]
-        if remaining is not None:
+        if goal["id"] not in scheduled:
             if duration is None:
                 unknown.append({"goal_id": goal["id"], "title": goal["title"]})
                 continue
-            if duration > remaining:
-                deferred = {"goal_id": goal["id"], "title": goal["title"], "estimated_minutes": duration}
-                outside_budget.append(deferred)
-                # Only goals passed over before the first pick can displace it. Keep rank order on ties.
-                if not selected and (next_first is None or duration < next_first["estimated_minutes"]):
-                    next_first = deferred
-                continue
+            deferred = {"goal_id": goal["id"], "title": goal["title"], "estimated_minutes": duration}
+            outside_budget.append(deferred)
+            # Only goals passed over before the first pick can displace it. Keep rank order on ties.
+            if not selected and (next_first is None or duration < next_first["estimated_minutes"]):
+                next_first = deferred
+            continue
+        if remaining is not None:
             remaining -= duration
         move = {"action": goal["title"], "source": "player goal", "goal_id": goal["id"],
                 "reason": f"Player priority {goal['priority']}/5.", "estimated_minutes": duration}
@@ -285,7 +330,6 @@ def _schedule_goals(active: list[dict], minutes: int | None, skip_goal_ids: list
     if minutes is None:
         return selected, details
     ordered = [s["goal_id"] for s in selected]
-    scheduled = set(ordered)
     extensions = {}
     addition = None
     for goal in outside_budget:
