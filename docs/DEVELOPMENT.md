@@ -2,7 +2,7 @@
 
 ## Meaning
 
-This guide covers a source installation for one local player. The stdio client and server run under that player's local account.
+Start with [a first visit in the iPhone simulator](#try-a-first-visit-offline), [a local play plan](#your-first-play-plan) or [the portable Windows build](#portable-windows-build). Planet Journal runs independently on the phone. For a local MCP installation, the stdio client and server run under the same player account.
 
 ## Start a server
 
@@ -306,6 +306,19 @@ The running server reuses public catalogue responses for the freshness interval 
 
 ## Native game operations
 
+### Try a first visit offline
+
+On a Mac, open `products/ios/PlanetJournal.xcodeproj` in Xcode. Choose the **PlanetJournal** scheme and run it on an iPhone simulator.
+
+1. Tap **Explore a sample planet** beside Sprout. The journal suggests Dishes because the sample has seven of eight discoveries. It can’t tell which dish is missing.
+2. On that planet, open **Daily tasks** and turn on **Shared objectives only**. Find **Water the pear trees**. It appears on both Footprints and Mingle.
+3. Choose **Add to this visit** for **Garden day · Set 1** and for the Mingle task. Tap **Selected (2)**. You should see one activity with two counters.
+4. Choose **Save checklist** and go back to the planet. Mark just the Footprints task done. The Mingle task stays open. Use **Undo** to bring the first one back.
+
+The three sample readings and your practice checklist stay separate from your own history. Leaving the sample discards your edits. Once you save or import a personal reading, the sample link moves beside **My play plan**.
+
+### Explore the guides
+
 Open **Memos and unlocks** to browse feature requirements or search by title, Neighbor name or catalogue ID. The phone downloads the English Miracle Parade quest table and filters it locally. A story may span several stages. Check the current objective in the game and edit the suggested note before saving a goal. Opening the guide on a planet saves to that planet’s plan. The main guide uses the device plan.
 
 To try it offline, open **Explore a sample planet → Memos and unlocks** and plan the Orchard ferry. Two sample Memos share the required title. The guide keeps both clues visible so you can choose the relevant step.
@@ -322,13 +335,17 @@ If the full list costs more than your budget, **Find … Dough in my crop bag** 
 
 Open **Web check-in rewards → Read this month’s rewards** for the public [HoYoLAB web event](https://act.hoyolab.com/planet/mx-community/signin/index.html#/pages/index?act_id=e202611201450041&biz=planet). Enter the number of rewards you’ve claimed this month to find the next one in order. With **Explore sample rewards**, enter 1 to see the tea at claim 2. Choose **Sample pear** under **Find a reward** to see how many more check-ins it takes to reach the next pear at claim 4. Clear the count to see the first occurrence. Your selection stays on this screen. The local tool `get_web_check_in_calendar` accepts optional `days_claimed` and `reward` (English name) in chat. The calendar cannot tell whether you’ve checked in today. Use **Open official web check-in** to see your account on HoYoLAB.
 
-Open **Daily tasks** in the device journal or on one planet. With no open goals or saved checklist, **What should I do first?** offers **Match daily tasks** for the selected plan. When there’s no personal recommendation, the journal suggests looking for one activity that appears on two boards. **Match daily tasks** opens the guide with **Shared objectives only** on. A title, set or board can narrow the results while keeping the other matching counters visible. Turn off the filter to browse every task. The local assistant can use `search_daily_tasks` with `shared_only: true` and an optional query and board. It leaves the whole visit budget free. The local assistant’s visit answer also links to **Open Daily tasks** outside the sample. Select only open tasks, using the objective and set to distinguish repeated titles. Activities shared by several boards rise to the top. Save one as a goal with your own estimate to include it in a timed visit. Choose **First Bazaar tasks** and enter your completed count for the next one-time reward. The sample planet includes an offline orchard board.
+Open **Daily tasks** from the journal for a device checklist or from a planet for that planet’s checklist. With no open goals or saved checklist, **What should I do first? → Match daily tasks** opens the guide with **Shared objectives only** on.
+
+Search for a title, set or board. A matching objective brings in its other counters, even under a different title. Turn off the filter to browse every task. Select only tasks open in your game. Check the objective and set when titles repeat.
+
+**Selected** puts shared activities first. To budget time for one, save it as a goal with your own estimate. For the next one-time Bazaar reward, choose **First Bazaar tasks** and enter your completed count.
 
 If you lose connectivity or Miracle Parade asks the phone to wait, **Daily tasks**, **Omnidex rewards** and **Season of Snowfall** can use a public table still in the phone’s cache. The view and local tools mark the saved reference with its response date. Check the current tasks and rewards in game. Reopen the guide to try refreshing it. iOS can evict cached tables. Your own saved checklist stays in the journal and keeps the reference date if you selected tasks offline.
 
 Choose **Save checklist** to keep the selected tasks in this plan. Open **Saved checklist** from the plan even offline. Mark or reopen each counter separately after checking the game. Goals and the First Bazaar total stay independent. Unsaved selections and the entered total disappear when you leave Daily tasks. The first-move answer suggests an open activity without assigning it a duration. In **What should I do first?** or on the planet, use **Mark done** for each board that actually counted it. Undo the last check there, or reopen any counter in **Saved checklist**. These buttons leave your goals and available minutes alone. On another device calendar day it asks you to verify the tasks. The app never assumes a game reset. Clear the checklist or confirm a replacement to start fresh.
 
-Ask the local assistant for a partial name like “wheel” or a set like “Set 3”. The phone’s `search_daily_tasks` accepts a `query` and an optional `board`. A task answer in your own journal links to **Open Daily tasks** so you can select the counters you see. The sample planet uses a separate orchard board.
+Ask the local assistant for a partial name like “wheel” or a set like “Set 3”. On your own plan, a task or visit answer links to **Open Daily tasks**. The phone’s `search_daily_tasks` accepts a `query` and an optional `board`. Set `shared_only` to `true` to find shared objectives with or without a search word.
 
 Ask **What’s left on my checklist?** for the saved date, unchecked objectives and completed counters in this plan. This offline answer uses the same saved copy as the checklist. In chat, name the board and counter to check it off or reopen it. The assistant can use `list_saved_tasks` and `set_saved_task_done` to change one local checkmark. Replacing the list gives the new counters fresh IDs, even when the same objective appears again. Ask how much a Keepsake would cost after the unchecked rewards on your saved list. The budget reads the current checkmarks with `use_saved_checklist` and keeps those potential earnings separate from your reported balance. If an unchecked Footprint lists Archiboos, **Compare unchecked Footprints** opens the Keepsake budget with those potential earnings. Verify the tasks are still available in game. Checked tasks do not contribute, and your balance changes only when you enter it.
 
@@ -402,7 +419,9 @@ Open an ingredient or crafting material and choose **Read a bag screenshot**. Ch
 
 When one image covers several ingredients or gifts, open **Review counts from one screenshot** on the packing list. Check the capture time, choose a recognized line or enter a quantity for each visible stack, then use **Save counts**. Blank fields leave saved counts alone. Zero records an empty stack. A conflict with a newer count stops the whole save. Clear that row to save just the others, or correct the capture time.
 
-Open `products/ios/PlanetJournal.xcodeproj` in Xcode, choose the **PlanetJournal** scheme and run on an iPhone simulator. Before you save a reading, tap **Explore a sample planet** beside Sprout near the top of the journal. You can try three synthetic observations offline without signing in or writing them to your personal history. After you save or import a reading, the sample stays available beside **My play plan**. **Import progress readings** reads the Planet Card and Chronicle observations from a `petit-data export-readings` JSON file through Files.
+### Connect a planet or import readings
+
+**Import progress readings** reads the Planet Card and Chronicle observations from a `petit-data export-readings` JSON file through Files.
 
 On the sample planet, open the oldest **Synthetic Planet Card**. Compare it with the latest reading to see the warning about mixed sources. Go back and choose **Compare with latest from Synthetic Planet Card**. Dishes rose from six to seven. Expand **Unfinished collections with the same count** to see Plants at three of eight on both cards.
 
@@ -425,6 +444,8 @@ When exporting separately, check the destination before saving each file. Files 
 If you copy an export into the **Planet Journal** folder in Files, its name appears directly in the app when you import. Tap the readings file on the home screen and the plan file in the corresponding play plan. Use **Browse other locations…** to pick a file from iCloud or another provider.
 
 From `products/ios`, run `swift test` with Swift 6.1 or later. The macOS workflow also runs the app on an iPhone simulator. The shared sample lives in `Tests/PlanetCoreTests/Fixtures/progress.json`.
+
+### Compare prices and plan a sale
 
 Open **Home crop bids → Explore a sample shop** and enter eight units. The sample wheat bid gives 136 Dough, and the sample pear has an unknown price. The preview leaves your personal shop empty.
 
@@ -458,6 +479,8 @@ On a selected planet, open **Crop bag → Record a crop count**. Choose a grade 
 
 For a device build, manually run **Build unsigned iPhone app** on the desired revision. Its `planet-journal-unsigned` artifact contains `PlanetJournal-unsigned.ipa`, a Release build for `iphoneos` with bundle ID `com.wolfsblvt.petitplanet.journal`. The workflow summary gives the IPA’s SHA-256. A distribution operator can verify that digest and sign the build for authorized devices.
 
+### Ask the journal
+
 Open a saved or sample planet and choose **Ask about this planet**. Choose **What’s in my latest planet reading?** to see its date, source and recorded counts, including planet level when available. You can also ask for a collection recommendation or compare two visits. These questions work offline and use only the planet you opened.
 
 To count from a bag image, choose **Read a bag screenshot** in the crop editor and pick one photo. In the sample planet, **Try the sample bag screenshot** opens a practice image with twelve wheat. Compare the preview with the recognized stack sizes, tap the matching line or type the visible quantity, and set the time you took the screenshot. **Use this count** returns to the editor. Verify the crop grade and tap **Save**. The journal stores your confirmed quantity and capture time. The photo and its recognized lines stay out of the journal and the assistant. An older image preserves a more recent count.
@@ -479,6 +502,8 @@ In a new on-device chat, tap **Plan my next move offline** for an immediate reco
 From **What should I do next?**, choose **Open this play plan**. Add a five-minute goal and go back. A twelve-minute visit now has seven minutes left if that’s your only goal. The direct answer reads your edits and keeps the visit length you entered. Answers about crop counts and Neighbor rounds also link to those records on the current planet. Try **How is my Omnidex coming along?** and then **Find my next reward** on the sample planet. The milestones use the bundled sample table.
 
 In chat, the links follow the tools that ran. For example, a bag sale opens the same planet’s bag for review, and a dish comparison links to **What can I make?**. Home bids and price targets link to the device’s **Home crop bids** from the personal plan only. Guide links open the corresponding guide without entering a search or saving a goal. Earlier messages keep the readings from that turn.
+
+### Plan the first move on your phone
 
 Open **What should I do first?** on the journal home screen for a recommendation that works offline. After you save a Planet Card or import readings for one planet, the shortcut shows its UID, region and source. Tap it to start with that planet’s plan. A file with several planets leaves the choice to you. Opening **Manage saved data** or restarting the app clears the shortcut’s recent selection. With no recent selection, one saved planet opens automatically. Otherwise you start with the device plan. The **Plan** menu lets you choose any saved planet or your device plan. Enter the minutes you have today to try a shorter or longer visit. Leaving the field empty uses your saved budget. A planet with a dated Omnidex reading can suggest which category to visit.
 
