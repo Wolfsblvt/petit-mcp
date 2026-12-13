@@ -119,7 +119,6 @@ def compare_stock(requirements: list[dict], counts: dict[str, int], *, batch_siz
 
     slots = []
     incomplete = not requirements
-    unchecked = False
     remaining = 0
     known_shortage = False
     for index, (slot, options) in enumerate(zip(requirements, choices)):
@@ -136,24 +135,62 @@ def compare_stock(requirements: list[dict], counts: dict[str, int], *, batch_siz
                       "minimum_short_from_recorded_counts": minimum_short,
                       "options_partial": bool(slot.get("options_partial"))})
         incomplete |= needed is None or not options
-        # A previously filled slot with an unrecorded alternative could free
-        # up stock used elsewhere, so partial knowledge affects the whole plan.
-        unchecked |= bool(unrecorded or slot.get("options_partial"))
         remaining += missing or 0
 
     if incomplete:
         status = "incomplete_recipe"
     elif remaining == 0:
         status = "covered_by_recorded_counts"
-    elif unchecked and not known_shortage:
-        status = "check_unrecorded_counts"
     else:
-        status = "need_more_ingredients"
+        unchecked = _trace_substitutes(requirements, slots)
+        status = "check_unrecorded_counts" if unchecked and not known_shortage else "need_more_ingredients"
     result = {"status": status, "slots": slots,
               "coverage": "One allocation against the recorded counts. Unfilled quantities may be in unrecorded stacks. Planning does not consume stock."}
     if batch_size is not None:
         result["batch_capacity"] = None if incomplete else _batch_capacity(requirements, counts, batch_size)
     return result
+
+
+def _trace_substitutes(requirements: list[dict], slots: list[dict]) -> bool:
+    """Trace gaps backwards to stacks that could help. Offer one swap so hints never spend the same unit twice."""
+    consumers = defaultdict(list)
+    for index, slot in enumerate(slots):
+        for key in slot["use"]:
+            consumers[key].append(index)
+    queue = deque(i for i, slot in enumerate(slots) if slot["unfilled"])
+    parent = dict.fromkeys(queue)
+    unchecked = False
+    while queue:
+        index = queue.popleft()
+        slot = slots[index]
+        unchecked |= bool(slot["unrecorded_options"] or slot["options_partial"])
+        if parent[index] is not None and slot["unrecorded_options"]:
+            key = slot["unrecorded_options"][0]
+            names = {item["id"]: item.get("name") or item["id"] for row in requirements
+                     for item in row["alternatives"] if item.get("id")}
+            steps = []
+            limit = None
+            incoming = key
+            while parent[index] is not None:
+                target, freed = parent[index]
+                amount = slots[index]["use"][freed]
+                limit = min(limit, amount) if limit is not None else amount
+                steps.append(f"use {names[incoming]} for {slots[index]['label']} to free {names[freed]}")
+                incoming, index = freed, target
+            quantity = min(limit, slots[index]["unfilled"])
+            slots[index]["swap_to_check"] = {
+                "item_id": key, "name": names[key], "quantity": quantity,
+                "instruction": f"Look for {quantity} × {names[key]}. If available, " + ", then ".join(steps) + ".",
+            }
+            return True
+        # A counted stack can move here only if a different slot releases some of it.
+        for item in requirements[index]["alternatives"]:
+            key = item.get("id")
+            for other in consumers.pop(key, ()):
+                if other not in parent:
+                    parent[other] = index, key
+                    queue.append(other)
+    return unchecked
 
 
 def _batch_capacity(requirements: list[dict], counts: dict[str, int], batch_size: int) -> dict:

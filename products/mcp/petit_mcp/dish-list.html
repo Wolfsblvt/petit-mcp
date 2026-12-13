@@ -58,6 +58,7 @@
           if (slot.minimum_short_from_recorded_counts === slot.unfilled) note = " more needed";
           else if (slot.minimum_short_from_recorded_counts != null) note = " still needed in this split";
           line.append(element("p", slot.unfilled + note));
+          if (slot.swap_to_check) line.append(element("p", slot.swap_to_check.instruction));
         }
         list.append(line);
       }

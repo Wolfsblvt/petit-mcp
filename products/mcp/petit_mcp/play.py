@@ -389,6 +389,8 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
                         lines.append(f"      {label}: check the required quantity and options in game.")
                     elif missing:
                         lines.append(f"      {label}: {missing} still unfilled from recorded counts.")
+                        if swap := slot["stock"].get("swap_to_check"):
+                            lines.append("      " + plain(swap["instruction"]))
         for row in bag.get("stacks", []):
             lines.append(f"   {plain(row['item_id'])}: {row['quantity']} recorded, keep {row['keep_quantity']}, "
                          f"{row['available_to_sell']} available | {plain(row['status'])} | {observation_time(row['observed_at'])}")
@@ -649,6 +651,9 @@ def show_shortages(slots: list[dict]) -> None:
     for label, amounts in missing.items():
         suffix = f" across {len(amounts)} slots" if len(amounts) > 1 else ""
         print(f"   {plain(label)}: {sum(amounts)} still unfilled{suffix}")
+    for slot in slots:
+        if swap := slot.get("swap_to_check"):
+            print("   " + plain(swap["instruction"]))
 
 
 def show_stops(guide: dict, recipes_by_slug: dict[str, str | None] | None = None) -> None:
@@ -702,9 +707,6 @@ async def recipe_from_bag(dish: str, role: dict, language: str = "eng", *, find_
     shortages = capacity["next_batch_shortages"]
     show_shortages(shortages)
     unchecked = dict.fromkeys(item for slot in shortages for item in slot["unrecorded_options"])
-    if not unchecked and capacity["next_batch_status"] == "check_unrecorded_counts":
-        # A substitute in a filled slot can free its counted ingredient for another slot.
-        unchecked = dict.fromkeys(item for slot in comparison["slots"] for item in slot["unrecorded_options"])
     if unchecked:
         print("Check uncounted stacks: " + ", ".join(plain(names[item]) for item in unchecked))
     if any(slot["options_partial"] for slot in shortages):

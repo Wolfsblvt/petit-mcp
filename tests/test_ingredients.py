@@ -255,6 +255,39 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(short["status"], "need_more_ingredients")
         self.assertEqual(sum(s["unfilled"] for s in short["slots"]), 2)
 
+    async def test_unrecorded_substitute_can_release_a_stack_for_a_second_dish(self):
+        from petit_mcp.harvest import recipe_check
+        from petit_mcp.recipes import plan_session
+
+        fruit = slot("Fruit", 1, "fruit.1", "fruit.2")
+        pear = slot("Pear", 1, "fruit.1")
+        for row in (fruit, pear):
+            for item, name in zip(row["alternatives"], ("Pear", "Apple")):
+                item["name"] = name
+        recipes = [{"status": "ok", "requirements": [row]} for row in (fruit, pear)]
+        counts = [{"item_id": "fruit.1", "quantity": 1, "observed_at": "yesterday"}]
+        with patch("petit_mcp.recipes.plan", side_effect=recipes):
+            answer = await plan_session({"salad": 1, "tart": 1}, "eng", "42", "one", counts)
+        self.assertEqual(answer["stock_comparison"]["allocated_counts"], {"fruit.1": 1})
+        hint = answer["recipes"][1]["requirements"][0]["stock"]["swap_to_check"]
+        self.assertEqual(hint["item_id"], "fruit.2")
+        self.assertEqual(hint["instruction"], "Look for 1 × Apple. If available, use Apple for Fruit to free Pear.")
+        self.assertEqual(recipe_check(answer), (hint["instruction"], "That could free 1 × Pear for tart. Check grades before selling."))
+        confirmed = compare_stock([fruit, pear], {"fruit.1": 1, "fruit.2": 1})
+        self.assertEqual(confirmed["status"], "covered_by_recorded_counts")
+
+    def test_only_reachable_alternatives_can_change_a_shared_shortage(self):
+        rows = [slot("Fruit", 2, "apple", "berry"), slot("Juice", 2, "pear", "apple"), slot("Pear", 2, "pear"),
+                slot("Garnish", 1, "mint", "basil")]
+        counted = {"pear": 2, "apple": 2, "mint": 1}
+        result = compare_stock(rows, counted)
+        hint = result["slots"][2]["swap_to_check"]
+        self.assertEqual(hint["quantity"], 2)
+        self.assertIn("use berry for Fruit to free apple, then use apple for Juice to free pear", hint["instruction"])
+        zero = compare_stock(rows, {**counted, "berry": 0})
+        self.assertEqual(zero["status"], "need_more_ingredients")
+        self.assertFalse(any("swap_to_check" in row for row in zero["slots"]))
+
     def test_absence_partial_catalogue_and_reported_zero(self):
         slots = [slot("Carrot", 3, "crop.carrot", "crop.plump")]
         partial = compare_stock(slots, {"crop.carrot": 1})

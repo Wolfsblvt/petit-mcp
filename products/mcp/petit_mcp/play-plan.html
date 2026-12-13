@@ -660,7 +660,9 @@
           if (slot.stock.unfilled == null || !slot.alternatives.length) {
             list.append(element("li", title + " · check the required quantity and options for " + label + "."));
           } else if (slot.stock.unfilled > 0) {
-            list.append(element("li", title + " · " + slot.stock.unfilled + " × " + label + " still unfilled from recorded counts."));
+            const gap = element("li", title + " · " + slot.stock.unfilled + " × " + label + " still unfilled from recorded counts.");
+            if (slot.stock.swap_to_check) gap.append(element("p", slot.stock.swap_to_check.instruction));
+            list.append(gap);
           }
         }
       }

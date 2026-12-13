@@ -1975,13 +1975,15 @@ async def browser_specimen():
                             "requirements": [{**batch["requirements"][0], "stock": stock["slots"][0]}]}
                     split = {"status": "ok", "stock_comparison": stock, "recipes": [tart, {**toast, "crafts": 1,
                         "requirements": [{"label": "Fruit", "alternatives": [pear], "stock": {
-                            "needed": 1, "use": {}, "unfilled": 1, "minimum_short_from_recorded_counts": 0}}]}]}
+                            "needed": 1, "use": {}, "unfilled": 1, "minimum_short_from_recorded_counts": 0,
+                            "swap_to_check": {"instruction": "Check for an Apple to free a Pear."}}}]}]}
                     await deliver(id=request_id, result={"structuredContent": {**split, "recipes": [tart, tart]}})
                     await selected.get_by_text("Couldn’t confirm the whole list", exact=False).wait_for()
                     await shared.click()
                     request_id, _ = await dish_request(10, "plan_crafting_session")
                     await deliver(id=request_id, result={"structuredContent": split})
                     await selected.get_by_text("1 still needed in this split", exact=True).wait_for()
+                    await selected.get_by_text("Check for an Apple to free a Pear.", exact=True).wait_for()
                     assert await selected.get_by_text("Use 3 × Pear", exact=False).count() == 1
                     await selected.get_by_role("button", name="Find gathering stops").click()
                     request_id, args = await dish_request(11, "plan_crafting_session")

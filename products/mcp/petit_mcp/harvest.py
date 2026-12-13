@@ -165,6 +165,9 @@ def recipe_check(crafting: dict) -> tuple[str, str]:
                         "The catalogue is missing the required quantity or the list of eligible items.")
             if not missing:
                 continue
+            if swap := stock.get("swap_to_check"):
+                return (swap["instruction"],
+                        f"That could free {swap['quantity']} × {label} for {title}. Check grades before selling.")
             unchecked = set(stock["unrecorded_options"])
             examples = [item["name"] for item in choices if item.get("name") and
                         (not unchecked or item["id"] in unchecked)]

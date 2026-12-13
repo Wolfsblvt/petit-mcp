@@ -202,6 +202,7 @@ async def compare_dishes(candidates: list[dict], records: list[dict], uid: str, 
         if grades and status == "covered_by_recorded_counts":
             status = "check_ingredient_grades"
         slots = [{"ingredient": row["label"], "needed": row["needed"], "use": row["use"], "unfilled": row["unfilled"],
+                  **({"swap_to_check": row["swap_to_check"]} if "swap_to_check" in row else {}),
                   "has_unchecked_alternatives": bool(row["unrecorded_options"]) or row["options_partial"]}
                  for row in comparison["slots"]]
         alternatives.append({**candidate, "stock_status": status, "check_grades_for": grades, "slots": slots,
