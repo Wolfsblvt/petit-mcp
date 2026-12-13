@@ -1233,6 +1233,31 @@ async def browser_specimen():
                     assert await frame.get_by_text("Discovered · River fish 26", exact=True).is_visible()
                     await page.evaluate("window.requests=[]")
 
+                    # Plan on the selected planet without losing either comparison or sending the preview to the model.
+                    await frame.get_by_text("What should I do first?", exact=True).click()
+                    preview = frame.locator("#visit-preview")
+                    minutes = preview.get_by_role("spinbutton", name="Minutes for this visit")
+                    await minutes.fill("5")
+                    await minutes.press("Enter")
+                    await page.wait_for_function("requests.length === 1")
+                    visit = await page.evaluate("requests[0]")
+                    assert visit["params"] == {"name": "what_should_i_do_next", "arguments": {**planets[0], "minutes": 5}}
+                    first = await client.call_tool(**visit["params"])
+                    assert not first.isError
+                    await deliver(id=visit["id"], result={"structuredContent": first.structuredContent})
+                    await preview.get_by_role("heading", name="Water seedlings").wait_for()
+                    assert "4 min estimate" in await preview.inner_text()
+                    assert await history.locator("li").first.is_visible()
+                    assert await frame.get_by_text("Discovered · River fish 26", exact=True).is_visible()
+                    await minutes.fill("8")
+                    assert "Water seedlings" not in await preview.inner_text()
+                    await preview.get_by_role("button", name="Find first move").click()
+                    await page.wait_for_function("requests.length === 2")
+                    await deliver(id=await page.evaluate("requests[1].id"), result={"structuredContent": first.structuredContent})
+                    await preview.get_by_text("Couldn’t plan this visit.", exact=False).wait_for()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await page.evaluate("window.requests=[]")
+
                     # Shared shops have labels but no role. Choosing one must preserve the other.
                     shared = {"requested_since": since["since"], "shop_status": "choose_shop",
                               "shops": [{"label": "orchard"}, {"label": "garden"}],
@@ -1283,6 +1308,26 @@ async def browser_specimen():
                     await deliver(id=await page.evaluate("requests[6].id"),
                                   result={"structuredContent": {**report.structuredContent, "label": "orchard"}})
                     await history.get_by_text("Observed low 11 · high 13 Dough per unit").wait_for()
+                    await page.evaluate("window.requests=[]")
+                    await frame.get_by_text("What should I do first?", exact=True).click()
+                    await minutes.fill("8")
+                    await preview.get_by_role("button", name="Find first move").click()
+                    await page.wait_for_function("requests.length === 1")
+                    request = await page.evaluate("requests[0]")
+                    assert request["params"]["arguments"] == {**chosen, "minutes": 8, "shop_label": "orchard"}
+                    assert await frame.get_by_role("button", name="42 · hill").is_disabled()
+                    observed = await iframe.evaluate("f => f.contentWindow.Date.now() / 1000")
+                    price = {"matching_planets": [chosen], "shop_label": "orchard", "session_plan": {"available_minutes": 8},
+                             "recommendations": [{"action": "Check wheat", "visit_code": "PRIVATE", "note": "PRIVATE",
+                                                  "expires_unix": observed + 600}]}
+                    await deliver(id=request["id"], result={"structuredContent": price})
+                    await preview.get_by_role("heading", name="Check wheat").wait_for()
+                    assert "PRIVATE" not in await preview.inner_text()
+                    await page.clock.fast_forward(600_000)
+                    await preview.get_by_text("Bid period ended", exact=True).wait_for(timeout=3000)
+                    assert "Check wheat" not in await preview.inner_text()
+                    assert await history.locator("li").first.is_visible()
+                    assert await page.evaluate("requests.length") == 1
                 finally:
                     await context.close()
 

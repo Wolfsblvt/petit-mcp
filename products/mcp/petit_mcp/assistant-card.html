@@ -87,6 +87,25 @@
     }
     if (typeof expireBid === "function") document.addEventListener("visibilitychange", checkPrices);
 
+    function appendMoveFacts(block, row) {
+      const facts = [];
+      if (row.source) facts.push(row.source);
+      if (Number.isInteger(row.estimated_minutes)) facts.push(row.estimated_minutes + " min estimate");
+      const date = row.observed_at || row.roster_observed_at;
+      if (date && Number.isFinite(Date.parse(date))) {
+        facts.push("Observed " + new Date(date).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}));
+      }
+      if (Number.isFinite(row.expires_unix)) {
+        block.dataset.bidEnd = row.expires_unix;
+        block.setAttribute("aria-live", "polite");
+        const end = new Date(row.expires_unix * 1000);
+        if (Number.isFinite(end.getTime())) {
+          facts.push("Price window ends " + end.toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}));
+        }
+      }
+      if (facts.length) block.append(element("p", facts.join(" · "), "source"));
+    }
+
     function status(text) {
       byId("card").hidden = true;
       byId("status").hidden = false;
@@ -130,7 +149,7 @@
       pending = request;
       const controls = ".goal-choice, .comparison fieldset, .comparison button, #estimates fieldset, #checklist button, #checklist input, #task-search fieldset, #plot fieldset, #plot-result button, #outing fieldset, #round fieldset, #birthdays fieldset, #progress fieldset, #smaller button, #footprints button, #reward, #neighbor-picker, #price-history fieldset, #bag fieldset";
       for (const control of document.querySelectorAll(controls)) control.disabled = Boolean(request);
-      if (byId("price-history")) {
+      if (byId("visit-preview")) {
         for (const picker of document.querySelectorAll("#planet-picker, #source-picker, #shop-picker")) picker.disabled = Boolean(request);
       }
     }

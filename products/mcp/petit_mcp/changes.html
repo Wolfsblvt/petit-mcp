@@ -4,6 +4,18 @@
       <fieldset id="planet-picker" hidden><legend>Compare a planet</legend><div class="options" id="planet-options"></div></fieldset>
       <p id="planet-status" class="source" role="status" hidden></p>
       <fieldset id="source-picker" hidden><legend>Planet counters only</legend><div class="options" id="source-options"></div></fieldset>
+      <details id="visit-preview" class="comparison" hidden>
+        <summary>What should I do first?</summary>
+        <fieldset id="duration">
+          <legend>Minutes for this visit</legend>
+          <div class="options">
+            <input type="number" id="minutes" aria-label="Minutes for this visit" inputmode="numeric" min="1" max="1440" required>
+            <button type="button" id="plan-visit">Find first move</button>
+          </div>
+        </fieldset>
+        <p class="source">Uses your open goals and the latest saved readings. Changing the minutes here leaves your usual budget alone.</p>
+        <div id="visit-move" role="status"></div>
+      </details>
       <div id="planet"></div>
       <p class="label">Home shop</p>
       <fieldset id="shop-picker" hidden><legend>Choose a shop</legend><div class="options" id="shop-options"></div></fieldset>
@@ -100,6 +112,43 @@
         section.append(element("p", "A change in displayed names alone can’t confirm a move.", "source"));
       }
       return section;
+    }
+    function visitPreview(role, shop) {
+      const preview = byId("visit-preview");
+      const move = byId("visit-move");
+      preview.hidden = !role || !hostCapabilities.serverTools || toolArguments === null;
+      preview.open = false;
+      move.replaceChildren();
+      const input = byId("minutes");
+      input.oninput = () => move.replaceChildren();
+      const button = byId("plan-visit");
+      input.onkeydown = event => { if (event.key === "Enter") button.click(); };
+      button.onclick = () => {
+        if (preview.hidden || pending || !input.reportValidity()) return;
+        const minutes = input.valueAsNumber;
+        const args = {uid: role.uid, server: role.server, minutes};
+        if (shop) args.shop_label = shop;
+        const id = nextId++;
+        move.textContent = "Checking what fits…";
+        setPending({id, onSearch(plan) {
+          const first = plan?.recommendations?.[0] ?? {action: plan?.action};
+          if (!first.action || plan.matching_planets?.length !== 1 || !samePlanet(plan.matching_planets[0], role) ||
+              plan.session_plan?.available_minutes !== minutes || (plan.shop_label ?? null) !== shop) {
+            move.textContent = "Couldn’t plan this visit. Try again or ask your assistant.";
+            return;
+          }
+          const answer = element("div", "");
+          answer.append(element("h2", first.action));
+          if (first.reason) answer.append(element("p", first.reason));
+          appendMoveFacts(answer, first);
+          if (!Number.isInteger(first.estimated_minutes)) {
+            answer.append(element("p", "No time estimate for this suggestion.", "source"));
+          }
+          move.replaceChildren(answer);
+          checkPrices();
+        }});
+        send({id, method: "tools/call", params: {name: "what_should_i_do_next", arguments: args}});
+      };
     }
     function collectionReports(reports, role, since) {
       const section = element("section", "", "comparison");
@@ -229,6 +278,7 @@
       const planet = byId("planet");
       const role = progress.role;
       const labels = (brief.shops ?? []).map(shop => shop.label);
+      visitPreview(role, brief.shop_label ?? null);
       showPickers(progress.roles ?? [], role, labels, brief.shop_label, 1);
       const all = "All sources";
       const sources = role ? [all, "HoYoLAB Planet Card", "HoYoLAB Battle Chronicle"] : [];

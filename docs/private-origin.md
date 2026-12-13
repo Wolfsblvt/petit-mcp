@@ -68,6 +68,8 @@ Open **What to keep before selling** to see cooking ingredients, birthday gifts 
 
 Ask “What changed since I last played?” for the last two readings of each kind. Give a date, time and timezone to compare with the last reading at or before that point. The **What changed?** card shows when each comparison starts and ends. A new profile can arrive without a fresh Neighbor list.
 
+Choose a planet and open **What should I do first?** Enter the minutes you have and choose **Find first move**. You can try a different length without closing price history or losing your place in the reports. The suggestion uses open goals and the latest saved readings. The comparison date and source filter apply only to the history. Ask for the full play plan to see more suggestions and edit the visit.
+
 Under **Crop bids**, open **Home price history**, choose the grade and tap **Compare prices**. This checks up to 14 recent home displays independently of the date you chose for planet progress. Each quote has a date. A missing bid stays unknown. Check the current shop in game before selling.
 
 If the Planet Card and Battle Chronicle disagree, pick one under **Planet counters only**. The card finds both readings from that source and keeps your chosen time, Neighbor list and shop comparison. **All sources** returns to the combined history. A lower total across different sources alone cannot establish that you lost a discovery.
