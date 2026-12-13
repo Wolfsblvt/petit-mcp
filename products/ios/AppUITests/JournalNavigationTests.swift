@@ -549,6 +549,17 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Done"].tap()
         XCTAssertTrue(draft.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Stop response"].exists)
+        #if compiler(>=6.4)
+        if #available(iOS 27, *) {
+            app.buttons["Private Cloud Compute"].tap()
+            let include = app.switches["Include this journal"]
+            XCTAssertTrue(include.waitForExistence(timeout: 5))
+            XCTAssertEqual(include.value as? String, "0")
+            XCTAssertFalse(draft.exists)
+            goBack(in: app)
+            XCTAssertTrue(draft.waitForExistence(timeout: 5))
+        }
+        #endif
     }
 
     func testPlayerCanFindNeighborGuideBeforeSigningIn() {
