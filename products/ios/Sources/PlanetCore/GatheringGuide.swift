@@ -114,10 +114,14 @@ extension RecipeGuide {
                 // The first lookup still established which options share a location ID.
             }
         }
-        let stops = options.map { GatheringGuide.Stop(id: $0.key, name: names[$0.key] ?? $0.key, options: $0.value) }
-            .sorted { a, b in
-                a.options.count == b.options.count ? a.id < b.id : a.options.count > b.options.count
-            }
+        var stops: [GatheringGuide.Stop] = []
+        for (id, lines) in options {
+            stops.append(GatheringGuide.Stop(id: id, name: names[id] ?? id, options: lines))
+        }
+        stops.sort { a, b in
+            if a.options.count != b.options.count { return a.options.count > b.options.count }
+            return a.id < b.id
+        }
         return GatheringGuide(stops: stops, otherClues: other,
                               source: sample ? "Sample gathering places" : "Miracle Parade · possible locations")
     }
