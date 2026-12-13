@@ -20,6 +20,8 @@ readings. When a goal is first, type finish to mark it done and use its
 estimate to adjust the remaining time. Type undo to reopen the last goal.
 Type skip to set a goal aside without using any minutes. Type the command
 beside it, such as back 1, to bring it back. Type help for more examples.
+Type estimate to try a time for one goal just for this visit. Pick its number
+and enter minutes. Type estimate off to use all your saved times again.
 Press Enter to close. Your usual budget stays the same and all open goals
 are eligible again on your next visit.
 

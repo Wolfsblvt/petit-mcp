@@ -512,6 +512,21 @@ class TerminalPlan(unittest.TestCase):
         with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
             self.run_plan("--skip-goal", "not a valid id")
 
+    def test_visit_estimate_survives_undo_until_reset_or_an_explicit_saved_edit(self):
+        self.run_plan("goal", "set", "garden", "Check sprouts")
+        before = self.run_plan("goal", "list")
+        with patch("builtins.input", side_effect=["estimate", "1", "0", "3", "finish", "undo", "estimate off", ""]):
+            output = self.run_plan("--minutes", "5", "--interactive")
+        self.assertIn("Enter a whole number from 1 to 1440", output)
+        self.assertIn("Trying 3 minutes for Check sprouts", output)
+        self.assertEqual(output.count("1. Check sprouts"), 2)
+        self.assertIn("Your session: 2 minutes.", output)
+        self.assertIn("No estimate yet: Check sprouts", output.rsplit("Your Petit Planet play plan", 1)[-1])
+        self.assertEqual(self.run_plan("goal", "list"), before)
+        with patch("builtins.input", side_effect=["estimate", "1", "3", "goals", "1", "", "7", "", "", ""]):
+            output = self.run_plan("--minutes", "5", "--interactive")
+        self.assertIn("Outside this budget: Check sprouts (7 min)", output)
+
     def test_interactive_visit_accounts_for_only_the_finished_goal(self):
         self.run_plan("goal", "set", "orchard", "Plant fruit", "--estimate", "10", "--priority", "5")
         self.run_plan("goal", "set", "hill", "Visit Hill", "--estimate", "4", "--note", "Pack pears")

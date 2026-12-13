@@ -219,9 +219,12 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
                      f"Recorded goals use {minutes_text(budget['planned_minutes'])}. "
                      f"Unallocated: {minutes_text(budget['remaining_minutes'])}.")
         for goal in budget.get("goals_that_did_not_fit", []):
-            lines.append(f"   Outside this budget: {plain(goal['title'])} ({goal['estimated_minutes']} min)")
+            trial = " | this visit" if goal["goal_id"] in plan.get("visit_estimates", {}) else ""
+            lines.append(f"   Outside this budget: {plain(goal['title'])} ({goal['estimated_minutes']} min){trial}")
         for goal in budget.get("goals_without_estimates", []):
             lines.append(f"   No estimate yet: {plain(goal['title'])}")
+        if interactive and (budget.get("goals_that_did_not_fit") or budget.get("goals_without_estimates")):
+            lines.append("   Type 'estimate' to try a time for just this visit.")
     for index, goal in enumerate(plan.get("skipped_goals", []), 1):
         command = f" | back {index}" if interactive else ""
         lines.append(f"   Skipped this visit: {plain(goal['title'])}{command}")
@@ -230,6 +233,8 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
     for index, rec in enumerate(plan["recommendations"], 1):
         lines.extend(["", f"{index}. {plain(rec['action'])}", "   " + plain(rec["reason"])])
         evidence = plain(rec["source"] or "Source unavailable")
+        if rec.get("goal_id") and rec.get("estimated_minutes") is not None:
+            evidence += " | " + minutes_text(rec["estimated_minutes"])
         observed_at = rec.get("observed_at") or rec.get("roster_observed_at")
         if observed_at:
             evidence += " | observed " + observation_time(observed_at)
@@ -621,7 +626,27 @@ def goal_number(prompt: str, maximum: int) -> int | None:
         print(f"Enter a whole number from 1 to {maximum} or leave it blank.")
 
 
-def session_goal(*, create: bool) -> None:
+def session_estimate(estimates: dict[str, int]) -> bool:
+    """Try another duration without overwriting the journal's saved estimate."""
+    records = [goal for goal in list_goals()["goals"] if not goal["done"]]
+    if not records:
+        print("No open goals. Type 'add' to plan one.")
+        return False
+    print("Open goals and saved times")
+    show_goals(records, numbered=True)
+    index = goal_number("Goal number to estimate (Enter to go back): ", len(records))
+    if index is None:
+        return False
+    goal = records[index - 1]
+    duration = goal_number(f"Minutes for {plain(goal['title'])} this visit (Enter to cancel): ", 1440)
+    if duration is None:
+        return False
+    estimates[goal["id"]] = duration
+    print(f"Trying {minutes_text(duration)} for {plain(goal['title'])}. Saved time unchanged.")
+    return True
+
+
+def session_goal(*, create: bool, estimates: dict[str, int]) -> None:
     """Save a new shared goal or change only the fields the player fills in."""
     print("Goals in this journal are shared across your planets.")
     if create:
@@ -655,6 +680,8 @@ def session_goal(*, create: bool) -> None:
                 return
             result = validate_call(edit_goal)(id=record["id"], changes=changes)
             if result["status"] == "updated":
+                if "minutes" in changes:
+                    estimates.pop(record["id"], None)
                 print(f"Updated {plain(title or record['title'])}.")
             else:
                 print("That goal is no longer in the journal.")
@@ -1420,6 +1447,7 @@ def session_round(args: argparse.Namespace) -> bool:
 
 def session_help() -> None:
     """Show command examples on demand so the next move stays in view."""
+    print("Use 'estimate' for a visit-only time or 'estimate off' to restore all saved estimates.")
     print("Type 'tasks wheel' to find a task or 'tasks total 2' to set your First Bazaar count.")
     print("Type 'keepsake' for Neighbors, 'keepsake Heyu' for stages or 'keepsake / NAME' to find a reward.")
     print("Type 'plot wheat' to check a crop or 'prices' for home bids, history and price targets.")
@@ -1454,6 +1482,8 @@ def session_choice(args, first, remaining, reopen, skipped) -> str:
             print(f"Type 'finish' to complete {plain(first['action'])}{suffix}, or 'skip' to leave it open for later.")
         if skipped:
             print("Type 'back' and the number beside a skipped goal to bring it back.")
+        if args.visit_estimates:
+            print("Type 'estimate off' to use saved times again.")
         if reopen:
             print(f"Type 'undo' to reopen {plain(reopen['action'])}.")
         try:
@@ -1507,8 +1537,15 @@ def session_choice(args, first, remaining, reopen, skipped) -> str:
                 if session_tasks(args, choice[5:].strip()):
                     return "refresh"
                 continue
+            if choice == "estimate":
+                if session_estimate(args.visit_estimates):
+                    return "refresh"
+                continue
+            if choice == "estimate off":
+                args.visit_estimates.clear()
+                return "refresh"
             if choice in {"add", "goals"}:
-                session_goal(create=choice == "add")
+                session_goal(create=choice == "add", estimates=args.visit_estimates)
                 return "refresh"
             if choice == "rewards" or choice.startswith("rewards "):
                 if session_rewards(args, choice.split()[1:]):
@@ -1547,6 +1584,7 @@ def play_session(args, harvest, keep, cooking) -> None:
     args.next_outing = None
     args.round_day = args.birthdays_on
     args.last_visit = None
+    args.visit_estimates = {}
     reopen = None
     restore_minutes = None
     while True:
@@ -1561,7 +1599,8 @@ def play_session(args, harvest, keep, cooking) -> None:
                                                        creature_outing=args.creature_outing,
                                                        server=args.server, harvest=harvest, birthdays_on=args.birthdays_on,
                                                        visits_since=args.visits_since, keep_in_bag=args.keep_in_bag,
-                                                       crafts_before_sale=args.crafts_before_sale, skip_goal_ids=args.skip_goal_ids))
+                                                       crafts_before_sale=args.crafts_before_sale, skip_goal_ids=args.skip_goal_ids,
+                                                       visit_estimates=args.visit_estimates))
             skipped = result["skipped_goals"]
             args.skip_goal_ids = [goal["goal_id"] for goal in skipped]
             available = None

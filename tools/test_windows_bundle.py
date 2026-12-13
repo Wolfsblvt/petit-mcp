@@ -83,10 +83,11 @@ if __name__ == "__main__":
         assert "1. Water the garden" in run.stdout and "Recorded goals use 10 minutes" in run.stdout
         # Exercise the double-click session through its ordinary input prompts.
         run = subprocess.run([os.environ["COMSPEC"], "/d", "/c", shortcut.name], cwd=shortcut.parent, env=env,
-                             input="15\nskip\nback 1\n\n", text=True, capture_output=True, check=True,
+                             input="15\nskip\nback 1\nestimate\n1\n4\nestimate off\n\n", text=True, capture_output=True, check=True,
                              creationflags=subprocess.CREATE_NO_WINDOW)
         assert run.stdout.count("Skipped this visit: Water the garden | back 1") == 1
-        assert run.stdout.count("Your session: 15 minutes. Recorded goals use 10 minutes.") == 2
+        assert run.stdout.count("Your session: 15 minutes. Recorded goals use 10 minutes.") == 3
+        assert "Your session: 15 minutes. Recorded goals use 4 minutes." in run.stdout
         assert "1. Water the garden" in run.stdout.rsplit("Your Petit Planet play plan", 1)[-1]
         role = {"uid": "42", "server": "fixture"}
         book.remember({"role": role, "source": "card", "observed_at": "2026-03-01T10:00:00Z",
