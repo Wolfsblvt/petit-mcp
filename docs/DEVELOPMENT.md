@@ -16,6 +16,8 @@ Run `uv run python -m unittest discover -s tests` for the offline suite, includi
 
 To try fishing before a higher-priority gardening goal, open **Choose a first goal** in the play card. Pick fishing and choose **Try this goal first**. The planner fits the other goals into the remaining time and reserves ingredients for linked goals that fit. **Use usual goal order** removes the preference. Neither choice edits your journal.
 
+With no time limit, the plan suggests up to three goals. The picker still offers every open goal you haven’t skipped. Picking one outside the top three moves it into the plan and leaves the displaced goal open.
+
 In the interactive terminal, type `first` and choose a goal by number. Type `first off` to return to the usual order. You can also start a visit with `uv run petit-plan --minutes 15 --first-goal fish` using an ID from `goal list`.
 
 Both Python servers accept an open goal ID as `first_goal_id` on `what_should_i_do_next`. The response’s `first_choice` explains whether that goal was scheduled, skipped, too long, missing an estimate or no longer open. The choice applies to player goals. Urgent checks such as a price target about to expire can still appear above them.

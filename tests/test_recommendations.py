@@ -290,6 +290,12 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(skipped["first_choice"]["status"], "skipped")
         untimed = await what_should_i_do_next(first_goal_id="learn")
         self.assertEqual(untimed["recommendations"][0]["goal_id"], "learn")
+        self.assertEqual(untimed["other_open_goals"], [{"goal_id": "gift", "title": "Gift", "estimated_minutes": 4}])
+        usual = await what_should_i_do_next()
+        self.assertEqual([row["goal_id"] for row in usual["recommendations"]], ["garden", "fish", "gift"])
+        self.assertEqual(usual["other_open_goals"], [{"goal_id": "learn", "title": "Learn", "estimated_minutes": None}])
+        self.assertFalse((await what_should_i_do_next(skip_goal_ids=["learn"])).get("other_open_goals"))
+        self.assertFalse(plan.get("other_open_goals"))
         self.assertEqual((await what_should_i_do_next(minutes=15))["session_plan"]["ordered_goal_ids"], ["garden", "gift"])
         self.assertEqual(book.list_goals(), original)
 

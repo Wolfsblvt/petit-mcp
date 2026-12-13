@@ -76,6 +76,14 @@ class FirstChoice(TypedDict):
     status: Literal["scheduled", "skipped", "needs_estimate", "outside_budget", "not_open"]
 
 
+class OtherGoal(TypedDict):
+    """An eligible alternative outside an untimed visit's three recommendations."""
+
+    goal_id: str
+    title: str
+    estimated_minutes: int | None
+
+
 class GoalPlan(TypedDict):
     """One visit's goal choices and time budget, shared by both servers."""
 
@@ -84,6 +92,7 @@ class GoalPlan(TypedDict):
     skipped_goals: list[dict[str, str]]
     visit_estimates: dict[str, int]
     first_choice: NotRequired[FirstChoice | None]
+    other_open_goals: NotRequired[list[OtherGoal] | None]
 
 
 class PlayPlan(GoalPlan):
@@ -179,7 +188,13 @@ def plan_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str]
     next_first = None
     selected = []
     if minutes is None:
-        ranked = sorted(eligible, key=lambda g: (g["id"] != first_goal_id, -g["priority"], g["id"]))[:3]
+        ranked = sorted(eligible, key=lambda g: (g["id"] != first_goal_id, -g["priority"], g["id"]))
+        if len(ranked) > 3:
+            details["other_open_goals"] = [
+                {"goal_id": g["id"], "title": g["title"], "estimated_minutes": g["minutes"]}
+                for g in ranked[3:]
+            ]
+            ranked = ranked[:3]
     else:
         # Within a priority, shorter tasks leave room for another goal.
         ranked = sorted(eligible, key=lambda g: (g["id"] != first_goal_id, -g["priority"],

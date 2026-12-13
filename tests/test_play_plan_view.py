@@ -833,6 +833,26 @@ async def browser_specimen():
                     added = await client.call_tool("save_goal", {"id": "bake", "title": "Bake a snack",
                                                                  "priority": 5, "minutes": 8})
                     assert not added.isError
+                    # Untimed visits recommend three goals, but players can start with any open goal.
+                    fourth = await client.call_tool("save_goal", {"id": "explore", "title": "Explore the shore",
+                                                                  "priority": 1})
+                    assert not fourth.isError
+                    await page.evaluate("window.requests=[]")
+                    unlimited = await client.call_tool("what_should_i_do_next", planets[0])
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": planets[0]})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": unlimited.structuredContent})
+                    await frame.get_by_text("Choose a first goal", exact=True).click()
+                    assert await picker.locator("option").count() == 4
+                    await picker.select_option("explore")
+                    await frame.get_by_role("button", name="Try this goal first").click()
+                    await page.wait_for_function("requests.length === 1")
+                    request = await page.evaluate("requests[0]")
+                    assert request["params"]["arguments"] == {**planets[0], "first_goal_id": "explore"}
+                    changed = await client.call_tool(**request["params"])
+                    await deliver(id=request["id"], result={"structuredContent": changed.structuredContent})
+                    await frame.get_by_role("heading", name="Explore the shore").wait_for()
+                    await page.wait_for_function("requests.length === 2")
+                    assert not (await client.call_tool("delete_goal", {"id": "explore"})).isError
                     linked = {**planets[0], "minutes": 8, "crafts_by_goal": {"bake": {"buns": 2}}}
                     await page.evaluate("window.requests=[]")
                     with patch.dict(os.environ, {"PETIT_STATE_DIR": state}), patch("petit_mcp.recipes.plan", side_effect=buns):

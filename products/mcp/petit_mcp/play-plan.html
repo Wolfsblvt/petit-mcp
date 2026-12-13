@@ -680,7 +680,7 @@
       if (!hostCapabilities.serverTools || !toolArguments) return;
       const budget = plan.session_plan;
       const goals = [...rows.filter(row => row.goal_id), ...(budget?.goals_that_did_not_fit ?? []),
-        ...(budget?.goals_without_estimates ?? [])];
+        ...(budget?.goals_without_estimates ?? []), ...(plan.other_open_goals ?? [])];
       if (goals.length > 1) {
         const change = element("details", "");
         const field = element("fieldset", "", "goal-choice");
