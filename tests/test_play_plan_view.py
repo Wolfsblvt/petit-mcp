@@ -95,6 +95,7 @@ async def browser_specimen():
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": result.structuredContent})
                     pick = frame.get_by_role("button", name="42 · hill")
                     await pick.focus()
+                    assert not await frame.locator("#journal-notes").is_visible()
                     await page.keyboard.press("Enter")
                     await page.wait_for_function("requests.length === 1")
                     attempt = await page.evaluate("requests[0]")
@@ -1393,11 +1394,13 @@ async def browser_specimen():
                         await deliver(method="ui/notifications/tool-result", params={
                             "structuredContent": await what_should_i_do_next(**initial)})
                         await frame.get_by_role("heading", name="Look for Mint.").wait_for()
-                        async def read_notes(label, state, offset, wrong_role=False):
+                        async def read_notes(label, state, offset, wrong_role=False, category="plants"):
                             await frame.get_by_role("button", name=label, exact=True).click()
                             await page.wait_for_function("requests.length === 1")
                             request = await page.evaluate("requests.shift()")
-                            args = {**planets[0], "category": "plants", "state": state, "limit": 5, "offset": offset}
+                            args = {**planets[0], "state": state, "limit": 5, "offset": offset}
+                            if category:
+                                args["category"] = category
                             assert request["params"] == {"name": "list_collection_entries", "arguments": args}
                             result = list_collection_entries(**args)
                             if wrong_role:
@@ -1407,7 +1410,7 @@ async def browser_specimen():
                         await read_notes("My notes · plants", "wanted", 0)
                         await frame.get_by_text("Trail 5", exact=True).wait_for()
                         await frame.get_by_text("More wanted plants in your journal", exact=True).wait_for()
-                        assert not await frame.get_by_text("Mint", exact=True).count()
+                        assert not await frame.locator("#first li").filter(has_text="Mint").count()
                         await read_notes("Next notes", "wanted", 5)
                         await frame.get_by_text("Trail 0", exact=True).wait_for()
                         assert not await frame.get_by_text("Trail 5", exact=True).count()
@@ -1418,6 +1421,20 @@ async def browser_specimen():
                         await frame.get_by_text("Beside the gate", exact=True).wait_for()
                         await frame.get_by_role("button", name="Hide notes").click()
                         assert not await frame.get_by_text("Beside the gate", exact=True).count()
+                        browser = frame.locator("#journal-notes")
+                        await browser.locator("summary").click()
+                        await read_notes("Show discovered", "discovered", 0, category=None)
+                        await browser.get_by_text("Beside the gate", exact=True).wait_for()
+                        await browser.locator("li").get_by_text("Plants", exact=True).wait_for()
+                        await browser.get_by_label("Omnidex category").select_option("creatures")
+                        assert not await browser.get_by_text("Beside the gate", exact=True).count()
+                        await read_notes("Show wanted", "wanted", 0, category="creatures")
+                        koi = browser.locator("li").filter(has_text="Koi")
+                        await koi.wait_for()
+                        assert (await koi.inner_text()).startswith("Koi")
+                        assert await frame.get_by_role("heading", name="Look for Mint.").is_visible()
+                        assert await page.evaluate("requests.length") == 0
+                        assert await browser.evaluate("el => el.scrollWidth <= el.clientWidth")
                         await frame.locator("#rest-title").click()
                         await frame.get_by_role("button", name="Try least explored · creatures").click()
                         await page.wait_for_function("requests.length === 1")
@@ -1426,6 +1443,7 @@ async def browser_specimen():
                         assert request["params"]["arguments"] == changed
                         await deliver(id=request["id"], result={"structuredContent": await what_should_i_do_next(**changed)})
                         await frame.get_by_role("heading", name="Look for Koi.").wait_for()
+                        assert not await koi.count()
                         await page.wait_for_function("requests.length === 2")
                         assert await page.evaluate("requests[1].params.structuredContent.collection_focus") == "least_complete"
                         await frame.get_by_role("button", name="Try closest to finishing · plants").wait_for()

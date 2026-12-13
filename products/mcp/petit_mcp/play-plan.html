@@ -104,6 +104,10 @@
           <p class="source">Your assistant receives this report for this visit. Your journal stays unchanged.</p>
         </fieldset>
       </details>
+      <details id="journal-notes" hidden>
+        <summary>Browse collection notes</summary>
+        <div id="journal-browser"></div>
+      </details>
       <details id="counts" hidden>
         <summary>Compare Omnidex rewards</summary>
         <p class="source">Enter discoveries for this visit. Leave unknown counts blank. A zero means none discovered.</p>
@@ -1110,14 +1114,29 @@
       return {uid, server};
     }
 
+    const noteCategories = ["creatures", "plants", "dishes", "furniture", "clothing", "miscellaneous"];
+    const categoryLabel = name => name ? name[0].toUpperCase() + name.slice(1) : "Uncategorized";
+
     function collectionNotes(move, role, outing) {
-      const {category} = move;
+      let category = move?.category ?? null;
       const panel = element("div", "");
       const controls = element("div", "", "options");
       const status = element("p", "", "source");
       status.setAttribute("role", "status");
-      const list = element("ul", "");
+      const list = element("ul", "", "collection-entries");
       const limit = 5;
+      if (!move) {
+        const label = element("label", "Omnidex category");
+        const picker = element("select", "", "goal-choice");
+        picker.add(new Option("All categories", ""));
+        for (const name of noteCategories) picker.add(new Option(categoryLabel(name), name));
+        picker.onchange = () => {
+          category = picker.value || null;
+          close();
+        };
+        label.append(picker);
+        panel.append(element("p", "Your reports for " + role.uid + " · " + role.server, "source"), label);
+      }
       function button(title, click) {
         const action = element("button", title, "goal-choice");
         action.type = "button";
@@ -1126,7 +1145,7 @@
       }
       function close() {
         controls.replaceChildren();
-        if (category === "creatures" && move.entry_id && !outing) {
+        if (category === "creatures" && move?.entry_id && !outing) {
           button("Check outing conditions", () => {
             const panel = byId("outing");
             panel.open = true;
@@ -1134,17 +1153,20 @@
             panel.scrollIntoView({block: "nearest"});
           });
         }
-        button("My notes · " + category, () => read("wanted", 0));
+        button(move ? "My notes · " + category : "Show wanted", () => read("wanted", 0));
+        if (!move) button("Show discovered", () => read("discovered", 0));
         list.replaceChildren();
         list.hidden = true;
         status.textContent = "";
       }
       function read(state, offset) {
         status.textContent = "Reading your journal…";
-        readCardTool("list_collection_entries", {...role, category, state, offset, limit}, page => {
+        const args = {...role, state, offset, limit};
+        if (category) args.category = category;
+        readCardTool("list_collection_entries", args, page => {
           if (!samePlanet(page?.role, role) || page.category !== category || page.state !== state ||
               page.offset !== offset || !Array.isArray(page.entries) ||
-              page.entries.some(item => item?.category !== category || item.state !== state)) {
+              page.entries.some(item => item?.state !== state || (category && item.category !== category))) {
             status.textContent = "Couldn’t confirm these notes for this planet. Try again.";
             return;
           }
@@ -1155,16 +1177,19 @@
           if (page.next_offset != null) button("Next notes", () => read(state, page.next_offset));
           button("Hide notes", close);
           // Keep the clue above the buttons visible without repeating it in the list.
-          const entries = page.entries.filter(entry => !wanted || !move.entry_id || entry.entry_id !== move.entry_id ||
+          const entries = page.entries.filter(entry => !wanted || !move?.entry_id || entry.entry_id !== move.entry_id ||
             entry.observed_at !== move.observed_at || entry.note !== move.note);
           const more = entries.length < page.entries.length || offset > 0;
           const label = wanted ? "Wanted" : "Discovered";
+          const group = category ?? "entries";
           status.textContent = entries.length
-            ? (more ? "More " + state : label) + " " + category + " in your journal"
-            : "No " + (more ? "other " : "") + category + " marked " + state + " here.";
+            ? (more ? "More " + state : label) + " " + group + " in your journal"
+            : "No " + (more ? "other " : "") + group + " marked " + state + " here.";
           list.hidden = !entries.length;
           list.replaceChildren(...entries.map(entry => {
-            const line = element("li", entry.name);
+            const line = element("li", "");
+            line.append(element("strong", entry.name));
+            if (!category) line.append(" · ", element("span", categoryLabel(entry.category), "source"));
             if (entry.note) line.append(element("p", entry.note));
             line.append(element("div", "Reported " + seenAt(entry.observed_at), "source"));
             return line;
@@ -1251,7 +1276,7 @@
       if (row.visit_code) block.append(element("p", "Visit code: " + row.visit_code));
       appendMoveFacts(block, row);
       if (hostCapabilities.serverTools && toolArguments &&
-          ["creatures", "plants", "dishes", "furniture", "clothing", "miscellaneous"].includes(row.category) &&
+          noteCategories.includes(row.category) &&
           row === plan.recommendations.find(item => item.category === row.category)) {
         const role = collectionPlanet(plan);
         if (role) block.append(collectionNotes(row, role, outing));
@@ -1361,6 +1386,13 @@
       const roles = plan.matching_planets ?? [];
       byId("checklist").replaceChildren(...dailyChecklist(plan.daily_plan, roles.length > 1));
       const editable = hostCapabilities.serverTools && toolArguments !== null && roles.length <= 1;
+      const journal = byId("journal-notes");
+      const planet = editable && collectionPlanet(plan);
+      journal.hidden = !planet;
+      journal.open = false;
+      const browser = byId("journal-browser");
+      browser.replaceChildren();
+      if (planet) browser.append(collectionNotes(null, planet));
       showPlot(plan.plot_plan, editable, rows[0]);
       showRound(plan.neighbor_round, editable && roles.length === 1);
       showBirthdays(plan.birthday_plan, editable && roles.length === 1);
