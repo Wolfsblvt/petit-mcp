@@ -310,6 +310,21 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("No bag counts recorded", output)
         self.assertIn("crop.1 | 3", self.run_plan("--server", "two", "bag", "list"))
 
+    def test_collect_list_shows_the_page_then_only_adds_confirmed_new_names(self):
+        record_collection_entry("42", "one", "critter.1", "Koi", "discovered", "creatures", "By the pond")
+        commands = ["collect list", "1", "Cancel me", "", "",
+                    "collect list", "1", "Koi", "Moth", "moth", "Beetle", "", "1", "collection", ""]
+        with patch("builtins.input", side_effect=commands), patch("petit_mcp.catalogue.fetch") as public:
+            output = self.run_plan("--interactive", "--uid", "42", "--server", "one")
+            public.assert_not_called()
+        self.assertIn("Review creatures", output)
+        self.assertIn("Kept existing report | Koi", output)
+        self.assertIn("By the pond", output)
+        self.assertIn("Look for Moth.", output)
+        rows = play.journal().collection_entries("42", "one", None, None, 25, 0)["entries"]
+        self.assertEqual([(r["name"], r["state"]) for r in rows],
+                         [("Moth", "wanted"), ("Beetle", "wanted"), ("Koi", "discovered")])
+
     def test_add_and_read_personal_collection_notes_on_one_planet_offline(self):
         self.run_plan("--uid", "42", "--server", "one", "bag", "record", "--id", "crop.1", "0")
         record_collection_entry("42", "two", "local.mint", "Blaue Minze", "wanted", "plants", "Private elsewhere")

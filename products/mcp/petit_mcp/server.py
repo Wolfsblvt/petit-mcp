@@ -18,7 +18,7 @@ from .connection_status import connection_status, saved_check_in
 from .harvest import (ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
                       include_recorded_harvest, planet_bag_sale, prioritize_target, check_sale_target, visit_crafts)
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
-                         Name, Note, ReportOffset, recent_reports, target_suggestion)
+                         CollectionAdditions, Name, Note, PlayerNames, ReportOffset, recent_reports, target_suggestion)
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, compare_stock, observation_time, plan_from_records
 from .market import crop_quotes, include_price_watches, latest_market, saved_market, stock_matches, unix_seconds, watch_result
 from .planning import GoalEdits, Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, plan_goals, session_settings
@@ -345,6 +345,15 @@ def record_collection_page(uid: PlanetUid, server: Region, category: Category, s
     """
     return journal().record_collection_page(CollectionPage(uid=uid, server=server, category=category, state=state,
                                             entries=entries, observed_at=observed_at or datetime.now(UTC)))
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+def add_collection_names(uid: PlanetUid, server: Region, category: Category, state: EntryState, names: PlayerNames,
+                         observed_at: AwareDatetime | None = None) -> dict[str, Any]:
+    """Add player-confirmed names without catalogue IDs. Only new names take this state. Keep existing reports and
+    clues unchanged. Use set_collection_state for corrections. Never infer names from totals."""
+    return journal().add_collection_names(CollectionAdditions(uid=uid, server=server, category=category, state=state,
+                                          names=names, observed_at=observed_at or datetime.now(UTC)))
 
 
 @mcp.tool(annotations=READ_LOCAL)

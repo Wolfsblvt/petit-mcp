@@ -12,6 +12,31 @@ from petit_mcp.transfer import export_player, ingest_readings, restore_player
 
 
 class PlayerCollection(unittest.IsolatedAsyncioTestCase):
+    async def test_names_without_ids_keep_clues_and_lead_with_the_first_new_target(self):
+        with tempfile.TemporaryDirectory() as work, patch.dict("os.environ", {"PETIT_STATE_DIR": work}):
+            role = {"uid": "42", "server": "garden"}
+            before = datetime(2026, 3, 1, tzinfo=UTC)
+            server.record_collection_entry(**role, entry_id="crop.1", name="Mint", state="discovered",
+                                           category="plants", note="Beside the gate", observed_at=before)
+            saved, = server.list_collection_entries(**role)["entries"]
+            names = ["  Ｍint ", "Wolf’s Leaf", "WOLF'S LEAF", "Pear"]
+            page = dict(**role, category="plants", names=names, observed_at=before + timedelta(days=1))
+            receipt = server.add_collection_names(**page, state="wanted")
+            self.assertEqual(list(receipt["added"].values()), ["Wolf’s Leaf", "Pear"])
+            self.assertEqual(receipt["existing_names_unchanged"], ["Ｍint"])
+            retry = server.add_collection_names(**page, state="discovered")
+            self.assertEqual(retry["added"], {})
+            self.assertIsNone(retry["observed_at"])
+            self.assertEqual(server.list_collection_entries(**role, state="discovered")["entries"], [saved])
+            target = (await server.what_should_i_do_next(**role))["recommendations"][0]
+            self.assertEqual(receipt["added"][target["entry_id"]], "Wolf’s Leaf")
+            for other in ({"category": "dishes"}, {"server": "other"}):
+                result = server.add_collection_names(**{**page, **other}, state="discovered")
+                self.assertEqual(len(result["added"]), 3)
+            with self.assertRaises(ValidationError):
+                server.add_collection_names(**role, category="plants", names=["Fig", "Two\nlines"], state="wanted")
+            self.assertEqual(len(server.list_collection_entries(**role, category="plants")["entries"]), 3)
+
     async def test_wanted_target_follows_the_visit_focus_without_reordering_the_journal(self):
         with tempfile.TemporaryDirectory() as work, patch.dict("os.environ", {"PETIT_STATE_DIR": work}):
             role = {"uid": "42", "server": "garden"}

@@ -7,7 +7,7 @@ from pathlib import Path
 import sqlite3
 
 from .progress import ReadingSource, compare_readings, count, progress_timeline
-from .collection import CollectionEntry, CollectionPage, EntryState
+from .collection import CollectionAdditions, CollectionEntry, CollectionPage, EntryState
 from .ingredients import BagSource, bag_receipt
 from .planning import GoalEdits, PlayPreferences
 from .visits import Visit, compare_rosters
@@ -278,6 +278,17 @@ class Journal:
                 WHERE uid=? AND server=? AND entry_id=? AND observed_at<=?""",
                 (state, stamp, uid, server, entry_id, stamp)).rowcount
         return {"entry_id": entry_id, "status": "recorded" if changed else "missing_or_newer"}
+
+    def add_collection_names(self, page: CollectionAdditions) -> dict:
+        with self.open() as db:
+            db.execute("BEGIN IMMEDIATE")
+            rows = db.execute("SELECT name FROM collection_entries WHERE uid=? AND server=? AND category=?",
+                              (page.uid, page.server, page.category))
+            receipt = page.prepare(rows)
+            db.executemany("INSERT INTO collection_entries VALUES (?,?,?,?,?,?,'',?)",
+                           [(page.uid, page.server, key, name, page.state, page.category, receipt["observed_at"])
+                            for key, name in receipt["added"].items()])
+        return receipt
 
     def record_collection_page(self, page: CollectionPage) -> dict:
         recorded = set()

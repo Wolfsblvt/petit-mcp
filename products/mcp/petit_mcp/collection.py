@@ -2,16 +2,49 @@
 
 from datetime import UTC
 from typing import Annotated, Literal
+from uuid import uuid4
 
 from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
 
-from .ingredients import ItemId, PlanetUid, Region
+from .catalogue import name_key
+from .ingredients import ItemId, PlanetRole, PlanetUid, Region
 
 EntryState = Literal["wanted", "discovered"]
 Category = Literal["creatures", "plants", "dishes", "furniture", "clothing", "miscellaneous"]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
 Note = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1500)]
 EntryNames = Annotated[dict[ItemId, Name], Field(min_length=1, max_length=500)]
+PlayerName = Annotated[Name, Field(pattern=r"^[^\r\n\x00]+$")]
+PlayerNames = Annotated[list[PlayerName], Field(min_length=1, max_length=500)]
+
+
+class CollectionAdditions(PlanetRole):
+    """Names transcribed without IDs. Only add previously unseen names in this category."""
+
+    category: Category
+    state: EntryState
+    names: PlayerNames
+    observed_at: AwareDatetime
+
+    def prepare(self, existing) -> dict:
+        """Allocate IDs in player order so tied observations suggest the first new target first."""
+        known = {name_key(row["name"]) for row in existing}
+        seen = set()
+        kept = []
+        added = {}
+        batch = uuid4().hex
+        for name in self.names:
+            key = name_key(name)
+            if key in seen:
+                continue
+            seen.add(key)
+            if key in known:
+                kept.append(name)
+            else:
+                added[f"local.{batch}.{len(added):03d}"] = name
+        return {"role": {"uid": self.uid, "server": self.server}, "category": self.category, "state": self.state,
+                "observed_at": self.observed_at.astimezone(UTC).isoformat(timespec="microseconds") if added else None,
+                "added": added, "existing_names_unchanged": kept}
 
 
 class CollectionPage(BaseModel):

@@ -157,6 +157,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 ("record_collection_entry", {**dated, "entry_id": "fish.1", "name": "Fish", "state": "wanted"}),
                 ("set_collection_state", {**dated, "entry_id": "fish.1", "state": "discovered"}),
                 ("record_collection_page", {**dated, "category": "creatures", "state": "wanted", "entries": {"fish.1": "Fish"}}),
+                ("add_collection_names", {**dated, "category": "creatures", "state": "wanted", "names": ["Fish"]}),
             ]
             with patch.object(CommunityJournal, "connect") as database, patch("petit_mcp.bag_names.resolve") as catalogue:
                 for name, args in submissions:
@@ -690,6 +691,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(receipt["recorded"], ["local.river-fish"])
                 self.assertEqual(receipt["newer_entries_preserved"], ["local.pond-fish"])
                 await answer(alice, "record_collection_page", {**page, "observed_at": "2026-03-03T10:00:00Z"})
+                names = {**role, "state": "wanted", "category": "creatures", "names": ["Pond fish", "Moth", "MOTH"]}
+                self.assertTrue((await self.call(reader, "add_collection_names", names))["isError"])
+                receipts = await asyncio.gather(*(answer(alice, "add_collection_names", names) for _ in range(2)))
+                added = {key: title for result in receipts for key, title in result["added"].items()}
+                self.assertEqual(list(added.values()), ["Moth"])
+                self.assertTrue(all("Pond fish" in r["existing_names_unchanged"] for r in receipts))
+                await answer(alice, "forget_collection_entry", {**role, "entry_id": next(iter(added))})
                 rows = (await answer(reader, "list_collection_entries", {**role, "state": "discovered"}))["entries"]
                 self.assertEqual({row["entry_id"]: row["note"] for row in rows},
                                  {"local.pond-fish": "Try my pond", "local.river-fish": ""})

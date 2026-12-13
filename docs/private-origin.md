@@ -32,6 +32,8 @@ When a connected assistant supports MCP Apps, asking “What should I do first i
 
 When a move suggests a collection, choose **My notes** beside the category. You can page through wanted entries, switch to discoveries and read your dated clues for that planet. These are your reports. The Planet Card gives category totals only. Opening notes calls `list_collection_entries` through the assistant and leaves the plan and journal unchanged.
 
+Try “Add Calico Koi and Pond Fish to my wanted creatures on this planet. Leave existing notes alone.” The assistant can use `add_collection_names` with the names you supplied. It adds each new name once, keeps earlier states and clues, and reports what it skipped. You can then ask for an outing. Names that cannot be matched to a unique catalogue entry remain personal notes.
+
 If the planned recipes need more than the counted bag covers, open **What to check before selling → Find gathering stops**. The card groups the missing ingredients by possible location. If two ingredients can fill the same slot, choose between them. **Skip gathering stops** removes this lookup from the plan. Neither action updates the bag.
 
 If you reported a gift after counting a crop with the same name or ID, the card asks you to check that stack before selling. When the recount comes first, expand **Check the sale and next steps** below it for the estimate based on the earlier count. A gift report leaves the recorded quantity unchanged.

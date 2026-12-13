@@ -120,7 +120,9 @@ Want to try a less explored part of the game? Ask which category has the lowest 
 
 Ask “Which Omnidex reward am I closest to?” to compare your shared card with the public reward table. The answer includes the next threshold for each measured category and your archivist score. Give a narrower count, such as the number of fish species recorded, when you want to check a subgroup. The service sends only the table name and language to the catalogue.
 
-When you can identify several entries on one Omnidex page, ask the assistant to record them together as discovered or wanted. `record_collection_page` saves the names on your selected planet, keeps your individual notes and reports entries with newer observations. Listings you leave out keep their previous state.
+When you know the names on an Omnidex page, ask to add them together as discovered or wanted. Use `add_collection_names` with one category and up to 500 names. The first spelling of a new name wins. Existing names in that category keep their state, date and clue. The result lists new local IDs and which names it left alone. Account totals stay the same.
+
+To update known entries by ID, `record_collection_page` can change their names and states while preserving notes and newer reports. Listings you leave out keep their previous state.
 
 For dishes, tell the assistant your Chef Level and the cookware you want to use. `plan_dish_discoveries` checks the cooking catalogue, puts wanted recipes first among matches and excludes dishes you marked discovered on this planet. When you choose one, the assistant can check its ingredient slots against your recorded bag. Your Omnidex dish total alone cannot identify a recipe you already know.
 

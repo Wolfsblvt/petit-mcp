@@ -29,7 +29,7 @@ from . import arbor, bag_names, checkin, crop_prices, daily_tasks, farming, gath
 from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
-                         Name, Note, ReportOffset, recent_reports, target_suggestion)
+                         CollectionAdditions, Name, Note, PlayerNames, ReportOffset, recent_reports, target_suggestion)
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetUid, Region, bag_receipt, observation_time, plan_from_records
 from .harvest import (ConflictingHarvest, DoughTarget, Harvest, harvest_sale, include_gift_check, include_harvest,
                       include_recorded_harvest, planet_bag_sale, prioritize_target, check_sale_target, visit_crafts)
@@ -273,6 +273,24 @@ class CommunityJournal:
                 WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND entry_id=%s AND observed_at<=%s""",
                 (state, observed_at, self.settings.issuer, player, uid, server, entry_id, observed_at))
             return {"entry_id": entry_id, "status": "recorded" if result.rowcount else "missing_or_newer"}
+
+    async def add_collection_names(self, player: str, page: CollectionAdditions) -> dict:
+        check_observation_time(page.observed_at)
+        scope = (self.settings.issuer, player, page.uid, page.server, page.category)
+        async with self.connect() as conn:
+            # Two simultaneous submissions can both see an empty category before either inserts.
+            await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (json.dumps(scope),))
+            rows = await conn.execute("""SELECT name FROM petit_collection_entries
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s AND category=%s""", scope)
+            receipt = page.prepare(await rows.fetchall())
+            added = receipt["added"]
+            if added:
+                await conn.execute("""INSERT INTO petit_collection_entries
+                    SELECT %s,%s,%s,%s,entry.id,entry.name,%s,%s,'',%s
+                    FROM unnest(%s::text[],%s::text[]) AS entry(id,name)""",
+                    (self.settings.issuer, player, page.uid, page.server, page.state, page.category,
+                     page.observed_at, list(added), list(added.values())))
+        return receipt
 
     async def record_collection_page(self, player: str, page: CollectionPage) -> dict:
         check_observation_time(page.observed_at)
@@ -950,6 +968,14 @@ def application(settings: CommunitySettings, keys=None):
         """Record named discoveries or wants the player identified together. Preserve previous notes and omitted entries."""
         return await journal.record_collection_page(player_subject(write=True), CollectionPage(uid=uid, server=server,
             category=category, state=state, entries=entries, observed_at=observed_at or datetime.now(UTC)))
+
+    @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
+    async def add_collection_names(uid: PlanetUid, server: Region, category: Category, state: EntryState, names: PlayerNames,
+                                   observed_at: AwareDatetime | None = None) -> dict[str, Any]:
+        """Add player-confirmed names without catalogue IDs. Only new names take this state. Keep existing reports and
+        clues unchanged. Use set_collection_state for corrections. Never infer names from totals."""
+        return await journal.add_collection_names(player_subject(write=True), CollectionAdditions(uid=uid, server=server,
+            category=category, state=state, names=names, observed_at=observed_at or datetime.now(UTC)))
 
     @app.tool(annotations=READ_LOCAL)
     async def list_collection_entries(uid: PlanetUid, server: Region, state: EntryState | None = None, category: Category | None = None,
