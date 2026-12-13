@@ -142,6 +142,22 @@ def unsold_stacks(target: dict) -> str:
     return ", ".join(f"{r['quantity']} x {plain(r['crop'])}" for r in target["unsold_priced_stacks"])
 
 
+def home_target_lines(target: dict) -> list[str]:
+    """Price the same sale target without relying on the listed buyer."""
+    home = target.get("home_alternative")
+    if not home:
+        return []
+    if not home["lines"]:
+        return ["Staying home? No confirmed positive home bids for these stacks."]
+    stacks = " + ".join(f"{r['quantity']} x {plain(r['crop'])} at {r['unit_bid']}" for r in home["lines"])
+    lines = [f"Staying home? {stacks} = {home['proceeds_dough']} Dough."]
+    if gap := home["short_by_dough"]:
+        lines.append(f"Still needed at home: {gap} Dough on confirmed bids.")
+    if missing := home["unpriced_crops"]:
+        lines.append("Check missing home bids for " + ", ".join(map(plain, missing)) + ".")
+    return lines
+
+
 def harvest_lines(sale: dict) -> list[str]:
     """Show which stacks to carry on the single trip the planner selected."""
     if sale["status"] == "choose_crop_id":
@@ -162,6 +178,7 @@ def harvest_lines(sale: dict) -> list[str]:
             lines.append("   Left from the priced stacks: " + left)
         if target["short_by_dough"]:
             lines.append(f"   Still needed: {target['short_by_dough']} Dough")
+        lines.extend("   " + text for text in home_target_lines(target))
         lines.append("   Alternative: sell all priced stacks instead")
     for row in option["lines"]:
         stack = f"{row['quantity']} x {plain(row.get('display_name') or row['crop'])}"
@@ -1807,6 +1824,8 @@ def session_seeds(args: argparse.Namespace, query: str, sale: dict | None) -> No
         print(f"Even with {proceeds} Dough from priced stacks, still short by {gap} Dough.")
     else:
         print(f"{' + '.join(lines)} could cover the gap ({proceeds} Dough, {proceeds - short} left after seeds).")
+    for text in home_target_lines(target):
+        print(text)
 
 
 def show_seed_trip(result: dict, planet: PlanetRole | None) -> None:

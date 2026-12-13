@@ -1064,6 +1064,9 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("2 x Turnip: Garden at 12 = 24 Dough", limited)
         self.assertIn("From this sale: 58 Dough", limited)
         self.assertIn("Left from the priced stacks: 6 x Turnip", limited)
+        self.assertIn("Staying home? 2 x Wheat at 17 = 34 Dough.", limited)
+        self.assertIn("Still needed at home: 16 Dough on confirmed bids.", limited)
+        self.assertIn("Check missing home bids for Turnip.", limited)
         self.assertIn("Alternative: sell all priced stacks instead", limited)
         with patch("builtins.input", side_effect=["raise 50", "raise 150", "raise off", ""]):
             visit = self.run_plan(*stacks, "--interactive")

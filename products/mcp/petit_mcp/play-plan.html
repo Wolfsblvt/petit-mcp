@@ -934,23 +934,45 @@
       return button;
     }
 
-    function saleOptions(target, alternative, sale, forSeeds) {
-      const area = element("div", "", "comparison");
-      if (target?.lines.length) {
+    function appendTargetSale(area, target, forSeeds) {
+      if (target.lines.length) {
         const stacks = element("ul", "");
         for (const line of target.lines) {
           const where = line.visit_code ? "buyer " + line.visit_code : "home";
           stacks.append(element("li", line.quantity + " × " + line.crop + " · " + where + " · " +
             line.unit_bid + " each = " + line.proceeds_dough + " Dough"));
         }
-        const balance = target.short_by_dough ? target.short_by_dough + " Dough still needed"
-          : (target.proceeds_dough - target.target_dough) + (forSeeds ? " Dough left after seeds" : " Dough above target");
-        const title = target.short_by_dough ? "Best available sale" : "Smallest sale";
-        area.append(element("h2", forSeeds ? "For this seed list" : title), stacks,
-          element("p", target.proceeds_dough + " Dough from the sale · " + balance));
+        const extra = target.proceeds_dough - target.target_dough;
+        let balance = forSeeds ? "covers the seed budget exactly" : "exact target";
+        if (extra > 0) balance = extra + (forSeeds ? " Dough left after seeds" : " Dough above target");
+        if (target.short_by_dough) balance = target.short_by_dough + " Dough still needed";
+        area.append(stacks, element("p", target.proceeds_dough + " Dough from the sale · " + balance));
         if (target.unsold_priced_stacks?.length) {
           const left = target.unsold_priced_stacks.map(row => row.quantity + " × " + row.crop);
           area.append(element("p", "Left from the priced stacks · " + left.join(", ")));
+        }
+      } else {
+        area.append(element("p", "No confirmed positive home bids for these stacks."));
+      }
+      if (target.unpriced_crops?.length) {
+        area.append(element("p", "Check missing home bids for " + target.unpriced_crops.join(", ") + ".", "source"));
+      }
+    }
+
+    function saleOptions(target, alternative, sale, forSeeds) {
+      const area = element("div", "", "comparison");
+      if (target?.lines.length) {
+        const title = target.short_by_dough ? "Best available sale" : "Smallest sale";
+        area.append(element("h2", forSeeds ? "For this seed list" : title));
+        appendTargetSale(area, target, forSeeds);
+        const home = target.home_alternative;
+        if (home) {
+          const option = element("details", "");
+          const difference = home.short_by_dough ? home.short_by_dough + " Dough short on confirmed bids"
+            : home.units + " units instead of " + target.units;
+          option.append(element("summary", "Stay home · " + difference));
+          appendTargetSale(option, home, forSeeds);
+          area.append(option);
         }
       }
       if (alternative) {

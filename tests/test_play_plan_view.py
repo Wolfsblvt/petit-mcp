@@ -1232,7 +1232,7 @@ async def browser_specimen():
                         changed = {**single, "seed_order": {"crops": {"Rice": 4, "Wheat": 3}, "available_dough": 0}}
                         assert request["params"]["arguments"] == changed
                         await deliver(id=request["id"], result={"structuredContent": await seed_visit(changed)})
-                        await frame.get_by_text("18 Dough from the sale · 0 Dough left after seeds").wait_for()
+                        await frame.get_by_text("18 Dough from the sale · covers the seed budget exactly").wait_for()
                         await page.wait_for_function("requests.length === 2")
                         assert await page.evaluate("requests[1].params.structuredContent.seed_order") == changed["seed_order"]
                         await edit_seeds.click()
@@ -1289,6 +1289,11 @@ async def browser_specimen():
                         await deliver(id=request["id"], result={"structuredContent": smaller})
                         await frame.get_by_text("18 Dough from the sale · 2 Dough above target").wait_for()
                         await frame.get_by_text("Left from the priced stacks · 6 × Corn").wait_for()
+                        stay = frame.get_by_text("Stay home · 4 units instead of 2", exact=True)
+                        await stay.click()
+                        await frame.get_by_text("2 × Corn · home · 3 each = 6 Dough").wait_for()
+                        await frame.get_by_text("16 Dough from the sale · exact target").wait_for()
+                        await frame.get_by_text("Left from the priced stacks · 4 × Corn").wait_for()
                         assert "Visit code: Garden" in await frame.locator("#first").inner_text()
                         assert "Visit code: Hill" not in await frame.locator("#first").inner_text()
                         await frame.get_by_text("Compare selling all available stacks instead", exact=True).click()
@@ -1352,6 +1357,8 @@ async def browser_specimen():
                         await deliver(method="ui/notifications/tool-input", params={"arguments": single})
                         await deliver(method="ui/notifications/tool-result", params={
                             "structuredContent": await what_should_i_do_next(**single)})
+                        await frame.get_by_text("Stay home · 6 Dough short on confirmed bids", exact=True).click()
+                        await frame.get_by_text("10 Dough from the sale · 6 Dough still needed").wait_for()
                         edit = editor.get_by_text("Edit harvest stacks", exact=True)
                         await edit.click()
                         await units.fill("1")
@@ -1394,6 +1401,8 @@ async def browser_specimen():
                         await deliver(id=request["id"], result={"structuredContent": priced})
                     await frame.get_by_text("2 × Wheat · buyer Garden · 9 each = 18 Dough").wait_for()
                     await frame.get_by_text("18 Dough from the sale · 2 Dough left after seeds").wait_for()
+                    await stay.click()
+                    await frame.get_by_text("16 Dough from the sale · covers the seed budget exactly").wait_for()
                     assert not await frame.get_by_text("Visit code: Hill", exact=True).count()
                     other = frame.get_by_text("6 × Corn — Hill · 7 Dough each = 42 Dough")
                     assert not await other.is_visible()
@@ -1409,6 +1418,7 @@ async def browser_specimen():
                     await closed.wait_for(timeout=3000)
                     assert await quantity.input_value() == "5"
                     assert not await other.count()
+                    assert not await stay.count()
                     assert "buyer Garden" not in await frame.locator("#first").text_content()
                     assert "18 Dough from the sale" not in await frame.locator("#first").text_content()
                     # Reopening an old result must also drop stale watch codes, without hiding other moves.

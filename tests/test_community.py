@@ -934,7 +934,12 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await answer(other, "plan_harvest_sale", search))["complete_trips"], [])
                 target = {**search, "target_dough": 9}
                 for who, units in ((reader, 1), (other, 2)):
-                    self.assertEqual((await answer(who, "plan_harvest_sale", target))["target_sale"]["units"], units)
+                    proposed = (await answer(who, "plan_harvest_sale", target))["target_sale"]
+                    self.assertEqual(proposed["units"], units)
+                    if who == reader:
+                        self.assertEqual(proposed["home_alternative"]["units"], 2)
+                    else:
+                        self.assertNotIn("home_alternative", proposed)
                 await answer(writer, "record_bag_counts", {**bag, "counts": {"crop.8": 5}, "observed_at": pair["home_observed_at"]})
                 grade_table = {"sections": [{"id": "crops", "rows": [{"crop": {"eng": "Rice"}, "seed_price": 8},
                                                       {"item": [{"ref": "crop.8", "name": {"eng": "Wheat"}}],
@@ -948,6 +953,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(surplus["sale"]["home"]["total_proceeds"], 15)
                     limited = await answer(reader, "plan_recorded_harvest_sale", {**options, "target_dough": 30})
                     self.assertEqual(limited["sale"]["target_sale"]["short_by_dough"], 3)
+                    home = limited["sale"]["target_sale"]["home_alternative"]
+                    self.assertEqual((home["units"], home["short_by_dough"]), (3, 15))
                     visit = await answer(reader, "what_should_i_do_next", {**bag, "shop_label": "garden",
                                          "keep_in_bag": {"crop.8": 2}, "target_dough": 30})
                     self.assertEqual(visit["recorded_harvest"]["sale"]["target_sale"], limited["sale"]["target_sale"])

@@ -228,7 +228,7 @@ def sale_option(stacks: list[dict], visit_code: str | None, bids: dict) -> dict:
             "total_proceeds": subtotal if not unpriced else None, "unpriced_stacks": unpriced}
 
 
-def target_sale(routes: list[dict], target: int) -> dict:
+def target_sale(home: dict, trips: list[dict], target: int) -> dict:
     """Choose the fewest confirmed units across home and each single-buyer route."""
     def price(route: dict) -> dict:
         # The highest n bids give an upper bound on the proceeds of any n units on this route.
@@ -255,7 +255,20 @@ def target_sale(routes: list[dict], target: int) -> dict:
                 "unsold_priced_stacks": unsold,
                 "proceeds_dough": proceeds, "short_by_dough": max(0, target - proceeds)}
 
-    return min(map(price, routes), key=lambda row: (row["short_by_dough"], row["units"], row["visit_code"] or ""))
+    def rank(row: dict) -> tuple[int, int, str]:
+        return row["short_by_dough"], row["units"], row["visit_code"] or ""
+
+    at_home = price(home)
+    best = at_home
+    for trip in trips:
+        candidate = price(trip)
+        if rank(candidate) < rank(best):
+            best = candidate
+    if best["visit_code"]:
+        # A buyer code may stop working. Reuse the same post-packing quantities and price window.
+        missing = [line["display_name"] for line in home["lines"] if line["unit_bid"] is None]
+        best["home_alternative"] = {**at_home, "unpriced_crops": missing}
+    return best
 
 
 def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: int, *, target_dough: int | None = None) -> dict:
@@ -298,7 +311,7 @@ def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: in
             complete.append(option)
     complete.sort(key=lambda o: (-o["total_proceeds"], o["visit_code"]))
     partial.sort(key=lambda o: (o["unpriced_stacks"], -o["known_proceeds"], o["visit_code"]))
-    target = target_sale([home, *complete, *partial], target_dough) if target_dough else None
+    target = target_sale(home, [*complete, *partial], target_dough) if target_dough else None
     return {"status": "compared", **({"target_sale": target} if target else {}),
             "home": home, "complete_trips": complete[:limit], "partial_trips": partial[:limit],
             "complete_trip_count": len(complete), "partial_trip_count": len(partial),

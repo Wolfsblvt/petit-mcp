@@ -127,7 +127,8 @@ class PlayerWallet(unittest.IsolatedAsyncioTestCase):
             stacks.append(HarvestStack(crop="Mystery", quantity=1))
             partial = await server.what_should_i_do_next(seed_order=order, harvest=stacks)
             self.assertNotIn("after_sale", partial["seed_plan"])
-            self.assertEqual(partial["seed_plan"]["to_cover_gap"], target)
+            self.assertEqual(partial["seed_plan"]["to_cover_gap"], {
+                **target, "home_alternative": {**target["home_alternative"], "unpriced_crops": ["Mystery"]}})
             self.assertEqual(partial["seed_plan"]["whole_harvest_alternative"]["unpriced_crops"], ["Mystery"])
             shop["crop_period_expired"] = True
             stale = (await visit({"Rice": 3}))["seed_plan"]

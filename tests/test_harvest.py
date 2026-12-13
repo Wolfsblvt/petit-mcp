@@ -48,10 +48,15 @@ class HarvestSales(unittest.TestCase):
         sale = compare(21)
         self.assertEqual(sale["complete_trips"][0]["visit_code"], "Orchard")
         self.assertEqual(sale["target_sale"]["units"], 1)
+        home = sale["target_sale"]["home_alternative"]
+        self.assertEqual((home["units"], home["proceeds_dough"], home["short_by_dough"]), (3, 30, 0))
+        self.assertEqual([(r["crop"], r["quantity"], r["visit_code"]) for r in home["lines"]], [("Corn", 3, None)])
+        self.assertNotIn("home_alternative", compare(10)["target_sale"])
         self.assertIsNone(compare(10)["target_sale"]["visit_code"])
         # Hill pays 15 for Corn against 10 at home, while Orchard pays more for the whole lot.
         target = compare(43)["target_sale"]
         self.assertEqual((target["visit_code"], target["units"], target["proceeds_dough"]), ("Hill", 3, 45))
+        self.assertEqual(target["home_alternative"]["short_by_dough"], 3)
         self.assertEqual([line["crop"] for line in target["lines"]], ["Corn"])
         self.assertEqual([(r["crop"], r["quantity"]) for r in target["unsold_priced_stacks"]], [("Wheat", 2)])
         mixed = compare(60)["target_sale"]
@@ -62,6 +67,14 @@ class HarvestSales(unittest.TestCase):
         partial = compare(40)
         self.assertFalse(partial["complete_trips"])
         self.assertEqual(partial["target_sale"]["units"], 2)
+        self.assertEqual(partial["target_sale"]["home_alternative"]["unpriced_crops"], ["Missing"])
+
+    def test_buyer_only_crop_does_not_invent_a_home_bid(self):
+        self.offer("Garden", 3, 11, name="Turnip")
+        sale = harvest_sale(self.shop, self.board, [HarvestStack(crop="Turnip", quantity=2)], 1, target_dough=10)
+        home = sale["target_sale"]["home_alternative"]
+        self.assertEqual((home["lines"], home["short_by_dough"], home["unpriced_crops"]), ([], 10, ["Turnip"]))
+        self.assertIn("No confirmed positive home bids", " ".join(play.harvest_lines(sale)))
 
     def test_board_only_or_unobserved_stacks_make_unknowns_visible(self):
         self.offer("Garden", 3, 11, name="Turnip")

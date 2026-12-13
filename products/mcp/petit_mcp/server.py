@@ -691,7 +691,7 @@ def find_crop_buyers(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
 @mcp.tool(annotations=READ_LOCAL)
 def plan_harvest_sale(harvest: Harvest, limit: Annotated[int, Field(ge=1, le=20)] = 5,
                       target_dough: DoughTarget | None = None) -> dict:
-    """Compare selling the harvest at home with making one trip. Give target_dough for the fewest units to raise that amount."""
+    """Compare home with one trip. Give target_dough for the fewest units and a home alternative if a buyer wins."""
     return harvest_sale(get_market_observation("shop"), get_market_observation("crop_list"), harvest, limit, target_dough=target_dough)
 
 
