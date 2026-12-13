@@ -148,6 +148,8 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testMoveAPlanetAndItsPlayPlanThroughFiles() {
+        // Two Files exports, two imports and relaunches can finish successfully after three minutes.
+        executionTimeAllowance = 300
         let app = XCUIApplication()
         // A separate imported journal keeps the restored fixture out of other simulator journeys.
         app.launchArguments = ["-importedPlanetJournal", UUID().uuidString]
