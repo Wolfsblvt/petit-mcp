@@ -69,7 +69,7 @@ extension PlayGoals {
         let omitted = open.count - orders.count - gifts.count
         if omitted > 0 { notes.append("Open recipe or gift goals excluded from this estimate: \(omitted).") }
         guard !notes.isEmpty else { return advice }
-        return MarketAdvice((notes + [advice.text]).joined(separator: "\n"), visitCode: advice.visitCode)
+        return MarketAdvice(report: (notes + [advice.text]).joined(separator: "\n"), including: advice)
     }
 
     public func bagSale(using shop: HomeShopReading?, keep: [String: Int] = [:],
@@ -113,6 +113,6 @@ extension PlayGoals {
                            + ". You may have used some for a recipe or gift. This estimate assumes the counts still match.")
         }
         let text = (summary + [advice.text, "Player-reported counts for the selected planet"] + lines).joined(separator: "\n")
-        return MarketAdvice(text, visitCode: advice.visitCode)
+        return MarketAdvice(report: text, including: advice)
     }
 }

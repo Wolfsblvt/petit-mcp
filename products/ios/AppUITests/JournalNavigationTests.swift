@@ -719,6 +719,16 @@ final class JournalNavigationTests: XCTestCase {
             app.buttons["Done"].tap()
             XCTAssertTrue(app.staticTexts["Total: 58 Dough"].waitForExistence(timeout: 5))
             XCTAssertTrue(app.staticTexts["Target 50 Dough · 4 units · 8 Dough over."].exists)
+            let backup = app.buttons["Try Sample Garden instead · 8 Dough short on confirmed bids"]
+            guard backup.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+            backup.tap()
+            let otherCode = app.buttons["Copy backup Star Code"]
+            guard otherCode.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+            XCTAssertEqual(otherCode.value as? String, "Sample Garden")
+            otherCode.tap()
+            XCTAssertTrue(app.buttons["Backup Star Code copied"].waitForExistence(timeout: 5))
+            XCTAssertEqual(copy.value as? String, "Sample Hill")
+            backup.tap()
             let stay = app.buttons["Stay home · 16 Dough short on confirmed bids"]
             guard stay.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
             stay.tap()

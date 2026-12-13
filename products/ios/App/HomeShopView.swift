@@ -20,6 +20,26 @@ struct MarketAdviceView: View {
     let advice: MarketAdvice
     @State private var copiedCode: String?
 
+    private func copyButton(_ code: String, backup: Bool = false) -> some View {
+        let title = backup ? "Copy backup Star Code" : "Copy Star Code"
+        let confirmation = backup ? "Backup Star Code copied" : "Star Code copied"
+        return Button(copiedCode == code ? confirmation : title) {
+            UIPasteboard.general.string = code
+            copiedCode = code
+        }
+        .buttonStyle(.borderless)
+        .accessibilityValue(code)
+    }
+
+    private func alternative(_ option: HarvestBreakdown.Alternative) -> some View {
+        DisclosureGroup(option.summary) {
+            Text(option.details)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .font(.subheadline).monospacedDigit().textSelection(.enabled)
+            if let code = option.buyer { copyButton(code, backup: true) }
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let sale = advice.harvest {
@@ -31,14 +51,8 @@ struct MarketAdviceView: View {
             } else {
                 Text(advice.text).textSelection(.enabled)
             }
-            if let code = advice.visitCode {
-                Button(copiedCode == code ? "Star Code copied" : "Copy Star Code") {
-                    UIPasteboard.general.string = code
-                    copiedCode = code
-                }
-                .buttonStyle(.borderless)
-                .accessibilityValue(code)
-            }
+            if let code = advice.visitCode { copyButton(code) }
+            if advice.harvest == nil, let code = advice.backupVisitCode { copyButton(code, backup: true) }
             if let sale = advice.harvest {
                 ForEach(Array(sale.lines.enumerated()), id: \.offset) { _, line in
                     Divider()
@@ -57,13 +71,8 @@ struct MarketAdviceView: View {
                 }
                 Divider()
                 if let comparison = sale.comparison { Text(comparison).font(.subheadline) }
-                if let home = sale.homeAlternative {
-                    DisclosureGroup(home.summary) {
-                        Text(home.details)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .font(.subheadline).monospacedDigit().textSelection(.enabled)
-                    }
-                }
+                if let backup = sale.backupBuyer { alternative(backup) }
+                if let home = sale.homeAlternative { alternative(home) }
                 if let warning = sale.warning { Text(warning).font(.subheadline) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Starmigo home shop · \(sale.homeTime.formatted())")
@@ -73,6 +82,7 @@ struct MarketAdviceView: View {
             }
         }
         .onChange(of: advice.visitCode) { _ in copiedCode = nil }
+        .onChange(of: advice.backupVisitCode) { _ in copiedCode = nil }
     }
 }
 

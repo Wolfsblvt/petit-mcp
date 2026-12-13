@@ -41,7 +41,7 @@ public struct RecipePacking: Sendable {
             return MarketAdvice(report + "\nConfirm the market grade before pricing the surplus: " + unresolvedMarketItems.joined(separator: ", "))
         }
         let surplus = plan.priceSurplus(using: shop, keep: keep, packed: marketReserves, at: now, targetDough: targetDough)
-        return MarketAdvice(report + "\n\n" + surplus.text, visitCode: surplus.visitCode)
+        return MarketAdvice(report: report + "\n\n" + surplus.text, including: surplus)
     }
 }
 
