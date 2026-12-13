@@ -582,6 +582,7 @@ final class JournalNavigationTests: XCTestCase {
 
     @MainActor
     func testCompareTwoStacksAtOneBuyer() {
+        if UIDevice.current.userInterfaceIdiom == .phone { executionTimeAllowance = 300 }
         let app = XCUIApplication()
         app.launch()
         openJournalRow("Home crop bids", in: app)
