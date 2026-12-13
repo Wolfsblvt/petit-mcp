@@ -235,6 +235,14 @@ final class RecipeGuideTests: XCTestCase {
             let surplus = try await session.answer("plan_bag_sale", availableMinutes: 15,
                                                    visitEstimates: times, firstGoalID: first)
             XCTAssertTrue(surplus.contains("keep \(kept) · \(6 - kept) available"), surplus)
+            let sale = try await session.answer("plan_bag_sale", availableMinutes: 15, targetDough: 50,
+                                                visitEstimates: times, firstGoalID: first)
+            if choice.id == food.id {
+                XCTAssertTrue(sale.contains("still short by 8"), sale)
+            } else {
+                XCTAssertTrue(sale.contains("Target 50 Dough · 3 units"), sale)
+                XCTAssertTrue(sale.contains("Total: 51 Dough"), sale)
+            }
         }
         let deferred = try await session.answer("plan_play_session", availableMinutes: 15, skipGoalIDs: skip,
                                                 visitEstimates: times, firstGoalID: gift.id.uuidString)
