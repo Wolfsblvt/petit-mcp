@@ -455,6 +455,18 @@ final class JournalNavigationTests: XCTestCase {
             format: "label CONTAINS %@ OR value CONTAINS %@", stacks, stacks
         )).firstMatch
         XCTAssertTrue(draft.waitForExistence(timeout: 10))
+        app.buttons["Ask the journal"].tap()
+        let compare = app.buttons["Compare original harvest"]
+        guard compare.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        compare.tap()
+        let local = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Sample Hill", "Total: 130 Dough")).firstMatch
+        XCTAssertTrue(local.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts[stacks].exists)
+        XCTAssertFalse(app.textFields["Units to price per crop"].exists)
+        app.buttons["Close answer"].tap()
+        app.buttons["Done"].tap()
+        XCTAssertTrue(draft.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Stop response"].exists)
     }
 

@@ -381,12 +381,6 @@ private struct HarvestView: View {
         }
     }
 
-    private func question(for entries: [HarvestStack]) -> String {
-        let stacks = entries.map { "\($0.quantity) × \($0.crop)" }.joined(separator: ", ")
-        let source = sample ? "the sample shop" : "my saved shop"
-        return "Using \(source), what should I sell at home and at most one buyer? Compare \(stacks)."
-    }
-
     var body: some View {
         Group {
             if width == .regular && !typeSize.isAccessibilitySize {
@@ -456,8 +450,7 @@ private struct HarvestView: View {
                 if sample { Text("Synthetic prices at the time of the sample reading.").font(.footnote) }
                 if entries.count <= 100 && entries.allSatisfy({ $0.quantity > 0 && !$0.crop.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
                     NavigationLink("Ask about this harvest") {
-                        PlanetChat(scope: .personal, cards: [], goals: goals, sample: sample,
-                                   openingQuestion: question(for: entries))
+                        PlanetChat(scope: .personal, cards: [], goals: goals, sample: sample, harvest: entries)
                     }
                 }
             }
