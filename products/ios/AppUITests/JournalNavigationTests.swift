@@ -592,6 +592,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Home price history"].waitForExistence(timeout: 5))
         let range = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Observed low 13 · high 17")).firstMatch
         XCTAssertTrue(range.waitForExistence(timeout: 5))
+        XCTAssertTrue(range.label.contains("Earlier periods with a better bid · 0 of 1"), range.label)
         if !app.staticTexts["13 Dough per unit"].exists { app.swipeUp() }
         XCTAssertTrue(app.staticTexts["+4 Dough per unit since the preceding display"].exists)
         XCTAssertTrue(app.staticTexts["13 Dough per unit"].exists)
@@ -605,6 +606,9 @@ final class JournalNavigationTests: XCTestCase {
         let minimum = app.textFields["Minimum Dough per unit"]
         minimum.tap()
         minimum.typeText("20")
+        let history = app.staticTexts["No confirmed home price periods to check against this target."]
+        XCTAssertTrue(history.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(app.buttons["Stop watching Wheat"].exists)
         app.buttons["Watch this price"].tap()
         XCTAssertTrue(app.buttons["Stop watching Pear"].waitForExistence(timeout: 5), app.debugDescription)
     }
@@ -792,6 +796,8 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(minimum.waitForExistence(timeout: 5))
         minimum.tap()
         minimum.typeText("20")
+        let history = app.staticTexts["Home bids at 20 Dough or more · 0 of 2 confirmed periods."]
+        XCTAssertTrue(history.waitForExistence(timeout: 5), app.debugDescription)
         app.buttons["Watch this price"].tap()
         let match = app.staticTexts["Target met · 21 Dough per unit · buyer Sample Garden"]
         XCTAssertTrue(match.waitForExistence(timeout: 5), app.debugDescription)

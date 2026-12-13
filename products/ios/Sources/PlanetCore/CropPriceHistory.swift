@@ -38,15 +38,55 @@ public struct CropPricePoint: Identifiable, Sendable {
         var lines = ["Displays with a confirmed price · \(bids.count) of \(points.count)"]
         if bids.count > 1, let low = bids.min(), let high = bids.max() {
             lines.append("Observed low \(low) · high \(high) Dough per unit.")
+            if let periods = comparePeriods(points) {
+                lines.append("Earlier periods with a better bid · \(periods.higher) of \(periods.total). Repeat checks count once.")
+            } else {
+                lines.append("No clear comparison across price periods in these readings.")
+            }
             if let newest = points.last?.unitBid {
                 let earlier = bids.dropLast()
                 let lower = earlier.filter { $0 < newest }.count
                 let higher = earlier.filter { $0 > newest }.count
                 let equal = earlier.count - lower - higher
-                lines.append("Earlier bids compared with the newest · \(lower) lower · \(equal) equal · \(higher) higher.")
+                lines.append("Earlier displays compared with the newest · \(lower) lower · \(equal) equal · \(higher) higher.")
             }
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// Only consistent bids observed before their deadline identify a price for a period.
+    private static func confirmedPeriods(_ points: [Self]) -> [Date: (bid: Int, seen: Date)] {
+        var periods: [Date: [Self]] = [:]
+        for point in points {
+            guard let deadline = point.endsAt, deadline > point.id else { continue }
+            periods[deadline, default: []].append(point)
+        }
+        return periods.compactMapValues { readings in
+            guard let last = readings.last, let bid = last.unitBid,
+                  readings.allSatisfy({ $0.unitBid == bid }) else { return nil }
+            return (bid, last.id)
+        }
+    }
+
+    private static func comparePeriods(_ points: [Self]) -> (higher: Int, total: Int)? {
+        guard let latest = points.last, let end = latest.endsAt, end > latest.id else { return nil }
+        let periods = confirmedPeriods(points)
+        guard let newest = periods[end] else { return nil }
+        let earlier = periods.filter { $0.key <= latest.id }
+        guard !earlier.isEmpty else { return nil }
+        return (earlier.values.filter { $0.bid > newest.bid }.count, earlier.count)
+    }
+
+    /// Try a watch threshold against this page of home bids without changing the saved target.
+    public static func targetHistory(_ points: [Self], minimum: Int,
+                                     formatDate: (Date) -> String = { $0.formatted() }) -> String {
+        let periods = confirmedPeriods(points)
+        guard !periods.isEmpty else { return "No confirmed home price periods to check against this target." }
+        let met = periods.values.filter { $0.bid >= minimum }
+        let unit = periods.count == 1 ? "period" : "periods"
+        let result = "Home bids at \(minimum) Dough or more · \(met.count) of \(periods.count) confirmed \(unit)."
+        guard let last = met.max(by: { $0.seen < $1.seen }) else { return result }
+        return result + "\nLast seen at or above target · \(last.bid) Dough per unit · \(formatDate(last.seen))"
     }
 
     // The exported cursor must select the very same instant, even for sub-millisecond readings.
@@ -93,7 +133,7 @@ extension HomeShopReading {
         }
     }
 
-    public func priceHistoryReport(crop: String, limit: Int, before: Date?) -> String {
+    public func priceHistoryReport(crop: String, limit: Int, before: Date?, minimumUnitBid: Int? = nil) -> String {
         let key = crop.trimmingCharacters(in: .whitespacesAndNewlines)
         let bids = pricesByDate.flatMap(\.bids)
         let matches = Set(bids.compactMap { bid -> String? in
@@ -108,6 +148,9 @@ extension HomeShopReading {
         var lines = ["Starmigo · home bids [\(id)] on this device. No planet ID. Changes between readings are unknown."]
         let page = Array(points.suffix(limit))
         lines.append(CropPricePoint.summary(page))
+        if let minimumUnitBid {
+            lines.append(CropPricePoint.targetHistory(page, minimum: minimumUnitBid) { $0.ISO8601Format() })
+        }
         for (index, point) in page.enumerated() {
             var line = point.timestamp + " · " + point.price
             if index > 0, let delta = point.comparison { line += " · " + delta }

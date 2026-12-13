@@ -336,7 +336,12 @@ private struct PriceWatchesView: View {
                         change(selected, value)
                     }
                     .disabled(selected.isEmpty || (Int(minimum) ?? 0) <= 0)
-                    if !minimum.isEmpty && (Int(minimum) ?? 0) <= 0 { Text("Enter a positive whole number.") }
+                    if let amount = Int(minimum), amount > 0, !selected.isEmpty {
+                        Text(CropPricePoint.targetHistory(reading.priceHistory(itemID: selected), minimum: amount))
+                            .font(.subheadline)
+                        Text("History covers home bids only. Watches also check listed buyers.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else if !minimum.isEmpty { Text("Enter a positive whole number.") }
                 }
                 if let failure { Text(failure) }
             } footer: {
