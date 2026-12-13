@@ -381,7 +381,6 @@ final class JournalNavigationTests: XCTestCase {
 
     func testReviewPackingScreenshotBeforeUpdatingRecipeBatch() {
         let app = XCUIApplication()
-        app.launch()
         openSamplePlanet(in: app)
         openJournalRow("Recipe guide for this planet", in: app)
         let sample = app.buttons["Try a sample cooking goal"]
@@ -492,9 +491,8 @@ final class JournalNavigationTests: XCTestCase {
 
     func testDiscoverADishBeforeCountingTheBag() {
         let app = XCUIApplication()
-        app.launch()
-        openJournalRow("Explore a sample planet", in: app)
-        openJournalRow("Recipe guide for this planet", in: app)
+        openSamplePlanet(in: app)
+        XCTAssertTrue(app.staticTexts["Open Dishes in your Omnidex"].waitForExistence(timeout: 5))
         openJournalRow("Discover a dish", in: app)
         let ingredient = app.buttons["choose-cooking-ingredient"]
         guard ingredient.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
@@ -516,6 +514,12 @@ final class JournalNavigationTests: XCTestCase {
         guard undo.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         XCTAssertFalse(wanted.exists)
         undo.tap()
+        XCTAssertTrue(wanted.waitForExistence(timeout: 10))
+        goBack(in: app)
+        XCTAssertTrue(app.buttons["Mark Sample Garden Loaf discovered"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Open Dishes in your Omnidex"].exists)
+        openJournalRow("View Omnidex progress", in: app)
+        openJournalRow("Discover a dish", in: app)
         XCTAssertTrue(wanted.waitForExistence(timeout: 10))
     }
 

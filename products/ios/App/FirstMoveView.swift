@@ -265,6 +265,9 @@ private struct FirstMoveDetails<Controls: View>: View {
                         Text(line).font(index == 0 && leading && wanted == nil ? .headline : .body)
                             .textSelection(.enabled)
                     }
+                    if let category {
+                        CollectionVisitLink(visit: category, journal: .device, scope: saved.scope, sample: false)
+                    }
                     collectionChoice(in: saved)
                     if saved.plan.checklist == nil && saved.plan.goals.allSatisfy(\.completed) {
                         NavigationLink("Match daily tasks") {

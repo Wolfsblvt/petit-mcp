@@ -65,6 +65,7 @@ struct CollectionNotesView: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     var sample = false
+    var category: CollectionNote.Category?
     @State private var entries: [CollectionNote] = []
     @State private var search = ""
     @State private var after: Date?
@@ -80,8 +81,10 @@ struct CollectionNotesView: View {
         List {
             Section {
                 Button("Add entry") { editor = Draft(existing: nil) }
-                NavigationLink("Plan a creature outing") {
-                    CreatureOutingView(journal: journal, scope: scope, sample: sample)
+                if category == nil || category == .creatures {
+                    NavigationLink("Plan a creature outing") {
+                        CreatureOutingView(journal: journal, scope: scope, sample: sample)
+                    }
                 }
             } footer: {
                 Text("Keep clues for this planet and mark discoveries as you play. Your notes leave the Planet Card totals alone.")
@@ -116,17 +119,19 @@ struct CollectionNotesView: View {
                 }
             }
         }
-        .navigationTitle("Collection notes")
+        .navigationTitle(category.map { "My notes · " + $0.rawValue.capitalized } ?? "Collection notes")
         .searchable(text: $search, prompt: "Name, category or clue")
         .task { await reload() }
         .sheet(item: $editor, onDismiss: { Task { await reload() } }) { draft in
-            CollectionNoteEditor(journal: journal, scope: scope, existing: draft.existing, sample: sample)
+            CollectionNoteEditor(journal: journal, scope: scope, existing: draft.existing, sample: sample,
+                                 fixedCategory: category)
         }
     }
 
     @MainActor private func reload() async {
         do {
-            entries = try await journal.read(scope).collectionNotes
+            let notes = try await journal.read(scope).collectionNotes
+            entries = notes.filter { category == nil || $0.category == category }
             failed = false
         } catch { failed = true }
     }
@@ -137,6 +142,7 @@ private struct CollectionNoteEditor: View {
     let scope: PlayGoalScope
     let existing: CollectionNote?
     let sample: Bool
+    let fixedCategory: CollectionNote.Category?
     @State private var name = ""
     @State private var category = CollectionNote.Category.creatures
     @State private var state = CollectionNote.State.wanted
@@ -160,7 +166,7 @@ private struct CollectionNoteEditor: View {
                         ForEach(CollectionNote.Category.allCases, id: \.self) { choice in
                             Text(choice.rawValue.capitalized).tag(choice)
                         }
-                    }.disabled(existing != nil)
+                    }.disabled(existing != nil || fixedCategory != nil)
                     Picker("Status", selection: $state) {
                         Text("Wanted").tag(CollectionNote.State.wanted)
                         Text("Discovered").tag(CollectionNote.State.discovered)
@@ -191,6 +197,8 @@ private struct CollectionNoteEditor: View {
                     category = existing.category
                     state = existing.state
                     note = existing.note
+                } else if let fixedCategory {
+                    category = fixedCategory
                 }
             }
         }
