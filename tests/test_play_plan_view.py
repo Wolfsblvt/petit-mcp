@@ -76,6 +76,7 @@ async def browser_specimen():
                     assert await frame.get_by_role("button").count() == 0
                     assert not await frame.locator("#duration").is_visible()
                     assert not await frame.locator("#counts").is_visible()
+                    assert not await frame.locator("#round").is_visible()
                     await deliver(method="ui/notifications/tool-input", params={"arguments": original})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": result.structuredContent})
                     pick = frame.get_by_role("button", name="42 · hill")
@@ -481,15 +482,57 @@ async def browser_specimen():
                     await page.wait_for_function("requests.length === 5")
                     assert await page.evaluate("requests[4].params.arguments") == {**planets[1], "creature_outing": None}
 
+                    # A local round start skips an actual journal entry without sending the visit to the model.
+                    saved = await client.call_tool("record_neighbor_visit", {
+                        **planets[0], "name": "Rue", "visited_at": "2026-03-02T08:00:00Z"})
+                    assert not saved.isError
+                    await page.evaluate("window.requests=[]")
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": {}})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": result.structuredContent})
+                    await frame.get_by_role("button", name="42 · garden").click()
+                    await page.wait_for_function("requests.length === 1")
+                    await answer_visit()
+                    await page.wait_for_function("requests.length === 2")
+                    panel = frame.locator("#round")
+                    await panel.locator("summary").click()
+                    start = panel.get_by_label("Round start in local time")
+                    await start.fill("2026-03-01T10:00")
+                    stamp = await page.evaluate("new Date('2026-03-01T10:00').toISOString()")
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await panel.get_by_role("button", name="Skip recorded visits").click()
+                    await page.wait_for_function("requests.length === 3")
+                    assert await start.is_disabled()
+                    assert await page.evaluate("requests[2].params.arguments") == {**planets[0], "visits_since": stamp}
+                    await answer_visit()
+                    await page.wait_for_function("requests.length === 4")
+                    assert await page.evaluate("requests[3].params.structuredContent") == {
+                        "selected_planet": planets[0], "visits_since": stamp}
+                    assert "Wrap up your Neighbor round." in await frame.locator("#card").text_content()
+                    await panel.locator("summary").click()
+                    assert await start.input_value() == "2026-03-01T10:00"
+                    await panel.get_by_role("button", name="Include everyone").click()
+                    await page.wait_for_function("requests.length === 5")
+                    assert await page.evaluate("requests[4].params.arguments") == {**planets[0], "visits_since": None}
+                    await answer_visit()
+                    await page.wait_for_function("requests.length === 6")
+                    assert "Look for Rue for a Neighbor visit." in await frame.locator("#card").text_content()
+
                     # Check the literal game date and share the choice without copying roster or gift details.
                     await page.evaluate("window.requests=[]")
-                    since = "2026-03-01T10:00:00+02:00"
+                    since = "2026-03-01T10:00:41+02:00"
                     await deliver(method="ui/notifications/tool-input", params={"arguments": {"visits_since": since}})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": result.structuredContent})
                     await frame.get_by_role("button", name="42 · garden").click()
                     await page.wait_for_function("requests.length === 1")
                     await answer_visit()
                     await page.wait_for_function("requests.length === 2")
+                    await panel.locator("summary").click()
+                    await panel.get_by_role("button", name="Skip recorded visits").click()
+                    await page.wait_for_function("requests.length === 3")
+                    assert await page.evaluate("requests[2].params.arguments.visits_since") == since
+                    await answer_visit()
+                    await page.wait_for_function("requests.length === 4")
+                    await page.evaluate("requests.splice(0, 2)")
                     await frame.get_by_text("Plan birthday visits").click()
                     birthday = frame.locator("#birthdays")
                     await birthday.get_by_label("In-game date").fill("2026-03-01")

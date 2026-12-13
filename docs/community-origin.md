@@ -20,7 +20,9 @@ Ask “What does my next Luca Arbor level award?” The planner uses the latest 
 
 ### Plan a round of Neighbor visits
 
-On an interactive play-plan card, select one planet and open **Plan birthday visits**. Enter the date shown in game and choose **Check birthdays**. The card lists gifts and unconfirmed names. **Skip birthdays** returns the reserved gifts to the available bag for this plan. Switching planets clears the date and the visit filter.
+On an interactive play-plan card, select one planet and open **Plan a Neighbor round**. Enter your local start time and choose **Skip recorded visits**. The assistant receives the start time. **Include everyone** clears the filter without changing your journal.
+
+Open **Plan birthday visits** to check birthdays for the same round. Enter the date shown in game and choose **Check birthdays**. The card lists gifts and unconfirmed names. **Skip birthdays** returns the reserved gifts to the available bag for this plan. Changing the in-game date clears the visit filter. Switching planets clears both.
 
 Give the assistant the date shown in game and ask “Whose birthday is coming up this week?” `plan_resident_birthdays` matches names from the shared roster to catalogue dates, beginning with that day. Unnamed residents, uncertain matches and missing dates stay separate. Check the event in game.
 
@@ -242,7 +244,7 @@ The assistant checks the most recent shared home crop observation for each watch
 
 Tell the assistant which planet you played on, whom you visited and when. You can also name a gift or leave a note for next time. Correct a report using the same Neighbor name and visit time, or ask to forget that visit.
 
-Ask “I can visit Rue, Aster or Vale. Whom should I see first?” The assistant can put Neighbors with no recorded visit first, followed by those you visited longest ago. Give it a starting time if you want to set aside everyone you already visited during this round. When you leave out the names, the hosted planner uses the contacts in your visit journal. Shared Planet Cards omit your roster. Check in-game for current presence and gift eligibility.
+Ask “I can visit Rue, Aster or Vale. Whom should I see first?” The assistant can put Neighbors with no recorded visit first, followed by those you visited longest ago. Give it a starting time if you want to set aside everyone you already visited during this round. When you leave out the names, the hosted planner uses your separately shared Neighbor roster if available. Otherwise it uses the contacts in your visit journal. Check in-game for current presence and gift eligibility.
 
 Visit notes belong to your player workspace and planet. They appear in your workspace export and are included when you clear the reviewed workspace.
 
