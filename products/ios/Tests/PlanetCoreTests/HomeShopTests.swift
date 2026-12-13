@@ -111,7 +111,12 @@ final class HomeShopTests: XCTestCase {
         let operation = "get_crop_price_history"
         let choose = try await tools.perform(operation, argumentsJSON: #"{"crop":"wheat"}"#)
         XCTAssertTrue(choose.contains("41, 42"), choose)
+        let full = try await tools.perform(operation, argumentsJSON: #"{"crop":"41"}"#)
+        XCTAssertTrue(full.contains("Displays with a confirmed price · 2 of 5"), full)
+        XCTAssertTrue(full.contains("Observed low 10 · high 14"), full)
+        XCTAssertTrue(full.contains("1 lower · 0 equal · 0 higher"), full)
         let earlier = try await tools.perform(operation, argumentsJSON: #"{"crop":"41","before":"2026-12-03T12:00:00Z","limit":1}"#)
+        XCTAssertFalse(earlier.contains("Observed low") || earlier.contains("Earlier bids"), earlier)
         XCTAssertTrue(earlier.contains("2026-12-02") && earlier.contains("Price unknown"), earlier)
         XCTAssertFalse(earlier.contains("Conflicting") || earlier.contains("10 Dough"))
         await session.close()

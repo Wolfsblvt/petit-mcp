@@ -382,9 +382,23 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Explore a sample shop"].tap()
         app.buttons["Home price history"].tap()
         XCTAssertTrue(app.navigationBars["Home price history"].waitForExistence(timeout: 5))
+        let range = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Observed low 13 · high 17")).firstMatch
+        XCTAssertTrue(range.waitForExistence(timeout: 5))
+        if !app.staticTexts["13 Dough per unit"].exists { app.swipeUp() }
         XCTAssertTrue(app.staticTexts["+4 Dough per unit since the preceding display"].exists)
         XCTAssertTrue(app.staticTexts["13 Dough per unit"].exists)
         XCTAssertFalse(app.buttons["Copy Star Code"].exists)
+        let picker = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Crop grade")).firstMatch
+        if !picker.isHittable { app.swipeDown() }
+        picker.tap()
+        app.buttons["Pear · sample-pear"].tap()
+        app.buttons["Watch this grade"].tap()
+        XCTAssertTrue(app.navigationBars["Price watches"].waitForExistence(timeout: 5))
+        let minimum = app.textFields["Minimum Dough per unit"]
+        minimum.tap()
+        minimum.typeText("20")
+        app.buttons["Watch this price"].tap()
+        XCTAssertTrue(app.buttons["Stop watching Pear"].waitForExistence(timeout: 5), app.debugDescription)
     }
 
     func testCompareTwoStacksAtOneBuyer() {

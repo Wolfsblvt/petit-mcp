@@ -29,7 +29,25 @@ public struct CropPricePoint: Identifiable, Sendable {
     public let id: Date
     public let endsAt: Date?
     public let price: String
+    fileprivate let unitBid: Int?
     public let change: Int?
+
+    /// Compare the newest displayed price only with confirmed bids in the same chronological page.
+    public static func summary(_ points: [Self]) -> String {
+        let bids = points.compactMap(\.unitBid)
+        var lines = ["Displays with a confirmed price · \(bids.count) of \(points.count)"]
+        if bids.count > 1, let low = bids.min(), let high = bids.max() {
+            lines.append("Observed low \(low) · high \(high) Dough per unit.")
+            if let newest = points.last?.unitBid {
+                let earlier = bids.dropLast()
+                let lower = earlier.filter { $0 < newest }.count
+                let higher = earlier.filter { $0 > newest }.count
+                let equal = earlier.count - lower - higher
+                lines.append("Earlier bids compared with the newest · \(lower) lower · \(equal) equal · \(higher) higher.")
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
 
     // The exported cursor must select the very same instant, even for sub-millisecond readings.
     var timestamp: String {
@@ -70,7 +88,8 @@ extension HomeShopReading {
             let quote = display.quote(for: itemID)
             let change = previous.flatMap { old in quote.value.map { $0 - old } }
             previous = quote.value
-            return CropPricePoint(id: display.observedAt, endsAt: display.endsAt, price: quote.label, change: change)
+            return CropPricePoint(id: display.observedAt, endsAt: display.endsAt, price: quote.label,
+                                  unitBid: quote.value, change: change)
         }
     }
 
@@ -87,7 +106,9 @@ extension HomeShopReading {
         let points = priceHistory(itemID: id).filter { point in before.map { point.id < $0 } ?? true }
         guard !points.isEmpty else { return "No earlier home readings." }
         var lines = ["Starmigo · home bids [\(id)] on this device. No planet ID. Changes between readings are unknown."]
-        for (index, point) in points.suffix(limit).enumerated() {
+        let page = Array(points.suffix(limit))
+        lines.append(CropPricePoint.summary(page))
+        for (index, point) in page.enumerated() {
             var line = point.timestamp + " · " + point.price
             if index > 0, let delta = point.comparison { line += " · " + delta }
             if let end = point.endsAt { line += " · period end " + end.ISO8601Format() }

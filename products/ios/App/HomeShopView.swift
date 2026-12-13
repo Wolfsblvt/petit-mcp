@@ -67,7 +67,7 @@ struct HomeShopView: View {
                         PriceWatchesView(reading: reading, journal: sample == nil ? .device : practice, sample: sample != nil)
                     }
                     NavigationLink("Home price history") {
-                        HomePriceHistoryView(reading: reading, sample: sample != nil)
+                        HomePriceHistoryView(reading: reading, journal: sample == nil ? .device : practice, sample: sample != nil)
                     }
                     LabeledContent("Observed", value: reading.observedAt.formatted())
                     if sample != nil {
@@ -223,12 +223,14 @@ struct HomeShopView: View {
 
 private struct HomePriceHistoryView: View {
     let reading: HomeShopReading
+    let journal: PlayGoalJournal
     let sample: Bool
     @State private var selected = ""
 
     var body: some View {
         let crops = reading.historicalCrops
         let grade = selected.isEmpty ? crops.first?.itemID ?? "" : selected
+        let points = reading.priceHistory(itemID: grade)
         List {
             if crops.isEmpty {
                 Text("No home bids with a grade ID were saved.")
@@ -242,8 +244,19 @@ private struct HomePriceHistoryView: View {
                 } footer: {
                     Text(sample ? "Synthetic home bids." : "These readings belong to this device. Starmigo supplies no planet ID. Changes between visits are unknown.")
                 }
+                Section("Across saved displays") {
+                    Text(CropPricePoint.summary(points))
+                    if points.last?.id != reading.observedAt {
+                        Text("Your selected display is older. Price watches still check that display.").font(.footnote)
+                    }
+                    if reading.watchableCrops.contains(where: { $0.itemID == grade }) {
+                        NavigationLink("Watch this grade") {
+                            PriceWatchesView(reading: reading, journal: journal, sample: sample, initialGrade: grade)
+                        }
+                    }
+                }
                 Section("Newest first") {
-                    ForEach(reading.priceHistory(itemID: grade).reversed()) { point in
+                    ForEach(points.reversed()) { point in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(point.price).font(.headline)
                             if let delta = point.comparison { Text(delta + " since the preceding display") }
@@ -264,6 +277,7 @@ private struct PriceWatchesView: View {
     let reading: HomeShopReading
     let journal: PlayGoalJournal
     let sample: Bool
+    var initialGrade: String?
     @State private var targets: [PriceWatch] = []
     @State private var selected = ""
     @State private var minimum = ""
@@ -324,7 +338,7 @@ private struct PriceWatchesView: View {
         .task {
             do {
                 targets = try await journal.read(.personal).watches
-                selected = crops.first?.itemID ?? ""
+                selected = initialGrade ?? crops.first?.itemID ?? ""
             } catch { failure = "Couldn’t open the device plan." }
         }
     }
