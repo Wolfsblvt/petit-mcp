@@ -621,8 +621,10 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Home crop bids", in: app)
         XCTAssertTrue(app.navigationBars["Home crop bids"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Open shop reading from Files"].exists)
-        app.buttons["Open Starmigo shop"].tap()
-        XCTAssertTrue(app.navigationBars["Starmigo"].waitForExistence(timeout: 10))
+        openJournalRow("Open Starmigo shop", in: app)
+        guard app.navigationBars["Starmigo"].waitForExistence(timeout: 10) else {
+            return XCTFail("The shop sheet did not open. Home bids still visible: \(app.navigationBars["Home crop bids"].exists)")
+        }
         XCTAssertTrue(app.buttons["Review crop bids"].exists)
         let board = app.switches["Include crop board and listed buyer codes"]
         XCTAssertEqual(board.value as? String, "0")
