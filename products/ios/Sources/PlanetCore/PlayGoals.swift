@@ -41,8 +41,11 @@ public struct PlayAgenda: Sendable {
     public let needsEstimate: [PlayGoal]
     public let outsideBudget: [PlayGoal]
     public let remainingMinutes: Int?
+    public typealias ExtensionOption = (goal: PlayGoal, minutes: Int, extra: Int)
     /// Shortest longer budget that changes the first scheduled goal, keeping this visit’s edits.
-    public let longerVisit: (goal: PlayGoal, minutes: Int, extra: Int)?
+    public let longerVisit: ExtensionOption?
+    /// Shortest visit that also keeps every goal already in the plan.
+    public let addingGoal: ExtensionOption?
 }
 
 /// The same priority and shared-minute rules used by the desktop play planner.
@@ -89,10 +92,10 @@ public struct PlayGoals: Codable, Equatable, Sendable {
         }
         guard let budget else {
             return PlayAgenda(selected: Array(ranked.prefix(3)), skipped: skipped, needsEstimate: [],
-                              outsideBudget: [], remainingMinutes: nil, longerVisit: nil)
+                              outsideBudget: [], remainingMinutes: nil, longerVisit: nil, addingGoal: nil)
         }
         var remaining = budget
-        var longer: (goal: PlayGoal, minutes: Int, extra: Int)?
+        var longer: PlayAgenda.ExtensionOption?
         var selected: [PlayGoal] = [], unknown: [PlayGoal] = [], outside: [PlayGoal] = []
         for goal in ranked {
             guard let duration = goal.minutes else { unknown.append(goal); continue }
@@ -107,8 +110,28 @@ public struct PlayGoals: Codable, Equatable, Sendable {
             selected.append(goal)
             remaining -= duration
         }
+        let addition = selected.isEmpty || outside.isEmpty ? nil
+            : addingGoal(to: Set(selected.map(\.id)), ranked: ranked, budget: budget)
         return PlayAgenda(selected: selected, skipped: skipped, needsEstimate: unknown, outsideBudget: outside,
-                          remainingMinutes: remaining, longerVisit: longer)
+                          remainingMinutes: remaining, longerVisit: longer, addingGoal: addition)
+    }
+
+    private func addingGoal(to scheduled: Set<UUID>, ranked: [PlayGoal], budget: Int) -> PlayAgenda.ExtensionOption? {
+        var required = 0
+        var addition: (goal: PlayGoal, duration: Int)?
+        for goal in ranked.reversed() {
+            guard let duration = goal.minutes else { continue }
+            if scheduled.contains(goal.id) {
+                required += duration
+                continue
+            }
+            // If an earlier goal fits, it would take the time set aside for the later addition.
+            if let addition, duration > required + addition.duration { continue }
+            addition = (goal, duration)
+        }
+        guard let addition, required + addition.duration <= 1440 else { return nil }
+        let total = required + addition.duration
+        return (addition.goal, total, total - budget)
     }
 }
 

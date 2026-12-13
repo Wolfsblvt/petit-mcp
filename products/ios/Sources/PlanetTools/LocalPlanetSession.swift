@@ -611,6 +611,9 @@ public struct LocalPlanetSession: Sendable {
             let unit = longer.extra == 1 ? "minute" : "minutes"
             lines.append("With \(longer.extra) more \(unit), “\(longer.goal.title)” would be your first scheduled goal (\(longer.minutes) min total).")
         }
+        if let addition = agenda.addingGoal {
+            lines.append("With \(addition.minutes) minutes in total, keep all scheduled goals and add “\(addition.goal.title)”.")
+        }
         if let remaining = agenda.remainingMinutes { lines.append("\(remaining) min left after planned goals.") }
         return lines
     }
