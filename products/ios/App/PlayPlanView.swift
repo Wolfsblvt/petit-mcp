@@ -219,7 +219,7 @@ private struct PlayPlanFiles: View {
                             } catch { message = "Couldn’t export the saved planet readings." }
                         }
                     } header: { Text("Moving to a new device?") } footer: {
-                        Text("Save the readings and plan to a private location. On the new device, choose Import progress readings on the journal home screen. Then open this planet and restore its plan.")
+                        Text("Save both files in the same private folder. Check the folder each time Files opens. On the new device, import readings first, then open the planet and restore its plan.")
                     }
                 }
             }

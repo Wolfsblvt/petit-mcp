@@ -217,6 +217,36 @@ final class PublicGuideTests: XCTestCase {
         await session.close()
     }
 
+    func testGuideChatCanUseReportedTasksWithoutOpeningAPlayPlan() async throws {
+        let session = try await LocalPlanetSession.openGuides(gradeReader: fixtureReader())
+        let catalogue = try await session.catalogue()
+        let report = try await catalogue.perform("plan_daily_tasks", argumentsJSON:
+            #"{"open":[{"board":"footprints","title":"Garden day","set":1}]}"#)
+        XCTAssertTrue(report.contains("Water the pear trees"))
+        let plot = try await catalogue.perform("plan_crop_care", argumentsJSON: #"{"watered_this_stage":false}"#)
+        XCTAssertTrue(plot.contains("Water this plot."))
+        let seeds = try await catalogue.perform("plan_seed_shopping", argumentsJSON:
+            #"{"crops":{"Sunbean":2},"available_dough":12}"#)
+        XCTAssertTrue(seeds.contains("Reference total · 14 Dough · short by 2"), seeds)
+        XCTAssertTrue(catalogue.contains("lookup_cooking_recipe"))
+        XCTAssertTrue(catalogue.contains("search_daily_tasks"))
+        for id in ["list_play_goals", "change_play_goal", "plan_neighbor_gift", "get_home_crop_bids",
+                   "plan_play_session", "latest_planet_reading", "list_saved_tasks", "set_saved_task_done",
+                   "list_collection_entries", "record_collection_entry", "find_dishes_from_my_bag",
+                   "plan_creature_outing", "get_crop_price_history", "change_crop_bag", "get_resident_roster"] {
+            XCTAssertFalse(catalogue.contains(id), id)
+        }
+        do {
+            _ = try await session.changeGoal(action: "save", title: "Test orchard")
+            XCTFail("A guide-only session should not offer saved goals.")
+        } catch {
+            let after = try await session.catalogue()
+            XCTAssertTrue(after.contains("plan_daily_tasks"))
+            XCTAssertFalse(after.contains("list_play_goals"))
+        }
+        await session.close()
+    }
+
     func testSnowfallBudgetThroughLocalTool() async throws {
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), gradeReader: fixtureReader())
         let catalogue = try await session.catalogue()

@@ -354,6 +354,8 @@ To bring a planet's history with you, choose **Export this planet’s readings t
 
 Open the matching planet’s plan or **My play plan** for device goals. Choose **Import a plan from Files**, select the play-plan file, review the two summaries and tap **Restore this plan** to replace the selected plan. The file includes any saved checklist and checkmarks. Restoring a file without one clears the current checklist. Export the current version first if you want to keep both. Other planets keep their own plans. Market observations and website sign-ins live separately.
 
+Check the destination before saving each file. Files can reopen **On My iPhone** even if you saved the first file in **Planet Journal**. Open the same private folder for both files so you can find them together.
+
 If you copy an export into the **Planet Journal** folder in Files, its name appears directly in the app when you import. Tap the readings file on the home screen and the plan file in the corresponding play plan. Use **Browse other locations…** to pick a file from iCloud or another provider.
 
 From `products/ios`, run `swift test` with Swift 6.1 or later. The macOS workflow also runs the app on an iPhone simulator. The shared sample lives in `Tests/PlanetCoreTests/Fixtures/progress.json`.
@@ -391,6 +393,12 @@ To count from a bag image, choose **Read a bag screenshot** in the crop editor a
 To copy a name instead, open **My collection notes → Add entry → Read a name from a screenshot**. Choose a line from the image. A stack like “Wheat ×12” suggests “Wheat”. Check the spelling and choose the category and status before saving. New drafts start as **Wanted**. A screenshot cannot establish a discovery or change official totals. Cancel to leave the journal untouched.
 
 With Xcode 26 or later, **Chat on this device** can open an Apple Foundation Models session on a compatible iPhone with Apple Intelligence enabled and its model ready. Ask about the current planet and follow up within the same conversation. The model can call the local journal operations. The conversation lasts while that chat is open.
+
+On iOS 27 with an Xcode 27 build, open **Private Cloud Compute** in Planet chat to check Apple cloud availability and read what the model receives. **Start cloud chat** opens a separate conversation. The on-device conversation stays local. Apple receives the cloud conversation, instructions and results from the tools it calls.
+
+The initial choice offers public guides and information you type. Enable **Include this journal** before starting to use your saved records and make changes through chat. Those results can include your planet ID, buyer codes, inventory and notes. Return to Planet chat to continue on device. Starting a new cloud conversation lets you make a new choice.
+
+The simulator can exercise the choice and disclosure. A cloud answer needs a compatible device, available quota and an eligible build. Check [Apple’s access requirements](https://developer.apple.com/private-cloud-compute/) before distribution. The project does not configure a signing entitlement or purchase additional quota. A denied or interrupted request stays with the selected provider.
 
 Choose **Ask the journal** in chat for direct answers, even when Apple Intelligence is unavailable. These questions work offline. Try a different visit length or collection focus without changing your defaults. To compare planet readings or resident lists from a particular visit, turn on **Compare from a date** and select a local time. On the device plan, enter a quantity to price at each recorded home bid.
 
