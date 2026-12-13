@@ -15,10 +15,49 @@ public struct HarvestStack: Sendable {
 public struct MarketAdvice: Equatable, Sendable {
     public let text: String
     public let visitCode: String?
+    public let harvest: HarvestBreakdown?
 
     init(_ text: String, visitCode: String? = nil) {
         self.text = text
         self.visitCode = visitCode
+        harvest = nil
+    }
+
+    init(_ breakdown: HarvestBreakdown, evidence: String) {
+        harvest = breakdown
+        visitCode = breakdown.buyer
+        text = breakdown.report(evidence: evidence)
+    }
+}
+
+/// One comparison shared by the assistant's report and the editable harvest view.
+public struct HarvestBreakdown: Equatable, Sendable {
+    public struct Line: Equatable, Sendable {
+        public let stack: String
+        public let bid: String?
+        public let proceeds: Int?
+
+        var report: String {
+            guard let bid, let proceeds else { return "\(stack) · no confirmed bid" }
+            return "\(stack) · \(bid) · \(proceeds) Dough"
+        }
+    }
+
+    public let headline: String
+    public let buyer: String?
+    public let total: String?
+    public let lines: [Line]
+    public let comparison: String?
+    public let warning: String?
+    public let homeTime, boardTime, endsAt: Date
+    public let listings: Int
+
+    func report(evidence: String) -> String {
+        var result = [headline, total].compactMap { $0 }
+        result += lines.map(\.report)
+        result += [comparison, warning].compactMap { $0 }
+        result += [evidence, "Period ends: " + endsAt.ISO8601Format()]
+        return result.joined(separator: "\n")
     }
 }
 
@@ -33,7 +72,7 @@ private struct SaleOption {
     let buyer: String?
     var subtotal = 0
     var missing = 0
-    var lines: [String] = []
+    var lines: [HarvestBreakdown.Line] = []
 
     func improves(on other: Self) -> Bool {
         missing < other.missing || (missing == other.missing && subtotal > other.subtotal)
@@ -94,18 +133,16 @@ extension HomeShopReading {
         let headline: String
         if best.missing == stacks.count { headline = "Check the missing bids before selling." }
         else { headline = best.buyer.map { "Check buyer \($0) before traveling." } ?? "Sell the priced stacks at home." }
-        var result = [headline]
-        if best.missing < stacks.count {
-            result.append("\(best.missing == 0 ? "Total" : "Known subtotal"): \(best.subtotal) Dough")
-        }
-        result += best.lines
+        let total = best.missing == stacks.count ? nil :
+            "\(best.missing == 0 ? "Total" : "Known subtotal"): \(best.subtotal) Dough"
+        var comparison: String?
         if best.buyer != nil {
-            result.append(home.missing == 0 ? "All at home: \(home.subtotal) Dough · gain: \(best.subtotal - home.subtotal) Dough." :
-                          "At home: \(home.subtotal) Dough priced · \(home.missing) unpriced stack(s).")
+            comparison = home.missing == 0 ? "All at home: \(home.subtotal) Dough · gain: \(best.subtotal - home.subtotal) Dough." :
+                "At home: \(home.subtotal) Dough priced · \(home.missing) unpriced \(home.missing == 1 ? "stack" : "stacks")."
         }
-        if uncertain { result.append("Conflicting or incomplete bids were excluded.") }
-        result += [evidence, "Period ends: " + endsAt.ISO8601Format()]
-        return MarketAdvice(result.joined(separator: "\n"), visitCode: best.buyer)
+        return MarketAdvice(HarvestBreakdown(headline: headline, buyer: best.buyer, total: total, lines: best.lines,
+            comparison: comparison, warning: uncertain ? "Conflicting or incomplete bids were excluded." : nil,
+            homeTime: observedAt, boardTime: board.observedAt, endsAt: endsAt, listings: board.rowsSeen), evidence: evidence)
     }
 
     private func saleOption(_ stacks: [PricedStack], buyer: String?) -> SaleOption? {
@@ -119,7 +156,7 @@ extension HomeShopReading {
             }
             let label = "\(stack.units) × \(stack.label)"
             guard let price else {
-                result.lines.append("\(label) · no confirmed bid")
+                result.lines.append(.init(stack: label, bid: nil, proceeds: nil))
                 result.missing += 1
                 continue
             }
@@ -127,7 +164,7 @@ extension HomeShopReading {
             let (subtotal, sumOverflow) = result.subtotal.addingReportingOverflow(proceeds)
             guard !overflow, !sumOverflow else { return nil }
             result.subtotal = subtotal
-            result.lines.append("\(label) · \(location) at \(price) each · \(proceeds) Dough")
+            result.lines.append(.init(stack: label, bid: "\(location) at \(price) each", proceeds: proceeds))
         }
         return result
     }

@@ -445,14 +445,19 @@ final class JournalNavigationTests: XCTestCase {
         turnip.tap()
         turnip.typeText("8")
         app.buttons["Done"].tap()
-        let result = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
-            "Check buyer Sample Hill", "Total: 130 Dough")).firstMatch
+        let result = app.staticTexts["Total: 130 Dough"]
         if !result.exists { app.swipeUp() }
         XCTAssertTrue(result.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Check buyer Sample Hill before traveling."].exists)
         let copy = app.buttons["Copy Star Code"]
         for _ in 0..<3 where !copy.isHittable { app.swipeUp() }
         XCTAssertEqual(copy.value as? String, "Sample Hill")
         if UIDevice.current.userInterfaceIdiom == .pad {
+            for (crop, amount) in [("Wheat", "34 Dough"), ("Turnip", "96 Dough")] {
+                let row = app.descendants(matching: .any).matching(NSPredicate(
+                    format: "label CONTAINS %@ AND (label CONTAINS %@ OR value CONTAINS %@)", crop, amount, amount)).firstMatch
+                XCTAssertTrue(row.exists)
+            }
             XCTAssertTrue(wheat.isHittable && turnip.isHittable)
             XCTAssertLessThan(turnip.frame.maxX, result.frame.minX)
             XCTAssertEqual(wheat.value as? String, "2")
@@ -465,7 +470,7 @@ final class JournalNavigationTests: XCTestCase {
         copy.tap()
         XCTAssertTrue(app.buttons["Star Code copied"].waitForExistence(timeout: 5))
         let chat = app.buttons["Ask about this harvest"]
-        if !chat.isHittable { app.swipeUp() }
+        for _ in 0..<3 where !chat.isHittable { app.swipeUp() }
         chat.tap()
         XCTAssertTrue(app.navigationBars["Planet chat"].waitForExistence(timeout: 5))
         let stacks = "2 × sample-wheat, 8 × sample-turnip"

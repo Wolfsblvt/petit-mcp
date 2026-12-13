@@ -21,8 +21,16 @@ struct MarketAdviceView: View {
     @State private var copiedCode: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(advice.text).textSelection(.enabled)
+        VStack(alignment: .leading, spacing: 8) {
+            if let sale = advice.harvest {
+                if let total = sale.total {
+                    Text(total).font(.title2.bold()).monospacedDigit().textSelection(.enabled)
+                }
+                Text(sale.headline).font(.headline).textSelection(.enabled)
+                Text("Period ends \(sale.endsAt.formatted(date: .abbreviated, time: .standard))").font(.subheadline)
+            } else {
+                Text(advice.text).textSelection(.enabled)
+            }
             if let code = advice.visitCode {
                 Button(copiedCode == code ? "Star Code copied" : "Copy Star Code") {
                     UIPasteboard.general.string = code
@@ -30,6 +38,31 @@ struct MarketAdviceView: View {
                 }
                 .buttonStyle(.borderless)
                 .accessibilityValue(code)
+            }
+            if let sale = advice.harvest {
+                ForEach(Array(sale.lines.enumerated()), id: \.offset) { _, line in
+                    Divider()
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(line.stack).font(.subheadline.weight(.semibold))
+                        if let bid = line.bid, let proceeds = line.proceeds {
+                            LabeledContent(bid) {
+                                Text("\(proceeds) Dough").monospacedDigit().foregroundStyle(.primary)
+                            }
+                        } else {
+                            Text("No confirmed bid")
+                        }
+                    }
+                    .textSelection(.enabled)
+                    .accessibilityElement(children: .combine)
+                }
+                Divider()
+                if let comparison = sale.comparison { Text(comparison).font(.subheadline) }
+                if let warning = sale.warning { Text(warning).font(.subheadline) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Starmigo home shop · \(sale.homeTime.formatted())")
+                    Text("Crop board · \(sale.listings) listings · \(sale.boardTime.formatted())")
+                }
+                .font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
             }
         }
         .onChange(of: advice.visitCode) { _ in copiedCode = nil }
