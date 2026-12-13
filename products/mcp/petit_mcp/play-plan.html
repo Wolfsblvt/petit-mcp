@@ -961,6 +961,16 @@
       if (row.visit_code) block.append(element("p", "Visit code: " + row.visit_code));
       appendMoveFacts(block, row);
       if (block !== result) result.append(block);
+      if (row.alternative_focus && hostCapabilities.serverTools && toolArguments !== null) {
+        const {focus, category} = row.alternative_focus;
+        const label = focus === "least_complete" ? "Try least explored" : "Try closest to finishing";
+        const switchFocus = element("button", label + " · " + category, "goal-choice");
+        switchFocus.type = "button";
+        switchFocus.onclick = () => choose("this collection visit", {collection_focus: focus});
+        const controls = element("div", "", "options");
+        controls.append(switchFocus);
+        block.append(controls, element("p", "Changes this visit only.", "source"));
+      }
       if (row.goal_id && hostCapabilities.serverTools && toolArguments !== null) {
         const options = element("div", "", "options");
         options.append(goalChoice("Skip goal for now", [...skipped, row.goal_id]));

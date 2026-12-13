@@ -1170,6 +1170,34 @@ async def browser_specimen():
                     await frame.get_by_text("Visit code: New Hill", exact=True).wait_for()
                     assert not await closed.count()
 
+                    # The target is a player report. The choice of category comes from a dated card.
+                    with TemporaryDirectory() as isolated, patch.dict(os.environ, {"PETIT_STATE_DIR": isolated}):
+                        from petit_mcp.server import record_collection_entry
+                        Journal(Path(isolated) / "companion.sqlite3").remember({
+                            "role": planets[0], "source": "HoYoLAB Planet Card", "observed_at": "2026-03-01T10:00:00Z",
+                            "facts": {"omnidex": {"categories": [{"type_id": 2, "collected": 4, "total": 5},
+                                                                 {"type_id": 1, "collected": 2, "total": 30}]}}})
+                        for name, category in [("Mint", "plants"), ("Koi", "creatures")]:
+                            record_collection_entry(**planets[0], entry_id="local." + name.lower(), name=name,
+                                                    state="wanted", category=category)
+                        initial = {**planets[0], "minutes": 15}
+                        await page.evaluate("window.requests=[]")
+                        await deliver(method="ui/notifications/tool-input", params={"arguments": initial})
+                        await deliver(method="ui/notifications/tool-result", params={
+                            "structuredContent": await what_should_i_do_next(**initial)})
+                        await frame.get_by_role("heading", name="Look for Mint.").wait_for()
+                        await frame.locator("#rest-title").click()
+                        await frame.get_by_role("button", name="Try least explored · creatures").click()
+                        await page.wait_for_function("requests.length === 1")
+                        request = await page.evaluate("requests[0]")
+                        changed = {**initial, "collection_focus": "least_complete"}
+                        assert request["params"]["arguments"] == changed
+                        await deliver(id=request["id"], result={"structuredContent": await what_should_i_do_next(**changed)})
+                        await frame.get_by_role("heading", name="Look for Koi.").wait_for()
+                        await page.wait_for_function("requests.length === 2")
+                        assert await page.evaluate("requests[1].params.structuredContent.collection_focus") == "least_complete"
+                        await frame.get_by_role("button", name="Try closest to finishing · plants").wait_for()
+
                     source = (await client.read_resource("ui://petit-planet/seed-shopping-v1.html")).contents[0].text
                     await page.evaluate("window.ready=false; window.requests=[]")
                     await iframe.evaluate("(f,html)=>f.srcdoc=html", source)

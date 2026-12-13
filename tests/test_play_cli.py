@@ -308,6 +308,17 @@ class TerminalPlan(unittest.TestCase):
         self.assertNotIn("Free | Pear", output)
         self.assertIn("No matching Keepsake", output)
 
+    def test_collection_focus_changes_only_this_visit(self):
+        play.journal().remember({"role": {"uid": "42", "server": "test"}, "source": "HoYoLAB Planet Card",
+                                 "observed_at": "2026-03-01T10:00:00Z", "facts": {"omnidex": {"categories": [
+                                     {"type_id": 2, "collected": 4, "total": 5}, {"type_id": 1, "collected": 2, "total": 30}]}}})
+        with patch("builtins.input", side_effect=["focus explore", "focus off", "focus explore", ""]):
+            output = self.run_plan("--interactive")
+        self.assertEqual(output.count("Open the plants category"), 2)
+        self.assertEqual(output.count("Open the creatures category"), 2)
+        self.assertIn("Try 'focus finish' for plants", output)
+        self.assertIn("Open the plants category", self.run_plan())
+
     def test_subgroups_plan_a_reward_before_sign_in_and_do_not_persist(self):
         table = {"sections": [{"id": "collection-milestones", "rows": [
             {"category": {"eng": "Flowers"}, "count": 10, "reward": [{"name": {"eng": "Ribbon"}, "qty": 2}]},

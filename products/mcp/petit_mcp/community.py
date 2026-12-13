@@ -277,16 +277,17 @@ class CommunityJournal:
             recorded = {row["entry_id"] for row in await result.fetchall()}
         return page.receipt(recorded)
 
-    async def collection_entries(self, player, uid, server, state, category, limit, offset, *, creatures_only=False, since=None):
+    async def collection_entries(self, player, uid, server, state, category, limit, offset, *,
+                                 creatures_only=False, since=None, prefer_category=None):
         async with self.connect() as conn:
             result = await conn.execute("""SELECT entry_id,name,state,category,note,observed_at FROM petit_collection_entries
                 WHERE issuer=%s AND player=%s AND uid=%s AND server=%s
                 AND (%s::text IS NULL OR state=%s) AND (%s::text IS NULL OR category=%s)
                 AND (NOT %s OR category='creatures' OR entry_id LIKE 'critter.%%')
                 AND (%s::timestamptz IS NULL OR observed_at>%s)
-                ORDER BY observed_at DESC,entry_id LIMIT %s OFFSET %s""",
+                ORDER BY CASE WHEN category=%s THEN 0 ELSE 1 END,observed_at DESC,entry_id LIMIT %s OFFSET %s""",
                 (self.settings.issuer, player, uid, server, state, state, category, category, creatures_only,
-                 since, since, limit + 1, offset))
+                 since, since, prefer_category, limit + 1, offset))
             rows = await result.fetchall()
             return {"source": "player collection journal",
                     "entries": [{**row, "observed_at": row["observed_at"].isoformat()} for row in rows[:limit]],
@@ -1474,16 +1475,19 @@ def application(settings: CommunitySettings, keys=None):
             birthday_plan = await neighbors.session_birthdays(roles, birthdays_on, language, visits_since, records, roster, latest)
         birthday_visits = neighbors.birthday_moves(birthday_plan) if birthday_plan else []
         if len(roles) == 1:
+            card = await journal.latest_card(player, roles[0]["uid"], roles[0]["server"], prefer_categories=True)
+            suggestion = collection_suggestion(card or {}, collection_focus)
             if creature_outing is not None:
                 page = await journal.collection_entries(player, roles[0]["uid"], roles[0]["server"], "wanted", None,
                                                         25, creature_outing.offset, creatures_only=True)
                 outing_plan = await hunting.include(suggestions, page, creature_outing, language)
             else:
-                wanted = await journal.collection_entries(player, roles[0]["uid"], roles[0]["server"], "wanted", None, 1, 0)
+                preferred = suggestion["category"] if suggestion else None
+                wanted = await journal.collection_entries(player, roles[0]["uid"], roles[0]["server"], "wanted", None,
+                                                          1, 0, prefer_category=preferred)
                 if wanted["entries"]:
-                    suggestions.append(target_suggestion(wanted["entries"][0]))
-            card = await journal.latest_card(player, roles[0]["uid"], roles[0]["server"], prefer_categories=True)
-            if suggestion := collection_suggestion(card or {}, collection_focus):
+                    suggestions.append(target_suggestion(wanted["entries"][0], preferred))
+            if suggestion:
                 suggestions.append(suggestion)
             neighbor_round = visits.include(suggestions, latest, roster, visits_since, birthday_plan)
         elif len(roles) > 1:

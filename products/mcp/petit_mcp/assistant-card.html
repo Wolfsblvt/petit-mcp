@@ -373,6 +373,7 @@
             (toolName === "get_returning_player_brief" && data.planet_progress?.role &&
               (args.source ?? null) !== (data.planet_progress.source_filter ?? null)) ||
             (minutes && data.session_plan?.available_minutes !== minutes) ||
+            (args.collection_focus && data.session_settings?.collection_focus !== args.collection_focus) ||
             (toolName === "what_should_i_do_next" && (data.first_choice?.goal_id ?? null) !== (args.first_goal_id ?? null)) ||
             (toolName === "what_should_i_do_next" && (data.target_dough ?? null) !== (args.target_dough ?? null)) ||
             (args.visit_estimates && (!data.visit_estimates ||
@@ -401,6 +402,10 @@
         if (heading) { heading.tabIndex = -1; heading.focus(); }
         const selection = {};
         const labels = [];
+        if (args.collection_focus) {
+          selection.collection_focus = args.collection_focus;
+          labels.push("collection focus " + args.collection_focus);
+        }
         if (Object.hasOwn(args, "harvest")) {
           selection.harvest = args.harvest;
           labels.push(args.harvest ? "these harvest stacks " + JSON.stringify(args.harvest) : "a plan without a harvest");

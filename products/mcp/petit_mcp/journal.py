@@ -285,15 +285,17 @@ class Journal:
         return page.receipt(recorded)
 
     def collection_entries(self, uid: str, server: str, state: str | None, category: str | None,
-                           limit: int, offset: int, *, creatures_only: bool = False, since: datetime | None = None) -> dict:
+                           limit: int, offset: int, *, creatures_only: bool = False, since: datetime | None = None,
+                           prefer_category: str | None = None) -> dict:
         cutoff = since.astimezone(UTC).isoformat(timespec="microseconds") if since else None
         with self.open() as db:
             rows = db.execute("""SELECT entry_id,name,state,category,note,observed_at FROM collection_entries
                 WHERE uid=? AND server=? AND (? IS NULL OR state=?) AND (? IS NULL OR category=?)
                 AND (?=0 OR category='creatures' OR entry_id LIKE 'critter.%')
                 AND (? IS NULL OR observed_at>?)
-                ORDER BY observed_at DESC,entry_id LIMIT ? OFFSET ?""",
-                (uid, server, state, state, category, category, creatures_only, cutoff, cutoff, limit + 1, offset)).fetchall()
+                ORDER BY CASE WHEN category=? THEN 0 ELSE 1 END,observed_at DESC,entry_id LIMIT ? OFFSET ?""",
+                (uid, server, state, state, category, category, creatures_only, cutoff, cutoff,
+                 prefer_category, limit + 1, offset)).fetchall()
         return {"source": "player collection journal", "entries": [dict(row) for row in rows[:limit]],
                 "next_offset": offset + limit if len(rows) > limit else None}
 

@@ -84,6 +84,12 @@ def progress_timeline(baseline: dict | None, later: list[dict], since, limit: in
                         "These observations do not establish which events happened or exactly when."}
 
 
+def category_rank(row: dict, focus: CollectionFocus) -> tuple:
+    """Rank complete pairs of counts without rounding the fraction explored."""
+    fraction = row["collected"] / row["total"] if focus == "least_complete" else 0
+    return fraction, row["remaining"], row["category"]
+
+
 def collection_progress(card: dict, focus: CollectionFocus) -> dict:
     """Rank observed, unfinished categories while keeping incomplete evidence visible."""
     omnidex = card.get("facts", {}).get("omnidex") or {}
@@ -100,10 +106,7 @@ def collection_progress(card: dict, focus: CollectionFocus) -> dict:
             complete.append(entry)
         else:
             unfinished.append(entry)
-    if focus == "least_complete":
-        unfinished.sort(key=lambda r: (r["collected"] / r["total"], r["remaining"], r["category"]))
-    else:
-        unfinished.sort(key=lambda r: (r["remaining"], r["category"]))
+    unfinished.sort(key=lambda row: category_rank(row, focus))
     return {"status": "observed" if omnidex.get("categories") is not None else "categories_unavailable",
             "source": card.get("source"), "observed_at": card.get("observed_at"), "focus": focus,
             "latest_card_at": card.get("latest_card_at", card.get("observed_at")),
@@ -132,8 +135,12 @@ def collection_suggestion(card: dict, focus: CollectionFocus = "nearest_finish")
     if not ranked:
         return None
     entry = ranked[0]
+    other: CollectionFocus = "nearest_finish" if focus == "least_complete" else "least_complete"
+    alternate = min(ranked, key=lambda row: category_rank(row, other))
     reason = "It has the lowest completion percentage" if focus == "least_complete" else "It has the fewest discoveries left"
-    return {"action": f"Open the {entry['category']} category in your Omnidex.",
+    return {"action": f"Open the {entry['category']} category in your Omnidex.", "category": entry["category"],
+            **({"alternative_focus": {"focus": other, "category": alternate["category"]}}
+               if alternate["category"] != entry["category"] else {}),
             "source": card["source"], "observed_at": card["observed_at"],
             "latest_card_at": card.get("latest_card_at", card["observed_at"]),
             "reason": f"{reason}. {entry['collected']} of {entry['total']} recorded, {entry['remaining']} remaining.",

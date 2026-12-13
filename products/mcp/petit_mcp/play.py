@@ -293,6 +293,9 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
             except (OSError, OverflowError, ValueError):
                 evidence += " | check the price deadline in game"
         lines.append("   " + evidence)
+        if interactive and (alternative := rec.get("alternative_focus")):
+            option = "explore" if alternative["focus"] == "least_complete" else "finish"
+            lines.append(f"   Try 'focus {option}' for {plain(alternative['category'])} this visit.")
         for stack in rec.get("gift_matches", []):
             label = " · ".join(plain(value) for value in (stack["grade"], stack["name"], stack["item_id"]) if value)
             counted = observation_time(stack["counted_at"], seconds=True)
@@ -1655,6 +1658,7 @@ def session_help() -> None:
     print("Try 'changes today', 'changes yesterday' or 'changes 2026-03-01 09:00' in local time.")
     print("Use 'estimate' for a visit-only time or 'estimate off' to restore all saved estimates.")
     print("Use 'first' to try a goal first this visit or 'first off' to use the usual order.")
+    print("Use 'focus finish' for the closest category, 'focus explore' for least explored or 'focus off' to reset.")
     print("Use 'harvest Wheat 2, Turnip 8' to set or replace stacks, 'harvest off' to clear the sale.")
     print("With a harvest or bag sale, use 'raise 50' for the fewest units or 'raise off' for all priced stacks.")
     print("Type 'tasks wheel' to find a task or 'tasks total 2' to set your First Bazaar count.")
@@ -1749,6 +1753,13 @@ def session_choice(args, first, remaining, reopen, skipped, sale, birthdays) -> 
                 if session_tasks(args, choice[5:].strip()):
                     return "refresh"
                 continue
+            if command == "focus":
+                options = {"explore": "least_complete", "finish": "nearest_finish", "off": None}
+                if query.strip() not in options:
+                    print("Try 'focus finish', 'focus explore' or 'focus off'.")
+                    continue
+                args.collection_focus = options[query.strip()]
+                return "refresh"
             if command == "harvest":
                 if session_harvest(args, query.strip()):
                     return "refresh"
@@ -1821,6 +1832,7 @@ def play_session(args, keep, cooking) -> None:
     args.last_brief = None
     args.last_visit = None
     args.visit_estimates = {}
+    args.collection_focus = None
     reopen = None
     restore_minutes = None
     while True:
@@ -1836,7 +1848,7 @@ def play_session(args, keep, cooking) -> None:
                          subgroup_counts=args.subgroup, checklist=args.checklist, plot=args.plot,
                          creature_outing=args.creature_outing, harvest=args.harvest, birthdays_on=args.birthdays_on,
                          visits_since=args.visits_since, skip_goal_ids=args.skip_goal_ids, visit_estimates=args.visit_estimates,
-                         first_goal_id=args.first_goal_id)
+                         first_goal_id=args.first_goal_id, collection_focus=args.collection_focus)
             selling = args.harvest or pricing_bag(args)
             try:
                 result = asyncio.run(what_should_i_do_next(**visit, keep_in_bag=args.keep_in_bag,

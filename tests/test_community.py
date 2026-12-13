@@ -1309,6 +1309,16 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await answer(bob, "get_collection_progress", card["role"]))["status"], "no_saved_observation")
                 rare = await answer(alice, "what_should_i_do_next", {"collection_focus": "least_complete"})
                 self.assertIn("creatures", rare["recommendations"][0]["action"])
+                for day, category, name in [(1, "plants", "Mint"), (2, "creatures", "Koi")]:
+                    await answer(alice, "record_collection_entry", {**card["role"], "entry_id": "local." + name.lower(),
+                                 "name": name, "category": category, "state": "wanted", "observed_at": f"2026-01-0{day}T08:00:00Z"})
+                nearest = await answer(alice, "what_should_i_do_next")
+                self.assertEqual(nearest["recommendations"][0]["entry_id"], "local.mint")
+                other = await answer(alice, "what_should_i_do_next", {"collection_focus": "least_complete"})
+                self.assertEqual(other["recommendations"][0]["entry_id"], "local.koi")
+                self.assertFalse(any("entry_id" in row for row in (await answer(bob, "what_should_i_do_next"))["recommendations"]))
+                for key in ["local.mint", "local.koi"]:
+                    await answer(alice, "forget_collection_entry", {**card["role"], "entry_id": key})
                 self.assertEqual((await answer(bob, "remove_shared_planet", card["role"]))["removed_observations"], 0)
                 second = {**card, "facts": {"profile": {"level": 9}}}
                 self.assertEqual((await answer(bob, "share_planet_observation", {"card": second}))["status"], "saved")

@@ -65,8 +65,14 @@ def recent_reports(page: dict, offset: int) -> dict:
                         "or a note edit. It does not establish a first discovery."}
 
 
-def target_suggestion(entry: dict) -> dict:
+def target_suggestion(entry: dict, preferred: str | None) -> dict:
     """Use a player's stated target without claiming that the game has verified ownership."""
+    reason = "You marked this entry as wanted."
+    if preferred:
+        if preferred == entry["category"]:
+            reason = f"This is your latest wanted entry in {preferred}, the suggested Omnidex category."
+        else:
+            reason = f"You have no wanted entries labeled {preferred}. This is your most recent wanted entry."
     return {"action": f"Look for {entry['name']}.", "source": "player collection journal",
-            "reason": "You marked this entry as wanted.", "entry_id": entry["entry_id"],
+            "reason": reason, "entry_id": entry["entry_id"],
             "category": entry["category"], "note": entry["note"], "observed_at": entry["observed_at"]}

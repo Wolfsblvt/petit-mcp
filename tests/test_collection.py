@@ -12,6 +12,33 @@ from petit_mcp.transfer import export_player, ingest_readings, restore_player
 
 
 class PlayerCollection(unittest.IsolatedAsyncioTestCase):
+    async def test_wanted_target_follows_the_visit_focus_without_reordering_the_journal(self):
+        with tempfile.TemporaryDirectory() as work, patch.dict("os.environ", {"PETIT_STATE_DIR": work}):
+            role = {"uid": "42", "server": "garden"}
+            server.journal().remember({"role": role, "source": "HoYoLAB Planet Card", "observed_at": "2026-03-01T10:00:00Z",
+                "facts": {"omnidex": {"categories": [{"type_id": 2, "collected": 4, "total": 5},
+                                                     {"type_id": 1, "collected": 2, "total": 30}]}}})
+            day = datetime(2026, 3, 1, tzinfo=UTC)
+            for index, (category, name) in enumerate([("plants", "Bean"), ("plants", "Mint"), ("creatures", "Koi"),
+                                                      ("dishes", "Tart")]):
+                server.record_collection_entry(**role, entry_id="local." + name.lower(), name=name, state="wanted",
+                                               category=category, note="Find " + name, observed_at=day + timedelta(days=index))
+            usual = await server.what_should_i_do_next(**role)
+            target = usual["recommendations"][0]
+            self.assertEqual((target["entry_id"], target["note"]), ("local.mint", "Find Mint"))
+            self.assertIn("wanted entry in plants", target["reason"])
+            self.assertEqual(target["source"], "player collection journal")
+            other = await server.what_should_i_do_next(**role, collection_focus="least_complete")
+            self.assertEqual(other["recommendations"][0]["entry_id"], "local.koi")
+            self.assertEqual(server.list_collection_entries(**role)["entries"][0]["name"], "Tart")
+            server.record_collection_entry(**role, entry_id="local.koi", name="Koi", state="discovered",
+                                           category="creatures", observed_at=day + timedelta(days=4))
+            fallback = await server.what_should_i_do_next(**role, collection_focus="least_complete")
+            self.assertEqual(fallback["recommendations"][0]["entry_id"], "local.tart")
+            self.assertIn("no wanted entries labeled creatures", fallback["recommendations"][0]["reason"])
+            again = await server.what_should_i_do_next(**role)
+            self.assertEqual(again["recommendations"][0], target)
+
     async def test_transcribed_names_lead_to_a_specific_wanted_entry_without_sending_the_page(self):
         rows = [{"kind": "critter", "id": "critter.1", "name": "Falter", "alt": "Moth"},
                 {"kind": "furniture", "id": "furniture.2", "name": "Falter", "alt": "Moth"},

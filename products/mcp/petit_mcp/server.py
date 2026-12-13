@@ -851,16 +851,19 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     outing_plan = None
     if len(roles) == 1:
         role = roles[0]
+        card = book.collection_card(book.latest(**role) or {})
+        suggestion = collection_suggestion(card, collection_focus)
         if creature_outing is not None:
             page = book.collection_entries(**role, state="wanted", category=None, limit=25,
                                            offset=creature_outing.offset, creatures_only=True)
             outing_plan = await hunting.include(suggestions, page, creature_outing, language)
         else:
-            wanted = book.collection_entries(**role, state="wanted", category=None, limit=1, offset=0)["entries"]
+            preferred = suggestion["category"] if suggestion else None
+            wanted = book.collection_entries(**role, state="wanted", category=None, limit=1, offset=0,
+                                             prefer_category=preferred)["entries"]
             if wanted:
-                suggestions.append(target_suggestion(wanted[0]))
-        card = book.collection_card(book.latest(**role) or {})
-        if suggestion := collection_suggestion(card, collection_focus):
+                suggestions.append(target_suggestion(wanted[0], preferred))
+        if suggestion:
             suggestions.append(suggestion)
         neighbor_round = visits.include(suggestions, latest, roster, visits_since, birthday_plan)
     elif len(roles) > 1:
