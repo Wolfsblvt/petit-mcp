@@ -154,9 +154,63 @@ private struct RecipeDetailView: View {
     }
 }
 
+private struct CookingIngredientPicker: View {
+    let sample: Bool
+    @Binding var selection: CookingIngredient?
+    @Environment(\.dismiss) private var dismiss
+    @State private var choices: [CookingIngredient] = []
+    @State private var search = ""
+    @State private var failure: String?
+    @State private var attempt = 0
+
+    var body: some View {
+        List {
+            if selection != nil {
+                Button("Any ingredient") { selection = nil; dismiss() }
+            }
+            if let failure {
+                Text(failure)
+                Button("Try again") { attempt += 1 }
+            } else if choices.isEmpty {
+                ProgressView("Opening ingredients…")
+            } else {
+                let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+                let matches = choices.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) || $0.id == query }
+                if matches.isEmpty { Text("No matching ingredient. Try an English name.") }
+                ForEach(matches) { item in
+                    Button {
+                        selection = item
+                        dismiss()
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text(item.name)
+                            Text(item.id).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityIdentifier("cooking-ingredient-" + item.id)
+                }
+            }
+        }
+        .navigationTitle("Choose an ingredient")
+        .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $search, prompt: "Ingredient name or ID")
+        .task(id: attempt) {
+            failure = nil
+            do {
+                if sample { choices = CookingIngredient.sample }
+                else { choices = try await RecipeGuide.shared.cookingIngredients() }
+            } catch {
+                if !Task.isCancelled { failure = error.localizedDescription }
+            }
+        }
+    }
+}
+
 private struct CookingFilters: View {
     @Binding var level: String
     @Binding var station: String
+    @Binding var ingredient: CookingIngredient?
+    let sample: Bool
     let editing: FocusState<Bool>.Binding
 
     var body: some View {
@@ -165,6 +219,12 @@ private struct CookingFilters: View {
             Text("Any").tag("")
             ForEach(["Cooking Pot", "Oven", "Blender"], id: \.self) { Text($0).tag($0) }
         }
+        NavigationLink {
+            CookingIngredientPicker(sample: sample, selection: $ingredient)
+        } label: {
+            LabeledContent("Ingredient", value: ingredient?.name ?? "Any")
+        }
+        .accessibilityIdentifier("choose-cooking-ingredient")
         if !level.isEmpty && (Int(level) ?? 0) <= 0 {
             Text("Enter a positive whole number or leave the level empty.")
         }
@@ -178,6 +238,7 @@ struct DishDiscoveryView: View {
     let sample: Bool
     @State private var plan: PlayGoals?
     @State private var table: DishGuide?
+    @State private var ingredient: CookingIngredient?
     @State private var level = ""
     @State private var station = ""
     @State private var failure: String?
@@ -189,7 +250,7 @@ struct DishDiscoveryView: View {
     var body: some View {
         List {
             Section {
-                CookingFilters(level: $level, station: $station, editing: $editing)
+                CookingFilters(level: $level, station: $station, ingredient: $ingredient, sample: sample, editing: $editing)
             } footer: {
                 Text(sample ? "Try the sample dishes offline. Changes stay with the sample planet."
                             : "Miracle Parade recipes matched by name to this planet’s Dishes notes. Unrecorded dishes may already be known in game.")
@@ -206,7 +267,8 @@ struct DishDiscoveryView: View {
                     .disabled(saving)
                 }
                 if level.isEmpty || (Int(level) ?? 0) > 0 {
-                    let ideas = table.ideas(in: plan, chefLevel: Int(level), cookware: station.isEmpty ? nil : station)
+                    let ideas = table.ideas(in: plan, chefLevel: Int(level), cookware: station.isEmpty ? nil : station,
+                                            ingredient: ingredient)
                     Section("Dishes to try · \(ideas.count)") {
                         if ideas.isEmpty { Text("No more dishes to suggest with these filters.") }
                         ForEach(ideas) { idea in row(idea) }
@@ -233,6 +295,7 @@ struct DishDiscoveryView: View {
         DisclosureGroup {
             if let note = idea.entry?.note, !note.isEmpty { Text(note) }
             if idea.conditionsUnknown { Text("Check the missing conditions in game.") }
+            if idea.ingredientLead != nil { Text("Check the ingredient options before cooking. A match can refer to a group of items.") }
             if let slug = idea.dish.slug {
                 NavigationLink("Ingredients and cooking goal") {
                     DiscoveryRecipe(dishID: idea.id, slug: slug, journal: journal, scope: scope)
@@ -248,6 +311,7 @@ struct DishDiscoveryView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(idea.title).font(.headline)
                 Text(idea.status + " · " + idea.dish.conditions).font(.subheadline).foregroundStyle(.secondary)
+                if let lead = idea.ingredientLead { Text(lead).font(.footnote) }
                 if idea.ambiguous { Text(idea.id).font(.footnote) }
             }
         }
@@ -317,6 +381,7 @@ struct PantryView: View {
     @State private var level = ""
     @State private var station = ""
     @State private var page: PantryMenu?
+    @State private var ingredient: CookingIngredient?
     @State private var offset = 0
     @State private var requested: Int?
     @State private var failure: String?
@@ -363,7 +428,7 @@ struct PantryView: View {
             defer { if !Task.isCancelled { requested = nil } }
             do {
                 let menu = try await RecipeGuide.shared.menu(chefLevel: Int(level),
-                    cookware: station.isEmpty ? nil : station, offset: start)
+                    cookware: station.isEmpty ? nil : station, offset: start, ingredient: ingredient)
                 try Task.checkCancellation()
                 page = menu
                 offset = start
@@ -377,13 +442,14 @@ struct PantryView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(choice.dish.recipe.title).font(.headline)
             if !choice.dish.conditions.isEmpty { Text(choice.dish.conditions).font(.subheadline) }
+            if let evidence = choice.dish.ingredientEvidence { Text(evidence).font(.footnote) }
             Text(choice.packing.nextAction).font(.footnote).foregroundStyle(.secondary)
         }
     }
 
     @ViewBuilder private func publicMenu(_ plan: PlayGoals) -> some View {
         Section {
-            CookingFilters(level: $level, station: $station, editing: $editing)
+            CookingFilters(level: $level, station: $station, ingredient: $ingredient, sample: false, editing: $editing)
             if level.isEmpty || (Int(level) ?? 0) > 0 {
                 Button("Check the menu") { editing = false; requested = 0 }
             }
@@ -393,6 +459,7 @@ struct PantryView: View {
         .disabled(requested != nil)
         .onChange(of: level) { _ in page = nil; failure = nil }
         .onChange(of: station) { _ in page = nil; failure = nil }
+        .onChange(of: ingredient?.id) { _ in page = nil; failure = nil }
         if requested != nil { ProgressView("Checking ingredients…") }
         if let failure { Text(failure) }
         if let page {
