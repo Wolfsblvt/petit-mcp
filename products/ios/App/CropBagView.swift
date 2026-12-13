@@ -377,7 +377,7 @@ struct BagSaleView: View {
     var skipped: Set<UUID> = []
     @State private var reserves: [String: String] = [:]
     @State private var reserveVisit = true
-    @State private var target = ""
+    @State var target = ""
     @FocusState private var editing: Bool
 
     var body: some View {

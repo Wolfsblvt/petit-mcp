@@ -451,7 +451,7 @@ private struct HarvestView: View {
         }
     }
 
-    private var quantities: some View {
+    @ViewBuilder private var quantities: some View {
         Section {
             ForEach(Array(choices.enumerated()), id: \.offset) { _, bid in
                 let key = bid.itemID ?? bid.label
