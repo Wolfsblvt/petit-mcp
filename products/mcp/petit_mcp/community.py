@@ -993,8 +993,9 @@ def application(settings: CommunitySettings, keys=None):
                                        language: Language = "eng") -> dict:
         """Plan whom to visit and allocate one recorded favorite per stop. Give since for the start of this round."""
         itinerary = await plan_neighbor_round(uid, server, candidates, since, limit)
-        records = await journal.ingredient_counts(player_subject(), uid, server)
-        return await neighbors.pack_round(itinerary, records, language)
+        player = player_subject()
+        records = await journal.ingredient_counts(player, uid, server)
+        return await neighbors.pack_round(itinerary, records, language, await journal.gift_times(player, uid, server))
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_resident_birthdays(uid: PlanetUid, server: Region, starting: date,
@@ -1005,7 +1006,8 @@ def application(settings: CommunitySettings, keys=None):
         roster = await journal.roster(player, uid, server)
         if roster["status"] != "observed":
             return {**roster, "action": "Share a roster for this planet to check birthdays."}
-        return await neighbors.birthdays(roster, await journal.ingredient_counts(player, uid, server), starting, days, language)
+        return await neighbors.birthdays(roster, await journal.ingredient_counts(player, uid, server), starting, days,
+                                         language, await journal.gift_times(player, uid, server))
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
     async def record_collection_entry(uid: PlanetUid, server: Region, entry_id: ItemId, name: Name, state: EntryState,
@@ -1138,7 +1140,9 @@ def application(settings: CommunitySettings, keys=None):
     @app.tool(annotations=READ_SOURCE)
     async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: str, language: Language = "eng") -> dict:
         """Pick a gift from the dated counts recorded in this workspace for the selected planet."""
-        return await neighbors.gift_from_records(slug, language, await journal.ingredient_counts(player_subject(), uid, server))
+        player = player_subject()
+        return await neighbors.gift_from_records(slug, language, await journal.ingredient_counts(player, uid, server),
+                                                await journal.gift_times(player, uid, server))
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
@@ -1306,10 +1310,10 @@ def application(settings: CommunitySettings, keys=None):
         player = player_subject()
         records = await journal.ingredient_counts(player, uid, server)
         return await price_bag(player, {"uid": uid, "server": server}, records, label, keep, crafts_by_recipe, language, limit,
-                               target_dough=target_dough)
+                               gift_times=await journal.gift_times(player, uid, server), target_dough=target_dough)
 
     async def price_bag(player, role, records, label, keep, crafts_by_recipe, language, limit, *,
-                        birthday_gifts=(), target_dough=None):
+                        gift_times, birthday_gifts=(), target_dough=None):
         """Value the same stack counts that supplied any birthday and crafting reservations."""
         pair = await journal.board(player, label)
         homes = await journal.shop_readings(player, label, 1, crops_only=True)
@@ -1326,7 +1330,7 @@ def application(settings: CommunitySettings, keys=None):
             shop["facts"]["crops"] = [*paired_rows, *(r for r in (facts.get("crops") or [])
                                                       if r.get("id") is not None and str(r["id"]) in paired_ids)]
         result = await planet_bag_sale(records, role, shop, board, keep, crafts_by_recipe, language, limit,
-                                       gift_times=await journal.gift_times(player, **role),
+                                       gift_times=gift_times,
                                        birthday_gifts=birthday_gifts, target_dough=target_dough)
         if result["status"] != "check_recipe_before_sale":
             result["source"] = "player-recorded bag and player-shared Starmigo market"
@@ -1612,12 +1616,16 @@ def application(settings: CommunitySettings, keys=None):
         needs_wallet = seed_order is not None and seed_order.available_dough is None
         if len(roles) == 1 and (birthdays_on is not None or pricing_bag or needs_wallet):
             records = await journal.ingredient_counts(player, roles[0]["uid"], roles[0]["server"])
+        gift_times = {}
+        if records and (pricing_bag or birthdays_on is not None):
+            gift_times = await journal.gift_times(player, roles[0]["uid"], roles[0]["server"])
         roster, latest = {}, []
         if len(roles) == 1:
             roster = await journal.roster(player, roles[0]["uid"], roles[0]["server"])
             latest = await journal.latest_visits(player, roles[0]["uid"], roles[0]["server"])
         if birthdays_on is not None:
-            birthday_plan = await neighbors.session_birthdays(roles, birthdays_on, language, visits_since, records, roster, latest)
+            birthday_plan = await neighbors.session_birthdays(roles, birthdays_on, language, visits_since, records, roster,
+                                                              latest, gift_times)
         birthday_visits = neighbors.birthday_moves(birthday_plan) if birthday_plan else []
         if len(roles) == 1:
             card = await journal.latest_card(player, roles[0]["uid"], roles[0]["server"], prefer_categories=True)
@@ -1674,6 +1682,7 @@ def application(settings: CommunitySettings, keys=None):
             else:
                 role = {"uid": roles[0]["uid"], "server": roles[0]["server"]}
                 bag_sale = await price_bag(player, role, records, shop_label, keep_in_bag, batches, language, 1,
+                                            gift_times=gift_times,
                                             birthday_gifts=(birthday_plan or {}).get("packing_list", []), target_dough=target)
             if action := bag_sale.get("action"):
                 suggestions.append({"action": action, "source": "player workspace", "reason": "Needed for this bag sale."})

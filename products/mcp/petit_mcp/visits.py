@@ -12,6 +12,24 @@ from .progress import count
 Candidates = Annotated[list[Name], Field(max_length=100)]
 
 
+class GiftReports:
+    """Compare bag counts to gift reports without assuming an exact grade or quantity was given."""
+
+    def __init__(self, times: dict[str, datetime]):
+        self.latest: dict[str, datetime] = {}
+        for label, at in times.items():
+            key = label.strip().casefold()
+            if key not in self.latest or at > self.latest[key]:
+                self.latest[key] = at
+
+    def after_count(self, item_id: str, name: str | None, counted_at: str) -> str | None:
+        keys = (item_id.casefold(), (name or "").strip().casefold())
+        gifted = max((self.latest[key] for key in keys if key in self.latest), default=None)
+        if gifted and gifted > datetime.fromisoformat(counted_at):
+            return gifted.isoformat()
+        return None
+
+
 class Visit(BaseModel):
     """One visit the player reports, identified by planet, Neighbor name and instant."""
 

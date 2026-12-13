@@ -926,7 +926,11 @@ async def browser_specimen():
                     await deliver(method="ui/notifications/tool-input", params={"arguments": selection})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
                         "matching_planets": planets[:1], "recommendations": [{"action": "Check the date."}],
-                        "birthday_plan": {"starting": "2026-03-01"}}})
+                        "birthday_plan": {"starting": "2026-03-01", "suggestions": [
+                            {"name": "Vale", "gift": {"name": "Wheat", "reaction": "loved",
+                                                     "recount": "Recount Wheat before packing."}}]}}})
+                    await birthday.get_by_text("Vale · Recount Wheat before packing.", exact=True).wait_for()
+                    assert "Bring one Wheat" not in await birthday.inner_text()
                     await birthday.get_by_label("In-game date").fill("2026-03-02")
                     await birthday.get_by_role("button", name="Check birthdays").click()
                     await page.wait_for_function("requests.length === 7")

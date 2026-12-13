@@ -474,6 +474,16 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(first["neighbor_round"]["remaining"], ["Vale"])
                 self.assertEqual(first["neighbor_round"]["birthdays"], ["Vale"])
                 self.assertNotIn("Vale", str(await answer(other, "what_should_i_do_next", visit)))
+                counted = datetime.fromisoformat(packed["packing_list"][0]["counted_at"])
+                report = {**role, "name": "Guest", "visited_at": (counted + timedelta(seconds=1)).isoformat()}
+                await answer(writer, "record_neighbor_visit", {**report, "gift": "forage.1"})
+                after = await answer(reader, "what_should_i_do_next", visit)
+                self.assertIn("Recount forage.1", after["recommendations"][0]["reason"])
+                self.assertEqual((await answer(reader, "plan_neighbor_gift_round", role))["suggestions"][0]["gift_status"],
+                                 "recount_before_packing")
+                await answer(writer, "forget_neighbor_visit", report)
+                corrected = await answer(reader, "plan_resident_birthdays", week)
+                self.assertNotIn("recount", corrected["packing_list"][0])
                 await answer(writer, "record_neighbor_visit", {**role, "name": "Vale", "visited_at": visit["visits_since"]})
                 done = await self.http.post("/mcp/v1/play-plan", headers=headers, json=visit)
                 self.assertEqual(done.json()["birthday_plan"]["packing_list"], [])

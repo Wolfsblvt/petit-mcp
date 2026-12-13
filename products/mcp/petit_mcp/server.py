@@ -297,7 +297,8 @@ async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: v
                                    language: Language = "eng") -> dict:
     """Plan whom to visit and what to bring from your dated bag. Give since to exclude visits already made this round."""
     itinerary = plan_neighbor_round(uid, server, candidates, since, limit)
-    return await neighbors.pack_round(itinerary, journal().ingredient_counts(uid, server), language)
+    book = journal()
+    return await neighbors.pack_round(itinerary, book.ingredient_counts(uid, server), language, book.gift_times(uid, server))
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -307,13 +308,14 @@ async def plan_resident_birthdays(uid: PlanetUid, server: Region, starting: date
     in game and the number of dates to include, counting that date as the first. Check birthday events in game."""
     book = journal()
     return await neighbors.birthdays(book.observed_neighbors(uid, server), book.ingredient_counts(uid, server),
-                                     starting, days, language)
+                                     starting, days, language, book.gift_times(uid, server))
 
 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_neighbor_gift_from_journal(uid: PlanetUid, server: Region, slug: str, language: Language = "eng") -> dict:
     """Pick a loved or liked gift from this planet's dated bag counts and list favorites to check."""
-    return await neighbors.gift_from_records(slug, language, journal().ingredient_counts(uid, server))
+    book = journal()
+    return await neighbors.gift_from_records(slug, language, book.ingredient_counts(uid, server), book.gift_times(uid, server))
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -848,8 +850,10 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     birthday_plan = neighbor_round = None
     roster = book.observed_neighbors(**roles[0]) if len(roles) == 1 else {}
     latest = book.latest_visits(**roles[0]) if len(roles) == 1 else []
+    gift_times = book.gift_times(**roles[0]) if records and (pricing_bag or birthdays_on is not None) else {}
     if birthdays_on is not None:
-        birthday_plan = await neighbors.session_birthdays(roles, birthdays_on, language, visits_since, records, roster, latest)
+        birthday_plan = await neighbors.session_birthdays(roles, birthdays_on, language, visits_since, records, roster, latest,
+                                                          gift_times)
     shopping = None
     if seed_order is not None:
         shopping = await seed_shopping.plan(seed_order.crops, shop, get_market_observation("seed_list"), language,
@@ -862,7 +866,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
         if len(roles) == 1:
             role = roles[0]
             bag_sale = await planet_bag_sale(records, role, shop, board, keep_in_bag, batches, language, 1,
-                                              gift_times=book.gift_times(**role),
+                                              gift_times=gift_times,
                                               birthday_gifts=(birthday_plan or {}).get("packing_list", []), target_dough=target)
             suggestions = include_recorded_harvest(suggestions, bag_sale)
         else:

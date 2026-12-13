@@ -6,7 +6,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from .market import crop_quotes, unix_seconds
-from . import catalogue, crop_prices, recipes
+from . import catalogue, crop_prices, recipes, visits
 
 
 class HarvestStack(BaseModel):
@@ -329,21 +329,15 @@ def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: in
 
 def gift_recount(stacks: list[dict], gift_times: dict[str, datetime]) -> dict | None:
     """A gift label can match several grades. Ask for a recount without guessing which was given."""
-    latest = {}
-    for label, at in gift_times.items():
-        key = label.strip().casefold()
-        if key not in latest or at > latest[key]:
-            latest[key] = at
+    reports = visits.GiftReports(gift_times)
     checks = []
     for stack in stacks:
         if stack["status"] != "priced":
             continue
         item = stack["item_id"]
-        keys = [item.casefold(), (stack.get("name") or "").strip().casefold()]
-        gifted = max((latest[key] for key in keys if key in latest), default=None)
-        if gifted and gifted > datetime.fromisoformat(stack["observed_at"]):
+        if gifted := reports.after_count(item, stack.get("name"), stack["observed_at"]):
             checks.append({"item_id": item, "name": stack.get("name"), "grade": stack.get("grade"),
-                           "counted_at": stack["observed_at"], "gifted_at": gifted.isoformat()})
+                           "counted_at": stack["observed_at"], "gifted_at": gifted})
     if not checks:
         return None
     first = checks[0]

@@ -9,6 +9,46 @@ from petit_mcp.journal import Journal
 
 
 class VisitPlanning(unittest.IsolatedAsyncioTestCase):
+    async def test_gift_after_count_follows_the_stack_until_recount_or_correction(self):
+        counted = datetime.fromisoformat("2026-03-01T10:00:00+00:00")
+        given = datetime.fromisoformat("2026-03-01T11:30:00+01:00")
+        later = datetime.fromisoformat("2026-03-01T11:00:00+00:00")
+        role = {"uid": "42", "server": "one"}
+        vale = {"id": "neighbor.1", "kind": "neighbor", "name": {"eng": "Vale"}, "slug": "vale",
+                "birthday": {"value": {"month": 3, "day": 1}}, "lovedGifts": [{"id": "forage.1"}]}
+        with TemporaryDirectory() as tmp, patch.dict("os.environ", {"PETIT_STATE_DIR": tmp}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": [vale]}), \
+                patch("petit_mcp.catalogue.detail", side_effect=lambda *_: {
+                    "status": "ok", "source": "fixture", "observed_at": counted.isoformat(), "data": vale}), \
+                patch("petit_mcp.catalogue.describe_items", return_value={"forage.1": {"id": "forage.1", "name": "Pear"}}):
+            server.journal().remember({"role": role, "observed_at": counted.isoformat(), "source": "fixture",
+                                       "facts": {"neighbors": {"entries": [{"name": "Vale"}]}}})
+            server.record_ingredient_count(**role, item_id="forage.1", quantity=1, observed_at=counted)
+            server.record_neighbor_visit("42", "two", "Brook", later, gift="Pear")
+            server.record_neighbor_visit(**role, name="Cove", visited_at=counted, gift="Pear")
+            fresh = await server.plan_neighbor_gift_round(**role)
+            self.assertNotIn("recount", fresh["packing_list"][0])
+            server.record_neighbor_visit(**role, name="Cove", visited_at=given, gift="PEAR", note="Private note")
+            server.record_neighbor_visit(**role, name="Cove", visited_at=later)
+            packed = await server.plan_neighbor_gift_round(**role)
+            self.assertEqual(packed["suggestions"][0]["gift_status"], "recount_before_packing")
+            self.assertEqual(packed["packing_list"][0]["counted_quantity"], 1)
+            self.assertNotIn("Private note", str(packed))
+            single = await server.plan_neighbor_gift_from_journal(**role, slug="vale")
+            first = await server.what_should_i_do_next(**role, birthdays_on=counted.date())
+            for gift in [single["suggestion"], packed["packing_list"][0], first["birthday_plan"]["suggestions"][0]["gift"]]:
+                self.assertEqual(datetime.fromisoformat(gift["gifted_at"]), given)
+                self.assertIn("Recount Pear", gift["recount"])
+            self.assertIn("Recount Pear", first["recommendations"][0]["reason"])
+            server.forget_neighbor_visit(**role, name="Cove", visited_at=given)
+            self.assertEqual(await server.plan_neighbor_gift_round(**role), fresh)
+            server.record_neighbor_visit(**role, name="Cove", visited_at=given, gift="FORAGE.1")
+            by_id = await server.plan_resident_birthdays(**role, starting=counted.date())
+            self.assertIn("recount", by_id["packing_list"][0])
+            server.record_ingredient_count(**role, item_id="forage.1", quantity=1, observed_at=later)
+            updated = await server.plan_neighbor_gift_round(**role)
+            self.assertNotIn("recount", updated["packing_list"][0])
+
     async def test_resident_birthdays_cross_year_and_share_only_public_catalogue_inputs(self):
         residents = ["Willow", "Birch", "Juniper", "February", "Busted", "Private alias", "Twin"]
         rows = [("Juniper", 1, 2), ("Birch", 1, 1), ("Willow", 12, 31), ("February", 2, 29),
@@ -122,7 +162,7 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
     async def test_unavailable_catalogue_keeps_the_visit_plan(self):
         itinerary = {"suggestions": [{"name": "Vale"}], "status": "planned"}
         with patch("petit_mcp.catalogue.fetch", return_value={"status": "rate_limited", "retry_after": "7"}):
-            result = await neighbors.pack_round(itinerary, [], "eng")
+            result = await neighbors.pack_round(itinerary, [], "eng", {})
         self.assertEqual(result["gift_status"], "rate_limited")
         self.assertEqual(result["suggestions"], itinerary["suggestions"])
         self.assertEqual(result["gift_reference"]["retry_after"], "7")
