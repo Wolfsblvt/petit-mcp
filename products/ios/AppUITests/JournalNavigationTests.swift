@@ -541,9 +541,10 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testConfirmScreenshotCountForChosenGrade() {
+        // A slow simulator spent 150 seconds reaching the grade picker, before OCR began.
+        executionTimeAllowance = 300
         let app = XCUIApplication()
-        app.launch()
-        openJournalRow("Explore a sample planet", in: app)
+        openSamplePlanet(in: app)
         let bag = app.buttons["Crop bag"]
         if !bag.isHittable { app.swipeUp() }
         bag.tap()
@@ -773,13 +774,20 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(match.exists)
     }
 
+    private func changeSwitch(_ control: XCUIElement, to expected: String) {
+        // SwiftUI can expose both a full-width labeled row and the smaller switch within it.
+        let thumb = control.descendants(matching: .switch).firstMatch
+        let target = thumb.exists ? thumb : control
+        target.tap()
+        let changed = expectation(for: NSPredicate(format: "value == %@", expected), evaluatedWith: control)
+        wait(for: [changed], timeout: 15)
+    }
+
     private func includeBuyerBoard(in app: XCUIApplication) {
         let board = app.switches["Include crop board and listed buyer codes"]
         XCTAssertTrue(board.waitForExistence(timeout: 10))
         XCTAssertEqual(board.value as? String, "0")
-        board.tap()
-        let included = expectation(for: NSPredicate(format: "value == %@", "1"), evaluatedWith: board)
-        wait(for: [included], timeout: 5)
+        changeSwitch(board, to: "1")
     }
 
     func testReviewEverySavedBuyerBeforeSavingAndAfterReopening() {
@@ -1053,12 +1061,10 @@ final class JournalNavigationTests: XCTestCase {
             let include = app.switches["Include this journal"]
             guard include.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
             XCTAssertEqual(include.value as? String, "0")
-            include.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
-            XCTAssertEqual(include.value as? String, "1")
+            changeSwitch(include, to: "1")
             let shared = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "buyer codes")).firstMatch
             XCTAssertTrue(shared.waitForExistence(timeout: 5), app.debugDescription)
-            include.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
-            XCTAssertEqual(include.value as? String, "0")
+            changeSwitch(include, to: "0")
             XCTAssertTrue(guides.waitForExistence(timeout: 5), app.debugDescription)
             let access = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@",
                                                            "Check cloud access again", "Start cloud chat")).firstMatch
@@ -1116,6 +1122,8 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(answer.waitForExistence(timeout: 10))
         let minutes = app.textFields["Minutes for this visit"]
         minutes.tap()
+        // On a cold keyboard launch XCTest can lose the first tap. Never retry the text itself.
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 10) { minutes.tap() }
         minutes.typeText("12")
         let budget = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "12 min left")).firstMatch
         XCTAssertTrue(budget.waitForExistence(timeout: 5))
