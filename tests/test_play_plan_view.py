@@ -167,6 +167,40 @@ async def browser_specimen():
                     await frame.get_by_role("heading", name="Plant fruit").wait_for()
                     await page.wait_for_function("requests.length === 5")
                     assert await page.evaluate("requests[4].params.structuredContent.skip_goal_ids") == []
+                    # The 4-minute goal misses by one minute. Try a shorter visit without editing its saved time.
+                    times = frame.locator("#deferred")
+                    await times.locator("summary").click()
+                    amount = times.get_by_role("spinbutton", name="Minutes for one goal")
+                    assert await amount.input_value() == "4"
+                    await amount.fill("3")
+                    await amount.press("Enter")
+                    await page.wait_for_function("requests.length === 6")
+                    adjust = await page.evaluate("requests[5]")
+                    assert adjust["params"]["arguments"] == {**options, "skip_goal_ids": [], "visit_estimates": {"water": 3}}
+                    assert await amount.is_disabled()
+                    await deliver(id=adjust["id"], result={"structuredContent": full.structuredContent})
+                    await frame.get_by_text("Choose again or ask your assistant.", exact=False).wait_for()
+                    await times.get_by_role("button", name="Try estimate").click()
+                    await page.wait_for_function("requests.length === 7")
+                    retry = await page.evaluate("requests[6]")
+                    adjusted = await client.call_tool(**retry["params"])
+                    await deliver(id=retry["id"], result={"structuredContent": adjusted.structuredContent})
+                    await times.get_by_text("Water seedlings · 3 min this visit").wait_for()
+                    assert await amount.input_value() == "3"
+                    assert await times.get_by_role("combobox").input_value() == "water"
+                    assert "15 of 15 min" in await frame.locator("#time").inner_text()
+                    await page.wait_for_function("requests.length === 8")
+                    assert await page.evaluate("requests[7].params.structuredContent.visit_estimates") == {"water": 3}
+                    await times.get_by_role("button", name="Use saved estimates").click()
+                    await page.wait_for_function("requests.length === 9")
+                    reset = await page.evaluate("requests[8]")
+                    assert reset["params"]["arguments"]["visit_estimates"] == {}
+                    back = await client.call_tool(**reset["params"])
+                    await deliver(id=reset["id"], result={"structuredContent": back.structuredContent})
+                    await times.get_by_text("Water seedlings · 4 min, exceeds remaining time").wait_for()
+                    await page.wait_for_function("requests.length === 10")
+                    assert await page.evaluate("requests[9].params.structuredContent.visit_estimates") == {}
+                    await times.locator("summary").click()
                     await deliver(method="ui/notifications/tool-input", params={"arguments": options})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": full.structuredContent})
                     await frame.get_by_role("heading", name="Plant fruit").wait_for()

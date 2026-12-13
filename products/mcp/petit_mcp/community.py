@@ -1398,9 +1398,11 @@ def application(settings: CommunitySettings, keys=None):
                                     crafts_before_sale: recipes.CraftingList | None = None,
                                     subgroup_counts: omnidex_rewards.SubgroupCounts | None = None,
                                     creature_outing: hunting.Outing | None = None,
-                                    skip_goal_ids: list[GoalId] | None = None) -> WorkspacePlayPlan:
+                                    skip_goal_ids: list[GoalId] | None = None,
+                                    visit_estimates: dict[GoalId, Minutes] | None = None) -> WorkspacePlayPlan:
         """Choose a first move from goals, time and shared readings. Include a checklist, harvest, reward or invitation.
         Use skip_goal_ids to leave open goals out of this visit without completing or editing them.
+        Pass visit_estimates by open goal ID to try player-supplied minutes without changing saved estimates.
         To sell recorded surplus, select a shop label and give keep_in_bag ({} for everything) or crafts_before_sale.
         Supply birthdays_on for the in-game date. Gifts for remaining birthdays are reserved before crafting and sale.
         Give visits_since with a time zone to skip Neighbors visited since the start of this round.
@@ -1417,7 +1419,7 @@ def application(settings: CommunitySettings, keys=None):
         prioritize_reward = settings["prioritize_reward"]
         minutes, collection_focus = settings["minutes"], settings["collection_focus"]
         active = [g for g in await journal.list(player) if not g["done"]]
-        suggestions, session_plan, skipped = plan_goals(active, minutes, skip_goal_ids)
+        suggestions, session_plan, skipped, estimates = plan_goals(active, minutes, skip_goal_ids, visit_estimates)
         if shop_label is not None or (uid is None and server is None):
             include_price_watches(suggestions, await journal.watch_results(player, shop_label), minutes)
         daily = await daily_tasks.include(suggestions, checklist, language) if checklist is not None else None
@@ -1528,7 +1530,7 @@ def application(settings: CommunitySettings, keys=None):
             action = ("Choose a goal to split into a shorter step or give it a time estimate." if active else
                       "Name a creature to find or a dish to cook. You can look these up before sharing a planet.")
         return {"recommendations": suggestions, "session_plan": session_plan, "session_settings": settings, "open_goals": len(active),
-                "skipped_goals": skipped,
+                "skipped_goals": skipped, "visit_estimates": estimates,
                 **({"shop_label": shop_label} if shop_label is not None else {}),
                 **({"birthday_plan": birthday_plan} if birthday_plan is not None else {}),
                 **({"daily_plan": daily} if daily is not None else {}),

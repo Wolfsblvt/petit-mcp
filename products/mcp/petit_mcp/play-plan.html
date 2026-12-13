@@ -18,6 +18,11 @@
         </div>
         <p class="source">Your usual budget stays the same.</p>
       </fieldset>
+      <details id="deferred" hidden>
+        <summary>Goal times</summary>
+        <ul id="deferred-goals"></ul>
+        <div id="estimates"></div>
+      </details>
       <details id="round" hidden>
         <summary>Plan a Neighbor round</summary>
         <fieldset>
@@ -103,7 +108,6 @@
         </div>
         <p class="source">Your assistant receives the counts you compare. Your journal stays unchanged.</p>
       </details>
-      <details id="deferred" hidden><summary>Goals outside this plan</summary><ul id="deferred-goals"></ul></details>
       <details id="rest" hidden><summary id="rest-title"></summary><ol id="later" start="2"></ol></details>
     </section>
     <script>
@@ -366,20 +370,21 @@
       }
       return details;
     }
-    function quantityEditor({title, picker, choices, current, action, hint, apply}) {
+    function quantityEditor({title, picker, choices, current, action, hint, apply, selected, min = 0, max = Number.MAX_SAFE_INTEGER}) {
       const field = document.createElement("fieldset");
       const item = document.createElement("select");
       item.setAttribute("aria-label", picker);
       for (const [id, label] of choices) item.add(new Option(label, id));
+      if (selected && choices.some(([id]) => id === selected)) item.value = selected;
       const actions = element("div", "", "options");
       const amount = document.createElement("input");
       amount.type = "number";
       amount.inputMode = "numeric";
-      amount.min = "0";
-      amount.max = String(Number.MAX_SAFE_INTEGER);
+      amount.min = String(min);
+      amount.max = String(max);
       amount.required = true;
       amount.setAttribute("aria-label", title);
-      const loadAmount = () => { amount.value = current[item.value] ?? 0; };
+      const loadAmount = () => { amount.value = current[item.value] ?? (min === 0 ? 0 : ""); };
       item.addEventListener("change", loadAmount);
       loadAmount();
       const update = element("button", action);
@@ -592,6 +597,46 @@
       details.append(element("p", "Check progress and seasonal rewards in game. Tasks have no time estimate.", "source"));
       return [details];
     }
+    function showEstimates(plan, rows, deferred) {
+      const budget = plan.session_plan;
+      const goals = [...(budget?.goals_without_estimates ?? []), ...(budget?.goals_that_did_not_fit ?? []),
+        ...rows.filter(row => row.goal_id)];
+      const editor = byId("estimates");
+      const selected = editor.querySelector("select")?.value;
+      editor.replaceChildren();
+      const estimates = plan.visit_estimates ?? {};
+      const changed = Object.keys(estimates).length;
+      if (hostCapabilities.serverTools && toolArguments !== null && budget) {
+        if (goals.length) {
+          const choices = goals.map(goal => [goal.goal_id, goal.title ?? goal.action]);
+          const current = Object.fromEntries(goals.map(goal => [goal.goal_id, goal.estimated_minutes]));
+          editor.append(quantityEditor({
+            title: "Minutes for one goal", picker: "Goal to estimate", choices, current, selected, min: 1, max: 1440,
+            action: "Try estimate", hint: "Your assistant receives the new time for this visit. Saved goals stay the same.",
+            apply: (id, value) => choose("this visit", {visit_estimates: {...estimates, [id]: value}})
+          }));
+        }
+        if (changed) {
+          const actions = element("div", "", "options");
+          const reset = element("button", "Use saved estimates", "goal-choice");
+          reset.type = "button";
+          reset.onclick = () => choose("this visit", {visit_estimates: {}});
+          actions.append(reset);
+          editor.append(actions);
+        }
+      }
+      const section = byId("deferred");
+      section.querySelector("summary").textContent = deferred.childElementCount
+        ? "Goals outside this plan · " + deferred.childElementCount : "Goal times";
+      if (changed) {
+        const names = new Map([...goals, ...(plan.skipped_goals ?? [])].map(goal => [goal.goal_id, goal.title ?? goal.action]));
+        for (const [id, minutes] of Object.entries(estimates)) {
+          editor.prepend(element("p", (names.get(id) ?? id) + " · " + minutes + " min this visit", "source"));
+        }
+      }
+      section.hidden = !deferred.childElementCount && !editor.childElementCount;
+    }
+
     function goalChoice(label, ids) {
       const button = element("button", label, "goal-choice");
       button.type = "button";
@@ -723,7 +768,7 @@
       for (const goal of budget?.goals_without_estimates ?? []) {
         deferred.append(element("li", goal.title + " · no estimate yet"));
       }
-      byId("deferred").hidden = !deferred.childElementCount;
+      showEstimates(plan, rows, deferred);
       const later = byId("later");
       later.replaceChildren();
       const outingResult = byId("outing-result");

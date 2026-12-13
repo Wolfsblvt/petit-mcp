@@ -26,10 +26,10 @@
       border: 1px solid var(--rule); border-radius: .5rem; background: var(--paper); cursor: pointer; }
     .options button[aria-pressed="true"] { border-color: var(--leaf); font-weight: 650; }
     #checklist .options, #plot-result .options { margin-block: .35rem .65rem; }
-    #duration input, #bag input, #counts input, #checklist input, #progress input, #task-query, #plot input, #outing input, #round-start, #birthday-date, select { width: 6rem; padding: .4rem; border: 1px solid var(--rule); border-radius: .5rem;
+    #duration input, #estimates input, #bag input, #counts input, #checklist input, #progress input, #task-query, #plot input, #outing input, #round-start, #birthday-date, select { width: 6rem; padding: .4rem; border: 1px solid var(--rule); border-radius: .5rem;
       color: var(--ink); background: var(--paper); font: inherit; }
     #counts label, #progress label { display: flex; justify-content: space-between; gap: .5rem; align-items: center; margin: .4rem 0; }
-    #bag input, #counts input, #checklist input, #progress input { min-height: 44px; text-align: right; }
+    #bag input, #counts input, #checklist input, #progress input, #estimates input { min-height: 44px; text-align: right; }
     #counts .options { margin-top: .8rem; }
     #task-query { flex: 1 1 9rem; min-width: 0; min-height: 44px; }
     #task-matches label { display: flex; align-items: center; gap: .75rem; min-height: 44px; padding: .45rem 0; }
@@ -109,7 +109,7 @@
     }
     function setPending(request) {
       pending = request;
-      const controls = ".goal-choice, #checklist button, #checklist input, #task-search fieldset, #plot fieldset, #plot-result button, #outing fieldset, #round fieldset, #birthdays fieldset, #progress fieldset, #footprints button, #reward, #neighbor-picker, #price-history fieldset, #bag fieldset";
+      const controls = ".goal-choice, #estimates fieldset, #checklist button, #checklist input, #task-search fieldset, #plot fieldset, #plot-result button, #outing fieldset, #round fieldset, #birthdays fieldset, #progress fieldset, #footprints button, #reward, #neighbor-picker, #price-history fieldset, #bag fieldset";
       for (const control of document.querySelectorAll(controls)) control.disabled = Boolean(request);
       if (byId("price-history")) {
         for (const picker of document.querySelectorAll("#planet-picker, #source-picker, #shop-picker")) picker.disabled = Boolean(request);
@@ -197,6 +197,9 @@
             (toolName === "get_returning_player_brief" && data.planet_progress?.role &&
               (args.source ?? null) !== (data.planet_progress.source_filter ?? null)) ||
             (minutes && data.session_plan?.available_minutes !== minutes) ||
+            (args.visit_estimates && (!data.visit_estimates ||
+              Object.keys(args.visit_estimates).length !== Object.keys(data.visit_estimates).length ||
+              Object.entries(args.visit_estimates).some(([id, value]) => data.visit_estimates[id] !== value))) ||
             (args.skip_goal_ids && (!Array.isArray(data.skipped_goals) ||
               data.skipped_goals.some(goal => !args.skip_goal_ids.includes(goal.goal_id)) ||
               data.recommendations?.some(row => args.skip_goal_ids.includes(row.goal_id)))) ||
@@ -217,6 +220,11 @@
         if (heading) { heading.tabIndex = -1; heading.focus(); }
         const selection = {};
         const labels = [];
+        if (args.visit_estimates) {
+          selection.visit_estimates = data.visit_estimates;
+          labels.push(Object.keys(data.visit_estimates).length
+            ? "these goal minutes for this visit " + JSON.stringify(data.visit_estimates) : "saved goal estimates");
+        }
         if (args.skip_goal_ids) {
           selection.skip_goal_ids = data.skipped_goals.map(goal => goal.goal_id);
           labels.push(selection.skip_goal_ids.length ? "a visit without goals " + selection.skip_goal_ids.join(", ")

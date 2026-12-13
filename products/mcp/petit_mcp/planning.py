@@ -67,6 +67,7 @@ class PlayPlan(TypedDict):
     session_settings: SessionSettings
     open_goals: int
     skipped_goals: list[dict[str, str]]
+    visit_estimates: dict[str, int]
     matching_planets: list[dict[str, Any]]
     coverage: str
     reward_status: NotRequired[str | None]
@@ -116,12 +117,15 @@ def session_settings(saved: dict, minutes: int | None, focus: CollectionFocus | 
     return settings
 
 
-def plan_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str] | None = None
-               ) -> tuple[list[dict], dict | None, list[dict[str, str]]]:
+def plan_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str] | None = None,
+               visit_estimates: dict[str, int] | None = None
+               ) -> tuple[list[dict], dict | None, list[dict[str, str]], dict[str, int]]:
     """Return recommended goals in play order and account for the shared time budget."""
     excluded = set(skip_goal_ids or ())
+    # Keep estimates for a skipped goal so bringing it back restores the same visit.
+    estimates = {g["id"]: visit_estimates[g["id"]] for g in active if visit_estimates and g["id"] in visit_estimates}
     skipped = [{"goal_id": g["id"], "title": g["title"]} for g in active if g["id"] in excluded]
-    eligible = [g for g in active if g["id"] not in excluded]
+    eligible = [{**g, "minutes": estimates.get(g["id"], g["minutes"])} for g in active if g["id"] not in excluded]
     remaining = minutes
     unknown = []
     outside_budget = []
@@ -143,13 +147,15 @@ def plan_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str]
             remaining -= duration
         move = {"action": goal["title"], "source": "player goal", "goal_id": goal["id"],
                 "reason": f"Player priority {goal['priority']}/5.", "estimated_minutes": duration}
+        if goal["id"] in estimates:
+            move["reason"] += " Using your estimate for this visit."
         if goal.get("note"):
             move["note"] = goal["note"]
         selected.append(move)
     if minutes is None:
-        return selected, None, skipped
+        return selected, None, skipped, estimates
     return selected, {"available_minutes": minutes, "planned_minutes": minutes - remaining,
                       "remaining_minutes": remaining, "ordered_goal_ids": [s["goal_id"] for s in selected],
                       "goals_without_estimates": unknown, "goals_outside_budget": len(outside_budget),
                       "goals_that_did_not_fit": outside_budget,
-                      "coverage": "Player-estimated goal time. Market visits, collection suggestions and travel have no time allocated."}, skipped
+                      "coverage": "Player-estimated goal time. Market visits, collection suggestions and travel have no time allocated."}, skipped, estimates
