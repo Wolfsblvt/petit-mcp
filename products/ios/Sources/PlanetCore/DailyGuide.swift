@@ -129,16 +129,22 @@ public struct DailyGuide: Decodable, Sendable {
     }
 
     /// Search displayed names and objectives locally. A match says nothing about the player's active boards.
-    public func search(_ query: String, on board: Board? = nil) -> [Entry] {
+    public func search(_ query: String, on board: Board? = nil, sharedOnly: Bool = false) -> [Entry] {
         let phrase = query.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "’", with: "'")
         let setNumber = phrase.lowercased().hasPrefix("set ") ? Int(phrase.dropFirst(4)) : nil
-        return entries.filter { item in
+        let matches = entries.filter { item in
             guard board == nil || board == item.board else { return false }
             if let setNumber { return item.sets.contains(setNumber) }
             return phrase.isEmpty || [item.label, item.action, item.board.rawValue].contains {
                 $0.replacingOccurrences(of: "’", with: "'").localizedCaseInsensitiveContains(phrase)
             }
         }
+        guard sharedOnly else { return matches }
+        // A task title or set may match only one board. Keep the corresponding counters together.
+        let objectives = Set(matches.map(\.action))
+        return Self.group(entries).filter { activity in
+            objectives.contains(activity.action) && Set(activity.tasks.map(\.board)).count > 1
+        }.flatMap(\.tasks)
     }
 
     public func bazaarProgress(completed: Int) -> String {

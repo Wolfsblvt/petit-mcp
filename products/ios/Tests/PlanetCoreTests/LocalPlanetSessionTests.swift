@@ -158,7 +158,7 @@ final class LocalPlanetSessionTests: XCTestCase {
         let journal = PlayGoalJournal()
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
         let empty = try await session.answer("plan_play_session", availableMinutes: 10)
-        XCTAssertTrue(empty.hasPrefix("Check Footprints and Mingle"))
+        XCTAssertTrue(empty.hasPrefix("Look for one activity on two task boards"))
         XCTAssertTrue(empty.contains("10 min left"))
         let untouched = try await journal.read(.personal)
         XCTAssertNil(untouched.checklist)

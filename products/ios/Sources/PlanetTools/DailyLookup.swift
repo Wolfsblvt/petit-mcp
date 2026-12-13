@@ -5,15 +5,17 @@ import PlanetCore
 enum DailyLookup {
     private static let boardSchema: Value = ["type": "string", "enum": .array(DailyGuide.Board.allCases.map { .string($0.rawValue) })]
     static let search = Tool(name: "search_daily_tasks", title: "Find a task on the boards",
-        description: "Search the English guide by partial task name, objective, board or set. Confirm open tasks with the player before plan_daily_tasks.",
-        inputSchema: ["type": "object", "additionalProperties": false, "required": ["query"], "properties": [
-            "query": ["type": "string", "minLength": 1], "board": boardSchema]],
+        description: "Give a partial English task name, objective, board or set. Or set shared_only to find activities on multiple boards. Optional query and board then include matching tasks and their counterparts. Confirm open tasks before plan_daily_tasks.",
+        inputSchema: ["type": "object", "additionalProperties": false, "properties": [
+            "query": ["type": "string", "minLength": 1], "board": boardSchema, "shared_only": ["type": "boolean"]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func find(_ args: [String: Value], reader: CatalogueReader) async throws -> String {
-        guard args.keys.allSatisfy({ ["query", "board"].contains($0) }),
-              case .string(let query) = args["query"], !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw MCPError.invalidParams("Give a word from the task or objective, a board or a set.")
+        guard args.keys.allSatisfy({ ["query", "board", "shared_only"].contains($0) }),
+              case .bool(let shared) = args["shared_only"] ?? .bool(false),
+              case .string(let query) = args["query"] ?? .string(""),
+              shared || !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw MCPError.invalidParams("Give a task search word or set shared_only to true.")
         }
         var board: DailyGuide.Board?
         if let value = args["board"] {
@@ -23,7 +25,7 @@ enum DailyLookup {
             board = match
         }
         let guide = try await DailyGuide.load(using: reader)
-        let matches = guide.search(query, on: board)
+        let matches = guide.search(query, on: board, sharedOnly: shared)
         var lines = matches.map { item in
             let sets = item.sets.isEmpty ? "" : " · Set " + item.sets.map(String.init).joined(separator: ", ")
             return "\(item.board.rawValue) · \(item.title)\(sets)" + (item.title == item.action ? "" : " · \(item.action)")

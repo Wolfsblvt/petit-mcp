@@ -688,7 +688,7 @@ public struct LocalPlanetSession: Sendable {
                 if !agenda.skipped.isEmpty {
                     lines.append("You skipped every open goal for this visit. Bring one back or add another.")
                 } else if plan.checklist == nil {
-                    lines.append("Check Footprints and Mingle for a shared objective. One activity may count on both boards. Check each counter in game.")
+                    lines.append("Look for one activity on two task boards. Match your open tasks and check each counter in game.")
                 } else {
                     lines.append("Add a goal to your play plan to choose a first activity.")
                 }

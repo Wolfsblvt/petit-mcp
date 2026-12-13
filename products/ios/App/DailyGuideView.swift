@@ -5,6 +5,7 @@ struct DailyGuideView: View {
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
     let sample: Bool
+    @State var sharedOnly = false
     @State private var guide: DailyGuide?
     @State private var query = ""
     @State private var board: DailyGuide.Board?
@@ -48,6 +49,11 @@ struct DailyGuideView: View {
                             Text(item.label).tag(Optional(item))
                         }
                     }
+                    Toggle("Shared objectives only", isOn: $sharedOnly)
+                    if sharedOnly {
+                        Text("A match includes the other boards with the same objective. Select only tasks open in your game.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                     if board == .bazaar {
                         TextField("First tasks completed", text: $completed).keyboardType(.numberPad)
                         if let count = Int(completed), count >= 0 {
@@ -59,9 +65,12 @@ struct DailyGuideView: View {
                 } footer: {
                     Text("Pick open tasks. Save the checklist to keep it in your plan after leaving this screen. Goals are saved separately.")
                 }
-                let matches = guide.search(query, on: board)
+                let matches = guide.search(query, on: board, sharedOnly: sharedOnly)
                 Section {
-                    if matches.isEmpty { Text("No matching tasks. Try a shorter title or choose All boards.") }
+                    if matches.isEmpty {
+                        Text(sharedOnly ? "No shared objectives found. Try another word or turn off the filter."
+                             : "No matching tasks. Try a shorter title or choose All boards.")
+                    }
                     ForEach(matches) { item in
                         let selected = openIDs.contains(item.id)
                         VStack(alignment: .leading, spacing: 5) {

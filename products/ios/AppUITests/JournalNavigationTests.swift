@@ -92,6 +92,10 @@ final class JournalNavigationTests: XCTestCase {
     func testCheckOneBoardAndUndoOnThePlanet() {
         let app = XCUIApplication()
         openSampleGuide("Daily tasks", in: app)
+        let shared = app.switches["Shared objectives only"].firstMatch
+        guard shared.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        shared.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+        XCTAssertEqual(shared.value as? String, "1")
         let add = app.buttons["Add Footprints · Garden day · Set 1"]
         XCTAssertTrue(add.waitForExistence(timeout: 5))
         add.tap()

@@ -270,7 +270,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                     collectionChoice(in: saved)
                     if saved.plan.checklist == nil && saved.plan.goals.allSatisfy(\.completed) {
                         NavigationLink("Match daily tasks") {
-                            DailyGuideView(journal: .device, scope: saved.scope, sample: false)
+                            DailyGuideView(journal: .device, scope: saved.scope, sample: false, sharedOnly: true)
                         }
                     }
                     if let longer = agenda.longerVisit {

@@ -526,6 +526,8 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertEqual(guide.search("Set 3").map(\.action), ["Gather pears"])
         XCTAssertEqual(guide.search("pear trees").map(\.board), [.footprints, .mingle])
         XCTAssertEqual(guide.search("  ", on: .mingle).count, 1)
+        XCTAssertEqual(guide.search("Set 1", on: .footprints, sharedOnly: true).map(\.board), [.footprints, .mingle])
+        XCTAssertTrue(guide.search("Gather pears", sharedOnly: true).isEmpty)
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), gradeReader: reader)
         let catalogue = try await session.catalogue()
         let answer = try await catalogue.perform("search_daily_tasks", argumentsJSON:
@@ -534,6 +536,10 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertTrue(answer.contains("footprints · Garden day · Set 2, 3 · Gather pears"))
         XCTAssertFalse(answer.contains("mingle"))
         XCTAssertTrue(answer.contains("Check which"))
+        let shared = try await catalogue.perform("search_daily_tasks", argumentsJSON: #"{"shared_only":true}"#)
+        XCTAssertTrue(shared.contains("footprints · Garden day · Set 1"))
+        XCTAssertTrue(shared.contains("mingle · Water the pear trees"))
+        XCTAssertFalse(shared.contains("Gather pears"))
         let plan = try await catalogue.perform("plan_daily_tasks", argumentsJSON:
             #"{"open":[{"board":"footprints","title":"Garden day","set":3}]}"#)
         XCTAssertTrue(plan.hasPrefix("Gather pears\n"))
