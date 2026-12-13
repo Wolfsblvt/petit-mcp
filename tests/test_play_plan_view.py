@@ -832,8 +832,8 @@ async def browser_specimen():
 
                     async def seed_visit(args):
                         prices = {"sections": [{"id": "crops", "rows": [
-                            {"crop": {"eng": "Rice"}, "seed_price": 3, "limit": 6},
-                            {"crop": {"eng": "Wheat"}, "seed_price": 2, "limit": 4}]}]}
+                            {"crop": {"eng": "Rice"}, "seed": [{"name": {"eng": "Rice Seeds"}}], "seed_price": 3, "limit": 6},
+                            {"crop": {"eng": "Wheat"}, "seed": [{"name": {"eng": "Wheat Seeds"}}], "seed_price": 2, "limit": 4}]}]}
                         with patch.dict(os.environ, {"PETIT_STATE_DIR": state}), patch("petit_mcp.recipes.plan", side_effect=buns), \
                                 patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": prices}):
                             return await what_should_i_do_next(**{**args, "seed_order": seed_shopping.Order(**args["seed_order"])})
@@ -857,7 +857,20 @@ async def browser_specimen():
                     await page.evaluate("window.requests=[]")
                     mixed = {**linked, "seed_order": {"crops": {"Rice": 3, "Wheat": 3}, "available_dough": 5}}
                     await deliver(method="ui/notifications/tool-input", params={"arguments": mixed})
-                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": await seed_visit(mixed)})
+                    shelf = {"observed_at": "2026-03-01T10:00:00Z", "facts": {"seeds": [{"name": "Wheat Seeds"}]}}
+                    board = {"observed_at": "2026-03-02T10:00:00Z", "facts": {"entries": [
+                        {"name": "Rice Seeds", "stale_period": False, "visit_code": "Garden"}]}}
+                    readings = {"shop": {"status": "ok", **shelf}, "seed_list": board, "crop_list": {}}
+                    with patch("petit_mcp.server.get_market_observation", side_effect=lambda kind="shop": readings[kind]):
+                        visit = await seed_visit(mixed)
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": visit})
+                    await frame.get_by_text("At home · Wheat", exact=True).wait_for()
+                    await frame.get_by_text("Visit 1 · Garden · Rice", exact=True).wait_for()
+                    local_time = "stamp => new Date(stamp).toLocaleString(undefined, {dateStyle:'medium',timeStyle:'short'})"
+                    for label, reading in (("Seen at home", shelf), ("Seed board", board)):
+                        seen = await page.evaluate(local_time, reading["observed_at"])
+                        await frame.get_by_text(f"{label} · {seen}", exact=True).wait_for()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     await frame.get_by_role("button", name="Try this smaller list").click()
                     await page.wait_for_function("requests.length === 1")
                     edit = await page.evaluate("requests[0]")
@@ -865,6 +878,7 @@ async def browser_specimen():
                     assert edit["params"]["arguments"] == reduced
                     await deliver(id=edit["id"], result={"structuredContent": await seed_visit(reduced)})
                     await frame.get_by_text("1 × Wheat · 2 Dough", exact=True).wait_for()
+                    assert not await frame.get_by_text("Visit 1 · Garden · Rice").count()
                     await page.wait_for_function("requests.length === 2")
                     assert await page.evaluate("requests[1].params.structuredContent.seed_order") == reduced["seed_order"]
                     await page.evaluate("window.requests=[]")
@@ -969,6 +983,7 @@ async def browser_specimen():
                     assert "At home · Wheat" in await card.inner_text()
                     assert "Still to locate · Other" in await card.inner_text()
                     assert "Visit 1" not in await card.inner_text()
+                    assert "Seed board · " + await page.evaluate(local_time, board["observed_at"]) in await card.inner_text()
                     await frame.get_by_text("All listed visits (1)").click()
                     assert "Garden · Wheat" in await card.inner_text() and "Old Hill" not in await card.inner_text()
                     await frame.get_by_text("Adjust quantities or budget").click()

@@ -745,10 +745,7 @@
         list.append(element("li", row.quantity + " × " + row.request + " · " + price + limit));
       }
       area.append(element("h2", "Seed list"), list);
-      const route = plan.suggested_route;
-      if (route.check_home.length) area.append(element("p", "At home · " + route.check_home.join(", ")));
-      for (const visit of route.visits) area.append(element("p", visit.visit_code + " · " + visit.requests.join(", ")));
-      if (route.unlocated.length) area.append(element("p", "Still to locate · " + route.unlocated.join(", ")));
+      appendSeedRoute(area, plan);
       area.append(element("p", "Confirm seed prices, stock and limits in game. Your saved balance stays the same.", "source"));
       const order = toolArguments?.seed_order;
       const editable = hostCapabilities.serverTools && order && matchesOrder(plan, {...order, shop_label: plan.shop_label});

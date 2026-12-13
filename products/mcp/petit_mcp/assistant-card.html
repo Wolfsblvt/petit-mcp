@@ -174,6 +174,27 @@
         ["planet_hour", "weather", "season", "biome"].every(field => (report[field] ?? null) === (requested[field] ?? null));
     }
 
+    function seenAt(stamp) {
+      return stamp && Number.isFinite(Date.parse(stamp))
+        ? new Date(stamp).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}) : "date unknown";
+    }
+
+    function appendSeedRoute(area, plan) {
+      const route = plan.suggested_route;
+      if (!route) return;
+      // Each list uses one home reading and one board reading, which can be from different days.
+      const first = plan.seeds[0];
+      if (route.check_home.length) {
+        area.append(element("p", "At home · " + route.check_home.join(", ")),
+          element("p", "Seen at home · " + seenAt(first.home?.observed_at), "source"));
+      }
+      route.visits.forEach((stop, index) => {
+        area.append(element("p", "Visit " + (index + 1) + " · " + stop.visit_code + " · " + stop.requests.join(", ")));
+      });
+      if (route.visits.length) area.append(element("p", "Seed board · " + seenAt(first.board?.observed_at), "source"));
+      if (route.unlocated.length) area.append(element("p", "Still to locate · " + route.unlocated.join(", ")));
+    }
+
     function matchesOrder(data, args) {
       const entries = Object.entries(args?.crops ?? {});
       return data?.status === "planned" && entries.length === data.seeds?.length &&

@@ -25,11 +25,6 @@
     const toolName = "plan_seed_shopping";
     const viewName = "seed estimate";
 
-    function seenAt(stamp) {
-      return stamp && Number.isFinite(Date.parse(stamp))
-        ? new Date(stamp).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}) : "date unknown";
-    }
-
     function seedLine(row) {
       const block = element("div", "", "comparison");
       const name = row.crop || row.request;
@@ -41,7 +36,6 @@
       if (limit != null) notes.push((row.exceeds_listed_limit ? "Exceeds listed limit of " : "Listed limit ") + limit);
       if (row.reference_match === "ambiguous") notes.push("Several matches. Check the seed name.");
       if (row.item_identity || row.home.status === "ambiguous_item_ids") notes.push("Check matching item IDs");
-      else if (row.home.status === "on_home_shelf") notes.push("Seen at home · " + seenAt(row.home.observed_at));
       if (notes.length) block.append(element("p", notes.join(" · "), "source"));
       return block;
     }
@@ -72,14 +66,10 @@
       const route = data.suggested_route;
       if (route) {
         stops.append(element("h2", "Where to check first"));
-        if (route.check_home.length) stops.append(element("p", "At home · " + route.check_home.join(", ")));
-        route.visits.forEach((stop, index) => {
-          stops.append(element("p", "Visit " + (index + 1) + " · " + stop.visit_code + " · " + stop.requests.join(", ")));
-        });
-        if (route.unlocated.length) stops.append(element("p", "Still to locate · " + route.unlocated.join(", ")));
+        appendSeedRoute(stops, data);
       }
       if (data.listed_stops?.length) {
-        stops.append(element("p", "Seed board · " + seenAt(data.seeds[0].board.observed_at), "source"));
+        if (!route?.visits.length) stops.append(element("p", "Seed board · " + seenAt(data.seeds[0].board.observed_at), "source"));
         const all = element("details");
         all.append(element("summary", "All listed visits (" + data.listed_stops.length + ")"));
         for (const stop of data.listed_stops) all.append(element("p", stop.visit_code + " · " + stop.requests.join(", ")));
