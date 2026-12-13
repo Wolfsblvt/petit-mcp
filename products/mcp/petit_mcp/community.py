@@ -1412,7 +1412,7 @@ def application(settings: CommunitySettings, keys=None):
         Use crafts_before_sale for batches to reserve regardless of which goals fit. Counts add together.
         To sell recorded surplus, select a shop label and give keep_in_bag ({} for everything) or crafts_before_sale.
         Supply birthdays_on for the in-game date. Gifts for remaining birthdays are reserved before crafting and sale.
-        Give visits_since with a time zone to skip Neighbors visited since the start of this round.
+        Give visits_since with a time zone to see the remaining Neighbor round and visits reported since that time.
         Pass reported subgroup_counts to prioritize nearby Omnidex rewards for this visit, even without a card.
         Give plot for one growing crop. Only report watering and pests actually checked this stage.
         Provide creature_outing to compare wanted creatures with this visit's weather, season, biome and planet_hour."""
@@ -1434,17 +1434,16 @@ def application(settings: CommunitySettings, keys=None):
         roles = [role for role in await journal.planning_roles(player) if (uid is None or uid == role["uid"])
                  and (server is None or server == role["server"])]
         outing_plan = None
-        birthday_plan = None
+        birthday_plan = neighbor_round = None
         records = []
         needs_wallet = seed_order is not None and seed_order.available_dough is None
         if len(roles) == 1 and (birthdays_on is not None or pricing_bag or needs_wallet):
             records = await journal.ingredient_counts(player, roles[0]["uid"], roles[0]["server"])
+        roster, latest = {}, []
+        if len(roles) == 1:
+            roster = await journal.roster(player, roles[0]["uid"], roles[0]["server"])
+            latest = await journal.latest_visits(player, roles[0]["uid"], roles[0]["server"])
         if birthdays_on is not None:
-            roster, latest = {}, []
-            if len(roles) == 1:
-                roster = await journal.roster(player, roles[0]["uid"], roles[0]["server"])
-                if visits_since is not None:
-                    latest = await journal.latest_visits(player, roles[0]["uid"], roles[0]["server"])
             birthday_plan = await neighbors.session_birthdays(roles, birthdays_on, language, visits_since, records, roster, latest)
         birthday_visits = neighbors.birthday_moves(birthday_plan) if birthday_plan else []
         if len(roles) == 1:
@@ -1459,10 +1458,7 @@ def application(settings: CommunitySettings, keys=None):
             card = await journal.latest_card(player, roles[0]["uid"], roles[0]["server"], prefer_categories=True)
             if suggestion := collection_suggestion(card or {}, collection_focus):
                 suggestions.append(suggestion)
-            if not birthday_visits:
-                itinerary = await plan_neighbor_round(roles[0]["uid"], roles[0]["server"], since=visits_since, limit=1)
-                if visit := visits.first_visit(itinerary):
-                    suggestions.append(visit)
+            neighbor_round = visits.include(suggestions, latest, roster, visits_since, birthday_plan)
         elif len(roles) > 1:
             suggestions.append(choose_planet_move(roles))
         sale = None
@@ -1552,6 +1548,7 @@ def application(settings: CommunitySettings, keys=None):
                 **({"shop_label": shop_label} if shop_label is not None else {}),
                 **({"seed_plan": shopping} if shopping is not None else {}),
                 **({"birthday_plan": birthday_plan} if birthday_plan is not None else {}),
+                **({"neighbor_round": neighbor_round} if neighbor_round is not None else {}),
                 **({"daily_plan": daily} if daily is not None else {}),
                 **({"plot_plan": plot_plan} if plot_plan is not None else {}),
                 **({"outing_plan": outing_plan} if outing_plan is not None else {}),

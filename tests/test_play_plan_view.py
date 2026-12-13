@@ -610,7 +610,9 @@ async def browser_specimen():
                     assert await page.evaluate("requests[3].params.structuredContent") == {
                         "selected_planet": planets[0], "visits_since": stamp}
                     assert "Wrap up your Neighbor round." in await frame.locator("#card").text_content()
+                    assert "0 left · 1 reported" in await panel.locator("summary").text_content()
                     await panel.locator("summary").click()
+                    await panel.get_by_text("Recorded this round · Rue").wait_for()
                     assert await start.input_value() == "2026-03-01T10:00"
                     await panel.get_by_role("button", name="Include everyone").click()
                     await page.wait_for_function("requests.length === 5")
@@ -618,6 +620,7 @@ async def browser_specimen():
                     await answer_visit()
                     await page.wait_for_function("requests.length === 6")
                     assert "Look for Rue for a Neighbor visit." in await frame.locator("#card").text_content()
+                    assert not await panel.locator("#round-stops").text_content()
 
                     # Check the literal game date and share the choice without copying roster or gift details.
                     await page.evaluate("window.requests=[]")
@@ -644,11 +647,15 @@ async def browser_specimen():
                     assert await page.evaluate("requests[2].params.arguments") == selection
                     await deliver(id=await page.evaluate("requests[2].id"), result={"structuredContent": {
                         "matching_planets": planets[:1], "recommendations": [{"action": "Look for Vale."}],
+                        "neighbor_round": {"since": since, "birthdays": ["Vale"], "remaining": ["Vale", "Rue"],
+                                           "reported": ["June"], "candidate_source": "a sample roster", "unnamed_rows": 1},
                         "birthday_plan": {"starting": "2026-03-01", "unnamed_roster_rows": 1,
                             "suggestions": [{"name": "Vale", "gift": {"name": "Wheat", "reaction": "loved"}}]}}})
                     await page.wait_for_function("requests.length === 4")
                     assert await page.evaluate("requests[3].params.structuredContent") == {
                         "selected_planet": planets[0], "birthdays_on": "2026-03-01", "visits_since": since}
+                    assert await panel.locator("li").all_text_contents() == ["Vale · Birthday", "Rue"]
+                    assert "2 left · 1 reported" in await panel.locator("summary").text_content()
                     assert "Vale · Bring one Wheat · loved" in await birthday.inner_text()
                     assert "Unnamed residents · 1" in await birthday.inner_text()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")

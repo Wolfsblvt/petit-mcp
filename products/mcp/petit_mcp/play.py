@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from pydantic import TypeAdapter, ValidationError, validate_call
 
-from . import catalogue, daily_tasks, farming, hunting, omnidex_rewards, recipes, seed_shopping
+from . import catalogue, daily_tasks, farming, hunting, omnidex_rewards, recipes, seed_shopping, visits
 from .harvest import ConflictingHarvest, Harvest, HarvestStack
 from .ingredients import BagCounts, PlanetRole
 from .market import unit_bid
@@ -346,6 +346,15 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
             lines.append("Check birthdays in game for unmatched or uncertain residents: " + names)
         if unnamed := birthdays.get("unnamed_roster_rows"):
             lines.append(f"Roster rows without a name: {unnamed}. Their birthdays are unknown.")
+    if route := plan.get("neighbor_round"):
+        remaining, reported = route["remaining"], route["reported"]
+        lines.append(f"\nNeighbor round | {len(remaining)} left | {len(reported)} reported")
+        for name in remaining:
+            lines.append("   " + plain(name) + (" (birthday)" if name in route["birthdays"] else ""))
+        if reported:
+            lines.append("Recorded this round: " + ", ".join(plain(name) for name in reported))
+        if route["unnamed_rows"] and not birthdays:
+            lines.append(f"Roster rows without a name: {route['unnamed_rows']}.")
     if available_planets is not None:
         lines.append("\nNo saved planet matches that selection.")
     choices = plan["matching_planets"] if available_planets is None else available_planets
@@ -1459,7 +1468,7 @@ def session_birthdays(args: argparse.Namespace, value: str) -> bool:
     return True
 
 
-def session_round(args: argparse.Namespace) -> bool:
+def session_round(args: argparse.Namespace, birthdays: dict | None) -> bool:
     """Number a single snapshot so a report can only target a name the player just saw."""
     roles = matching_roles(args)
     if len(roles) != 1:
@@ -1478,9 +1487,10 @@ def session_round(args: argparse.Namespace) -> bool:
     print("From " + source + ". Check presence in game.")
     for row in itinerary["already_visited_since"]:
         print("   Visited: " + plain(row["name"]) + " | " + observation_time(row["last_reported_visit"]["visited_at"]))
-    options = {str(i): row["name"] for i, row in enumerate(itinerary["suggestions"], 1)}
+    remaining, special = visits.round_names(itinerary, birthdays)
+    options = {str(i): name for i, name in enumerate(remaining, 1)}
     for number, name in options.items():
-        print(f"   {number}. {plain(name)}")
+        print(f"   {number}. {plain(name)}" + (" (birthday)" if name in special else ""))
     if not options:
         print("All named stops have visit reports this round.")
         return False
@@ -1526,7 +1536,7 @@ def session_help() -> None:
     print("Type 'rewards' to compare Omnidex counts or 'rewards off' to skip rewards.")
 
 
-def session_choice(args, first, remaining, reopen, skipped, sale) -> str:
+def session_choice(args, first, remaining, reopen, skipped, sale, birthdays) -> str:
     """Keep the possible actions visible after comparing readings or correcting input."""
     while True:
         print("\nEnter minutes to replan, 'changes' to catch up, or press Enter to close.")
@@ -1565,7 +1575,7 @@ def session_choice(args, first, remaining, reopen, skipped, sale) -> str:
                     return "refresh"
                 continue
             if choice == "round":
-                if session_round(args):
+                if session_round(args, birthdays):
                     return "refresh"
                 continue
             if choice == "undo visit" and args.last_visit:
@@ -1661,6 +1671,7 @@ def play_session(args, harvest, keep, cooking) -> None:
         remaining = None
         skipped = []
         sale = None
+        birthdays = None
         if minutes == 0:
             print("That uses the planned time. Enter more minutes to keep playing.")
         else:
@@ -1680,6 +1691,7 @@ def play_session(args, harvest, keep, cooking) -> None:
                 result = asyncio.run(what_should_i_do_next(**visit))
             sale = result.get("harvest_comparison") or result.get("recorded_harvest", {}).get("sale")
             skipped = result["skipped_goals"]
+            birthdays = result.get("birthday_plan")
             args.skip_goal_ids = [goal["goal_id"] for goal in skipped]
             available = None
             if (args.uid is not None or args.server is not None) and not result["matching_planets"]:
@@ -1692,7 +1704,7 @@ def play_session(args, harvest, keep, cooking) -> None:
             if first and (budget := result["session_plan"]):
                 remaining = budget["available_minutes"] - first["estimated_minutes"]
 
-        choice = session_choice(args, first, remaining, reopen, skipped, sale)
+        choice = session_choice(args, first, remaining, reopen, skipped, sale, birthdays)
         if not choice:
             return
         if choice == "refresh":

@@ -720,10 +720,11 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                visit_estimates: dict[GoalId, Minutes] | None = None,
                                seed_order: seed_shopping.Order | None = None) -> PrivatePlayPlan:
     """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, reward priority or
-    seasonal invitation target. Give birthdays_on for the in-game birthday date. Give visits_since with a time
-    zone to skip Neighbors already visited in this round. To price this planet's recorded crops, pass keep_in_bag
+    seasonal invitation target. Give birthdays_on for the in-game birthday date.
+    To price this planet's recorded crops, pass keep_in_bag
     with reserve quantities by catalogue ID, {} for all surplus, or crafts_before_sale with the planned crafts per recipe slug.
     Packed birthday gifts are set aside before allocating ingredients and pricing the remainder.
+    Give visits_since with a time zone to see the remaining Neighbor round and visits reported since that time.
     Use skip_goal_ids to leave open goals out of this visit without completing or editing them.
     Pass visit_estimates by open goal ID to try player-supplied minutes without changing saved estimates.
     Use crafts_by_goal for additional batches only if an open goal fits, e.g. {"bake": {"buns": 2}}.
@@ -761,10 +762,10 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     bag_sale = None
     needs_wallet = seed_order is not None and seed_order.available_dough is None
     records = book.ingredient_counts(**roles[0]) if len(roles) == 1 and (pricing_bag or birthdays_on is not None or needs_wallet) else []
-    birthday_plan = None
+    birthday_plan = neighbor_round = None
+    roster = book.observed_neighbors(**roles[0]) if len(roles) == 1 else {}
+    latest = book.latest_visits(**roles[0]) if len(roles) == 1 else []
     if birthdays_on is not None:
-        roster = book.observed_neighbors(**roles[0]) if len(roles) == 1 else {}
-        latest = book.latest_visits(**roles[0]) if len(roles) == 1 and visits_since is not None else []
         birthday_plan = await neighbors.session_birthdays(roles, birthdays_on, language, visits_since, records, roster, latest)
     shopping = None
     if seed_order is not None:
@@ -835,10 +836,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
         card = book.collection_card(book.latest(**role) or {})
         if suggestion := collection_suggestion(card, collection_focus):
             suggestions.append(suggestion)
-        if not birthday_visits:
-            itinerary = plan_neighbor_round(**role, since=visits_since, limit=1)
-            if visit := visits.first_visit(itinerary):
-                suggestions.append(visit)
+        neighbor_round = visits.include(suggestions, latest, roster, visits_since, birthday_plan)
     elif len(roles) > 1:
         suggestions.append(choose_planet_move(roles))
     reward_info = {}
@@ -868,6 +866,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
             "open_goals": len(active), "skipped_goals": skipped, "visit_estimates": estimates, "market_status": shop["status"],
             **({"seed_plan": shopping} if shopping is not None else {}),
             **({"birthday_plan": birthday_plan} if birthday_plan is not None else {}),
+            **({"neighbor_round": neighbor_round} if neighbor_round is not None else {}),
             **({"recorded_harvest": bag_sale} if bag_sale is not None else {}),
             **({"daily_plan": daily} if daily is not None else {}),
             **({"plot_plan": plot_plan} if plot_plan is not None else {}),

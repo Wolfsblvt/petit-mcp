@@ -734,8 +734,8 @@ class TerminalPlan(unittest.TestCase):
                   "birthday": {"value": {"month": 12, "day": 31}}, "lovedGifts": [{"id": "item.1"}]}]
         self.run_plan("bag", "record", "--id", "item.1", "1")
         self.run_plan("goal", "set", "garden", "Plant pears", "--estimate", "5")
-        commands = ["birthdays invalid", "birthdays 2026-12-31", "round", "visited 3", "visited 2 Pear Tart",
-                    "finish", "undo visit", "undo", "round", "visited 2 Pear Tart", "birthdays off",
+        commands = ["birthdays invalid", "birthdays 2026-12-31", "round", "visited 3", "visited 1 Pear Tart",
+                    "finish", "undo visit", "undo", "round", "visited 1 Pear Tart", "birthdays off",
                     "birthdays 2027-01-01", ""]
         with patch("builtins.input", side_effect=commands), patch(
                 "petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": table}), patch(
@@ -745,6 +745,8 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("uncertain residents: Alias", output)
         self.assertIn("Roster rows without a name: 1", output)
         self.assertIn("a number from the open stops", output)
+        self.assertIn("1. Willow (birthday)", output)
+        self.assertIn("2. Alias", output)
         before, after = output.split("Removed the visit report.")
         self.assertIn("one item.1 (loved)", before)
         self.assertIn("Birthday visits already recorded this round: Willow", before)
@@ -813,6 +815,8 @@ class TerminalPlan(unittest.TestCase):
         record_neighbor_visit(**role, name="Orchard Friend", visited_at=recorded)
         finished = self.run_plan("--visits-since", "2026-03-01T11:30:00+01:00")
         self.assertIn("Wrap up your Neighbor round", finished)
+        self.assertIn("Neighbor round | 0 left | 1 reported", finished)
+        self.assertIn("Recorded this round: Orchard Friend", finished)
         self.assertNotIn("Look for Orchard Friend", finished)
         self.assertIn("Look for Orchard Friend", self.run_plan("--visits-since", "2026-03-01T10:31:00Z"))
         with redirect_stderr(StringIO()), self.assertRaises(SystemExit):

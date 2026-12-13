@@ -53,7 +53,7 @@ def compare_rosters(earlier: dict, latest: dict) -> dict:
             "coverage": "Changes in displayed names on two Planet Cards. Actual move-in and move-out dates are unknown."}
 
 
-def plan(latest: list[dict], roster: dict, candidates: list[str] | None, since: datetime | None, limit: int) -> dict:
+def plan(latest: list[dict], roster: dict, candidates: list[str] | None, since: datetime | None, limit: int | None) -> dict:
     """Unrecorded visits come first, then the least recently visited of the named candidates."""
     records = {row["name"].casefold(): row for row in latest}
     if candidates is not None:
@@ -84,6 +84,31 @@ def plan(latest: list[dict], roster: dict, candidates: list[str] | None, since: 
             "already_visited_since": already_visited[:limit], "already_visited_count": len(already_visited),
             "coverage": "Visits are player reports matched by name on this planet. Check presence in game. "
                         "A missing report leaves the actual visit unknown. Bond, gift eligibility and reset time are unknown."}
+
+
+def round_names(itinerary: dict, birthdays: dict | None) -> tuple[list[str], list[str]]:
+    """Keep the round’s current membership and promote birthdays on the same roster."""
+    names = [row["name"] for row in itinerary["suggestions"]]
+    if not birthdays or birthdays.get("roster_observed_at") != itinerary["roster_observed_at"]:
+        return names, []
+    special = [stop["name"] for stop in birthdays.get("suggestions", []) if stop["name"] in names]
+    return special + [name for name in names if name not in special], special
+
+
+def include(suggestions: list[dict], latest: list[dict], roster: dict, since: datetime | None,
+            birthdays: dict | None) -> dict | None:
+    """Keep the one-stop default. An explicit round shows names without visit notes or gift history."""
+    itinerary = plan(latest, roster, None, since, None if since else 1)
+    if not (birthdays or {}).get("suggestions") and (visit := first_visit(itinerary)):
+        suggestions.append(visit)
+    if since is None:
+        return None
+    remaining, birthday_names = round_names(itinerary, birthdays)
+    return {"since": itinerary["since"], "candidate_source": itinerary["candidate_source"],
+            "roster_observed_at": itinerary["roster_observed_at"],
+            "unnamed_rows": roster_names(roster)[1] if roster.get("status") == "observed" else 0,
+            "birthdays": birthday_names, "remaining": remaining,
+            "reported": [row["name"] for row in itinerary["already_visited_since"]]}
 
 
 def first_visit(itinerary: dict) -> dict | None:

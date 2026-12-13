@@ -44,6 +44,8 @@ Try “I’ve discovered nine flowers. What should I do first in fifteen minutes
 
 Select one planet and open **Plan a Neighbor round**. Enter the local date and time when you started visiting people, then choose **Skip recorded visits**. The assistant receives the start time. The plan skips Neighbors with visits recorded since then, including birthday stops. **Include everyone** clears the filter and leaves your journal unchanged.
 
+The round shows how many named stops are left and how many have a report. Open it to see the names in visit order, with birthdays first when you’ve checked them. The `neighbor_round` result leaves past gifts and notes in your journal. A resident without a name on the roster stays outside the count.
+
 For a birthday visit, open **Plan birthday visits** and enter the date shown in game. **Check birthdays** shows what to bring and flags residents whose birthdays could not be confirmed. Changing the date drops that filter. **Skip birthdays** releases the birthday gifts for this plan. Switching planets clears the date and round filter.
 
 On an interactive card, open **Compare Omnidex rewards**. If several planets match, choose one first. Fill in the discovery counts you know and choose **Compare counts**. Clear every field to compare just the card readings. **Skip rewards** returns to the other activities. These buttons send the revised choices through your assistant to the planner. They leave your saved preferences alone.

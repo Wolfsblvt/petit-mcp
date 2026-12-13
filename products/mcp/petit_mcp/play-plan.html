@@ -25,6 +25,7 @@
       </details>
       <details id="round" hidden>
         <summary>Plan a Neighbor round</summary>
+        <div id="round-stops"></div>
         <fieldset>
           <label>Round start in local time<input id="round-start" type="datetime-local" required></label>
           <p class="source" id="round-note"></p>
@@ -124,11 +125,14 @@
     document.getElementById("clear-round").addEventListener("click", () => {
       choose("all Neighbors", {visits_since: null});
     });
-    function showRound(editable) {
+    function showRound(plan, editable) {
       const panel = byId("round");
-      panel.hidden = !editable;
+      const stops = byId("round-stops");
+      stops.replaceChildren();
+      panel.hidden = !editable && !plan;
+      panel.querySelector("fieldset").hidden = !editable;
       panel.open = false;
-      const since = toolArguments?.visits_since;
+      const since = toolArguments?.visits_since ?? plan?.since;
       const start = since ? new Date(since) : new Date();
       const local = new Date(start.getTime() - start.getTimezoneOffset() * 60000);
       roundStart.defaultValue = Number.isFinite(local.getTime()) ? local.toISOString().slice(0, 16) : "";
@@ -136,6 +140,19 @@
       panel.querySelector("summary").textContent = since
         ? "Neighbor round from " + start.toLocaleString(undefined, {dateStyle: "short", timeStyle: "short"})
         : "Plan a Neighbor round";
+      if (plan) {
+        panel.querySelector("summary").textContent += " · " + plan.remaining.length + " left · " + plan.reported.length + " reported";
+        const list = element("ol", "");
+        for (const name of plan.remaining) {
+          list.append(element("li", name + (plan.birthdays.includes(name) ? " · Birthday" : "")));
+        }
+        if (list.childElementCount) stops.append(list);
+        else stops.append(element("p", plan.reported.length ? "Every named stop has a visit report." : "No named stops yet."));
+        if (plan.reported.length) stops.append(element("p", "Recorded this round · " + plan.reported.join(", ")));
+        if (plan.unnamed_rows) stops.append(element("p", "Unnamed residents · " + plan.unnamed_rows));
+        const date = plan.roster_observed_at ? " · " + new Date(plan.roster_observed_at).toLocaleString() : "";
+        stops.append(element("p", "Based on " + plan.candidate_source + date + ". Check who’s here in game.", "source"));
+      }
       byId("round-note").textContent = "Use " + Intl.DateTimeFormat().resolvedOptions().timeZone +
         " time. Skip Neighbors with a visit recorded from then on, including birthday visits. Your assistant receives the start time. Your journal stays unchanged.";
       byId("clear-round").hidden = !since;
@@ -848,7 +865,7 @@
       byId("checklist").replaceChildren(...dailyChecklist(plan.daily_plan, roles.length > 1));
       const editable = hostCapabilities.serverTools && toolArguments !== null && roles.length <= 1;
       showPlot(plan.plot_plan, editable, rows[0]);
-      showRound(editable && roles.length === 1);
+      showRound(plan.neighbor_round, editable && roles.length === 1);
       showBirthdays(plan.birthday_plan, editable && roles.length === 1);
       showOuting(plan.outing_plan, editable && roles.length === 1);
       const daily = plan.daily_plan;
