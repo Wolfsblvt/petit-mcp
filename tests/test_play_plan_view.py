@@ -2026,6 +2026,33 @@ async def browser_specimen():
                     await add_tart.click()
                     await selected.get_by_text("2 × Pear Tart", exact=True).wait_for()
                     assert await page.evaluate("requests.length") == 3
+                    reserve = selected.get_by_role("button", name="Keep these before selling")
+                    await reserve.click()
+                    request_id, args = await dish_request(4, "what_should_i_do_next")
+                    extra = {"pear-tart": 2}
+                    assert args == {**role, "minutes": 15, "crafts_before_sale": extra}
+                    proposed = {**visit, "session_plan": {"available_minutes": 15, "remaining_minutes": 5}}
+                    await deliver(id=request_id, result={"structuredContent": proposed})
+                    await frame.get_by_text("Couldn’t open that", exact=False).wait_for()
+                    await selected.get_by_text("2 × Pear Tart", exact=True).wait_for()
+                    await reserve.click()
+                    request_id, _ = await dish_request(5, "what_should_i_do_next")
+                    await deliver(id=request_id, result={"structuredContent": {**proposed, "crafts_before_sale": extra, "recorded_harvest": {
+                        "role": role, "status": "check_recipe_before_sale",
+                        "crafting_plan": {"recipes": [tart]}}}})
+                    await page.wait_for_function("requests.length === 6")
+                    assert await page.evaluate("requests[5].params.structuredContent.crafts_before_sale") == extra
+                    await bag.get_by_text("Before selling · 2 × Pear Tart", exact=True).wait_for()
+                    await bag.locator("summary").click()
+                    assert await crafts.input_value() == "2"
+                    await bag.get_by_role("button", name="Restore original crafts").click()
+                    request_id, args = await dish_request(7, "what_should_i_do_next")
+                    assert args == {**role, "minutes": 15, "crafts_before_sale": None}
+                    await deliver(id=request_id, result={"structuredContent": proposed})
+                    await page.wait_for_function("requests.length === 8")
+                    assert await page.evaluate("requests[7].params.structuredContent.crafts_before_sale") is None
+                    assert "Before selling" not in await bag.inner_text()
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": {"minutes": 15}})
                     milestone = {"action": "Try Pear Tart.", "milestones": [{"track": "dishes"}],
                                  "dish_to_check": {**dish, "status": "candidate", "check": "Check the recipe unlock."}}
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": {

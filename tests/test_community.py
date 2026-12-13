@@ -922,6 +922,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 with patch("petit_mcp.recipes.plan", side_effect=bread), patch("petit_mcp.catalogue.fetch", side_effect=grade_lookup):
                     meal = await answer(reader, "plan_recorded_harvest_sale", {**options, "crafts_by_recipe": {"bread": 2}})
                     plan = await answer(reader, "what_should_i_do_next", session)
+                    self.assertEqual(plan["crafts_before_sale"], {"bread": 2})
                     self.assertEqual(plan["recorded_harvest"], meal)
                     self.assertEqual(meal["recipe_reserve"]["quantities"], {"crop.8": 2})
                     self.assertEqual(plan["recommendations"][0]["visit_code"], "alice-fixture")

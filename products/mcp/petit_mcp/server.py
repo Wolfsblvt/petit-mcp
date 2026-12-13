@@ -926,6 +926,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                             "reason": "No recorded goal fits the supplied time." if active else "Your journal has no open goals yet."})
     return {"recommendations": suggestions, **goals, "session_settings": settings, "market_status": shop["status"],
             **({"target_dough": target_dough} if target_dough is not None else {}),
+            **({"crafts_before_sale": crafts_before_sale} if crafts_before_sale else {}),
             **({"seed_plan": shopping} if shopping is not None else {}),
             **({"birthday_plan": birthday_plan} if birthday_plan is not None else {}),
             **({"neighbor_round": neighbor_round} if neighbor_round is not None else {}),

@@ -120,9 +120,12 @@
         if (recipes.size) title.focus();
       }
 
+      function quantities() {
+        return Object.fromEntries([...recipes].map(([slug, dish]) => [slug, dish.crafts]));
+      }
+
       function compare(findStops) {
-        const crafts_by_recipe = Object.fromEntries([...recipes].map(([slug, dish]) => [slug, dish.crafts]));
-        const args = {...role, language, crafts_by_recipe};
+        const args = {...role, language, crafts_by_recipe: quantities()};
         if (findStops) args.find_stops = true;
         output.textContent = findStops ? "Finding gathering stops…" : "Sharing your stacks between dishes…";
         readDishTool("plan_crafting_session", args, result => {
@@ -147,7 +150,7 @@
           finishComparison(output, result.gathering, dishes, compare);
         });
       }
-      return {panel, update};
+      return {panel, actions, update, quantities};
     }
 
     function batchView(dish, role, menu, lead, cooking) {

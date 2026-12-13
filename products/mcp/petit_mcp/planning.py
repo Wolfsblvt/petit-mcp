@@ -106,6 +106,7 @@ class PlayPlan(GoalPlan):
     reward_message: NotRequired[str | None]
     seed_plan: NotRequired[dict[str, Any] | None]
     target_dough: NotRequired[int | None]
+    crafts_before_sale: NotRequired[dict[str, int] | None]
     harvest_comparison: NotRequired[dict[str, Any] | None]
     daily_plan: NotRequired[dict[str, Any] | None]
     plot_plan: NotRequired[dict[str, Any] | None]

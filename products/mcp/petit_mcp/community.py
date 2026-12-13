@@ -1619,6 +1619,7 @@ def application(settings: CommunitySettings, keys=None):
         return {"recommendations": suggestions, **goals, "session_settings": settings,
                 **({"shop_label": shop_label} if shop_label is not None else {}),
                 **({"target_dough": target_dough} if target_dough is not None else {}),
+                **({"crafts_before_sale": crafts_before_sale} if crafts_before_sale else {}),
                 **({"seed_plan": shopping} if shopping is not None else {}),
                 **({"birthday_plan": birthday_plan} if birthday_plan is not None else {}),
                 **({"neighbor_round": neighbor_round} if neighbor_round is not None else {}),

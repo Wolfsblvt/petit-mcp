@@ -535,9 +535,9 @@
       const planet = {uid: role.uid, server: role.server};
       const fields = [];
       const crafts = toolArguments.crafts_before_sale ?? {};
-      if (originalCrafts) {
+      if (originalCrafts || toolArguments.crafts_before_sale) {
         const names = new Map((plan?.recipes ?? []).map(dish => [dish.slug, dish.name]));
-        const choices = Object.keys(originalCrafts).map(slug => [
+        const choices = Object.keys({...originalCrafts, ...crafts}).map(slug => [
           slug, (names.get(slug) || slug) + " · " + (crafts[slug] ?? 0) + " planned"
         ]);
         fields.push(quantityEditor({
@@ -587,13 +587,30 @@
       details.append(controls);
       if (!guide) details.append(element("p", "Looks up public item IDs on Miracle Parade. Your counts stay in the journal.", "source"));
     }
-    function bagPacking(bag, role) {
+    function bagPacking(bag, role, crafts) {
       if (!bag) return [];
       const details = document.createElement("details");
       const list = document.createElement("ul");
       const cooking = bag.recipe_reserve;
       const choices = [];
       const selected = role && samePlanet(bag.role, role) ? role : null;
+      if (crafts) {
+        const names = new Map((bag.crafting_plan?.recipes ?? []).map(dish => [dish.slug, dish.name]));
+        const counts = Object.entries(crafts).map(([slug, n]) => n + " × " + (names.get(slug) || slug));
+        choices.push(element("p", "Before selling · " + counts.join(", ")));
+        if (role && toolArguments.crafts_before_sale !== originalCrafts) {
+          const controls = element("div", "", "options");
+          const restore = element("button", "Restore original crafts", "goal-choice");
+          restore.type = "button";
+          restore.onclick = () => {
+            const args = {uid: role.uid, server: role.server, crafts_before_sale: originalCrafts ?? null};
+            if (!originalCrafts && toolArguments.target_dough && !toolArguments.keep_in_bag) args.keep_in_bag = {};
+            choose("your original crafts", args);
+          };
+          controls.append(restore);
+          choices.push(controls);
+        }
+      }
       for (const goal of bag.goal_crafts ?? []) {
         const batches = Object.entries(goal.crafts).map(([slug, count]) => count + " × " + slug).join(", ");
         const label = goal.in_visit ? "In this visit" : goal.reserve_for_later ? "Keeping for later" : "Outside this visit";
@@ -972,6 +989,25 @@
       }
     }
 
+    function offerCookingReserve(cooking, role) {
+      if (toolArguments.harvest || toolArguments.crop) {
+        cooking.panel.append(element("p", "This visit prices a separate harvest. Start a bag sale to keep ingredients before selling.", "source"));
+        return;
+      }
+      const reserve = element("button", "Keep these before selling", "goal-choice");
+      reserve.type = "button";
+      const note = element("p", "Replan with your assistant. These crafts add to any already planned. Only the remaining bag is priced.", "source");
+      reserve.onclick = () => {
+        const crafts = {...toolArguments.crafts_before_sale};
+        for (const [slug, amount] of Object.entries(cooking.quantities())) {
+          crafts[slug] = (crafts[slug] ?? 0) + amount;
+        }
+        choose("your cooking list", {...role, crafts_before_sale: crafts});
+      };
+      cooking.actions.append(reserve);
+      cooking.actions.after(note);
+    }
+
     function dishVisit(row, plan, block) {
       if (plan.matching_planets?.length !== 1) return;
       const {uid, server} = plan.matching_planets[0];
@@ -980,7 +1016,10 @@
       const language = toolArguments?.language ?? "eng";
       const editable = Boolean(hostCapabilities.serverTools && toolArguments);
       const cooking = editable ? cookingList(role, language) : null;
-      if (cooking) block.append(cooking.panel);
+      if (cooking) {
+        offerCookingReserve(cooking, role);
+        block.append(cooking.panel);
+      }
       const pick = row.dish_to_check;
       if (pick?.status === "candidate") {
         block.append(element("p", pick.check));
@@ -1160,7 +1199,8 @@
       presentTaskSearch(listed, editable, checklist => choose("your updated boards", {checklist}));
       const labels = plan.recorded_harvest?.labels ?? plan.harvest_comparison?.boards?.map(b => b.label) ?? [];
       showPickers(roles, selected ?? (roles.length === 1 ? roles[0] : null), labels, plan.shop_label);
-      byId("bag").replaceChildren(...bagPacking(plan.recorded_harvest, editable && roles.length === 1 ? roles[0] : null));
+      byId("bag").replaceChildren(...bagPacking(plan.recorded_harvest,
+        editable && roles.length === 1 ? roles[0] : null, plan.crafts_before_sale));
       showHarvest(plan.harvest_comparison, editable && !plan.recorded_harvest);
       const budget = plan.session_plan;
       byId("longer-visit").replaceChildren(...longerVisit(budget, minutes => choose(minutes + " min", {minutes})));

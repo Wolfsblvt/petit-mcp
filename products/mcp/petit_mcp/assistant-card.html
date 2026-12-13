@@ -398,8 +398,11 @@
         }
         const planet = args.uid && args.server ? {uid: args.uid, server: args.server} : null;
         const reserved = new Set(args.reserve_goal_ids);
+        const crafts = data?.crafts_before_sale ?? {};
         const confirmed = data?.recorded_harvest?.goal_crafts?.filter(goal => goal.reserve_for_later) ?? [];
         if (message.error || message.result?.isError || !data ||
+            Object.keys(crafts).length !== Object.keys(args.crafts_before_sale ?? {}).length ||
+            Object.entries(crafts).some(([slug, n]) => args.crafts_before_sale?.[slug] !== n) ||
             confirmed.length !== reserved.size || confirmed.some(goal => !reserved.has(goal.goal_id)) ||
             (planet && !matchesPlanet(data, planet)) || (args.shop_label && args.shop_label !== data.shop_label) ||
             (toolName === "get_returning_player_brief" && data.planet_progress?.role &&
