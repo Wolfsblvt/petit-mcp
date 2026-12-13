@@ -424,6 +424,8 @@ On **What should I do first?**, choose **Skip goal for now** to try another acti
 
 Choose **Try a different time** beside a goal to test a duration for this visit. A temporary estimate changes the suggested order, the time left after finishing and which ingredients or gifts to set aside. Tap **This visit only** and **Use saved time** to restore the usual duration. Both `plan_play_session` and `plan_bag_sale` accept `visit_estimates`, a map from open goal IDs to whole minutes (1–1440). Supply the same estimates with each request. A skip takes precedence over an estimate.
 
+Tap **Ask about this visit** to open an unsent question with your time, skipped goals and temporary estimates. For a direct answer without a model, choose **Ask the journal → Check original visit**. On a planet with a saved shop, **Check surplus for this visit** uses those same choices for packing. Both questions use the original goal IDs and the latest journal. Edits to the chat draft stay separate. If you finish or delete a goal while chatting, return to **First move** to open the revised visit.
+
 When on-device chat is available, try “Remember to check the market. That takes eight minutes,” then “I finished checking the market.” The local tools can list goals, save estimates and mark goals complete or open again. Check **My play plan** or the selected planet’s plan to see the saved change. A repeated request for the same goal keeps its existing record.
 
 Open a saved planet to see a collection activity when a dated reading includes both counts for an unfinished Omnidex category. The journal suggests the one with the fewest discoveries left and shows the source date. In the sample, Dishes has seven of eight discoveries. Open the in-game Omnidex to inspect individual entries.

@@ -772,6 +772,20 @@ final class JournalNavigationTests: XCTestCase {
         dialog.buttons["Try estimate"].tap()
         XCTAssertTrue(app.staticTexts["7 min left after planned goals."].waitForExistence(timeout: 5))
         XCTAssertEqual(app.buttons["finish-first-goal"].label, "Finish and plan for 7 min")
+        app.buttons["Ask about this visit"].tap()
+        let ask = app.buttons["Ask the journal"]
+        XCTAssertTrue(ask.waitForExistence(timeout: 10))
+        ask.tap()
+        let original = app.buttons["Check original visit"]
+        XCTAssertTrue(original.waitForExistence(timeout: 10))
+        original.tap()
+        let answer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                           "Water my seedlings", "7 min left")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 10))
+        app.buttons["Close answer"].tap()
+        app.buttons["Done"].tap()
+        app.navigationBars["Planet chat"].buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.buttons["This visit only · 8 min"].waitForExistence(timeout: 5))
         app.buttons["This visit only · 8 min"].tap()
         dialog.buttons["Use saved time"].tap()
         XCTAssertTrue(estimate.waitForExistence(timeout: 5))
