@@ -14,7 +14,7 @@ Run `uv run python -m unittest discover -s tests` for the offline suite, includi
 
 ### Your first play plan
 
-To try fishing before a higher-priority gardening goal, open **Choose a first goal** in the play card. Pick fishing and choose **Try this goal first**. The planner fits the other goals into the remaining time and reserves ingredients for linked goals that fit. **Use usual goal order** removes the preference. Neither choice edits your journal.
+To try fishing before a higher-priority gardening goal, open **Choose a first goal** in the play card. Pick fishing and choose **Try this goal first**. The planner compares the new order with your usual priorities, keeping the same skips and time estimates. It names goals that change places, shows the difference in free minutes and reserves ingredients for linked goals that fit. **Use usual goal order** removes the preference. Neither choice edits your journal.
 
 With no time limit, the plan suggests up to three goals. The picker still offers every open goal you haven’t skipped. Picking one outside the top three moves it into the plan and leaves the displaced goal open.
 

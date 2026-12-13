@@ -157,6 +157,8 @@ async def browser_specimen():
                     await deliver(id=preference["id"], result={"structuredContent": preferred.structuredContent})
                     await frame.get_by_role("heading", name="Water seedlings").wait_for()
                     assert "4 of 15 min" in await frame.locator("#time").inner_text()
+                    assert "“Water seedlings” takes the place of “Plant fruit”" in await frame.locator("#first-choice").inner_text()
+                    assert "8 more minutes free" in await frame.locator("#first-choice").inner_text()
                     await page.wait_for_function("requests.length === 2")
                     assert await page.evaluate("requests[1].params.structuredContent.first_goal_status") == "scheduled"
                     await frame.get_by_role("button", name="Use usual goal order").click()
@@ -166,6 +168,8 @@ async def browser_specimen():
                     restored = await client.call_tool(**usual["params"])
                     assert restored.structuredContent == full.structuredContent
                     await deliver(id=usual["id"], result={"structuredContent": restored.structuredContent})
+                    await frame.get_by_role("heading", name="Plant fruit").wait_for()
+                    assert "takes the place" not in await frame.locator("#first-choice").inner_text()
                     await frame.get_by_role("heading", name="Plant fruit").wait_for()
                     await page.wait_for_function("requests.length === 4")
                     await deliver(method="ui/notifications/tool-input", params={"arguments": options})

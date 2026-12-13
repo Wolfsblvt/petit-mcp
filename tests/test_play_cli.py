@@ -754,7 +754,10 @@ class TerminalPlan(unittest.TestCase):
         self.run_plan("goal", "set", "orchard", "Plant fruit", "--estimate", "10", "--priority", "5")
         self.run_plan("goal", "set", "hill", "Visit Hill", "--estimate", "4")
         saved = self.run_plan("goal", "list")
-        self.assertIn("1. Visit Hill", self.run_plan("--minutes", "12", "--first-goal", "hill"))
+        visit = self.run_plan("--minutes", "12", "--first-goal", "hill")
+        self.assertIn("1. Visit Hill", visit)
+        self.assertIn("“Visit Hill” takes the place of “Plant fruit”", visit)
+        self.assertIn("6 more minutes free", visit)
         short = self.run_plan("--minutes", "5", "--first-goal", "orchard")
         self.assertIn("Plant fruit needs more time", short)
         with patch("builtins.input", side_effect=["first", "2", "first off", ""]):

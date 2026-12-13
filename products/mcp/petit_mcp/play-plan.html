@@ -803,6 +803,7 @@
         }[choice.status];
         area.append(element("p", (choice.title || "Your first choice") + " " + reason));
       }
+      if (plan.first_choice_effect) area.append(element("p", plan.first_choice_effect.summary));
       if (!hostCapabilities.serverTools || !toolArguments) return;
       const budget = plan.session_plan;
       const goals = [...rows.filter(row => row.goal_id), ...(budget?.goals_that_did_not_fit ?? []),

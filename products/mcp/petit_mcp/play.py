@@ -257,6 +257,8 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
         reason = {"not_open": "is no longer open.", "skipped": "is skipped for this visit.",
                   "needs_estimate": "needs a time estimate.", "outside_budget": "needs more time than this visit allows."}
         lines.append(f"First choice: {plain(choice.get('title', choice['goal_id']))} {reason[choice['status']]}")
+    if effect := plan.get("first_choice_effect"):
+        lines.append(plain(effect["summary"]))
     budget = plan["session_plan"]
     if budget:
         lines.append(f"Your session: {minutes_text(budget['available_minutes'])}. "

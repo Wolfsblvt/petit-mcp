@@ -76,6 +76,15 @@ class FirstChoice(TypedDict):
     status: Literal["scheduled", "skipped", "needs_estimate", "outside_budget", "not_open"]
 
 
+class FirstChoiceEffect(TypedDict):
+    """Compare two orders for the same visit, including the same skips and time estimates."""
+
+    added_goal_ids: list[str]
+    displaced_goal_ids: list[str]
+    remaining_minutes_change: int | None
+    summary: str
+
+
 class OtherGoal(TypedDict):
     """An eligible alternative outside an untimed visit's three recommendations."""
 
@@ -92,6 +101,7 @@ class GoalPlan(TypedDict):
     skipped_goals: list[dict[str, str]]
     visit_estimates: dict[str, int]
     first_choice: NotRequired[FirstChoice | None]
+    first_choice_effect: NotRequired[FirstChoiceEffect | None]
     other_open_goals: NotRequired[list[OtherGoal] | None]
 
 
@@ -177,6 +187,44 @@ def plan_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str]
                visit_estimates: dict[str, int] | None = None, first_goal_id: str | None = None
                ) -> tuple[list[dict], GoalPlan]:
     """Return recommended goals in play order and account for the shared time budget."""
+    selected, details = _schedule_goals(active, minutes, skip_goal_ids, visit_estimates, first_goal_id)
+    if first_goal_id is not None and selected and selected[0]["goal_id"] == first_goal_id:
+        usual, baseline = _schedule_goals(active, minutes, skip_goal_ids, visit_estimates, None)
+        details["first_choice_effect"] = _first_choice_effect(selected, usual, details["session_plan"], baseline["session_plan"])
+    return selected, details
+
+
+def _first_choice_effect(selected: list[dict], usual: list[dict], budget: SessionBudget | None,
+                         baseline: SessionBudget | None) -> FirstChoiceEffect:
+    current = {row["goal_id"]: row["action"] for row in selected}
+    original = {row["goal_id"]: row["action"] for row in usual}
+    added = [key for key in current if key not in original]
+    displaced = [key for key in original if key not in current]
+    change = budget["remaining_minutes"] - baseline["remaining_minutes"] if budget and baseline else None
+    if not added and not displaced:
+        summary = ("Already first in your usual order." if selected[0]["goal_id"] == usual[0]["goal_id"]
+                   else "Same goals as usual, in a different order.")
+    else:
+        group = "this visit" if budget else "your first three goals"
+        new = ", ".join(f"“{current[key]}”" for key in added)
+        old = ", ".join(f"“{original[key]}”" for key in displaced)
+        if added and displaced:
+            verb = "takes" if len(added) == 1 else "take"
+            summary = f"For {group}, {new} {verb} the place of {old}."
+        elif added:
+            summary = f"You can also fit {new} into {group}."
+        else:
+            summary = f"This leaves {old} out of {group}."
+        if change:
+            direction = "more" if change > 0 else "fewer"
+            unit = "minute" if abs(change) == 1 else "minutes"
+            summary += f" That leaves {abs(change)} {direction} {unit} free."
+    return {"added_goal_ids": added, "displaced_goal_ids": displaced, "remaining_minutes_change": change,
+            "summary": summary}
+
+
+def _schedule_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str] | None,
+                    visit_estimates: dict[str, int] | None, first_goal_id: str | None) -> tuple[list[dict], GoalPlan]:
     excluded = set(skip_goal_ids or ())
     # Keep estimates for a skipped goal so bringing it back restores the same visit.
     estimates = {g["id"]: visit_estimates[g["id"]] for g in active if visit_estimates and g["id"] in visit_estimates}
