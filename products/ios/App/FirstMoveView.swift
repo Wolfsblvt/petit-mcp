@@ -209,14 +209,12 @@ private struct FirstMoveDetails<Controls: View>: View {
         }
     }
 
-    private func suggestions(at now: Date) -> some View {
+    private func suggestions(at now: Date, visit: PlayGoals?, agenda: PlayAgenda?) -> some View {
         Section("This visit") {
             if let saved {
                 if visitMinutes == "0" {
                     Text("That’s all the time planned. Enter more minutes to keep playing.")
-                } else if validMinutes(visitMinutes) {
-                    let visit = saved.plan.forVisit(estimates: estimates)
-                    let agenda = visit.agenda(availableMinutes: Int(visitMinutes), skipping: skipped, firstGoalID: firstGoalID)
+                } else if let visit, let agenda {
                     firstChoice(in: visit, agenda: agenda)
                     let lead = shop?.watchLead(at: now, minutes: Int(visitMinutes) ?? saved.plan.minutes, agenda: agenda)
                     if let lead { priceTargets(saved, at: now, lead: lead) }
@@ -370,12 +368,17 @@ private struct FirstMoveDetails<Controls: View>: View {
 
     var body: some View {
         let minutes = Int(visitMinutes) ?? saved?.plan.minutes
+        let visit = saved?.plan.forVisit(estimates: estimates)
+        let agenda = validMinutes(visitMinutes)
+            ? visit?.agenda(availableMinutes: minutes, skipping: skipped, firstGoalID: firstGoalID) : nil
+        let checkpoints = saved?.scope == .personal ? agenda.flatMap { shop?.watchCheckpoints(for: $0) } : nil
         let times = [Date.now, shop?.observedAt, shop?.endsAt, shop?.board?.observedAt,
                      shop?.watchPriorityStart(minutes: minutes)].compactMap { $0 }
-        TimelineView(.explicit(times.sorted())) { context in
+        let updates = times + (checkpoints ?? []).map { $0.start }
+        TimelineView(.explicit(updates.sorted())) { context in
             List {
                 controls()
-                suggestions(at: context.date)
+                suggestions(at: context.date, visit: visit, agenda: agenda)
             }
         }
         .sheet(item: $editing) { goal in

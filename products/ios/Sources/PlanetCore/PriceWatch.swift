@@ -46,9 +46,24 @@ extension HomeShopReading {
         return endsAt?.addingTimeInterval(-Double(minutes) * 60)
     }
 
+    /// In visit order, when would starting the plan put each estimated finish at the bid deadline?
+    public func watchCheckpoints(for agenda: PlayAgenda) -> [(start: Date, goal: PlayGoal)] {
+        guard var start = endsAt else { return [] }
+        var checkpoints: [(Date, PlayGoal)] = []
+        for goal in agenda.selected {
+            guard let minutes = goal.minutes else { break }
+            start = start.addingTimeInterval(-Double(minutes) * 60)
+            checkpoints.append((start, goal))
+        }
+        return checkpoints
+    }
+
     /// The caller still checks each exact grade against the display before showing this advice.
     public func watchLead(at now: Date, minutes: Int?, agenda: PlayAgenda) -> String? {
         guard observedAt <= now, let endsAt, now < endsAt else { return nil }
+        if let crossing = watchCheckpoints(for: agenda).first(where: { now >= $0.start }) {
+            return "Check the bid before “\(crossing.goal.title)”. Based on your estimates, it would expire by the time you finish that goal."
+        }
         if let start = watchPriorityStart(minutes: minutes), now >= start {
             return "Check the bid first. This price period ends during your visit."
         }

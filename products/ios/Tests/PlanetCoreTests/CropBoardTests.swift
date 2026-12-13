@@ -92,6 +92,39 @@ final class CropBoardTests: XCTestCase {
         await session.close()
     }
 
+    func testWatchNamesTheFirstGoalThatWouldFinishTooLate() async throws {
+        let shop = try HomeShopJournal.latestDisplay(in: packet())
+        let deadline = try XCTUnwrap(shop.endsAt)
+        let journal = PlayGoalJournal()
+        _ = try await journal.setWatch(itemID: "41", minimum: 20, display: shop)
+        let water = PlayGoal(title: "Water the trees", priority: 5, minutes: 3)
+        let fish = PlayGoal(title: "Go fishing", minutes: 10)
+        _ = try await journal.save(water, in: .personal)
+        let plan = try await journal.save(fish, in: .personal)
+        let agenda = plan.agenda()
+        XCTAssertEqual(shop.watchCheckpoints(for: agenda).map { $0.start },
+                       [deadline.addingTimeInterval(-180), deadline.addingTimeInterval(-780)])
+        let now = deadline.addingTimeInterval(-600)
+        XCTAssertNil(shop.watchLead(at: deadline.addingTimeInterval(-781), minutes: nil, agenda: agenda))
+        XCTAssertTrue(try XCTUnwrap(shop.watchLead(at: now, minutes: nil, agenda: agenda)).contains("before “Go fishing”"))
+        let atBoundary = shop.watchLead(at: deadline.addingTimeInterval(-180), minutes: nil, agenda: agenda)
+        XCTAssertTrue(try XCTUnwrap(atBoundary).contains("before “Water the trees”"))
+        let swapped = plan.forVisit(estimates: [fish.id: 8]).agenda(availableMinutes: 15, firstGoalID: fish.id)
+        XCTAssertTrue(try XCTUnwrap(shop.watchLead(at: now, minutes: 15, agenda: swapped)).contains("before “Water the trees”"))
+        XCTAssertEqual(swapped.remainingMinutes, 4)
+        XCTAssertNil(shop.watchLead(at: now, minutes: nil, agenda: plan.agenda(skipping: [fish.id])))
+
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal, homeShop: shop,
+                                                        samplePrices: true)
+        let answer = try await session.answer("plan_play_session", visitEstimates: [fish.id.uuidString: 60])
+        XCTAssertTrue(answer.contains("Check the bid before “Go fishing”"), answer)
+        await session.close()
+        var noTime = water
+        noTime.minutes = nil
+        let unknown = try await journal.save(noTime, in: .personal)
+        XCTAssertTrue(shop.watchCheckpoints(for: unknown.agenda()).isEmpty)
+    }
+
     func testDeviceWatchSurvivesTransferAndIsVisibleInPersonalPlanningOnly() async throws {
         let shop = try HomeShopJournal.latestDisplay(in: packet())
         let journal = PlayGoalJournal()

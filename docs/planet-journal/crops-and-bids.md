@@ -44,6 +44,8 @@ Try 20 for wheat in the sample shop. Neither of the two home prices reached 20. 
 
 When a matching bid’s price period ends within your visit, the device plan and local assistant suggest checking it before your goals. A match also comes first when no goal fits. Try changing the visit length to compare the order. The watch leaves your goals and remaining minutes untouched. Check the bid in game before traveling.
 
+If a bid closes in ten minutes, three minutes of watering followed by ten minutes of fishing puts the deadline during fishing. The plan suggests checking the bid before fishing. **First move** updates the warning as time passes or you change the order. Without a visit budget, the journal uses your estimates up to the first goal with no duration. Travel time is unknown.
+
 Each check uses the saved home display and any paired buyer board within its recorded period. Open a new reading to check newer bids. A watch does not start background polling or schedule a notification.
 
 ## Crop care and seed shopping
