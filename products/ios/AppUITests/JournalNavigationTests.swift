@@ -155,10 +155,14 @@ final class JournalNavigationTests: XCTestCase {
         budget.typeText("12")
         app.buttons["Done"].tap()
         XCTAssertTrue(app.staticTexts["Reference total · 14 Dough · short by 2"].waitForExistence(timeout: 5))
+        let smaller = app.buttons["Keep 1 × Sunbean · 7 Dough total · 5 left"]
+        XCTAssertTrue(smaller.waitForExistence(timeout: 5))
+        smaller.tap()
+        XCTAssertTrue(app.staticTexts["Reference total · 7 Dough · 5 left"].waitForExistence(timeout: 5))
         budget.tap()
         budget.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2))
         app.buttons["Done"].tap()
-        XCTAssertTrue(counted.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Reference total · 7 Dough · short by 7"].waitForExistence(timeout: 5))
     }
 
     func testSnowfallBudgetBecomesAnEditableGoal() {

@@ -151,26 +151,27 @@ private struct SeedShoppingView: View {
     @State private var budget = ""
     @FocusState private var typing: Bool
 
-    private var estimate: [String] {
+    private var estimate: SeedEstimate {
         let funds = Int(budget)
-        if !budget.isEmpty && (funds ?? -1) < 0 { return ["Enter a whole Dough budget of zero or more."] }
+        if !budget.isEmpty && (funds ?? -1) < 0 { return .init(lines: ["Enter a whole Dough budget of zero or more."]) }
         var order: [String: Int] = [:]
         for (crop, text) in counts where !text.isEmpty {
-            guard let count = Int(text), count > 0 else { return ["Use a positive whole number for \(crop) or clear the field."] }
+            guard let count = Int(text), count > 0 else { return .init(lines: ["Use a positive whole number for \(crop) or clear the field."]) }
             order[crop] = count
         }
-        if order.isEmpty { return ["Enter seed quantities below. Leave other crops blank."] }
-        return table.seedShopping(order, availableDough: funds ?? plan?.dough?.quantity)
+        if order.isEmpty { return .init(lines: ["Enter seed quantities below. Leave other crops blank."]) }
+        return table.seedEstimate(order, availableDough: funds ?? plan?.dough?.quantity)
     }
 
     var body: some View {
+        let result = estimate
         List {
             Section(sample ? "Sample shopping list" : "Your shopping list") {
                 TextField("Dough available (optional)", text: $budget)
                     .keyboardType(.numberPad).focused($typing)
                 if let plan {
                     DoughBalanceRow(journal: journal, scope: scope, count: plan.dough) { self.plan = $0 }
-                    if !budget.isEmpty {
+                    if !budget.isEmpty && plan.dough != nil {
                         Text("Using the trip budget. Clear it to use your saved balance.").font(.footnote)
                     } else if plan.dough != nil {
                         Text("Using your last count. Check it in game before buying.").font(.footnote)
@@ -178,9 +179,19 @@ private struct SeedShoppingView: View {
                 } else if balanceUnavailable {
                     Text("Couldn’t open your saved balance. Enter a trip budget to compare prices.")
                 }
-                let lines = estimate
+                let lines = result.lines
                 ForEach(lines.indices, id: \.self) { i in
                     Text(lines[i]).font(i == 0 ? .headline : .body).textSelection(.enabled)
+                }
+            }
+            if !result.options.isEmpty {
+                Section("Change one quantity to fit") {
+                    ForEach(result.options, id: \.crop) { option in
+                        Button(option.label) {
+                            typing = false
+                            counts[option.crop] = option.quantity == 0 ? nil : String(option.quantity)
+                        }
+                    }
                 }
             }
             Section("Seeds to buy") {

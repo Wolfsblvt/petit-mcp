@@ -93,10 +93,12 @@ final class PublicGuideTests: XCTestCase {
             #"{"crops":{"Sunbean":2},"available_dough":12}"#)
         XCTAssertTrue(trip.contains("short by 2"), trip)
         XCTAssertTrue(trip.contains("Trip budget · 12 Dough"), trip)
+        XCTAssertTrue(trip.contains("Keep 1 × Sunbean · 7 Dough total · 5 left"), trip)
         XCTAssertFalse(trip.contains("player count"))
         let estimate = try await catalogue.perform("plan_seed_shopping", argumentsJSON: #"{"crops":{"Sunbean":2}}"#)
         XCTAssertTrue(estimate.contains("short by 14"), estimate)
         XCTAssertTrue(estimate.contains(count), estimate)
+        XCTAssertFalse(estimate.contains("Skip Sunbean"))
         let other = try await journal.read(.init(journalID: UUID(), role: role))
         XCTAssertNil(other.dough)
         let otherRole = PlayGoalScope(journalID: try XCTUnwrap(scope.journalID), role: .init(uid: "8", server: "fixture"))
@@ -118,6 +120,25 @@ final class PublicGuideTests: XCTestCase {
             XCTFail("Stored a planet balance on the device plan")
         } catch PlayGoalJournal.InputError.invalidBagCount {}
         await session.close()
+    }
+
+    func testSeedOptionsKeepTheOtherCropsAndRespectListedLimits() throws {
+        let data = Data(#"""
+        {"sections":[{"id":"crops","rows":[
+          {"crop":{"eng":"Wheat"},"seed_price":2,"limit":4},
+          {"crop":{"eng":"Rice"},"seed_price":3,"limit":5}
+        ]}]}
+        """#.utf8)
+        let table = try JSONDecoder().decode(CropTable.self, from: data)
+        let choices = table.seedEstimate(["Wheat": 3, "Rice": 2], availableDough: 9)
+        XCTAssertEqual(choices.options.map(\.label), [
+            "Keep 1 × Rice · 9 Dough total · 0 left", "Keep 1 × Wheat · 8 Dough total · 1 left"])
+        let skip = table.seedEstimate(["Wheat": 1, "Rice": 1], availableDough: 2)
+        XCTAssertEqual(skip.options.map(\.label), ["Skip Rice · 2 Dough total · 0 left"])
+        let limited = table.seedEstimate(["Wheat": 5, "Rice": 1], availableDough: 12)
+        XCTAssertEqual(limited.options.map(\.label), ["Keep 4 × Wheat · 11 Dough total · 1 left"])
+        XCTAssertTrue(table.seedEstimate(["Wheat": 5, "Rice": 6], availableDough: 20).options.isEmpty)
+        XCTAssertTrue(table.seedEstimate(["Wheat": 5, "Other": 1], availableDough: 8).options.isEmpty)
     }
 
     func testSeedShoppingUsesOnlyTheFixedTableAndKeepsIncompleteTotalsDistinct() async throws {
