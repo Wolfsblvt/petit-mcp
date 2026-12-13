@@ -418,6 +418,16 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertEqual(copy.value as? String, "Sample Hill")
         copy.tap()
         XCTAssertTrue(app.buttons["Star Code copied"].waitForExistence(timeout: 5))
+        let chat = app.buttons["Ask about this harvest"]
+        if !chat.isHittable { app.swipeUp() }
+        chat.tap()
+        XCTAssertTrue(app.navigationBars["Planet chat"].waitForExistence(timeout: 5))
+        let stacks = "2 × sample-wheat, 8 × sample-turnip"
+        let draft = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label CONTAINS %@ OR value CONTAINS %@", stacks, stacks
+        )).firstMatch
+        XCTAssertTrue(draft.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Stop response"].exists)
     }
 
     func testPlayerCanFindNeighborGuideBeforeSigningIn() {
