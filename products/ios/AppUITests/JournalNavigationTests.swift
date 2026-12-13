@@ -1349,6 +1349,34 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["What do you want to find? Start with a name from your Omnidex."].waitForExistence(timeout: 5))
     }
 
+    func testReviewNamesFromTextAndAScreenshotBeforeAddingToOneCategory() {
+        let app = XCUIApplication()
+        openSamplePlanet(in: app)
+        app.buttons["View Omnidex progress"].tap()
+        app.buttons["My collection notes"].tap()
+        app.buttons["Add several names"].tap()
+        let category = app.descendants(matching: .any).matching(identifier: "page-category").firstMatch
+        guard category.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        category.tap()
+        app.buttons["Plants"].tap()
+        let draft = app.textViews.firstMatch
+        draft.tap()
+        draft.typeText("Mint\nmint")
+        app.buttons["Choose names from a screenshot"].tap()
+        app.buttons["Try the sample bag screenshot"].tap()
+        let wheat = app.switches["Wheat"].firstMatch
+        guard wheat.waitForExistence(timeout: 20) else { return XCTFail(app.debugDescription) }
+        wheat.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+        app.buttons["Review selected names (1)"].tap()
+        let save = app.buttons["Save 2 as wanted"]
+        guard save.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        if !save.isHittable { app.swipeUp() }
+        save.tap()
+        XCTAssertTrue(app.buttons["collection-wanted-plants/mint"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.buttons["collection-wanted-plants/wheat"].exists)
+        XCTAssertFalse(app.buttons["collection-wanted-plants/sample crop bag"].exists)
+    }
+
     func testPlanASampleCreatureOutingFromAName() {
         let app = XCUIApplication()
         app.launch()

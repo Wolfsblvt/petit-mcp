@@ -26,6 +26,14 @@ Try “I want to find Blue fin in Creatures. Remember to check by the pond.” L
 
 To copy a name instead, open **My collection notes → Add entry → Read a name from a screenshot**. Choose a line from the image. A stack like “Wheat ×12” suggests “Wheat”. Check the spelling and choose the category and status before saving. New drafts start as **Wanted**. A screenshot cannot establish a discovery or change official totals. Cancel to leave the journal untouched.
 
+### Add several names together
+
+Open **My collection notes → Add several names**. Choose one category and one status for the group. Type or paste one name per line, or tap **Choose names from a screenshot**. Select just the lines that are names. **Review selected names** adds them to your draft, where you can fix spelling or add another image’s names.
+
+Review the new names before saving. Repeated lines count once, and names already saved in that category keep their status, date and clue. If another window adds one of the new names during review, the journal keeps the draft and asks you to review the updated list before adding anything. To change an existing report, open its individual note.
+
+For example, enter Blue fin and Gold beetle on separate lines under **Creatures**, keep **Wanted**, and tap **Save 2 as wanted**. You can now plan an outing for both. The first new name is first among equally relevant wants.
+
 ## Plan a creature outing
 
 Choose **My collection notes → Plan a creature outing** to search English names and add a creature. **Listed here** shows where it can appear. Choose the season, weather and hour you see in the game. Stops with more catches that fit your report appear first. **Check conditions** marks catches with missing rules or an exact changeover hour. These break ties between stops with the same number of matches.

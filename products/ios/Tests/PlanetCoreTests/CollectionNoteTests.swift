@@ -87,6 +87,48 @@ final class CollectionNoteTests: XCTestCase {
         XCTAssertEqual(current.collectionEntry(named: plant.name, category: plant.category), newer)
     }
 
+    func testReviewedPageKeepsExistingCluesAndAddsNewNamesOnceInOrder() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "4", server: "fixture"))
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let journal = PlayGoalJournal(file: file)
+        let mint = try await journal.recordCollection("Mint", category: .plants, state: .discovered,
+                                                      note: "At the bridge", replacing: nil, in: scope)
+        let dish = try await journal.recordCollection("Rose", category: .dishes, state: .wanted,
+                                                      replacing: nil, in: scope)
+        let text = " Rose \r\nMINT\n  \nrose\nWheat\nWHEAT "
+        let page = CollectionPage(text: text, category: .plants, entries: [mint, dish])
+        XCTAssertEqual(page.names, ["Rose", "Wheat"])
+        XCTAssertEqual(page.existing, [mint])
+        try await journal.addCollectionPage(page, state: .wanted, in: scope)
+        let plan = try await PlayGoalJournal(file: file).read(scope)
+        XCTAssertEqual(plan.collectionNotes.map(\.name), ["Rose", "Wheat", "Rose", "Mint"])
+        XCTAssertEqual(plan.nextWanted(for: nil)?.category, .plants)
+        XCTAssertEqual(plan.collectionEntry(named: "Mint", category: .plants), mint)
+        XCTAssertEqual(plan.collectionEntry(named: "Rose", category: .dishes), dish)
+        XCTAssertTrue(CollectionPage(text: text, category: .plants, entries: plan.collectionNotes).names.isEmpty)
+    }
+
+    func testNewerCollectionEntryStopsTheWholeReviewedPage() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "5", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let page = CollectionPage(text: "Blue fin\nGold beetle", category: .creatures, entries: [])
+        let beetle = try await journal.recordCollection("Gold beetle", category: .creatures, state: .wanted,
+                                                        note: "On the tree", replacing: nil, in: scope)
+        for location in [scope, .personal] {
+            do {
+                try await journal.addCollectionPage(page, state: .discovered, in: location)
+                XCTFail("Accepted an outdated page or missing planet")
+            } catch PlayGoalJournal.InputError.invalidCollectionNote {}
+        }
+        let current = try await journal.read(scope)
+        XCTAssertEqual(current.collectionNotes, [beetle])
+        let revised = CollectionPage(text: "Blue fin\nGold beetle", category: .creatures, entries: current.collectionNotes)
+        let updated = try await journal.addCollectionPage(revised, state: .discovered, in: scope)
+        XCTAssertEqual(updated.collectionNotes.map(\.state), [.discovered, .wanted])
+        XCTAssertEqual(updated.nextWanted(for: nil), beetle)
+    }
+
     func testTransferRestoresNamedEntriesOnlyToTheSamePlanet() async throws {
         let journalID = UUID()
         let scope = PlayGoalScope(journalID: journalID, role: .init(uid: "4", server: "fixture"))

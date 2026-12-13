@@ -70,6 +70,7 @@ struct CollectionNotesView: View {
     @State private var search = ""
     @State private var after: Date?
     @State private var editor: Draft?
+    @State private var addingPage = false
     @State private var failed = false
 
     private struct Draft: Identifiable {
@@ -81,6 +82,7 @@ struct CollectionNotesView: View {
         List {
             Section {
                 Button("Add entry") { editor = Draft(existing: nil) }
+                Button("Add several names") { addingPage = true }
                 if category == nil || category == .creatures {
                     NavigationLink("Plan a creature outing") {
                         CreatureOutingView(journal: journal, scope: scope, sample: sample)
@@ -126,6 +128,9 @@ struct CollectionNotesView: View {
             CollectionNoteEditor(journal: journal, scope: scope, existing: draft.existing, sample: sample,
                                  fixedCategory: category)
         }
+        .sheet(isPresented: $addingPage, onDismiss: { Task { await reload() } }) {
+            CollectionPageEditor(journal: journal, scope: scope, sample: sample, fixedCategory: category)
+        }
     }
 
     @MainActor private func reload() async {
@@ -134,6 +139,116 @@ struct CollectionNotesView: View {
             entries = notes.filter { category == nil || $0.category == category }
             failed = false
         } catch { failed = true }
+    }
+}
+
+private struct CollectionChoices: View {
+    @Binding var category: CollectionNote.Category
+    @Binding var state: CollectionNote.State
+    let fixedCategory: Bool
+
+    var body: some View {
+        Picker("Category", selection: $category) {
+            ForEach(CollectionNote.Category.allCases, id: \.self) { choice in
+                Text(choice.rawValue.capitalized).tag(choice)
+            }
+        }.disabled(fixedCategory)
+            .accessibilityIdentifier("page-category")
+        Picker("Status", selection: $state) {
+            Text("Wanted").tag(CollectionNote.State.wanted)
+            Text("Discovered").tag(CollectionNote.State.discovered)
+        }.pickerStyle(.segmented)
+    }
+}
+
+private struct CollectionPageEditor: View {
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let sample: Bool
+    let fixedCategory: CollectionNote.Category?
+    @State private var entries: [CollectionNote]?
+    @State private var category = CollectionNote.Category.creatures
+    @State private var state = CollectionNote.State.wanted
+    @State private var text = ""
+    @State private var busy = false
+    @State private var error: String?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    CollectionChoices(category: $category, state: $state, fixedCategory: fixedCategory != nil)
+                    NavigationLink("Choose names from a screenshot") {
+                        ScreenshotReview(sample: sample, target: .names { lines in
+                            if !text.isEmpty && !text.hasSuffix("\n") { text.append("\n") }
+                            text.append(lines.joined(separator: "\n"))
+                        })
+                    }
+                    TextEditor(text: $text)
+                        .accessibilityLabel("One name per line")
+                        .frame(minHeight: 100)
+                        .autocorrectionDisabled()
+                } header: { Text("One name per line") } footer: {
+                    Text("Type, paste or select names. Check the spelling and status for the whole group. Only mark discoveries you’ve made.")
+                }
+                if let error { Text(error) }
+                if let entries {
+                    let page = CollectionPage(text: text, category: category, entries: entries)
+                    if !page.existing.isEmpty {
+                        Section("Already saved · unchanged") {
+                            ForEach(page.existing) { entry in Text(entry.name + " · " + entry.state.rawValue) }
+                        }
+                    }
+                    if !page.names.isEmpty {
+                        Section {
+                            ForEach(page.names, id: \.self) { name in Text(name) }
+                            Button("Save \(page.names.count) as \(state.rawValue)") { save(page) }
+                        } header: { Text("New \(category.rawValue)") } footer: {
+                            Text("Repeated names count once. Your Planet Card totals stay the same.")
+                        }
+                    }
+                } else if error != nil {
+                    Button("Check saved names again") { Task { await reload() } }
+                } else { ProgressView("Checking saved names…") }
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle("Add several names")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            }
+            .disabled(busy)
+            .interactiveDismissDisabled(busy)
+        }
+        .task {
+            if let fixedCategory { category = fixedCategory }
+            await reload()
+        }
+    }
+
+    @MainActor private func reload() async {
+        do {
+            entries = try await journal.read(scope).collectionNotes
+            error = nil
+        } catch {
+            entries = nil
+            error = "Couldn’t check your saved notes. Your draft is still here."
+        }
+    }
+
+    private func save(_ page: CollectionPage) {
+        busy = true
+        Task { @MainActor in
+            defer { busy = false }
+            do {
+                try await journal.addCollectionPage(page, state: state, in: scope)
+                dismiss()
+            } catch PlayGoalJournal.InputError.invalidCollectionNote {
+                await reload()
+                if entries != nil { error = "Nothing saved. A name was added elsewhere. Review the updated list." }
+            } catch { error = "Couldn’t save these names. Check your draft and try again." }
+        }
     }
 }
 
@@ -162,15 +277,7 @@ private struct CollectionNoteEditor: View {
                             ScreenshotReview(sample: sample, target: .name($name))
                         }
                     }
-                    Picker("Category", selection: $category) {
-                        ForEach(CollectionNote.Category.allCases, id: \.self) { choice in
-                            Text(choice.rawValue.capitalized).tag(choice)
-                        }
-                    }.disabled(existing != nil || fixedCategory != nil)
-                    Picker("Status", selection: $state) {
-                        Text("Wanted").tag(CollectionNote.State.wanted)
-                        Text("Discovered").tag(CollectionNote.State.discovered)
-                    }.pickerStyle(.segmented)
+                    CollectionChoices(category: $category, state: $state, fixedCategory: existing != nil || fixedCategory != nil)
                     TextField("Clue or location", text: $note, axis: .vertical)
                 }
                 if let error { Text(error) }

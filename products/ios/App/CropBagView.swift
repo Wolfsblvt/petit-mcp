@@ -194,12 +194,13 @@ struct ScreenshotReview: View {
     enum Target {
         case count((Int, Date) -> Void)
         case name(Binding<String>)
+        case names(([String]) -> Void)
         case packing([RecipeBagView.IngredientRow], @MainActor ([String: Int], Date) async throws -> Void)
 
         var title: String {
             switch self {
             case .count: "Bag screenshot"
-            case .name: "Collection screenshot"
+            case .name, .names: "Collection screenshot"
             case .packing: "Packing screenshot"
             }
         }
@@ -212,6 +213,7 @@ struct ScreenshotReview: View {
     @State private var input: Input?
     @State private var preview: UIImage?
     @State private var text: ScreenshotText?
+    @State private var selectedNames: Set<String> = []
     @State private var reading = false
     @State private var saving = false
     @State private var amounts: [String: String] = [:]
@@ -247,6 +249,21 @@ struct ScreenshotReview: View {
                         }
                     } header: { Text("Select a line for the entry name") } footer: {
                         Text("Check the name, category and status on the next screen. Only the entry you save goes into your notes.")
+                    }
+                case .names(let choose):
+                    let names = text?.names ?? []
+                    Section {
+                        ForEach(names, id: \.self) { name in
+                            Toggle(name, isOn: Binding(get: { selectedNames.contains(name) }, set: { selected in
+                                if selected { selectedNames.insert(name) } else { selectedNames.remove(name) }
+                            }))
+                        }
+                        Button("Review selected names (\(selectedNames.count))") {
+                            choose(names.filter { selectedNames.contains($0) })
+                            dismiss()
+                        }.disabled(selectedNames.isEmpty)
+                    } header: { Text("Which lines are entry names?") } footer: {
+                        Text("Select names from one category. You can correct them before saving.")
                     }
                 case .count(let choose):
                     countFields(text?.counts ?? [], choose: choose)
@@ -335,6 +352,7 @@ struct ScreenshotReview: View {
 
     @MainActor private func read(_ input: Input) async {
         preview = nil
+        selectedNames.removeAll()
         units = ""
         amounts = [:]
         saveError = nil
@@ -357,7 +375,8 @@ struct ScreenshotReview: View {
             try Task.checkCancellation()
             text = result
             switch target {
-            case .name where result.names.isEmpty: error = "No readable names found. Try a closer screenshot or type the name in your entry."
+            case .name, .names:
+                if result.names.isEmpty { error = "No readable names found. Try a closer screenshot or type the names manually." }
             case .count where result.counts.isEmpty: error = "No clear stack count found. You can enter a number you can read in the image."
             default: break
             }

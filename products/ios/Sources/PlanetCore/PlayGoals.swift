@@ -471,6 +471,22 @@ public actor PlayGoalJournal {
         return entry
     }
 
+    /// Add only the reviewed new names in one write. Never change an existing report or its clue.
+    @discardableResult
+    public func addCollectionPage(_ page: CollectionPage, state: CollectionNote.State, in scope: PlayGoalScope) throws -> PlayGoals {
+        guard scope.role != nil, !page.names.isEmpty else { throw InputError.invalidCollectionNote }
+        return try update(scope) { plan in
+            let now = Date.now
+            let additions = try page.names.map { name in
+                guard plan.collectionEntry(named: name, category: page.category) == nil else {
+                    throw InputError.invalidCollectionNote
+                }
+                return CollectionNote(category: page.category, name: name, state: state, note: "", reportedAt: now)
+            }
+            plan.namedEntries = additions + plan.collectionNotes
+        }
+    }
+
     public func removeCollectionNote(_ entry: CollectionNote, in scope: PlayGoalScope) throws {
         _ = try update(scope) { plan in
             guard plan.collectionNotes.contains(entry) else { throw InputError.invalidCollectionNote }

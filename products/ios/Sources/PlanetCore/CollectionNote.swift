@@ -25,6 +25,32 @@ public struct CollectionNote: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// A player's reviewed lines for one category. Preserve the first spelling and the player's order.
+public struct CollectionPage: Sendable {
+    public let category: CollectionNote.Category
+    public let names: [String]
+    public let existing: [CollectionNote]
+
+    public init(text: String, category: CollectionNote.Category, entries: [CollectionNote]) {
+        self.category = category
+        var seen = Set<String>()
+        var additions: [String] = []
+        var kept: [CollectionNote] = []
+        for line in text.split(whereSeparator: \.isNewline) {
+            let name = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            let key = name.lowercased()
+            guard !name.isEmpty, seen.insert(key).inserted else { continue }
+            if let entry = entries.first(where: { $0.category == category && $0.name.lowercased() == key }) {
+                kept.append(entry)
+            } else {
+                additions.append(name)
+            }
+        }
+        names = additions
+        existing = kept
+    }
+}
+
 extension Array where Element == CollectionNote {
     /// Each row is the player's latest report, including changes to the written clue.
     public func reported(after date: Date?) -> [CollectionNote] {
