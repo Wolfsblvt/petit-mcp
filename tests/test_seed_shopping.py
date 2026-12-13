@@ -7,6 +7,23 @@ from petit_mcp import seed_shopping
 
 
 class SeedShopping(unittest.IsolatedAsyncioTestCase):
+    async def test_each_stop_adds_the_most_names_still_missing_after_home(self):
+        shelf = {"facts": {"seeds": [{"name": "Wheat"}, {"name": "Rice"},
+                                     {"name": "Corn", "stale_period": True}]}}
+        board = {"facts": {"entries": [
+            {"name": name, "visit_code": code, "stale_period": False}
+            for code, seeds in [("Hill", ["Wheat", "Rice", "Corn"]), ("Lake", ["Corn", "Peas"]),
+                                ("Garden", ["Peas", "Beans"]), ("Field", ["Beans"])] for name in seeds]}}
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "rate_limited"}):
+            result = await seed_shopping.plan(dict.fromkeys(["Wheat", "Rice", "Corn", "Peas", "Beans", "Mint"], 2),
+                                              shelf, board, "eng")
+        self.assertEqual(result["listed_stops"][0]["visit_code"], "Hill")
+        self.assertEqual(result["suggested_route"], {
+            "check_home": ["Wheat", "Rice"],
+            "visits": [{"visit_code": "Garden", "requests": ["Peas", "Beans"]},
+                       {"visit_code": "Hill", "requests": ["Corn"]}],
+            "unlocated": ["Mint"]})
+
     async def test_budget_and_stops_use_distinct_evidence(self):
         wheat = {"id": 41, "name": "Wheat Seeds"}
         rice = {"id": 42, "name": "Rice Seeds"}
@@ -51,3 +68,4 @@ class SeedShopping(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(line["home"]["status"], "on_home_shelf")
         self.assertEqual(line["item_identity"], "check_matching_display_names")
         self.assertEqual(result["listed_stops"], [])
+        self.assertEqual(result["suggested_route"], {"check_home": [], "visits": [], "unlocated": [name]})

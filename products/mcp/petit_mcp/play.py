@@ -1278,9 +1278,16 @@ def show_seed_trip(result: dict, planet: PlanetRole | None) -> None:
         elif home["status"] == "on_home_shelf":
             line += " | seen at home " + observation_time(home["observed_at"] or "at an unknown time")
         print(line)
+    route = result["suggested_route"]
+    if route["check_home"]:
+        print("Check home first | " + ", ".join(map(plain, route["check_home"])))
+    for number, stop in enumerate(route["visits"], 1):
+        print(f"Visit {number} | " + plain(stop["visit_code"]) + " | " + ", ".join(map(plain, stop["requests"])))
+    if route["unlocated"]:
+        print("Still to locate | " + ", ".join(map(plain, route["unlocated"])))
     if result["listed_stops"]:
         stamp = result["seeds"][0]["board"]["observed_at"]
-        print("Seed board | " + observation_time(stamp or "unknown time"))
+        print("Seed board | All options | " + observation_time(stamp or "unknown time"))
         for stop in result["listed_stops"]:
             print("  " + plain(stop["visit_code"]) + " | " + ", ".join(map(plain, stop["requests"])))
     print("Check current stock, price and purchase allowance in game.")

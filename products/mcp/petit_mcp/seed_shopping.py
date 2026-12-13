@@ -31,12 +31,31 @@ def sightings(record: dict, section: str, labels: set[str]) -> dict:
     if len(ids) > 1:
         return {**result, "status": "ambiguous_item_ids"}
     if section == "seeds":
-        return {**result, "status": "on_home_shelf" if matching else "not_seen_on_home_shelf"}
+        return {**result, "status": "on_home_shelf" if current else "not_seen_on_home_shelf"}
     confirmed = [r for r in current if r.get("stale_period") is False]
     codes = [r["visit_code"].strip() for r in confirmed if isinstance(r.get("visit_code"), str) and r["visit_code"].strip()]
     return {**result, "status": "listed" if confirmed else "unconfirmed_period" if current else "not_seen_on_board",
             "visit_codes": sorted(set(codes)), "unknown_period_rows": len(current) - len(confirmed), "stale_rows_excluded": stale,
             "listings_without_code": len(confirmed) - len(codes)}
+
+
+def shopping_route(lines: list[dict], stops: dict[str, list[str]]) -> dict:
+    """Check home first, then each code covering the most still-unlocated seed names."""
+    home = [line["request"] for line in lines if line["home"]["status"] == "on_home_shelf"
+            and not line.get("item_identity") and line["reference_match"] != "ambiguous"]
+    remaining = {line["request"] for line in lines if line["reference_match"] != "ambiguous"} - set(home)
+    visits = []
+    while remaining:
+        options = [(code, [name for name in names if name in remaining]) for code, names in stops.items()]
+        if not options:
+            break
+        code, found = min(options, key=lambda pair: (-len(pair[1]), pair[0]))
+        if not found:
+            break
+        visits.append({"visit_code": code, "requests": found})
+        remaining.difference_update(found)
+    unresolved = [line["request"] for line in lines if line["request"] in remaining or line["reference_match"] == "ambiguous"]
+    return {"check_home": home, "visits": visits, "unlocated": unresolved}
 
 
 async def plan(requests: dict[str, int], shop: dict, board: dict, language: str, *, available_dough: int | None = None,
@@ -94,8 +113,10 @@ async def plan(requests: dict[str, int], shop: dict, board: dict, language: str,
     return {"status": "planned", "reference": reference, "seeds": lines, "known_subtotal_dough": subtotal,
             "priced_lines": priced, "estimated_total_dough": total,
             "budget": wallet.seed_budget(subtotal, total, available_dough, records or []),
+            "suggested_route": shopping_route(lines, stops),
             "listed_stops": [{"visit_code": code, "requests": items} for code, items in
                              sorted(stops.items(), key=lambda pair: (-len(pair[1]), pair[0]))],
             "coverage": "Costs and purchase limits are catalogue references for the requested quantities. "
                         "Shelf and board sightings match exact display names at their own observation times. "
+                        "The route checks home first, then the most remaining names at each step. "
                         "Confirm stock, price, remaining purchase allowance and access in game."}

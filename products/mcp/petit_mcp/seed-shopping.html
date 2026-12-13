@@ -77,9 +77,21 @@
       byId("order").replaceChildren(...data.seeds.map(seedLine));
       const stops = byId("stops");
       stops.replaceChildren();
+      const route = data.suggested_route;
+      if (route) {
+        stops.append(element("h2", "Where to check first"));
+        if (route.check_home.length) stops.append(element("p", "At home · " + route.check_home.join(", ")));
+        route.visits.forEach((stop, index) => {
+          stops.append(element("p", "Visit " + (index + 1) + " · " + stop.visit_code + " · " + stop.requests.join(", ")));
+        });
+        if (route.unlocated.length) stops.append(element("p", "Still to locate · " + route.unlocated.join(", ")));
+      }
       if (data.listed_stops?.length) {
-        stops.append(element("h2", "Listed visits"), element("p", "Seed board · " + seenAt(data.seeds[0].board.observed_at), "source"));
-        for (const stop of data.listed_stops) stops.append(element("p", stop.visit_code + " · " + stop.requests.join(", ")));
+        stops.append(element("p", "Seed board · " + seenAt(data.seeds[0].board.observed_at), "source"));
+        const all = element("details");
+        all.append(element("summary", "All listed visits (" + data.listed_stops.length + ")"));
+        for (const stop of data.listed_stops) all.append(element("p", stop.visit_code + " · " + stop.requests.join(", ")));
+        stops.append(all);
       }
       planetStatus("");
       byId("status").hidden = true;

@@ -192,7 +192,7 @@ Type `keepsake` to list Snowfall Neighbors, then `keepsake Heyu` to compare rewa
 
 Use `keepsake / NAME` with an exact English reward name or catalogue ID to find it across Neighbors. Use `keepsake Heyu / NAME` to budget for it on Heyu’s track. Each stage shows one cost for both tracks. Extra copies cost more, and Travel Pass rewards require pass access.
 
-Type `seeds wheat 3, rice 2` to compare a seed list with the selected planet’s recorded Dough. Try `seeds 20 / wheat 3, rice 2` to use 20 Dough for this estimate only. Costs and limits come from the public crop table. Dated shelf sightings and listed stops come from your saved market readings. Confirm stock in game before traveling. This command leaves the wallet and bag unchanged.
+Type `seeds wheat 3, rice 2` to compare a seed list with the selected planet’s recorded Dough. Try `seeds 20 / wheat 3, rice 2` to use 20 Dough for this estimate only. Costs and limits come from the public crop table. The suggested route checks your saved home shelf first, then picks the visit code with the most remaining seed names at each step. The full board list keeps alternatives if a shop has sold out. Check stock and quantities in game before traveling. This command leaves the wallet and bag unchanged.
 
 Type `plot wheat` to check a plot. Enter what you see, for example `dry pests 2 plump` for an unwatered stage with pests, Farming Skill 2 and a Plump target. Leave out unknown details or use `?` for a general check. After tending the plot, `plot watered` and `plot cleared` update just those conditions. Use `plot off` to return to the rest of the plan. Plot reports last for this visit only.
 
