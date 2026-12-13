@@ -54,6 +54,8 @@ public struct PlayAgenda: Sendable {
     public let longerVisit: ExtensionOption?
     /// Shortest visit that also keeps every goal already in the plan.
     public let addingGoal: ExtensionOption?
+    /// Alternatives to the featured offer, each retaining the currently scheduled goals.
+    public let otherVisits: [ExtensionOption]
 
     fileprivate var orderComparison: String?
 
@@ -157,7 +159,7 @@ public struct PlayGoals: Codable, Equatable, Sendable {
         }
         guard let budget else {
             return PlayAgenda(selected: Array(ranked.prefix(3)), skipped: skipped, needsEstimate: [],
-                              outsideBudget: [], remainingMinutes: nil, longerVisit: nil, addingGoal: nil)
+                              outsideBudget: [], remainingMinutes: nil, longerVisit: nil, addingGoal: nil, otherVisits: [])
         }
         var remaining = budget
         var longer: PlayAgenda.ExtensionOption?
@@ -175,28 +177,29 @@ public struct PlayGoals: Codable, Equatable, Sendable {
             selected.append(goal)
             remaining -= duration
         }
-        let addition = selected.isEmpty || outside.isEmpty ? nil
-            : addingGoal(to: Set(selected.map(\.id)), ranked: ranked, budget: budget)
+        let scheduled = Set(selected.map(\.id))
+        let choices = outside.compactMap { goal -> PlayAgenda.ExtensionOption? in
+            guard let total = minutesToInclude(goal.id, keeping: scheduled, ranked: ranked) else { return nil }
+            return (goal, total, total - budget)
+        }
+        let addition = selected.isEmpty ? nil : choices.min { $0.minutes < $1.minutes }
+        let featured = (addition ?? longer)?.goal.id
         return PlayAgenda(selected: selected, skipped: skipped, needsEstimate: unknown, outsideBudget: outside,
-                          remainingMinutes: remaining, longerVisit: longer, addingGoal: addition)
+                          remainingMinutes: remaining, longerVisit: longer, addingGoal: addition,
+                          otherVisits: choices.filter { $0.goal.id != featured })
     }
 
-    private func addingGoal(to scheduled: Set<UUID>, ranked: [PlayGoal], budget: Int) -> PlayAgenda.ExtensionOption? {
+    private func minutesToInclude(_ target: UUID, keeping scheduled: Set<UUID>, ranked: [PlayGoal]) -> Int? {
         var required = 0
-        var addition: (goal: PlayGoal, duration: Int)?
         for goal in ranked.reversed() {
             guard let duration = goal.minutes else { continue }
-            if scheduled.contains(goal.id) {
+            // An earlier goal that fits the time needed by later goals will always be taken.
+            if goal.id == target || scheduled.contains(goal.id) || duration <= required {
                 required += duration
-                continue
+                if required > 1440 { return nil }
             }
-            // If an earlier goal fits, it would take the time set aside for the later addition.
-            if let addition, duration > required + addition.duration { continue }
-            addition = (goal, duration)
         }
-        guard let addition, required + addition.duration <= 1440 else { return nil }
-        let total = required + addition.duration
-        return (addition.goal, total, total - budget)
+        return required
     }
 }
 

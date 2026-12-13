@@ -58,6 +58,8 @@ If a longer visit would change your first scheduled goal, **Try … minutes** of
 
 Choose **Keep all goals** to fit one extra goal without losing any already scheduled. For example, if you have five minutes of watering planned and want to visit your Neighbors for twenty minutes, try twenty-five minutes. A twenty-minute visit could drop watering.
 
+If you have more options, open **Fit another goal** and choose the one you want. Its button shows the shortest total visit that includes it and keeps all scheduled goals. This can take longer than adding the estimates because a higher-priority goal may fit first. The journal keeps your skips, temporary estimates and preferred first goal. The same choices appear in the offline answer.
+
 Choose **Try a different time** beside a goal to test a duration for this visit. A temporary estimate changes the suggested order, the time left after finishing and which ingredients or gifts to set aside. Tap **This visit only** and **Use saved time** to restore the usual duration. Both `plan_play_session` and `plan_bag_sale` accept `visit_estimates`, a map from open goal IDs to whole minutes (1–1440). Supply the same estimates with each request. A skip takes precedence over an estimate.
 
 ## Ask the journal

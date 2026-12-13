@@ -344,7 +344,7 @@ public struct LocalPlanetSession: Sendable {
         let rosterCard = selected.first { $0.roster != nil }
         let planTool =
             Tool(name: "plan_play_session", title: "What should I do next?",
-                 description: "Fit the current plan’s open player goals into the available minutes. A planet with a saved collection reading can also suggest a visit. Use available_minutes for a one-time budget.",
+                 description: "Fit the current plan’s open player goals into the available minutes. A planet with a saved collection reading can also suggest a visit. Use available_minutes for a one-time budget. Includes the time to fit each extra goal without losing scheduled goals.",
                  inputSchema: planSchema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         let planetTools = [
             Tool(name: "get_recorded_wallet", title: "How much Dough did I count?",
@@ -688,6 +688,10 @@ public struct LocalPlanetSession: Sendable {
                 if !agenda.skipped.isEmpty { moves.append("Skipped this visit: " + agenda.skipped.map(\.title).joined(separator: ", ")) }
                 if !agenda.needsEstimate.isEmpty { moves.append("Needs an estimate: " + agenda.needsEstimate.map(\.title).joined(separator: ", ")) }
                 if !agenda.outsideBudget.isEmpty { moves.append("Outside this budget: " + agenda.outsideBudget.map(\.title).joined(separator: ", ")) }
+                for option in agenda.otherVisits {
+                    let keep = agenda.selected.isEmpty ? "" : " and keep scheduled goals"
+                    moves.append("“\(option.goal.title)” needs \(option.minutes) minutes total to fit\(keep).")
+                }
                 if scope == .personal, let homeShop, !plan.watches.isEmpty {
                     let matches = homeShop.watchReport(plan.watches, at: priceTime, matchesOnly: true)
                     priceChange = matches.isEmpty ? nextChange() : nextChange(minutes: minutes ?? plan.minutes, agenda: agenda)

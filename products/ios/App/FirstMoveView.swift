@@ -285,6 +285,19 @@ private struct FirstMoveDetails<Controls: View>: View {
                             .accessibilityHint("Add \(addition.goal.title) to this visit. Your usual budget stays the same.")
                             .disabled(updating)
                     }
+                    if !agenda.otherVisits.isEmpty {
+                        DisclosureGroup("Fit another goal") {
+                            Text("These totals keep your scheduled goals. Higher-priority goals that fit go first.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                            ForEach(agenda.otherVisits.indices, id: \.self) { index in
+                                let option = agenda.otherVisits[index]
+                                Button("\(option.goal.title) · Try \(option.minutes) minutes") {
+                                    visitMinutes = String(option.minutes)
+                                }
+                                .disabled(updating)
+                            }
+                        }
+                    }
                     if lead == nil { priceTargets(saved, at: now, lead: nil) }
                     NavigationLink("Ask about this visit") {
                         PlanetChat(scope: saved.scope, cards: saved.readings, goals: .device,
