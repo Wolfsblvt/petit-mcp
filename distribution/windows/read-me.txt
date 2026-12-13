@@ -61,9 +61,13 @@ journal. Update your bag by hand after giving a gift.
 
 Type round gifts to check the remaining stops against one bag. This
 looks up public favorites on Miracle Parade. Your roster and counts
-stay here. The preview uses the full recorded bag. Check what you
-need for cooking or selling before giving anything away. Plain round
-still works offline.
+stay here. The preview uses the full recorded bag. Plain round still
+works offline.
+
+At the main prompt, type round pack to set aside gifts for the remaining
+stops before cooking and pricing your surplus. This starts the round if
+you haven't started one yet. Use round unpack to stop setting aside the
+extra gifts. Your visit reports, birthday check and recipes stay in place.
 
 Type prices to check home bids and price targets. Try history Wheat or
 watch Wheat 20 for a target of 20 Dough per unit. Use the displayed ID
@@ -176,6 +180,8 @@ Repeat --cook-before-selling for another dish. If a recipe calls for more
 than the bag covers, the plan shows which ingredients to check before selling.
 Add --birthdays-on with your in-game date to set aside the gifts packed
 for today's visits before allocating the rest to your dishes and sale.
+To include the entire remaining round, add --pack-round-gifts and the
+start time with its offset, such as --visits-since 2026-03-01T10:00:00+01:00.
 
 To see how many you can cook and what you need for one more, run:
 

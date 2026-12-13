@@ -417,8 +417,8 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
                 decision += " | Keep even if skipped"
             batches = ", ".join(f"{count} x {plain(slug)}" for slug, count in goal["crafts"].items())
             lines.append(f"{decision} | {plain(goal['title'])} | {batches}")
-        if gifts := bag.get("birthday_reserve"):
-            lines.append("Packed for birthday visits:")
+        if gifts := bag.get("round_reserve") or bag.get("birthday_reserve"):
+            lines.append("Packed for the Neighbor round:" if bag.get("round_reserve") else "Packed for birthday visits:")
             for gift in gifts:
                 lines.append(f"   {gift['pack_quantity']} x {plain(gift.get('name') or gift['id'])} [{plain(gift['id'])}]")
         if reserve := bag.get("recipe_reserve"):
@@ -464,8 +464,13 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
     if route := plan.get("neighbor_round"):
         remaining, reported = route["remaining"], route["reported"]
         lines.append(f"\nNeighbor round | {len(remaining)} left | {len(reported)} reported")
+        hints = gift_hints(route.get("gift_stops", []))
+        if hints:
+            lines.append("Gifts checked before cooking and selling. Confirm eligibility in game.")
         for name in remaining:
             lines.append("   " + plain(name) + (" (birthday)" if name in route["birthdays"] else ""))
+            if name in hints:
+                lines.append("      " + hints[name])
         if reported:
             lines.append("Recorded this round: " + ", ".join(plain(name) for name in reported))
         if route["unnamed_rows"] and not birthdays:
@@ -1507,10 +1512,12 @@ def menu_dish(page: dict, number: str) -> str:
 
 def show_packing(args: argparse.Namespace) -> None:
     """Display editable quantities, even if the last recipe lookup failed."""
-    if args.keep_in_bag is None and not args.crafts_before_sale and not args.crafts_by_goal:
+    if not pricing_bag(args):
         print("Surplus pricing is off.")
         return
     print("This visit | Press Enter to check the whole menu and price any surplus. Your counts stay unchanged.")
+    if args.pack_round_gifts:
+        print("   Pack gifts for the remaining Neighbor round first.")
     for slug, crafts in (args.crafts_before_sale or {}).items():
         print(f"   pack {plain(slug)} {crafts}")
     if args.crafts_by_goal:
@@ -1547,6 +1554,7 @@ def edit_packing(args: argparse.Namespace, page: dict, command: str, value: str)
     if command == "sell":
         if value.lower() == "off":
             args.keep_in_bag = args.crafts_before_sale = None
+            args.pack_round_gifts = False
             args.target_dough = None
             args.crafts_by_goal.clear()
             args.reserve_goal_ids.clear()
@@ -1761,7 +1769,7 @@ def parse_harvest(stacks: list) -> Harvest:
 
 def pricing_bag(args: argparse.Namespace) -> bool:
     """An empty keep list still requests a sale of all recorded surplus."""
-    return args.keep_in_bag is not None or bool(args.crafts_before_sale or args.crafts_by_goal)
+    return args.pack_round_gifts or args.keep_in_bag is not None or bool(args.crafts_before_sale or args.crafts_by_goal)
 
 
 def session_harvest(args: argparse.Namespace, query: str) -> bool:
@@ -1978,8 +1986,14 @@ def round_gifts(role: dict, names: list[str]) -> dict[str, str]:
         return {}
     print("Gift preview | Miracle Parade favorites and this planet’s full recorded bag.")
     print("Check eligibility in game. This preview does not reserve anything for cooking or sales.")
+    print("Type 'round pack' at the main prompt to set aside gifts and price what’s left.")
+    return gift_hints(plan["suggestions"])
+
+
+def gift_hints(stops: list[dict]) -> dict[str, str]:
+    """Keep the same count and recount warnings in the preview and the packed plan."""
     hints = {}
-    for stop in plan["suggestions"]:
+    for stop in stops:
         if gift := stop.get("gift"):
             item = plain(gift.get("name") or gift["id"])
             hint = f"1 x {item} ({gift['reaction']}) | {gift['counted_quantity']} counted {observation_time(gift['counted_at'])}"
@@ -2159,6 +2173,7 @@ def session_help() -> None:
     print("Type 'kitchen' to count ingredients, plan dishes and price your surplus.")
     print("Type 'round' for Neighbor visits or 'birthdays YYYY-MM-DD' for the date shown in game.")
     print("Type 'round gifts' to check listed favorites against one bag for the remaining stops.")
+    print("Use 'round pack' to set aside gifts before cooking and selling, or 'round unpack' to stop.")
     print("Use 'want koi', 'wanted' or 'caught' for creatures. Try 'outing rain 22', 'outing for bridge' or 'outing off'.")
     print("Type 'collect' for one entry, 'collect list' for several or 'collection' to read your notes.")
     print("Try 'collection pond' to search names, categories and clues.")
@@ -2177,6 +2192,8 @@ def session_choice(args, first, remaining, reopen, plan: dict) -> str:
         print("Type 'add' or 'goals' for plans, 'help' for tasks, crops, cooking, Neighbors and more.")
         if args.birthdays_on:
             print(f"Checking birthdays on {args.birthdays_on}. Type 'birthdays off' to stop.")
+        if args.pack_round_gifts:
+            print("Type 'round unpack' to stop setting aside extra gifts for this round.")
         if args.last_visit:
             print("Type 'undo visit' to remove your last report for " + plain(args.last_visit["name"]) + ".")
         if args.plot:
@@ -2225,6 +2242,21 @@ def session_choice(args, first, remaining, reopen, plan: dict) -> str:
                 if session_birthdays(args, query.strip()):
                     return "refresh"
                 continue
+            if choice == "round pack":
+                if args.harvest:
+                    print("Use 'harvest off' before pricing your recorded bag.")
+                    continue
+                if len(matching_roles(args)) != 1:
+                    print("Choose one saved planet to pack gifts.")
+                    continue
+                args.visits_since = args.visits_since or datetime.now().astimezone()
+                args.pack_round_gifts = True
+                return "refresh"
+            if choice == "round unpack":
+                args.pack_round_gifts = False
+                if args.target_dough and not args.harvest and not pricing_bag(args):
+                    args.keep_in_bag = {}
+                return "refresh"
             if choice in {"round", "round gifts"}:
                 if session_round(args, birthdays, gifts=choice == "round gifts"):
                     return "refresh"
@@ -2376,10 +2408,17 @@ def play_session(args, keep, cooking) -> None:
             selling = args.harvest or pricing_bag(args)
             try:
                 result = asyncio.run(what_should_i_do_next(**visit, keep_in_bag=args.keep_in_bag,
+                                                           pack_round_gifts=args.pack_round_gifts,
                                                            target_dough=args.target_dough if selling else None,
                                                            crafts_before_sale=args.crafts_before_sale,
                                                            crafts_by_goal=args.crafts_by_goal,
                                                            reserve_goal_ids=sorted(args.reserve_goal_ids)))
+            except neighbors.GiftGuideUnavailable as error:
+                if not args.interactive:
+                    raise SystemExit(str(error)) from error
+                print("Surplus pricing paused. " + plain(str(error)))
+                print("Type 'round pack' to retry. You can still record visits with 'round'.")
+                result = asyncio.run(what_should_i_do_next(**visit))
             except ConflictingHarvest as error:
                 if not args.interactive or not args.crafts_by_goal:
                     raise
@@ -2445,6 +2484,8 @@ def main(argv=None):
                         help="Check resident birthdays for the date shown in game")
     parser.add_argument("--visits-since", type=datetime.fromisoformat, metavar="TIMESTAMP",
                         help="Skip Neighbors with a visit recorded since this time, including its UTC offset")
+    parser.add_argument("--pack-round-gifts", action="store_true",
+                        help="Set aside gifts for the remaining visits before cooking and selling. Requires --visits-since.")
     parser.add_argument("--sell", nargs=2, metavar=("CROP", "QUANTITY"), action="append",
                         help="Value a harvest stack using your saved shop and board. Repeat for more crops.")
     parser.add_argument("--sell-from-bag", action="store_true", help="Compare the sale of recorded crops on one planet")
@@ -2534,10 +2575,12 @@ def main(argv=None):
             args.subgroup = subgroup_counts(args.subgroup)
         except ValueError as error:
             parser.error(str(error))
-    if args.target_dough is not None and (args.target_dough <= 0 or args.command or not (
-            args.sell or args.keep or args.sell_from_bag or args.cook_before_selling)):
+    if args.pack_round_gifts and not args.visits_since:
+        parser.error("--pack-round-gifts requires --visits-since with a time zone.")
+    bag_sale = args.keep or args.sell_from_bag or args.cook_before_selling or args.pack_round_gifts
+    if args.target_dough is not None and (args.target_dough <= 0 or args.command or not (args.sell or bag_sale)):
         parser.error("--target-dough needs a positive amount and a harvest or recorded bag sale.")
-    if (args.keep or args.sell_from_bag or args.cook_before_selling) and (args.sell or args.command):
+    if bag_sale and (args.sell or args.command):
         parser.error("Use recorded bag sale options when opening a plan without explicit --sell quantities.")
     keep = {} if args.sell_from_bag else None
     if args.keep:

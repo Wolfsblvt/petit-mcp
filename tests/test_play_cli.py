@@ -1161,6 +1161,39 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("You can still record visits.", output)
         self.assertIn("Recorded a visit to Cove", output)
 
+    def test_pack_the_round_before_pricing_and_retry_without_losing_the_round(self):
+        role = {"uid": "42", "server": "one"}
+        play.journal().remember({"role": role, "source": "card", "observed_at": "2026-03-01T10:00:00Z",
+                                 "facts": {"neighbors": {"entries": [{"name": "Vale"}, {"name": "Cove"}]}}})
+        play.journal().record_ingredient(**role, item_id="crop.1", quantity=2, observed_at=datetime.fromisoformat("2026-03-01T10:00:00Z"))
+        table = [{"id": f"neighbor.{i}", "kind": "neighbor", "name": {"eng": name},
+                  "lovedGifts": [{"id": "crop.1"}]} for i, name in enumerate(["Vale", "Cove"])]
+        args = ["--visits-since", "2026-03-01T10:00:00Z", "--pack-round-gifts"]
+        with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": table}), patch(
+                "petit_mcp.catalogue.describe_items", return_value={"crop.1": {"id": "crop.1", "name": "Pear"}}):
+            output = self.run_plan(*args)
+            self.assertIn("Packed for the Neighbor round:\n   2 x Pear [crop.1]", output)
+            self.assertIn("2 recorded, keep 2, 0 available", output)
+            self.assertIn("Cove\n      1 x Pear (loved)", output)
+            commands = ["round pack", "round", "visited 1 Pear", "round unpack", ""]
+            with patch("builtins.input", side_effect=commands):
+                run = self.run_plan("--interactive")
+            _, both, left, unpacked = run.split("Your Petit Planet play plan")[1:]
+            self.assertIn("2 x Pear [crop.1]", both)
+            self.assertIn("1 x Pear [crop.1]", left)
+            self.assertIn("Recount Pear", left)
+            self.assertIn("Recorded this round: Cove", unpacked)
+            self.assertNotIn("Packed for the Neighbor round", unpacked)
+            self.assertNotIn("Recorded bag:", unpacked)
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "source_unavailable"}):
+            with self.assertRaisesRegex(SystemExit, "check gifts"):
+                self.run_plan(*args)
+            with patch("builtins.input", side_effect=["round pack", "round unpack", ""]):
+                retry = self.run_plan("--interactive")
+            self.assertIn("Surplus pricing paused", retry)
+            self.assertNotIn("Recorded bag:", retry)
+        self.assertIn("crop.1 | 2 |", self.run_plan("bag", "list"))
+
     def test_round_requires_one_planet_and_cancel_does_not_save_a_visit(self):
         for server in ("one", "two"):
             play.journal().remember({"role": {"uid": "42", "server": server}, "source": "card",
