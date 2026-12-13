@@ -44,7 +44,7 @@ enum PlayGoalTools {
             try await journal.saveChecklist(next, replacing: plan.checklist, in: scope)
             return "Added to this plan. Nothing changed in game.\n" + next.report
         } catch DailyGuide.Checklist.ReportError.duplicate {
-            return "Already on this checklist. Checkmarks unchanged.\n" + (plan.checklist?.report ?? "")
+            return "A matching task is already on this checklist. Check its set number. Checkmarks unchanged.\n" + (plan.checklist?.report ?? "")
         } catch PlayGoalJournal.InputError.changedChecklist {
             throw MCPError.invalidParams("The checklist changed. Read list_saved_tasks again before updating it.")
         }

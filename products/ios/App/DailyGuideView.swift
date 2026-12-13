@@ -17,6 +17,7 @@ struct DailyGuideView: View {
     @State private var failure: String?
     @State private var checklist: DailyGuide.Checklist?
     @State private var replacing = false
+    @State private var addedSummary: String?
     @State private var saveError: String?
     @State private var saving = false
 
@@ -41,6 +42,7 @@ struct DailyGuideView: View {
                     SavedChecklistView(journal: journal, scope: scope, checklist: checklist, sample: sample)
                 }
             }
+            if let addedSummary { Text(addedSummary).font(.footnote) }
             if let guide {
                 if let notice = guide.offlineNotice { Text(notice).font(.footnote) }
                 if !openIDs.isEmpty { activities(guide).id("selection") }
@@ -79,10 +81,12 @@ struct DailyGuideView: View {
                             Text(item.action).font(.headline)
                             Text(item.details).foregroundStyle(.secondary)
                             Button(selected ? "Remove from this visit" : "Add to this visit") {
+                                addedSummary = nil
                                 if selected { openIDs.removeAll { $0 == item.id } }
                                 else { openIDs.append(item.id) }
                             }
                             .buttonStyle(.borderless)
+                            .disabled(saving)
                             .accessibilityLabel((selected ? "Remove " : "Add ") + item.label)
                         }
                     }
@@ -155,13 +159,27 @@ struct DailyGuideView: View {
             }
             let selection = DailyGuide.Checklist(guide: guide, openIDs: openIDs)
             if selection.entries != checklist?.entries || checklist.map({ !Calendar.current.isDateInToday($0.savedAt) }) == true {
+                if let checklist {
+                    Button("Add to saved checklist") {
+                        let next = checklist.addingMissing(from: guide, openIDs: openIDs)
+                        let count = next.entries.count - checklist.entries.count
+                        if count > 0 { save(next, added: count) }
+                        else {
+                            openIDs.removeAll()
+                            addedSummary = "Matching tasks are already on your checklist. Checkmarks kept."
+                        }
+                    }
+                    .disabled(saving)
+                    Text("Keeps earlier tasks and checkmarks from \(checklist.savedAt.formatted()). Matching counters stay as saved.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 Button(checklist == nil ? "Save checklist" : "Replace saved checklist") {
                     if checklist != nil { replacing = true }
-                    else { save(guide) }
+                    else { save(selection) }
                 }
                 .disabled(saving)
                 .confirmationDialog("Replace your saved tasks and checkmarks?", isPresented: $replacing, titleVisibility: .visible) {
-                    Button("Replace checklist", role: .destructive) { save(guide) }
+                    Button("Replace checklist", role: .destructive) { save(selection) }
                 }
             }
             if let checklist {
@@ -176,14 +194,18 @@ struct DailyGuideView: View {
         }
     }
 
-    private func save(_ guide: DailyGuide) {
-        let selection = DailyGuide.Checklist(guide: guide, openIDs: openIDs)
+    private func save(_ selection: DailyGuide.Checklist, added: Int? = nil) {
+        let previous = checklist
         saving = true
         Task {
             defer { saving = false }
             do {
-                try await journal.saveChecklist(selection, replacing: checklist, in: scope)
+                try await journal.saveChecklist(selection, replacing: previous, in: scope)
                 checklist = selection
+                if let added {
+                    openIDs.removeAll()
+                    addedSummary = (added == 1 ? "Added one new task." : "Added \(added) new tasks.") + " Earlier checkmarks kept."
+                } else { addedSummary = nil }
             } catch {
                 saveError = "Couldn’t save this checklist. Reopen Daily tasks to check the current plan."
             }

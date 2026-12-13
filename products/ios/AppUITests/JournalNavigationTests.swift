@@ -81,6 +81,19 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Reopen Footprints · Garden day · Set 1"].tap()
         XCTAssertTrue(done.waitForExistence(timeout: 5))
         XCTAssertTrue(comparison.waitForExistence(timeout: 5))
+        done.tap()
+        XCTAssertTrue(app.staticTexts["All selected tasks are checked off."].waitForExistence(timeout: 5))
+        goBack(in: app)
+        openJournalRow("Add Footprints · Garden day · Set 2", in: app)
+        app.buttons["Selected (2)"].tap()
+        let extend = app.buttons["Add to saved checklist"]
+        guard extend.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        extend.tap()
+        for _ in 0..<2 where !saved.isHittable { list.swipeDown() }
+        XCTAssertTrue(app.staticTexts["Added one new task. Earlier checkmarks kept."].waitForExistence(timeout: 5))
+        saved.tap()
+        XCTAssertTrue(app.buttons["Mark done Footprints · Garden day · Set 2"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Reopen Footprints · Garden day · Set 1"].exists)
     }
 
     func testCheckOneBoardAndUndoOnThePlanet() {

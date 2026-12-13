@@ -29,6 +29,36 @@ final class OfflineGuideTests: XCTestCase {
         return CatalogueReader(session: URLSession(configuration: config))
     }
 
+    func testAddGuideCountersToAHandwrittenListWithoutResettingCheckmarks() async throws {
+        let guide = try await DailyGuide.load(using: reader())
+        let start = Date(timeIntervalSince1970: 0)
+        let typed = try DailyGuide.Checklist(adding: "Water the pear trees", on: .mingle, setNumber: nil, to: nil, at: start)
+        let first = try XCTUnwrap(typed.entries.first)
+        let checked = typed.changing(first.id, done: true)
+        let selected = guide.search("Water the pear trees").map(\.id)
+        let extended = checked.addingMissing(from: guide, openIDs: selected)
+        let restored = try JSONDecoder().decode(DailyGuide.Checklist.self, from: JSONEncoder().encode(extended))
+        XCTAssertEqual(restored.savedAt, start)
+        XCTAssertEqual(restored.entries.count, 2)
+        XCTAssertEqual(restored.completed, checked.completed)
+        XCTAssertEqual(restored.entries.first, first)
+        XCTAssertEqual(restored.addingMissing(from: guide, openIDs: selected), restored)
+        XCTAssertTrue(restored.report.contains("Saved reference from 2026-03-02T10:00:00Z"))
+        XCTAssertEqual(Snowfall.Footprints(restored.open)?.potential, 2)
+        let added = try XCTUnwrap(restored.open.first?.tasks.first)
+        XCTAssertEqual(added.board, .footprints)
+        XCTAssertNotEqual(restored.taskID(for: added), restored.taskID(for: first))
+        let removed = try XCTUnwrap(restored.removing(added.id))
+        XCTAssertNil(removed.offlineNotice)
+        let again = removed.addingMissing(from: guide, openIDs: selected)
+        let fresh = try XCTUnwrap(again.open.first?.tasks.first)
+        XCTAssertNotEqual(restored.taskID(for: added), again.taskID(for: fresh))
+
+        let unspecified = try DailyGuide.Checklist(adding: "Garden day", on: .footprints, setNumber: nil, to: checked)
+        XCTAssertEqual(unspecified.addingMissing(from: guide, openIDs: selected), unspecified)
+        XCTAssertThrowsError(try DailyGuide.Checklist(adding: "garden day", on: .footprints, setNumber: 1, to: unspecified))
+    }
+
     func testDatedPublicTablesReachLocalToolsAndTheSavedChecklist() async throws {
         let reader = try reader()
         let table = try await DailyGuide.load(using: reader)

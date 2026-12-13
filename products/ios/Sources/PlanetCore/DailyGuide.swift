@@ -45,14 +45,20 @@ public struct DailyGuide: Decodable, Sendable {
     }
 
     public struct Entry: Identifiable, Codable, Equatable, Sendable {
-        public let id: Int
+        public fileprivate(set) var id: Int
         public let board: Board
         public let title, action, note, prizes: String
         public let archiboos: Int?
         // Earlier saved lists can contain one counter covering several listed sets.
         public let sets: [Int]
-        // A handwritten task can reuse a removed row number, never its assistant-facing ID.
+        // An appended task can reuse a removed row number, never its assistant-facing ID.
         fileprivate var reportID: UUID?
+        fileprivate var addedReferenceDate: Date?
+
+        fileprivate func overlaps(_ board: Board, title: String, sets: [Int]) -> Bool {
+            self.board == board && self.title.caseInsensitiveCompare(title) == .orderedSame
+                && (self.sets.isEmpty || sets.isEmpty || self.sets.contains(where: sets.contains))
+        }
 
         public var label: String {
             let suffix = sets.isEmpty ? "" : " · Set " + sets.map(String.init).joined(separator: ", ")
@@ -185,7 +191,11 @@ public struct DailyGuide: Decodable, Sendable {
     public struct Checklist: Codable, Equatable, Sendable {
         public let savedAt: Date
         private let referenceDate: Date?
-        public var offlineNotice: String? { DailyGuide.notice(referenceDate) }
+        public var offlineNotice: String? {
+            let dates = Set(entries.compactMap { $0.reportID == nil ? referenceDate : $0.addedReferenceDate })
+            guard !dates.isEmpty else { return nil }
+            return dates.sorted().compactMap { DailyGuide.notice($0) }.joined(separator: "\n")
+        }
         public private(set) var entries: [Entry]
         public private(set) var completed: Set<Int> = []
 
@@ -210,21 +220,39 @@ public struct DailyGuide: Decodable, Sendable {
         public init(adding title: String, on board: Board, setNumber: Int?, to previous: Self?, at date: Date = .now) throws {
             let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty, (setNumber ?? 1) > 0 else { throw ReportError.invalid }
-            let existing = previous?.entries ?? []
-            guard !existing.contains(where: { entry in
-                entry.board == board && entry.title.caseInsensitiveCompare(name) == .orderedSame
-                    && (setNumber.map { entry.sets.contains($0) } ?? true)
-            }) else { throw ReportError.duplicate }
-            let used = Set(existing.map(\.id))
-            var id = 0
-            while used.contains(id) { id += 1 }
-            let entry = Entry(id: id, board: board, title: name, action: "Check “\(name)” in game.",
-                              note: "Entered by you. Check the objective and rewards in game.", prizes: "",
-                              archiboos: nil, sets: setNumber.map { [$0] } ?? [], reportID: UUID())
             savedAt = previous?.savedAt ?? date
             referenceDate = previous?.referenceDate
-            entries = existing + [entry]
+            entries = previous?.entries ?? []
             completed = previous?.completed ?? []
+            let sets = setNumber.map { [$0] } ?? []
+            guard !entries.contains(where: { $0.overlaps(board, title: name, sets: sets) }) else {
+                throw ReportError.duplicate
+            }
+            entries.append(Entry(id: availableID, board: board, title: name, action: "Check “\(name)” in game.",
+                                 note: "Entered by you. Check the objective and rewards in game.", prizes: "",
+                                 archiboos: nil, sets: sets, reportID: UUID()))
+        }
+
+        private var availableID: Int {
+            let used = Set(entries.map(\.id))
+            var id = 0
+            while used.contains(id) { id += 1 }
+            return id
+        }
+
+        /// Preserve earlier reports, including checked counters and their original guide facts.
+        public func addingMissing(from guide: DailyGuide, openIDs: [Int]) -> Self {
+            var next = self
+            for var item in guide.selection(openIDs) {
+                guard !next.entries.contains(where: { $0.overlaps(item.board, title: item.title, sets: item.sets) }) else {
+                    continue
+                }
+                item.id = next.availableID
+                item.reportID = UUID()
+                item.addedReferenceDate = guide.referenceDate
+                next.entries.append(item)
+            }
+            return next
         }
 
         /// Removing the last counter clears this plan’s checklist.
