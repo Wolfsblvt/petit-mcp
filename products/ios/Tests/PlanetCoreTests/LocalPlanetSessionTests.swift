@@ -60,6 +60,32 @@ final class LocalPlanetSessionTests: XCTestCase {
         await personal.close()
     }
 
+    func testCoverageOpensEachContributingReadingOnceWithoutMixingPlanets() async throws {
+        let fixture = try XCTUnwrap(Bundle.module.url(forResource: "progress", withExtension: "json", subdirectory: "Fixtures"))
+        let cards = try JSONDecoder().decode([PlanetReading].self, from: Data(contentsOf: fixture))
+        let role = try XCTUnwrap(cards.first?.role)
+        let other = PlanetReading(role: .init(uid: role.uid, server: "other"), source: "Different server",
+                                  observedAt: .distantFuture, counters: ["profile.level": 22])
+        let session = try await LocalPlanetSession.open(for: role, readings: cards + [other])
+        let catalogue = try await session.catalogue()
+        let reply = try await catalogue.reply("get_reading_coverage", argumentsJSON: "{}")
+        XCTAssertEqual(reply.observations.map(\.latest), [cards[1], cards[0]])
+        XCTAssertTrue(reply.observations.allSatisfy { $0.earlier == nil })
+        XCTAssertTrue(reply.text.contains("Synthetic Chronicle · 2026-01-03T10:30:00Z\nProfile, Record card, Omnidex summary, Omnidex categories"), reply.text)
+        XCTAssertTrue(reply.text.contains("Synthetic Planet Card · 2026-01-03T10:00:00Z\nNeighbor list"), reply.text)
+        XCTAssertTrue(reply.text.contains("1 entry had no name."))
+        XCTAssertTrue(reply.text.contains("No saved data for Account activity"))
+        XCTAssertFalse(reply.text.contains("Different server"))
+        XCTAssertFalse(reply.text.contains("Orchard Friend"))
+        await session.close()
+
+        let empty = try await LocalPlanetSession.open(for: role, readings: [other])
+        let absent = try await empty.reply("get_reading_coverage")
+        XCTAssertTrue(absent.observations.isEmpty)
+        XCTAssertTrue(absent.text.contains("No saved readings"))
+        await empty.close()
+    }
+
     func testReadingSourceFiltersBothEndsBeforeChoosingTheDate() async throws {
         let role = PlanetReading.Role(uid: "1", server: "fixture")
         func reading(_ seconds: TimeInterval, _ source: String, _ count: Int) -> PlanetReading {
@@ -169,7 +195,7 @@ final class LocalPlanetSessionTests: XCTestCase {
         let role = try XCTUnwrap(cards.first?.role)
         let session = try await LocalPlanetSession.open(for: role, readings: cards)
         let choices = try await session.questions()
-        XCTAssertEqual(Set(choices.map(\.id)), ["plan_play_session", "list_play_goals", "list_saved_tasks", "list_collection_entries", "next_collection_visit", "get_collection_progress", "compare_planet_readings", "get_progress_timeline", "latest_planet_reading", "get_resident_roster", "compare_neighbor_rosters", "plan_neighbor_round", "get_crop_bag", "get_recorded_wallet"])
+        XCTAssertEqual(Set(choices.map(\.id)), ["plan_play_session", "list_play_goals", "list_saved_tasks", "list_collection_entries", "next_collection_visit", "get_collection_progress", "compare_planet_readings", "get_progress_timeline", "get_reading_coverage", "latest_planet_reading", "get_resident_roster", "compare_neighbor_rosters", "plan_neighbor_round", "get_crop_bag", "get_recorded_wallet"])
         let residents = try await session.answer("get_resident_roster")
         XCTAssertTrue(residents.contains("Synthetic Planet Card · 2026-01-03T10:00:00Z"))
         XCTAssertTrue(residents.contains("Orchard Friend"))
@@ -179,6 +205,10 @@ final class LocalPlanetSessionTests: XCTestCase {
         let currentRoster = try await updated.answer("get_resident_roster")
         XCTAssertTrue(currentRoster.contains("no resident entries"))
         XCTAssertFalse(currentRoster.contains("Orchard Friend"))
+        let coverage = try await updated.reply("get_reading_coverage")
+        XCTAssertEqual(coverage.observations.map(\.latest), [empty, cards[1]])
+        XCTAssertTrue(coverage.text.contains("no resident entries"))
+        XCTAssertFalse(coverage.text.contains("1 entry had no name."))
         await updated.close()
         let latestReply = try await session.reply("latest_planet_reading")
         XCTAssertNil(latestReply.observations.first?.earlier)

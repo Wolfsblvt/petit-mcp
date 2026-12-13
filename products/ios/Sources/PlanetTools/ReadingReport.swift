@@ -2,7 +2,7 @@ import Foundation
 import MCP
 import PlanetCore
 
-/// A comparison and its exact positions in the open session's newest-first reading list.
+/// A report and its exact positions in the open session's newest-first reading list.
 struct ReadingReport {
     let text: String
     var earlierIndex: Int?
@@ -16,6 +16,46 @@ struct ReadingReport {
             "source": ["type": "string"],
             "offset": ["type": "integer", "minimum": 0]]],
         annotations: .init(readOnlyHint: true, openWorldHint: false))
+
+    /// Keep each section with its own observation. A resident count is not a roster.
+    static func coverage(_ selected: [PlanetReading]) -> [Self] {
+        guard !selected.isEmpty else {
+            return [Self(text: "No saved readings for this planet. Save a Planet Card or import a readings file.")]
+        }
+        var sections: [Int: [String]] = [:]
+        var missing: [String] = []
+        @discardableResult
+        func latest(_ name: String, matching includes: (PlanetReading) -> Bool) -> Int? {
+            guard let index = selected.firstIndex(where: includes) else {
+                missing.append(name)
+                return nil
+            }
+            sections[index, default: []].append(name)
+            return index
+        }
+        latest("Profile") { $0.counters.keys.contains { $0.hasPrefix("profile.") } }
+        latest("Account activity") { !$0.activity.isEmpty }
+        latest("Record card") { $0.counters.keys.contains { $0.hasPrefix("record_card.") } }
+        latest("Omnidex summary") { reading in
+            reading.counters.keys.contains { $0.hasPrefix("omnidex.") && !$0.hasPrefix("omnidex.categories.") }
+        }
+        latest("Omnidex categories") { $0.counters.keys.contains { $0.hasPrefix("omnidex.categories.") } }
+        let rosterIndex = latest("Neighbor list") { $0.roster != nil }
+
+        var reports = [Self(text: "Latest saved reading for each section. These dates don’t confirm a live connection.")]
+        for (index, names) in sections.sorted(by: { $0.key < $1.key }) {
+            let reading = selected[index]
+            var line = "\(reading.source) · \(reading.observedAt.ISO8601Format())\n" + names.joined(separator: ", ")
+            if index == rosterIndex, let roster = reading.roster, !roster.coverage.isEmpty {
+                line += "\n" + roster.coverage
+            }
+            reports.append(Self(text: line, latestIndex: index))
+        }
+        if !missing.isEmpty {
+            reports.append(Self(text: "No saved data for " + missing.joined(separator: ", ") + "."))
+        }
+        return reports
+    }
 
     /// Filter the source before finding the baseline. Retain original indices even for tied dates.
     static func reports(_ selected: [PlanetReading], arguments: [String: Value], history: Bool) throws -> [Self] {

@@ -268,6 +268,10 @@ public struct LocalPlanetSession: Sendable {
             if case .int(let second) = metadata?[Self.priceChangeKey] {
                 nextPriceChange = Date(timeIntervalSince1970: TimeInterval(second))
             }
+            if name == "get_reading_coverage",
+               case .int(let index) = metadata?[Self.latestKey], readings.indices.contains(index) {
+                observations.append(ReadingEvidence(earlier: nil, latest: readings[index]))
+            }
             if name == "compare_planet_readings" || name == ReadingReport.timeline.name,
                case .int(let earlier) = metadata?[Self.earlierKey], readings.indices.contains(earlier),
                case .int(let latest) = metadata?[Self.latestKey], readings.indices.contains(latest) {
@@ -439,6 +443,9 @@ public struct LocalPlanetSession: Sendable {
                                "properties": ["since": ["type": "string", "format": "date-time"], "source": ["type": "string"]]],
                  annotations: .init(readOnlyHint: true, openWorldHint: false)),
             ReadingReport.timeline,
+            Tool(name: "get_reading_coverage", title: "How fresh are my planet readings?",
+                 description: "See which sections are available for this planet and the latest saved source and date for each. Does not check sign-in or refresh the game.",
+                 inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "latest_planet_reading", title: "What’s in my latest planet reading?",
                  description: "Read the latest saved profile, resident and Omnidex counters with their source and date. Includes registration, last login and status at observation when reported. Never infer current presence.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false))
@@ -647,9 +654,17 @@ public struct LocalPlanetSession: Sendable {
                 let metadata = request.name == CropBagTools.sale.name ? Self.replyMetadata(priceChange: nextChange()) : nil
                 return .init(content: [.text(text: report, annotations: nil, _meta: metadata)])
             }
-            if request.name == "compare_planet_readings" || request.name == ReadingReport.timeline.name {
-                let reports = try ReadingReport.reports(selected, arguments: request.arguments ?? [:],
+            if ["compare_planet_readings", ReadingReport.timeline.name, "get_reading_coverage"].contains(request.name) {
+                let reports: [ReadingReport]
+                if request.name == "get_reading_coverage" {
+                    guard request.arguments?.isEmpty != false else {
+                        throw MCPError.invalidParams("Coverage uses the selected planet and takes no arguments.")
+                    }
+                    reports = ReadingReport.coverage(selected)
+                } else {
+                    reports = try ReadingReport.reports(selected, arguments: request.arguments ?? [:],
                                                         history: request.name == ReadingReport.timeline.name)
+                }
                 return .init(content: reports.map { report in
                     var fields: [String: Value] = [:]
                     if let from = report.earlierIndex { fields[Self.earlierKey] = .int(from) }

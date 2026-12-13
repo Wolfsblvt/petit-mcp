@@ -611,6 +611,12 @@ private struct SavedReadingView: View {
                 NavigationLink("Compare with another reading") { ReadingBrowser(cards: timeline, comparing: card) }
             }
             ProfileActivitySection(activity: card.activity)
+            if let roster = card.roster {
+                Section("Neighbors listed at this reading") {
+                    ForEach(roster.names, id: \.self) { name in Text(name) }
+                    if !roster.coverage.isEmpty { Text(roster.coverage).foregroundStyle(.secondary) }
+                }
+            }
             ForEach(card.counters.keys.sorted(), id: \.self) { key in
                 LabeledContent(PlanetReading.counterLabel(key), value: String(card.counters[key, default: 0]))
             }
@@ -1068,7 +1074,17 @@ struct JournalAnswerLinks: View {
                             }
                         }
                     } else {
-                        NavigationLink("Open this reading") { SavedReadingView(card: evidence.latest) }
+                        NavigationLink {
+                            SavedReadingView(card: evidence.latest)
+                        } label: {
+                            VStack(alignment: .leading) {
+                                Text("Open this reading")
+                                if observations.count > 1 {
+                                    Text("\(evidence.latest.source) · \(evidence.latest.observedAt.formatted())")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
                     }
                 }
             }

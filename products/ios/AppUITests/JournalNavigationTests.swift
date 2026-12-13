@@ -1350,7 +1350,7 @@ final class JournalNavigationTests: XCTestCase {
                                                            "Visit the pond", "7 min left")).firstMatch
         XCTAssertTrue(updated.waitForExistence(timeout: 10), app.debugDescription)
         app.buttons["Close answer"].tap()
-        app.buttons["What’s in my latest planet reading?"].tap()
+        openJournalRow("What’s in my latest planet reading?", in: app)
         let level = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Profile · Level: 5")).firstMatch
         XCTAssertTrue(level.waitForExistence(timeout: 10))
         app.buttons["Open this reading"].tap()
@@ -1387,6 +1387,25 @@ final class JournalNavigationTests: XCTestCase {
         let changes = app.descendants(matching: .any)
         XCTAssertTrue(changes.matching(NSPredicate(format: "label CONTAINS %@", "6 → 7")).firstMatch.exists)
         XCTAssertFalse(changes.matching(NSPredicate(format: "label CONTAINS %@", "Synthetic Chronicle")).firstMatch.exists)
+    }
+
+    func testOpenTheOlderRosterSourceFromReadingCoverage() {
+        let app = XCUIApplication()
+        openSamplePlanet(in: app)
+        openJournalRow("Ask about this planet", in: app)
+        guard app.buttons["What should I do next?"].waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        openJournalRow("How fresh are my planet readings?", in: app)
+        let report = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                         "Omnidex categories", "Neighbor list")).firstMatch
+        guard report.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        let roster = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                      "Open this reading", "Synthetic Planet Card")).firstMatch
+        if !roster.isHittable { report.swipeUp() }
+        guard roster.waitForExistence(timeout: 5), roster.isHittable else { return XCTFail(app.debugDescription) }
+        roster.tap()
+        XCTAssertTrue(app.navigationBars["Synthetic Planet Card"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Orchard Friend"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["1 entry had no name."].exists)
     }
 
     func testFollowTheSampleTimelineIntoTheEarlierPair() {
