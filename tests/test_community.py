@@ -637,7 +637,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 pond = {"id": "critter.8", "name": "Pond fish", "kind": "critter", "spawn": [{"hours": [[6, 18]]}]}
                 with patch("petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": [pond]},
                                                                     {"status": "ok", "data": []}]) as public_lookup:
-                    outing = await answer(reader, "plan_creature_outing", {**role, "planet_hour": 14})
+                    result = await self.call(reader, "plan_creature_outing", {**role, "planet_hour": 14})
+                    outing = result["structuredContent"]
+                    self.assertEqual(outing["role"], role)
+                    self.assertEqual(outing["offset"], 0)
                     self.assertEqual(outing["targets"][0]["player_note"], "Try my pond")
                     self.assertEqual(outing["targets"][0]["fit"], "matches")
                     self.assertEqual((await answer(bob, "plan_creature_outing", role))["targets"], [])

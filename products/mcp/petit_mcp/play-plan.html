@@ -216,10 +216,59 @@
     }
     document.getElementById("apply-outing").addEventListener("click", () => checkOuting(0));
     document.getElementById("clear-outing").addEventListener("click", () => choose("the rest of this visit", {creature_outing: null}));
-    function appendCatchClues(block, outing) {
+    function compareIslets(outing, role) {
+      const panel = element("div", "");
+      const button = element("button", "Compare " + outing.islet_count + " islets", "goal-choice");
+      button.type = "button";
+      const status = element("p", "", "source");
+      status.setAttribute("role", "status");
+      const list = element("ol", "");
+      list.hidden = true;
+      panel.append(button, status, list);
+      button.onclick = () => {
+        if (list.childElementCount) {
+          list.hidden = !list.hidden;
+          button.textContent = list.hidden ? "Show islets" : "Hide islets";
+          return;
+        }
+        status.textContent = "Checking islets…";
+        const args = {...outing.report, ...role};
+        if (toolArguments.language) args.language = toolArguments.language;
+        readCardTool("plan_creature_outing", args, trip => {
+          const stops = trip?.islet_stops?.stops;
+          if (!samePlanet(trip?.role, role) || trip.offset !== (args.offset ?? 0) ||
+              !matchesOuting({...trip.conditions, offset: trip.offset}, args) ||
+              trip.islet_stops?.status !== "ok" || !Array.isArray(stops) || !Array.isArray(trip.targets)) {
+            status.textContent = "Couldn’t confirm the islets for this outing. Try again.";
+            return;
+          }
+          const names = new Map(trip.targets.map(row => [row.entry_id, row.name]));
+          if (!stops.length || stops.some(stop => !Array.isArray(stop?.targets) || !stop.targets.length || !Array.isArray(stop.matching_conditions) ||
+              !stop.targets.every(id => names.has(id)))) {
+            status.textContent = "The list has changed. Check wanted creatures again.";
+            return;
+          }
+          for (const stop of stops) {
+            const line = element("li", stop.name || stop.id);
+            const fits = stop.targets.filter(id => stop.matching_conditions.includes(id));
+            const possible = stop.targets.filter(id => !stop.matching_conditions.includes(id));
+            if (fits.length) line.append(element("p", "Fits your report · " + fits.map(id => names.get(id)).join(", ")));
+            if (possible.length) line.append(element("p", "Check conditions · " + possible.map(id => names.get(id)).join(", ")));
+            if (stop.listed_unlock) line.append(element("p", "Access · " + stop.listed_unlock, "source"));
+            list.append(line);
+          }
+          status.textContent = "Possible stops for this page. Confirm access and sightings in game.";
+          button.textContent = "Hide islets";
+          list.hidden = false;
+        });
+      };
+      return panel;
+    }
+    function appendCatchClues(block, outing, role) {
       if (outing.stop?.unlock) block.append(element("p", "Access · " + outing.stop.unlock));
       for (const note of outing.field_notes ?? []) block.append(element("p", note));
       if (outing.stop?.possible?.length) block.append(element("p", "Check conditions · " + outing.stop.possible.join(", ")));
+      if (role && outing.islet_count > 1) block.append(compareIslets(outing, role));
     }
     function outingPreview(outing, role) {
       const area = element("div", "", "options");
@@ -249,7 +298,7 @@
             }
             result.replaceChildren(element("h3", label + " · " + move.action),
               element("p", "If the other conditions hold. Your current plan stays the same.", "source"));
-            appendCatchClues(result, plan);
+            appendCatchClues(result, plan, role);
           }});
           send({id, method: "tools/call", params: {name: toolName, arguments: args}});
         });
@@ -1237,7 +1286,7 @@
         const hour = report.planet_hour == null ? "" : report.planet_hour + ":00";
         const summary = [report.weather, report.season, hour, report.biome?.replace("planetoid.", "")].filter(Boolean);
         if (summary.length) block.append(element("p", summary.join(" · "), "source"));
-        appendCatchClues(block, outing);
+        appendCatchClues(block, outing, hostCapabilities.serverTools && toolArguments && collectionPlanet(plan));
         if (outing.outside.length) block.append(element("p", "Outside these conditions · " + outing.outside.join(", "), "source"));
         if (hostCapabilities.serverTools && toolArguments !== null && plan.matching_planets?.length === 1 &&
             (outing.next_check || outing.next_islet_check)) {

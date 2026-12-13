@@ -363,20 +363,24 @@ class TerminalPlan(unittest.TestCase):
                "spawn": [{"weather": ["rain"], "hours": [[18, 6]], "biomes": [{"id": "planetoid.starsea"}]}]}
         tables = {"/critter": [koi], "/entities": [koi], "/islet": [
             {"kind": "islet", "id": "islet.1", "name": "Lake", "creatures": [{"id": "critter.1"}],
-             "unlock": {"game": "Find the dock"}}]}
+             "unlock": {"game": "Find the dock"}},
+            {"kind": "islet", "id": "islet.2", "name": "Coral Cove", "creatures": [{"id": "critter.1"}],
+             "unlock": {"game": "Take the ferry"}}]}
 
         def public(path, **params):
             self.assertNotIn("critter.3", str(params))
             self.assertNotIn("my private clue", str(params))
             return {"status": "ok", "data": tables[path]}
 
-        commands = ["want koi", "1", "outing rain 0", "outing dry rain", "outing 24", "10",
+        commands = ["want koi", "1", "outing rain 0", "outing stops", "outing dry rain", "outing 24", "10",
                     "outing rain 12", "outing off", "wanted", "caught koi", "1", "caught snail", "1", "want koi", "1", ""]
         with patch("builtins.input", side_effect=commands), patch("petit_mcp.catalogue.fetch", side_effect=public):
             output = self.run_plan("--interactive", "--uid", "42", "--server", "one")
         self.assertIn("Marked Rain Koi wanted.", output)
         self.assertIn("Check Lake for Rain Koi.", output)
         self.assertIn("Rain Koi · Inland river · Shadow size Large", output)
+        self.assertIn("Type 'outing stops' to compare 2 islets.", output)
+        self.assertIn("Coral Cove\n  Fits your report: Rain Koi\n  Access: Take the ferry", output)
         self.assertIn("Access: Find the dock", output)
         self.assertIn("Try Rain Koi at 19:00 today in game if the other conditions hold.", output)
         self.assertIn("Check Lake for Rain Koi. Access: Find the dock", output)

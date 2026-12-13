@@ -15,7 +15,7 @@ from mcp.client.stdio import stdio_client
 from petit_mcp import daily_tasks, farming, hunting, omnidex_rewards, price_history, seed_shopping, shop_stock, snowfall
 from petit_mcp.harvest import HarvestStack
 from petit_mcp.journal import Journal
-from petit_mcp.server import plan_snowfall_keepsake, what_should_i_do_next
+from petit_mcp.server import plan_creature_outing, plan_snowfall_keepsake, what_should_i_do_next
 
 
 def save_visits(state):
@@ -708,10 +708,12 @@ async def browser_specimen():
                             "spawn": [{"weather": ["rain"], "hours": [[18, 6]],
                                        "biomes": [{"id": hunting.STARSEA_ISLETS}]}]}
                     lake = {"kind": "islet", "id": "islet.1", "name": "Lake", "creatures": [fish]}
-                    tables = {"/critter": [fish], "/islet": [lake]}
+                    cove = {**lake, "id": "islet.2", "name": "Coral Cove", "unlock": {"game": "Take the ferry"}}
+                    tables = {"/critter": [fish], "/islet": [lake, cove]}
                     with patch.dict(os.environ, {"PETIT_STATE_DIR": state}), patch(
                             "petit_mcp.catalogue.fetch", side_effect=lambda path, **k: {"status": "ok", "data": tables[path]}):
                         trip = await what_should_i_do_next(**planets[0], creature_outing=hunting.Outing(**conditions))
+                        directory = await plan_creature_outing(**planets[0], **conditions)
                     await deliver(id=await page.evaluate("requests[2].id"), result={"structuredContent": trip})
                     await frame.get_by_role("heading", name="Check Lake for Pond fish.").wait_for()
                     await frame.get_by_text("Pond fish · Inland river · Shadow size Large", exact=True).wait_for()
@@ -719,9 +721,27 @@ async def browser_specimen():
                     assert await page.evaluate("requests[3].params.structuredContent.creature_outing") == conditions
                     await frame.get_by_text("rain · 0:00").wait_for()
                     assert await frame.get_by_text("rain · 0:00").count() == 1
+                    compare = frame.get_by_role("button", name="Compare 2 islets")
+                    for index, response in enumerate([{**directory, "role": planets[1]},
+                                                       {**directory, "offset": 25}, directory], 4):
+                        await compare.click()
+                        await page.wait_for_function(f"requests.length === {index + 1}")
+                        request = await page.evaluate("requests.at(-1)")
+                        assert request["params"] == {"name": "plan_creature_outing", "arguments": {**planets[0], **conditions}}
+                        await deliver(id=request["id"], result={"structuredContent": response})
+                        if response is not directory:
+                            await frame.get_by_text("Couldn’t confirm the islets for this outing. Try again.").wait_for()
+                            assert not await frame.get_by_text("Access · Take the ferry").count()
+                    await frame.get_by_text("Access · Take the ferry").wait_for()
+                    assert await frame.get_by_text("Fits your report · Pond fish").count() == 2
+                    await frame.get_by_role("button", name="Hide islets").click()
+                    assert not await frame.get_by_text("Access · Take the ferry").is_visible()
+                    await frame.get_by_role("button", name="Show islets").click()
+                    await frame.get_by_text("Access · Take the ferry").wait_for()
+                    assert await page.evaluate("requests.length") == 7
                     await frame.get_by_role("button", name="42 · hill").click()
-                    await page.wait_for_function("requests.length === 5")
-                    assert await page.evaluate("requests[4].params.arguments") == {**planets[1], "creature_outing": None}
+                    await page.wait_for_function("requests.length === 8")
+                    assert await page.evaluate("requests[7].params.arguments") == {**planets[1], "creature_outing": None}
 
                     # A what-if check stays beside the original plan. It never replaces reported conditions.
                     await page.evaluate("window.requests=[]")

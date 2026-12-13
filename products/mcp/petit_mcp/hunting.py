@@ -295,6 +295,7 @@ async def include(suggestions: list[dict], page: dict, report: Outing, language:
     matched = [row for row in targets.values() if row["fit"] == "matches"]
     possible = [row for row in targets.values() if row["fit"] == "unconfirmed"]
     details = {"report": report.model_dump(exclude_none=True), "next_offset": trip["next_offset"],
+               "islet_count": len(stops),
                "catalogue_status": trip["catalogue"]["status"], "islet_status": trip["islet_stops"]["status"],
                "outside": [row["name"] for row in targets.values() if row["fit"] == "outside"]}
     advice = None

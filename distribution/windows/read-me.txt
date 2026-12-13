@@ -98,6 +98,8 @@ To find a creature, type want koi and choose a result by number. Try
 outing rain 22 if it is raining at 22:00 in game. The plan can suggest
 a later time and an islet. Type caught koi to record a discovery or
 wanted to see what remains. The weather and hour last for this visit.
+Type outing stops to compare the listed islets for the same page and
+conditions. Each stop separates catches that fit from those to check.
 
 On one saved planet, type collect to add a personal target or discovery.
 Enter its name, choose a category and add a clue if you like. Pick Wanted

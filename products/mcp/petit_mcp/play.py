@@ -21,7 +21,7 @@ from .progress import ReadingSource
 from .server import (GoalId, edit_goal, find_dishes_from_my_bag, forget_crop_watch, forget_ingredient_count, forget_neighbor_visit,
                      get_crop_price_history, get_market_observation, get_returning_player_brief, get_web_check_in,
                      journal, list_crop_watches, list_goals, list_ingredient_counts,
-                     list_neighbor_visits, plan_dish_discoveries, plan_harvest_sale, plan_neighbor_round,
+                     list_neighbor_visits, plan_creature_outing, plan_dish_discoveries, plan_harvest_sale, plan_neighbor_round,
                      plan_recipe_from_journal, plan_seed_shopping, plan_snowfall_keepsake,
                      record_bag_counts, record_named_bag_counts, record_neighbor_visit,
                      record_collection_entry, record_collection_page, save_goal, set_collection_state,
@@ -332,6 +332,8 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
                 lines.append("   Check conditions: " + ", ".join(map(plain, stop["possible"])))
             if trip["outside"]:
                 lines.append("   Outside these conditions: " + ", ".join(map(plain, trip["outside"])))
+            if interactive and trip.get("islet_count", 0) > 1:
+                lines.append(f"   Type 'outing stops' to compare {trip['islet_count']} islets.")
             if trip["next_offset"] is not None:
                 lines.append("   Type 'outing next' to check more wanted creatures.")
         for mark in rec.get("milestones", []):
@@ -1238,13 +1240,45 @@ def report_entry(role: dict, key: str, name: str, state: str, *, new_category: C
     return True
 
 
+def print_islets(trip: dict) -> None:
+    """Compare one page of catches without changing the visit or recording a sighting."""
+    directory = trip["islet_stops"]
+    if directory["status"] == "other_biome_selected":
+        print("This outing is on the mainland. Use 'outing starsea' for the islets.")
+        return
+    if directory["status"] not in {"ok", "no_eligible_catalogue_targets"} or (
+            not directory["stops"] and trip["catalogue"]["status"] not in {"ok", "no_catalogue_ids"}):
+        print("Couldn’t check the islets. Try 'outing stops' again later.")
+        return
+    if not directory["stops"]:
+        print("No islets listed for these wanted creatures and conditions.")
+        return
+    targets = {row["entry_id"]: plain(row["name"]) for row in trip["targets"]}
+    print("Possible islets for this page of wanted creatures. Confirm access and sightings in game.")
+    for stop in directory["stops"]:
+        print(plain(stop["name"] or stop["id"]))
+        fits = stop["matching_conditions"]
+        possible = [key for key in stop["targets"] if key not in fits]
+        if fits:
+            print("  Fits your report: " + ", ".join(targets[key] for key in fits))
+        if possible:
+            print("  Check conditions: " + ", ".join(targets[key] for key in possible))
+        if stop["listed_unlock"]:
+            print("  Access: " + plain(stop["listed_unlock"]))
+
+
 def session_outing(args: argparse.Namespace, query: str) -> bool:
     """Compare one visit's conditions, leaving saved goals and discovery state alone."""
     if query == "off":
         args.creature_outing = None
         return True
-    if len(matching_roles(args)) != 1:
+    roles = matching_roles(args)
+    if len(roles) != 1:
         print("Choose one saved planet before planning an outing.")
+        return False
+    if query == "stops":
+        report = args.creature_outing or hunting.Outing()
+        print_islets(asyncio.run(plan_creature_outing(**roles[0], **report.model_dump())))
         return False
     if query == "next":
         if args.creature_outing is None or args.next_outing is None:
