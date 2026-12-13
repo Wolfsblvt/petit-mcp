@@ -262,6 +262,8 @@ Use `outing rain 22` for a rainy 10 pm visit. Each new report replaces the previ
 
 On one saved planet, type `birthdays 2026-12-31` with the date shown in game. The plan checks residents from the dated Planet Card against the community catalogue. It sets aside matching gifts from your recorded bag before planning dishes and surplus. Use `birthdays off` to skip this check. Changing the in-game date starts a fresh round.
 
+For gift ideas at every remaining stop, type `round gifts`. The companion looks up public preferences on Miracle Parade and matches the names and counts locally. It previews one shared bag, with birthday stops first. It warns if you reported giving a matching item after counting it. This preview uses the full recorded bag and leaves your cooking and sale plans alone. Check those plans before you give anything away.
+
 Type `round` to see open stops by number. When you check birthdays, the numbered list puts those residents first. Check the names and event in game. After a visit, type `visited 1` or `visited 1 Pear Tart` in that list to record the visit and optional gift on this planet. The plan shows who’s left and who has a report for this round. Use `undo visit` at the main prompt to remove the latest report you just made. Goal undo and minutes stay separate.
 
 Reports stay in your journal. The round starts when you first record a visit from the list unless you supplied `--visits-since`. Closing the plan ends the filter. Update any gifts you used in `kitchen` before relying on your remaining counts. Reporting a visit releases its birthday reservation without subtracting stock.

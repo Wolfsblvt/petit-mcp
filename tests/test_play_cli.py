@@ -1133,6 +1133,34 @@ class TerminalPlan(unittest.TestCase):
         self.assertEqual([(r["name"], r["gift"]) for r in reports], [("Willow", "Pear Tart")])
         self.assertIn("item.1 | 1 |", self.run_plan("bag", "list"))
 
+    def test_round_gifts_uses_one_count_and_a_report_does_not_spend_it(self):
+        role = {"uid": "42", "server": "one"}
+        play.journal().remember({"role": role, "source": "card", "observed_at": "2026-03-01T10:00:00Z",
+                                 "facts": {"neighbors": {"entries": [{"name": "Vale"}, {"name": "Cove"}]}}})
+        play.journal().record_ingredient(**role, item_id="item.1", quantity=1, observed_at=datetime.fromisoformat("2026-03-01T10:00:00Z"))
+        table = [{"id": f"neighbor.{i}", "kind": "neighbor", "name": {"eng": name},
+                  "lovedGifts": [{"id": "item.1"}], "birthday": {"value": {"month": 3, "day": day}}}
+                 for i, (name, day) in enumerate([("Cove", 2), ("Vale", 1)])]
+        commands = ["birthdays 2026-03-01", "round gifts", "visited 1 Pear", "round gifts", "", ""]
+        with patch("builtins.input", side_effect=commands), patch(
+                "petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": table}) as fetch, patch(
+                "petit_mcp.catalogue.describe_items", return_value={"item.1": {"id": "item.1", "name": "Pear"}}):
+            output = self.run_plan("--interactive")
+        _, first, second = output.split("Gift preview |")
+        self.assertIn("1. Vale (birthday)\n      1 x Pear (loved)", first)
+        self.assertIn("2. Cove\n      The counted favorites are set aside", first)
+        self.assertIn("1. Cove\n      Recount Pear", second)
+        self.assertNotIn("Vale (birthday)", second)
+        self.assertNotIn("Vale", str(fetch.await_args_list))
+        self.assertIn("item.1 | 1 |", self.run_plan("bag", "list"))
+        self.assertEqual(play.list_neighbor_visits(**role)["visits"][0]["gift"], "Pear")
+        with patch("builtins.input", side_effect=["round", "", "round gifts", "visited 1", ""]), patch(
+                "petit_mcp.catalogue.fetch", return_value={"status": "source_unavailable"}) as offline:
+            output = self.run_plan("--interactive")
+        offline.assert_awaited_once()
+        self.assertIn("You can still record visits.", output)
+        self.assertIn("Recorded a visit to Cove", output)
+
     def test_round_requires_one_planet_and_cancel_does_not_save_a_visit(self):
         for server in ("one", "two"):
             play.journal().remember({"role": {"uid": "42", "server": server}, "source": "card",

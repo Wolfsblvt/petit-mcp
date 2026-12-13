@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from pydantic import TypeAdapter, ValidationError, validate_call
 
-from . import catalogue, daily_tasks, farming, gathering, hunting, omnidex_rewards, recipes, seed_shopping, visits
+from . import catalogue, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, recipes, seed_shopping, visits
 from .collection import Category
 from .harvest import ConflictingHarvest, Harvest, HarvestStack
 from .ingredients import BagCounts, PlanetRole
@@ -1968,7 +1968,36 @@ def session_birthdays(args: argparse.Namespace, value: str) -> bool:
     return True
 
 
-def session_round(args: argparse.Namespace, birthdays: dict | None) -> bool:
+def round_gifts(role: dict, names: list[str]) -> dict[str, str]:
+    """Pack exactly the displayed stops in birthday order, without sending their names to the catalogue."""
+    book = journal()
+    itinerary = {"suggestions": [{"name": name} for name in names]}
+    plan = asyncio.run(neighbors.pack_round(itinerary, book.ingredient_counts(**role), "eng", book.gift_times(**role)))
+    if plan["gift_status"] != "planned":
+        print("Couldn’t load the gift guide. You can still record visits.")
+        return {}
+    print("Gift preview | Miracle Parade favorites and this planet’s full recorded bag.")
+    print("Check eligibility in game. This preview does not reserve anything for cooking or sales.")
+    hints = {}
+    for stop in plan["suggestions"]:
+        if gift := stop.get("gift"):
+            item = plain(gift.get("name") or gift["id"])
+            hint = f"1 x {item} ({gift['reaction']}) | {gift['counted_quantity']} counted {observation_time(gift['counted_at'])}"
+            if gift.get("recount"):
+                hint = plain(gift["recount"]) + " " + hint
+        elif stop["gift_status"] == "recorded_stock_allocated_to_other_visits":
+            hint = "The counted favorites are set aside for other stops."
+        elif choices := stop.get("check_bag_for"):
+            hint = "Check your bag for " + plain(choices[0].get("name") or choices[0]["id"]) + "."
+        elif stop["gift_status"] == "recorded_favorites_empty":
+            hint = "Your last counts for these favorites were zero."
+        else:
+            hint = "Check preferences in game. No confirmed favorite."
+        hints[stop["name"]] = hint
+    return hints
+
+
+def session_round(args: argparse.Namespace, birthdays: dict | None, *, gifts: bool = False) -> bool:
     """Number a single snapshot so a report can only target a name the player just saw."""
     roles = matching_roles(args)
     if len(roles) != 1:
@@ -1988,9 +2017,12 @@ def session_round(args: argparse.Namespace, birthdays: dict | None) -> bool:
     for row in itinerary["already_visited_since"]:
         print("   Visited: " + plain(row["name"]) + " | " + observation_time(row["last_reported_visit"]["visited_at"]))
     remaining, special = visits.round_names(itinerary, birthdays)
+    hints = round_gifts(role, remaining) if gifts and remaining else {}
     options = {str(i): name for i, name in enumerate(remaining, 1)}
     for number, name in options.items():
         print(f"   {number}. {plain(name)}" + (" (birthday)" if name in special else ""))
+        if name in hints:
+            print("      " + hints[name])
     if not options:
         print("All named stops have visit reports this round.")
         return False
@@ -2126,6 +2158,7 @@ def session_help() -> None:
     print("Type 'seeds wheat 3, rice 2' to plan shopping, or 'seeds 20 / wheat 3' to budget 20 Dough.")
     print("Type 'kitchen' to count ingredients, plan dishes and price your surplus.")
     print("Type 'round' for Neighbor visits or 'birthdays YYYY-MM-DD' for the date shown in game.")
+    print("Type 'round gifts' to check listed favorites against one bag for the remaining stops.")
     print("Use 'want koi', 'wanted' or 'caught' for creatures. Try 'outing rain 22', 'outing for bridge' or 'outing off'.")
     print("Type 'collect' for one entry, 'collect list' for several or 'collection' to read your notes.")
     print("Try 'collection pond' to search names, categories and clues.")
@@ -2192,8 +2225,8 @@ def session_choice(args, first, remaining, reopen, plan: dict) -> str:
                 if session_birthdays(args, query.strip()):
                     return "refresh"
                 continue
-            if choice == "round":
-                if session_round(args, birthdays):
+            if choice in {"round", "round gifts"}:
+                if session_round(args, birthdays, gifts=choice == "round gifts"):
                     return "refresh"
                 continue
             if choice == "undo visit" and args.last_visit:
