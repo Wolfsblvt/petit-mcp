@@ -11,6 +11,7 @@ public struct RecipeRequirement: Codable, Equatable, Sendable {
     public let quantity: Int?
     public let choices: [RecipeIngredient]
     public let partial: Bool
+    public internal(set) var requiresGradeCheck: Bool?
 }
 
 public struct RecipePacking: Sendable {
@@ -243,11 +244,15 @@ extension RecipePacking {
         let headline = covered ? "Recorded counts cover \(target)." : "Check the ingredients for \(target) before selling."
         let summary = groups.map(\.label).joined(separator: ", ")
         let reminder = recheck.isEmpty ? nil : "Recheck " + recheck.sorted().joined(separator: ", ") + ". You may have used some for a recipe or gift."
+        let gradeCheck = requirements.contains { $0.requiresGradeCheck == true }
+            ? "Check the required grades in game. Counts alone can’t confirm them." : nil
         let nextAction = firstCheck ?? [groups.count > 1 ? "Recorded counts cover \(summary) together." : headline,
+                                        gradeCheck,
                                         station.map { "Check the \($0) for this dish." },
                                         oldestCount.map { "Oldest count used: \($0.ISO8601Format())." }]
             .compactMap { $0 }.joined(separator: " ")
         if let reminder { lines.insert(reminder, at: 0) }
+        if let gradeCheck { lines.insert(gradeCheck, at: 0) }
         return .init(covered: covered, report: ([headline] + lines).joined(separator: "\n"),
                      nextAction: reminder ?? nextAction, marketReserves: keep,
                      unresolvedMarketItems: unresolved.sorted(), gaps: gaps)

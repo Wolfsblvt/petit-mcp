@@ -259,6 +259,15 @@ private struct GatheringStopsView: View {
                 Section(guide.source) {
                     Text(guide.reminder).font(.footnote)
                 }
+                if let shopping = guide.shopping {
+                    Section {
+                        ForEach(shopping.lines.indices, id: \.self) { Text(shopping.lines[$0]) }
+                    } header: {
+                        Text(shopping.title)
+                    } footer: {
+                        Text(shopping.reminder)
+                    }
+                }
                 ForEach(guide.stops) { stop in
                     Section(stop.name) {
                         ForEach(stop.options.indices, id: \.self) { Text(stop.options[$0]) }
