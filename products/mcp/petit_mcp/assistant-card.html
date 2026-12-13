@@ -115,6 +115,11 @@
         for (const picker of document.querySelectorAll("#planet-picker, #source-picker, #shop-picker")) picker.disabled = Boolean(request);
       }
     }
+    function matchesOuting(report, requested) {
+      return report && (report.offset ?? 0) === (requested.offset ?? 0) &&
+        ["planet_hour", "weather", "season", "biome"].every(field => (report[field] ?? null) === (requested[field] ?? null));
+    }
+
     function matchesOrder(data, args) {
       const entries = Object.entries(args?.crops ?? {});
       return data?.status === "planned" && entries.length === data.seeds?.length &&
@@ -243,7 +248,8 @@
             (args.plot && !data.plot_plan?.plot) ||
             (args.birthdays_on && (!data.birthday_plan ||
               (data.birthday_plan.starting && data.birthday_plan.starting !== args.birthdays_on))) ||
-            (args.creature_outing && data.matching_planets?.length === 1 && !data.outing_plan?.report) ||
+            (args.creature_outing && data.matching_planets?.length === 1 &&
+              !matchesOuting(data.outing_plan?.report, args.creature_outing)) ||
             (toolName === "plan_seed_shopping" && !matchesOrder(data, args)) ||
             (args.seed_order && data.seed_plan?.status !== "duplicate_crop" &&
               !matchesOrder(data.seed_plan, {...args.seed_order, shop_label: data.shop_label})) ||

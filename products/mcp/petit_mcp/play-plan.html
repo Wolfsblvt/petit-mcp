@@ -195,6 +195,45 @@
     }
     document.getElementById("apply-outing").addEventListener("click", () => checkOuting(0));
     document.getElementById("clear-outing").addEventListener("click", () => choose("the rest of this visit", {creature_outing: null}));
+    function outingPreview(outing, role) {
+      const area = element("div", "", "options");
+      const result = element("div", "");
+      result.setAttribute("role", "status");
+      function addCheck(check, islet) {
+        if (!check) return;
+        const hour = String(check.planet_hour).padStart(2, "0") + ":00";
+        const when = hour + (check.next_day ? " tomorrow" : " today");
+        const label = (islet ? "Starsea at " : "") + when;
+        const button = element("button", "Preview " + label, "goal-choice");
+        button.type = "button";
+        button.addEventListener("click", () => {
+          const report = {...outing.report, planet_hour: check.planet_hour};
+          if (islet) report.biome = "planetoid.starsea";
+          const args = {uid: role.uid, server: role.server, creature_outing: report};
+          if (toolArguments.language) args.language = toolArguments.language;
+          result.textContent = "Checking " + label + "…";
+          const id = nextId++;
+          setPending({id, onSearch: data => {
+            const plan = data?.outing_plan;
+            const move = data?.recommendations?.find(row => row.creature_outing);
+            if (!move || data.matching_planets?.length !== 1 || !matchesPlanet(data, role) ||
+                !matchesOuting(plan?.report, report)) {
+              result.textContent = "Couldn’t check that outing. Try again.";
+              return;
+            }
+            result.replaceChildren(element("h3", label + " · " + move.action),
+              element("p", "If the other conditions hold. Your current plan stays the same.", "source"));
+            if (plan.stop?.unlock) result.append(element("p", "Access · " + plan.stop.unlock));
+            if (plan.stop?.possible?.length) result.append(element("p", "Check conditions · " + plan.stop.possible.join(", ")));
+          }});
+          send({id, method: "tools/call", params: {name: toolName, arguments: args}});
+        });
+        area.append(button);
+      }
+      addCheck(outing.next_check, false);
+      addCheck(outing.next_islet_check, true);
+      return [area, result];
+    }
     function showOuting(plan, editable) {
       const panel = byId("outing");
       panel.hidden = !editable;
@@ -742,6 +781,10 @@
         if (outing.stop?.unlock) block.append(element("p", "Access · " + outing.stop.unlock));
         if (outing.stop?.possible?.length) block.append(element("p", "Check conditions · " + outing.stop.possible.join(", ")));
         if (outing.outside.length) block.append(element("p", "Outside these conditions · " + outing.outside.join(", "), "source"));
+        if (hostCapabilities.serverTools && toolArguments !== null && plan.matching_planets?.length === 1 &&
+            (outing.next_check || outing.next_islet_check)) {
+          block.append(...outingPreview(outing, plan.matching_planets[0]));
+        }
       }
       const invite = row.snowfall_invitation;
       if (invite?.player_report) {

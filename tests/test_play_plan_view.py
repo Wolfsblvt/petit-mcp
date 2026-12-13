@@ -551,6 +551,39 @@ async def browser_specimen():
                     await page.wait_for_function("requests.length === 5")
                     assert await page.evaluate("requests[4].params.arguments") == {**planets[1], "creature_outing": None}
 
+                    # A what-if check stays beside the original plan. It never replaces reported conditions.
+                    await page.evaluate("window.requests=[]")
+                    report = {"weather": "rain", "season": "summer", "planet_hour": 12, "offset": 25}
+                    current = {"matching_planets": planets[:1],
+                               "recommendations": [{"action": "Look for Night fin.", "creature_outing": True}],
+                               "outing_plan": {"report": report, "outside": [],
+                                               "next_islet_check": {"planet_hour": 19, "next_day": False}}}
+                    await deliver(method="ui/notifications/tool-input",
+                                  params={"arguments": {**planets[0], "creature_outing": report, "minutes": 10}})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": current})
+                    preview = frame.get_by_role("button", name="Preview Starsea at 19:00 today")
+                    await preview.click()
+                    await page.wait_for_function("requests.length === 1")
+                    request = await page.evaluate("requests[0]")
+                    projected = {**report, "planet_hour": 19, "biome": "planetoid.starsea"}
+                    assert request["params"] == {"name": "what_should_i_do_next",
+                                                 "arguments": {**planets[0], "creature_outing": projected}}
+                    assert await preview.is_disabled()
+                    await deliver(id=request["id"], result={"structuredContent": current})
+                    await frame.get_by_text("Couldn’t check that outing. Try again.").wait_for()
+                    await preview.click()
+                    await page.wait_for_function("requests.length === 2")
+                    future = {"matching_planets": planets[:1],
+                              "recommendations": [{"action": "Check Cove for Night fin.", "creature_outing": True}],
+                              "outing_plan": {"report": projected, "outside": [], "stop": {"unlock": "Find the dock"}}}
+                    await deliver(id=await page.evaluate("requests[1].id"), result={"structuredContent": future})
+                    await frame.get_by_text("Starsea at 19:00 today · Check Cove for Night fin.").wait_for()
+                    await frame.get_by_text("Access · Find the dock").wait_for()
+                    assert await frame.locator("h1").inner_text() == "Look for Night fin."
+                    assert await outing.get_by_label("In-game hour").input_value() == "12"
+                    assert await page.evaluate("requests.map(r => r.method)") == ["tools/call", "tools/call"]
+                    assert await frame.locator("body").evaluate("b => b.scrollWidth <= b.clientWidth")
+
                     # A local round start skips an actual journal entry without sending the visit to the model.
                     saved = await client.call_tool("record_neighbor_visit", {
                         **planets[0], "name": "Rue", "visited_at": "2026-03-02T08:00:00Z"})

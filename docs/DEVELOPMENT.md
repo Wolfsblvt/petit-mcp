@@ -28,6 +28,8 @@ A matching window can put a catch ahead of ordinary goals. Uncertain stops stay 
 
 Include the in-game hour to see when to check again. For a night window of 18:00–06:00, a noon visit suggests 19:00 today. The planner skips uncertain boundary hours, holds the other reported conditions fixed and groups the earliest later matches on this page. If an islet fits that window, it names a stop, the catches to look for there and any listed access requirement. Check the weather again before you go. The time refers to your planet’s clock.
 
+Leave Location on **Any** to see a later Starsea opportunity even when the same creature is available on the mainland now. In an interactive card, tap **Preview** to check that hour for the same planet and page of wanted creatures. The preview keeps your season and weather. It leaves the original hour in the plan and sends no change to the assistant’s context.
+
 For a scriptable sequence, use a stable goal ID such as `garden`. Reusing an ID with `goal set` replaces that goal.
 
 ```sh

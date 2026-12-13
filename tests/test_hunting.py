@@ -146,6 +146,7 @@ class CreatureOuting(unittest.IsolatedAsyncioTestCase):
             self.assertCountEqual(check["names"], ["Night fish", "Mainland fish"])
             self.assertEqual(check["stop"]["targets"], ["Night fish"])
             self.assertEqual(check["stop"]["unlock"], "Find the dock")
+            self.assertNotIn("next_islet_check", plan["outing_plan"])
 
     def test_partial_weather_data_cannot_exclude_a_trip(self):
         for listed in (None, [], "rain", ["rain", None], ["rain", "mist"]):
@@ -185,7 +186,47 @@ class CreatureOuting(unittest.IsolatedAsyncioTestCase):
                  {"biomes": [{"id": hunting.STARSEA_ISLETS}], "hours": [[18, 6]]}]
         target = {"entry_id": "critter.1", "fit": "matches", "spawn": rules}
         with patch("petit_mcp.catalogue.fetch") as directory:
-            for biome in (None, "planetoid.hexia"):
-                result = await hunting.islet_stops([target], biome, None, 12, "eng")
-                self.assertEqual(result["stops"], [])
+            result = await hunting.islet_stops([target], "planetoid.hexia", None, 12, "eng")
+            self.assertEqual(result["stops"], [])
             directory.assert_not_awaited()
+
+        def public(path, **params):
+            fish = {"kind": "critter", "id": "critter.1", "spawn": rules}
+            place = {"kind": "islet", "id": "islet.cove", "name": "Cove", "creatures": [fish],
+                     "unlock": {"game": "Find the dock"}}
+            return {"status": "ok", "data": {"/entities": [fish], "/islet": [place]}[path]}
+
+        with TemporaryDirectory() as root, patch.dict("os.environ", {"PETIT_STATE_DIR": root}), \
+                patch("petit_mcp.catalogue.fetch", side_effect=public):
+            server.record_collection_entry("42", "one", "critter.1", "Night fin", "wanted")
+            trip = await server.plan_creature_outing("42", "one", planet_hour=12)
+            self.assertEqual(trip["islet_stops"]["stops"], [])
+            self.assertNotIn("next_check", trip)
+            self.assertEqual(trip["islet_stops"]["next_check"]["planet_hour"], 19)
+            plan = await server.what_should_i_do_next(creature_outing=hunting.Outing(planet_hour=12))
+            self.assertEqual(plan["recommendations"][0]["action"], "Look for Night fin.")
+            self.assertIn("Try Cove for Night fin at 19:00 today", plan["recommendations"][0]["reason"])
+            self.assertEqual(plan["outing_plan"]["next_islet_check"], {
+                "planet_hour": 19, "next_day": False,
+                "stop": {"name": "Cove", "targets": ["Night fin"], "unlock": "Find the dock"}})
+
+    async def test_next_islet_skips_unlisted_stops_and_keeps_an_earlier_mainland_check(self):
+        def creature(key, biome, start):
+            rule = {"biomes": [{"id": biome}], "hours": [[start, 12]], "weather": ["rain"]}
+            return {"kind": "critter", "id": key, "spawn": [rule]}
+
+        table = [creature("critter.1", "planetoid.hexia", 1),
+                 creature("critter.2", hunting.STARSEA_ISLETS, 2),
+                 creature("critter.3", hunting.STARSEA_ISLETS, 6)]
+        places = [{"kind": "islet", "id": "islet.lake", "name": "Lake", "creatures": table[2:]}]
+        page = {"entries": [{"entry_id": item["id"], "name": item["id"], "note": None, "observed_at": None}
+                            for item in table], "next_offset": None}
+        with patch("petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": table},
+                                                            {"status": "ok", "data": places}]):
+            trip = await hunting.outing(page, None, None, 22, "eng", "rain")
+        self.assertEqual(trip["next_check"], {"next_day": True, "planet_hour": 2, "targets": ["critter.1"]})
+        self.assertNotIn("next_stops", trip["islet_stops"])
+        later = trip["islet_stops"]["next_check"]
+        self.assertTrue(later["next_day"])
+        self.assertEqual(later["planet_hour"], 7)
+        self.assertEqual(later["stops"][0]["targets"], ["critter.3"])

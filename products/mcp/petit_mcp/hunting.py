@@ -132,17 +132,20 @@ async def islet_stops(targets: list[dict], biome: str | None, season: Season | N
     if biome is not None and biome != STARSEA_ISLETS:
         return {"status": "other_biome_selected", "stops": []}
     eligible = {}
-    upcoming = {}
+    windows = {}
     for row in targets:
-        if later and row["entry_id"] in later["targets"]:
-            # The next matching window can be mainland-only, even for an islet creature.
-            if condition_fit(row["spawn"], STARSEA_ISLETS, season, later["planet_hour"], weather) == "matches":
-                upcoming[row["entry_id"]] = "matches"
-        if PUBLIC_ID.fullmatch(row["entry_id"]) and row["fit"] != "outside":
-            fit = condition_fit(row["spawn"], STARSEA_ISLETS, season, hour, weather)
-            if fit != "outside":
-                eligible[row["entry_id"]] = fit
-    if not eligible and not upcoming:
+        key = row["entry_id"]
+        if not PUBLIC_ID.fullmatch(key):
+            continue
+        fit = condition_fit(row["spawn"], STARSEA_ISLETS, season, hour, weather)
+        if fit != "outside":
+            eligible[key] = fit
+        # A creature may already be available on the mainland but only visit an islet at night.
+        if hour is not None and fit != "matches" and row["spawn"]:
+            check = next_check(row["spawn"], STARSEA_ISLETS, season, hour, weather)
+            if check:
+                windows.setdefault((check["next_day"], check["planet_hour"]), {})[key] = "matches"
+    if not eligible and not windows:
         return {"status": "no_eligible_catalogue_targets", "stops": []}
     source = await catalogue.fetch("/islet", langs=language)
     if source["status"] != "ok":
@@ -151,8 +154,17 @@ async def islet_stops(targets: list[dict], biome: str | None, season: Season | N
     if not isinstance(rows, list):
         return {"status": "source_schema_changed", "source": catalogue.SOURCE, "stops": []}
     result = {**source, "stops": rank_stops(rows, eligible, language)}
-    if upcoming:
-        result["next_stops"] = rank_stops(rows, upcoming, language)
+    if later:
+        shared = windows.get((later["next_day"], later["planet_hour"]), {})
+        upcoming = {key: shared[key] for key in later["targets"] if key in shared}
+        if upcoming:
+            result["next_stops"] = rank_stops(rows, upcoming, language)
+    for (next_day, when), candidates in sorted(windows.items()):
+        stops = rank_stops(rows, candidates, language)
+        if stops:
+            if not result.get("next_stops") or stops[0] != result["next_stops"][0]:
+                result["next_check"] = {"planet_hour": when, "next_day": next_day, "stops": stops}
+            break
     return result
 
 
@@ -231,6 +243,11 @@ async def include(suggestions: list[dict], page: dict, report: Outing, language:
                "outside": [row["name"] for row in targets.values() if row["fit"] == "outside"]}
     advice = None
     route = ""
+
+    def describe_stop(stop):
+        return {"name": stop["name"] or stop["id"], "targets": [targets[key]["name"] for key in stop["targets"]],
+                "unlock": stop["listed_unlock"]}
+
     if later := trip.get("next_check"):
         names = [targets[key]["name"] for key in later["targets"]]
         day = "tomorrow" if later["next_day"] else "today"
@@ -238,13 +255,19 @@ async def include(suggestions: list[dict], page: dict, report: Outing, language:
         advice = (f"Try {', '.join(names)} at {later['planet_hour']:02}:00 {day} in game "
                   "if the other conditions hold.")
         if next_stops := trip["islet_stops"].get("next_stops"):
-            stop = next_stops[0]
-            place = stop["name"] or stop["id"]
-            catches = [targets[key]["name"] for key in stop["targets"]]
-            details["next_check"]["stop"] = {"name": place, "targets": catches, "unlock": stop["listed_unlock"]}
-            route = f" Check {place} for {', '.join(catches)}."
-            if stop["listed_unlock"]:
-                route += " Access: " + stop["listed_unlock"]
+            stop = describe_stop(next_stops[0])
+            details["next_check"]["stop"] = stop
+            route = f" Check {stop['name']} for {', '.join(stop['targets'])}."
+            if stop["unlock"]:
+                route += " Access: " + stop["unlock"]
+    if island := trip["islet_stops"].get("next_check"):
+        stop = describe_stop(island["stops"][0])
+        day = "tomorrow" if island["next_day"] else "today"
+        details["next_islet_check"] = {"planet_hour": island["planet_hour"], "next_day": island["next_day"], "stop": stop}
+        route += (f" Try {stop['name']} for {', '.join(stop['targets'])} at {island['planet_hour']:02}:00 {day} in game "
+                  "if the other conditions hold.")
+        if stop["unlock"]:
+            route += " Access: " + stop["unlock"]
     source = "player collection journal"
     if trip["catalogue"]["status"] == "ok" or trip["islet_stops"]["status"] == "ok":
         source += " and Miracle Parade"
