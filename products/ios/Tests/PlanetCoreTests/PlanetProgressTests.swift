@@ -31,6 +31,37 @@ final class PlanetProgressTests: XCTestCase {
         }
     }
 
+    func testUnfinishedComparisonNeedsTheSameSourceAndBothCountsAtDifferentTimes() throws {
+        let role = PlanetReading.Role(uid: "1", server: "fixture")
+        let start = Date(timeIntervalSince1970: 0)
+        let counts = ["omnidex.categories.plants.collected": 3, "omnidex.categories.plants.total": 10,
+                      "omnidex.categories.creatures.collected": 0, "omnidex.categories.creatures.total": 5,
+                      "omnidex.categories.dishes.collected": 5, "omnidex.categories.dishes.total": 5,
+                      "omnidex.categories.clothing.collected": 2, "omnidex.categories.clothing.total": 10,
+                      "omnidex.categories.furniture.collected": 1, "omnidex.categories.furniture.total": 3]
+        var old = counts
+        old["omnidex.categories.clothing.total"] = 9
+        old["omnidex.categories.furniture.collected"] = nil
+        let first = PlanetReading(role: role, source: "Card", observedAt: start, counters: old)
+        func matches(_ source: String, _ seconds: TimeInterval) throws -> [String] {
+            let last = PlanetReading(role: role, source: source, observedAt: start.addingTimeInterval(seconds), counters: counts)
+            return try PlanetProgress(earlier: first, latest: last).unchangedUnfinished.map(\.category)
+        }
+        XCTAssertEqual(try matches("Card", 1), ["creatures", "plants"])
+        XCTAssertEqual(try matches("Card", 0), [])
+        XCTAssertEqual(try matches("Chronicle", 1), [])
+    }
+
+    func testDuplicateCategoryRowsCannotInventACompletePairOfCounts() throws {
+        let data = Data(#"""
+        {"role":{"uid":"1","server":"fixture"},"source":"Card","observed_at":"2026-01-03T10:00:00Z",
+         "facts":{"omnidex":{"categories":[{"type_id":2,"collected":3},{"type":"plants","total":10},
+                                           {"type_id":3,"collected":2,"total":8}]}}}
+        """#.utf8)
+        let reading = try JSONDecoder().decode(PlanetReading.self, from: data)
+        XCTAssertEqual(reading.counters, ["omnidex.categories.dishes.collected": 2, "omnidex.categories.dishes.total": 8])
+    }
+
     func testFirstMoveUsesOneDatedCategoryReadingAndNeverBorrowsAnotherPlanetsCounts() throws {
         let cards = try readings()
         let role = cards[0].role

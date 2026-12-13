@@ -17,6 +17,17 @@ public struct PlanetProgress: Sendable {
     public let onlyInEarlier: [String]
     public let onlyInLatest: [String]
 
+    /// Matching endpoints do not establish which activities happened in between.
+    public var unchangedUnfinished: [CollectionVisit] {
+        guard comparisonNote == nil, !latest.source.isEmpty,
+              let progress = OmnidexProgress(for: latest.role, in: [latest]) else { return [] }
+        return progress.unfinished(.leastComplete).filter { visit in
+            let prefix = "omnidex.categories.\(visit.category)"
+            return earlier.counters["\(prefix).collected"] == visit.collected
+                && earlier.counters["\(prefix).total"] == visit.total
+        }
+    }
+
     /// Two observations can disagree without establishing a change over time.
     public var comparisonNote: String? {
         if earlier.observedAt == latest.observedAt {

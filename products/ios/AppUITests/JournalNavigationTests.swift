@@ -1243,7 +1243,7 @@ final class JournalNavigationTests: XCTestCase {
         entry.tap()
         XCTAssertTrue(app.navigationBars["Synthetic Chronicle"].waitForExistence(timeout: 5))
         goBack(in: app)
-        let earlier = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic Planet Card")).firstMatch
+        let earlier = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic Planet Card")).element(boundBy: 1)
         if !earlier.isHittable { app.swipeUp() }
         earlier.tap()
         let compare = app.buttons["Compare with latest reading"]
@@ -1258,6 +1258,13 @@ final class JournalNavigationTests: XCTestCase {
         }
         let delta = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "0 → 1")).firstMatch
         XCTAssertTrue(delta.exists)
+        XCTAssertFalse(app.buttons["Unfinished collections with the same count"].exists)
+        goBack(in: app)
+        openJournalRow("Compare with latest from Synthetic Planet Card", in: app)
+        openJournalRow("Unfinished collections with the same count", in: app)
+        let plants = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label CONTAINS %@ OR value == %@", "3 of 8", "3 of 8")).firstMatch
+        XCTAssertTrue(plants.waitForExistence(timeout: 5), app.debugDescription)
         goBack(in: app)
         goBack(in: app)
         goBack(in: app)

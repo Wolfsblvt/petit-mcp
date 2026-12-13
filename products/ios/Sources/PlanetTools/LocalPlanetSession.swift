@@ -257,7 +257,7 @@ public struct LocalPlanetSession: Sendable {
                  description: "Read unfinished, complete and partially observed categories from the same dated reading of this planet.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "compare_planet_readings", title: "What changed on my planet?",
-                 description: "Compare the latest two readings or use the last reading at or before since as a baseline. To compare like with like, supply the exact source name for both readings.",
+                 description: "Compare the latest two readings or use the last reading at or before since as a baseline. Supply an exact source to compare like with like and find unfinished collections with unchanged counts.",
                  inputSchema: ["type": "object", "additionalProperties": false,
                                "properties": ["since": ["type": "string", "format": "date-time"], "source": ["type": "string"]]],
                  annotations: .init(readOnlyHint: true, openWorldHint: false)),
@@ -679,6 +679,12 @@ public struct LocalPlanetSession: Sendable {
         if comparison.comparable.isEmpty { lines.append("No counter appeared in both readings.") }
         else if comparison.changes.isEmpty { lines.append("The comparable counters stayed the same.") }
         for change in comparison.changes { lines.append("\(change.field): \(change.before) → \(change.after)") }
+        let unfinished = comparison.unchangedUnfinished
+        if !unfinished.isEmpty {
+            lines.append("Unfinished collections with the same count")
+            for visit in unfinished { lines.append("\(visit.category.capitalized) · \(visit.collected) of \(visit.total)") }
+            lines.append("Both readings show these counts. They can’t tell what you played in between.")
+        }
         if !comparison.onlyInEarlier.isEmpty { lines.append("Only in the earlier reading: " + comparison.onlyInEarlier.joined(separator: ", ")) }
         if !comparison.onlyInLatest.isEmpty { lines.append("Only in the latest reading: " + comparison.onlyInLatest.joined(separator: ", ")) }
         return lines.joined(separator: "\n")

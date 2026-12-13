@@ -78,7 +78,7 @@ final class PlanetHistoryTests: XCTestCase {
         }
         let roles = try history.roles()
         XCTAssertEqual(roles.count, 1)
-        XCTAssertEqual(try history.readings(for: XCTUnwrap(roles.first)).count, 2)
+        XCTAssertEqual(try history.readings(for: XCTUnwrap(roles.first)).count, observations.count)
     }
 
     func testReopenedHistoryKeepsPartialReadingsAndSeparatesAccountsAndRegions() throws {

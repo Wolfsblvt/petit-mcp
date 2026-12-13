@@ -330,6 +330,8 @@ The [official invitation conditions](https://planet.hoyoverse.com/en-us/news/168
 
 To catch up after a break, open an older entry under **Saved readings** and choose **Compare with latest reading**. Both sources and dates appear above the changed counters. Expand either list of counters seen in just one reading to check coverage. The local assistant can also compare from a timestamp, using this planet’s last saved reading at or before that time.
 
+If a different source supplied the latest reading, you can also compare with the newest later reading from the original source when one exists. Expand **Unfinished collections with the same count** to see matching counts and totals, least complete first. The local journal answer includes these too. Neither comparison infers how you spent the time between readings.
+
 Open **Recipe guide** to search Miracle Parade by a recipe name. Select a match to see the listed ingredients, quantities, ingredient options and cooking station when the catalogue supplies them. The lookup sends the search term or recipe slug to the community service. It works before connecting a planet.
 
 For furniture and other crafting recipes, **Crafting materials** shows the quantity of each fixed material. Choose **Add crafting goal** in a planet’s guide to save the list and compare multiple crafts with its recorded bag offline. The phone looks up material names by their public catalogue IDs. When no name is available it keeps the ID so you can still record the matching stack.
@@ -378,7 +380,9 @@ Open an ingredient or crafting material and choose **Read a bag screenshot**. Ch
 
 When one image covers several ingredients or gifts, open **Review counts from one screenshot** on the packing list. Check the capture time, choose a recognized line or enter a quantity for each visible stack, then use **Save counts**. Blank fields leave saved counts alone. Zero records an empty stack. A conflict with a newer count stops the whole save. Clear that row to save just the others, or correct the capture time.
 
-Open `products/ios/PlanetJournal.xcodeproj` in Xcode, choose the **PlanetJournal** scheme and run on an iPhone simulator. **Explore a sample planet** opens two synthetic observations without writing them to your journal. **Import progress readings** reads the Planet Card and Chronicle observations from a `petit-data export-readings` JSON file through Files.
+Open `products/ios/PlanetJournal.xcodeproj` in Xcode, choose the **PlanetJournal** scheme and run on an iPhone simulator. **Explore a sample planet** opens three synthetic observations without writing them to your journal. **Import progress readings** reads the Planet Card and Chronicle observations from a `petit-data export-readings` JSON file through Files.
+
+On the sample planet, open the oldest **Synthetic Planet Card**. Compare it with the latest reading to see the warning about mixed sources. Go back and choose **Compare with latest from Synthetic Planet Card**. Dishes rose from six to seven. Expand **Unfinished collections with the same count** to see Plants at three of eight on both cards.
 
 To try reading directly, choose **Open HoYoLAB Planet Card**, sign in on the provider page and open the planet you want to keep. Choose **Review this card**, check the UID, region and progress, then choose **Save to this device**. The saved card is available offline. It records the planet you chose to view. Account ownership and other roles are still unverified. If the provider declines the read, check the sign-in and use **Reopen card**. **Connection → Clear game website sign-ins** clears the app’s website data for both HoYoLAB and Starmigo. Saved observations and play plans remain available offline. The first-party data read has worked in a signed-in desktop browser. Physical iPhone sign-in and live reads still need verification.
 

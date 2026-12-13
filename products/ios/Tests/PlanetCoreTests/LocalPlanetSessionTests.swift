@@ -63,7 +63,8 @@ final class LocalPlanetSessionTests: XCTestCase {
         let role = PlanetReading.Role(uid: "1", server: "fixture")
         func reading(_ seconds: TimeInterval, _ source: String, _ count: Int) -> PlanetReading {
             PlanetReading(role: role, source: source, observedAt: Date(timeIntervalSince1970: seconds),
-                          counters: ["omnidex.collected": count])
+                          counters: ["omnidex.collected": count, "omnidex.categories.plants.collected": 3,
+                                     "omnidex.categories.plants.total": 10])
         }
         let session = try await LocalPlanetSession.open(for: role, readings: [
             reading(1, "Card", 13), reading(2, "Chronicle", 17), reading(3, "Card", 14),
@@ -71,12 +72,15 @@ final class LocalPlanetSessionTests: XCTestCase {
         ])
         let mixed = try await session.answer("compare_planet_readings")
         XCTAssertTrue(mixed.contains("16 → 15") && mixed.contains("may count differently"), mixed)
+        XCTAssertFalse(mixed.contains("Unfinished collections"), mixed)
         let same = try await session.answer("compare_planet_readings", source: "Card")
         XCTAssertTrue(same.contains("14 → 16") && !same.contains("may count differently"), same)
+        XCTAssertTrue(same.contains("Plants · 3 of 10") && same.contains("in between"), same)
         let catalogue = try await session.catalogue()
         let dated = try await catalogue.perform("compare_planet_readings",
             argumentsJSON: #"{"source":"Card","since":"1970-01-01T00:00:02Z"}"#)
         XCTAssertTrue(dated.contains("13 → 16"), dated)
+        XCTAssertTrue(dated.contains("Plants · 3 of 10"), dated)
         let single = try await session.answer("compare_planet_readings", source: "Chronicle")
         XCTAssertTrue(single.contains("Only one reading from Chronicle"), single)
         let unknown = try await session.answer("compare_planet_readings", source: "missing")
@@ -133,6 +137,9 @@ final class LocalPlanetSessionTests: XCTestCase {
         XCTAssertTrue(answer.contains("Synthetic Chronicle"))
         let change = try await session.answer("compare_planet_readings")
         XCTAssertTrue(change.contains("profile.active_days: 0 → 1"))
+        let same = try await session.answer("compare_planet_readings", source: "Synthetic Planet Card")
+        XCTAssertTrue(same.contains("Plants · 3 of 8"), same)
+        XCTAssertTrue(same.contains("omnidex.categories.dishes.collected: 6 → 7"), same)
         await session.close()
 
         let other = try await LocalPlanetSession.open(for: .init(uid: "another", server: role.server), readings: cards)
