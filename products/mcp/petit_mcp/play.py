@@ -2,7 +2,7 @@
 
 import argparse
 import asyncio
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 import logging
 import os
 import time
@@ -43,7 +43,7 @@ def observation_time(value: str) -> str:
     return stamp.astimezone().strftime("%Y-%m-%d %H:%M %z") if stamp.utcoffset() is not None else plain(value)
 
 
-def display_changes(brief: dict) -> str:
+def display_changes(brief: dict, *, interactive: bool = False) -> str:
     """Display each comparison against its own dated source, including gaps in what can be compared."""
     plan = brief["planet_progress"]
     lines = ["Changes in your saved readings"]
@@ -61,7 +61,10 @@ def display_changes(brief: dict) -> str:
                              f" · {observation_time(entry['observed_at'])}")
             for label, key in [("Previous", "previous_offset"), ("Next", "next_offset")]:
                 if reports[key] is not None:
-                    lines.append(f"{label} reports · use the same command with --collection-offset {reports[key]}")
+                    if interactive:
+                        lines.append(f"{label} reports · type 'changes {label.lower()}'")
+                    else:
+                        lines.append(f"{label} reports · use the same command with --collection-offset {reports[key]}")
     else:
         roles = plan.get("roles", [])
         if roles:
@@ -1538,8 +1541,37 @@ def session_round(args: argparse.Namespace, birthdays: dict | None) -> bool:
         return True
 
 
+def session_changes(args: argparse.Namespace, query: str) -> None:
+    """Keep the original cutoff and resolved planet when the player pages through reports."""
+    uid, server = args.uid, args.server
+    since = None
+    offset = 0
+    if query in {"previous", "next"}:
+        last = args.last_brief
+        reports = last and last.get("collection_reports")
+        if not reports or reports[query + "_offset"] is None:
+            print(f"No {query} page of reports. Try 'changes yesterday' on a saved planet.")
+            return
+        role = last["planet_progress"]["role"]
+        uid, server = role["uid"], role["server"]
+        since = datetime.fromisoformat(last["requested_since"])
+        offset = reports[query + "_offset"]
+    elif query:
+        if query in {"today", "yesterday"}:
+            day = date.today() - timedelta(days=1 if query == "yesterday" else 0)
+            query = day.isoformat()
+        try:
+            since = datetime.fromisoformat(query.upper()).astimezone()
+        except (ValueError, OverflowError, OSError):
+            print("Try 'changes yesterday', 'changes 2026-03-01 09:00' (local time) or 'changes 2026-03-01T08:00Z'.")
+            return
+    args.last_brief = get_returning_player_brief(since, uid, server, collection_offset=offset)
+    print(display_changes(args.last_brief, interactive=True))
+
+
 def session_help() -> None:
     """Show command examples on demand so the next move stays in view."""
+    print("Try 'changes today', 'changes yesterday' or 'changes 2026-03-01 09:00' in local time.")
     print("Use 'estimate' for a visit-only time or 'estimate off' to restore all saved estimates.")
     print("Type 'tasks wheel' to find a task or 'tasks total 2' to set your First Bazaar count.")
     print("Type 'keepsake' for Neighbors, 'keepsake Heyu' for stages or 'keepsake / NAME' to find a reward.")
@@ -1584,6 +1616,9 @@ def session_choice(args, first, remaining, reopen, skipped, sale, birthdays) -> 
             command, _, query = choice.partition(" ")
             if choice in {"?", "help"}:
                 session_help()
+                continue
+            if command == "changes":
+                session_changes(args, query.strip())
                 continue
             if command == "birthdays":
                 if session_birthdays(args, query.strip()):
@@ -1660,10 +1695,7 @@ def session_choice(args, first, remaining, reopen, skipped, sale, birthdays) -> 
             return choice
         if choice.isdecimal() and len(choice) <= 4 and 1 <= int(choice) <= 1440:
             return choice
-        if choice == "changes":
-            print(display_changes(get_returning_player_brief(None, args.uid, args.server)))
-        else:
-            print("Choose a listed action or enter 1 to 1440 minutes.")
+        print("Choose a listed action or enter 1 to 1440 minutes.")
 
 
 def play_session(args, harvest, keep, cooking) -> None:
@@ -1677,6 +1709,7 @@ def play_session(args, harvest, keep, cooking) -> None:
     args.creature_outing = None
     args.next_outing = None
     args.round_day = args.birthdays_on
+    args.last_brief = None
     args.last_visit = None
     args.visit_estimates = {}
     reopen = None

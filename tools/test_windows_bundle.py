@@ -105,7 +105,7 @@ if __name__ == "__main__":
         book.remember({"role": {**role, "server": "second"}, "source": "card", "observed_at": "2026-03-03T10:00:00Z",
                        "facts": {"profile": {"level": 9}}})
         picked = subprocess.run([os.environ["COMSPEC"], "/d", "/c", shortcut.name], cwd=shortcut.parent, env=env,
-                                input="2\n15\nkitchen\nid crop.1 0\nbag\ndishes\n\nfinish\nundo\nchanges\n\n",
+                                input="2\n15\nkitchen\nid crop.1 0\nbag\ndishes\n\nfinish\nundo\nchanges\nchanges 2026-03-02 09:00\n\n",
                                 text=True, capture_output=True, check=True,
                                 creationflags=subprocess.CREATE_NO_WINDOW)
         assert "Planning for UID 42 | server second" in picked.stdout and "1. Water the garden" in picked.stdout
@@ -114,6 +114,7 @@ if __name__ == "__main__":
         assert book.ingredient_counts("42", "second")[0]["quantity"] == 0
         assert "Finished Water the garden." in picked.stdout and "Your session: 5 minutes" in picked.stdout
         assert "Reopened Water the garden." in picked.stdout and "Changes in your saved readings" in picked.stdout
+        assert "Requested since 2026-03-02 09:00" in picked.stdout
         assert "Profile / Level: 5 to 7" not in picked.stdout
     with tempfile.TemporaryDirectory() as state, patch.dict(os.environ, {"PETIT_STATE_DIR": state,
             "PETIT_NTFY_SERVER": "http://127.0.0.1:1", "PETIT_NTFY_TOPIC": "fixture"}), \

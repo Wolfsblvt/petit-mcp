@@ -25,6 +25,11 @@ and enter minutes. Type estimate off to use all your saved times again.
 Press Enter to close. Your usual budget stays the same and all open goals
 are eligible again on your next visit.
 
+For a catch-up, type changes today or changes yesterday. Both start at
+local midnight. You can also use changes 2026-03-01 09:00 for a local time
+or changes 2026-03-01T08:00Z for UTC. Use changes next and changes previous
+to page through collection reports on the planet you selected.
+
 For birthday visits, type birthdays 2026-12-31 using the date in your game.
 Type round to see numbered stops. Check the names in game. After a visit,
 type visited 1 or visited 1 Pear Tart in the list to record the visit and

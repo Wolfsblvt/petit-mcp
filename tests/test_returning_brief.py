@@ -59,6 +59,31 @@ class ReturningBrief(unittest.TestCase):
         self.assertIn("--collection-offset 0", second.getvalue())
         self.assertNotIn("Orchid 24", second.getvalue())
 
+        commands = ["changes next", "changes 2026-03-01T10:00Z", "changes bad-date", "5",
+                    "changes next", "changes previous", "changes", "changes next", ""]
+        with patch("builtins.input", side_effect=commands), redirect_stdout(StringIO()) as visit:
+            play.main(["--interactive", "--uid", "123", "--server", "test"])
+        output = visit.getvalue()
+        self.assertEqual(output.count("Wanted · Orchid 24"), 2)
+        self.assertEqual(output.count("Wanted · Orchid 25"), 1)
+        self.assertEqual(output.count("No next page"), 2)
+        self.assertIn("Try 'changes yesterday',", output)
+        self.assertIn("type 'changes next'", output)
+        self.assertIn("type 'changes previous'", output)
+        self.assertNotIn("--collection-offset", output)
+
+    def test_interactive_date_uses_local_midnight_or_the_players_explicit_offset(self):
+        commands = ["changes today", "changes yesterday", "changes 2026-03-01 09:00", "changes 2026-03-01T09:00+02:00", ""]
+        with patch("builtins.input", side_effect=commands), redirect_stdout(StringIO()), patch.object(play, "date") as clock, \
+                patch.object(play, "get_returning_player_brief", wraps=get_returning_player_brief) as read:
+            clock.today.return_value = datetime(2026, 3, 1).date()
+            play.main(["--interactive"])
+        today, yesterday, local, zoned = [call.args[0] for call in read.call_args_list]
+        self.assertEqual((today.date() - yesterday.date()).days, 1)
+        self.assertEqual((today.hour, yesterday.hour), (0, 0))
+        self.assertEqual(local, datetime(2026, 3, 1, 9).astimezone())
+        self.assertEqual(zoned, datetime.fromisoformat("2026-03-01T07:00Z"))
+
     def test_comparisons_use_each_sources_baseline_and_require_a_matching_role(self):
         for day in (1, 2, 3, 4):
             stamp = f"2026-03-0{day}T08:00:00Z"
