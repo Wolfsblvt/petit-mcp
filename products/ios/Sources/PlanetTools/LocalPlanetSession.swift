@@ -228,14 +228,14 @@ public struct LocalPlanetSession: Sendable {
     }
 
     /// Public lookups use an empty in-memory plan, without a handle to any saved journal or shop.
-    public static func openGuides(gradeReader: CatalogueReader = .shared) async throws -> Self {
+    public static func openGuides(gradeReader: CatalogueReader = .shared, webSession: URLSession = .shared) async throws -> Self {
         try await connect(in: .personal, readings: [], goals: PlayGoalJournal(), recipes: .shared, homeShop: nil,
-                          neighbors: .shared, gradeReader: gradeReader, samplePrices: false, guidesOnly: true)
+                          neighbors: .shared, gradeReader: gradeReader, samplePrices: false, guidesOnly: true, webSession: webSession)
     }
 
     private static func connect(in scope: PlayGoalScope, readings: [PlanetReading], goals: PlayGoalJournal, recipes: RecipeGuide,
                                 homeShop: HomeShopReading?, neighbors: NeighborGuide, gradeReader: CatalogueReader,
-                                samplePrices: Bool, guidesOnly: Bool) async throws -> Self {
+                                samplePrices: Bool, guidesOnly: Bool, webSession: URLSession = .shared) async throws -> Self {
         let selected = readings.filter { $0.role == scope.role }.sorted {
             $0.observedAt == $1.observedAt ? $0.source < $1.source : $0.observedAt > $1.observedAt
         }
@@ -291,7 +291,12 @@ public struct LocalPlanetSession: Sendable {
                  description: "Read this planet’s latest saved profile, resident and Omnidex counters with their source and date. Use for level, activity, and collection totals.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         ]
-        let guides = [DailyLookup.search, DailyLookup.tool, SnowfallLookup.keepsake, SnowfallLookup.invitation, MemoLookup.tool,
+        let calendar = Tool(name: "get_web_check_in_calendar", title: "What are this month’s web rewards?",
+            description: "Read HoYoLAB’s public monthly web check-in sequence. Supply days_claimed only from the player to find the next reward. Does not read claim status or claim anything.",
+            inputSchema: ["type": "object", "additionalProperties": false, "properties": [
+                "days_claimed": ["type": "integer", "minimum": 0]]],
+            annotations: .init(readOnlyHint: true, openWorldHint: true))
+        let guides = [calendar, DailyLookup.search, DailyLookup.tool, SnowfallLookup.keepsake, SnowfallLookup.invitation, MemoLookup.tool,
                       ArborLookup.tool, CropGradeLookup.tool, FarmingLookup.tool, FarmingLookup.shopping,
                       RecipeLookup.tool, NeighborLookup.tool, OmnidexLookup.tool]
         let sharedTools = guides + [NeighborLookup.plan, planTool, PlayGoalTools.list, PlayGoalTools.tasks, PlayGoalTools.setTask, PlayGoalTools.change]
@@ -330,6 +335,18 @@ public struct LocalPlanetSession: Sendable {
         await server.withMethodHandler(ListTools.self) { _ in .init(tools: tools) }
         await server.withMethodHandler(CallTool.self) { request in
             guard tools.contains(where: { $0.name == request.name }) else { throw MCPError.invalidParams("Unknown operation for this plan.") }
+            if request.name == calendar.name {
+                let arguments = request.arguments ?? [:]
+                var count: Int?
+                if !arguments.isEmpty {
+                    guard arguments.count == 1, case .int(let days) = arguments["days_claimed"], days >= 0 else {
+                        throw MCPError.invalidParams("Use the number of rewards already claimed this month.")
+                    }
+                    count = days
+                }
+                let rewards = try await WebCheckIn.load(session: webSession)
+                return .init(content: [.text(text: rewards.report(daysClaimed: count), annotations: nil, _meta: nil)])
+            }
             if request.name == DailyLookup.search.name {
                 let report = try await DailyLookup.find(request.arguments ?? [:], reader: gradeReader)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])

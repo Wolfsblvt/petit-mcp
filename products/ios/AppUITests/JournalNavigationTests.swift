@@ -678,6 +678,18 @@ final class JournalNavigationTests: XCTestCase {
         #endif
     }
 
+    func testCheckWebRewardOrderWithoutSigningIn() {
+        let app = XCUIApplication()
+        app.launch()
+        openJournalRow("Web check-in rewards", in: app)
+        app.buttons["Explore sample rewards"].tap()
+        let count = app.textFields["Rewards claimed this month"]
+        XCTAssertTrue(count.waitForExistence(timeout: 5))
+        count.tap()
+        count.typeText("1")
+        XCTAssertTrue(app.staticTexts["Next in sequence · Claim 2 · 1 × Sample tea"].waitForExistence(timeout: 5))
+    }
+
     func testPlayerCanFindNeighborGuideBeforeSigningIn() {
         let app = XCUIApplication()
         app.launch()
