@@ -5,13 +5,14 @@ import asyncio
 from datetime import date, datetime
 import logging
 import os
+import time
 from pathlib import Path
 from typing import get_args
 from uuid import uuid4
 
 from pydantic import TypeAdapter, ValidationError, validate_call
 
-from . import catalogue, daily_tasks, farming, hunting, omnidex_rewards, recipes
+from . import catalogue, daily_tasks, farming, hunting, omnidex_rewards, recipes, seed_shopping
 from .harvest import ConflictingHarvest, Harvest
 from .ingredients import BagCounts, PlanetRole
 from .market import unit_bid
@@ -1285,7 +1286,7 @@ def show_crop_history(crop: str) -> None:
         print(f"   {observation_time(row['observed_at'])} | {price}")
 
 
-def session_seeds(args: argparse.Namespace, query: str) -> None:
+def session_seeds(args: argparse.Namespace, query: str, sale: dict | None) -> None:
     """Compare one shopping list with a trip budget or one planet's recorded Dough."""
     funds, slash, order = query.partition("/")
     crops = {}
@@ -1308,6 +1309,26 @@ def session_seeds(args: argparse.Namespace, query: str) -> None:
         return
 
     show_seed_trip(result, planet)
+    short = result["budget"].get("short_by_at_least_dough")
+    if not short or result["estimated_total_dough"] is None or not sale or sale["status"] != "compared":
+        return
+    if not sale["period_ends_unix"] or time.time() >= sale["period_ends_unix"]:
+        print("Refresh the market and replan. The harvest price window is no longer confirmed.")
+        return
+    projection = seed_shopping.sale_projection(sale, short)
+    if not projection:
+        print("Check missing bids before counting on this harvest.")
+        return
+    print("From this visit's harvest estimate | check quantities and bids before selling.")
+    if gap := projection["short_by_dough"]:
+        print(f"Even with {projection['projected_proceeds_dough']} Dough from priced stacks, still short by {gap} Dough.")
+    elif option := projection.get("one_stack_option"):
+        where = "at " + plain(option["visit_code"]) if option["visit_code"] else "at home"
+        print(f"{option['quantity']} x {plain(option['crop'])} {where} could cover the gap "
+              f"({option['proceeds_dough']} Dough, {option['proceeds_dough'] - short} left after seeds).")
+    else:
+        print(f"All priced stacks could bring in {projection['projected_proceeds_dough']} Dough "
+              f"({projection['estimated_remaining_dough']} left after seeds).")
 
 
 def show_seed_trip(result: dict, planet: PlanetRole | None) -> None:
@@ -1496,7 +1517,7 @@ def session_help() -> None:
     print("Type 'rewards' to compare Omnidex counts or 'rewards off' to skip rewards.")
 
 
-def session_choice(args, first, remaining, reopen, skipped) -> str:
+def session_choice(args, first, remaining, reopen, skipped, sale) -> str:
     """Keep the possible actions visible after comparing readings or correcting input."""
     while True:
         print("\nEnter minutes to replan, 'changes' to catch up, or press Enter to close.")
@@ -1546,7 +1567,7 @@ def session_choice(args, first, remaining, reopen, skipped) -> str:
                 args.last_visit = None
                 return "refresh"
             if command == "seeds":
-                session_seeds(args, query)
+                session_seeds(args, query, sale)
                 continue
             if choice == "prices":
                 if session_prices():
@@ -1630,6 +1651,7 @@ def play_session(args, harvest, keep, cooking) -> None:
         first = None
         remaining = None
         skipped = []
+        sale = None
         if minutes == 0:
             print("That uses the planned time. Enter more minutes to keep playing.")
         else:
@@ -1647,6 +1669,7 @@ def play_session(args, harvest, keep, cooking) -> None:
                 print("Surplus pricing paused. " + plain(str(error)))
                 print("Check your counts in 'kitchen'. Use 'link off' to clear the goal links or 'sell off' to clear all packing.")
                 result = asyncio.run(what_should_i_do_next(**visit))
+            sale = result.get("harvest_comparison") or result.get("recorded_harvest", {}).get("sale")
             skipped = result["skipped_goals"]
             args.skip_goal_ids = [goal["goal_id"] for goal in skipped]
             available = None
@@ -1660,7 +1683,7 @@ def play_session(args, harvest, keep, cooking) -> None:
             if first and (budget := result["session_plan"]):
                 remaining = budget["available_minutes"] - first["estimated_minutes"]
 
-        choice = session_choice(args, first, remaining, reopen, skipped)
+        choice = session_choice(args, first, remaining, reopen, skipped, sale)
         if not choice:
             return
         if choice == "refresh":

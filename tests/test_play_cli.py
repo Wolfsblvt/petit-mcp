@@ -56,6 +56,25 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("Estimated remainder: 0 Dough", output)
         self.assertEqual(output.count("Budget: 4 Dough"), 2)
 
+    def test_seed_trip_uses_the_current_sale_until_its_price_window_closes(self):
+        shop = {"status": "ok", "visit": "fixture", "observed_at": "2026-03-01T10:00:00Z", "crop_period_expired": False,
+                "facts": {"crop_refresh_end_unix": 4102444800, "crops": [{"id": 1, "name": "Wheat", "unit_price": 5}]}}
+        board = {"visit": "fixture", "observed_at": shop["observed_at"], "facts": {"entries": [
+            {"id": 1, "name": "Wheat", "unit_price": 9, "stale_period": False, "visit_code": "Garden"}]}}
+        markets = {"shop": shop, "crop_list": board, "seed_list": {}}
+        table = {"sections": [{"id": "crops", "rows": [{"crop": {"eng": "Rice"}, "seed_price": 4}]}]}
+        commands = ["seeds 2 / rice 3", "seeds 2 / rice 4", "seeds 0 / rice 5", "seeds 0 / rice 1", ""]
+        with patch("builtins.input", side_effect=commands), patch("petit_mcp.play.time") as clock, \
+                patch("petit_mcp.server.get_market_observation", side_effect=lambda kind="shop": markets[kind]), \
+                patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"data": table, "status": "ok"}):
+            clock.time.side_effect = [4102444799, 4102444799, 4102444799, 4102444800]
+            output = self.run_plan("--sell", "Wheat", "2", "--interactive")
+        self.assertIn("2 x Wheat at home could cover the gap (10 Dough, 0 left after seeds)", output)
+        self.assertIn("2 x Wheat at Garden could cover the gap (18 Dough, 4 left after seeds)", output)
+        self.assertIn("Even with 18 Dough from priced stacks, still short by 2 Dough.", output)
+        self.assertIn("Refresh the market and replan", output)
+        self.assertEqual(output.count("could cover the gap"), 2)
+
     def test_kitchen_uses_one_dated_bag_and_keeps_cooking_filters_between_pages(self):
         self.run_plan("--uid", "42", "--server", "other", "bag", "record", "--id", "crop.1", "25")
         role = ["--uid", "42", "--server", "one"]
