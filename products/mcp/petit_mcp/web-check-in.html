@@ -1,0 +1,90 @@
+    <section id="card" hidden>
+      <p class="label">HoYoLAB · Web check-in</p>
+      <div id="reward-result" role="status"></div>
+      <p id="account-status"></p>
+      <p id="last-reading" class="source" hidden></p>
+      <fieldset id="counts" hidden>
+        <label>Claims this month
+          <input id="claims" type="number" min="0" step="1" inputmode="numeric" placeholder="0–31">
+        </label>
+        <label for="wanted-reward">Find a reward</label>
+        <select id="wanted-reward"></select>
+        <p class="source">These changes stay in this card. Check availability on HoYoLAB.</p>
+      </fieldset>
+      <details id="sequence" hidden>
+        <summary>Monthly sequence</summary>
+        <ol></ol>
+      </details>
+      <details id="history" hidden>
+        <summary>Recent claims</summary>
+        <ul></ul>
+      </details>
+      <p id="observed" class="source"></p>
+    </section>
+    <script>
+    const toolName = "get_web_check_in";
+    const viewName = "web check-in";
+    const countField = document.getElementById("claims");
+    const rewardField = document.getElementById("wanted-reward");
+    const rewardLabel = item => item.amount + " × " + item.name;
+
+    function render(result) {
+      const report = result?.structuredContent;
+      if (result?.isError || !report?.next_reward) return status("Couldn’t open the web check-in. Ask again later.");
+      const {calendar, next_reward: step, today, history, last_browser_reading: saved} = report;
+      const available = Boolean(calendar?.length);
+      byId("observed").textContent = "Read " + seenAt(report.observed_at) + " · No reward was claimed here.";
+      byId("account-status").textContent = today
+        ? (today.checked_in ? "Checked in" : "Not checked in") + " today · " + today.days_claimed + " claimed this month"
+        : "Today’s check-in status is unknown.";
+      byId("last-reading").hidden = !saved || Boolean(today);
+      byId("last-reading").textContent = saved
+        ? "Saved " + seenAt(saved.observed_at) + " · " + saved.days_claimed + " claimed then" : "";
+      const past = byId("history");
+      past.open = false;
+      past.hidden = !history?.length;
+      past.querySelector("ul").replaceChildren(...(history ?? []).map(item =>
+        element("li", rewardLabel(item) + " · " + seenAt(item.claimed_at))));
+      const sequence = byId("sequence");
+      sequence.open = false;
+      sequence.hidden = byId("counts").hidden = !available;
+      sequence.querySelector("ol").replaceChildren(...(calendar ?? []).map(item => element("li", rewardLabel(item))));
+      const area = byId("reward-result");
+      countField.value = step.days_claimed ?? "";
+      countField.max = calendar?.length ?? 0;
+      countField.placeholder = "0–" + countField.max;
+      rewardField.replaceChildren(new Option("Next in sequence", ""));
+      for (const name of new Set((calendar ?? []).map(item => item.name))) {
+        rewardField.add(new Option(name, name));
+      }
+
+      function compare() {
+        area.replaceChildren();
+        const headline = text => area.append(element("h1", text));
+        if (!available) return headline("Monthly calendar unavailable");
+        if (!countField.validity.valid) return headline("Enter a whole count from 0 to " + calendar.length);
+        const known = countField.value !== "";
+        const count = known ? countField.valueAsNumber : 0;
+        const name = rewardField.value;
+        if (!known && !name) return headline("How many have you claimed?");
+        if (count === calendar.length) return headline("That covers the whole sequence");
+        const match = calendar.slice(count).find(item => !name || item.name === name);
+        if (!match) return headline("No more " + name + " in this sequence");
+        headline(rewardLabel(match));
+        let position = "Claim " + match.claim_number;
+        if (known) {
+          const left = match.claim_number - count;
+          position += left === 1 ? " · Next in sequence" : " · " + left + " more check-ins";
+          position += count === step.days_claimed && step.count_source === "live_status"
+            ? " from the live count" : " from your count";
+        } else {
+          position += " · First appearance this month";
+        }
+        area.append(element("p", position));
+      }
+      countField.oninput = rewardField.onchange = compare;
+      compare();
+      byId("status").hidden = true;
+      byId("card").hidden = false;
+    }
+    </script>

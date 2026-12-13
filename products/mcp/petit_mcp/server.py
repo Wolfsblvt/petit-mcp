@@ -40,6 +40,7 @@ PLAY_PLAN_VIEW = "ui://petit-planet/play-plan-v1.html"
 CHANGES_VIEW = "ui://petit-planet/changes-v1.html"
 SEED_VIEW = "ui://petit-planet/seed-shopping-v1.html"
 SNOWFALL_VIEW = "ui://petit-planet/snowfall-v1.html"
+CHECK_IN_VIEW = "ui://petit-planet/web-check-in-v1.html"
 CARD_META = {"ui": {"csp": {"connectDomains": [], "resourceDomains": []}}}
 _browser_lock = asyncio.Lock()
 
@@ -176,7 +177,7 @@ async def plan_snowfall_keepsake(neighbor: Name | None = None, reward: Name | No
                                has_travel_pass, language, checklist)
 
 
-@mcp.tool(annotations=READ_SOURCE)
+@mcp.tool(title="Check web rewards", annotations=READ_SOURCE, meta={"ui": {"resourceUri": CHECK_IN_VIEW}})
 async def get_web_check_in(history_limit: Annotated[int, Field(ge=0, le=31)] = 0,
                            days_claimed: Annotated[int, Field(strict=True, ge=0)] | None = None) -> dict[str, Any]:
     """Read the calendar, live SDK status when connected, and the last dated browser reading. For the next
@@ -940,8 +941,13 @@ def _assistant_card(filename: str) -> str:
     return shell.replace("<!-- card -->", card)
 
 
-def register_cards(app: FastMCP) -> None:
+def register_cards(app: FastMCP, *, check_in_tool: Literal["get_web_check_in", "get_web_check_in_calendar"]) -> None:
     """Offer the same self-contained resources on both planning servers."""
+    @app.resource(CHECK_IN_VIEW, title="Web check-in", mime_type="text/html;profile=mcp-app", meta=CARD_META)
+    def check_in_view() -> str:
+        """Browse the returned calendar and compare claim counts inside the card."""
+        return _assistant_card("web-check-in.html").replace('"get_web_check_in"', f'"{check_in_tool}"')
+
     @app.resource(PLAY_PLAN_VIEW, title="Your play plan", mime_type="text/html;profile=mcp-app", meta=CARD_META)
     def play_plan_view() -> str:
         """Display the current tool result in a compatible assistant."""
@@ -963,7 +969,7 @@ def register_cards(app: FastMCP) -> None:
         return _assistant_card("snowfall.html")
 
 
-register_cards(mcp)
+register_cards(mcp, check_in_tool="get_web_check_in")
 
 
 @mcp.resource("petit://guide")

@@ -37,7 +37,8 @@ from .market import include_price_watches
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedRoster, SubmittedSeedBoard, SubmittedShop, workspace_market_inputs, workspace_watch_results
 from .progress import CollectionFocus, ReadingSource, collection_progress, collection_suggestion, compare_readings, progress_timeline
 from .planning import Minutes, PlayPlan, PlayPreferences, choose_planet_move, plan_goals, session_settings
-from .server import (CHANGES_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SNOWFALL_VIEW, register_cards, GoalId, Language, READ_LOCAL, READ_SOURCE,
+from .server import (CHANGES_VIEW, CHECK_IN_VIEW, PLAY_PLAN_VIEW, SEED_VIEW, SNOWFALL_VIEW, register_cards,
+                     GoalId, Language, READ_LOCAL, READ_SOURCE,
                      find_item_uses, get_catalogue_entry, match_catalogue_names,
                      plan_crop_care, plan_memo, plan_neighbor_visit, plan_recipe, plan_snowfall_keepsake, search_catalogue,
                      search_daily_tasks)
@@ -854,7 +855,7 @@ def application(settings: CommunitySettings, keys=None):
     app.add_tool(plan_snowfall_keepsake, title="Plan a Snowfall Keepsake", annotations=READ_SOURCE,
                  meta={"ui": {"resourceUri": SNOWFALL_VIEW}})
 
-    register_cards(app)
+    register_cards(app, check_in_tool="get_web_check_in_calendar")
 
     @app.resource("petit://guide", name="Player workspace guide", mime_type="text/plain")
     def workspace_guide() -> str:
@@ -1093,7 +1094,7 @@ def application(settings: CommunitySettings, keys=None):
             raise PermissionError("Confirm the currently signed-in workspace before clearing its data.")
         return await journal.workspace_data(player, include_records=False, clear_revision=reviewed_revision)
 
-    @app.tool(annotations=READ_SOURCE)
+    @app.tool(title="Check web rewards", annotations=READ_SOURCE, meta={"ui": {"resourceUri": CHECK_IN_VIEW}})
     async def get_web_check_in_calendar(days_claimed: Annotated[int, Field(strict=True, ge=0)] | None = None) -> dict[str, Any]:
         """Read the public monthly web reward calendar. Optionally compare a player count to find the next reward.
         No sign-in, personal status or reward claims."""

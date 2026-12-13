@@ -4,6 +4,12 @@
 
 The private HTTP origin is a single-player MCP server for an operator who controls both the host and a Cloudflare Access application. This is a development deployment contract. The community service will need its own account linking, user isolation and support.
 
+## Find a web reward
+
+Ask “How many web check-ins until I get more Stone?” The **Web check-in** card uses this month’s HoYoLAB sequence. It starts with the count in your question or a live account count when available. A dated browser reading never fills in the count.
+
+Enter **Claims this month** and choose **Find a reward**. If the reward appears several times, the card finds the next occurrence after that count. Clear the count to see the first occurrence. Trying another number stays in the card and leaves your account status unchanged. Check HoYoLAB for availability today.
+
 ## Read a play plan
 
 Open **Goals outside this plan** to estimate an untimed goal or try a shorter step. For example, with three minutes left, select a four-minute watering goal, enter `3` and choose **Try estimate**. The card sends your estimate to the assistant and replans the visit. When everything fits, the section is called **Goal times**. **Use saved estimates** clears all visit-only estimates. Your journal keeps its original times. In chat, ask to try a time for this visit only. The planner accepts `visit_estimates` in minutes by open goal ID.

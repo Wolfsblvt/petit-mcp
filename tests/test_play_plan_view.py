@@ -1781,6 +1781,50 @@ async def browser_specimen():
                     assert "Check wheat" not in await preview.inner_text()
                     assert await history.locator("li").first.is_visible()
                     assert await page.evaluate("requests.length") == 1
+
+                    source = (await client.read_resource("ui://petit-planet/web-check-in-v1.html")).contents[0].text
+                    await page.evaluate("window.ready=false; window.requests=[]")
+                    await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
+                    await page.wait_for_function("window.ready")
+                    calendar = [{"claim_number": i, "name": item, "amount": i} for i, item in
+                                enumerate(["Tea", "Stone", "Tea", "Pear"], 1)]
+                    observed = "2026-03-01T10:00:00Z"
+                    report = {"observed_at": observed, "calendar": calendar, "next_reward": {"status": "needs_count"},
+                              "last_browser_reading": {"observed_at": observed, "days_claimed": 2, "checked_in": True}}
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": report})
+                    count = frame.get_by_label("Claims this month", exact=True)
+                    await frame.get_by_text("How many have you claimed?").wait_for()
+                    assert await count.input_value() == ""
+                    await frame.get_by_text("Today’s check-in status is unknown.").wait_for()
+                    wanted = frame.get_by_label("Find a reward")
+                    await wanted.select_option("Tea")
+                    await frame.get_by_text("Claim 1 · First appearance this month").wait_for()
+                    await count.fill("1")
+                    await frame.get_by_role("heading", name="3 × Tea").wait_for()
+                    await frame.get_by_text("Claim 3 · 2 more check-ins from your count").wait_for()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await count.fill("3")
+                    await frame.get_by_text("No more Tea in this sequence").wait_for()
+                    await count.fill("5")
+                    await frame.get_by_text("Enter a whole count from 0 to 4").wait_for()
+                    await count.fill("4")
+                    await frame.get_by_text("That covers the whole sequence").wait_for()
+                    live = {**report, "today": {"checked_in": True, "days_claimed": 1},
+                            "next_reward": {"days_claimed": 1, "count_source": "live_status", "reward": calendar[1]}}
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": live})
+                    await frame.get_by_text("Claim 2 · Next in sequence from the live count").wait_for()
+                    assert await wanted.input_value() == ""
+                    assert await frame.locator("#last-reading").is_hidden()
+                    await count.fill("0")
+                    await frame.get_by_role("heading", name="1 × Tea").wait_for()
+                    await frame.get_by_text("Checked in today · 1 claimed this month").wait_for()
+                    unavailable = {**live, "calendar": None, "history": [{"amount": 1, "name": "Tea", "claimed_at": observed}]}
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": unavailable})
+                    await frame.get_by_text("Monthly calendar unavailable").wait_for()
+                    assert await count.is_hidden()
+                    await frame.get_by_text("Recent claims").click()
+                    await frame.locator("#history li").get_by_text("1 × Tea").wait_for()
+                    assert await page.evaluate("requests.length") == 0
                 finally:
                     await context.close()
 

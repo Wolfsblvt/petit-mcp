@@ -4,6 +4,10 @@
 
 This development server lets two authenticated players maintain separate plans and Planet Card readings in one PostgreSQL database. Each player can save a goal, ask what fits a play session, look up a recipe and check the public monthly reward calendar. Public registration, direct game-account linking, and hosted background refresh are under development. The public project currently offers source code.
 
+## Look up a web check-in reward
+
+Ask for this month’s HoYoLAB web rewards. In the card, choose **Find a reward** to see its first appearance. Enter the number you’ve claimed this month to find the next occurrence and how many more check-ins it takes. The workspace uses the public calendar. It can’t check your account or claim rewards. Edits inside the card stay there.
+
 ## Plan from a shared planet
 
 Ask “What should I do first in 15 minutes?” or “What changed since Friday?” In assistants that support MCP Apps, the plan and visit summary open as cards. When a comparison needs a choice, pick a planet by UID and server and a shop by label. The card keeps your original time budget or comparison date. A market label alone cannot identify your planet. In a text-only client, tell the assistant which entries to use.

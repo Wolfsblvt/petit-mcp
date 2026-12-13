@@ -77,7 +77,8 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
                     tools = {tool.name: tool for tool in (await session.list_tools()).tools}
                     self.assertEqual(tools["what_should_i_do_next"].title, "Plan my next play session")
                     resources = {str(item.uri): item for item in (await session.list_resources()).resources}
-                    for name in ("what_should_i_do_next", "get_returning_player_brief", "plan_snowfall_keepsake", "plan_seed_shopping"):
+                    for name in ("what_should_i_do_next", "get_returning_player_brief", "plan_snowfall_keepsake",
+                                 "plan_seed_shopping", "get_web_check_in"):
                         view_uri = tools[name].meta["ui"]["resourceUri"]
                         self.assertEqual(resources[view_uri].mimeType, "text/html;profile=mcp-app")
                         view, = (await session.read_resource(resources[view_uri].uri)).contents
