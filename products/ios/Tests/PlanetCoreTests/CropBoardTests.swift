@@ -168,11 +168,17 @@ final class CropBoardTests: XCTestCase {
         let stacks = [HarvestStack(crop: "wheat", quantity: 2), HarvestStack(crop: "sample-turnip", quantity: 8)]
         let advice = shop.harvestAdvice(stacks, at: date)
         XCTAssertEqual(advice.visitCode, "Sample Hill")
+        let sale = try XCTUnwrap(advice.harvest)
+        XCTAssertEqual(sale.lines.map(\.proceeds), [34, 96])
+        XCTAssertEqual(sale.lines.map(\.bid), ["home at 17 each", "Sample Hill at 12 each"])
+        XCTAssertEqual(sale.total, "Total: 130 Dough")
+        XCTAssertEqual(sale.boardTime, date)
         let bid = try XCTUnwrap(shop.bids.first { $0.itemID == "sample-wheat" })
         XCTAssertEqual(shop.boardAdvice(for: bid, units: 2, at: date)?.visitCode, "Sample Garden")
         let deadline = try XCTUnwrap(shop.endsAt)
         XCTAssertNil(shop.boardAdvice(for: bid, units: 2, at: deadline)?.visitCode)
         XCTAssertNil(shop.harvestAdvice(stacks, at: deadline).visitCode)
+        XCTAssertNil(shop.harvestAdvice(stacks, at: deadline).harvest)
         XCTAssertNil(shop.harvestAdvice([.init(crop: "unknown", quantity: 1)], at: date).visitCode)
         let result = advice.text
         for expected in ["Check buyer Sample Hill", "Total: 130 Dough", "home at 17 each · 34 Dough",
@@ -180,7 +186,10 @@ final class CropBoardTests: XCTestCase {
             XCTAssertTrue(result.contains(expected), result)
         }
         XCTAssertFalse(result.contains("Sample Garden"))
-        let partial = shop.harvestReport(stacks + [.init(crop: "Pear", quantity: 3)], at: date)
+        let adviceWithPear = shop.harvestAdvice(stacks + [.init(crop: "Pear", quantity: 3)], at: date)
+        XCTAssertNil(adviceWithPear.harvest?.lines.last?.proceeds)
+        XCTAssertEqual(adviceWithPear.harvest?.total, "Known subtotal: 130 Dough")
+        let partial = adviceWithPear.text
         XCTAssertTrue(partial.contains("Known subtotal: 130 Dough"), partial)
         XCTAssertTrue(partial.contains("Pear [sample-pear] · no confirmed bid"))
         XCTAssertTrue(shop.harvestReport(stacks, at: try XCTUnwrap(shop.endsAt)).contains("Refresh"))
