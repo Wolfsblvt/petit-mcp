@@ -79,7 +79,10 @@
       }
       feedback.textContent = "Choose only open tasks you see in the game. Your assistant receives the tasks you add.";
       const choices = [];
-      for (const match of matches) {
+      const counters = matches.flatMap(match => match.set_choices?.length
+        ? match.set_choices.map(task => ({...match, checklist_task: task, listed_sets: [task.set_number]}))
+        : [match]);
+      for (const match of counters) {
         const selected = listedTasks.some(t => t.board === match.board && t.title === match.title && t.action === match.action
           && (!match.checklist_task?.set_number || t.listed_sets?.includes(match.checklist_task.set_number)));
         const label = element("label");

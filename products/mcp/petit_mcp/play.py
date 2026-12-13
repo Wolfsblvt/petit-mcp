@@ -857,17 +857,17 @@ def find_tasks(query: str) -> list[daily_tasks.VisibleTask]:
         return []
     choices = []
     for entry in reference["matches"]:
-        if "checklist_task" not in entry:
-            continue
-        task = daily_tasks.VisibleTask.model_validate(entry["checklist_task"])
-        label = task_label(task)
-        sets = entry.get("listed_sets", [])
-        if sets and task.set_number is None:
-            label += (" (set " if len(sets) == 1 else " (sets ") + ", ".join(map(str, sets)) + ")"
-        if entry["action"] != task.title:
-            label += " | " + plain(entry["action"])
-        choices.append(task)
-        print(f"   {len(choices)}. {label}")
+        for item in entry.get("set_choices", [entry.get("checklist_task")]):
+            if not item:
+                continue
+            task = daily_tasks.VisibleTask.model_validate(item)
+            label = task_label(task)
+            if entry.get("listed_sets") and task.set_number is None:
+                label += f" (set {entry['listed_sets'][0]})"
+            if entry["action"] != task.title:
+                label += " | " + plain(entry["action"])
+            choices.append(task)
+            print(f"   {len(choices)}. {label}")
     if not choices:
         print("No matching task. Try a word from its English title, board or objective.")
     return choices

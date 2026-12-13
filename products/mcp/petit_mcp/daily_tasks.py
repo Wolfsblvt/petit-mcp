@@ -123,6 +123,10 @@ async def search(query: str | None, language: str, board: Board | None = None, *
                 entry["checklist_task"] = selection
             if set_match:
                 entry = {**entry, "listed_sets": [set_match]}
+            elif len(entry.get("listed_sets", [])) > 1:
+                # Keep the grouped result for an unnumbered report. Offer only unambiguous numbered inputs.
+                entry["set_choices"] = [choice for n in entry["listed_sets"]
+                                        if (choice := _selection(entry, entries, n))]
             if not shared_only:
                 matches.append(entry)
             elif action:
@@ -140,7 +144,8 @@ async def search(query: str | None, language: str, board: Board | None = None, *
                 matches.extend(group)
     return {**reference, "matches": matches,
             "coverage": "Reference tasks only. Confirm the board and objective before using checklist_task. "
-                        "Listed sets are alternatives. Check seasonal rewards in game."}
+                        "For a numbered counter use its set_choices entry instead of checklist_task. "
+                        "Check seasonal rewards in game."}
 
 
 async def plan(report: Checklist, language):

@@ -391,13 +391,18 @@ async def browser_specimen():
                     await page.wait_for_function("requests.at(-1).params.arguments?.language === 'deu'")
                     search = await page.evaluate("requests.at(-1)")
                     assert search["params"]["arguments"] == {"shared_only": True, "language": "deu"}
+                    table["sections"][0]["rows"].append({"task": {"eng": "Wheel"},
+                                                        "goal": {"eng": "Play the wheel"}, "set": 3})
                     with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": table}):
                         hits = await daily_tasks.search(None, "deu", shared_only=True)
                     await deliver(id=search["id"], result={"structuredContent": hits})
-                    await frame.get_by_role("checkbox", name="Footprints · Wheel").check()
+                    wheels = frame.get_by_role("checkbox", name="Footprints · Wheel")
+                    await wheels.nth(1).check()
+                    assert not await wheels.first.is_checked()
                     await frame.get_by_role("checkbox", name="Mingle").check()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
-                    chosen = [hit["checklist_task"] for hit in hits["matches"]]
+                    chosen = [{"board": "footprints", "title": "Wheel", "set_number": 3},
+                              hits["matches"][1]["checklist_task"]]
                     for label in ["Add to plan", "Remove · Mingle"]:
                         if label.startswith("Remove"):
                             chosen.pop()
@@ -470,8 +475,6 @@ async def browser_specimen():
                     call = await page.evaluate("requests.at(-1)")
                     report["tasks"][2]["done"] = True
                     assert call["params"]["arguments"] == {**visit, "checklist": report}
-                    table["sections"][0]["rows"].append({"task": {"eng": "Wheel"},
-                                                        "goal": {"eng": "Play the wheel"}, "set": 3})
                     moves = []
                     with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": table}):
                         boards = await daily_tasks.include(moves, daily_tasks.Checklist(**report), "deu")

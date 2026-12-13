@@ -520,8 +520,8 @@ class TerminalPlan(unittest.TestCase):
             {"id": "bazaar-first-rewards", "rows": [{"count": 3, "reward": [{"name": "Jelly", "qty": 5}]}]},
             {"id": "footprints-starter", "rows": [{"set": 1, "task": "Sell", "goal": "Sell fish"},
                                                    {"set": 2, "task": "Sell", "goal": "Sell bugs"}]}]}
-        commands = ["tasks", "wheel", "", "tasks shared", "1 2 2", "tasks sell", "2", "tasks total 2", "tasks done 1",
-                    "tasks done 2", "7", "tasks reopen 1", "tasks wheel", "2", "tasks remove 3", "", ""]
+        commands = ["tasks", "wheel", "", "tasks shared", "2 3 3", "tasks sell", "2", "tasks total 2", "tasks done 1",
+                    "tasks done 2", "7", "tasks reopen 1", "tasks wheel", "3", "tasks remove 3", "", ""]
         with patch("builtins.input", side_effect=commands), patch(
                 "petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": table}) as fetch:
             output = self.run_plan("--interactive")
@@ -529,13 +529,14 @@ class TerminalPlan(unittest.TestCase):
                 self.assertEqual(call.args, ("/datasets/daily-tasks",))
                 self.assertEqual(call.kwargs, {"langs": "eng"})
             self.assertNotIn("Your task boards", self.run_plan("--interactive"))
-        self.assertIn("Lucky Wheel (sets 1, 4)", output)
+        self.assertIn("Lucky Wheel (set 1)", output)
+        self.assertIn("Lucky Wheel (set 4)", output)
         self.assertIn("Spin the wheel | check 1, 2", output)
         self.assertIn("Spin the wheel | check 2", output)
         self.assertIn("1. Sell bugs", output)
         final = output.rsplit("Your Petit Planet play plan", 1)[1]
         self.assertIn("Your session: 7 minutes", final)
-        self.assertIn("1. [open] Footprints | Lucky Wheel", final)
+        self.assertIn("1. [open] Footprints | Lucky Wheel (set 4)", final)
         self.assertIn("2. [done] First Bazaar | Hat Trick", final)
         self.assertIn("First Bazaar: 2 completed, 1 more to reach 3 for Jelly x 5", final)
         self.assertNotIn("Sell bugs", final)

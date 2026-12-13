@@ -194,7 +194,8 @@ async def search_daily_tasks(query: Name | None = None, board: daily_tasks.Board
     """Find board tasks by partial name or objective in English or the requested language.
     Set shared_only to find objectives listed on multiple boards. Optional query and board select a
     matching task and include its counterparts. Without shared_only, give a search word.
-    Pass only player-confirmed checklist_task objects to what_should_i_do_next under checklist.tasks."""
+    Pass only player-confirmed tasks to what_should_i_do_next under checklist.tasks. Use a matching
+    set_choices entry for each confirmed set when available, otherwise use checklist_task."""
     return await daily_tasks.search(query, language, board, shared_only=shared_only)
 
 

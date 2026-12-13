@@ -60,7 +60,7 @@ During the season, open **Find open Footprints** to search by task, objective or
 
 If several planets match, choose one first. Tell the assistant which tasks are open or expand **Find tasks for this visit**. When the planner has no open goals, checklist or other suggestions, it opens the search box for you. The guide loads when you search.
 
-Choose **Find shared objectives** to look for one activity on multiple boards. Try entering “wheel” first to narrow the results. Tick only the counters you see in the game and choose **Add to plan**. Assistants can use `search_daily_tasks` with `shared_only: true` and an optional query and board.
+Choose **Find shared objectives** to look for one activity on multiple boards. Try entering “wheel” first to narrow the results. Tick only the counters you see in the game and choose **Add to plan**. If the same task appears in multiple sets, pick the ones on your board. The search result includes `set_choices` for the individual counters. Assistants can use `search_daily_tasks` with `shared_only: true` and an optional query and board.
 
 Use **Add a task by name** to enter a board, title and optional set number directly. Choose **Add this task** to share it with your assistant for this visit. If the guide stops responding, the card keeps your reported titles, sets and checkmarks. You can still mark, reopen or remove each task. Check objectives and rewards in game until the guide returns.
 
