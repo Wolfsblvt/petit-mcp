@@ -21,9 +21,9 @@ public struct LocalPlanetSession: Sendable {
     private static let priceChangeKey = "planet-journal/price-change-unix"
 
     private static func replyMetadata(_ category: String? = nil, wanted: CollectionNote.Category? = nil,
-                                      priceChange: Date? = nil, goal: PlayGoal? = nil) -> Metadata? {
+                                      priceChange: Date? = nil, links: [PlayGoal] = []) -> Metadata? {
         var fields: [String: Value] = [:]
-        if let goal {
+        func entry(_ goal: PlayGoal) -> Value {
             var saved: [String: Value] = ["id": .string(goal.id.uuidString), "title": .string(goal.title),
                                           "open": .bool(goal.isOpen)]
             switch goal.packingTarget {
@@ -33,8 +33,10 @@ public struct LocalPlanetSession: Sendable {
                 saved["gift"] = .string(item)
             case nil: break
             }
-            fields[goalKey] = .object(saved)
+            return .object(saved)
         }
+        if links.count > 1 { fields[goalKey] = .array(links.map(entry)) }
+        else if let goal = links.first { fields[goalKey] = entry(goal) }
         if let category { fields[collectionKey] = .string(category) }
         if let wanted { fields[wantedKey] = .string(wanted.rawValue) }
         if let priceChange, let second = Int(exactly: priceChange.timeIntervalSince1970.rounded(.up)) {
@@ -64,6 +66,32 @@ public struct LocalPlanetSession: Sendable {
         public let scope: PlayGoalScope
         public let isOpen: Bool
         public let packingTarget: PlayGoal.PackingTarget?
+
+        fileprivate init?(_ value: Value, scope: PlayGoalScope) {
+            guard case .object(let saved) = value, case .string(let rawID) = saved["id"],
+                  let id = UUID(uuidString: rawID), case .string(let title) = saved["title"] else { return nil }
+            self.id = id
+            self.title = title
+            self.scope = scope
+            let open = saved["open"] == .bool(true)
+            isOpen = open
+            if open, scope.role != nil, case .string(let slug) = saved["recipe"] {
+                packingTarget = .recipe(slug: slug)
+            } else if open, scope.role != nil, case .string(let neighbor) = saved["neighbor"],
+                      case .string(let item) = saved["gift"] {
+                packingTarget = .gift(neighbor: neighbor, item: item)
+            } else { packingTarget = nil }
+        }
+    }
+
+    /// Keep each search together, including the order in which it allocated shared gifts.
+    public struct BagLink: Hashable, Sendable {
+        public let scope: PlayGoalScope
+        public let goals: [GoalLink]
+
+        public var targets: [UUID: PlayGoal.PackingTarget] {
+            Dictionary(uniqueKeysWithValues: goals.map { ($0.id, $0.packingTarget) }).compactMapValues { $0 }
+        }
     }
 
     /// Only the local operation selects a destination. Text from players and models stays text.
@@ -80,6 +108,7 @@ public struct LocalPlanetSession: Sendable {
         public var nextPriceChange: Date? { priceCheck?.date }
         public let observations: [ReadingEvidence]
         public let goal: GoalLink?
+        public let matchingBag: BagLink?
 
         /// A named want may fall outside the category suggested by the Planet Card.
         public var collections: Set<CollectionNote.Category> {
@@ -306,6 +335,7 @@ public struct LocalPlanetSession: Sendable {
         var outing: CreatureOutingSelection?
         var nextPriceChange: Date?
         var goal: GoalLink?
+        var matchingBag: BagLink?
         var observations: [ReadingEvidence] = []
         if name == "latest_planet_reading", let latest = readings.first {
             observations.append(ReadingEvidence(earlier: nil, latest: latest))
@@ -315,19 +345,17 @@ public struct LocalPlanetSession: Sendable {
         }
         for case .text(let text, _, let metadata) in result.content {
             lines.append(text)
-            if case .object(let saved) = metadata?[Self.goalKey],
-               case .string(let rawID) = saved["id"], let id = UUID(uuidString: rawID),
-               case .string(let title) = saved["title"] {
-                let isOpen = saved["open"] == .bool(true)
-                var target: PlayGoal.PackingTarget?
-                if isOpen, scope.role != nil {
-                    if case .string(let slug) = saved["recipe"] {
-                        target = .recipe(slug: slug)
-                    } else if case .string(let neighbor) = saved["neighbor"], case .string(let item) = saved["gift"] {
-                        target = .gift(neighbor: neighbor, item: item)
+            if let value = metadata?[Self.goalKey] {
+                if case .array(let entries) = value {
+                    let links = entries.compactMap { GoalLink($0, scope: scope) }
+                    // Dropping one goal could turn a shortage into a misleading all-clear.
+                    if links.count == entries.count, links.count > 1, Set(links.map(\.id)).count == links.count,
+                       links.allSatisfy({ $0.packingTarget != nil }) {
+                        matchingBag = BagLink(scope: scope, goals: links)
                     }
+                } else {
+                    goal = GoalLink(value, scope: scope)
                 }
-                goal = GoalLink(id: id, title: title, scope: scope, isOpen: isOpen, packingTarget: target)
             }
             if case .string(let category) = metadata?[Self.collectionKey] {
                 collection = CollectionNote.Category(rawValue: category)
@@ -364,7 +392,8 @@ public struct LocalPlanetSession: Sendable {
         }
         return Reply(operation: name, text: lines.joined(separator: "\n"), collection: collection,
                      wantedCategory: wantedCategory, search: search, nextOffset: nextOffset,
-                     outing: outing, sighting: sighting, priceCheck: check, observations: observations, goal: goal)
+                     outing: outing, sighting: sighting, priceCheck: check, observations: observations,
+                     goal: goal, matchingBag: matchingBag)
     }
 
     public static func open(for role: PlanetReading.Role, readings: [PlanetReading],
@@ -652,7 +681,7 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == NeighborLookup.plan.name {
                 let goal = try await NeighborLookup.save(request.arguments ?? [:], guide: neighbors, journal: goals, scope: scope)
-                return .init(content: [.text(text: PlayGoalTools.describe(goal), annotations: nil, _meta: Self.replyMetadata(goal: goal))])
+                return .init(content: [.text(text: PlayGoalTools.describe(goal), annotations: nil, _meta: Self.replyMetadata(links: [goal]))])
             }
             if request.name == NeighborLookup.tool.name {
                 let answer = try await NeighborLookup.run(request.arguments ?? [:], guide: neighbors)
@@ -773,7 +802,7 @@ public struct LocalPlanetSession: Sendable {
             var collection: CollectionVisit?
             var wantedCategory: CollectionNote.Category?
             var priceChange: Date?
-            var linkedGoal: PlayGoal?
+            var linkedGoals: [PlayGoal] = []
             switch request.name {
             case "get_recorded_wallet":
                 guard scope.role != nil else { throw MCPError.invalidParams("Open a planet first.") }
@@ -860,10 +889,10 @@ public struct LocalPlanetSession: Sendable {
                 answer = try await PlayGoalTools.setCheckmark(request.arguments ?? [:], journal: goals, scope: scope)
             case PlayGoalTools.list.name:
                 let plan = try await goals.read(scope)
-                (answer, linkedGoal) = try PlayGoalTools.listGoals(request.arguments ?? [:], plan: plan, onPlanet: scope.role != nil)
+                (answer, linkedGoals) = try PlayGoalTools.listGoals(request.arguments ?? [:], plan: plan, onPlanet: scope.role != nil)
             case PlayGoalTools.change.name:
                 let goal = try await PlayGoalTools.apply(request.arguments ?? [:], journal: goals, scope: scope, recipes: recipes)
-                linkedGoal = goal
+                linkedGoals = [goal]
                 answer = PlayGoalTools.describe(goal)
             case "plan_play_session":
                 let arguments = request.arguments ?? [:]
@@ -893,7 +922,7 @@ public struct LocalPlanetSession: Sendable {
                 let offer = plan.bookmarkOffer(in: agenda, preferring: first)
                 if let offer, !agenda.selected.contains(where: { $0.id == offer.goal.id }) {
                     moves.append("Resume “\(offer.goal.title)”? " + offer.preview + PlayGoalTools.playerNotes(offer.goal))
-                    linkedGoal = offer.goal
+                    linkedGoals = [offer.goal]
                 }
                 if !agenda.skipped.isEmpty { moves.append("Skipped this visit: " + agenda.skipped.map(\.title).joined(separator: ", ")) }
                 if !agenda.needsEstimate.isEmpty { moves.append("Needs an estimate: " + agenda.needsEstimate.map(\.title).joined(separator: ", ")) }
@@ -985,7 +1014,7 @@ public struct LocalPlanetSession: Sendable {
             default:
                 throw MCPError.invalidParams("Unknown planet operation.")
             }
-            let metadata = Self.replyMetadata(collection?.category, wanted: wantedCategory, priceChange: priceChange, goal: linkedGoal)
+            let metadata = Self.replyMetadata(collection?.category, wanted: wantedCategory, priceChange: priceChange, links: linkedGoals)
             return .init(content: [.text(text: answer, annotations: nil, _meta: metadata)])
         }
         let client = Client(name: "Planet Journal", version: "0.1")
@@ -1114,6 +1143,6 @@ extension LocalPlanetSession.Reply {
     /// Native shortcuts with a plain text result have no navigation or price metadata.
     public init(operation: String, text: String) {
         self.init(operation: operation, text: text, collection: nil, wantedCategory: nil, search: nil,
-                  nextOffset: nil, outing: nil, sighting: nil, priceCheck: nil, observations: [], goal: nil)
+                  nextOffset: nil, outing: nil, sighting: nil, priceCheck: nil, observations: [], goal: nil, matchingBag: nil)
     }
 }

@@ -466,6 +466,64 @@ final class LocalPlanetSessionTests: XCTestCase {
         await session.close()
     }
 
+    func testSearchKeepsEachJournalsBagAndChecksEveryOriginalTarget() async throws {
+        let journal = PlayGoalJournal()
+        let role = PlanetReading.Role(uid: "7", server: "fixture")
+        let files = PlayGoalScope(journalID: UUID(), role: role)
+        let card = PlayGoalScope(journalID: UUID(), role: role)
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-recipe", withExtension: "json", subdirectory: "Fixtures"))
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let recipes = try decoder.decode([SavedRecipe].self, from: Data(contentsOf: url))
+        var bread = PlayGoal(title: "Picnic loaf")
+        bread.recipe = try XCTUnwrap(recipes.first)
+        var snack = PlayGoal(title: "Picnic crackers")
+        snack.recipe = try XCTUnwrap(recipes.last)
+        snack.setBookmark("Save some for tomorrow")
+        for scope in [files, card, .personal] {
+            try await journal.save(bread, in: scope)
+            try await journal.save(snack, in: scope)
+        }
+        try await journal.save(PlayGoal(title: "Picnic blanket"), in: card)
+        let scopes: Set<PlayGoalScope> = [files, card, .personal]
+        let matches = try await journal.findGoals("Picnic", in: scopes)
+        let groups = SavedGoalMatch.sharedBags(in: matches)
+        XCTAssertEqual(groups.count, 2)
+        for group in groups.values { XCTAssertEqual(group.map(\.id), [snack.id, bread.id]) }
+
+        let session = try await LocalPlanetSession.open(in: card, readings: [], goals: journal)
+        let tools = try await session.catalogue()
+        let result = try await tools.reply("list_play_goals", argumentsJSON: #"{"query":"Picnic"}"#)
+        let bag = try XCTUnwrap(result.matchingBag)
+        XCTAssertNil(result.goal)
+        XCTAssertEqual(bag.scope, card)
+        XCTAssertEqual(bag.goals.map(\.id), [snack.id, bread.id])
+        XCTAssertEqual(bag.targets.count, 2)
+        XCTAssertNil(LocalPlanetSession.Reply(operation: result.operation, text: result.text).matchingBag)
+        let unfiltered = try await session.reply("list_play_goals")
+        XCTAssertNil(unfiltered.matchingBag)
+        let personal = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
+        let device = try await personal.reply("list_play_goals", goalQuery: "Picnic")
+        XCTAssertNil(device.matchingBag)
+        await personal.close()
+
+        bread.title = "Renamed loaf"
+        let renamed = try await journal.save(bread, in: card)
+        XCTAssertTrue(renamed.matchesPackingTargets(bag.targets))
+        let fresh = try await journal.countIngredient(goalID: bread.id, itemID: "crop.1", quantity: 9, in: card)
+        XCTAssertTrue(fresh.matchesPackingTargets(bag.targets))
+        bread.recipe = snack.recipe
+        let swapped = try await journal.save(bread, in: card)
+        XCTAssertFalse(swapped.matchesPackingTargets(bag.targets))
+        let removed = try await journal.delete(bread.id, in: card)
+        XCTAssertFalse(removed.matchesPackingTargets(bag.targets))
+        let remaining = try await journal.findGoals("Wheat", in: scopes)
+        let surviving = try XCTUnwrap(SavedGoalMatch.sharedBags(in: remaining).first)
+        XCTAssertEqual(surviving.key.scope, files)
+        XCTAssertEqual(PlayGoal.packingTargets(for: surviving.value), bag.targets)
+        await session.close()
+    }
+
     func testFindBookmarksAfterRelaunchAndEditOnlyTheSelectedCopy() async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: file) }

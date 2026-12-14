@@ -325,9 +325,20 @@ private extension PlayGoal.PackingTarget {
     }
 }
 
+private struct SharedBagLabel: View {
+    let titles: [String]
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            Text("Check these goals together")
+            Text(titles.joined(separator: ", ")).font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+}
+
 private enum SavedGoalAction {
     case edit, visit, ask
-    case bag(PlayGoal.PackingTarget)
+    case bag([PlayGoal])
 
     @MainActor @ViewBuilder
     func destination(for match: SavedGoalMatch, readings: [PlanetReading]) -> some View {
@@ -338,8 +349,9 @@ private enum SavedGoalAction {
             FirstMoveView(goals: .device, scope: match.scope, cards: readings, sample: false, firstGoalID: match.goal.id)
         case .ask:
             PlanetChat(scope: match.scope, cards: readings, goals: .device, savedGoal: match.goal)
-        case .bag(let target):
-            RecipeBagView(goalID: match.goal.id, journal: .device, scope: match.scope, sample: false, expectedTarget: target)
+        case .bag(let selection):
+            RecipeBagView(goalID: match.goal.id, journal: .device, scope: match.scope, sample: false,
+                          include: selection.dropFirst().map(\.id), expectedTargets: PlayGoal.packingTargets(for: selection))
         }
     }
 }
@@ -374,6 +386,8 @@ private struct SavedGoalSearch: View {
                         Text("No matching goals on this device. Try fewer words.")
                     }
                 }
+                let bags = query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    ? [:] : SavedGoalMatch.sharedBags(in: matches)
                 ForEach(matches) { match in
                     let planet = sources[match.scope]
                     Section {
@@ -388,8 +402,16 @@ private struct SavedGoalSearch: View {
                             }
                         }
                         if let planet, let target = match.goal.packingTarget {
+                            if let group = bags[match.id] {
+                                NavigationLink {
+                                    destination(for: match, action: .bag(group))
+                                } label: {
+                                    SharedBagLabel(titles: group.map(\.title))
+                                }
+                                .accessibilityHint(planet.title)
+                            }
                             NavigationLink(target.bagLabel(for: match.goal.title)) {
-                                destination(for: match, action: .bag(target))
+                                destination(for: match, action: .bag([match.goal]))
                             }
                             .accessibilityHint(planet.title)
                         }
@@ -1100,6 +1122,7 @@ private struct JournalAnswer: View {
     @State private var outing: CreatureOutingSelection?
     @State private var observations: [LocalPlanetSession.ReadingEvidence] = []
     @State private var goalLink: LocalPlanetSession.GoalLink?
+    @State private var matchingBag: LocalPlanetSession.BagLink?
     private var isTimeline: Bool { question.id == "get_progress_timeline" }
     private let reportPageSize = 5
 
@@ -1234,7 +1257,8 @@ private struct JournalAnswer: View {
                 JournalAnswerLinks(operations: [question.id], scope: scope, cards: cards, goals: goals,
                                    sample: sample, collections: collections, outings: outing.map { [$0] } ?? [],
                                    searches: question.id == "list_collection_entries" ? [options.search] : [],
-                                   observations: observations, goalLinks: goalLink.map { [$0] } ?? [])
+                                   observations: observations, goalLinks: goalLink.map { [$0] } ?? [],
+                                   matchingBags: matchingBag.map { [$0] } ?? [])
             }
             // Refresh on return from an edit while preserving this answer’s visit settings.
             .task(id: options) {
@@ -1243,6 +1267,7 @@ private struct JournalAnswer: View {
                 outing = nil
                 observations = []
                 goalLink = nil
+                matchingBag = nil
                 guard validMinutes(options.minutes) else {
                     answer = "Enter a whole number from 1 to 1440 minutes."
                     return
@@ -1262,6 +1287,7 @@ private struct JournalAnswer: View {
                         outing = result.outing
                         observations = result.observations
                         goalLink = result.goal
+                        matchingBag = result.matchingBag
                         guard let change = result.nextPriceChange else { break }
                         try await Task.sleep(for: .seconds(max(0, change.timeIntervalSinceNow)))
                     }
@@ -1301,6 +1327,7 @@ struct JournalAnswerLinks: View {
     var searches: [CollectionSearch] = []
     var observations: [LocalPlanetSession.ReadingEvidence] = []
     var goalLinks: [LocalPlanetSession.GoalLink] = []
+    var matchingBags: [LocalPlanetSession.BagLink] = []
 
     private func outingTitle(_ selection: CreatureOutingSelection) -> String {
         let conditions = selection.conditions
@@ -1390,10 +1417,22 @@ struct JournalAnswerLinks: View {
         }
         if !used.isDisjoint(with: ["get_recorded_wallet", "plan_play_session", "list_play_goals", "list_saved_tasks",
                                    "add_saved_task", "save_daily_tasks", "set_saved_task_done", "change_play_goal", "plan_neighbor_gift"]) {
+            ForEach(matchingBags.filter { $0.scope == scope }, id: \.self) { bag in
+                if let first = bag.goals.first {
+                    NavigationLink {
+                        RecipeBagView(goalID: first.id, journal: goals, scope: scope, sample: sample,
+                                      include: bag.goals.dropFirst().map(\.id), expectedTargets: bag.targets)
+                    } label: {
+                        SharedBagLabel(titles: bag.goals.map(\.title))
+                    }
+                    .accessibilityIdentifier("answer-matching-bag")
+                }
+            }
             ForEach(goalLinks.filter { $0.scope == scope }) { link in
                 if let target = link.packingTarget {
                     NavigationLink(target.bagLabel(for: link.title)) {
-                        RecipeBagView(goalID: link.id, journal: goals, scope: scope, sample: sample, expectedTarget: target)
+                        RecipeBagView(goalID: link.id, journal: goals, scope: scope, sample: sample,
+                                      expectedTargets: [link.id: target])
                     }
                 }
                 NavigationLink("Open “\(link.title)”") {

@@ -454,13 +454,26 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Use largest counted batch (3)"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
-    func testSearchWheatAndCheckBothSavedRecipesTogether() {
+    private func returnToPlanetWithTwoRecipes() -> XCUIApplication {
         let app = XCUIApplication()
         openCookingSample("Try two recipes together", in: app)
         XCTAssertTrue(app.buttons["ingredient-crop.1"].waitForExistence(timeout: 10), app.debugDescription)
         goBack(in: app)
         XCTAssertTrue(app.buttons["Try two recipes together"].waitForExistence(timeout: 10))
         goBack(in: app)
+        return app
+    }
+
+    private func checkBothRecipes(_ check: XCUIElement, in app: XCUIApplication) {
+        check.tap()
+        XCTAssertTrue(app.buttons["Also making · 1"].waitForExistence(timeout: 10), app.debugDescription)
+        let shared = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                           "Sample Garden Loaf", "Sample Wheat Crackers")).firstMatch
+        XCTAssertTrue(shared.waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    func testSearchWheatAndCheckBothSavedRecipesTogether() {
+        let app = returnToPlanetWithTwoRecipes()
         let plan = app.buttons["Plan this planet visit"]
         for _ in 0..<3 where !plan.isHittable { app.swipeDown() }
         openJournalRow("Plan this planet visit", in: app)
@@ -473,11 +486,24 @@ final class JournalNavigationTests: XCTestCase {
         field.typeText("Wheat\n")
         let check = app.buttons["search-matching-bag"]
         guard check.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
-        check.tap()
-        XCTAssertTrue(app.buttons["Also making · 1"].waitForExistence(timeout: 10), app.debugDescription)
-        let shared = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
-                                                           "Sample Garden Loaf", "Sample Wheat Crackers")).firstMatch
-        XCTAssertTrue(shared.waitForExistence(timeout: 10), app.debugDescription)
+        checkBothRecipes(check, in: app)
+    }
+
+    func testOpenTheSharedBagFromAnOfflineAnswer() {
+        let app = returnToPlanetWithTwoRecipes()
+        let questions = app.buttons["Ask about this planet"]
+        for _ in 0..<4 where !questions.isHittable { app.swipeDown() }
+        openJournalRow("Ask about this planet", in: app)
+        openJournalRow("Which goals have I saved?", in: app)
+        let query = app.textFields["Goal, ingredient, note or bookmark"]
+        guard query.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        query.tap()
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 5) { query.tap() }
+        query.typeText("Wheat\n")
+        let check = app.buttons["answer-matching-bag"]
+        for _ in 0..<4 where !check.isHittable { app.swipeUp() }
+        guard check.isHittable else { return XCTFail(app.debugDescription) }
+        checkBothRecipes(check, in: app)
     }
 
     func testCompareSavedDishesWithOneStackOffline() {

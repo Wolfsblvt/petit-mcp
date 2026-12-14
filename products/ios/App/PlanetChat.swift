@@ -166,6 +166,11 @@ struct JournalMessage: Identifiable {
         return readings.flatMap(\.observations).filter { seen.insert($0).inserted }
     }
 
+    var matchingBags: [LocalPlanetSession.BagLink] {
+        var seen = Set<LocalPlanetSession.BagLink>()
+        return readings.compactMap(\.matchingBag).filter { seen.insert($0).inserted }
+    }
+
     var goalLinks: [LocalPlanetSession.GoalLink] {
         // A turn may look up a goal and then rename it. Keep the final receipt.
         var seen = Set<UUID>()
@@ -224,7 +229,8 @@ struct JournalMessageRow: View {
                                        cards: cards, goals: goals, sample: sample,
                                        collections: Set(message.readings.flatMap(\.collections)),
                                        outings: message.outings, searches: message.searches,
-                                       observations: message.observations, goalLinks: message.goalLinks)
+                                       observations: message.observations, goalLinks: message.goalLinks,
+                                       matchingBags: message.matchingBags)
                         .disabled(busy)
                 }
             }

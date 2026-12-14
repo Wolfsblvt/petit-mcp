@@ -29,7 +29,7 @@ struct RecipeBagView: View {
     let sample: Bool
     var countsChanged: ((PlayGoals) -> Void)? = nil
     var include: [UUID] = []
-    var expectedTarget: PlayGoal.PackingTarget? = nil
+    var expectedTargets: [UUID: PlayGoal.PackingTarget] = [:]
     @State private var plan: PlayGoals?
     @State private var crafts = "1"
     @State private var error: String?
@@ -49,10 +49,14 @@ struct RecipeBagView: View {
         }
     }
 
+    // Allocate shared stacks in the original order, then include any manually added goals.
+    private func packingOrder(_ lhs: PlayGoal, _ rhs: PlayGoal) -> Bool {
+        (include.firstIndex(of: lhs.id) ?? include.count) < (include.firstIndex(of: rhs.id) ?? include.count)
+    }
+
     private var primary: PlayGoal? {
-        guard let goal = plan?.goals.first(where: { $0.id == goalID }) else { return nil }
-        if let expectedTarget, goal.packingTarget != expectedTarget { return nil }
-        return goal
+        guard let plan, plan.matchesPackingTargets(expectedTargets) else { return nil }
+        return plan.goals.first { $0.id == goalID }
     }
 
     var body: some View {
@@ -60,12 +64,9 @@ struct RecipeBagView: View {
             if let plan, let primary {
                 let recipe = primary.recipe
                 let others = plan.goals.filter { $0.id != goalID && $0.recipe != nil && $0.isOpen }
-                let selected = others.filter { extras[$0.id]?.isEmpty == false }
+                let selected = others.filter { extras[$0.id]?.isEmpty == false }.sorted(by: packingOrder)
                 let gifts = plan.goals.filter { $0.id != goalID && $0.giftVisit != nil && $0.isOpen }
-                // A shared stack goes to the first stop. Put manually added visits after the round.
-                let bringing = gifts.filter { extras[$0.id] != nil }.sorted {
-                    (include.firstIndex(of: $0.id) ?? include.count) < (include.firstIndex(of: $1.id) ?? include.count)
-                }
+                let bringing = gifts.filter { extras[$0.id] != nil }.sorted(by: packingOrder)
                 let orders = (recipe == nil ? [] : [(goalID, Int(crafts) ?? 0)])
                     + selected.map { ($0.id, Int(extras[$0.id] ?? "") ?? 0) }
                 let visits = (primary.giftVisit == nil ? [] : [goalID]) + bringing.map(\.id)
@@ -164,8 +165,8 @@ struct RecipeBagView: View {
                     }
                 }
             } else if plan != nil {
-                Text(expectedTarget == nil ? "Reopen the plan to choose a current goal."
-                     : "This goal or its packing list changed. Go back and open the current plan to check what to bring.")
+                Text(expectedTargets.isEmpty ? "Reopen the plan to choose a current goal."
+                     : "A goal or its packing list changed. Go back and open the current plan to check what to bring.")
             } else if error == nil { ProgressView("Opening bag…") }
             if let error { Text(error) }
         }

@@ -112,7 +112,38 @@ extension PlayAgenda {
     public var giftGoals: [UUID] { packingGoals.filter { $0.giftVisit != nil }.map(\.id) }
 }
 
+extension SavedGoalMatch {
+    /// Put each shared check beside its first result, even if a restored journal repeats the same goal IDs.
+    public static func sharedBags(in results: [SavedGoalMatch]) -> [ID: [PlayGoal]] {
+        let eligible = results.filter { $0.scope.role != nil && $0.goal.packingTarget != nil }
+        var bags: [ID: [PlayGoal]] = [:]
+        for group in Dictionary(grouping: eligible, by: \.scope).values {
+            if group.count > 1, let first = group.first {
+                bags[first.id] = group.map(\.goal)
+            }
+        }
+        return bags
+    }
+}
+
+extension PlayGoal {
+    /// Capture only the packing choices, leaving quantities and counts live.
+    public static func packingTargets(for goals: [PlayGoal]) -> [UUID: PackingTarget] {
+        Dictionary(uniqueKeysWithValues: goals.map { ($0.id, $0.packingTarget) }).compactMapValues { $0 }
+    }
+}
+
 extension PlayGoals {
+    /// A link can follow renames and fresh counts, but every original recipe or gift must still be open.
+    public func matchesPackingTargets(_ expected: [UUID: PlayGoal.PackingTarget]) -> Bool {
+        guard !expected.isEmpty else { return true }
+        var remaining = expected
+        for goal in goals {
+            if let target = remaining.removeValue(forKey: goal.id), goal.packingTarget != target { return false }
+        }
+        return remaining.isEmpty
+    }
+
     /// Share one bag across a search result without changing which goals are scheduled.
     public func packingForMatches(_ matches: [PlayGoal]) -> (goals: [PlayGoal], step: String)? {
         let open = matches.filter { $0.packingTarget != nil }

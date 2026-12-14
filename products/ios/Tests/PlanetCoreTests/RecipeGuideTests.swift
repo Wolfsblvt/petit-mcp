@@ -431,6 +431,10 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(both.nextAction.contains("1 unfilled"), both.report)
         let shared = try await session.reply("list_play_goals", goalQuery: "crop.001")
         XCTAssertNil(shared.goal)
+        let bag = try XCTUnwrap(shared.matchingBag)
+        XCTAssertEqual(bag.targets[gift.id], gift.packingTarget)
+        XCTAssertEqual(bag.targets[food.id], food.packingTarget)
+        XCTAssertTrue(short.matchesPackingTargets(bag.targets))
         XCTAssertNil(food.savedPlanDetail)
         var renamed = gift
         renamed.title = "Tea at dawn"
@@ -833,6 +837,9 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(multiple.text.contains("One bag for 2 matching goals"), multiple.text)
         XCTAssertTrue(multiple.text.contains("unfilled"), multiple.text)
         let completed = try await reopened.setCompleted(true, id: idea.id, in: scope)
+        let linked = try XCTUnwrap(multiple.matchingBag)
+        XCTAssertTrue(both.matchesPackingTargets(linked.targets))
+        XCTAssertFalse(completed.matchesPackingTargets(linked.targets))
         XCTAssertNil(completed.packingForMatches(completed.findGoals("seat")))
         let remaining = try await offline.reply("list_play_goals", goalQuery: "seat")
         XCTAssertNil(remaining.goal)

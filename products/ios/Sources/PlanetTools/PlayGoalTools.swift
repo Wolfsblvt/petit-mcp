@@ -77,15 +77,15 @@ enum PlayGoalTools {
         return "\(entry.label) is \(state) in your plan. Nothing changed in game.\n" + next.report
     }
 
-    static func listGoals(_ arguments: [String: Value], plan: PlayGoals, onPlanet: Bool) throws -> (text: String, goal: PlayGoal?) {
+    static func listGoals(_ arguments: [String: Value], plan: PlayGoals, onPlanet: Bool) throws -> (text: String, links: [PlayGoal]) {
         if let value = arguments["goal_id"] {
             guard arguments.count == 1, case .string(let raw) = value, let id = UUID(uuidString: raw) else {
                 throw MCPError.invalidParams("Use one saved goal ID without a search query.")
             }
             guard let goal = plan.goals.first(where: { $0.id == id }) else {
-                return ("That goal is no longer in this plan. Search your current goals.", nil)
+                return ("That goal is no longer in this plan. Search your current goals.", [])
             }
-            return (describe(goal) + packingNote(goal, plan: plan, onPlanet: onPlanet), goal)
+            return (describe(goal) + packingNote(goal, plan: plan, onPlanet: onPlanet), [goal])
         }
         guard arguments.keys.allSatisfy({ $0 == "query" }) else {
             throw MCPError.invalidParams("Search this play plan by query.")
@@ -95,16 +95,16 @@ enum PlayGoalTools {
             guard case .string(let text) = value else { throw MCPError.invalidParams("Use words from a saved goal.") }
             query = text
         }
-        guard !plan.goals.isEmpty else { return ("This play plan has no saved goals.", nil) }
+        guard !plan.goals.isEmpty else { return ("This play plan has no saved goals.", []) }
         let matches = plan.findGoals(query)
-        guard !matches.isEmpty else { return ("No matching goals in this plan. Try fewer words.", nil) }
+        guard !matches.isEmpty else { return ("No matching goals in this plan. Try fewer words.", []) }
         let single = matches.count == 1 ? matches.first : nil
         var text = matches.map { goal in
             describe(goal) + (goal.ingredientMatch(query).map { "\n" + $0 } ?? "")
         }.joined(separator: "\n")
         let open = matches.filter { $0.isOpen }
         if let single {
-            text += packingNote(single, plan: plan, onPlanet: onPlanet)
+            return (text + packingNote(single, plan: plan, onPlanet: onPlanet), [single])
         } else if onPlanet, open.count == 1, let goal = open.first, let step = plan.packingStep(for: goal.id) {
             text += "\nOnly open match · “\(goal.title)”\n" + step
         } else if onPlanet, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -112,8 +112,9 @@ enum PlayGoalTools {
             let names = check.goals.map(\.title).joined(separator: ", ")
             text += "\nOne bag for \(check.goals.count) matching goals · \(names)"
             text += "\nOne craft per recipe and one item per gift. " + check.step
+            return (text, check.goals)
         }
-        return (text, single)
+        return (text, [])
     }
 
     private static func packingNote(_ goal: PlayGoal, plan: PlayGoals, onPlanet: Bool) -> String {

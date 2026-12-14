@@ -74,7 +74,9 @@ Forgot why you were keeping something? In **Play plan** or **Which goals have I 
 
 The plan, **Find saved goals** and the latest bookmark show the saved recipe or the gift and its recipient alongside your own title. For example, “Reading corner” can show “Recipe · Garden Bench” so you can see why a search for reeds found it.
 
-If Wheat turns up a loaf and crackers, choose **Check these goals together** in the planet’s play plan. The journal shares one bag across matching open recipes and gifts, starting with one craft per recipe and one item per gift. Change the quantities to try a different mix. The check leaves the schedule alone and excludes completed goals. **Which goals have I saved?** also shows the shared check when you enter a search.
+If searching for Wheat turns up a loaf and crackers, choose **Check these goals together** in **Find saved goals**, the planet’s play plan or an answer from the journal. Try **Which goals have I saved?** and enter `Wheat`. You can also follow the link when chat searches your saved goals. Check the titles beside the link. Each planet and each source has its own bag, even if you imported a copy of the same plan.
+
+The journal shares current counts across those open goals, starting with one craft per recipe and one item per gift. Change the quantities to try a different mix. Your schedule stays the same. If a goal has closed, disappeared or switched recipes or gifts since the search, search again to see what’s still open.
 
 In **First move**, look for **Resume** if your latest open bookmark isn’t already first. Check which goals would move, then tap to try it first for this visit. If you have four minutes and the goal usually takes five, **Try a time** lets you plan a smaller step. Enter three minutes and tap **Try first**. The saved estimate stays at five. Skipping the goal or choosing a different one first hides the offer.
 

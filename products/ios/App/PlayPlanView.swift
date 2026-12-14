@@ -27,7 +27,8 @@ struct PlayPlanView: View {
                         Text(check.step)
                         NavigationLink("Check these goals together") {
                             RecipeBagView(goalID: first.id, journal: journal, scope: scope, sample: sample,
-                                          countsChanged: { self.plan = $0 }, include: check.goals.dropFirst().map(\.id))
+                                          countsChanged: { self.plan = $0 }, include: check.goals.dropFirst().map(\.id),
+                                          expectedTargets: PlayGoal.packingTargets(for: check.goals))
                         }
                         .accessibilityIdentifier("search-matching-bag")
                     } header: {
