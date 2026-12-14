@@ -19,6 +19,7 @@ struct PlanetChat: View {
     var visit: VisitQuestion?
     var harvest: [HarvestStack]?
     var targetDough: Int?
+    var travel = SaleTravel()
     @State private var showingQuestions = false
     @State private var showingAnswer = false
     @State private var showingAPI = false
@@ -35,10 +36,12 @@ struct PlanetChat: View {
         if let visit { return visit.draft }
         guard let harvest else { return "" }
         let source = sample ? "the sample shop" : "my saved shop"
+        let preference = travel.note.map { " " + $0 } ?? ""
         if let targetDough {
-            return "Using \(source), what are the fewest units I could sell for at least \(targetDough) Dough? Compare \(harvest.harvestSummary)."
+            return "Using \(source), what are the fewest units I could sell for at least \(targetDough) Dough? Compare \(harvest.harvestSummary).\(preference)"
         }
-        return "Using \(source), what should I sell at home and at most one buyer? Compare \(harvest.harvestSummary)."
+        let whereToSell = travel.homeOnly ? "at home" : "at home and at most one buyer"
+        return "Using \(source), what should I sell \(whereToSell)? Compare \(harvest.harvestSummary).\(preference)"
     }
 
     private func unavailable(_ reason: String) -> some View {
@@ -75,11 +78,12 @@ struct PlanetChat: View {
         }
         .sheet(isPresented: $showingAnswer) {
             PlanetQuestions(scope: scope, cards: cards, goals: goals, sample: sample, visit: visit,
-                            harvest: harvest, targetDough: targetDough, directAnswer: true)
+                            harvest: harvest, targetDough: targetDough, travel: travel, directAnswer: true)
         }
         .sheet(isPresented: $showingQuestions) {
             NavigationStack {
-                PlanetQuestions(scope: scope, cards: cards, goals: goals, sample: sample, visit: visit, harvest: harvest, targetDough: targetDough)
+                PlanetQuestions(scope: scope, cards: cards, goals: goals, sample: sample, visit: visit,
+                                harvest: harvest, targetDough: targetDough, travel: travel)
                     .toolbar { Button("Done") { showingQuestions = false } }
             }
         }
@@ -301,6 +305,10 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
         var harvest: [CropStack]?
         @Guide(description: "For plan_bag_sale or get_home_crop_bids with harvest, a positive Dough amount to raise. Omit to compare all available units.")
         var targetDough: Int?
+        @Guide(description: "For plan_bag_sale or get_home_crop_bids with harvest, true when staying home this time.")
+        var homeOnly: Bool?
+        @Guide(description: "For plan_bag_sale or get_home_crop_bids with harvest, exact Star Codes of unavailable buyers for this comparison.")
+        var skipBuyerCodes: [String]?
         @Guide(description: "For plan_bag_sale only, use the exact market item ID in crop and minimum total to keep in quantity. This includes units packed for this visit.")
         var reserves: [CropStack]?
         @Guide(description: "For plan_bag_sale only, set false only if the player asks to ignore this visit’s recipes and gifts. Otherwise omit.")
@@ -339,7 +347,9 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
                                                reserveVisit: arguments.reserveVisit, since: arguments.since, source: arguments.source,
                                                skipGoalIDs: arguments.skipGoalIDs,
                                                visitEstimates: estimates.isEmpty ? nil : estimates, firstGoalID: arguments.firstGoalID,
-                                               reserveGoalIDs: arguments.reserveGoalIDs, goalQuery: arguments.goalQuery)
+                                               reserveGoalIDs: arguments.reserveGoalIDs, goalQuery: arguments.goalQuery,
+                                               travel: SaleTravel(homeOnly: arguments.homeOnly ?? false,
+                                                                  skipped: Set(arguments.skipBuyerCodes ?? [])))
         try Task.checkCancellation()
         await evidence.record(answer)
         return answer.text

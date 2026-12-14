@@ -399,6 +399,7 @@ struct BagSaleView: View {
     @State private var reserveVisit = true
     @State private var reserveGoalIDs: Set<UUID> = []
     @State var target = ""
+    @State private var travel = SaleTravel()
     @FocusState private var editing: Bool
 
     var body: some View {
@@ -462,7 +463,8 @@ struct BagSaleView: View {
                         MarketAdviceView(advice: plan.bagSaleAdvice(using: shop, keep: keep, reserveVisit: reserveVisit,
                                                                     availableMinutes: availableMinutes, skipping: skipped,
                                                                     firstGoalID: firstGoalID, reserveGoalIDs: reserveGoalIDs,
-                                                                    at: at, targetDough: Int(target)))
+                                                                    at: at, targetDough: Int(target), travel: travel),
+                                         travel: $travel)
                     }
                 }
             }

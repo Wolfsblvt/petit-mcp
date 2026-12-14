@@ -3,6 +3,25 @@ import MCP
 import PlanetCore
 
 enum CropBagTools {
+    static let homeOnly: Value = ["type": "boolean", "description": "Use only home bids for this sale, without visiting buyers."]
+    static let skipBuyers: Value = ["type": "array", "items": ["type": "string", "minLength": 1],
+                                    "description": "Exact buyer Star Codes to ignore for this sale only."]
+
+    static func travel(_ arguments: [String: Value]) throws -> SaleTravel {
+        guard case .bool(let home) = arguments["home_only"] ?? .bool(false),
+              case .array(let codes) = arguments["skip_buyer_codes"] ?? .array([]) else {
+            throw MCPError.invalidParams("Use true or false for home_only and an array of Star Codes for skip_buyer_codes.")
+        }
+        var skipped = Set<String>()
+        for value in codes {
+            guard case .string(let code) = value, !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw MCPError.invalidParams("Supply a nonempty Star Code for each buyer to skip.")
+            }
+            skipped.insert(code)
+        }
+        return SaleTravel(homeOnly: home, skipped: skipped)
+    }
+
     static let list = Tool(name: "get_crop_bag", title: "What crops have I counted?",
         description: "Read this planet’s player-reported crop quantities, exact market grade IDs and count dates.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": .object([:])],
@@ -15,6 +34,7 @@ enum CropBagTools {
             "reserve_goal_ids": ["type": "array", "items": ["type": "string", "format": "uuid"],
                                  "description": "Also pack once for these open recipe or gift goals, even when skipped or outside the visit. Does not schedule them."],
             "target_dough": ["type": "integer", "minimum": 1],
+            "home_only": homeOnly, "skip_buyer_codes": skipBuyers,
             "available_minutes": LocalPlanetSession.visitMinutesSchema,
             "skip_goal_ids": LocalPlanetSession.skippedGoalsSchema,
             "first_goal_id": LocalPlanetSession.firstGoalSchema,
@@ -39,7 +59,8 @@ enum CropBagTools {
         case sale.name:
             var keep: [String: Int] = [:]
             guard Set(arguments.keys).isSubset(of: ["keep", "reserve_visit", "available_minutes", "skip_goal_ids",
-                                                    "visit_estimates", "first_goal_id", "target_dough", "reserve_goal_ids"]),
+                                                    "visit_estimates", "first_goal_id", "target_dough", "reserve_goal_ids",
+                                                    "home_only", "skip_buyer_codes"]),
                   case .bool(let reserve) = arguments["reserve_visit"] ?? .bool(true),
                   case .object(let values) = arguments["keep"] ?? .object([:]) else {
                 throw MCPError.invalidParams("Use true or false for reserve_visit and keep quantities by exact market ID.")
@@ -60,7 +81,8 @@ enum CropBagTools {
             let prefix = sampleDate == nil ? "" : "Sample prices at the time of the reading.\n"
             return prefix + plan.bagSale(using: shop, keep: keep, reserveVisit: reserve,
                                          availableMinutes: minutes, skipping: skipped, firstGoalID: first,
-                                         reserveGoalIDs: extra, at: sampleDate ?? .now, targetDough: target)
+                                         reserveGoalIDs: extra, at: sampleDate ?? .now, targetDough: target,
+                                         travel: try travel(arguments))
         default:
             guard case .string(let action) = arguments["action"], case .string(let id) = arguments["item_id"],
                   !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {

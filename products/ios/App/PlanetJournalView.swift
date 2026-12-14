@@ -824,6 +824,7 @@ struct PlanetQuestions: View {
     var visit: VisitQuestion?
     var harvest: [HarvestStack]?
     var targetDough: Int?
+    var travel = SaleTravel()
     var directAnswer = false
     @Environment(\.dismiss) private var dismiss
     private struct Selection: Identifiable {
@@ -876,7 +877,8 @@ struct PlanetQuestions: View {
             if let session {
                 JournalAnswer(question: choice.question, session: session, scope: scope, cards: cards,
                               goals: goals, sample: sample, visit: choice.visit, harvest: choice.harvest,
-                              targetDough: choice.harvest == nil ? nil : targetDough)
+                              targetDough: choice.harvest == nil ? nil : targetDough,
+                              travel: choice.harvest == nil ? .init() : travel)
             }
         }
     }
@@ -886,7 +888,8 @@ struct PlanetQuestions: View {
             if directAnswer, let session,
                let question = choices.first(where: { $0.id == (harvest == nil ? "plan_play_session" : "get_home_crop_bids") }) {
                 JournalAnswer(question: question, session: session, scope: scope, cards: cards,
-                              goals: goals, sample: sample, visit: visit, harvest: harvest, targetDough: targetDough)
+                              goals: goals, sample: sample, visit: visit, harvest: harvest, targetDough: targetDough,
+                              travel: travel)
             } else if directAnswer {
                 NavigationStack {
                     questions.toolbar { Button("Done") { dismiss() } }
@@ -930,6 +933,7 @@ private struct JournalAnswer: View {
     let visit: VisitQuestion?
     let harvest: [HarvestStack]?
     let targetDough: Int?
+    let travel: SaleTravel
     @Environment(\.dismiss) private var dismiss
     @State private var options = Options()
     @FocusState private var editingAnswer: Bool
@@ -989,7 +993,7 @@ private struct JournalAnswer: View {
             cropUnits: Int(options.units), harvest: harvest, targetDough: targetDough,
             since: options.useDate ? options.date.ISO8601Format() : nil,
             source: options.source, skipGoalIDs: visit?.skipped,
-            visitEstimates: visit?.estimates, firstGoalID: visit?.firstGoalID)
+            visitEstimates: visit?.estimates, firstGoalID: visit?.firstGoalID, travel: travel)
     }
 
     var body: some View {

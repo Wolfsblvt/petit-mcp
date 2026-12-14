@@ -39,9 +39,10 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Save"].tap()
         XCTAssertTrue(app.staticTexts["Added to your play plan"].waitForExistence(timeout: 5))
         goBack(in: app)
-        app.collectionViews.firstMatch.swipeDown()
+        // The memo guide opens at the bottom of the timeline. The saved goal is its first row.
         let goal = app.staticTexts["Unlock Orchard ferry"]
-        XCTAssertTrue(goal.waitForExistence(timeout: 5))
+        for _ in 0..<4 where !goal.isHittable { app.collectionViews.firstMatch.swipeDown() }
+        XCTAssertTrue(goal.waitForExistence(timeout: 5), app.debugDescription)
     }
 
     func testPlanAnObjectiveFromTheSampleBoard() {
@@ -606,6 +607,22 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(partial.waitForExistence(timeout: 5))
         XCTAssertTrue(partial.label.contains("Stay home · 3 units instead of 2"), partial.label)
         XCTAssertTrue(partial.label.contains("Home proceeds · 51 Dough"), partial.label)
+        let stay = app.switches["Stay home this time"].firstMatch
+        for _ in 0..<3 where !stay.isHittable { app.swipeUp() }
+        guard stay.isHittable else { return XCTFail(app.debugDescription) }
+        changeSwitch(stay, to: "1")
+        let home = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@ AND label CONTAINS %@",
+            "Total: 51 Dough", "Target 40 Dough · 3 units", "10 counted · keep 4 · 6 available")).firstMatch
+        XCTAssertTrue(home.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(app.buttons["Copy Star Code"].exists)
+        changeSwitch(stay, to: "0")
+        XCTAssertTrue(partial.waitForExistence(timeout: 5), app.debugDescription)
+        let skip = app.buttons["Skip Sample Garden"]
+        if !skip.isHittable { app.swipeUp() }
+        skip.tap()
+        XCTAssertTrue(home.waitForExistence(timeout: 5), app.debugDescription)
+        app.buttons["Compare all buyers"].tap()
+        XCTAssertTrue(partial.waitForExistence(timeout: 5), app.debugDescription)
     }
 
     func testConfirmScreenshotCountForChosenGrade() {

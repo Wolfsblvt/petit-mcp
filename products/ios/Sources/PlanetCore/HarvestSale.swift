@@ -11,6 +11,23 @@ public struct HarvestStack: Sendable {
     }
 }
 
+/// A choice for this estimate only. A later comparison starts with all buyers available.
+public struct SaleTravel: Equatable, Sendable {
+    public var homeOnly: Bool
+    public var skipped: Set<String>
+
+    public init(homeOnly: Bool = false, skipped: Set<String> = []) {
+        self.homeOnly = homeOnly
+        self.skipped = skipped
+    }
+
+    public var note: String? {
+        if homeOnly { return "Use home bids only for this comparison." }
+        guard !skipped.isEmpty else { return nil }
+        return "Skip these buyers for this comparison: " + skipped.sorted().joined(separator: ", ") + "."
+    }
+}
+
 /// A market recommendation and the exact visit code associated with its suggested trip.
 public struct MarketAdvice: Equatable, Sendable {
     public let text: String
@@ -69,7 +86,8 @@ public struct HarvestBreakdown: Equatable, Sendable {
     public let backupBuyer: Alternative?
     public let homeAlternative: Alternative?
     public let warning: String?
-    public let homeTime, boardTime, endsAt: Date
+    public let homeTime, endsAt: Date
+    public let boardTime: Date?
     public let listings: Int
 
     func report(evidence: String) -> String {
@@ -133,17 +151,21 @@ private func confirmed(_ prices: [Int?]) -> Int? {
 extension HomeShopReading {
     /// Find a sale plan using home and at most one buyer on the paired crop board.
     public func harvestReport(_ harvest: [HarvestStack], at now: Date = .now, exactItemIDs: Bool = false,
-                              targetDough: Int? = nil) -> String {
-        harvestAdvice(harvest, at: now, exactItemIDs: exactItemIDs, targetDough: targetDough).text
+                              targetDough: Int? = nil, travel: SaleTravel = .init()) -> String {
+        harvestAdvice(harvest, at: now, exactItemIDs: exactItemIDs, targetDough: targetDough, travel: travel).text
     }
 
     public func harvestAdvice(_ harvest: [HarvestStack], at now: Date = .now, exactItemIDs: Bool = false,
-                              targetDough: Int? = nil) -> MarketAdvice {
+                              targetDough: Int? = nil, travel: SaleTravel = .init()) -> MarketAdvice {
         let source = "Starmigo home shop · \(observedAt.ISO8601Format())"
-        guard let board else { return MarketAdvice("\(source)\nOpen a shop and crop board from the same visit to compare a harvest.") }
-        let evidence = "\(source)\n\(board.coverage)"
-        guard let endsAt, now < endsAt, observedAt <= now, board.observedAt <= now else {
-            return MarketAdvice("\(evidence)\nRefresh the shop and board before choosing where to sell.")
+        if board == nil && !travel.homeOnly {
+            return MarketAdvice("\(source)\nOpen a paired shop and crop board or compare at home only.")
+        }
+        let market = travel.homeOnly ? nil : board
+        let evidence = [travel.note, source, market?.coverage].compactMap { $0 }.joined(separator: "\n")
+        guard let endsAt, now < endsAt, observedAt <= now, (market?.observedAt ?? observedAt) <= now else {
+            let refresh = travel.homeOnly ? "Refresh the shop before selling." : "Refresh the shop and board before choosing where to sell."
+            return MarketAdvice("\(evidence)\n\(refresh)")
         }
         if let targetDough, targetDough <= 0 { return MarketAdvice("Enter a positive whole Dough target.") }
         guard !harvest.isEmpty && (exactItemIDs || harvest.count <= 100) else { return MarketAdvice("Enter between 1 and 100 crop stacks.") }
@@ -154,8 +176,10 @@ extension HomeShopReading {
             let query = stack.crop.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !query.isEmpty, stack.quantity > 0 else { return MarketAdvice("Enter a crop and a positive whole number of units for each stack.") }
             let named: (String?) -> Bool = { $0?.caseInsensitiveCompare(query) == .orderedSame }
-            let exact = exactItemIDs || bids.contains { $0.itemID == query } || board.offers.contains { $0.itemID == query }
-            let matches = Set(bids.filter { named($0.name) }.compactMap(\.itemID) + board.offers.filter { named($0.name) }.map(\.itemID))
+            // Skipping a buyer must not silently resolve an ambiguous crop to another grade.
+            let listed = board?.offers ?? []
+            let exact = exactItemIDs || bids.contains { $0.itemID == query } || listed.contains { $0.itemID == query }
+            let matches = Set(bids.filter { named($0.name) }.compactMap(\.itemID) + listed.filter { named($0.name) }.map(\.itemID))
             if !exact && matches.count > 1 {
                 return MarketAdvice("Choose the grade of \(query) by item ID: \(matches.sorted().joined(separator: ", ")).")
             }
@@ -163,9 +187,10 @@ extension HomeShopReading {
             let key = id.map { "id:" + $0 } ?? "name:" + query.lowercased()
             guard used.insert(key).inserted else { return MarketAdvice("Combine the quantities for \(query) into one stack.") }
             let home = bids.filter { id == nil ? ($0.itemID == nil && named($0.name)) : $0.itemID == id }
-            let offers = board.offers.filter { $0.itemID == id }
+            let offers = listed.filter { $0.itemID == id }
             let price = confirmed(home.map(\.unitPrice))
-            let groups = Dictionary(grouping: offers, by: \.code)
+            let eligible = offers.filter { !travel.homeOnly && !travel.skipped.contains($0.code) }
+            let groups = Dictionary(grouping: eligible, by: \.code)
             let buyers = groups.compactMapValues { confirmed($0.map(\.unitPrice)) }
             uncertain = uncertain || buyers.count < groups.count || (home.count > 1 && price == nil)
             let name = home.compactMap(\.name).first ?? offers.compactMap(\.name).first ?? query
@@ -214,7 +239,7 @@ extension HomeShopReading {
         return MarketAdvice(HarvestBreakdown(headline: headline, buyer: best.buyer, total: total, lines: best.lines,
             comparison: comparison, backupBuyer: backupBuyer, homeAlternative: homeAlternative,
             warning: uncertain ? "Conflicting or incomplete bids were excluded." : nil,
-            homeTime: observedAt, boardTime: board.observedAt, endsAt: endsAt, listings: board.rowsSeen), evidence: evidence)
+            homeTime: observedAt, endsAt: endsAt, boardTime: market?.observedAt, listings: market?.rowsSeen ?? 0), evidence: evidence)
     }
 
     private func saleOption(_ stacks: [PricedStack], buyer: String?, target: Int?) -> SaleOption? {

@@ -157,7 +157,7 @@ public struct LocalPlanetSession: Sendable {
                       reserveVisit: Bool? = nil, since: String? = nil, source: String? = nil,
                       skipGoalIDs: [String]? = nil, visitEstimates: [String: Int]? = nil,
                       firstGoalID: String? = nil, reserveGoalIDs: [String]? = nil,
-                      goalQuery: String? = nil) async throws -> Reply {
+                      goalQuery: String? = nil, travel: SaleTravel = .init()) async throws -> Reply {
         var arguments: [String: Value] = [:]
         arguments["query"] = goalQuery.map(Value.string)
         arguments["available_minutes"] = availableMinutes.map(Value.int)
@@ -165,6 +165,8 @@ public struct LocalPlanetSession: Sendable {
         arguments["since"] = since.map(Value.string)
         arguments["source"] = source.map(Value.string)
         arguments["target_dough"] = targetDough.map(Value.int)
+        if travel.homeOnly { arguments["home_only"] = .bool(true) }
+        if !travel.skipped.isEmpty { arguments["skip_buyer_codes"] = .array(travel.skipped.sorted().map(Value.string)) }
         arguments["crop_units"] = cropUnits.map(Value.int)
         arguments["keep"] = keep.map { .object($0.mapValues(Value.int)) }
         arguments["reserve_visit"] = reserveVisit.map(Value.bool)
@@ -493,10 +495,11 @@ public struct LocalPlanetSession: Sendable {
                                    "limit": ["type": "integer", "minimum": 1, "maximum": 100]]],
                  annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "get_home_crop_bids", title: "What did my home shop offer?",
-                 description: "Read home and board bids. Supply harvest with the player's crop names or exact grade IDs and quantities to choose what to sell at home and at one buyer. With harvest, set target_dough to raise a positive amount with the fewest units at confirmed bids. Alternatively use crop_units to estimate each crop separately.",
+                 description: "Read home and board bids. Supply harvest with crop names or grade IDs and quantities to compare home and up to one buyer. With harvest, set target_dough to raise an amount with the fewest units, home_only to stay home or skip_buyer_codes to exclude unavailable buyers. Alternatively use crop_units to estimate each crop separately.",
                  inputSchema: ["type": "object", "additionalProperties": false, "properties": [
                     "crop_units": ["type": "integer", "minimum": 1],
                     "target_dough": ["type": "integer", "minimum": 1],
+                    "home_only": CropBagTools.homeOnly, "skip_buyer_codes": CropBagTools.skipBuyers,
                     "harvest": ["type": "array", "minItems": 1, "maxItems": 100, "items": [
                         "type": "object", "additionalProperties": false, "required": ["crop", "quantity"],
                         "properties": ["crop": ["type": "string", "minLength": 1], "quantity": ["type": "integer", "minimum": 1]]]]
@@ -754,7 +757,8 @@ public struct LocalPlanetSession: Sendable {
                 priceChange = nextChange()
                 if arguments.isEmpty { answer = prefix + homeShop.report(at: priceTime) }
                 else if case .array(let rows) = arguments["harvest"] {
-                    guard Set(arguments.keys).isSubset(of: ["harvest", "target_dough"]), (1...100).contains(rows.count) else {
+                    guard Set(arguments.keys).isSubset(of: ["harvest", "target_dough", "home_only", "skip_buyer_codes"]),
+                          (1...100).contains(rows.count) else {
                         throw MCPError.invalidParams("Supply 1 to 100 harvest stacks and an optional Dough target.")
                     }
                     let target = try Self.doughTarget(arguments["target_dough"])
@@ -766,7 +770,8 @@ public struct LocalPlanetSession: Sendable {
                         }
                         return HarvestStack(crop: crop, quantity: quantity)
                     }
-                    answer = prefix + homeShop.harvestReport(stacks, at: priceTime, targetDough: target)
+                    answer = prefix + homeShop.harvestReport(stacks, at: priceTime, targetDough: target,
+                                                            travel: try CropBagTools.travel(arguments))
                 }
                 else {
                     guard arguments.count == 1, case .int(let units) = arguments["crop_units"], units > 0 else {

@@ -402,6 +402,54 @@ final class CropBoardTests: XCTestCase {
         await session.close()
     }
 
+    func testStayHomeOrSkipBuyerForOneSaleOnly() async throws {
+        let shop = try HomeShopJournal.latestDisplay(in: packet())
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
+        _ = try await journal.recordCrop(itemID: "41", name: "Wheat", quantity: 10, in: scope, now: observed)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, homeShop: shop)
+        let stacks = [HarvestStack(crop: "41", quantity: 6)]
+        let away = try await session.reply("get_home_crop_bids", harvest: stacks, targetDough: 40,
+                                           travel: .init(skipped: ["Garden"]))
+        XCTAssertTrue(away.text.contains("Check buyer Meadow"), away.text)
+        XCTAssertFalse(away.text.contains("Try Garden instead"))
+        let tools = try await session.catalogue()
+        let check = try XCTUnwrap(away.priceCheck)
+        let checked = try await tools.recheck(check)
+        XCTAssertEqual(checked, away)
+        let home = try await tools.perform("plan_bag_sale",
+            argumentsJSON: #"{"home_only":true,"target_dough":40,"keep":{"41":4}}"#)
+        XCTAssertTrue(home.contains("10 counted · keep 4 · 6 available"), home)
+        XCTAssertTrue(home.contains("Total: 51 Dough"), home)
+        XCTAssertTrue(home.contains("Target 40 Dough · 3 units"), home)
+        XCTAssertFalse(home.contains("Garden"))
+        let both = try await tools.perform("plan_bag_sale",
+            argumentsJSON: #"{"skip_buyer_codes":["Garden","Meadow"],"target_dough":40,"keep":{"41":4}}"#)
+        XCTAssertTrue(both.contains("Total: 51 Dough"), both)
+        let invalid = try? await tools.perform("plan_bag_sale", argumentsJSON: #"{"skip_buyer_codes":[1]}"#)
+        XCTAssertNil(invalid)
+        let fresh = try await session.answer("get_home_crop_bids", harvest: stacks, targetDough: 40)
+        XCTAssertTrue(fresh.contains("Check buyer Garden"), fresh)
+        let unchanged = try await journal.read(scope)
+        XCTAssertEqual(unchanged.cropBag.first?.quantity, 10)
+        await session.close()
+    }
+
+    func testHomeBidsNeedNoBuyerBoardButStillExpire() throws {
+        let shop = try HomeShopJournal.latestDisplay(in: packet(boardVisit: "other"))
+        XCTAssertNil(shop.board)
+        let stacks = [HarvestStack(crop: "Wheat", quantity: 6)]
+        let travel = SaleTravel(homeOnly: true)
+        XCTAssertNil(shop.harvestAdvice(stacks, at: observed).harvest)
+        let home = shop.harvestAdvice(stacks, at: observed, targetDough: 40, travel: travel)
+        XCTAssertEqual(home.harvest?.total, "Total: 51 Dough")
+        XCTAssertNil(home.harvest?.boardTime)
+        XCTAssertNil(home.visitCode)
+        XCTAssertNil(shop.harvestAdvice(stacks, at: end, travel: travel).harvest)
+        let paired = try HomeShopJournal.latestDisplay(in: packet())
+        XCTAssertTrue(paired.harvestReport(stacks, at: observed, travel: travel).contains("Choose the grade"))
+    }
+
     func testRecheckPreservesHarvestAndTargetButDropsExpiredBuyer() async throws {
         let journal = PlayGoalJournal()
         let shop = try HomeShopJournal.latestDisplay(in: packet())

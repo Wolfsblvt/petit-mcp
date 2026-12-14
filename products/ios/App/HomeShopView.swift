@@ -18,6 +18,7 @@ extension HomeShopReading {
 /// Keep the copy action beside the recommendation that selected its destination.
 struct MarketAdviceView: View {
     let advice: MarketAdvice
+    var travel: Binding<SaleTravel>?
     @State private var copiedCode: String?
 
     private func copyButton(_ code: String, backup: Bool = false) -> some View {
@@ -76,9 +77,27 @@ struct MarketAdviceView: View {
                 if let warning = sale.warning { Text(warning).font(.subheadline) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Starmigo home shop · \(sale.homeTime.formatted())")
-                    Text("Crop board · \(sale.listings) listings · \(sale.boardTime.formatted())")
+                    if let time = sale.boardTime {
+                        Text("Crop board · \(sale.listings) listings · \(time.formatted())")
+                    }
                 }
                 .font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
+            }
+            if let travel {
+                Divider()
+                Toggle("Stay home this time", isOn: travel.homeOnly)
+                if !travel.wrappedValue.homeOnly {
+                    if let code = advice.visitCode {
+                        Button("Skip \(code)") { travel.wrappedValue.skipped.insert(code) }
+                            .buttonStyle(.borderless)
+                    }
+                    if !travel.wrappedValue.skipped.isEmpty {
+                        Text("Skipped · " + travel.wrappedValue.skipped.sorted().joined(separator: ", "))
+                            .font(.footnote).foregroundStyle(.secondary)
+                        Button("Compare all buyers") { travel.wrappedValue.skipped.removeAll() }
+                            .buttonStyle(.borderless)
+                    }
+                }
             }
         }
         .onChange(of: advice.visitCode) { _ in copiedCode = nil }
@@ -495,6 +514,7 @@ private struct HarvestView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var amounts: [String: String] = [:]
     @State private var others: [ExtraCrop] = []
+    @State private var travel = SaleTravel()
     @State private var target = ""
     private var validTarget: Bool { target.isEmpty || (Int(target) ?? 0) > 0 }
     @FocusState private var editing: Bool
@@ -579,13 +599,14 @@ private struct HarvestView: View {
                 let dates = [Date.now, reading.observedAt] + [reading.board?.observedAt, reading.endsAt].compactMap { $0 }
                 TimelineView(.explicit(dates.sorted())) { context in
                     let at = sample ? max(reading.observedAt, reading.board?.observedAt ?? reading.observedAt) : context.date
-                    MarketAdviceView(advice: reading.harvestAdvice(entries, at: at, targetDough: Int(target)))
+                    MarketAdviceView(advice: reading.harvestAdvice(entries, at: at, targetDough: Int(target), travel: travel),
+                                     travel: $travel)
                 }
                 if sample { Text("Synthetic prices at the time of the sample reading.").font(.footnote) }
                 if entries.count <= 100 && entries.allSatisfy({ $0.quantity > 0 && !$0.crop.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
                     NavigationLink("Ask about this harvest") {
                         PlanetChat(scope: .personal, cards: [], goals: goals, sample: sample, harvest: entries,
-                                   targetDough: Int(target))
+                                   targetDough: Int(target), travel: travel)
                     }
                 }
             }
