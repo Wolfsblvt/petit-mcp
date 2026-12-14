@@ -60,7 +60,7 @@ If the goal needs an estimate or won’t fit, tap **Try a different time** besid
 
 Open **Edit this plan → Add goal** and give your idea a title like “Reading corner under the pear tree.” A title alone is enough. In **Where I left it**, try “Seat placed. Pick a lamp next time.” Tap **Save**. You can also tap **Leave a bookmark** on the first goal of a visit.
 
-When you come back, the plan shows the latest open bookmark at the top. Tap it to update your stopping point, or search for words like “corner lamp” to find older goals, including completed ones. A bookmark keeps the existing note, recipe or gift intact. It doesn’t change your priority, time budget or progress in the game. Clear the bookmark field and save to remove it.
+When you come back, the plan shows the latest open bookmark at the top, together with a preview of your note. **First move** also shows that note when it offers to resume the goal. Tap the bookmark row in **Play plan** to update your stopping point, or search for words like “corner lamp” to find older goals, including completed ones. A bookmark keeps the existing note, recipe or gift intact. It doesn’t change your priority, time budget or progress in the game. Clear the bookmark field and save to remove it.
 
 In **Find saved goals**, tap **Ask about this goal** under the result for the plan you want. You can ask about a completed or put-away idea without reopening it. Under the latest bookmark or a single match in **Play plan**, tap **Ask about “Reading corner under the pear tree”**.
 

@@ -262,6 +262,9 @@ private struct FirstMoveDetails<Controls: View>: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text((offer.needsTime ? "Try a time for “" : "Resume “") + offer.goal.title + "”")
                     Text(offer.bookmark.text).foregroundStyle(.primary).lineLimit(3)
+                    if let note = offer.goal.note {
+                        Text(note).lineLimit(2).foregroundStyle(.secondary)
+                    }
                     Text("Bookmarked \(offer.bookmark.savedAt.formatted(date: .abbreviated, time: .omitted))")
                         .font(.caption).foregroundStyle(.secondary)
                     Text(offer.preview).font(.footnote).foregroundStyle(.secondary)

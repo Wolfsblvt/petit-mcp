@@ -623,10 +623,11 @@ final class JournalNavigationTests: XCTestCase {
         goBack(in: app)
         goBack(in: app)
         let ingredients = app.buttons["Check ingredients for Sample Garden Loaf"]
-        for _ in 0..<4 where !ingredients.isHittable { app.swipeDown() }
-        XCTAssertTrue(ingredients.waitForExistence(timeout: 5))
         let advice = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Recorded counts cover 1 × Sample Garden Loaf")).firstMatch
-        XCTAssertTrue(advice.waitForExistence(timeout: 5))
+        // The advice is the row above the link and may still be offscreen when the link appears.
+        for _ in 0..<4 where !ingredients.isHittable || !advice.exists { app.swipeDown() }
+        XCTAssertTrue(ingredients.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(advice.waitForExistence(timeout: 5), app.debugDescription)
         ingredients.tap()
         XCTAssertTrue(app.buttons["ingredient-crop.1"].waitForExistence(timeout: 5))
         if !item.isHittable { app.swipeUp() }
@@ -1276,6 +1277,7 @@ final class JournalNavigationTests: XCTestCase {
         let latest = app.buttons["latest-bookmark"]
         XCTAssertTrue(latest.waitForExistence(timeout: 10))
         XCTAssertTrue(latest.label.contains("Find the lamp"), latest.label)
+        // The middle of this row is beyond the end of both short lines.
         latest.tap()
 
         func toggleSavedGoal(_ action: String) {
@@ -1380,6 +1382,9 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
         field.typeText("Start by the pond")
+        let note = app.descendants(matching: .any)["play-goal-note"]
+        note.tap()
+        note.typeText("For the orchard picnic")
         app.buttons["Save"].tap()
         XCTAssertTrue(app.buttons["Update bookmark"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.buttons["finish-first-goal"].label, "Finish and plan for 10 min")
@@ -1392,6 +1397,7 @@ final class JournalNavigationTests: XCTestCase {
         let resume = app.buttons["resume-bookmark"]
         XCTAssertTrue(resume.waitForExistence(timeout: 10))
         XCTAssertTrue(resume.label.contains("Start by the pond"), resume.label)
+        XCTAssertTrue(resume.label.contains("For the orchard picnic"), resume.label)
         resume.tap()
         let dialog = app.alerts["Time for this visit"]
         XCTAssertTrue(dialog.waitForExistence(timeout: 5))
@@ -1406,6 +1412,7 @@ final class JournalNavigationTests: XCTestCase {
         let latest = app.buttons["latest-bookmark"]
         XCTAssertTrue(latest.waitForExistence(timeout: 10))
         XCTAssertTrue(latest.label.contains("Start by the pond"), latest.label)
+        XCTAssertTrue(latest.label.contains("For the orchard picnic"), latest.label)
         openJournalRow("Ask about “Water the pear trees”", in: app)
         let offline = app.buttons["Check this goal offline"]
         XCTAssertTrue(offline.waitForExistence(timeout: 10), app.debugDescription)
@@ -1426,6 +1433,7 @@ final class JournalNavigationTests: XCTestCase {
         latest.tap()
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         XCTAssertEqual(field.value as? String, "Start by the pond")
+        XCTAssertEqual(note.value as? String, "For the orchard picnic")
         XCTAssertEqual(app.textFields["Estimated minutes (optional)"].value as? String, "5")
         XCTAssertEqual(app.textFields["Goal title"].value as? String, "Water the pear trees")
     }

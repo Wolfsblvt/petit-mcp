@@ -59,6 +59,9 @@ struct PlayPlanView: View {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(recent.title).font(.headline)
                                 Text(bookmark.text)
+                                if let note = recent.note {
+                                    Text(note).lineLimit(2).foregroundStyle(.secondary)
+                                }
                                 if let detail = recent.savedPlanDetail {
                                     Text(detail).font(.footnote).foregroundStyle(.secondary)
                                 }
@@ -67,6 +70,8 @@ struct PlayPlanView: View {
                                 }
                                 Text(bookmark.savedAt, style: .relative).font(.caption).foregroundStyle(.secondary)
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
                         }.buttonStyle(.plain).accessibilityIdentifier("latest-bookmark")
                         if let sighting = recent.sighting {
                             SavedSightingLink(sighting: sighting, scope: scope, sample: sample)
