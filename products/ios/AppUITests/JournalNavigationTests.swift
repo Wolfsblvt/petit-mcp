@@ -272,8 +272,8 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testMoveAPlanetAndItsPlayPlanThroughFiles() {
-        // This journey includes two imports and four relaunches.
-        executionTimeAllowance = 300
+        // A slow simulator reached the deletion preview at 295 s, before the final relaunch.
+        executionTimeAllowance = 420
         continueAfterFailure = false
         let app = XCUIApplication()
         // A separate imported journal keeps the restored fixture out of other simulator journeys.
@@ -1385,8 +1385,7 @@ final class JournalNavigationTests: XCTestCase {
         let single = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Only one reading from Synthetic Chronicle")).firstMatch
         XCTAssertTrue(single.waitForExistence(timeout: 5))
         XCTAssertFalse(comparison.exists)
-        compare.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
-        XCTAssertEqual(compare.value as? String, "1", app.debugDescription)
+        changeSwitch(compare, to: "1")
         XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 12), app.debugDescription)
     }
 
