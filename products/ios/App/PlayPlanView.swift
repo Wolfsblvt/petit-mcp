@@ -10,13 +10,30 @@ struct PlayPlanView: View {
     var openedFromAnswer = false
     @State private var plan: PlayGoals?
     @State private var editing: PlayGoal?
+    @State private var search = ""
     @State private var editingBudget = false
     @State private var error: String?
 
     var body: some View {
         List {
-            if let plan {
+            if let plan, !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                let matches = plan.findGoals(search)
+                if matches.isEmpty { Text("No matching goals in this plan. Try fewer words.") }
+                goalSection("Open", matches.filter { !$0.completed })
+                goalSection("Completed", matches.filter(\.completed))
+            } else if let plan {
                 let agenda = plan.agenda()
+                if let recent = plan.latestOpenBookmark, let bookmark = recent.bookmark {
+                    Section("Where I left it") {
+                        Button { editing = recent } label: {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(recent.title).font(.headline)
+                                Text(bookmark.text)
+                                Text(bookmark.savedAt, style: .relative).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }.buttonStyle(.plain).accessibilityIdentifier("latest-bookmark")
+                    }
+                }
                 Section {
                     Button { editingBudget = true } label: {
                         LabeledContent("Time available", value: plan.minutes.map { "\($0) min" } ?? "No budget")
@@ -60,6 +77,7 @@ struct PlayPlanView: View {
             } else if error == nil { ProgressView("Opening play plan…") }
         }
         .navigationTitle("Play plan")
+        .searchable(text: $search, prompt: "Find a goal, note or bookmark")
         .toolbar { Button("Add goal") { editing = PlayGoal(title: "") }.disabled(plan == nil) }
         .task {
             do { plan = try await journal.read(scope) }
@@ -85,6 +103,9 @@ struct PlayPlanView: View {
                     Button { editing = goal } label: {
                         VStack(alignment: .leading) {
                             Text(goal.title)
+                            if let bookmark = goal.bookmark {
+                                Text(bookmark.text).lineLimit(2).foregroundStyle(.secondary)
+                            }
                             if let note = goal.note { Text(note).lineLimit(2).foregroundStyle(.secondary) }
                             Text("Priority \(goal.priority)/5 · " + (goal.minutes.map { "\($0) min" } ?? "No estimate"))
                                 .font(.footnote).foregroundStyle(.secondary)
@@ -283,6 +304,7 @@ struct PlayGoalEditor: View {
     @State var goal: PlayGoal
     @State private var estimate: String
     @State private var note: String
+    @State private var bookmark: String
     @State private var saving = false
     @State private var failure = false
     @State private var confirmDelete = false
@@ -298,6 +320,7 @@ struct PlayGoalEditor: View {
          save: @escaping (PlayGoal) async throws -> Void, delete: @escaping () async throws -> Void) {
         _goal = State(initialValue: goal)
         _note = State(initialValue: goal.note ?? "")
+        _bookmark = State(initialValue: goal.bookmark?.text ?? "")
         _estimate = State(initialValue: goal.minutes.map(String.init) ?? "")
         self.save = save
         self.existing = existing
@@ -311,6 +334,8 @@ struct PlayGoalEditor: View {
         NavigationStack {
             Form {
                 TextField("Goal title", text: $goal.title)
+                TextField("Where I left it (optional)", text: $bookmark, axis: .vertical)
+                    .accessibilityIdentifier("goal-bookmark")
                 Stepper("Priority: \(goal.priority) of 5", value: $goal.priority, in: 1...5)
                 TextField("Estimated minutes (optional)", text: $estimate).keyboardType(.numberPad)
                 TextField("Note for this goal", text: $note, axis: .vertical)
@@ -369,6 +394,7 @@ struct PlayGoalEditor: View {
                             defer { saving = false }
                             goal.minutes = Int(estimate)
                             goal.setNote(note)
+                            goal.setBookmark(bookmark)
                             do { try await save(goal); dismiss() } catch { failure = true }
                         }
                     }.disabled(saving || goal.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !validMinutes(estimate))

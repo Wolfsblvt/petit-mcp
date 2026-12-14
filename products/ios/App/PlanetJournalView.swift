@@ -354,6 +354,7 @@ private struct PlanetTimeline: View {
             if let plan, let agenda, let nextGoal = agenda.selected.first {
                 Section("Your next goal") {
                     Text(nextGoal.title).font(.headline)
+                    if let bookmark = nextGoal.bookmark { Text("Where I left it · " + bookmark.text) }
                     if let note = nextGoal.note { Text(note) }
                     Text("Your priority \(nextGoal.priority)/5" + (nextGoal.minutes.map { " · \($0) min" } ?? ""))
                     if let gift = nextGoal.giftVisit { Text(gift.packingNote) }

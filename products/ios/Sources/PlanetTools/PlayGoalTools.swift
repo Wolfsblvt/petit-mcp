@@ -21,8 +21,10 @@ enum PlayGoalTools {
                               annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false))
 
     static let list = Tool(name: "list_play_goals", title: "Which goals have I saved?",
-                           description: "List open and completed goals in the current plan with IDs, priorities and estimates.",
-                           inputSchema: ["type": "object", "properties": .object([:]), "additionalProperties": false],
+                           description: "Recall where the player left off. Find open and completed goals in this plan with IDs, notes and estimates, newest bookmarks first. Use plan_play_session for visit order.",
+                           inputSchema: ["type": "object", "additionalProperties": false, "properties": [
+                               "query": ["type": "string", "description": "Words from a title, bookmark, note, recipe, gift or Neighbor. Omit to list all goals."]
+                           ]],
                            annotations: .init(readOnlyHint: true, openWorldHint: false))
     static let change = Tool(name: "change_play_goal", title: "Change a play goal",
                              description: "Save, finish or reopen a goal in the current plan when the player asks. A unique title identifies an existing goal. For a rename or duplicate titles, specify its ID from list_play_goals. Omitted estimates and priorities are preserved.",
@@ -31,6 +33,7 @@ enum PlayGoalTools {
                                 "title": ["type": "string", "minLength": 1],
                                 "goal_id": ["type": "string", "format": "uuid"],
                                 "note": ["type": "string", "description": "On save, set the player's note. Omit to keep the existing note. An empty string clears it."],
+                                "bookmark": ["type": "string", "description": "On save, remember where the player left off in their own words. Omit to preserve. Empty clears only the bookmark."],
                                 "recipe_slug": ["type": "string", "description": "On save only: keep the listed Miracle Parade recipe under this slug with the goal for offline use."],
                                 "priority": ["type": "integer", "minimum": 1, "maximum": 5],
                                 "estimated_minutes": ["type": "integer", "minimum": 1, "maximum": 1440]]],
@@ -72,17 +75,39 @@ enum PlayGoalTools {
         return "\(entry.label) is \(state) in your plan. Nothing changed in game.\n" + next.report
     }
 
+    static func listGoals(_ arguments: [String: Value], plan: PlayGoals) throws -> String {
+        guard arguments.keys.allSatisfy({ $0 == "query" }) else {
+            throw MCPError.invalidParams("Search this play plan by query.")
+        }
+        var query = ""
+        if let value = arguments["query"] {
+            guard case .string(let text) = value else { throw MCPError.invalidParams("Use words from a saved goal.") }
+            query = text
+        }
+        guard !plan.goals.isEmpty else { return "This play plan has no saved goals." }
+        let matches = plan.findGoals(query)
+        guard !matches.isEmpty else { return "No matching goals in this plan. Try fewer words." }
+        return matches.map(describe).joined(separator: "\n")
+    }
+
+    static func playerNotes(_ goal: PlayGoal, interactive: Bool = false) -> String {
+        let bookmark = goal.bookmark.map { mark in
+            let date = interactive ? mark.savedAt.formatted(date: .abbreviated, time: .omitted) : mark.savedAt.ISO8601Format()
+            return "\nWhere you left it (\(date)): " + mark.text
+        } ?? ""
+        return bookmark + (goal.note.map { "\nYour note: " + $0 } ?? "")
+    }
+
     static func describe(_ goal: PlayGoal) -> String {
         let estimate = goal.minutes.map { "\($0) min" } ?? "no estimate"
         let status = goal.completed ? "completed" : "open"
         let dish = goal.recipe.map { " · saved recipe: " + $0.title } ?? ""
         let gift = goal.giftVisit.map { "\n\($0.packingNote) Gift item ID \($0.giftID). Saved \($0.savedAt.ISO8601Format()) from \($0.source?.absoluteString ?? "Sample planet")" } ?? ""
-        let note = goal.note.map { "\nYour note: " + $0 } ?? ""
-        return "\(goal.title) · \(status) · priority \(goal.priority)/5 · \(estimate) · ID \(goal.id.uuidString)" + dish + gift + note
+        return "\(goal.title) · \(status) · priority \(goal.priority)/5 · \(estimate) · ID \(goal.id.uuidString)" + dish + gift + playerNotes(goal)
     }
 
     static func apply(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope, recipes: RecipeGuide) async throws -> String {
-        let fields = ["action", "title", "goal_id", "priority", "estimated_minutes", "recipe_slug", "note"]
+        let fields = ["action", "title", "goal_id", "priority", "estimated_minutes", "recipe_slug", "note", "bookmark"]
         guard arguments.keys.allSatisfy(fields.contains),
               case .string(let verb) = arguments["action"], let action = PlayGoalChange(rawValue: verb),
               case .string(let title) = arguments["title"] else {
@@ -99,11 +124,15 @@ enum PlayGoalTools {
             return count
         }
         do {
-            var note: String?
-            if let value = arguments["note"] {
-                guard action == .save, case .string(let text) = value else { throw MCPError.invalidParams("Supply note text only when saving a goal.") }
-                note = text
+            func savedText(_ field: String) throws -> String? {
+                guard let value = arguments[field] else { return nil }
+                guard action == .save, case .string(let text) = value else {
+                    throw MCPError.invalidParams("Supply \(field) text only when saving a goal.")
+                }
+                return text
             }
+            let note = try savedText("note")
+            let bookmark = try savedText("bookmark")
             var recipe: SavedRecipe?
             if let value = arguments["recipe_slug"] {
                 guard action == .save, case .string(let slug) = value else { throw MCPError.invalidParams("Use a recipe slug only when saving a goal.") }
@@ -111,7 +140,8 @@ enum PlayGoalTools {
                 recipe = SavedRecipe(detail)
             }
             let goal = try await journal.change(action, title: title, id: id, priority: integer("priority"),
-                                                minutes: integer("estimated_minutes"), recipe: recipe, note: note, in: scope)
+                                                minutes: integer("estimated_minutes"), recipe: recipe, note: note,
+                                                bookmark: bookmark, in: scope)
             return describe(goal)
         } catch PlayGoalJournal.InputError.ambiguousGoal {
             throw MCPError.invalidParams("Several goals have that title. List this plan’s goals and use the matching goal ID.")

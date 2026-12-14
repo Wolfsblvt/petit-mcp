@@ -281,6 +281,9 @@ private struct FirstMoveDetails<Controls: View>: View {
                             }
                             .accessibilityIdentifier("finish-first-goal")
                             .disabled(updating)
+                            Button(goal.bookmark == nil ? "Leave a bookmark" : "Update bookmark") {
+                                editing = saved.plan.goals.first { $0.id == goal.id }
+                            }.disabled(updating)
                         }
                         tryEstimate(agenda.selected[index])
                         Button("Skip goal for now") { skipped.insert(agenda.selected[index].id) }
@@ -438,7 +441,9 @@ private struct FirstMoveDetails<Controls: View>: View {
                                journal: goals, scope: saved.scope, sample: sample,
                                save: { edited in
                                    let plan = try await goals.save(edited, in: saved.scope)
-                                   estimates[edited.id] = nil
+                                   if goal.minutes != edited.minutes || edited.completed {
+                                       estimates[edited.id] = nil
+                                   }
                                    self.saved?.plan = plan
                                }, delete: {
                                    let plan = try await goals.delete(goal.id, in: saved.scope)

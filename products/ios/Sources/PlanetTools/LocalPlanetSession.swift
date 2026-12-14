@@ -156,8 +156,10 @@ public struct LocalPlanetSession: Sendable {
                       keep: [String: Int]? = nil,
                       reserveVisit: Bool? = nil, since: String? = nil, source: String? = nil,
                       skipGoalIDs: [String]? = nil, visitEstimates: [String: Int]? = nil,
-                      firstGoalID: String? = nil, reserveGoalIDs: [String]? = nil) async throws -> Reply {
+                      firstGoalID: String? = nil, reserveGoalIDs: [String]? = nil,
+                      goalQuery: String? = nil) async throws -> Reply {
         var arguments: [String: Value] = [:]
+        arguments["query"] = goalQuery.map(Value.string)
         arguments["available_minutes"] = availableMinutes.map(Value.int)
         arguments["collection_focus"] = collectionFocus.map(Value.string)
         arguments["since"] = since.map(Value.string)
@@ -198,13 +200,15 @@ public struct LocalPlanetSession: Sendable {
 
     /// Apply a deliberate player request through MCP and return the persisted goal.
     public func changeGoal(action: String, title: String, id: String? = nil, priority: Int? = nil,
-                           minutes: Int? = nil, recipeSlug: String? = nil, note: String? = nil) async throws -> String {
+                           minutes: Int? = nil, recipeSlug: String? = nil, note: String? = nil,
+                           bookmark: String? = nil) async throws -> String {
         var arguments: [String: Value] = ["action": .string(action), "title": .string(title)]
         arguments["goal_id"] = id.map(Value.string)
         arguments["priority"] = priority.map(Value.int)
         arguments["estimated_minutes"] = minutes.map(Value.int)
         arguments["recipe_slug"] = recipeSlug.map(Value.string)
         arguments["note"] = note.map(Value.string)
+        arguments["bookmark"] = bookmark.map(Value.string)
         return try await call(PlayGoalTools.change.name, arguments: arguments)
     }
 
@@ -688,7 +692,7 @@ public struct LocalPlanetSession: Sendable {
                 })
             }
             guard ["plan_play_session", "get_home_crop_bids", "check_price_watches", "change_price_watch", "compare_neighbor_rosters",
-                   "set_neighbor_visited", PlayGoalTools.addTask.name, PlayGoalTools.setTask.name, PlayGoalTools.change.name].contains(request.name) || request.arguments?.isEmpty != false else {
+                   "set_neighbor_visited", PlayGoalTools.list.name, PlayGoalTools.addTask.name, PlayGoalTools.setTask.name, PlayGoalTools.change.name].contains(request.name) || request.arguments?.isEmpty != false else {
                 throw MCPError.invalidParams("This operation uses the selected planet and takes no arguments.")
             }
             let answer: String
@@ -779,7 +783,7 @@ public struct LocalPlanetSession: Sendable {
                 answer = try await PlayGoalTools.setCheckmark(request.arguments ?? [:], journal: goals, scope: scope)
             case PlayGoalTools.list.name:
                 let plan = try await goals.read(scope)
-                answer = plan.goals.isEmpty ? "This play plan has no saved goals." : plan.goals.map(PlayGoalTools.describe).joined(separator: "\n")
+                answer = try PlayGoalTools.listGoals(request.arguments ?? [:], plan: plan)
             case PlayGoalTools.change.name:
                 answer = try await PlayGoalTools.apply(request.arguments ?? [:], journal: goals, scope: scope, recipes: recipes)
             case "plan_play_session":
@@ -937,7 +941,7 @@ public struct LocalPlanetSession: Sendable {
                     : " Check your bag before setting out."
                 return "\n" + gift.packingNote + reminder
             } ?? ""
-            let note = goal.note.map { "\nYour note: " + $0 } ?? ""
+            let note = PlayGoalTools.playerNotes(goal, interactive: interactiveRows)
             let title = "\(index + 1). \(goal.title) (your priority \(goal.priority)/5\(estimate))" + note
             if goal.id == firstPackingID {
                 let packing = plan.packRecipes(agenda.recipeOrders, giftGoals: agenda.giftGoals)

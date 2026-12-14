@@ -5,6 +5,13 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     public let id: UUID
     public var title: String
     public private(set) var note: String?
+
+    /// The player's own stopping point, independent of guide notes and schedule priority.
+    public struct Bookmark: Codable, Equatable, Sendable {
+        public let text: String
+        public let savedAt: Date
+    }
+    public private(set) var bookmark: Bookmark?
     public var priority: Int
     public var minutes: Int?
     public var completed: Bool {
@@ -32,6 +39,13 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
         self.priority = priority
         self.minutes = minutes
         self.completed = completed
+    }
+
+    /// Saving an unchanged editor must not move this goal ahead of a more recent bookmark.
+    public mutating func setBookmark(_ text: String, at date: Date = .now) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard bookmark?.text != trimmed else { return }
+        bookmark = trimmed.isEmpty ? nil : Bookmark(text: trimmed, savedAt: date)
     }
 
     /// An empty editor clears the note; keep the player's internal spacing and line breaks.
@@ -132,6 +146,23 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     public var dough: BagCrop? { ingredientBag.first { $0.itemID == Self.doughID } }
     fileprivate var savedWatches: [PriceWatch]?
     public var watches: [PriceWatch] { savedWatches ?? [] }
+
+    /// Find a thought across its title, note and bookmark without reordering the visit.
+    public func findGoals(_ query: String = "") -> [PlayGoal] {
+        let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        return goals.filter { goal in
+            guard !words.isEmpty else { return true }
+            let fields: [String?] = [goal.title, goal.note, goal.bookmark?.text, goal.recipe?.title,
+                                     goal.giftVisit?.neighborName, goal.giftVisit?.giftName]
+            return words.allSatisfy { word in fields.contains { $0?.localizedStandardContains(word) == true } }
+        }.sorted { first, second in
+            (first.bookmark?.savedAt ?? .distantPast) > (second.bookmark?.savedAt ?? .distantPast)
+        }
+    }
+
+    public var latestOpenBookmark: PlayGoal? {
+        findGoals().first { $0.bookmark != nil && !$0.completed }
+    }
 
     /// Project temporary durations into the planner and bag comparison without changing the journal.
     public func forVisit(estimates: [UUID: Int]) -> Self {
@@ -427,7 +458,7 @@ public actor PlayGoalJournal {
     /// Resolve a spoken title within this plan. Repeating an edit preserves the goal's identity.
     public func change(_ action: PlayGoalChange, title: String, id: UUID? = nil, priority: Int? = nil,
                        minutes: Int? = nil, recipe: SavedRecipe? = nil, note: String? = nil,
-                       in scope: PlayGoalScope) throws -> PlayGoal {
+                       bookmark: String? = nil, in scope: PlayGoalScope) throws -> PlayGoal {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw InputError.invalidGoal }
         let goals = try read(scope).goals
@@ -449,9 +480,10 @@ public actor PlayGoalJournal {
             if let priority { goal.priority = priority }
             if let minutes { goal.minutes = minutes }
             if let note { goal.setNote(note) }
+            if let bookmark { goal.setBookmark(bookmark) }
             if let recipe { goal.recipe = recipe.updating(goal.recipe) }
         case .finish, .reopen:
-            guard priority == nil, minutes == nil, recipe == nil, note == nil else { throw InputError.invalidGoal }
+            guard priority == nil, minutes == nil, recipe == nil, note == nil, bookmark == nil else { throw InputError.invalidGoal }
             goal.completed = action == .finish
         }
         if goal != matches.first { try save(goal, in: scope) }

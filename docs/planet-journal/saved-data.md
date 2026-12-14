@@ -48,7 +48,7 @@ These controls leave exported files in Files. If you shared or copied a file els
 
 ## Move a planet or play plan
 
-To move a saved plan to another installation, open **My play plan → Transfer play plan** for device goals, or **Plan this planet visit → Transfer play plan** on the planet you want to move. Choose **Export this plan to Files** and a private location accessible from the other installation. The JSON file contains that plan’s goals (including completed ones), recipe and gift details, bag counts, visits, time budget and collection focus. A planet plan also includes its UID and server.
+To move a saved plan to another installation, open **My play plan → Transfer play plan** for device goals, or **Plan this planet visit → Transfer play plan** on the planet you want to move. Choose **Export this plan to Files** and a private location accessible from the other installation. The JSON file contains that plan’s goals (including completed ones), notes, dated bookmarks, recipe and gift details, bag counts, visits, time budget and collection focus. A planet plan also includes its UID and server.
 
 For a planet, **Save both files in Planet Journal** saves a copy of the readings and the play plan in **Files → On My iPhone → Planet Journal**. The two JSON files share a timestamp. Check that the app shows both names. If only the readings could be written, keep that file and export the plan separately. These files contain your planet ID and personal progress. Keep them private and move both to the new device before removing the old app.
 

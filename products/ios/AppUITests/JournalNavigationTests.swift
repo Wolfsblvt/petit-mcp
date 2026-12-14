@@ -1030,6 +1030,36 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(remaining.exists)
     }
 
+    func testLeaveABookmarkAndRecoverItFromTheSameSamplePlanet() {
+        executionTimeAllowance = 300
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        openSamplePlanet(in: app)
+        openJournalRow("Try a 15-minute visit", in: app)
+        let practice = app.buttons["Try two sample goals"]
+        XCTAssertTrue(practice.waitForExistence(timeout: 10))
+        practice.tap()
+        let bookmark = app.buttons["Leave a bookmark"]
+        XCTAssertTrue(bookmark.waitForExistence(timeout: 10))
+        bookmark.tap()
+        let field = app.descendants(matching: .any)["goal-bookmark"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("Start by the pond")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.buttons["Update bookmark"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["finish-first-goal"].label, "Finish and plan for 10 min")
+        goBack(in: app)
+        openJournalRow("Plan this planet visit", in: app)
+        let latest = app.buttons["latest-bookmark"]
+        XCTAssertTrue(latest.waitForExistence(timeout: 10))
+        XCTAssertTrue(latest.label.contains("Start by the pond"), latest.label)
+        latest.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        XCTAssertEqual(field.value as? String, "Start by the pond")
+        XCTAssertEqual(app.textFields["Goal title"].value as? String, "Water the pear trees")
+    }
+
     func testTryFifteenMinutesOnTheSamplePlanetAndLeaveTheGoalsBehind() {
         let app = XCUIApplication()
         openSamplePlanet(in: app)

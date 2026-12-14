@@ -398,6 +398,39 @@ final class LocalPlanetSessionTests: XCTestCase {
         await session.close()
     }
 
+    func testRememberAStepAndFindItAcrossTitleNoteAndBookmarkOnlyOnThisPlanet() async throws {
+        let journal = PlayGoalJournal()
+        let role = PlanetReading.Role(uid: "1", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let other = PlayGoalScope(journalID: UUID(), role: role)
+        _ = try await journal.change(.save, title: "Pear trees elsewhere", bookmark: "Private clue", in: other)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal)
+        let catalogue = try await session.catalogue()
+        _ = try await session.changeGoal(action: "save", title: "Reading corner", note: "Under the pear tree.")
+        _ = try await session.changeGoal(action: "save", title: "Water seedlings", priority: 5, minutes: 3)
+        let saved = try await catalogue.reply("change_play_goal", argumentsJSON:
+            #"{"action":"save","title":"Reading corner","bookmark":" Seat placed. Choose the light. "}"#)
+        XCTAssertTrue(saved.text.contains("Where you left it"))
+        XCTAssertTrue(saved.text.contains("Your note: Under the pear tree."))
+        let hit = try await session.reply("list_play_goals", goalQuery: "PEAR corner light")
+        XCTAssertEqual(hit.text, saved.text)
+        let all = try await session.answer("list_play_goals")
+        XCTAssertTrue(all.hasPrefix("Reading corner"))
+        XCTAssertFalse(all.contains("Private clue"))
+        let miss = try await catalogue.reply("list_play_goals", argumentsJSON: #"{"query":"elsewhere"}"#)
+        XCTAssertTrue(miss.text.contains("No matching goals"))
+        let visit = try await session.answer("plan_play_session")
+        XCTAssertTrue(visit.hasPrefix("1. Water seedlings"), visit)
+        let changed = try await session.changeGoal(action: "save", title: "Reading corner", priority: 5, minutes: 2)
+        XCTAssertTrue(changed.contains("Seat placed. Choose the light."))
+        let next = try await session.answer("plan_play_session", availableMinutes: 2)
+        XCTAssertTrue(next.contains("Seat placed. Choose the light."), next)
+        let cleared = try await session.changeGoal(action: "save", title: "Reading corner", bookmark: "")
+        XCTAssertFalse(cleared.contains("Where you left it"))
+        XCTAssertTrue(cleared.contains("Your note: Under the pear tree."))
+        await session.close()
+    }
+
     func testAssistantGoalEditsAreScopedRepeatableAndVisibleToThePlanner() async throws {
         let journal = PlayGoalJournal()
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)

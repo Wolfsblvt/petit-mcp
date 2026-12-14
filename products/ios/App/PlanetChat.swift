@@ -285,6 +285,8 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
     struct Arguments {
         @Guide(description: "The exact operation ID from the tool description.")
         var operation: String
+        @Guide(description: "For list_play_goals only, words from a saved idea, note or bookmark. Omit to see all goals, newest bookmarks first.")
+        var goalQuery: String?
         @Guide(description: "For plan_play_session or plan_bag_sale: available minutes for this visit, if specified.")
         var availableMinutes: Int?
         @Guide(description: "For plan_play_session on a planet only. If requested, use nearest_finish for fewest discoveries left or least_complete for lowest fraction collected.")
@@ -337,7 +339,7 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
                                                reserveVisit: arguments.reserveVisit, since: arguments.since, source: arguments.source,
                                                skipGoalIDs: arguments.skipGoalIDs,
                                                visitEstimates: estimates.isEmpty ? nil : estimates, firstGoalID: arguments.firstGoalID,
-                                               reserveGoalIDs: arguments.reserveGoalIDs)
+                                               reserveGoalIDs: arguments.reserveGoalIDs, goalQuery: arguments.goalQuery)
         try Task.checkCancellation()
         await evidence.record(answer)
         return answer.text
@@ -506,6 +508,8 @@ private struct ChangePlayGoal: FoundationModels.Tool {
         var estimatedMinutes: Int?
         @Guide(description: "The player's own note for this goal. Only on save: omit to preserve it, or use an empty string when asked to clear it.")
         var note: String?
+        @Guide(description: "On save, the player’s own words about where they left off. Omit to preserve or use empty text to clear.")
+        var bookmark: String?
         @Guide(description: "Only when asked to keep a recipe with a goal: its slug from Miracle Parade. Omit for ordinary goal edits.")
         var recipeSlug: String?
     }
@@ -515,7 +519,8 @@ private struct ChangePlayGoal: FoundationModels.Tool {
         do {
             let goal = try await session.changeGoal(action: arguments.action.rawValue, title: arguments.title,
                                                     id: arguments.goalID, priority: arguments.priority, minutes: arguments.estimatedMinutes,
-                                                    recipeSlug: arguments.recipeSlug, note: arguments.note)
+                                                    recipeSlug: arguments.recipeSlug, note: arguments.note,
+                                                    bookmark: arguments.bookmark)
             let receipt = "Saved goal: " + goal
             await evidence.record(receipt, operation: name)
             return receipt

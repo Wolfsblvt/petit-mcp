@@ -50,6 +50,16 @@ Choose **Add goal** on the first-move screen to start a plan. With a time budget
 
 Finish the first goal directly from its recommendation. With a time budget, the button shows how much time will remain after subtracting that goal’s estimate. Adjust **Minutes for this visit** if it took longer or less time. Your usual budget stays the same. **Undo finish** reopens the most recent goal and restores the previous visit time unless you’ve changed it. You can also reopen completed goals from the play plan.
 
+### Pick up where you left off
+
+Open **Edit this plan → Add goal** and give your idea a title like “Reading corner under the pear tree.” A title alone is enough. In **Where I left it**, try “Seat placed. Pick a lamp next time.” Tap **Save**. You can also tap **Leave a bookmark** on the first goal of a visit.
+
+When you come back, the plan shows the latest open bookmark at the top. Tap it to update your stopping point, or search for words like “corner lamp” to find older goals, including completed ones. A bookmark keeps the existing note, recipe or gift intact. It doesn’t change your priority, time budget or progress in the game. Clear the bookmark field and save to remove it.
+
+With this journal included in chat, try “Where did I leave the reading corner?” or “Remember that I placed the lamp. Next time I want cushions.” Bookmarks stay with their plan. A sample planet forgets them when you leave it.
+
+### Plan your time
+
 Open **Edit this plan** or **My play plan** to save goals with priorities from 1 to 5 and optional time estimates, then set **Time available**. Higher-priority goals get the first chance to fit. At the same priority, shorter estimates go first. A 10-minute goal in a 15-minute session leaves five minutes free. The plan shows goals that exceed the remaining time or need an estimate. Tap a goal to edit, finish, reopen or delete it. Your goals and saved budget survive restarting the app.
 
 For goals specific to a saved planet, open it and choose **Plan this planet visit**. **What should I do next?** uses those goals and can suggest a separate collection visit from a dated reading. In on-device chat, asking “What fits in ten minutes?” can use a one-visit budget while keeping the saved one. **Chat about this plan** on the home plan uses the device goals. Sample-planet edits last for that sample visit.

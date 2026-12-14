@@ -3,6 +3,32 @@ import PlanetCore
 import XCTest
 
 final class PlayGoalTests: XCTestCase {
+    func testBookmarkRecencySurvivesEditsCompletionAndRelaunchWithoutChangingTheVisit() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let journal = PlayGoalJournal(file: file)
+        let day = Date(timeIntervalSinceReferenceDate: 700_000_000)
+        var corner = PlayGoal(title: "Reading corner", priority: 5)
+        corner.setNote("Near the café")
+        corner.setBookmark("Seat placed.\nChoose a lamp.", at: day)
+        var pond = PlayGoal(title: "Pond", priority: 1)
+        pond.setBookmark("Find a frog", at: day.addingTimeInterval(60))
+        try await journal.save(corner, in: .personal)
+        try await journal.save(pond, in: .personal)
+        corner.setBookmark("  Seat placed.\nChoose a lamp.  ", at: day.addingTimeInterval(120))
+        let plan = try await journal.save(corner, in: .personal)
+        XCTAssertEqual(plan.latestOpenBookmark, pond)
+        XCTAssertEqual(plan.agenda().selected.first?.id, corner.id)
+        XCTAssertEqual(plan.findGoals("cafe lamp"), [corner])
+        let finished = try await journal.setCompleted(true, id: pond.id, in: .personal)
+        XCTAssertEqual(finished.latestOpenBookmark, corner)
+        let loaded = try await PlayGoalJournal(file: file).read(.personal)
+        XCTAssertEqual(loaded, finished)
+        XCTAssertEqual(loaded.findGoals("frog").first?.completed, true)
+        let reopened = try await journal.setCompleted(false, id: pond.id, in: .personal)
+        XCTAssertEqual(reopened.latestOpenBookmark, pond)
+    }
+
     func testClearingOneReviewedPlanKeepsTheDeviceAndOtherJournalAfterRelaunch() async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: file) }
@@ -40,7 +66,8 @@ final class PlayGoalTests: XCTestCase {
         decoder.dateDecodingStrategy = .iso8601
         let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-recipe", withExtension: "json", subdirectory: "Fixtures"))
         let recipe = try XCTUnwrap(decoder.decode([SavedRecipe].self, from: Data(contentsOf: url)).first)
-        let goal = try await source.change(.save, title: "Bake for tomorrow", priority: 5, minutes: 10, recipe: recipe, in: first)
+        let goal = try await source.change(.save, title: "Bake for tomorrow", priority: 5, minutes: 10, recipe: recipe,
+                                           bookmark: "Flour ready. Find fruit.", in: first)
         try await source.countIngredient(goalID: goal.id, itemID: "crop.1", quantity: 10, in: first)
         try await source.recordDough(23, replacing: nil, in: first)
         try await source.setMinutes(15, in: first)
@@ -62,6 +89,7 @@ final class PlayGoalTests: XCTestCase {
         let reopened = PlayGoalJournal(file: journalFile)
         let restored = try await reopened.read(second)
         XCTAssertEqual(restored, expected)
+        XCTAssertEqual(restored.latestOpenBookmark?.bookmark?.text, "Flour ready. Find fruit.")
         XCTAssertEqual(restored.dough?.quantity, 23)
         XCTAssertEqual(restored.agenda().remainingMinutes, 5)
         XCTAssertEqual(restored.goals.first?.recipe?.largestCountedBatch(in: restored), 2)
