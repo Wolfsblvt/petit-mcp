@@ -27,7 +27,7 @@ from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, Collection
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, recent_reports, target_suggestion)
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, compare_stock, observation_time, plan_from_records
 from .market import crop_quotes, include_price_watches, latest_market, saved_market, stock_matches, unix_seconds, watch_result
-from .planning import GoalEdits, Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, plan_goals, session_settings
+from .planning import GoalEdits, Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, find_goals, plan_goals, session_settings
 from .progress import CollectionFocus, ReadingSource, collection_progress, collection_suggestion
 from .sample import sample_active
 
@@ -511,22 +511,23 @@ async def plan_crafting_session(uid: PlanetUid, server: Region, crafts_by_recipe
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
 def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=300)],
               priority: Annotated[int, Field(ge=1, le=5)] = 3,
-              minutes: Minutes | None = None, done: bool = False, note: Note | None = None) -> dict[str, Any]:
-    """Create or replace a player goal. Priority 5 is highest. Omit note to keep it. Use edit_goal for partial changes."""
+              minutes: Minutes | None = None, done: bool = False, note: Note | None = None,
+              bookmark: Note | None = None) -> dict[str, Any]:
+    """Create or replace a player goal. Priority 5 is highest. Use bookmark for where the player left off. Omit note or bookmark to keep it. Use edit_goal for partial changes."""
     if not title.strip():
         raise ValueError("Give the goal a title.")
-    return journal().save_goal(id, title.strip(), priority, minutes, done, note)
+    return journal().save_goal(id, title.strip(), priority, minutes, done, note, bookmark)
 
 
 @mcp.tool(annotations=READ_LOCAL)
-def list_goals() -> dict[str, Any]:
-    """List this player's recorded plans, including completed goals."""
-    return {"source": "player journal", "goals": journal().list_goals()}
+def list_goals(query: str | None = None) -> dict[str, Any]:
+    """Recall where you left off. Find words in titles, notes or bookmarks, newest bookmarks first. Includes finished goals."""
+    return {"source": "player journal", "goals": find_goals(journal().list_goals(), query)}
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
 def edit_goal(id: GoalId, changes: GoalEdits) -> dict[str, Any]:
-    """Change only the named fields of an existing goal. Null clears minutes or note. Set done to false to reopen it."""
+    """Change only the named fields of an existing goal. Null clears minutes, note or bookmark. Set done to false to reopen it."""
     return journal().edit_goal(id, changes)
 
 

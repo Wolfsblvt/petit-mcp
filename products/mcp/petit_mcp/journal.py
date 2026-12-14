@@ -42,6 +42,12 @@ class Journal:
                     CREATE TRIGGER IF NOT EXISTS remove_deleted_goal_note AFTER DELETE ON goals BEGIN
                         DELETE FROM goal_notes WHERE id=OLD.id;
                     END;
+                    CREATE TABLE IF NOT EXISTS goal_bookmarks (
+                        id TEXT PRIMARY KEY, bookmark TEXT NOT NULL, bookmarked_at TEXT NOT NULL
+                    );
+                    CREATE TRIGGER IF NOT EXISTS remove_deleted_goal_bookmark AFTER DELETE ON goals BEGIN
+                        DELETE FROM goal_bookmarks WHERE id=OLD.id;
+                    END;
                     CREATE TABLE IF NOT EXISTS play_preferences (name TEXT PRIMARY KEY, value TEXT NOT NULL);
                     CREATE TABLE IF NOT EXISTS web_check_in (slot INTEGER PRIMARY KEY CHECK(slot=1),
                         observed_at TEXT NOT NULL, checked_in INTEGER NOT NULL, days_claimed INTEGER NOT NULL);
@@ -140,13 +146,16 @@ class Journal:
         with self.open() as db:
             return {r["source"]: dict(r) for r in db.execute("SELECT * FROM collector_refresh")}
 
-    def save_goal(self, key: str, title: str, priority: int, minutes: int | None, done: bool, note: str | None = None):
+    def save_goal(self, key: str, title: str, priority: int, minutes: int | None, done: bool,
+                  note: str | None = None, bookmark: str | None = None):
         with self.open() as db:
             db.execute("""INSERT INTO goals VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET
                 title=excluded.title, priority=excluded.priority, minutes=excluded.minutes, done=excluded.done""",
                        (key, title, priority, minutes, done))
             if note is not None:
                 self._write_goal_note(db, key, note)
+            if bookmark is not None:
+                self._write_bookmark(db, key, bookmark)
         return {"id": key, "status": "saved"}
 
     @staticmethod
@@ -156,6 +165,17 @@ class Journal:
                        (key, note.strip()))
         else:
             db.execute("DELETE FROM goal_notes WHERE id=?", (key,))
+
+    @staticmethod
+    def _write_bookmark(db, key: str, bookmark: str | None):
+        text = (bookmark or "").strip()
+        if text:
+            db.execute("""INSERT INTO goal_bookmarks VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET
+                bookmark=excluded.bookmark, bookmarked_at=excluded.bookmarked_at
+                WHERE goal_bookmarks.bookmark != excluded.bookmark""",
+                       (key, text, datetime.now(UTC).isoformat(timespec="microseconds")))
+        else:
+            db.execute("DELETE FROM goal_bookmarks WHERE id=?", (key,))
 
     def edit_goal(self, key: str, changes: GoalEdits) -> dict:
         """Apply one player's edits together without replacing other fields or creating a missing goal."""
@@ -171,14 +191,17 @@ class Journal:
                 db.execute(f"UPDATE goals SET {assignments} WHERE id=?", [*(changes[name] for name in fields), key])
             if "note" in changes:
                 self._write_goal_note(db, key, changes["note"])
+            if "bookmark" in changes:
+                self._write_bookmark(db, key, changes["bookmark"])
         return {"id": key, "status": "updated"}
 
     @staticmethod
     def read_goals(db) -> list[dict]:
         """Read player goals and optional instructions in a single journal snapshot."""
-        rows = db.execute("""SELECT goals.*, note FROM goals LEFT JOIN goal_notes USING (id)
+        rows = db.execute("""SELECT goals.*, note, bookmark, bookmarked_at FROM goals
+                             LEFT JOIN goal_notes USING (id) LEFT JOIN goal_bookmarks USING (id)
                              ORDER BY done, priority DESC, goals.id""")
-        return [{key: row[key] for key in row.keys() if key != "note" or row[key] is not None} for row in rows]
+        return [{key: row[key] for key in row.keys() if key == "minutes" or row[key] is not None} for row in rows]
 
     def list_goals(self):
         with self.open() as db:

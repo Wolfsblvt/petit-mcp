@@ -116,7 +116,8 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
                     goal = await session.call_tool("save_goal", {"id": "evening", "title": "Visit the orchard", "priority": 5, "minutes": 10})
                     self.assertFalse(goal.isError)
                     self.assertEqual(goal.structuredContent, {"id": "evening", "status": "saved"})
-                    edited = await session.call_tool("edit_goal", {"id": "evening", "changes": {"note": "Near the gate"}})
+                    edited = await session.call_tool("edit_goal", {"id": "evening", "changes": {
+                        "note": "Near the gate", "bookmark": "Bring a lamp"}})
                     self.assertEqual(edited.structuredContent, {"id": "evening", "status": "updated"})
                 async with streamable_http_client(settings.public_url, http_client=client) as (read, write, _), ClientSession(read, write) as session:
                     await session.initialize()
@@ -128,6 +129,11 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIsNone(response.structuredContent.get("harvest_comparison"))
                     self.assertEqual(plan["session_plan"]["ordered_goal_ids"], ["evening"])
                     self.assertEqual(plan["recommendations"][0]["note"], "Near the gate")
+                    found = await session.call_tool("list_goals", {"query": "ORCHARD gate lamp"})
+                    goal, = found.structuredContent["goals"]
+                    self.assertEqual(goal["bookmark"], "Bring a lamp")
+                    self.assertEqual(plan["recommendations"][0]["bookmarked_at"], goal["bookmarked_at"])
+                    self.assertEqual(plan["recommendations"][0]["bookmark"], goal["bookmark"])
                     self.assertEqual(plan["session_plan"]["remaining_minutes"], 5)
                     category = next(row for row in plan["recommendations"] if "observed_at" in row)
                     self.assertEqual(datetime.fromisoformat(category["observed_at"]), datetime.fromisoformat(observed))
@@ -140,6 +146,7 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(result.structuredContent, {"id": goal_id, "status": expected})
                     goals = (await session.call_tool("list_goals", {})).structuredContent["goals"]
                     self.assertEqual(goals, [{"id": "evening", "title": "Visit the orchard", "priority": 5, "minutes": 10,
-                                              "done": 1, "note": "Near the gate"}])
+                                              "done": 1, "note": "Near the gate", "bookmark": "Bring a lamp",
+                                              "bookmarked_at": goal["bookmarked_at"]}])
                     following = await session.call_tool("what_should_i_do_next", {"minutes": 15})
                     self.assertEqual(following.structuredContent["session_plan"]["ordered_goal_ids"], [])

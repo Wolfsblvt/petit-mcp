@@ -14,7 +14,7 @@ from pydantic import TypeAdapter
 from .account import now
 from . import checkin, price_history, shop_stock
 from .connect import save
-from .journal import Journal
+from .journal import Journal, utc_instant
 from .collection import CollectionEntry, Note
 from .ingredients import RecordedIngredient
 from .market import latest_market, newer_market
@@ -22,7 +22,7 @@ from .planning import PlayPreferences
 from .visits import Visit
 
 MARKETS = ("shop", "crop_list", "seed_list")
-PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 13))
+PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 14))
 READING_FORMATS = ("petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4")
 
 
@@ -113,7 +113,8 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
                           play_preferences=preferences)
     has_screenshots = any(row.get("source") == "screenshot" for row in ingredients)
     has_goal_notes = any("note" in goal for goal in goals)
-    if visits or "prioritize_reward" in preferences or has_screenshots or has_goal_notes:
+    has_bookmarks = any("bookmark" in goal for goal in goals)
+    if visits or "prioritize_reward" in preferences or has_screenshots or has_goal_notes or has_bookmarks:
         backup.update(format="petit-player-v10" if "prioritize_reward" in preferences else "petit-player-v9",
                       crop_watches=watches, ingredient_counts=ingredients,
                       collection_entries=collection, play_preferences=preferences, home_price_history=history,
@@ -122,6 +123,8 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
             backup["format"] = "petit-player-v11"
         if has_goal_notes:
             backup["format"] = "petit-player-v12"
+        if has_bookmarks:
+            backup["format"] = "petit-player-v13"
     result = {"goals": len(goals), "crop_watches": len(watches), "observations": len(observations), "markets": len(markets)}
     if ingredients:
         result["ingredient_counts"] = len(ingredients)
@@ -297,6 +300,12 @@ def restore_player(source: Path, directory: Path) -> dict:
                     note = TypeAdapter(Note).validate_python(goal["note"])
                     if note:
                         db.execute("INSERT INTO goal_notes VALUES (?,?)", (goal["id"], note))
+                if version >= 13 and ("bookmark" in goal or "bookmarked_at" in goal):
+                    text = TypeAdapter(Note).validate_python(goal.get("bookmark"))
+                    stamp = goal.get("bookmarked_at")
+                    if not text or not isinstance(stamp, str):
+                        raise ValueError("A goal bookmark needs text and a date.")
+                    db.execute("INSERT INTO goal_bookmarks VALUES (?,?,?)", (goal["id"], text, utc_instant(stamp)))
             for snap in observations:
                 role = snap["role"]
                 if not isinstance(snap["facts"], dict):

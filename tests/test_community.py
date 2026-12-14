@@ -602,8 +602,11 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 "facts": {"profile": {"level": 7}}}
         async with self.running():
             try:
-                await asyncio.gather(answer(alice, "save_goal", {"id": "garden", "title": "My garden", "note": "Near the mill"}),
+                garden = {"id": "garden", "title": "My garden", "note": "Near the mill", "bookmark": "Choose a lamp"}
+                await asyncio.gather(answer(alice, "save_goal", garden),
                                      answer(bob, "save_goal", {"id": "garden", "title": "Other garden"}))
+                marked, = (await answer(reader, "list_goals", {"query": "lamp"}))["goals"]
+                await answer(alice, "save_goal", garden)
                 await answer(alice, "share_planet_observation", {"card": card})
                 captured = {**role, "source": "screenshot", "observed_at": card["observed_at"], "counts": {"crop.1": 8}}
                 await answer(alice, "record_bag_counts", captured)
@@ -714,6 +717,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertIsNotNone(export["records"][key][0]["first_received_at"])
                 self.assertEqual(export["records"]["goals"][0]["title"], "My garden")
                 self.assertEqual(export["records"]["goals"][0]["note"], "Near the mill")
+                self.assertEqual(export["records"]["goals"][0]["bookmark"], "Choose a lamp")
+                self.assertEqual(export["records"]["goals"][0]["bookmarked_at"], marked["bookmarked_at"])
                 self.assertEqual(export["records"]["shared_planet_observations"][0]["facts"], card["facts"])
                 self.assertEqual(export["records"]["ingredient_counts"][0]["quantity"], 0)
                 confirm = {"expected_workspace": export["workspace_id"], "reviewed_revision": export["revision"]}
@@ -1460,11 +1465,19 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(updated, [{"id": "garden", "title": "Plant carrots", "minutes": 3, "done": False,
                                             "priority": 5, "note": "By the gate"}])
                 self.assertNotIn("note", (await answer(bob, "list_goals"))["goals"][0])
+                mark = {"id": "garden", "changes": {"bookmark": "Lamp placed"}}
+                await answer(alice, "edit_goal", mark)
+                found, = (await answer(alice, "list_goals", {"query": "LAMP gate"}))["goals"]
+                self.assertEqual(found["bookmark"], "Lamp placed")
+                self.assertEqual((await answer(bob, "list_goals", {"query": "lamp"}))["goals"], [])
+                await answer(alice, "edit_goal", mark)
+                self.assertEqual((await answer(alice, "list_goals"))["goals"], [found])
                 await answer(alice, "save_goal", {"id": "garden", "title": "Harvest carrots", "minutes": 8})
                 plan = await answer(alice, "what_should_i_do_next", {"minutes": 10})
                 self.assertEqual(plan["recommendations"][0]["note"], "By the gate")
+                self.assertEqual(plan["recommendations"][0]["bookmarked_at"], found["bookmarked_at"])
                 self.assertEqual(plan["session_plan"]["remaining_minutes"], 2)
-                clear = {"id": "garden", "changes": {"minutes": None, "note": None, "title": " Plant again "}}
+                clear = {"id": "garden", "changes": {"minutes": None, "note": None, "bookmark": None, "title": " Plant again "}}
                 for _ in range(2):
                     self.assertEqual((await answer(alice, "edit_goal", clear))["status"], "updated")
                 self.assertEqual((await answer(alice, "list_goals"))["goals"],

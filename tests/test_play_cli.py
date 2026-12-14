@@ -1021,6 +1021,26 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("With 2 more minutes, your first scheduled goal would be Water plants.",
                       self.run_plan("--minutes", "8"))
 
+    def test_return_to_a_bookmark_without_changing_the_visit_order_or_the_note(self):
+        self.run_plan("goal", "set", "pond", "Clear the pond", "--priority", "5", "--estimate", "10")
+        self.run_plan("goal", "set", "pear", "Reading corner", "--note", "Under the pear tree",
+                      "--bookmark", "Seat placed")
+        self.assertIn("Seat placed", self.run_plan("goal", "list", "pear SEAT"))
+        with patch("builtins.input", side_effect=["bookmark", "1", "Choose a lamp", "find corner", ""]):
+            output = self.run_plan("--interactive")
+        self.assertIn("Bookmark saved for Reading corner.", output)
+        match = self.run_plan("goal", "list", "lamp PEAR")
+        self.assertIn("Choose a lamp", match)
+        self.assertNotIn("Clear the pond", match)
+        self.assertIn("No matching goals", self.run_plan("goal", "list", "seat"))
+        ordered = self.run_plan()
+        self.assertLess(ordered.index("Clear the pond"), ordered.index("Choose a lamp"))
+        self.run_plan("goal", "finish", "pear")
+        self.assertIn("pear | done", self.run_plan("goal", "list", "lamp"))
+        self.run_plan("goal", "edit", "pear", "--clear-bookmark")
+        self.assertIn("Under the pear tree", self.run_plan("goal", "list"))
+        self.assertNotIn("Choose a lamp", self.run_plan("goal", "list"))
+
     def test_finished_goal_keeps_its_note_until_the_player_clears_it(self):
         self.run_plan("goal", "set", "garden", "Plant flowers", "--note", " Start by the pond ")
         self.run_plan("goal", "finish", "garden")

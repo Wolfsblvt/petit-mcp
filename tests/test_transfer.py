@@ -50,6 +50,35 @@ class PlayerTransfer(unittest.TestCase):
                     main()
                 self.assertFalse(missing.exists())
 
+    def test_bookmark_timestamp_survives_repeated_saves_and_full_restore_only(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            book = Journal(root / "source" / "companion.sqlite3")
+            book.save_goal("garden", "Reading corner", 3, None, False, bookmark="  Choose a lamp  ")
+            original, = book.list_goals()
+            self.assertEqual(original["bookmark"], "Choose a lamp")
+            self.assertIsNotNone(datetime.fromisoformat(original["bookmarked_at"]).utcoffset())
+            book.save_goal("garden", "Reading corner", 3, None, False)
+            book.edit_goal("garden", {"bookmark": "Choose a lamp"})
+            self.assertEqual(book.list_goals(), [original])
+            full, readings = root / "player.json", root / "readings.json"
+            export_player(book.path.parent, full)
+            export_player(book.path.parent, readings, readings_only=True)
+            packet = json.loads(full.read_text())
+            self.assertEqual(packet["format"], "petit-player-v13")
+            self.assertNotIn("Choose a lamp", readings.read_text())
+            restore_player(full, root / "restored")
+            restored = Journal(root / "restored" / "companion.sqlite3")
+            self.assertEqual(restored.list_goals(), [original])
+            restored.delete_goal("garden")
+            restored.save_goal("garden", "A different goal", 3, None, False)
+            self.assertNotIn("bookmark", restored.list_goals()[0])
+            packet["goals"][0]["bookmarked_at"] = "2026-01-01"
+            full.write_text(json.dumps(packet))
+            with self.assertRaises(ValueError):
+                restore_player(full, root / "bad")
+            self.assertFalse((root / "bad").exists())
+
     def test_goal_notes_travel_only_in_full_backups(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

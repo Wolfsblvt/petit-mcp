@@ -6,6 +6,7 @@ from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, with_config
 
+from .catalogue import name_key
 from .collection import Name, Note
 
 from .progress import CollectionFocus
@@ -16,13 +17,26 @@ Minutes = Annotated[int, Field(ge=1, le=MAX_MINUTES)]
 
 @with_config(ConfigDict(extra="forbid"))
 class GoalEdits(TypedDict, total=False):
-    """Only supplied fields change. Null clears the estimate or the note."""
+    """Only supplied fields change. Null clears an estimate, note or bookmark."""
 
     title: Name
     priority: Annotated[int, Field(ge=1, le=5)]
     minutes: Minutes | None
     done: StrictBool
     note: Note | None
+    bookmark: Note | None
+
+
+def find_goals(goals: list[dict], query: str | None) -> list[dict]:
+    """Recall recent stopping points without changing the order used to plan a visit."""
+    words = name_key(query or "").split()
+    if words:
+        def matches(goal: dict) -> bool:
+            text = name_key(" ".join(goal.get(key, "") for key in ("title", "note", "bookmark")))
+            return all(word in text for word in words)
+
+        goals = [goal for goal in goals if matches(goal)]
+    return sorted(goals, key=lambda goal: goal.get("bookmarked_at", ""), reverse=True)
 
 
 @with_config(ConfigDict(extra="allow"))
@@ -314,6 +328,8 @@ def plan_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str]
             move["reason"] += " Using your estimate for this visit."
         if goal.get("note"):
             move["note"] = goal["note"]
+        if goal.get("bookmark"):
+            move.update(bookmark=goal["bookmark"], bookmarked_at=goal["bookmarked_at"])
         selected.append(move)
     if first_goal_id is not None:
         # A requested goal goes to the front of its group, even when it did not fit.

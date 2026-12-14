@@ -170,11 +170,15 @@ async def browser_specimen():
                         added = await client.call_tool("save_goal", {"id": goal.split()[0].lower(), "title": goal,
                                                                     "minutes": duration, "priority": priority})
                         assert not added.isError
+                    saved = await client.call_tool("edit_goal", {"id": "plant", "changes": {"bookmark": "Pears by the gate."}})
+                    assert not saved.isError
                     options = {**original, "server": "garden", "uid": "42"}
                     full = await client.call_tool("what_should_i_do_next", options)
                     await deliver(method="ui/notifications/tool-input", params={"arguments": options})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": full.structuredContent})
                     await frame.get_by_role("heading", name="Plant fruit").wait_for()
+                    await frame.get_by_text("Pears by the gate.", exact=True).wait_for()
+                    assert await frame.get_by_text("Where you left it ·").is_visible()
                     assert not await frame.get_by_role("searchbox", name="Task, objective or board").is_visible()
                     # Return to the same plan after trying a different first move with no journal edits.
                     await page.evaluate("window.beforeSkip=requests; window.requests=[]")

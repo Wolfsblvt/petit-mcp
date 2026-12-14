@@ -1412,9 +1412,9 @@
           block.append(today, element("p", "Skip visits recorded since local midnight.", "source"));
         }
       }
+      const local = time => new Date(time).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "medium"});
       if (row.gift_matches?.length) {
         const checks = document.createElement("ul");
-        const local = time => new Date(time).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "medium"});
         for (const match of row.gift_matches) {
           const label = [match.grade, match.name, match.item_id].filter(Boolean).join(" · ");
           const item = element("li", label);
@@ -1423,6 +1423,10 @@
           checks.append(item);
         }
         block.append(checks);
+      }
+      if (row.bookmark) {
+        block.append(element("div", "Where you left it · " + local(row.bookmarked_at), "source"),
+          element("p", row.bookmark));
       }
       if (row.note) block.append(element("p", row.note));
       if (row.visit_code) block.append(visitCode(row.visit_code));

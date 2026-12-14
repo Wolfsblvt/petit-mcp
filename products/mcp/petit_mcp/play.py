@@ -404,6 +404,8 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
                     lines.append(f"   {plain(slot['ingredient'] or 'Ingredient slot')}: {slot['unfilled']} still to account for.")
             for grade in dish.get("check_grades_for", []):
                 lines.append(f"   Check {plain(grade['ingredient'] or 'ingredient')} grade: {plain(str(grade['grade']))}.")
+        if rec.get("bookmark"):
+            lines.append("   " + bookmark_line(rec))
         if rec.get("note"):
             lines.append("   " + plain(rec["note"]))
         if interactive and rec.get("source") == "player collection journal" and rec.get("entry_id"):
@@ -493,6 +495,12 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
     return "\n".join(lines)
 
 
+def bookmark_line(goal: dict) -> str:
+    """Show when this stopping point was recorded, in the player's local time."""
+    date = datetime.fromisoformat(goal["bookmarked_at"]).astimezone().date()
+    return f"Where you left it ({date}): " + plain(goal["bookmark"])
+
+
 def show_goals(records: list[dict], *, numbered: bool = False, visit: dict | None = None) -> None:
     """Keep terminal IDs available to scripts and use list numbers in the shortcut."""
     estimates = (visit or {}).get("visit_estimates", {})
@@ -505,6 +513,8 @@ def show_goals(records: list[dict], *, numbered: bool = False, visit: dict | Non
             estimate = minutes_text(estimates[record["id"]]) + " this visit"
         label = index if numbered else plain(record["id"])
         print(f"{label} | {status} | priority {record['priority']} | {estimate} | {plain(record['title'])}")
+        if record.get("bookmark"):
+            print("   " + bookmark_line(record))
         if record.get("note"):
             print("   " + plain(record["note"]))
         if record["id"] in skipped:
@@ -515,10 +525,18 @@ def show_goals(records: list[dict], *, numbered: bool = False, visit: dict | Non
         print("Your journal has no goals yet.")
 
 
+def show_matches(query: str | None):
+    goals = list_goals(query)["goals"]
+    if query and not goals:
+        print("No matching goals in this journal. Try fewer words.")
+    else:
+        show_goals(goals)
+
+
 def run_goal(args, parser):
     """Edit the same private goals the MCP planner reads."""
     if args.goal_action == "list":
-        show_goals(list_goals()["goals"])
+        show_matches(args.query)
     elif args.goal_action == "finish":
         if not journal().finish_goal(args.id):
             parser.error("That goal ID is absent. Use goal list to see your saved goals.")
@@ -526,7 +544,7 @@ def run_goal(args, parser):
     else:
         try:
             if args.goal_action == "edit":
-                changes = {field: getattr(args, field) for field in ("title", "priority", "done", "note") if hasattr(args, field)}
+                changes = {field: getattr(args, field) for field in ("title", "priority", "done", "note", "bookmark") if hasattr(args, field)}
                 if hasattr(args, "estimate"):
                     changes["minutes"] = args.estimate
                 result = validate_call(edit_goal)(id=args.id, changes=changes)
@@ -534,7 +552,8 @@ def run_goal(args, parser):
                     parser.error("That goal ID is absent. Use goal list to see your saved goals.")
                 print(f"Updated goal {args.id}.")
                 return
-            validate_call(save_goal)(id=args.id, title=args.title, priority=args.priority, minutes=args.estimate, note=args.note)
+            validate_call(save_goal)(id=args.id, title=args.title, priority=args.priority, minutes=args.estimate,
+                                     note=args.note, bookmark=args.bookmark)
         except ValidationError as error:
             problem = error.errors(include_input=False)[0]
             parser.error(f"Invalid {problem['loc'][0]}. {problem['msg']}")
@@ -831,6 +850,26 @@ def session_estimate(estimates: dict[str, int], *, reset: bool = False) -> bool:
         return False
     estimates[goal["id"]] = duration
     print(f"Trying {minutes_text(duration)} for {plain(goal['title'])}. Saved time unchanged.")
+    return True
+
+
+def session_bookmark() -> bool:
+    """Remember an interruption without revisiting the goal's duration, instructions or priority."""
+    goal = choose_open_goal("bookmark")
+    if not goal:
+        return False
+    text = input("Where did you leave it? (Enter to cancel): ").strip()
+    if not text:
+        return False
+    try:
+        result = validate_call(edit_goal)(id=goal["id"], changes={"bookmark": text})
+    except ValidationError as error:
+        print("Bookmark not saved. " + error.errors(include_input=False)[0]["msg"])
+        return False
+    if result["status"] != "updated":
+        print("That goal is no longer in the journal.")
+        return False
+    print("Bookmark saved for " + plain(goal["title"]) + ".")
     return True
 
 
@@ -2242,7 +2281,7 @@ def session_choice(args, first, remaining, reopen, plan: dict) -> str:
     birthdays = plan.get("birthday_plan")
     while True:
         print("\nEnter minutes to replan, 'changes' to catch up, or press Enter to close.")
-        print("Type 'add' or 'goals' for plans, 'help' for tasks, crops, cooking, Neighbors and more.")
+        print("Type 'add' or 'goals' for plans, 'bookmark' to remember a step, 'find' to recall it, or 'help' for more.")
         if args.birthdays_on:
             print(f"Checking birthdays on {args.birthdays_on}. Type 'birthdays off' to stop.")
         if args.pack_round_gifts:
@@ -2412,6 +2451,13 @@ def session_choice(args, first, remaining, reopen, plan: dict) -> str:
             if choice == "estimate off":
                 args.visit_estimates.clear()
                 return "refresh"
+            if command == "find":
+                show_matches(query.strip())
+                continue
+            if choice == "bookmark":
+                if session_bookmark():
+                    return "refresh"
+                continue
             if choice in {"add", "goals"}:
                 session_goal(create=choice == "add", estimates=args.visit_estimates)
                 return "refresh"
@@ -2598,12 +2644,14 @@ def main(argv=None):
     undo.add_argument("at", type=datetime.fromisoformat)
     goals = commands.add_parser("goal", help="Keep goals in the same journal your assistant uses")
     actions = goals.add_subparsers(dest="goal_action", required=True)
-    actions.add_parser("list", help="Show saved goals, including finished ones")
+    listing = actions.add_parser("list", help="Show saved goals, including finished ones")
+    listing.add_argument("query", nargs="?", help="Words in the title, note or bookmark")
     finish = actions.add_parser("finish", help="Mark a goal as complete")
     finish.add_argument("id")
     edit = actions.add_parser("set", help="Save or replace a goal with this ID")
     edit.add_argument("id", help="A short identifier such as garden")
     edit.add_argument("title")
+    edit.add_argument("--bookmark", help="Remember where you left off. Supply empty text to clear it.")
     edit.add_argument("--note", help="Instruction to show with this goal. Supply empty text to clear it.")
     edit.add_argument("--estimate", type=int, help="Your estimate in minutes")
     edit.add_argument("--priority", type=int, choices=range(1, 6), default=3, help="Priority from 1 to 5 (highest)")
@@ -2618,6 +2666,9 @@ def main(argv=None):
     note = change.add_mutually_exclusive_group()
     note.add_argument("--note")
     note.add_argument("--clear-note", dest="note", action="store_const", const=None)
+    bookmark = change.add_mutually_exclusive_group()
+    bookmark.add_argument("--bookmark")
+    bookmark.add_argument("--clear-bookmark", dest="bookmark", action="store_const", const=None)
     completion = change.add_mutually_exclusive_group()
     completion.add_argument("--done", action="store_true")
     completion.add_argument("--reopen", dest="done", action="store_false")
