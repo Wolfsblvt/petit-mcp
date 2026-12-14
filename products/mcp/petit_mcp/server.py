@@ -384,14 +384,17 @@ def add_collection_names(uid: PlanetUid, server: Region, category: Category, sta
 
 
 @mcp.tool(annotations=READ_LOCAL)
-def list_collection_entries(uid: PlanetUid, server: Region, state: EntryState | None = None, category: Category | None = None,
+def list_collection_entries(uid: PlanetUid | None = None, server: Region | None = None,
+                            state: EntryState | None = None, category: Category | None = None,
                             limit: Annotated[int, Field(ge=1, le=200)] = 50, offset: Annotated[int, Field(ge=0)] = 0,
                             since: AwareDatetime | None = None, query: Name | None = None) -> dict[str, Any]:
-    """Find latest reports by part of a name, category or clue. Filter by state, category or reports strictly after since."""
+    """Find latest player reports by part of a name, category or clue. Filter by state, category or reports strictly after since.
+    For one planet give uid and server. If the planet is unknown, give query and omit both. Each match then has
+    its own role. Follow next_offset. Use the matching role for an outing or edit, and ask which if ambiguous."""
     page = journal().collection_entries(uid, server, state, category, limit, offset, since=since, query=query)
     if query:
         page["query"] = query
-    return {**page, "role": {"uid": uid, "server": server}, "category": category, "state": state, "offset": offset}
+    return {**page, "category": category, "state": state, "offset": offset}
 
 
 @mcp.tool(title="Discover a dish", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})

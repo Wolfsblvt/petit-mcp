@@ -29,7 +29,8 @@ from . import arbor, bag_names, checkin, crop_prices, daily_tasks, farming, gath
 from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
-                         CollectionAdditions, Name, Note, PlayerNames, ReportOffset, recent_reports, target_suggestion)
+                         CollectionAdditions, Name, Note, PlayerNames, ReportOffset, collection_results,
+                         collection_search_role, recent_reports, target_suggestion)
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetUid, Region, bag_receipt, observation_time, plan_from_records
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, harvest_sale, include_gift_check, include_harvest,
                       include_recorded_harvest, include_visit_crafts, planet_bag_sale, prioritize_target, check_sale_target, visit_crafts)
@@ -313,21 +314,20 @@ class CommunityJournal:
 
     async def collection_entries(self, player, uid, server, state, category, limit, offset, *,
                                  creatures_only=False, since=None, prefer_category=None, query=None):
+        role = collection_search_role(uid, server, query)
         term = query.lower() if query else None
         async with self.connect() as conn:
-            result = await conn.execute("""SELECT entry_id,name,state,category,note,observed_at FROM petit_collection_entries
-                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s
+            result = await conn.execute("""SELECT uid,server,entry_id,name,state,category,note,observed_at FROM petit_collection_entries
+                WHERE issuer=%s AND player=%s AND (%s OR (uid=%s AND server=%s))
                 AND (%s::text IS NULL OR state=%s) AND (%s::text IS NULL OR category=%s)
                 AND (NOT %s OR category='creatures' OR entry_id LIKE 'critter.%%')
                 AND (%s::timestamptz IS NULL OR observed_at>%s)
                 AND (%s::text IS NULL OR strpos(lower(name),%s)>0 OR strpos(lower(note),%s)>0 OR strpos(category,%s)>0)
-                ORDER BY CASE WHEN category=%s THEN 0 ELSE 1 END,observed_at DESC,entry_id LIMIT %s OFFSET %s""",
-                (self.settings.issuer, player, uid, server, state, state, category, category, creatures_only,
+                ORDER BY CASE WHEN category=%s THEN 0 ELSE 1 END,observed_at DESC,entry_id,uid,server LIMIT %s OFFSET %s""",
+                (self.settings.issuer, player, role is None, uid, server, state, state, category, category, creatures_only,
                  since, since, term, term, term, term, prefer_category, limit + 1, offset))
             rows = await result.fetchall()
-            return {"source": "player collection journal",
-                    "entries": [{**row, "observed_at": row["observed_at"].isoformat()} for row in rows[:limit]],
-                    "next_offset": offset + limit if len(rows) > limit else None}
+            return collection_results(rows, role, limit, offset)
 
     async def recipe_collection_states(self, player, uid, server):
         async with self.connect() as conn:
@@ -1080,15 +1080,18 @@ def application(settings: CommunitySettings, keys=None):
             category=category, state=state, names=names, observed_at=observed_at or datetime.now(UTC)))
 
     @app.tool(annotations=READ_LOCAL)
-    async def list_collection_entries(uid: PlanetUid, server: Region, state: EntryState | None = None, category: Category | None = None,
+    async def list_collection_entries(uid: PlanetUid | None = None, server: Region | None = None,
+                                      state: EntryState | None = None, category: Category | None = None,
                                       limit: Annotated[int, Field(ge=1, le=200)] = 50, offset: Annotated[int, Field(ge=0)] = 0,
                                       since: AwareDatetime | None = None, query: Name | None = None) -> dict[str, Any]:
-        """Find latest reports by part of a name, category or clue. Filter by state, category or reports strictly after since."""
+        """Find latest player reports by part of a name, category or clue. Filter by state, category or reports strictly after since.
+        For one planet give uid and server. If the planet is unknown, give query and omit both. Each match then has
+        its own role. Follow next_offset. Use the matching role for an outing or edit, and ask which if ambiguous."""
         page = await journal.collection_entries(player_subject(), uid, server, state, category, limit, offset,
                                                 since=since, query=query)
         if query:
             page["query"] = query
-        return {**page, "role": {"uid": uid, "server": server}, "category": category, "state": state, "offset": offset}
+        return {**page, "category": category, "state": state, "offset": offset}
 
     @app.tool(title="Discover a dish", annotations=READ_SOURCE, meta={"ui": {"resourceUri": DISH_VIEW}})
     async def plan_dish_discoveries(uid: PlanetUid, server: Region, chef_level: recipes.ChefLevel | None = None,

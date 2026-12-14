@@ -7,7 +7,8 @@ from pathlib import Path
 import sqlite3
 
 from .progress import ReadingSource, check_comparison_dates, compare_readings, count, progress_timeline, reading_coverage
-from .collection import CollectionAdditions, CollectionEntry, CollectionPage, EntryState
+from .collection import (CollectionAdditions, CollectionEntry, CollectionPage, EntryState,
+                         collection_results, collection_search_role)
 from .ingredients import BagSource, bag_receipt
 from .goal_edits import GoalEdits, normalize_goal_edits
 from .planning import PlayPreferences
@@ -367,24 +368,24 @@ class Journal:
                     recorded.add(entry_id)
         return page.receipt(recorded)
 
-    def collection_entries(self, uid: str, server: str, state: str | None, category: str | None,
+    def collection_entries(self, uid: str | None, server: str | None, state: str | None, category: str | None,
                            limit: int, offset: int, *, creatures_only: bool = False, since: datetime | None = None,
                            prefer_category: str | None = None, query: str | None = None) -> dict:
+        role = collection_search_role(uid, server, query)
         cutoff = since.astimezone(UTC).isoformat(timespec="microseconds") if since else None
         term = query.lower() if query else None
         with self.open() as db:
             # SQLite's built-in lower() only handles ASCII.
             db.create_function("text_lower", 1, str.lower, deterministic=True)
-            rows = db.execute("""SELECT entry_id,name,state,category,note,observed_at FROM collection_entries
-                WHERE uid=? AND server=? AND (? IS NULL OR state=?) AND (? IS NULL OR category=?)
+            rows = db.execute("""SELECT uid,server,entry_id,name,state,category,note,observed_at FROM collection_entries
+                WHERE (? OR (uid=? AND server=?)) AND (? IS NULL OR state=?) AND (? IS NULL OR category=?)
                 AND (?=0 OR category='creatures' OR entry_id LIKE 'critter.%')
                 AND (? IS NULL OR observed_at>?)
                 AND (? IS NULL OR instr(text_lower(name),?) OR instr(text_lower(note),?) OR instr(category,?))
-                ORDER BY CASE WHEN category=? THEN 0 ELSE 1 END,observed_at DESC,entry_id LIMIT ? OFFSET ?""",
-                (uid, server, state, state, category, category, creatures_only, cutoff, cutoff,
+                ORDER BY CASE WHEN category=? THEN 0 ELSE 1 END,observed_at DESC,entry_id,uid,server LIMIT ? OFFSET ?""",
+                (role is None, uid, server, state, state, category, category, creatures_only, cutoff, cutoff,
                  term, term, term, term, prefer_category, limit + 1, offset)).fetchall()
-        return {"source": "player collection journal", "entries": [dict(row) for row in rows[:limit]],
-                "next_offset": offset + limit if len(rows) > limit else None}
+        return collection_results(rows, role, limit, offset)
 
     def recipe_collection_states(self, uid: str, server: str) -> dict[str, str]:
         """Read only the recipe IDs and states used when choosing a dish to discover."""

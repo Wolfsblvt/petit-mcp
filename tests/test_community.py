@@ -1367,6 +1367,19 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 await answer(writer, "record_collection_entry", report)
                 await answer(writer, "record_collection_entry", {**report, **second_role, "name": "Other pond"})
                 await answer(other, "record_collection_entry", {**report, "name": "Other player"})
+                # Same timestamp, clue and item ID on two planets and in a different workspace.
+                clue = {"query": "PIER", "limit": 1}
+                first_match = await answer(reader, "list_collection_entries", clue)
+                self.assertEqual(first_match["next_offset"], 1)
+                second_match = await answer(reader, "list_collection_entries", {**clue, "offset": 1})
+                self.assertIsNone(second_match["next_offset"])
+                self.assertEqual([(row["role"], row["name"]) for row in first_match["entries"] + second_match["entries"]],
+                                 [(second_role, "Other pond"), (role, "Blue fin")])
+                their_match = await answer(other, "list_collection_entries", clue)
+                self.assertEqual([row["name"] for row in their_match["entries"]], ["Other player"])
+                self.assertIsNone(their_match["next_offset"])
+                for invalid in [{}, {**clue, "uid": role["uid"]}, {**clue, "server": role["server"]}]:
+                    self.assertTrue((await self.call(reader, "list_collection_entries", invalid))["isError"])
                 visit = {**role, "since": "2026-03-01T14:00:00+02:00"}
                 named = await answer(reader, "get_returning_player_brief", visit)
                 entries = named["collection_reports"]["entries"]

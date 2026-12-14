@@ -1,6 +1,6 @@
 """Player-recorded collection targets and discoveries, independent of the Planet Card totals."""
 
-from datetime import UTC
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import uuid4
 
@@ -86,6 +86,32 @@ class CollectionEntry(BaseModel):
 
 REPORT_PAGE_SIZE = 25
 ReportOffset = Annotated[int, Field(ge=0)]
+
+
+def collection_search_role(uid: str | None, server: str | None, query: str | None) -> dict | None:
+    """Only a clue search can span planets. Never drop an incomplete planet selection."""
+    if uid is None and server is None:
+        if not query or not query.strip():
+            raise ValueError("Enter a name, category or clue to search across planets, or give both uid and server.")
+        return None
+    if uid is None or server is None:
+        raise ValueError("Give both uid and server for one planet, or omit both to search across planets.")
+    return {"uid": uid, "server": server}
+
+
+def collection_results(rows: list, role: dict | None, limit: int, offset: int) -> dict:
+    """Keep the planet next to each match when a page can contain several journals."""
+    entries = []
+    for row in rows[:limit]:
+        entry = dict(row)
+        planet = {"uid": entry.pop("uid"), "server": entry.pop("server")}
+        if role is None:
+            entry["role"] = planet
+        if isinstance(entry["observed_at"], datetime):
+            entry["observed_at"] = entry["observed_at"].isoformat()
+        entries.append(entry)
+    return {"source": "player collection journal", "role": role, "entries": entries,
+            "next_offset": offset + limit if len(rows) > limit else None}
 
 
 def recent_reports(page: dict, offset: int) -> dict:

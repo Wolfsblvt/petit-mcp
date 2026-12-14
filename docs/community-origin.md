@@ -184,6 +184,8 @@ Ask “Which Omnidex reward am I closest to?” to compare your shared card with
 
 When you know the names on an Omnidex page, ask to add them together as discovered or wanted. Use `add_collection_names` with one category and up to 500 names. The first spelling of a new name wins. Existing names in that category keep their state, date and clue. The result lists new local IDs and which names it left alone. Account totals stay the same.
 
+Forgot which planet? Ask “Where did I write about the bridge?” With a search phrase and neither `uid` nor `server`, `list_collection_entries` searches your collection journal across planets. Each result carries its own planet ID and region under `role`. Follow `next_offset` for more matches. Pick the right planet before asking for an outing or correcting a note.
+
 Remember the bridge but forgot the fish? Ask “Which wanted entries did I mark near the bridge?” The assistant can use `list_collection_entries` with `query="bridge"` and `state="wanted"`. It checks names, categories and your clues on the selected planet before paging through matches.
 
 To update known entries by ID, `record_collection_page` can change their names and states while preserving notes and newer reports. Listings you leave out keep their previous state.

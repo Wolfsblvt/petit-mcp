@@ -12,6 +12,32 @@ from petit_mcp.transfer import export_player, ingest_readings, restore_player
 
 
 class PlayerCollection(unittest.IsolatedAsyncioTestCase):
+    def test_find_the_planet_from_a_clue_without_combining_identical_entries(self):
+        with tempfile.TemporaryDirectory() as work, patch.dict("os.environ", {"PETIT_STATE_DIR": work}):
+            start = datetime(2026, 3, 1, tzinfo=UTC)
+            roles = [{"uid": "42", "server": "garden"}, {"uid": "42", "server": "hill"},
+                     {"uid": "84", "server": "hill"}]
+            for role in reversed(roles):
+                server.record_collection_entry(**role, entry_id="local.moth", name="Moth", category="creatures",
+                    state="wanted", note="Beside the bridge", observed_at=start)
+            server.record_collection_entry(**roles[1], entry_id="local.fern", name="Bridge fern", category="plants",
+                state="discovered", observed_at=start + timedelta(hours=1))
+            first = server.list_collection_entries(query="Bridge", limit=2)
+            second = server.list_collection_entries(query="Bridge", limit=2, offset=first["next_offset"])
+            self.assertIsNone(first["role"])
+            self.assertIsNone(second["next_offset"])
+            self.assertEqual([row["role"] for row in first["entries"] + second["entries"]], [roles[1], *roles])
+            later = server.list_collection_entries(query="bridge", since=start, state="discovered")
+            self.assertEqual(later["entries"], first["entries"][:1])
+            found = server.list_collection_entries(query="bridge", category="creatures", state="wanted")
+            self.assertEqual([row["role"] for row in found["entries"]], roles)
+            selected = server.list_collection_entries(**found["entries"][2]["role"], query="bridge")
+            self.assertEqual(selected["role"], roles[2])
+            self.assertNotIn("role", selected["entries"][0])
+            for invalid in [{}, {"query": " "}, {"uid": "42", "query": "bridge"}, {"server": "hill", "query": "bridge"}]:
+                with self.assertRaisesRegex(ValueError, "uid and server"):
+                    server.list_collection_entries(**invalid)
+
     def test_find_clues_before_paging_and_keep_wildcards_literal(self):
         with tempfile.TemporaryDirectory() as work, patch.dict("os.environ", {"PETIT_STATE_DIR": work}):
             role = {"uid": "42", "server": "garden"}
