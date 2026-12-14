@@ -968,17 +968,19 @@ final class JournalNavigationTests: XCTestCase {
     func testScheduleChangeAndCancelHomeBidReminder() throws {
         let app = XCUIApplication()
         let now = Date()
-        let reading: [String: Any] = [
+        let end = Date(timeIntervalSinceReferenceDate: now.timeIntervalSinceReferenceDate.rounded(.down) + 7200)
+        var reading: [String: Any] = [
             "observedAt": now.addingTimeInterval(-60).timeIntervalSinceReferenceDate,
-            "endsAt": now.addingTimeInterval(7200).timeIntervalSinceReferenceDate.rounded(.down),
+            "endsAt": end.timeIntervalSinceReferenceDate,
             "bids": [["itemID": "41", "name": "Wheat", "unitPrice": 17]]
         ]
-        app.launchEnvironment["JOURNAL_TEST_HOME_SHOP"] = String(decoding: try JSONSerialization.data(withJSONObject: reading), as: UTF8.self)
-        func openShop() {
+        func openShop() throws {
+            let data = try JSONSerialization.data(withJSONObject: reading)
+            app.launchEnvironment["JOURNAL_TEST_HOME_SHOP"] = String(decoding: data, as: UTF8.self)
             app.launch()
             openJournalRow("Home crop bids", in: app)
         }
-        openShop()
+        try openShop()
         let initial = app.buttons["Remind me before bids expire"]
         XCTAssertTrue(initial.waitForExistence(timeout: 10), app.debugDescription)
         initial.tap()
@@ -988,46 +990,41 @@ final class JournalNavigationTests: XCTestCase {
         if allow.waitForExistence(timeout: 10) { allow.tap() }
         else if app.alerts.buttons["Allow"].exists { app.alerts.buttons["Allow"].tap() }
         let change = app.buttons["Change reminder"]
-        // After a test runner restart, the simulator has sometimes rejected both the first
-        // request and an immediate retry despite granting permission. Reopen the same shop
-        // to distinguish a late pending request from a failure that survives app launch.
-        let retry = app.staticTexts.matching(NSPredicate(format: "label IN %@", [
-            "Couldn’t confirm notification permission. Try again.",
-            "Couldn’t schedule the reminder. Try again."
-        ])).firstMatch
+        let retry = app.buttons["retry-shop-reminder"]
+        let failure = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Couldn’t confirm")).firstMatch
         if retry.waitForExistence(timeout: 5) {
-            XCTContext.runActivity(named: "Reopen after " + retry.label + " " + retry.identifier) { _ in
-                app.terminate()
-                openShop()
-                if !change.waitForExistence(timeout: 5) {
-                    guard initial.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
-                    initial.tap()
-                    app.buttons["15 minutes before"].tap()
-                }
+            XCTContext.runActivity(named: "Retry after " + failure.identifier) { _ in
+                XCTAssertEqual(retry.label, "Retry for " + end.addingTimeInterval(-900).formatted())
+                retry.tap()
             }
         }
         guard change.waitForExistence(timeout: 20) else {
-            let reason = retry.exists ? retry.identifier : "No retry message"
+            let reason = failure.exists ? failure.identifier : "No retry message"
             return XCTFail("Reminder missing. " + reason + "\n" + app.debugDescription + system.alerts.debugDescription)
         }
         let scheduled = app.descendants(matching: .any)["shop-reminder-time"].firstMatch
         let firstTime = try XCTUnwrap(scheduled.value as? String)
+        XCTAssertEqual(firstTime, end.addingTimeInterval(-900).formatted())
         change.tap()
         app.buttons["5 minutes before"].tap()
         let changed = expectation(for: NSPredicate(format: "value != nil AND value != %@", firstTime), evaluatedWith: scheduled)
         // A single accessibility query can take several seconds after the notification sheet closes.
         wait(for: [changed], timeout: 30)
         let newTime = try XCTUnwrap(scheduled.value as? String)
-        XCTAssertNotEqual(firstTime, newTime)
+        XCTAssertEqual(newTime, end.addingTimeInterval(-300).formatted())
         app.terminate()
-        openShop()
+        // The same instant could be fifteen minutes before a different deadline.
+        reading["endsAt"] = end.addingTimeInterval(600).timeIntervalSinceReferenceDate
+        try openShop()
         let cancel = app.buttons["Cancel reminder"]
         XCTAssertTrue(cancel.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(scheduled.value as? String, newTime)
+        XCTAssertTrue(app.staticTexts["For the previously saved period ending " + end.formatted() + "."].exists, app.debugDescription)
         cancel.tap()
         XCTAssertTrue(initial.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Reminder canceled."].waitForExistence(timeout: 5))
         app.terminate()
-        openShop()
+        try openShop()
         XCTAssertTrue(initial.waitForExistence(timeout: 10))
         XCTAssertFalse(cancel.exists)
     }

@@ -50,7 +50,9 @@ Before saving a live display, expand the seeds or goods section to review what t
 
 ## Reminders and price watches
 
-If your own shop reading includes a future price deadline, choose **Remind me before bids expire** and select how early to be reminded. The first reminder asks for iOS notification permission. Reopen **Home crop bids** to see, change or cancel it. Choosing a new reminder replaces the previous one. The notification uses the deadline saved in your reading and works offline.
+If your own shop reading includes a future price deadline, choose **Remind me before bids expire** and select how early to be reminded. The first reminder asks for iOS notification permission. Reopen **Home crop bids** to see, change or cancel it. The notification uses the deadline saved in your reading and works offline.
+
+You can have one shop reminder at a time. After a change, **Scheduled for** shows the time iOS has on file. If the previous reminder is still there, you’ll see its time and a note if it belongs to a different price period. Tap **Retry** with your chosen time while it’s still in the future. If notifications are off, open notification settings first.
 
 Open **Home crop bids → Price watches** to choose an exact crop grade and the minimum Dough per unit. As you type, compare past home prices with the selected shop and its paired buyers. **Preview · not saved** lets you try a different target while your saved one stays in **Your targets**. Tap **Watch this price** or **Update target** to keep the new minimum.
 
