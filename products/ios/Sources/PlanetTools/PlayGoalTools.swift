@@ -34,6 +34,7 @@ enum PlayGoalTools {
                                 "goal_id": ["type": "string", "format": "uuid"],
                                 "note": ["type": "string", "description": "On save, set the player's note. Omit to keep the existing note. An empty string clears it."],
                                 "bookmark": ["type": "string", "description": "On save, remember where the player left off in their own words. Omit to preserve. Empty clears only the bookmark."],
+                                "sighting": CreatureOutingTool.savedClues,
                                 "recipe_slug": ["type": "string", "description": "On save, keep this Miracle Parade recipe offline. To attach it to a saved idea, pass that goal_id and title."],
                                 "priority": ["type": "integer", "minimum": 1, "maximum": 5],
                                 "estimated_minutes": ["type": "integer", "minimum": 1, "maximum": 1440]]],
@@ -108,7 +109,7 @@ enum PlayGoalTools {
             let date = interactive ? mark.savedAt.formatted(date: .abbreviated, time: .omitted) : mark.savedAt.ISO8601Format()
             return "\nWhere you left it (\(date)): " + mark.text
         } ?? ""
-        let sighting = goal.sighting.map { "\nSaved sighting: " + $0.clues } ?? ""
+        let sighting = goal.sighting.map { $0.clues == goal.bookmark?.text ? "" : "\nSaved sighting: " + $0.clues } ?? ""
         return bookmark + (goal.note.map { "\nYour note: " + $0 } ?? "") + sighting
     }
 
@@ -121,7 +122,7 @@ enum PlayGoalTools {
     }
 
     static func apply(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope, recipes: RecipeGuide) async throws -> PlayGoal {
-        let fields = ["action", "title", "goal_id", "priority", "estimated_minutes", "recipe_slug", "note", "bookmark"]
+        let fields = ["action", "title", "goal_id", "priority", "estimated_minutes", "recipe_slug", "note", "bookmark", "sighting"]
         guard arguments.keys.allSatisfy(fields.contains),
               case .string(let verb) = arguments["action"], let action = PlayGoalChange(rawValue: verb),
               case .string(let title) = arguments["title"] else {
@@ -147,6 +148,7 @@ enum PlayGoalTools {
             }
             let note = try savedText("note")
             let bookmark = try savedText("bookmark")
+            let sighting = try arguments["sighting"].map(CreatureOutingTool.savedSighting)
             var recipe: SavedRecipe?
             if let value = arguments["recipe_slug"] {
                 guard action == .save, case .string(let slug) = value else { throw MCPError.invalidParams("Use a recipe slug only when saving a goal.") }
@@ -155,7 +157,7 @@ enum PlayGoalTools {
             }
             return try await journal.change(action, title: title, id: id, priority: integer("priority"),
                                                 minutes: integer("estimated_minutes"), recipe: recipe, note: note,
-                                                bookmark: bookmark, in: scope)
+                                                bookmark: bookmark, sighting: sighting, in: scope)
         } catch PlayGoalJournal.InputError.ambiguousGoal {
             throw MCPError.invalidParams("Several goals match that title or recipe. List this plan’s goals and use the matching goal ID.")
         } catch PlayGoalJournal.InputError.missingGoal {

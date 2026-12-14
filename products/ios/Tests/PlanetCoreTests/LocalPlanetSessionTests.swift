@@ -398,6 +398,49 @@ final class LocalPlanetSessionTests: XCTestCase {
         await session.close()
     }
 
+    func testSaveAndCorrectReportedCluesFromChatWithoutRecordingACatch() async throws {
+        let journal = PlayGoalJournal()
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
+        let catalogue = try await session.catalogue()
+        let initial = #"{"habitat":"InlandRiver","shadow_size":"Small","planet_hour":12}"#
+        let saved = try await session.changeGoalReply(action: "save", title: "Bridge", sightingJSON: initial)
+        let link = try XCTUnwrap(saved.goal)
+        XCTAssertEqual(link.scope, .personal)
+        let plan = try await journal.read(.personal)
+        let draft = try XCTUnwrap(plan.latestOpenBookmark)
+        XCTAssertEqual(draft.id, link.id)
+        XCTAssertNil(draft.minutes)
+        XCTAssertEqual(draft.bookmark?.text, "Inland river · Small shadow · 12:00")
+        XCTAssertEqual(draft.sighting?.clues, draft.bookmark?.text)
+        XCTAssertEqual(saved.text.components(separatedBy: "Small shadow").count, 2)
+
+        _ = try await session.changeGoalReply(action: "save", title: "Bridge", sightingJSON: initial)
+        let repeated = try await journal.read(.personal)
+        XCTAssertEqual(repeated.goals, [draft])
+        let corrected = try await catalogue.reply("change_play_goal", argumentsJSON:
+            #"{"action":"save","title":"Bridge","sighting":{"habitat":"Sea","weather":"rain","planet_hour":22}}"#)
+        XCTAssertEqual(corrected.goal, link)
+        let revised = try await journal.read(.personal)
+        XCTAssertEqual(revised.goals.first?.bookmark?.text, "Sea · Rain · 22:00")
+        _ = try await session.changeGoal(action: "save", title: "Bridge", note: "Bring fruit", bookmark: "Try downstream")
+        _ = try await session.changeGoalReply(action: "save", title: "Bridge", sightingJSON: initial)
+        let found = try await session.reply("list_play_goals", goalQuery: "downstream fruit river")
+        XCTAssertEqual(found.goal, link)
+        XCTAssertTrue(found.text.contains("Saved sighting: Inland river · Small shadow · 12:00"), found.text)
+        for invalid in [#"{"habitat":"Blue fin"}"#, #"{"habitat":"Sea","reveal_names":true}"#,
+                        #"{"habitat":"Sea","name":"Blue fin"}"#, #"{"habitat":"Sea","planet_hour":24}"#] {
+            let result = try? await session.changeGoalReply(action: "save", title: "Bridge", sightingJSON: invalid)
+            XCTAssertNil(result)
+        }
+        let finished = try? await session.changeGoalReply(action: "finish", title: "Bridge", sightingJSON: initial)
+        XCTAssertNil(finished)
+        let finalPlan = try await journal.read(.personal)
+        XCTAssertEqual(finalPlan.latestOpenBookmark?.sighting, draft.sighting)
+        XCTAssertEqual(finalPlan.latestOpenBookmark?.bookmark?.text, "Try downstream")
+        XCTAssertTrue(finalPlan.wantedCreatures(matching: "").isEmpty)
+        await session.close()
+    }
+
     func testFindSavedCluesAfterLeavingANewNote() async throws {
         let journal = PlayGoalJournal()
         var goal = CreatureGuide.Sighting(habitat: "InlandRiver", shadow: .small).goal()

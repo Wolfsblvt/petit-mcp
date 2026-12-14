@@ -534,7 +534,8 @@ public actor PlayGoalJournal {
     /// Resolve a spoken title within this plan. Repeating an edit preserves the goal's identity.
     public func change(_ action: PlayGoalChange, title: String, id: UUID? = nil, priority: Int? = nil,
                        minutes: Int? = nil, recipe: SavedRecipe? = nil, note: String? = nil,
-                       bookmark: String? = nil, in scope: PlayGoalScope) throws -> PlayGoal {
+                       bookmark: String? = nil, sighting: CreatureGuide.Sighting? = nil,
+                       in scope: PlayGoalScope) throws -> PlayGoal {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw InputError.invalidGoal }
         let goals = try read(scope).goals
@@ -560,10 +561,18 @@ public actor PlayGoalJournal {
             if let priority { goal.priority = priority }
             if let minutes { goal.minutes = minutes }
             if let note { goal.setNote(note) }
+            if let sighting, sighting != goal.sighting {
+                // Follow a correction only while the generated bookmark still describes the old clues.
+                if goal.bookmark?.text == goal.sighting?.clues {
+                    goal.setBookmark(sighting.clues)
+                }
+                goal.sighting = sighting
+            }
             if let bookmark { goal.setBookmark(bookmark) }
             if let recipe { goal.recipe = recipe.updating(goal.recipe) }
         case .finish, .pause, .reopen:
-            guard priority == nil, minutes == nil, recipe == nil, note == nil, bookmark == nil else { throw InputError.invalidGoal }
+            guard priority == nil, minutes == nil, recipe == nil, note == nil, bookmark == nil,
+                  sighting == nil else { throw InputError.invalidGoal }
             if action == .pause && goal.completed { throw InputError.invalidGoal }
             goal.completed = action == .finish
             goal.isPutAway = action == .pause

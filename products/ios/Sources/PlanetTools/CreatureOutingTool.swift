@@ -23,12 +23,21 @@ enum CreatureOutingTool {
                       "properties": .object(conditionFields.merging(["query": ["type": "string", "minLength": 1]]) { _, new in new })],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
+    private static let clueFields: [String: Value] = conditionFields.merging([
+        "habitat": ["type": "string", "description": .string("Use a catalogue habitat such as " + CreatureGuide.knownHabitats.joined(separator: ", ") + ".")],
+        "shadow_size": ["type": "string", "enum": .array(CreatureGuide.Shadow.allCases.map { .string($0.rawValue) })]
+    ]) { _, new in new }
+
+    static let savedClues: Value = [
+        "type": "object", "additionalProperties": false, "required": ["habitat"],
+        "description": "On save, keep only the player's reported sighting conditions. Omit to preserve. Never include a possible creature name or a catch.",
+        "properties": .object(clueFields)
+    ]
+
     static let sighting = Tool(name: "narrow_creature_sighting", title: "What did I see?",
         description: "Give a hint without naming a creature. Ask for the habitat if unclear. Use reported game conditions only. Set reveal_names only when the player asks. A possibility is never a recorded catch.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["habitat"],
-                      "properties": .object(conditionFields.merging([
-                        "habitat": ["type": "string", "description": .string("Use a catalogue habitat such as " + CreatureGuide.knownHabitats.joined(separator: ", ") + ".")],
-                        "shadow_size": ["type": "string", "enum": .array(CreatureGuide.Shadow.allCases.map { .string($0.rawValue) })],
+                      "properties": .object(clueFields.merging([
                         "reveal_names": ["type": "boolean"],
                         "offset": ["type": "integer", "minimum": 0]
                       ]) { _, new in new })],
@@ -77,8 +86,16 @@ enum CreatureOutingTool {
         return conditions
     }
 
+    static func savedSighting(_ value: Value) throws -> CreatureGuide.Sighting {
+        guard case .object(let fields) = value, fields.keys.allSatisfy({ clueFields[$0] != nil }),
+              case .string(let habitat) = fields["habitat"], CreatureGuide.knownHabitats.contains(habitat) else {
+            throw MCPError.invalidParams("Save a listed habitat and observed conditions only. Leave out names and display options.")
+        }
+        return try clues(fields)
+    }
+
     static func clues(_ args: [String: Value]) throws -> CreatureGuide.Sighting {
-        guard args.keys.allSatisfy({ conditionFields[$0] != nil || ["habitat", "shadow_size", "reveal_names", "offset"].contains($0) }),
+        guard args.keys.allSatisfy({ clueFields[$0] != nil || ["reveal_names", "offset"].contains($0) }),
               case .string(let habitat) = args["habitat"], !habitat.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw MCPError.invalidParams("Choose the habitat where you saw it.")
         }

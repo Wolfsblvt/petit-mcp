@@ -547,6 +547,8 @@ private struct ChangePlayGoal: FoundationModels.Tool {
         var note: String?
         @Guide(description: "On save, the player’s own words about where they left off. Omit to preserve or use empty text to clear.")
         var bookmark: String?
+        @Guide(description: "Only when asked to save sighting clues. JSON object with habitat and reported shadow_size, biome, weather, season or planet_hour from narrow_creature_sighting. Omit names, reveal_names and offset.")
+        var sightingJSON: String?
         @Guide(description: "Only when asked to keep a recipe with a goal. Use its Miracle Parade slug and the existing goal ID if attaching to a saved idea. Omit for ordinary edits.")
         var recipeSlug: String?
     }
@@ -557,7 +559,7 @@ private struct ChangePlayGoal: FoundationModels.Tool {
             let goal = try await session.changeGoalReply(action: arguments.action.rawValue, title: arguments.title,
                                                     id: arguments.goalID, priority: arguments.priority, minutes: arguments.estimatedMinutes,
                                                     recipeSlug: arguments.recipeSlug, note: arguments.note,
-                                                    bookmark: arguments.bookmark)
+                                                    bookmark: arguments.bookmark, sightingJSON: arguments.sightingJSON)
             await evidence.record(goal)
             return "Saved goal: " + goal.text
         } catch {

@@ -56,6 +56,8 @@ You can keep a sighting even on your first visit offline. Open **What did I see?
 
 To come back later, tap **Keep clue in personal plan** from the home guide or **Keep clue in planet plan** during an outing. The draft keeps your observations in **Where I left it**. Give it a title like “Look near the bridge” and tap **Save**. You can find it again in that play plan by searching for the habitat or your own words. You can leave the minutes blank. Saving a clue leaves your collection unchanged. Public-guide-only chat has no save button.
 
+In a chat with journal access, try “I saw a small shadow in the river at noon. Keep those clues as Bridge without revealing names.” Open the saved goal to check its clues. Correct a detail by saying “For Bridge, save the same small river shadow at 10 pm instead.” The automatic bookmark follows the correction. A bookmark you wrote stays in your own words.
+
 In **First move**, tap **Check saved clues** before you choose how much time to spend on a sighting. If it’s already in this visit, look for the link beside the scheduled goal. Going back keeps your time estimate.
 
 You can also tap **Check saved clues** under **Where I left it** or open the goal and use the same button. The guide starts with the original habitat, shadow and conditions, with names hidden. Try a different hour or weather without changing the saved observation. You can revise the bookmark and still search for the original clues. **Remove clues from goal** takes out the filters and clears the original automatic bookmark if it’s still unchanged. Tap **Save** to keep that edit or **Cancel** to undo it. Earlier text-only bookmarks remain searchable.
