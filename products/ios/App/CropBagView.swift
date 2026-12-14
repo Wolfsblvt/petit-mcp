@@ -36,13 +36,14 @@ struct CropBagView: View {
                             self.plan = try await journal.recordCrops(changes, in: scope, screenshotTakenAt: takenAt)
                         })
                     }
+                    let packingGoals = plan.openPackingGoals
                     ForEach(plan.cropBag) { crop in
+                        let uses = packingGoals.filter { $0.canUseCrop(crop.itemID) }
                         Button {
                             editor = CropDraft(existing: crop)
                         } label: {
                             VStack(alignment: .leading) {
                                 LabeledContent(crop.label, value: "\(crop.quantity) units")
-                                let uses = plan.openPackingGoals.filter { $0.canUseCrop(crop.itemID) }
                                 if !uses.isEmpty {
                                     Text("Can use this grade · " + uses.map(\.title).joined(separator: ", "))
                                         .font(.footnote).foregroundStyle(.secondary)
@@ -54,6 +55,16 @@ struct CropBagView: View {
                             }
                         }
                         .accessibilityIdentifier("bag-crop-\(crop.itemID)")
+                        if scope.role != nil, let first = uses.first {
+                            let label = uses.count == 1 ? "Check \(crop.label) for \(first.title)"
+                                : "Check \(crop.label) for \(uses.count) goals"
+                            NavigationLink(label) {
+                                RecipeBagView(goalID: first.id, journal: journal, scope: scope, sample: sample,
+                                              countsChanged: { self.plan = $0 }, include: uses.dropFirst().map(\.id),
+                                              expectedTargets: PlayGoal.packingTargets(for: uses))
+                            }
+                            .accessibilityIdentifier("bag-uses-\(crop.itemID)")
+                        }
                     }
                 } header: { Text("Counts you reported") } footer: {
                     if let role = scope.role { Text("Planet \(role.uid) · \(role.server)") }

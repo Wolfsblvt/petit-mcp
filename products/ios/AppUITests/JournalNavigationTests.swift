@@ -539,7 +539,15 @@ final class JournalNavigationTests: XCTestCase {
         let uses = NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@ AND label CONTAINS %@",
                                "Can use this grade", "Cook Sample Garden Loaf", "Cook Sample Wheat Crackers")
         XCTAssertTrue(app.buttons.matching(uses).firstMatch.waitForExistence(timeout: 10), app.debugDescription)
-        app.buttons["Compare bag at home shop"].tap()
+        let check = app.buttons["bag-uses-sample-wheat"]
+        guard check.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        XCTAssertTrue(check.label.contains("2 goals"), check.label)
+        checkBothRecipes(check, in: app)
+        let counted = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "3 counted")).firstMatch
+        XCTAssertTrue(counted.exists, app.debugDescription)
+        XCTAssertFalse(app.buttons["Price the remaining harvest"].exists)
+        goBack(in: app)
+        openJournalRow("Compare bag at home shop", in: app)
         let automatic = app.switches["Pack for this visit"]
         if automatic.waitForExistence(timeout: 3) { changeSwitch(automatic, to: "0") }
         app.buttons["Keep ingredients or gifts for later"].tap()
