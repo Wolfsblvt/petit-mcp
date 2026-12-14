@@ -131,6 +131,12 @@ supplies for one more craft of dish 1. Type next for more dishes.
 Use bag to see dated counts and forget ITEM_ID to clear one.
 Press Enter to return to your visit.
 
+To cook only when a goal fits your visit, type link 1 2 in the kitchen
+for two batches of dish 1 and pick the goal. Type remember recipes to
+replace its saved list with the current links. Next time, use link saved
+and pick that goal to pack those recipes again. Use link off to remove
+the links for this visit or clear recipes to forget a goal's saved list.
+
 To cook several dishes, type pack 1 2 in the kitchen for two batches of
 dish 1. Pack other dishes the same way, then press Enter. If the combined
 list comes up short, type gather at the main prompt to look up stops for

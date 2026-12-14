@@ -1477,10 +1477,12 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(updated, [{"id": "garden", "title": "Plant carrots", "minutes": 3, "done": False,
                                             "priority": 5, "note": "By the gate"}])
                 self.assertNotIn("note", (await answer(bob, "list_goals"))["goals"][0])
-                mark = {"id": "garden", "changes": {"bookmark": "Lamp placed"}}
+                mark = {"id": "garden", "changes": {"bookmark": "Lamp placed", "crafts": {"garden-bench": 1}}}
                 await answer(alice, "edit_goal", mark)
                 found, = (await answer(alice, "list_goals", {"query": "LAMP gate"}))["goals"]
                 self.assertEqual(found["bookmark"], "Lamp placed")
+                self.assertEqual(found["crafts"], {"garden-bench": 1})
+                self.assertEqual((await answer(bob, "list_goals", {"query": "bench"}))["goals"], [])
                 self.assertEqual((await answer(bob, "list_goals", {"query": "lamp"}))["goals"], [])
                 await answer(alice, "edit_goal", mark)
                 self.assertEqual((await answer(alice, "list_goals"))["goals"], [found])
@@ -1488,8 +1490,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 plan = await answer(alice, "what_should_i_do_next", {"minutes": 10})
                 self.assertEqual(plan["recommendations"][0]["note"], "By the gate")
                 self.assertEqual(plan["recommendations"][0]["bookmarked_at"], found["bookmarked_at"])
+                self.assertEqual(plan["saved_goal_crafts"], {"garden": {"garden-bench": 1}})
                 self.assertEqual(plan["session_plan"]["remaining_minutes"], 2)
-                clear = {"id": "garden", "changes": {"minutes": None, "note": None, "bookmark": None, "title": " Plant again "}}
+                clear = {"id": "garden", "changes": {"minutes": None, "note": None, "bookmark": None,
+                                                     "crafts": None, "title": " Plant again "}}
                 for _ in range(2):
                     self.assertEqual((await answer(alice, "edit_goal", clear))["status"], "updated")
                 self.assertEqual((await answer(alice, "list_goals"))["goals"],

@@ -196,7 +196,8 @@ class CommunityJournal:
                 priority smallint NOT NULL, minutes integer, done boolean NOT NULL,
                 PRIMARY KEY (issuer, player, id))""")
             await conn.execute("""ALTER TABLE petit_goals ADD COLUMN IF NOT EXISTS note text,
-                ADD COLUMN IF NOT EXISTS bookmark text, ADD COLUMN IF NOT EXISTS bookmarked_at timestamptz""")
+                ADD COLUMN IF NOT EXISTS bookmark text, ADD COLUMN IF NOT EXISTS bookmarked_at timestamptz,
+                ADD COLUMN IF NOT EXISTS crafts jsonb""")
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_submitted_cards (
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 observed_at timestamptz NOT NULL, reported_source text NOT NULL, facts jsonb NOT NULL,
@@ -814,6 +815,8 @@ class CommunityJournal:
         for row in rows:
             if row["note"] is None:
                 del row["note"]
+            if row["crafts"] is None:
+                del row["crafts"]
             if row["bookmark"] is None:
                 del row["bookmark"], row["bookmarked_at"]
             else:
@@ -822,33 +825,41 @@ class CommunityJournal:
 
     async def list(self, player: str):
         async with self.connect() as conn:
-            result = await conn.execute("""SELECT id,title,priority,minutes,done,note,bookmark,bookmarked_at FROM petit_goals
+            result = await conn.execute("""SELECT id,title,priority,minutes,done,note,bookmark,bookmarked_at,crafts FROM petit_goals
                 WHERE issuer=%s AND player=%s ORDER BY done, priority DESC, id""", (self.settings.issuer, player))
             return await self._goal_rows(result)
 
     async def save(self, player, key, title, priority, minutes, done, note: str | None = None,
-                   bookmark: str | None = None):
+                   bookmark: str | None = None, crafts: recipes.CraftingList | None = None):
+        from psycopg.types.json import Jsonb
+
         async with self.connect() as conn:
             await conn.execute("""INSERT INTO petit_goals
-                (issuer,player,id,title,priority,minutes,done,note,bookmark,bookmarked_at)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,CASE WHEN %s THEN now() END)
+                (issuer,player,id,title,priority,minutes,done,note,bookmark,bookmarked_at,crafts)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,CASE WHEN %s THEN now() END,%s)
                 ON CONFLICT (issuer,player,id) DO UPDATE SET
                 title=excluded.title, priority=excluded.priority, minutes=excluded.minutes, done=excluded.done,
+                crafts=COALESCE(excluded.crafts, petit_goals.crafts),
                 note=CASE WHEN %s THEN excluded.note ELSE petit_goals.note END,
                 bookmark=CASE WHEN %s THEN excluded.bookmark ELSE petit_goals.bookmark END,
                 bookmarked_at=CASE WHEN %s AND excluded.bookmark IS DISTINCT FROM petit_goals.bookmark
                                    THEN excluded.bookmarked_at ELSE petit_goals.bookmarked_at END""",
                                (self.settings.issuer, player, key, title, priority, minutes, done, note or None,
-                                bookmark or None, bool(bookmark), note is not None, bookmark is not None, bookmark is not None))
+                                bookmark or None, bool(bookmark), Jsonb(crafts) if crafts else None,
+                                note is not None, bookmark is not None, bookmark is not None))
         return {"id": key, "status": "saved"}
 
     async def edit(self, player: str, key: str, changes: GoalEdits) -> dict:
         """Apply supplied fields together, including an explicit null, without replacing the goal."""
-        fields = [name for name in ("title", "priority", "minutes", "done", "note", "bookmark") if name in changes]
+        from psycopg.types.json import Jsonb
+
+        fields = [name for name in ("title", "priority", "minutes", "done", "note", "bookmark", "crafts") if name in changes]
         if not fields:
             raise ValueError("Choose at least one goal field to change.")
         assignments = ", ".join(f"{name}=%s" for name in fields)
         values = [changes[name] or None if name in ("note", "bookmark") else changes[name] for name in fields]
+        if changes.get("crafts"):
+            values[fields.index("crafts")] = Jsonb(changes["crafts"])
         if "bookmark" in changes:
             text = changes["bookmark"] or None
             assignments += """, bookmarked_at=CASE WHEN bookmark IS NOT DISTINCT FROM %s THEN bookmarked_at
@@ -876,7 +887,7 @@ class CommunityJournal:
         owner = (self.settings.issuer, player)
         async with self.connect() as conn:
             await conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
-            goals = await conn.execute("""SELECT id,title,priority,minutes,done,note,bookmark,bookmarked_at FROM petit_goals
+            goals = await conn.execute("""SELECT id,title,priority,minutes,done,note,bookmark,bookmarked_at,crafts FROM petit_goals
                 WHERE issuer=%s AND player=%s ORDER BY id""", owner)
             items = await conn.execute("""SELECT uid,server,item_id,quantity,observed_at,source FROM petit_ingredient_counts
                 WHERE issuer=%s AND player=%s ORDER BY uid,server,item_id""", owner)
@@ -1221,22 +1232,22 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_LOCAL)
     async def list_goals(query: str | None = None) -> dict[str, Any]:
-        """Recall where you left off. Find words in titles, notes or bookmarks, newest bookmarks first. Includes finished goals."""
+        """Recall where you left off. Find words in titles, notes, bookmarks or recipe slugs, newest bookmarks first. Includes finished goals."""
         return {"source": "player journal", "goals": find_goals(await journal.list(player_subject()), query)}
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=300)],
                         priority: Annotated[int, Field(ge=1, le=5)] = 3,
                         minutes: Minutes | None = None, done: bool = False, note: Note | None = None,
-                        bookmark: Note | None = None) -> dict[str, Any]:
-        """Save or replace a goal. Use bookmark for where the player left off. Omit note or bookmark to keep it. Use edit_goal for partial changes. Requires planet.write."""
+                        bookmark: Note | None = None, crafts: recipes.CraftingList | None = None) -> dict[str, Any]:
+        """Save or replace a goal. Omit note, bookmark or crafts (recipe slugs to batch counts) to keep them. Use edit_goal for partial changes. Requires planet.write."""
         if not title.strip():
             raise ValueError("Give the goal a title.")
-        return await journal.save(player_subject(write=True), id, title.strip(), priority, minutes, done, note, bookmark)
+        return await journal.save(player_subject(write=True), id, title.strip(), priority, minutes, done, note, bookmark, crafts)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def edit_goal(id: GoalId, changes: GoalEdits) -> dict[str, Any]:
-        """Edit only supplied fields. Null clears minutes, note or bookmark. Set done to false to reopen. Requires planet.write."""
+        """Edit only supplied fields. Null clears minutes, note, bookmark or crafts. Set done to false to reopen. Requires planet.write."""
         return await journal.edit(player_subject(write=True), id, changes)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
@@ -1635,6 +1646,7 @@ def application(settings: CommunitySettings, keys=None):
         bookmark_offer is optional. To resume, use its goal_id as first_goal_id and ask for visit_estimates if needs_time.
         For a deferred goal, session_plan.minutes_to_include gives the shortest total time by ID that keeps scheduled goals.
         Use crafts_by_goal for batches linked to open goals, e.g. {"bake": {"buns": 2}}. They count when scheduled.
+        To pack saved recipes, copy the requested entries from saved_goal_crafts into crafts_by_goal for this visit.
         Add linked IDs to reserve_goal_ids to keep their ingredients even if skipped or out of time, without scheduling them.
         Give seed_order with crops and optional available_dough to compare seed costs with a harvest or recorded surplus.
         Give target_dough with a harvest or recorded surplus for the fewest units to sell. Omit it for seed orders.

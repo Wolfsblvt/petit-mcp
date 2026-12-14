@@ -527,6 +527,8 @@ def show_goals(records: list[dict], *, numbered: bool = False, visit: dict | Non
             print("   " + bookmark_line(record))
         if record.get("note"):
             print("   " + plain(record["note"]))
+        for slug, count in record.get("crafts", {}).items():
+            print(f"   Saved recipe: {count} x {plain(slug)}")
         if record["id"] in skipped:
             print(f"   Skipped. Go back and type 'back {skipped[record['id']]}' to bring it back.")
         elif record["id"] in previews:
@@ -555,6 +557,8 @@ def run_goal(args, parser):
         try:
             if args.goal_action == "edit":
                 changes = {field: getattr(args, field) for field in ("title", "priority", "done", "note", "bookmark") if hasattr(args, field)}
+                if hasattr(args, "craft"):
+                    changes["crafts"] = asyncio.run(cooking_list(args.craft)) if args.craft else None
                 if hasattr(args, "estimate"):
                     changes["minutes"] = args.estimate
                 result = validate_call(edit_goal)(id=args.id, changes=changes)
@@ -563,7 +567,8 @@ def run_goal(args, parser):
                 print(f"Updated goal {args.id}.")
                 return
             validate_call(save_goal)(id=args.id, title=args.title, priority=args.priority, minutes=args.estimate,
-                                     note=args.note, bookmark=args.bookmark)
+                                     note=args.note, bookmark=args.bookmark,
+                                     crafts=asyncio.run(cooking_list(args.craft)) if args.craft else None)
         except ValidationError as error:
             problem = error.errors(include_input=False)[0]
             parser.error(f"Invalid {problem['loc'][0]}. {problem['msg']}")
@@ -1589,6 +1594,14 @@ def edit_packing(args: argparse.Namespace, page: dict, command: str, value: str)
         args.crafts_by_goal.clear()
         args.reserve_goal_ids.clear()
         return
+    if command == "link" and value.lower() == "saved":
+        goal = choose_open_goal("link")
+        if goal is None:
+            return
+        if not goal.get("crafts"):
+            raise ValueError("This goal has no saved recipes. Use 'link DISH CRAFTS' for this visit.")
+        args.crafts_by_goal[goal["id"]] = dict(goal["crafts"])
+        return
     if command in {"reserve", "release"}:
         if value:
             raise ValueError("Type 'reserve' or 'release' on its own, then choose a linked goal.")
@@ -1653,6 +1666,21 @@ def edit_packing(args: argparse.Namespace, page: dict, command: str, value: str)
         args.keep_in_bag = TypeAdapter(BagCounts).validate_python(keep) if keep else {}
 
 
+def remember_recipes(args: argparse.Namespace, *, clear: bool) -> bool:
+    """Keep a goal’s linked batches for another visit without changing this visit’s packing."""
+    goal = choose_open_goal("update")
+    if goal is None:
+        return False
+    batches = None if clear else args.crafts_by_goal.get(goal["id"])
+    if not clear and not batches:
+        raise ValueError("Link a recipe to this goal first with 'link DISH CRAFTS'.")
+    result = validate_call(edit_goal)(id=goal["id"], changes={"crafts": batches})
+    if result["status"] != "updated":
+        raise ValueError("That goal is no longer in the journal.")
+    print(("Cleared saved recipes for " if clear else "Saved recipes for ") + plain(goal["title"]) + ".")
+    return True
+
+
 def session_kitchen(args: argparse.Namespace) -> bool:
     """Replan the same visit after a count or packing choice changes."""
     roles = matching_roles(args)
@@ -1671,6 +1699,8 @@ def session_kitchen(args: argparse.Namespace) -> bool:
     else:
         print("Try 'pack 1 2' for two crafts of dish 1 or use a recipe name. 'keep ITEM_ID MINIMUM' sets a floor.")
         print("Use 'link 1 2' to add two batches only if a goal fits. 'link off' clears just the links.")
+        print("Use 'link saved' to replace one goal’s visit batches with its saved recipes.")
+        print("Type 'remember recipes' to replace a goal’s saved recipes with its links, or 'clear recipes' to forget them.")
         print("Type 'reserve' to keep a linked goal’s ingredients even if skipped. 'release' restores the usual rule.")
         print("Each entry replaces its previous total. Zero removes it.")
         print("Type 'sell' to price surplus, 'sell off' to clear the list. These are estimates for this visit only.")
@@ -1688,6 +1718,9 @@ def session_kitchen(args: argparse.Namespace) -> bool:
         try:
             if command == "bag":
                 show_bag(role)
+            elif line.lower() in {"remember recipes", "clear recipes"}:
+                if remember_recipes(args, clear=command == "clear"):
+                    changed = True
             elif command in {"pack", "link", "keep", "sell", "reserve", "release"}:
                 edit_packing(args, page, command, value)
                 show_packing(args)
@@ -2690,7 +2723,7 @@ def main(argv=None):
     goals = commands.add_parser("goal", help="Keep goals in the same journal your assistant uses")
     actions = goals.add_subparsers(dest="goal_action", required=True)
     listing = actions.add_parser("list", help="Show saved goals, including finished ones")
-    listing.add_argument("query", nargs="?", help="Words in the title, note or bookmark")
+    listing.add_argument("query", nargs="?", help="Words in the title, note, bookmark or recipe slug")
     finish = actions.add_parser("finish", help="Mark a goal as complete")
     finish.add_argument("id")
     edit = actions.add_parser("set", help="Save or replace a goal with this ID")
@@ -2714,6 +2747,11 @@ def main(argv=None):
     bookmark = change.add_mutually_exclusive_group()
     bookmark.add_argument("--bookmark")
     bookmark.add_argument("--clear-bookmark", dest="bookmark", action="store_const", const=None)
+    batches = change.add_mutually_exclusive_group()
+    for action in (edit, batches):
+        action.add_argument("--craft", nargs=2, metavar=("DISH", "BATCHES"), action="append",
+                            help="Replace the saved recipe list. Repeat to keep several dishes or crafts.")
+    batches.add_argument("--clear-crafts", dest="craft", action="store_const", const=None)
     completion = change.add_mutually_exclusive_group()
     completion.add_argument("--done", action="store_true")
     completion.add_argument("--reopen", dest="done", action="store_false")

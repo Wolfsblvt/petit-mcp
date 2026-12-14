@@ -303,6 +303,37 @@ class TerminalPlan(unittest.TestCase):
         self.assertNotIn("Recorded bag:", cleared)
         self.assertIn("crop.1 | 4", self.run_plan(*role, "bag", "list"))
 
+    def test_saved_dishes_are_explicit_visit_choices_and_survive_unlinking(self):
+        role = ["--uid", "42", "--server", "fixture"]
+        self.run_plan(*role, "bag", "record", "--id", "crop.1", "4")
+        self.run_plan("goal", "set", "bake", "Make breakfast", "--estimate", "10",
+                      "--craft", "pear-pie", "1", "--craft", "milk", "1", "--bookmark", "By the pond")
+        self.assertIn("1 x milk", self.run_plan("goal", "list", "pear pond"))
+        self.run_plan("goal", "edit", "bake", "--craft", "pear-pie", "2")
+        self.assertNotIn("milk", self.run_plan("goal", "list", "pear"))
+        recipe = {"status": "ok", "name": "Pear pie", "crafts": 2, "requirements": [
+            {"label": "Pear", "quantity": 4, "alternatives": [{"id": "crop.1", "name": "Pear"}]}]}
+        commands = ["kitchen", "link saved", "1", "", "kitchen", "link off", "", ""]
+        with patch("builtins.input", side_effect=commands), patch("petit_mcp.recipes.plan", return_value=recipe):
+            output = self.run_plan(*role, "--minutes", "15", "--interactive")
+        initial, linked, unlinked = output.split("Your Petit Planet play plan")[1:]
+        self.assertNotIn("Recorded bag:", initial)
+        self.assertIn("In this visit | Make breakfast | 2 x pear-pie", linked)
+        self.assertNotIn("Recorded bag:", unlinked)
+        self.assertIn("2 x pear-pie", self.run_plan("goal", "list", "pear-pie"))
+        with patch("builtins.input", side_effect=["kitchen", "link pear-pie 3", "1", "remember recipes", "1",
+                                                  "link off", "", ""]):
+            output = self.run_plan(*role, "--interactive")
+        self.assertIn("Saved recipes for Make breakfast.", output)
+        self.assertIn("3 x pear-pie", self.run_plan("goal", "list", "pear"))
+        with patch("builtins.input", side_effect=["kitchen", "clear recipes", "1", "", ""]):
+            self.run_plan(*role, "--interactive")
+        self.assertNotIn("pear-pie", self.run_plan("goal", "list"))
+        self.run_plan("goal", "edit", "bake", "--craft", "pear-pie", "1")
+        self.run_plan("goal", "edit", "bake", "--clear-crafts")
+        self.assertNotIn("pear-pie", self.run_plan("goal", "list"))
+        self.assertIn("By the pond", self.run_plan("goal", "list"))
+
     def test_cooking_link_follows_the_visit_and_pauses_pricing_after_finishing(self):
         role = ["--uid", "42", "--server", "fixture"]
         self.run_plan(*role, "bag", "record", "--id", "crop.1", "4")

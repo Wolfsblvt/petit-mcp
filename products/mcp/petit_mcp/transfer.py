@@ -19,10 +19,11 @@ from .collection import CollectionEntry, Note
 from .ingredients import RecordedIngredient
 from .market import latest_market, newer_market
 from .planning import PlayPreferences
+from .recipes import CraftingList
 from .visits import Visit
 
 MARKETS = ("shop", "crop_list", "seed_list")
-PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 14))
+PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 15))
 READING_FORMATS = ("petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4")
 
 
@@ -114,7 +115,8 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
     has_screenshots = any(row.get("source") == "screenshot" for row in ingredients)
     has_goal_notes = any("note" in goal for goal in goals)
     has_bookmarks = any("bookmark" in goal for goal in goals)
-    if visits or "prioritize_reward" in preferences or has_screenshots or has_goal_notes or has_bookmarks:
+    has_crafts = any("crafts" in goal for goal in goals)
+    if visits or "prioritize_reward" in preferences or has_screenshots or has_goal_notes or has_bookmarks or has_crafts:
         backup.update(format="petit-player-v10" if "prioritize_reward" in preferences else "petit-player-v9",
                       crop_watches=watches, ingredient_counts=ingredients,
                       collection_entries=collection, play_preferences=preferences, home_price_history=history,
@@ -125,6 +127,8 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
             backup["format"] = "petit-player-v12"
         if has_bookmarks:
             backup["format"] = "petit-player-v13"
+        if has_crafts:
+            backup["format"] = "petit-player-v14"
     result = {"goals": len(goals), "crop_watches": len(watches), "observations": len(observations), "markets": len(markets)}
     if ingredients:
         result["ingredient_counts"] = len(ingredients)
@@ -306,6 +310,9 @@ def restore_player(source: Path, directory: Path) -> dict:
                     if not text or not isinstance(stamp, str):
                         raise ValueError("A goal bookmark needs text and a date.")
                     db.execute("INSERT INTO goal_bookmarks VALUES (?,?,?)", (goal["id"], text, utc_instant(stamp)))
+                if version >= 14 and "crafts" in goal:
+                    crafts = TypeAdapter(CraftingList).validate_python(goal["crafts"])
+                    db.execute("INSERT INTO goal_crafts VALUES (?,?)", (goal["id"], json.dumps(crafts)))
             for snap in observations:
                 role = snap["role"]
                 if not isinstance(snap["facts"], dict):

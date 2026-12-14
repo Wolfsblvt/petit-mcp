@@ -292,6 +292,7 @@
     let toolArguments = null;
     let originalKeep;
     let originalCrafts;
+    let originalGoalCrafts;
     let originalReservedGoals;
     let nextId = 2;
     let pending = null;
@@ -331,8 +332,8 @@
         for (const picker of document.querySelectorAll("#planet-picker, #source-picker, #shop-picker")) picker.disabled = Boolean(request);
       }
     }
-    function matchesEstimates(plan, requested) {
-      const actual = plan.visit_estimates ?? {};
+    function sameCounts(actual, requested) {
+      if (!actual || !requested) return false;
       return Object.keys(requested).length === Object.keys(actual).length &&
         Object.entries(requested).every(([id, value]) => actual[id] === value);
     }
@@ -516,6 +517,9 @@
         if (role && !samePlanet(role, args) && toolArguments?.crafts_before_sale !== originalCrafts) {
           args.crafts_before_sale = originalCrafts ?? null;
         }
+        if (role && !samePlanet(role, args) && toolArguments?.crafts_by_goal !== originalGoalCrafts) {
+          args.crafts_by_goal = originalGoalCrafts ?? null;
+        }
         if (role && !samePlanet(role, args) && toolArguments?.reserve_goal_ids !== originalReservedGoals) {
           args.reserve_goal_ids = originalReservedGoals ?? [];
         }
@@ -558,6 +562,7 @@
         toolArguments = message.params?.arguments ?? {};
         originalKeep = toolArguments.keep_in_bag;
         originalCrafts = toolArguments.crafts_before_sale;
+        originalGoalCrafts = toolArguments.crafts_by_goal;
         originalReservedGoals = toolArguments.reserve_goal_ids;
         status("Opening your " + viewName + "…");
         if (byId("planet-picker")) showPickers([], null, [], null);
@@ -578,12 +583,16 @@
         const reserved = new Set(args.reserve_goal_ids);
         const crafts = data?.crafts_before_sale ?? {};
         const confirmed = data?.recorded_harvest?.goal_crafts?.filter(goal => goal.reserve_for_later) ?? [];
+        const linked = data?.recorded_harvest?.goal_crafts ?? [];
         const skippedBuyers = new Set(args.skip_buyer_codes ?? []);
         const returnedBuyers = data?.skip_buyer_codes ?? [];
         if (message.error || message.result?.isError || !data ||
             Object.keys(crafts).length !== Object.keys(args.crafts_before_sale ?? {}).length ||
             Object.entries(crafts).some(([slug, n]) => args.crafts_before_sale?.[slug] !== n) ||
             confirmed.length !== reserved.size || confirmed.some(goal => !reserved.has(goal.goal_id)) ||
+            (args.crafts_by_goal !== toolArguments.crafts_by_goal &&
+              (linked.length !== Object.keys(args.crafts_by_goal ?? {}).length ||
+               linked.some(goal => !sameCounts(goal.crafts, args.crafts_by_goal?.[goal.goal_id])))) ||
             (planet && !matchesPlanet(data, planet)) || (args.shop_label && args.shop_label !== data.shop_label) ||
             (toolName === "get_returning_player_brief" &&
               ((data.planet_progress?.role && (args.source ?? null) !== (data.planet_progress.source_filter ?? null)) ||
@@ -595,7 +604,7 @@
             Boolean(data.home_only) !== Boolean(args.home_only) ||
             !Array.isArray(returnedBuyers) || returnedBuyers.length !== skippedBuyers.size ||
             returnedBuyers.some(code => !skippedBuyers.has(code)) ||
-            (args.visit_estimates && (!data.visit_estimates || !matchesEstimates(data, args.visit_estimates))) ||
+            (args.visit_estimates && !sameCounts(data.visit_estimates, args.visit_estimates)) ||
             (args.skip_goal_ids && (!Array.isArray(data.skipped_goals) ||
               data.skipped_goals.some(goal => !args.skip_goal_ids.includes(goal.goal_id)) ||
               data.recommendations?.some(row => args.skip_goal_ids.includes(row.goal_id)))) ||
@@ -620,6 +629,7 @@
         }
         const changedKeep = args.keep_in_bag !== toolArguments.keep_in_bag;
         const changedCrafts = args.crafts_before_sale !== toolArguments.crafts_before_sale;
+        const changedLinks = args.crafts_by_goal !== toolArguments.crafts_by_goal;
         toolArguments = args;
         render(message.result, planet, true);
         if (reveal && !reveal.hidden) {
@@ -643,6 +653,11 @@
         if (Object.hasOwn(args, "harvest")) {
           selection.harvest = args.harvest;
           labels.push(args.harvest ? "these harvest stacks " + JSON.stringify(args.harvest) : "a plan without a harvest");
+        }
+        if (args.crafts_by_goal === null && changedLinks) {
+          selection.crafts_by_goal = {};
+          selection.included_cooking_goals = [];
+          labels.push("no recipes linked to goals for this visit");
         }
         if (args.crafts_by_goal && data.recorded_harvest?.goal_crafts) {
           selection.crafts_by_goal = args.crafts_by_goal;

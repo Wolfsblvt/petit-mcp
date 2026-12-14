@@ -512,22 +512,22 @@ async def plan_crafting_session(uid: PlanetUid, server: Region, crafts_by_recipe
 def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=300)],
               priority: Annotated[int, Field(ge=1, le=5)] = 3,
               minutes: Minutes | None = None, done: bool = False, note: Note | None = None,
-              bookmark: Note | None = None) -> dict[str, Any]:
-    """Create or replace a player goal. Priority 5 is highest. Use bookmark for where the player left off. Omit note or bookmark to keep it. Use edit_goal for partial changes."""
+              bookmark: Note | None = None, crafts: recipes.CraftingList | None = None) -> dict[str, Any]:
+    """Create or replace a player goal. Priority 5 is highest. Omit note, bookmark or crafts (recipe slugs to batch counts) to keep them. Use edit_goal for partial changes."""
     if not title.strip():
         raise ValueError("Give the goal a title.")
-    return journal().save_goal(id, title.strip(), priority, minutes, done, note, bookmark)
+    return journal().save_goal(id, title.strip(), priority, minutes, done, note, bookmark, crafts)
 
 
 @mcp.tool(annotations=READ_LOCAL)
 def list_goals(query: str | None = None) -> dict[str, Any]:
-    """Recall where you left off. Find words in titles, notes or bookmarks, newest bookmarks first. Includes finished goals."""
+    """Recall where you left off. Find words in titles, notes, bookmarks or recipe slugs, newest bookmarks first. Includes finished goals."""
     return {"source": "player journal", "goals": find_goals(journal().list_goals(), query)}
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
 def edit_goal(id: GoalId, changes: GoalEdits) -> dict[str, Any]:
-    """Change only the named fields of an existing goal. Null clears minutes, note or bookmark. Set done to false to reopen it."""
+    """Change only the named fields of an existing goal. Null clears minutes, note, bookmark or crafts. Set done to false to reopen it."""
     return journal().edit_goal(id, changes)
 
 
@@ -835,6 +835,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     bookmark_offer is optional. To resume, use its goal_id as first_goal_id and ask for visit_estimates if needs_time.
     For a deferred goal, session_plan.minutes_to_include gives the shortest total time by ID that keeps scheduled goals.
     Use crafts_by_goal for batches linked to open goals, e.g. {"bake": {"buns": 2}}. They count when scheduled.
+    To pack saved recipes, copy the requested entries from saved_goal_crafts into crafts_by_goal for this visit.
     Add linked IDs to reserve_goal_ids to keep their ingredients even if skipped or out of time, without scheduling them.
     Give seed_order with crops and optional available_dough to compare seed costs with a harvest or recorded surplus.
     Give target_dough with a harvest or recorded surplus for the fewest units to sell. Omit it for seed orders.

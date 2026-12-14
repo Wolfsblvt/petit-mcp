@@ -397,7 +397,7 @@
           const first = plan?.recommendations?.[0] ?? {action: plan?.action};
           const omitted = plan?.skipped_goals ?? [];
           if (!first.action || plan.matching_planets?.length !== 1 || !samePlanet(plan.matching_planets[0], role) ||
-              !matchesEstimates(plan, trial) || !Array.isArray(omitted) || omitted.some(goal => !skipIds.includes(goal.goal_id)) ||
+              !sameCounts(plan.visit_estimates ?? {}, trial) || !Array.isArray(omitted) || omitted.some(goal => !skipIds.includes(goal.goal_id)) ||
               plan.recommendations?.some(row => skipIds.includes(row.goal_id)) ||
               plan.session_plan?.available_minutes !== minutes || (plan.shop_label ?? null) !== shop) {
             move.textContent = "Couldn’t plan this visit. Try again or ask your assistant.";

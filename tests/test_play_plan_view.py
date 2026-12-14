@@ -1282,6 +1282,40 @@ async def browser_specimen():
                     linked = {**planets[0], "minutes": 8, "crafts_by_goal": {"bake": {"buns": 2}}}
                     await page.evaluate("window.requests=[]")
                     with patch.dict(os.environ, {"PETIT_STATE_DIR": state}), patch("petit_mcp.recipes.plan", side_effect=buns):
+                        saved = await client.call_tool("edit_goal", {"id": "bake", "changes": {"crafts": {"buns": 2}}})
+                        assert not saved.isError
+                        unlinked = {**planets[0], "minutes": 8}
+                        initial = await client.call_tool("what_should_i_do_next", unlinked)
+                        assert initial.structuredContent["saved_goal_crafts"] == linked["crafts_by_goal"]
+                        assert not initial.structuredContent.get("recorded_harvest")
+                        await deliver(method="ui/notifications/tool-input", params={"arguments": unlinked})
+                        await deliver(method="ui/notifications/tool-result", params={"structuredContent": initial.structuredContent})
+                        pack = frame.get_by_role("button", name="Pack when scheduled · Bake a snack")
+                        await pack.click()
+                        await page.wait_for_function("requests.length === 1")
+                        saved_request = await page.evaluate("requests[0]")
+                        assert saved_request["params"]["arguments"] == linked
+                        await deliver(id=saved_request["id"], result={"structuredContent": initial.structuredContent})
+                        await frame.get_by_text("Couldn’t open that", exact=False).wait_for()
+                        await page.evaluate("window.requests=[]")
+                        await pack.click()
+                        await page.wait_for_function("requests.length === 1")
+                        check = await page.evaluate("requests[0]")
+                        packed = await what_should_i_do_next(**check["params"]["arguments"])
+                        await deliver(id=check["id"], result={"structuredContent": packed})
+                        await page.wait_for_function("requests.length === 2")
+                        assert await page.evaluate("requests[1].params.structuredContent.included_cooking_goals") == ["bake"]
+                        await page.evaluate("window.requests=[]")
+                        await frame.get_by_role("button", name="Unlink for this visit · Bake a snack").click()
+                        await page.wait_for_function("requests.length === 1")
+                        remove = await page.evaluate("requests[0]")
+                        assert remove["params"]["arguments"] == {**unlinked, "crafts_by_goal": None, "keep_in_bag": {}}
+                        cleared = await what_should_i_do_next(**remove["params"]["arguments"])
+                        await deliver(id=remove["id"], result={"structuredContent": cleared})
+                        await page.wait_for_function("requests.length === 2")
+                        assert await page.evaluate("requests[1].params.structuredContent.included_cooking_goals") == []
+                        await pack.wait_for()
+                        await page.evaluate("window.requests=[]")
                         await deliver(method="ui/notifications/tool-input", params={"arguments": linked})
                         plan = await what_should_i_do_next(**linked)
                         await deliver(method="ui/notifications/tool-result", params={"structuredContent": plan})

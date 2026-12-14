@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, with_config
 
 from .catalogue import name_key
 from .collection import Name, Note
+from .recipes import CraftingList
 
 from .progress import CollectionFocus
 
@@ -17,7 +18,7 @@ Minutes = Annotated[int, Field(ge=1, le=MAX_MINUTES)]
 
 @with_config(ConfigDict(extra="forbid"))
 class GoalEdits(TypedDict, total=False):
-    """Only supplied fields change. Null clears an estimate, note or bookmark."""
+    """Only supplied fields change. Null clears an estimate, note, bookmark or recipe list."""
 
     title: Name
     priority: Annotated[int, Field(ge=1, le=5)]
@@ -25,6 +26,7 @@ class GoalEdits(TypedDict, total=False):
     done: StrictBool
     note: Note | None
     bookmark: Note | None
+    crafts: CraftingList | None
 
 
 def find_goals(goals: list[dict], query: str | None) -> list[dict]:
@@ -32,7 +34,9 @@ def find_goals(goals: list[dict], query: str | None) -> list[dict]:
     words = name_key(query or "").split()
     if words:
         def matches(goal: dict) -> bool:
-            text = name_key(" ".join(goal.get(key, "") for key in ("title", "note", "bookmark")))
+            labels = [goal.get(key, "") for key in ("title", "note", "bookmark")]
+            labels.extend(goal.get("crafts", {}))
+            text = name_key(" ".join(labels))
             return all(word in text for word in words)
 
         goals = [goal for goal in goals if matches(goal)]
@@ -132,6 +136,7 @@ class GoalPlan(TypedDict):
     first_choice_effect: NotRequired[FirstChoiceEffect | None]
     first_goal_previews: NotRequired[dict[str, str] | None]
     bookmark_offer: NotRequired[BookmarkOffer | None]
+    saved_goal_crafts: NotRequired[dict[str, dict[str, int]] | None]
     other_open_goals: NotRequired[list[OtherGoal] | None]
 
 
@@ -296,6 +301,10 @@ def plan_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str]
     eligible = [{**g, "minutes": estimates.get(g["id"], g["minutes"])} for g in active if g["id"] not in excluded]
     details: GoalPlan = {"session_plan": None, "open_goals": len(active), "skipped_goals": skipped,
                          "visit_estimates": estimates}
+    # A saved project is not a request to price a harvest or contact the catalogue.
+    saved = {g["id"]: g["crafts"] for g in active if g.get("crafts")}
+    if saved:
+        details["saved_goal_crafts"] = saved
     if minutes is None:
         usual = sorted(eligible, key=lambda g: (-g["priority"], g["id"]))
     else:
