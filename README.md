@@ -22,7 +22,7 @@ Petit Planet MCP is an unofficial companion that builds answers like this from y
 
 ## Try a short play session
 
-You can start without a game account or an assistant. On Windows x64, [build the portable folder](docs/DEVELOPMENT.md#portable-windows-build), open **My Play Plan.cmd** and enter `15` for a fifteen-minute visit. Use **Connect Petit Planet.cmd** later to bring in planet and shop readings.
+You can start without a game account or an assistant. On Windows x64, [build the portable folder](docs/DEVELOPMENT.md#portable-windows-build) and open **Try a Sample Planet.cmd**. Use **My Play Plan.cmd** for goals you want to keep and **Connect Petit Planet.cmd** for your own planet and shop readings.
 
 Or start from source with Git, [uv](https://docs.astral.sh/uv/) and Python 3.12+.
 
@@ -30,15 +30,16 @@ Or start from source with Git, [uv](https://docs.astral.sh/uv/) and Python 3.12+
 git clone https://github.com/Wolfsblvt/petit-mcp.git
 cd petit-mcp
 uv sync --locked
-uv run --locked petit-plan --interactive --minutes 15
+uv run --locked petit-plan --sample --interactive
 ```
 
-Try the two goals from the example in a fresh journal. These stay in your [local player folder](docs/DEVELOPMENT.md#your-first-play-plan).
+The sample starts with the orchard and cake from the example. Closing it discards your changes.
 
-1. Type `add`. Enter **Water the orchard**, `10` minutes and priority `5`. Press Enter to skip the note.
-2. Type `add` again. Enter **Make a cake** and `8` minutes. Press Enter twice to accept the default priority and skip the note.
-3. Watering comes first, with five minutes left. Type `skip` to try baking instead. Now you have seven minutes left and both goals are still open.
-4. Type `back 1` to bring watering back, then `18` to see both goals fit.
+1. Watering comes first, with five minutes left. Type `skip` to try baking instead. Now you have seven minutes left and both goals are still open.
+2. Type `back 1` to bring watering back, then `18` to see both goals fit.
+3. Type `changes` to find out who joined the planet. Type `round` to plan a visit.
+
+Ready to keep a goal? Run `uv run --locked petit-plan --interactive` and type `add` to save it in your [local player folder](docs/DEVELOPMENT.md#your-first-play-plan).
 
 ## Try the iPhone journal in Xcode
 

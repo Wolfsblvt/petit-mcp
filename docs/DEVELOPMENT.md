@@ -14,6 +14,10 @@ Run `uv run python -m unittest discover -s tests` for the offline suite, includi
 
 ### Your first play plan
 
+For a practice visit, run `uv run --locked petit-plan --sample --interactive` or open **Try a Sample Planet.cmd** on Windows. The planner starts with a 15-minute budget, two goals and two sample readings. Type `skip` to try baking instead of watering, `back 1` to bring watering back and `18` to fit both. Use `changes` to spot a new resident, `round` to record a visit, or `prices` followed by `try Wheat 20` to compare two buyers. The codes are fictional.
+
+The sample uses a fresh temporary journal. Closing the session discards your changes. The example above works without signing in or reaching a game service. Commands that request public guides still need internet access. Omit `--sample` to use your own journal.
+
 To try fishing before a higher-priority gardening goal, open **Choose a first goal** in the play card. Pick fishing to preview the change against the plan on screen. Choose **Try this goal first** to replan. The planner compares the new order with your usual priorities, keeping the same skips and time estimates. It names goals that change places, shows the difference in free minutes and reserves ingredients for linked goals that fit. **Use usual goal order** removes the preference. Neither choice edits your journal.
 
 With no time limit, the plan suggests up to three goals. The picker still offers every open goal you haven’t skipped. Picking one outside the top three moves it into the plan and leaves the displaced goal open.
@@ -227,6 +231,8 @@ Historical seed and goods displays travel in `petit-readings-v4` or `petit-playe
 The server keeps goals created through MCP. Replaying a packet adds each dated snapshot once. Older packets can fill historical gaps while preserving the newest market view. Conflicting readings at the same timestamp abort the import. Read `get_saved_planet`, `get_market_observation` and `get_crop_price_history` through the server to check the result. A state directory is private to one player. Use a separate directory before switching game accounts.
 
 ## Portable Windows build
+
+Open **Try a Sample Planet.cmd** for the [temporary practice visit](#your-first-play-plan). Close it and open **My Play Plan.cmd** when you want to keep your progress.
 
 Start without signing in by opening **My Play Plan.cmd** and typing `add`. Enter a goal title, then an optional estimate, priority and note. Use `goals` to see the numbered list and select a goal to edit or reopen. Leave a field blank to keep it. Goals are shared across this local journal’s planets. The visit’s planet selection controls which readings the planner uses.
 

@@ -78,6 +78,12 @@ if __name__ == "__main__":
                                  capture_output=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
         assert "1. Water the garden" in started.stdout and "Behind the shed" in started.stdout
         assert len(book.list_goals()) == 1
+        practice = subprocess.run([os.environ["COMSPEC"], "/d", "/c", "Try a Sample Planet.cmd"],
+                                  cwd=shortcut.parent, env=env, input="skip\nchanges\nround\nvisited 1\n\n",
+                                  text=True, capture_output=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        assert "1. Make a cake" in practice.stdout and "Newly listed: Dawn" in practice.stdout
+        assert "Recorded a visit to Cove" in practice.stdout and "Behind the shed" not in practice.stdout
+        assert not book.planning_roles() and len(book.list_goals()) == 1
         run = subprocess.run([sys.executable, entry, "plan", "--minutes", "15"], env=env, text=True,
                              capture_output=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
         assert "1. Water the garden" in run.stdout and "Recorded goals use 10 minutes" in run.stdout

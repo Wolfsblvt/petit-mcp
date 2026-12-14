@@ -4,6 +4,12 @@ Extract the whole ZIP into a private folder you plan to keep. Avoid shared or
 cloud-synced folders. The included Python runtime works directly from this
 folder. Microsoft Edge must already be installed.
 
+Open "Try a Sample Planet.cmd" for a 15-minute practice visit. Type skip
+to try baking instead of watering, changes to compare readings, or round
+to visit a Neighbor. For sample prices type prices, then try Wheat 20.
+All readings and visit codes here are fictional. Closing the sample
+discards its changes and leaves your Player folder alone.
+
 Open "Connect Petit Planet.cmd". Sign in on the official Starmigo market and
 Planet Card pages in the dedicated browser. Keep the console open until it
 reports what was saved. You can close it afterward. The Player folder holds

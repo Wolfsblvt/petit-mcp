@@ -25,6 +25,42 @@ class TerminalPlan(unittest.TestCase):
             play.main(args)
         return output.getvalue()
 
+    def test_sample_plan_plays_a_whole_visit_and_leaves_the_player_journal_alone(self):
+        self.run_plan("goal", "set", "orchard", "Keep this real goal")
+        original = Path(os.environ["PETIT_STATE_DIR"])
+        commands = ["skip", "back 1", "18", "finish", "undo", "changes", "round", "visited 1",
+                    "prices", "try Wheat 20", "", ""]
+        with patch("builtins.input", side_effect=commands):
+            output = self.run_plan("--state-dir", str(original), "--sample", "--interactive")
+        for expected in ["Sample planet", "1. Water the orchard", "1. Make a cake", "Unallocated: 7 minutes",
+                         "Your session: 8 minutes.", "Reopened Water the orchard.", "Try the pond near home.",
+                         "Newly listed: Dawn", "Recorded a visit to Cove", "Recorded this round: Cove",
+                         "Visit code: Sample Garden", "Backup: Sample Hill"]:
+            self.assertIn(expected, output)
+        self.assertNotIn("Keep this real goal", output)
+        self.assertEqual(self.run_plan("--sample", "--minutes", "8").count("1. Make a cake"), 1)
+        self.assertIn("Look for Cove", self.run_plan("--sample"))
+        self.assertEqual(Path(os.environ["PETIT_STATE_DIR"]), original)
+        self.assertEqual(play.journal().planning_roles(), [])
+        self.assertEqual([goal["title"] for goal in play.journal().list_goals()], ["Keep this real goal"])
+
+    def test_interrupted_practice_closes_the_temporary_journal(self):
+        original = os.environ["PETIT_STATE_DIR"]
+        reached = []
+
+        def interrupt(_):
+            reached.append(play.journal().path)
+            self.assertTrue(reached[0].is_file())
+            raise KeyboardInterrupt
+
+        with patch("builtins.input", side_effect=interrupt), self.assertRaises(KeyboardInterrupt):
+            self.run_plan("--sample", "--interactive")
+        self.assertEqual(os.environ["PETIT_STATE_DIR"], original)
+        self.assertFalse(reached[0].parent.exists())
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            self.run_plan("--sample", "goal", "set", "bad", "Wrong journal")
+        self.assertEqual(play.journal().list_goals(), [])
+
     def test_empty_visit_offers_board_matching_without_assuming_open_tasks(self):
         with patch("builtins.input", return_value=""), patch("petit_mcp.catalogue.fetch") as fetch:
             output = self.run_plan("--interactive")

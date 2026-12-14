@@ -29,7 +29,8 @@ def build(output: Path) -> None:
         stage = Path(temp)
         bundle = stage / "bundle"
         bundle.mkdir()
-        for name in ("Connect Petit Planet.cmd", "My Play Plan.cmd", "Share with workspace.cmd", "companion.py", "read-me.txt"):
+        for name in ("Connect Petit Planet.cmd", "My Play Plan.cmd", "Try a Sample Planet.cmd",
+                     "Share with workspace.cmd", "companion.py", "read-me.txt"):
             shutil.copyfile(ROOT / "distribution" / "windows" / name, bundle / name)
         runtime = bundle / "Runtime"
         archive = stage / "embedded.zip"

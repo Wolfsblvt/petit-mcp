@@ -2431,6 +2431,8 @@ def play_session(args, keep, cooking) -> None:
     reopen = None
     restore_minutes = None
     while True:
+        if args.sample:
+            print("\nSample planet | Fictional readings and visit codes. Closing discards your changes.")
         first = None
         remaining = None
         result = {}
@@ -2504,6 +2506,7 @@ def play_session(args, keep, cooking) -> None:
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--sample", action="store_true", help="Practice in a temporary journal with a 15-minute plan")
     parser.add_argument("--state-dir", type=Path, help="The same private folder used by petit-connect")
     parser.add_argument("--minutes", type=int, help="Available time for this session, from 1 to 1440 minutes")
     parser.add_argument("--reward", action=argparse.BooleanOptionalAction, default=None, help="Override the saved reward priority for this session")
@@ -2593,6 +2596,8 @@ def main(argv=None):
     completion.add_argument("--done", action="store_true")
     completion.add_argument("--reopen", dest="done", action="store_false")
     args = parser.parse_args(argv)
+    if args.sample and args.command:
+        parser.error("--sample is for opening a practice plan. Use --interactive to try changes.")
     if args.choose_planet and args.command:
         parser.error("--choose-planet is for opening a session plan.")
     if args.interactive and args.command:
@@ -2631,9 +2636,9 @@ def main(argv=None):
         parser.error("--minutes must be between 1 and 1440")
     if args.visits_since is not None and args.visits_since.utcoffset() is None:
         parser.error("--visits-since requires a time zone, for example 2026-03-01T10:00:00+01:00")
-    if args.state_dir:
+    if args.state_dir and not args.sample:
         os.environ["PETIT_STATE_DIR"] = str(args.state_dir.resolve())
-    if args.choose_planet:
+    if args.choose_planet and not args.sample:
         choose_planet_for_session(args)
     if args.command in {"bag", "visit", "recipe", "changes", "dates"}:
         if any(value is not None for value in (args.minutes, args.reward, args.sell, args.birthdays_on, args.visits_since)):
@@ -2677,7 +2682,15 @@ def main(argv=None):
         parser.error("Choose up to 20 recipes with a positive craft count each.")
     except ValueError as error:
         parser.error(str(error))
-    play_session(args, keep, cooking)
+    if args.sample:
+        from .sample import temporary_planet
+
+        with temporary_planet():
+            if args.interactive:
+                print("Try 'skip' to bake instead, 'changes' to compare readings, or 'round' to visit a Neighbor.")
+            play_session(args, keep, cooking)
+    else:
+        play_session(args, keep, cooking)
 
 
 if __name__ == "__main__":

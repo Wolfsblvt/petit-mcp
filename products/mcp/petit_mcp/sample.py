@@ -1,0 +1,59 @@
+"""A disposable player journal for trying the ordinary planner before connecting a planet."""
+
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from .collection import CollectionEntry
+from .journal import Journal
+from .planning import PlayPreferences
+
+
+def _populate(directory: Path) -> None:
+    now = datetime.now(UTC)
+    role = {"uid": "42", "server": "sample"}
+    book = Journal(directory / "companion.sqlite3")
+    book.update_preferences(PlayPreferences(default_minutes=15))
+    book.save_goal("orchard", "Water the orchard", 5, 10, False)
+    book.save_goal("cake", "Make a cake", 3, 8, False)
+    for when, level, found, names in [
+        (now - timedelta(days=1), 8, 5, ["Cove", "Vale"]),
+        (now, 9, 7, ["Cove", "Dawn", "Vale"]),
+    ]:
+        book.remember({"role": role, "source": "Sample Planet Card", "observed_at": when.isoformat(),
+                       "facts": {"profile": {"level": level},
+                                 "omnidex": {"categories": [{"type_id": 1, "collected": found, "total": 10}]},
+                                 "neighbors": {"entries": [{"name": name} for name in names]}}})
+    book.record_collection(CollectionEntry(**role, entry_id="local.pond", name="Pond fish", state="wanted",
+                                           category="creatures", note="Try the pond near home.", observed_at=now))
+    book.record_ingredient(**role, item_id="crop.1", quantity=4, observed_at=now)
+    shop = {"crops": [{"id": 1, "name": "Wheat", "unit_price": 17}],
+            "crop_refresh_end_unix": int((now + timedelta(hours=2)).timestamp())}
+    board = {"entries": [{"id": 1, "unit_price": 22, "visit_code": "Sample Garden", "stale_period": False},
+                         {"id": 1, "unit_price": 20, "visit_code": "Sample Hill", "stale_period": False}]}
+    for kind, facts in [("shop", shop), ("crop_list", board)]:
+        reading = {"kind": kind, "source": "Starmigo", "visit": "sample", "observed_at": now.isoformat(),
+                   "facts": facts}
+        (directory / (kind + ".json")).write_text(json.dumps(reading), encoding="utf-8")
+
+
+@contextmanager
+def temporary_planet():
+    """Run a single-player process on fresh data, even if it normally has a connected account."""
+    with TemporaryDirectory(prefix="petit-sample-") as directory:
+        _populate(Path(directory))
+        previous = os.environ.get("PETIT_STATE_DIR")
+        connection = os.environ.pop("PETIT_HOYOLAB_SESSION", None)
+        try:
+            os.environ["PETIT_STATE_DIR"] = directory
+            yield
+        finally:
+            if previous is None:
+                del os.environ["PETIT_STATE_DIR"]
+            else:
+                os.environ["PETIT_STATE_DIR"] = previous
+            if connection is not None:
+                os.environ["PETIT_HOYOLAB_SESSION"] = connection
