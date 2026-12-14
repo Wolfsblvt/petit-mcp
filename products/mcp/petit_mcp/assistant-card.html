@@ -487,14 +487,14 @@
       send({id, method: "tools/call", params: {name, arguments: args}});
     }
 
-    function choose(label, args) {
+    function choose(label, args, reveal = null) {
       const id = nextId++;
       if (toolArguments?.pack_round_gifts && (args.visits_since === null || args.pack_round_gifts === false)) {
         args.pack_round_gifts = false;
         if (toolArguments.target_dough && !toolArguments.keep_in_bag && !toolArguments.crafts_before_sale &&
             !toolArguments.crafts_by_goal) args.keep_in_bag = {};
       }
-      setPending({id, args: {...toolArguments, ...args}, minutes: args.minutes});
+      setPending({id, args: {...toolArguments, ...args}, minutes: args.minutes, reveal});
       planetStatus("Opening the " + viewName + " for " + label + "…");
       send({id, method: "tools/call", params: {name: toolName, arguments: pending.args}});
     }
@@ -566,7 +566,7 @@
         shops = [];
         render(message.params);
       } else if (ready && pending && message.id === pending.id && !message.method) {
-        const {args, minutes, onSearch} = pending;
+        const {args, minutes, onSearch, reveal} = pending;
         setPending(null);
         const data = message.result?.structuredContent;
         if (onSearch) {
@@ -594,8 +594,10 @@
               data.skipped_goals.some(goal => !args.skip_goal_ids.includes(goal.goal_id)) ||
               data.recommendations?.some(row => args.skip_goal_ids.includes(row.goal_id)))) ||
             (args.plot && !data.plot_plan?.plot) ||
+            (args.visits_since && (args.pack_round_gifts || data.matching_planets?.length === 1) &&
+              Date.parse(data.neighbor_round?.since) !== Date.parse(args.visits_since)) ||
+            (args.visits_since === null && data.neighbor_round) ||
             (args.pack_round_gifts && (!Array.isArray(data.neighbor_round?.gift_stops) ||
-              Date.parse(data.neighbor_round.since) !== Date.parse(args.visits_since) ||
               data.neighbor_round.gift_stops.length !== data.neighbor_round.remaining?.length ||
               data.neighbor_round.gift_stops.some((stop, i) => stop.name !== data.neighbor_round.remaining[i]))) ||
             (args.pack_round_gifts === false && data.neighbor_round?.gift_stops) ||
@@ -614,8 +616,14 @@
         const changedCrafts = args.crafts_before_sale !== toolArguments.crafts_before_sale;
         toolArguments = args;
         render(message.result, planet, true);
-        const heading = byId("card").querySelector("h1");
-        if (heading) { heading.tabIndex = -1; heading.focus(); }
+        if (reveal && !reveal.hidden) {
+          reveal.open = true;
+          reveal.querySelector("summary").focus({preventScroll: true});
+          reveal.scrollIntoView({block: "start"});
+        } else {
+          const heading = byId("card").querySelector("h1");
+          if (heading) { heading.tabIndex = -1; heading.focus(); }
+        }
         const selection = {};
         const labels = [];
         if (Object.hasOwn(args, "find_stops")) {

@@ -78,7 +78,7 @@ Try “I’ve discovered nine flowers. What should I do first in fifteen minutes
 
 On one planet, choose **Who’s left today?** beside a suggested visit or under **Plan a Neighbor round**. This skips visits recorded since midnight on your device. For a different start, enter the local date and time and choose **Skip recorded visits**. The assistant receives the start time. The plan skips Neighbors with visits recorded since then, including birthday stops. **Include everyone** clears the filter and leaves your journal unchanged.
 
-The round shows how many named stops are left and how many have a report. Open it to see the names in visit order, with birthdays first when you’ve checked them. The `neighbor_round` result leaves past gifts and notes in your journal. A resident without a name on the roster stays outside the count.
+The card opens the round and shows how many named stops are left and how many have a report. It lists the names in visit order, with birthdays first when you’ve checked them. The `neighbor_round` result leaves past gifts and notes in your journal. A resident without a name on the roster stays outside the count.
 
 For a birthday visit, open **Plan birthday visits** and enter the date shown in game. **Check birthdays** shows what to bring and flags residents whose birthdays could not be confirmed. Changing the date drops that filter. **Skip birthdays** releases the birthday gifts for this plan. Switching planets clears the date and round filter.
 

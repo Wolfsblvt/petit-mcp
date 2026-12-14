@@ -128,13 +128,14 @@
       return start;
     }
     function roundToday(role) {
-      choose("today’s Neighbor round", {...role, visits_since: localMidnight().toISOString()});
+      choose("today’s Neighbor round", {...role, visits_since: localMidnight().toISOString()}, byId("round"));
     }
     document.getElementById("apply-round").addEventListener("click", () => {
       if (!roundStart.reportValidity()) return;
       // Keep seconds and the original offset when reapplying a round supplied by the assistant.
       const unchanged = toolArguments.visits_since && roundStart.value === roundStart.defaultValue;
-      choose("your Neighbor round", {visits_since: unchanged ? toolArguments.visits_since : new Date(roundStart.value).toISOString()});
+      const start = unchanged ? toolArguments.visits_since : new Date(roundStart.value).toISOString();
+      choose("your Neighbor round", {visits_since: start}, byId("round"));
     });
     document.getElementById("clear-round").addEventListener("click", () => {
       choose("all Neighbors", {visits_since: null});
@@ -209,15 +210,15 @@
       const today = byId("round-today");
       today.hidden = !editable || !role;
       today.onclick = () => roundToday(role);
-      if (plan && start.getTime() === localMidnight().getTime()) panel.open = true;
       const local = new Date(start.getTime() - start.getTimezoneOffset() * 60000);
       roundStart.defaultValue = Number.isFinite(local.getTime()) ? local.toISOString().slice(0, 16) : "";
       roundStart.value = roundStart.defaultValue;
-      panel.querySelector("summary").textContent = since
-        ? "Neighbor round from " + start.toLocaleString(undefined, {dateStyle: "short", timeStyle: "short"})
-        : "Plan a Neighbor round";
+      const summary = panel.querySelector("summary");
+      if (!since) summary.textContent = "Plan a Neighbor round";
+      else if (start.getTime() === localMidnight().getTime()) summary.textContent = "Today’s round";
+      else summary.textContent = "Neighbor round from " + start.toLocaleString(undefined, {dateStyle: "short", timeStyle: "short"});
       if (plan) {
-        panel.querySelector("summary").textContent += " · " + plan.remaining.length + " left · " + plan.reported.length + " reported";
+        summary.textContent += " · " + plan.remaining.length + " left · " + plan.reported.length + " reported";
         const list = element("ol", "");
         for (const name of plan.remaining) {
           list.append(element("li", name + (plan.birthdays.includes(name) ? " · Birthday" : "")));

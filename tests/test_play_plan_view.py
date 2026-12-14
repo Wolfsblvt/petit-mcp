@@ -868,7 +868,7 @@ async def browser_specimen():
                         "selected_planet": planets[0], "visits_since": stamp}
                     assert "Wrap up your Neighbor round." in await frame.locator("#card").text_content()
                     assert "0 left · 1 reported" in await panel.locator("summary").text_content()
-                    await panel.locator("summary").click()
+                    assert await panel.evaluate("e => e.open && document.activeElement === e.querySelector('summary')")
                     await panel.get_by_text("Recorded this round · Rue").wait_for()
                     assert await start.input_value() == "2026-03-01T10:00"
                     await panel.get_by_role("button", name="Include everyone").click()
@@ -891,11 +891,23 @@ async def browser_specimen():
                     await quick.click()
                     await page.wait_for_function("requests.length === 1")
                     assert await page.evaluate("requests[0].params.arguments") == {**planets[0], "visits_since": midnight}
-                    await answer_visit()
+                    wrong_start = {"matching_planets": planets[:1], "recommendations": [{"action": "Outdated round"}],
+                                   "neighbor_round": {"since": "2025-01-01T10:00:00Z", "birthdays": [],
+                                                      "remaining": ["Rue"], "reported": []}}
+                    await deliver(id=await page.evaluate("requests[0].id"), result={"structuredContent": wrong_start})
+                    await frame.get_by_text("Couldn’t open that play plan.", exact=False).wait_for()
+                    assert not await frame.get_by_text("Outdated round").count()
+                    await quick.click()
                     await page.wait_for_function("requests.length === 2")
+                    assert await page.evaluate("requests[1].method") == "tools/call"
+                    await answer_visit()
+                    await page.wait_for_function("requests.length === 3")
                     await panel.get_by_text("Recorded this round · Rue").wait_for()
-                    assert "0 left · 1 reported" in await panel.locator("summary").text_content()
-                    assert await page.evaluate("requests[1].params.structuredContent") == {
+                    assert "Today’s round · 0 left · 1 reported" in await panel.locator("summary").text_content()
+                    assert await panel.evaluate("e => e.open && document.activeElement === e.querySelector('summary')")
+                    assert await panel.get_by_text("Recorded this round · Rue").evaluate(
+                        "e => e.getBoundingClientRect().top >= 0 && e.getBoundingClientRect().bottom <= innerHeight")
+                    assert await page.evaluate("requests[2].params.structuredContent") == {
                         "selected_planet": planets[0], "visits_since": midnight}
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     assert not (await client.call_tool("forget_neighbor_visit", report)).isError
