@@ -325,6 +325,19 @@ private struct SavedGoalSearch: View {
     @State private var matches: [SavedGoalMatch]?
     @State private var failed = false
 
+    @ViewBuilder private func destination(for match: SavedGoalMatch, startVisit: Bool) -> some View {
+        if let planet = sources[match.scope] {
+            SavedPlanetView(role: planet.role, journal: planet.origin == .planetCard ? cards : files,
+                            requestedGoal: match, startVisit: startVisit)
+        } else if match.scope == .personal {
+            if startVisit {
+                FirstMoveView(goals: .device, scope: .personal, cards: [], sample: false, firstGoalID: match.goal.id)
+            } else {
+                PlayPlanView(journal: .device, scope: .personal, requestedGoalID: match.goal.id)
+            }
+        }
+    }
+
     var body: some View {
         List {
             if failed {
@@ -339,19 +352,22 @@ private struct SavedGoalSearch: View {
                 }
                 ForEach(matches) { match in
                     let planet = sources[match.scope]
-                    NavigationLink {
-                        if let planet {
-                            SavedPlanetView(role: planet.role, journal: planet.origin == .planetCard ? cards : files,
-                                            requestedGoal: match)
-                        } else if match.scope == .personal {
-                            PlayPlanView(journal: .device, scope: .personal, requestedGoalID: match.goal.id)
+                    Section {
+                        NavigationLink {
+                            destination(for: match, startVisit: false)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(planet?.title ?? "My device plan").font(.subheadline).foregroundStyle(.secondary)
+                                GoalSummary(goal: match.goal, search: query)
+                                if match.goal.completed { Text("Completed").font(.caption.bold()) }
+                                if match.goal.isPutAway { Text("Put away").font(.caption.bold()) }
+                            }
                         }
-                    } label: {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(planet?.title ?? "My device plan").font(.subheadline).foregroundStyle(.secondary)
-                            GoalSummary(goal: match.goal, search: query)
-                            if match.goal.completed { Text("Completed").font(.caption.bold()) }
-                            if match.goal.isPutAway { Text("Put away").font(.caption.bold()) }
+                        if match.goal.isOpen {
+                            NavigationLink("Try first in a new visit") {
+                                destination(for: match, startVisit: true)
+                            }
+                            .accessibilityHint(match.goal.title + " · " + (planet?.title ?? "My device plan"))
                         }
                     }
                 }
@@ -388,6 +404,7 @@ private struct SavedPlanetView: View {
     let role: PlanetReading.Role
     let journal: DeviceJournal
     var requestedGoal: SavedGoalMatch?
+    var startVisit = false
     @State private var saved: (id: UUID, cards: [PlanetReading])?
     @State private var failed = false
 
@@ -396,8 +413,13 @@ private struct SavedPlanetView: View {
             if let saved {
                 if let requestedGoal {
                     if requestedGoal.scope == PlayGoalScope(journalID: saved.id, role: role), !saved.cards.isEmpty {
-                        PlayPlanView(journal: .device, scope: requestedGoal.scope, readings: saved.cards,
-                                     requestedGoalID: requestedGoal.goal.id)
+                        if startVisit {
+                            FirstMoveView(goals: .device, scope: requestedGoal.scope, cards: saved.cards,
+                                          sample: false, firstGoalID: requestedGoal.goal.id)
+                        } else {
+                            PlayPlanView(journal: .device, scope: requestedGoal.scope, readings: saved.cards,
+                                         requestedGoalID: requestedGoal.goal.id)
+                        }
                     } else {
                         Text("This planet is no longer saved here.")
                     }
@@ -1324,6 +1346,11 @@ struct JournalAnswerLinks: View {
                 NavigationLink("Open “\(link.title)”") {
                     PlayPlanView(journal: goals, scope: scope, sample: sample, readings: cards,
                                  openedFromAnswer: true, requestedGoalID: link.id)
+                }
+                if link.isOpen {
+                    NavigationLink("Try “\(link.title)” first in a new visit") {
+                        FirstMoveView(goals: goals, scope: scope, cards: cards, sample: sample, firstGoalID: link.id)
+                    }
                 }
             }
             NavigationLink("Open this play plan") {

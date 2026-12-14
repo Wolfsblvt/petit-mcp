@@ -367,6 +367,14 @@ final class JournalNavigationTests: XCTestCase {
         let result = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
             "Planet 1 · fixture · Files", "Visit the test orchard")).firstMatch
         guard result.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        openJournalRow("Try first in a new visit", in: app)
+        let choice = app.buttons["First choice · Visit the test orchard"]
+        XCTAssertTrue(choice.waitForExistence(timeout: 10), app.debugDescription)
+        choice.tap()
+        openJournalRow("Use usual goal order", in: app)
+        XCTAssertTrue(choice.waitForNonExistence(timeout: 10))
+        goBack(in: app)
+        XCTAssertTrue(result.waitForExistence(timeout: 10), app.debugDescription)
         result.tap()
         let title = app.textFields["Goal title"]
         XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription)
@@ -1388,6 +1396,11 @@ final class JournalNavigationTests: XCTestCase {
         let latest = app.buttons["latest-bookmark"]
         XCTAssertTrue(latest.waitForExistence(timeout: 10))
         XCTAssertTrue(latest.label.contains("Start by the pond"), latest.label)
+        openJournalRow("Try “Water the pear trees” first in a new visit", in: app)
+        XCTAssertTrue(app.buttons["First choice · Water the pear trees"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(app.buttons["finish-first-goal"].label, "Finish and plan for 10 min")
+        goBack(in: app)
+        XCTAssertTrue(latest.waitForExistence(timeout: 10))
         latest.tap()
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         XCTAssertEqual(field.value as? String, "Start by the pond")
@@ -1535,6 +1548,7 @@ final class JournalNavigationTests: XCTestCase {
         search.typeText("seedlings pond\n")
         let link = app.buttons["Open “Water my seedlings”"]
         guard link.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        XCTAssertTrue(app.buttons["Try “Water my seedlings” first in a new visit"].exists, app.debugDescription)
         link.tap()
         guard title.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         XCTAssertEqual(title.value as? String, "Water my seedlings")

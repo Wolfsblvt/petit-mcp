@@ -24,7 +24,8 @@ public struct LocalPlanetSession: Sendable {
                                       priceChange: Date? = nil, goal: PlayGoal? = nil) -> Metadata? {
         var fields: [String: Value] = [:]
         if let goal {
-            fields[goalKey] = .object(["id": .string(goal.id.uuidString), "title": .string(goal.title)])
+            fields[goalKey] = .object(["id": .string(goal.id.uuidString), "title": .string(goal.title),
+                                       "open": .bool(goal.isOpen)])
         }
         if let category { fields[collectionKey] = .string(category) }
         if let wanted { fields[wantedKey] = .string(wanted.rawValue) }
@@ -53,6 +54,7 @@ public struct LocalPlanetSession: Sendable {
         public let id: UUID
         public let title: String
         public let scope: PlayGoalScope
+        public let isOpen: Bool
     }
 
     /// Only the local operation selects a destination. Text from players and models stays text.
@@ -306,7 +308,7 @@ public struct LocalPlanetSession: Sendable {
             if case .object(let saved) = metadata?[Self.goalKey],
                case .string(let rawID) = saved["id"], let id = UUID(uuidString: rawID),
                case .string(let title) = saved["title"] {
-                goal = GoalLink(id: id, title: title, scope: scope)
+                goal = GoalLink(id: id, title: title, scope: scope, isOpen: saved["open"] == .bool(true))
             }
             if case .string(let category) = metadata?[Self.collectionKey] {
                 collection = CollectionNote.Category(rawValue: category)

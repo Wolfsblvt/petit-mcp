@@ -38,6 +38,7 @@ struct PlayPlanView: View {
                 }
                 let open = matches.filter { $0.isOpen }
                 goalSection("Open", open)
+                if open.count == 1, let goal = open.first { visitLink(for: goal) }
                 if open.count == 1, let goal = open.first, scope.role != nil,
                    let step = plan.packingStep(for: goal.id) {
                     Section("For this goal alone") {
@@ -74,6 +75,7 @@ struct PlayPlanView: View {
                                         countsChanged: { self.plan = $0 })
                                 .accessibilityIdentifier("bookmark-bag")
                         }
+                        visitLink(for: recent)
                     }
                 }
                 Section {
@@ -148,6 +150,12 @@ struct PlayPlanView: View {
         .alert("Play plan", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK") { error = nil }
         } message: { Text(error ?? "") }
+    }
+
+    private func visitLink(for goal: PlayGoal) -> some View {
+        NavigationLink("Try “\(goal.title)” first in a new visit") {
+            FirstMoveView(goals: journal, scope: scope, cards: readings, sample: sample, firstGoalID: goal.id)
+        }
     }
 
     @ViewBuilder private func goalSection(_ title: String, _ goals: [PlayGoal]) -> some View {

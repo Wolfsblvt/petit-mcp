@@ -64,6 +64,7 @@ struct FirstMoveView: View {
     private let sample: Bool
     private let readings: @MainActor (Planet?) async throws -> (PlayGoalScope, [PlanetReading])
     private let planets: [Planet]
+    private let initialGoalID: UUID?
     @State private var planet: Planet?
     @State private var visitMinutes = ""
     @FocusState private var editingMinutes: Bool
@@ -71,6 +72,7 @@ struct FirstMoveView: View {
     init(files: DeviceJournal, cards: DeviceJournal, planets: [Planet], initial: Planet?, minutes: String = "") {
         goals = .device
         sample = false
+        initialGoalID = nil
         readings = { choice in
             guard let choice else { return (.personal, []) }
             let journal = choice.origin == .planetCard ? cards : files
@@ -83,9 +85,10 @@ struct FirstMoveView: View {
     }
 
     /// Stay in the open timeline, including its in-memory sample journal.
-    init(goals: PlayGoalJournal, scope: PlayGoalScope, cards: [PlanetReading], sample: Bool) {
+    init(goals: PlayGoalJournal, scope: PlayGoalScope, cards: [PlanetReading], sample: Bool, firstGoalID: UUID? = nil) {
         self.goals = goals
         self.sample = sample
+        initialGoalID = firstGoalID
         planets = []
         readings = { _ in (scope, cards) }
         _visitMinutes = State(initialValue: sample ? "15" : "")
@@ -93,7 +96,7 @@ struct FirstMoveView: View {
 
     var body: some View {
         FirstMoveDetails(goals: goals, sample: sample, readings: { try await readings(planet) },
-                         visitMinutes: $visitMinutes) {
+                         initialGoalID: initialGoalID, visitMinutes: $visitMinutes) {
             Section {
                 if !planets.isEmpty {
                     Picker("Plan", selection: $planet) {
@@ -125,6 +128,7 @@ private struct FirstMoveDetails<Controls: View>: View {
     let goals: PlayGoalJournal
     let sample: Bool
     let readings: @MainActor () async throws -> (PlayGoalScope, [PlanetReading])
+    let initialGoalID: UUID?
     @Binding var visitMinutes: String
     @ViewBuilder let controls: () -> Controls
     private struct Visit {
@@ -140,6 +144,7 @@ private struct FirstMoveDetails<Controls: View>: View {
     @State private var skipped: Set<UUID> = []
     @State private var reserveGoalIDs: Set<UUID> = []
     @State private var firstGoalID: UUID?
+    @State private var unavailableChoice = false
     @State private var choosingFirst = false
     @State private var estimates: [UUID: Int] = [:]
     @State private var estimating: (goal: PlayGoal, resume: Bool)?
@@ -192,6 +197,9 @@ private struct FirstMoveDetails<Controls: View>: View {
     @ViewBuilder private func firstChoice(in visit: PlayGoals, agenda: PlayAgenda) -> some View {
         let open = visit.goals.filter { $0.isOpen }
         let preferred = open.first { $0.id == firstGoalID }
+        if unavailableChoice && firstGoalID == nil {
+            Text("That goal wasn’t open when this visit started.").font(.footnote)
+        }
         if open.count > 1 || preferred != nil {
             DisclosureGroup(isExpanded: $choosingFirst) {
                 if preferred != nil {
@@ -205,6 +213,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                     let preview = visit.firstChoicePreview(goal.id, in: agenda)
                     Button {
                         firstGoalID = goal.id
+                        unavailableChoice = false
                         choosingFirst = false
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
@@ -224,6 +233,9 @@ private struct FirstMoveDetails<Controls: View>: View {
             .disabled(updating)
             if let notice = agenda.firstChoiceNotice(firstGoalID) {
                 Text(notice).font(.footnote)
+                if let preferred, !skipped.contains(preferred.id), agenda.selected.first?.id != preferred.id {
+                    tryEstimate(preferred)
+                }
             }
         }
     }
@@ -438,7 +450,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                     }
                     ForEach(agenda.needsEstimate) { goal in
                         Button("Estimate · \(goal.title)") { editing = goal }.disabled(updating)
-                        tryEstimate(goal)
+                        if goal.id != firstGoalID { tryEstimate(goal) }
                     }
                     ForEach(agenda.outsideBudget) { goal in
                         Button { editing = saved.plan.goals.first { $0.id == goal.id } } label: {
@@ -449,7 +461,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                                 }
                             }
                         }.disabled(updating)
-                        tryEstimate(goal)
+                        if goal.id != firstGoalID { tryEstimate(goal) }
                     }
                 } else {
                     Text("Enter a whole number from 1 to 1440 minutes.")
@@ -579,6 +591,10 @@ private struct FirstMoveDetails<Controls: View>: View {
                         let current = plan.goals.first { $0.id == id }
                         return current != nil && current?.minutes == previous.goals.first { $0.id == id }?.minutes
                     }
+                } else if let initialGoalID {
+                    // A search result or chat link may have outlived the goal. Never match by title.
+                    firstGoalID = plan.goals.first { $0.id == initialGoalID && $0.isOpen }?.id
+                    unavailableChoice = firstGoalID == nil
                 }
                 saved = Visit(scope: scope, readings: cards, progress: progress, plan: plan)
             } catch {
