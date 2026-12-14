@@ -17,11 +17,15 @@ public struct LocalPlanetSession: Sendable {
     private static let wantedKey = "planet-journal/wanted-category"
     private static let nextOffsetKey = "planet-journal/next-offset"
     private static let outingQueryKey = "planet-journal/outing-query"
+    private static let goalKey = "planet-journal/goal"
     private static let priceChangeKey = "planet-journal/price-change-unix"
 
     private static func replyMetadata(_ category: String? = nil, wanted: CollectionNote.Category? = nil,
-                                      priceChange: Date? = nil) -> Metadata? {
+                                      priceChange: Date? = nil, goal: PlayGoal? = nil) -> Metadata? {
         var fields: [String: Value] = [:]
+        if let goal {
+            fields[goalKey] = .object(["id": .string(goal.id.uuidString), "title": .string(goal.title)])
+        }
         if let category { fields[collectionKey] = .string(category) }
         if let wanted { fields[wantedKey] = .string(wanted.rawValue) }
         if let priceChange, let second = Int(exactly: priceChange.timeIntervalSince1970.rounded(.up)) {
@@ -44,6 +48,13 @@ public struct LocalPlanetSession: Sendable {
         fileprivate let argumentsJSON: String
     }
 
+    /// A single saved goal identified by this journal. Its title labels the link, never the lookup.
+    public struct GoalLink: Hashable, Sendable, Identifiable {
+        public let id: UUID
+        public let title: String
+        public let scope: PlayGoalScope
+    }
+
     /// Only the local operation selects a destination. Text from players and models stays text.
     public struct Reply: Hashable, Sendable {
         public let operation: String
@@ -56,6 +67,7 @@ public struct LocalPlanetSession: Sendable {
         public let priceCheck: PriceCheck?
         public var nextPriceChange: Date? { priceCheck?.date }
         public let observations: [ReadingEvidence]
+        public let goal: GoalLink?
 
         /// A named want may fall outside the category suggested by the Planet Card.
         public var collections: Set<CollectionNote.Category> {
@@ -204,6 +216,14 @@ public struct LocalPlanetSession: Sendable {
     public func changeGoal(action: String, title: String, id: String? = nil, priority: Int? = nil,
                            minutes: Int? = nil, recipeSlug: String? = nil, note: String? = nil,
                            bookmark: String? = nil) async throws -> String {
+        try await changeGoalReply(action: action, title: title, id: id, priority: priority, minutes: minutes,
+                                  recipeSlug: recipeSlug, note: note, bookmark: bookmark).text
+    }
+
+    /// Retain the saved destination for the on-device conversation.
+    public func changeGoalReply(action: String, title: String, id: String? = nil, priority: Int? = nil,
+                                minutes: Int? = nil, recipeSlug: String? = nil, note: String? = nil,
+                                bookmark: String? = nil) async throws -> Reply {
         var arguments: [String: Value] = ["action": .string(action), "title": .string(title)]
         arguments["goal_id"] = id.map(Value.string)
         arguments["priority"] = priority.map(Value.int)
@@ -211,7 +231,7 @@ public struct LocalPlanetSession: Sendable {
         arguments["recipe_slug"] = recipeSlug.map(Value.string)
         arguments["note"] = note.map(Value.string)
         arguments["bookmark"] = bookmark.map(Value.string)
-        return try await call(PlayGoalTools.change.name, arguments: arguments)
+        return try await callForReply(PlayGoalTools.change.name, arguments: arguments)
     }
 
     public func lookupCropGrade(_ query: String) async throws -> String {
@@ -226,7 +246,12 @@ public struct LocalPlanetSession: Sendable {
     }
 
     public func planGiftVisit(neighborSlug: String, giftID: String) async throws -> String {
-        try await call(NeighborLookup.plan.name, arguments: ["slug": .string(neighborSlug), "gift_id": .string(giftID)])
+        try await giftVisitReply(neighborSlug: neighborSlug, giftID: giftID).text
+    }
+
+    /// Show the exact visit saved by the local operation, even when it reused an existing goal.
+    public func giftVisitReply(neighborSlug: String, giftID: String) async throws -> Reply {
+        try await callForReply(NeighborLookup.plan.name, arguments: ["slug": .string(neighborSlug), "gift_id": .string(giftID)])
     }
 
     public func setNeighborVisited(_ name: String, visited: Bool) async throws -> String {
@@ -255,6 +280,7 @@ public struct LocalPlanetSession: Sendable {
         var nextOffset: Int?
         var outing: CreatureOutingSelection?
         var nextPriceChange: Date?
+        var goal: GoalLink?
         var observations: [ReadingEvidence] = []
         if name == "latest_planet_reading", let latest = readings.first {
             observations.append(ReadingEvidence(earlier: nil, latest: latest))
@@ -264,6 +290,11 @@ public struct LocalPlanetSession: Sendable {
         }
         for case .text(let text, _, let metadata) in result.content {
             lines.append(text)
+            if case .object(let saved) = metadata?[Self.goalKey],
+               case .string(let rawID) = saved["id"], let id = UUID(uuidString: rawID),
+               case .string(let title) = saved["title"] {
+                goal = GoalLink(id: id, title: title, scope: scope)
+            }
             if case .string(let category) = metadata?[Self.collectionKey] {
                 collection = CollectionNote.Category(rawValue: category)
             }
@@ -298,7 +329,7 @@ public struct LocalPlanetSession: Sendable {
         }
         return Reply(operation: name, text: lines.joined(separator: "\n"), collection: collection,
                      wantedCategory: wantedCategory, search: search, nextOffset: nextOffset,
-                     outing: outing, priceCheck: check, observations: observations)
+                     outing: outing, priceCheck: check, observations: observations, goal: goal)
     }
 
     public static func open(for role: PlanetReading.Role, readings: [PlanetReading],
@@ -585,7 +616,7 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == NeighborLookup.plan.name {
                 let goal = try await NeighborLookup.save(request.arguments ?? [:], guide: neighbors, journal: goals, scope: scope)
-                return .init(content: [.text(text: PlayGoalTools.describe(goal), annotations: nil, _meta: nil)])
+                return .init(content: [.text(text: PlayGoalTools.describe(goal), annotations: nil, _meta: Self.replyMetadata(goal: goal))])
             }
             if request.name == NeighborLookup.tool.name {
                 let answer = try await NeighborLookup.run(request.arguments ?? [:], guide: neighbors)
@@ -702,6 +733,7 @@ public struct LocalPlanetSession: Sendable {
             var collection: CollectionVisit?
             var wantedCategory: CollectionNote.Category?
             var priceChange: Date?
+            var linkedGoal: PlayGoal?
             switch request.name {
             case "get_recorded_wallet":
                 guard scope.role != nil else { throw MCPError.invalidParams("Open a planet first.") }
@@ -788,9 +820,11 @@ public struct LocalPlanetSession: Sendable {
                 answer = try await PlayGoalTools.setCheckmark(request.arguments ?? [:], journal: goals, scope: scope)
             case PlayGoalTools.list.name:
                 let plan = try await goals.read(scope)
-                answer = try PlayGoalTools.listGoals(request.arguments ?? [:], plan: plan)
+                (answer, linkedGoal) = try PlayGoalTools.listGoals(request.arguments ?? [:], plan: plan)
             case PlayGoalTools.change.name:
-                answer = try await PlayGoalTools.apply(request.arguments ?? [:], journal: goals, scope: scope, recipes: recipes)
+                let goal = try await PlayGoalTools.apply(request.arguments ?? [:], journal: goals, scope: scope, recipes: recipes)
+                linkedGoal = goal
+                answer = PlayGoalTools.describe(goal)
             case "plan_play_session":
                 let arguments = request.arguments ?? [:]
                 guard arguments.keys.allSatisfy({ $0 == "available_minutes" || $0 == "first_goal_id" ||
@@ -904,7 +938,7 @@ public struct LocalPlanetSession: Sendable {
             default:
                 throw MCPError.invalidParams("Unknown planet operation.")
             }
-            let metadata = Self.replyMetadata(collection?.category, wanted: wantedCategory, priceChange: priceChange)
+            let metadata = Self.replyMetadata(collection?.category, wanted: wantedCategory, priceChange: priceChange, goal: linkedGoal)
             return .init(content: [.text(text: answer, annotations: nil, _meta: metadata)])
         }
         let client = Client(name: "Planet Journal", version: "0.1")
@@ -1027,6 +1061,6 @@ extension LocalPlanetSession.Reply {
     /// Native shortcuts with a plain text result have no navigation or price metadata.
     public init(operation: String, text: String) {
         self.init(operation: operation, text: text, collection: nil, wantedCategory: nil, search: nil,
-                  nextOffset: nil, outing: nil, priceCheck: nil, observations: [])
+                  nextOffset: nil, outing: nil, priceCheck: nil, observations: [], goal: nil)
     }
 }

@@ -8,6 +8,8 @@ struct PlayPlanView: View {
     var sample = false
     var readings: [PlanetReading] = []
     var openedFromAnswer = false
+    var requestedGoalID: UUID?
+    @State private var handledRequest = false
     @State private var plan: PlayGoals?
     @State private var editing: PlayGoal?
     @State private var search = ""
@@ -80,8 +82,18 @@ struct PlayPlanView: View {
         .searchable(text: $search, prompt: "Find a goal, note or bookmark")
         .toolbar { Button("Add goal") { editing = PlayGoal(title: "") }.disabled(plan == nil) }
         .task {
-            do { plan = try await journal.read(scope) }
-            catch { self.error = "Couldn’t open the saved play plan." }
+            do {
+                let current = try await journal.read(scope)
+                guard !Task.isCancelled else { return }
+                plan = current
+                guard let requestedGoalID, !handledRequest else { return }
+                handledRequest = true
+                if let goal = current.goals.first(where: { $0.id == requestedGoalID }) {
+                    editing = goal
+                } else {
+                    error = "That goal is no longer in this plan. Search your current goals here."
+                }
+            } catch { self.error = "Couldn’t open the saved play plan." }
         }
         .sheet(item: $editing) { goal in
             PlayGoalEditor(goal: goal, existing: plan?.goals.contains { $0.id == goal.id } == true, journal: journal, scope: scope, sample: sample,

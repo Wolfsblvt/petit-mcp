@@ -942,6 +942,7 @@ private struct JournalAnswer: View {
     @State private var nextOffset: Int?
     @State private var outing: CreatureOutingSelection?
     @State private var observations: [LocalPlanetSession.ReadingEvidence] = []
+    @State private var goalLink: LocalPlanetSession.GoalLink?
     private var isTimeline: Bool { question.id == "get_progress_timeline" }
     private let reportPageSize = 5
 
@@ -951,6 +952,7 @@ private struct JournalAnswer: View {
         var units = ""
         var useDate = false { didSet { reportOffset = 0 } }
         var reportOffset = 0
+        var goalQuery = ""
         var search = CollectionSearch() { didSet { reportOffset = 0 } }
         var source: String? { didSet { reportOffset = 0 } }
         var date = Date() { didSet { reportOffset = 0 } }
@@ -993,7 +995,8 @@ private struct JournalAnswer: View {
             cropUnits: Int(options.units), harvest: harvest, targetDough: targetDough,
             since: options.useDate ? options.date.ISO8601Format() : nil,
             source: options.source, skipGoalIDs: visit?.skipped,
-            visitEstimates: visit?.estimates, firstGoalID: visit?.firstGoalID, travel: travel)
+            visitEstimates: visit?.estimates, firstGoalID: visit?.firstGoalID,
+            goalQuery: question.id == "list_play_goals" ? options.goalQuery : nil, travel: travel)
     }
 
     var body: some View {
@@ -1017,6 +1020,11 @@ private struct JournalAnswer: View {
                         }
                         Text("Leave minutes blank for your usual budget. Changes apply only to this answer.")
                             .font(.footnote).foregroundStyle(.secondary)
+                    case "list_play_goals":
+                        TextField("Find a goal, note or bookmark", text: $options.goalQuery)
+                            .focused($editingAnswer)
+                            .submitLabel(.done)
+                            .onSubmit { editingAnswer = false }
                     case "list_collection_entries":
                         reportFilters
                     case "compare_planet_readings", "compare_neighbor_rosters", "get_progress_timeline":
@@ -1063,7 +1071,7 @@ private struct JournalAnswer: View {
                 JournalAnswerLinks(operations: [question.id], scope: scope, cards: cards, goals: goals,
                                    sample: sample, collections: collections, outings: outing.map { [$0] } ?? [],
                                    searches: question.id == "list_collection_entries" ? [options.search] : [],
-                                   observations: observations)
+                                   observations: observations, goalLinks: goalLink.map { [$0] } ?? [])
             }
             // Refresh on return from an edit while preserving this answer’s visit settings.
             .task(id: options) {
@@ -1071,6 +1079,7 @@ private struct JournalAnswer: View {
                 nextOffset = nil
                 outing = nil
                 observations = []
+                goalLink = nil
                 guard validMinutes(options.minutes) else {
                     answer = "Enter a whole number from 1 to 1440 minutes."
                     return
@@ -1089,6 +1098,7 @@ private struct JournalAnswer: View {
                         nextOffset = result.nextOffset
                         outing = result.outing
                         observations = result.observations
+                        goalLink = result.goal
                         guard let change = result.nextPriceChange else { break }
                         try await Task.sleep(for: .seconds(max(0, change.timeIntervalSinceNow)))
                     }
@@ -1127,6 +1137,7 @@ struct JournalAnswerLinks: View {
     var outings: [CreatureOutingSelection] = []
     var searches: [CollectionSearch] = []
     var observations: [LocalPlanetSession.ReadingEvidence] = []
+    var goalLinks: [LocalPlanetSession.GoalLink] = []
 
     private func outingTitle(_ selection: CreatureOutingSelection) -> String {
         let conditions = selection.conditions
@@ -1220,6 +1231,12 @@ struct JournalAnswerLinks: View {
         }
         if !used.isDisjoint(with: ["get_recorded_wallet", "plan_play_session", "list_play_goals", "list_saved_tasks",
                                    "add_saved_task", "save_daily_tasks", "set_saved_task_done", "change_play_goal", "plan_neighbor_gift"]) {
+            ForEach(goalLinks.filter { $0.scope == scope }) { link in
+                NavigationLink("Open “\(link.title)”") {
+                    PlayPlanView(journal: goals, scope: scope, sample: sample, readings: cards,
+                                 openedFromAnswer: true, requestedGoalID: link.id)
+                }
+            }
             NavigationLink("Open this play plan") {
                 PlayPlanView(journal: goals, scope: scope, sample: sample, readings: cards, openedFromAnswer: true)
             }

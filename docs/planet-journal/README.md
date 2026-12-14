@@ -56,6 +56,8 @@ Open **Edit this plan → Add goal** and give your idea a title like “Reading 
 
 When you come back, the plan shows the latest open bookmark at the top. Tap it to update your stopping point, or search for words like “corner lamp” to find older goals, including completed ones. A bookmark keeps the existing note, recipe or gift intact. It doesn’t change your priority, time budget or progress in the game. Clear the bookmark field and save to remove it.
 
+In **Ask the journal → Which goals have I saved?**, search for a few words from your note or bookmark. When one goal matches, tap its name below the answer to open it. A chat that finds one goal or saves a change also offers a link. The link opens the latest version in that plan, even if you renamed it. If you deleted it, you’ll see the current plan instead. Two matches? Add another word or tap **Open this play plan** to choose.
+
 With this journal included in chat, try “Where did I leave the reading corner?” or “Remember that I placed the lamp. Next time I want cushions.” Bookmarks stay with their plan. A sample planet forgets them when you leave it.
 
 ### Plan your time

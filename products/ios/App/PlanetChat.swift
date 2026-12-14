@@ -159,6 +159,12 @@ struct JournalMessage: Identifiable {
         return readings.flatMap(\.observations).filter { seen.insert($0).inserted }
     }
 
+    var goalLinks: [LocalPlanetSession.GoalLink] {
+        // A turn may look up a goal and then rename it. Keep the final receipt.
+        var seen = Set<UUID>()
+        return readings.reversed().compactMap(\.goal).filter { seen.insert($0.id).inserted }
+    }
+
     var searches: [CollectionSearch] {
         var seen = Set<CollectionSearch>()
         return readings.compactMap(\.search).filter { seen.insert($0).inserted }
@@ -199,7 +205,7 @@ struct JournalMessageRow: View {
                                        cards: cards, goals: goals, sample: sample,
                                        collections: Set(message.readings.flatMap(\.collections)),
                                        outings: message.outings, searches: message.searches,
-                                       observations: message.observations)
+                                       observations: message.observations, goalLinks: message.goalLinks)
                         .disabled(busy)
                 }
             }
@@ -453,9 +459,9 @@ private struct PlanNeighborGift: FoundationModels.Tool {
     }
 
     func call(arguments: Arguments) async throws -> String {
-        let answer = try await session.planGiftVisit(neighborSlug: arguments.neighborSlug, giftID: arguments.giftID)
-        await evidence.record(answer, operation: name)
-        return answer
+        let answer = try await session.giftVisitReply(neighborSlug: arguments.neighborSlug, giftID: arguments.giftID)
+        await evidence.record(answer)
+        return answer.text
     }
 }
 
@@ -527,13 +533,12 @@ private struct ChangePlayGoal: FoundationModels.Tool {
     func call(arguments: Arguments) async throws -> String {
         try Task.checkCancellation()
         do {
-            let goal = try await session.changeGoal(action: arguments.action.rawValue, title: arguments.title,
+            let goal = try await session.changeGoalReply(action: arguments.action.rawValue, title: arguments.title,
                                                     id: arguments.goalID, priority: arguments.priority, minutes: arguments.estimatedMinutes,
                                                     recipeSlug: arguments.recipeSlug, note: arguments.note,
                                                     bookmark: arguments.bookmark)
-            let receipt = "Saved goal: " + goal
-            await evidence.record(receipt, operation: name)
-            return receipt
+            await evidence.record(goal)
+            return "Saved goal: " + goal.text
         } catch {
             return "The journal did not confirm this change. Check the current goals before trying again. \(error.localizedDescription)"
         }

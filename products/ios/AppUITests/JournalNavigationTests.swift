@@ -1207,6 +1207,25 @@ final class JournalNavigationTests: XCTestCase {
                                                            "Water my seedlings", "7 min left")).firstMatch
         XCTAssertTrue(answer.waitForExistence(timeout: 10))
         app.buttons["Close answer"].tap()
+
+        let saved = app.buttons["Which goals have I saved?"]
+        guard saved.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        saved.tap()
+        let search = app.textFields["Find a goal, note or bookmark"]
+        guard search.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        search.tap()
+        search.typeText("seedlings pond\n")
+        let link = app.buttons["Open “Water my seedlings”"]
+        guard link.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        link.tap()
+        guard title.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        XCTAssertEqual(title.value as? String, "Water my seedlings")
+        XCTAssertEqual(note.value as? String, "Start by the pond")
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["Play plan"].waitForExistence(timeout: 10))
+        goBack(in: app)
+        XCTAssertTrue(link.waitForExistence(timeout: 10))
+        app.buttons["Close answer"].tap()
         app.buttons["Done"].tap()
         app.navigationBars["Planet chat"].buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["This visit only · 8 min"].waitForExistence(timeout: 5))
