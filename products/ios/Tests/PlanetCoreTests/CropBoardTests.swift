@@ -402,12 +402,9 @@ final class CropBoardTests: XCTestCase {
         await session.close()
     }
 
-    func testStayHomeOrSkipBuyerForOneSaleOnly() async throws {
+    func testSkippedBuyerStaysOutOfRecheckButReturnsForAFreshHarvest() async throws {
         let shop = try HomeShopJournal.latestDisplay(in: packet())
-        let journal = PlayGoalJournal()
-        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
-        _ = try await journal.recordCrop(itemID: "41", name: "Wheat", quantity: 10, in: scope, now: observed)
-        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, homeShop: shop)
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), homeShop: shop)
         let stacks = [HarvestStack(crop: "41", quantity: 6)]
         let away = try await session.reply("get_home_crop_bids", harvest: stacks, targetDough: 40,
                                            travel: .init(skipped: ["Garden"]))
@@ -417,6 +414,18 @@ final class CropBoardTests: XCTestCase {
         let check = try XCTUnwrap(away.priceCheck)
         let checked = try await tools.recheck(check)
         XCTAssertEqual(checked, away)
+        let fresh = try await session.answer("get_home_crop_bids", harvest: stacks, targetDough: 40)
+        XCTAssertTrue(fresh.contains("Check buyer Garden"), fresh)
+        await session.close()
+    }
+
+    func testPlanetBagRespectsTravelChoicesAndKeepsTheOriginalCounts() async throws {
+        let shop = try HomeShopJournal.latestDisplay(in: packet())
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
+        _ = try await journal.recordCrop(itemID: "41", name: "Wheat", quantity: 10, in: scope, now: observed)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, homeShop: shop)
+        let tools = try await session.catalogue()
         let home = try await tools.perform("plan_bag_sale",
             argumentsJSON: #"{"home_only":true,"target_dough":40,"keep":{"41":4}}"#)
         XCTAssertTrue(home.contains("10 counted · keep 4 · 6 available"), home)
@@ -428,8 +437,6 @@ final class CropBoardTests: XCTestCase {
         XCTAssertTrue(both.contains("Total: 51 Dough"), both)
         let invalid = try? await tools.perform("plan_bag_sale", argumentsJSON: #"{"skip_buyer_codes":[1]}"#)
         XCTAssertNil(invalid)
-        let fresh = try await session.answer("get_home_crop_bids", harvest: stacks, targetDough: 40)
-        XCTAssertTrue(fresh.contains("Check buyer Garden"), fresh)
         let unchanged = try await journal.read(scope)
         XCTAssertEqual(unchanged.cropBag.first?.quantity, 10)
         await session.close()

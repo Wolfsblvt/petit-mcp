@@ -159,7 +159,7 @@ extension HomeShopReading {
                               targetDough: Int? = nil, travel: SaleTravel = .init()) -> MarketAdvice {
         let source = "Starmigo home shop · \(observedAt.ISO8601Format())"
         if board == nil && !travel.homeOnly {
-            return MarketAdvice("\(source)\nOpen a paired shop and crop board or compare at home only.")
+            return MarketAdvice("\(source)\nOpen a shop and crop board from the same visit or choose to stay home.")
         }
         let market = travel.homeOnly ? nil : board
         let evidence = [travel.note, source, market?.coverage].compactMap { $0 }.joined(separator: "\n")
