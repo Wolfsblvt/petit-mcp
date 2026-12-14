@@ -507,7 +507,7 @@ private struct PlanNeighborGift: FoundationModels.Tool {
 @available(iOS 26, *)
 private struct LookUpRecipe: FoundationModels.Tool {
     let name = "lookup_cooking_recipe"
-    let description = "Look up a recipe by public name or catalogue slug. Use saved planet goal IDs together to check one bag offline and price a surplus sale after reserving all ingredients."
+    let description = "Find cooking and crafting recipes. Check a public slug against the planet’s bag with crafts before saving, or check saved goals offline and price the surplus."
     let session: LocalPlanetSession
     let evidence: JournalEvidence
 
@@ -523,13 +523,13 @@ private struct LookUpRecipe: FoundationModels.Tool {
         var slug: String?
         @Guide(description: "For an offline recipe, supply only its goal ID from the current plan’s goal list.")
         var savedGoalID: String?
-        @Guide(description: "For a saved planet recipe only: number of crafts to plan.") var crafts: Int?
+        @Guide(description: "On a planet, number to make. With a public slug, supply this to check counts without saving a goal.") var crafts: Int?
         @Guide(description: "Only for a combined plan. List each other saved recipe goal once and give its craft count.")
         var alsoMake: [AdditionalRecipe]?
-        @Guide(description: "For a saved recipe, list each open gift goal ID to pack once before cooking.")
+        @Guide(description: "For a bag check, list each open gift goal ID to pack once before crafting.")
         var giftGoals: [String]?
         @Guide(description: "For a saved planet recipe only: true if the player asks to price the remaining harvest.") var priceSurplus: Bool?
-        @Guide(description: "For a saved planet recipe, set true when asked where to gather missing ingredients. Looks up public item IDs online.")
+        @Guide(description: "For a planet bag check, set true when asked where to gather missing ingredients. Looks up public item IDs online.")
         var findStops: Bool?
     }
 

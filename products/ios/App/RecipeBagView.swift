@@ -22,6 +22,71 @@ struct RecipeIngredientLink: View {
     }
 }
 
+/// Read-only check of a catalogue recipe or an unsaved change to a goal.
+struct RecipeBagPreview: View {
+    let recipe: SavedRecipe
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    var replacing: UUID?
+    @State private var plan: PlayGoals?
+    @State private var failed = false
+    @State private var crafts = 1
+    @State private var includeVisit = false
+
+    var body: some View {
+        List {
+            if let plan {
+                let agenda = plan.agenda()
+                let others = agenda.packingGoals.filter { $0.id != replacing }
+                let include = includeVisit && !others.isEmpty
+                let orders = include ? agenda.recipeOrders.filter { $0.goalID != replacing } : []
+                let gifts = include ? agenda.giftGoals.filter { $0 != replacing } : []
+                let packing = plan.packRecipes(orders, giftGoals: gifts, preview: (recipe, crafts))
+                Section {
+                    Stepper("Crafts · \(crafts)", value: $crafts, in: 1...Int.max)
+                    if !others.isEmpty {
+                        Toggle("Also pack for my usual visit", isOn: $includeVisit)
+                        if include {
+                            Text("One each, including supplies kept for later · " + others.map(\.title).joined(separator: ", "))
+                                .font(.footnote)
+                        }
+                    }
+                } header: {
+                    Text(recipe.title)
+                } footer: {
+                    Text("This preview uses your recorded counts. It leaves your goals, visit and bag unchanged.")
+                }
+                Section("Your bag") {
+                    Text(packing.report).textSelection(.enabled)
+                    if let batch = packing.smallerPreview {
+                        Button("Try \(batch) and keep the rest of the visit") { crafts = batch }
+                    } else if !include, let batch = recipe.largestCountedBatch(in: plan), batch > 0, batch != crafts {
+                        Button("Try largest counted batch (\(batch))") { crafts = batch }
+                    }
+                    if packing.canLookUpStops {
+                        NavigationLink("Find gathering stops") {
+                            GatheringStopsView(packing: packing, sample: recipe.source == nil)
+                        }
+                        if recipe.source != nil {
+                            Text("Looks up public item IDs on Miracle Parade. Your counts stay here.").font(.footnote)
+                        }
+                    }
+                }
+            } else if failed {
+                Text("Couldn’t read this planet’s bag. Go back and open the preview again.")
+            } else {
+                ProgressView("Checking your bag…")
+            }
+        }
+        .navigationTitle("Check before saving")
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            do { plan = try await journal.read(scope) }
+            catch { if !Task.isCancelled { failed = true } }
+        }
+    }
+}
+
 struct RecipeBagView: View {
     let goalID: UUID
     let journal: PlayGoalJournal

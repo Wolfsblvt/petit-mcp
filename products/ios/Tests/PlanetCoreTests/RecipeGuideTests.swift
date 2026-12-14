@@ -159,6 +159,9 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertFalse(saved.contains(places.source))
         let trip = try await session.lookupRecipe(savedGoalID: goal.id.uuidString, findStops: true)
         XCTAssertTrue(trip.contains(places.report), trip)
+        let preview = try await session.recipeReply(slug: "fruit-tart", crafts: 1, findStops: true)
+        XCTAssertTrue(preview.text.contains(places.report), preview.text)
+        XCTAssertNil(preview.priceCheck)
         let priced = try await session.recipeReply(savedGoalID: goal.id.uuidString, priceSurplus: true, findStops: true)
         XCTAssertTrue(priced.text.contains(places.report), priced.text)
         let tools = try await session.catalogue()
@@ -420,7 +423,7 @@ final class RecipeGuideTests: XCTestCase {
         let board = CropBoard(observedAt: now, rowsSeen: 1, offers: [.init(itemID: "001", code: "Hill", unitPrice: 21, name: "Pear")])
         let shop = HomeShopReading(observedAt: now, endsAt: now.addingTimeInterval(3600),
                                    bids: [.init(itemID: "001", name: "Pear", unitPrice: 17)], board: board)
-        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: book, homeShop: shop)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: book, recipes: guide(), homeShop: shop)
         _ = try await session.changeBag(action: "record", itemID: "crop.001", quantity: 2, recipeGoalID: gift.id.uuidString)
         let short = try await book.countIngredient(goalID: food.id, itemID: "forage.77", quantity: 2, in: scope)
         XCTAssertTrue(tart.packing(in: short).covered)
@@ -429,6 +432,8 @@ final class RecipeGuideTests: XCTestCase {
         let both = short.packRecipes([(food.id, 1)], giftGoals: [gift.id])
         XCTAssertFalse(both.covered)
         XCTAssertTrue(both.nextAction.contains("1 unfilled"), both.report)
+        let trial = try await session.lookupRecipe(slug: "fruit-tart", crafts: 1, giftGoals: [gift.id.uuidString])
+        XCTAssertTrue(trial.contains(both.report), trial)
         let shared = try await session.reply("list_play_goals", goalQuery: "crop.001")
         XCTAssertNil(shared.goal)
         let bag = try XCTUnwrap(shared.matchingBag)
@@ -685,6 +690,31 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertFalse(LocalPlanetSession.firstMoves(plan: plan, agenda: short, progress: nil).contains { $0.contains(packing) })
     }
 
+    func testCataloguePreviewChecksOnlyTheOpenPlanetAndNeverCreatesAGoal() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
+        let book = PlayGoalJournal()
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: book, recipes: guide())
+        let tools = try await session.catalogue()
+        let plain = try await session.lookupRecipe(slug: "garden-bench")
+        XCTAssertFalse(plain.contains("allocated"))
+        let report = try await tools.perform("lookup_cooking_recipe", argumentsJSON: #"{"slug":"garden-bench","crafts":2}"#)
+        XCTAssertTrue(report.contains("Preview only."), report)
+        XCTAssertTrue(report.contains("Reeds: 0 of 4 allocated."), report)
+        XCTAssertTrue(report.contains("material.2: 0 of 2 allocated."), report)
+        let invalid = try? await session.lookupRecipe(slug: "garden-bench", crafts: 0)
+        XCTAssertNil(invalid)
+        let sale = try? await session.lookupRecipe(slug: "garden-bench", crafts: 1, priceSurplus: true)
+        XCTAssertNil(sale)
+        let unchanged = try await book.read(scope)
+        XCTAssertTrue(unchanged.goals.isEmpty)
+        await session.close()
+
+        let personal = try await LocalPlanetSession.open(in: .personal, readings: [], goals: book, recipes: guide())
+        let outside = try? await personal.lookupRecipe(slug: "garden-bench", crafts: 2)
+        XCTAssertNil(outside)
+        await personal.close()
+    }
+
     func testSharedBagReassignsFlexibleFruitBeforePricingTheSurplus() async throws {
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
         let book = PlayGoalJournal()
@@ -708,6 +738,16 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(short.packRecipes([(food.id, 2), (seat.id, 2)]).smallerBatches.isEmpty)
         XCTAssertTrue(shared.report.contains("2 × Garden Bench"))
         XCTAssertFalse(shared.sale(in: short, using: nil).contains("available"))
+
+        let preview = try await LocalPlanetSession.open(in: scope, readings: [], goals: book, recipes: guide())
+        let alone = try await preview.lookupRecipe(slug: "garden-bench", crafts: 2)
+        XCTAssertTrue(alone.contains("Recorded counts cover 2 × Garden Bench."), alone)
+        let withTart = try await preview.lookupRecipe(slug: "garden-bench", crafts: 2, alsoMake: [(food.id.uuidString, 1)])
+        XCTAssertTrue(withTart.contains(shared.report), withTart)
+        XCTAssertTrue(withTart.contains("Preview Garden Bench: try 1 instead."), withTart)
+        let afterPreview = try await book.read(scope)
+        XCTAssertEqual(afterPreview, short)
+        await preview.close()
 
         let ready = try await book.recordCrop(itemID: "001", name: "Pear", quantity: 5, in: scope)
         let packed = ready.packRecipes(orders)

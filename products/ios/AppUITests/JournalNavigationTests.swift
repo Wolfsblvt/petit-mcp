@@ -1393,6 +1393,14 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(loaf.waitForExistence(timeout: 10))
         loaf.tap()
         XCTAssertTrue(loaf.waitForNonExistence(timeout: 10))
+        let preview = app.buttons["Check before saving"]
+        for _ in 0..<4 where !preview.isHittable { app.swipeUp() }
+        XCTAssertTrue(preview.isHittable, app.debugDescription)
+        preview.tap()
+        let missing = NSPredicate(format: "label CONTAINS %@", "Wheat: 0 of 4 allocated.")
+        XCTAssertTrue(app.staticTexts.matching(missing).firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        goBack(in: app)
+        XCTAssertTrue(app.buttons["Save"].waitForExistence(timeout: 10))
         app.buttons["Save"].tap()
         let latest = app.buttons["latest-bookmark"]
         XCTAssertTrue(latest.waitForExistence(timeout: 10))

@@ -5,6 +5,7 @@ struct RecipeGuideView: View {
     var journal: PlayGoalJournal = .device
     var scope: PlayGoalScope = .personal
     var sample = false
+    var replacing: UUID?
     var choose: ((SavedRecipe) -> Void)?
     @State private var examples: [SavedRecipe] = []
     @State private var draft = ""
@@ -52,7 +53,8 @@ struct RecipeGuideView: View {
                 Section("Recipes matching “\(query)”") {
                     ForEach(recipes) { recipe in
                         NavigationLink {
-                            RecipeDetailView(summary: recipe, journal: journal, scope: scope, sample: sample, choose: choose)
+                            RecipeDetailView(summary: recipe, journal: journal, scope: scope, sample: sample,
+                                             replacing: replacing, choose: choose)
                         } label: {
                             VStack(alignment: .leading) {
                                 Text(recipe.title)
@@ -96,6 +98,7 @@ private struct RecipeDetailView: View {
     let scope: PlayGoalScope
     let sample: Bool
     var loaded = false
+    var replacing: UUID?
     var choose: ((SavedRecipe) -> Void)?
     @State private var full: RecipeGuide.Recipe?
     @State private var message: String?
@@ -135,6 +138,11 @@ private struct RecipeDetailView: View {
                 Text(message)
                 Button("Try again") { attempt += 1 }
             } else if full == nil { ProgressView("Loading ingredient options…") }
+            if scope.role != nil, let full {
+                NavigationLink("Check before saving") {
+                    RecipeBagPreview(recipe: SavedRecipe(full), journal: journal, scope: scope, replacing: replacing)
+                }
+            }
             if let choose {
                 Button("Use this recipe") { choose(SavedRecipe(recipe)) }
                     .disabled(full == nil && message == nil)

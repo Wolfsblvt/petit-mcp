@@ -516,6 +516,11 @@ struct PlayGoalEditor: View {
                         if recipe.ingredients.isEmpty { Text("No ingredient list was supplied.") }
                         ForEach(Array(recipe.ingredients.enumerated()), id: \.offset) { _, line in Text(line) }
                         if originalRecipe != recipe {
+                            if scope.role != nil {
+                                NavigationLink("Check before saving") {
+                                    RecipeBagPreview(recipe: recipe, journal: journal, scope: scope, replacing: goal.id)
+                                }
+                            }
                             Text("Save the goal to keep this recipe offline.").font(.footnote)
                         }
                         if originalRecipe == recipe {
@@ -545,7 +550,7 @@ struct PlayGoalEditor: View {
             .navigationTitle("Play goal").navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $choosingRecipe) {
                 NavigationStack {
-                    RecipeGuideView(journal: journal, scope: scope, sample: sample, choose: { recipe in
+                    RecipeGuideView(journal: journal, scope: scope, sample: sample, replacing: goal.id, choose: { recipe in
                         goal.recipe = recipe
                         choosingRecipe = false
                     })
