@@ -334,6 +334,23 @@ class TerminalPlan(unittest.TestCase):
         self.assertNotIn("pear-pie", self.run_plan("goal", "list"))
         self.assertIn("By the pond", self.run_plan("goal", "list"))
 
+    def test_ingredient_options_belong_to_one_goal_and_changes_require_a_new_search(self):
+        role = ["--uid", "42", "--server", "fixture"]
+        self.run_plan(*role, "bag", "record", "--id", "crop.1", "3")
+        self.run_plan("goal", "set", "picnic", "Picnic", "--craft", "pie", "2")
+        recipe = {"status": "ok", "name": "Pie", "requirements": [
+            {"label": "Fruit", "quantity": 2, "alternatives": [
+                {"id": "crop.1", "name": "Pear"}, {"id": "crop.2", "name": "Prize Pear"}]}]}
+        commands = ["kitchen", "uses pear", "options 1", "clear recipes", "1", "check 1", "uses pear", "stops 1", "", ""]
+        with patch("builtins.input", side_effect=commands), patch("petit_mcp.recipes.plan", return_value=recipe) as lookup:
+            output = self.run_plan(*role, "--interactive")
+        lookup.assert_awaited_once_with("pie", 1, "eng")
+        self.assertIn("1. Picnic · 2 × Pie · 4 × Fruit · 2 matching options", output)
+        self.assertIn("Prize Pear [crop.2]", output)
+        self.assertIn("That goal changed.", output)
+        self.assertIn("Choose a goal number from your last 'uses' search.", output)
+        self.assertNotIn("Full recorded bag", output)
+
     def test_check_saved_uses_one_bag_without_a_sale_or_visit_links(self):
         role = ["--uid", "42", "--server", "fixture"]
         self.run_plan(*role, "bag", "record", "--id", "crop.1", "3")
@@ -345,7 +362,7 @@ class TerminalPlan(unittest.TestCase):
                 {"label": "Pear", "quantity": crafts * 2, "alternatives": [pear]}]}
 
         fruit = {**pear, "extra": [{"label": "Picked from", "value": "Pear tree"}]}
-        commands = ["kitchen", "uses pear", "uses crop.1", "check saved", "1", "stops saved", "1", "", ""]
+        commands = ["kitchen", "uses pear", "uses crop.1", "check 1", "stops saved", "1", "", ""]
         with patch("builtins.input", side_effect=commands), patch("petit_mcp.recipes.plan", side_effect=recipe), \
                 patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": [fruit]}) as places:
             output = self.run_plan(*role, "--interactive")
@@ -355,6 +372,7 @@ class TerminalPlan(unittest.TestCase):
         self.assertEqual(output.count("Picnic by the pond | Full recorded bag"), 2)
         self.assertEqual(output.count("Picnic by the pond · 2 × Jam · 4 × Pear"), 2)
         self.assertEqual(output.count("Picnic by the pond · 1 × Pie · 2 × Pear"), 2)
+        self.assertNotIn("2. Picnic by the pond", output)
         self.assertIn("2 x Jam", output)
         self.assertIn("1 x Pie", output)
         self.assertIn("4 x Pear", output)

@@ -1356,14 +1356,23 @@ async def browser_specimen():
                         lookup = await page.evaluate("requests.shift()")
                         assert lookup["params"] == {"name": "find_goals_by_ingredient",
                                                     "arguments": {"ingredient": "Wheat", "language": "eng", "offset": 0}}
-                        uses = await find_goals_by_ingredient(**lookup["params"]["arguments"])
+                        wheat = buns("buns", 1, "eng")
+                        wheat["requirements"][0]["alternatives"].append({"id": "crop.2", "name": "Plump Wheat"})
+                        with patch("petit_mcp.recipes.plan", return_value=wheat):
+                            uses = await find_goals_by_ingredient(**lookup["params"]["arguments"])
+                        stale = {**uses, "crafts_by_goal": {"bake": {"buns": 2, "pie": 1}}}
+                        await deliver(id=lookup["id"], result={"structuredContent": stale})
+                        await frame.get_by_text("Couldn’t confirm the saved recipes.", exact=False).wait_for()
+                        await frame.get_by_role("button", name="Find uses", exact=True).click()
+                        await page.wait_for_function("requests.length === 1")
+                        lookup = await page.evaluate("requests.shift()")
                         await deliver(id=lookup["id"], result={"structuredContent": uses})
-                        summary = frame.get_by_text("Bake a snack · 2 × Buns · 4 × Wheat", exact=True)
-                        await summary.wait_for()
-                        await ingredient.fill("Pear")
-                        assert await summary.count() == 0
+                        summary = frame.get_by_text("Bake a snack · 2 × Buns · 4 × Wheat · 2 matching options", exact=True)
+                        await summary.click()
+                        await frame.get_by_text("Plump Wheat [crop.2]", exact=True).wait_for()
+                        matched = goals.locator(".comparison").filter(has_text="Plump Wheat")
                         result = frame.locator("#saved-crafts").get_by_role("status")
-                        await ingredients.click()
+                        await matched.get_by_role("button", name="Check ingredients · Bake a snack").click()
                         await page.wait_for_function("requests.length === 1")
                         request = await page.evaluate("requests[0]")
                         args = {**planets[0], "language": "eng", "crafts_by_recipe": {"buns": 2}}
@@ -1371,6 +1380,8 @@ async def browser_specimen():
                         wrong = await plan_crafting_session(**{**args, "crafts_by_recipe": {"buns": 1}})
                         await deliver(id=request["id"], result={"structuredContent": wrong})
                         await result.get_by_text("Couldn’t confirm the whole list", exact=False).wait_for()
+                        await ingredient.fill("Pear")
+                        assert await summary.count() == 0
                         await ingredients.click()
                         await page.wait_for_function("requests.length === 2")
                         retry = await page.evaluate("requests[1]")

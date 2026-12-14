@@ -172,6 +172,7 @@ async def goal_uses(goals: list[dict], ingredient: str, language: str, offset: i
 
     page = list(orders)[offset:offset + MAX_RECIPES]
     matches, incomplete = [], []
+    batches = {}
     for slug in page:
         recipe = await plan(slug, 1, language)
         slots = recipe.get("requirements") or []
@@ -193,12 +194,17 @@ async def goal_uses(goals: list[dict], ingredient: str, language: str, offset: i
                 continue
             only = len(options) == 1 and not partial
             name = recipe.get("name") or slug
-            choices = " or ".join(item.get("name") or item["id"] for item in hits)
+            choice = hits[0].get("name") or hits[0]["id"]
+            if len(hits) > 1:
+                choice = slot["label"] or "ingredients"
             grade = f" ({slot['grade']})" if slot.get("grade") else ""
             for goal, count in orders[slug]:
+                batches[goal["id"]] = goal["crafts"]
                 total = quantity(slot["quantity"], count)
-                use = f"{total or '?'} × {choices}{grade}"
-                if not only:
+                use = f"{total or '?'} × {choice}{grade}"
+                if len(hits) > 1:
+                    use += f" · {len(hits)} matching options"
+                elif not only:
                     use += " as an option"
                 matches.append({"goal_id": goal["id"], "title": goal["title"], "slug": slug,
                                 "recipe": name, "crafts": count, "slot_index": index,
@@ -208,9 +214,10 @@ async def goal_uses(goals: list[dict], ingredient: str, language: str, offset: i
     end = offset + len(page)
     return {"ingredient": ingredient, "language": language, "offset": offset,
             "next_offset": end if end < len(orders) else None, "matches": matches,
-            "incomplete_recipes": incomplete, "source": catalogue.SOURCE,
+            "crafts_by_goal": batches, "incomplete_recipes": incomplete, "source": catalogue.SOURCE,
             "coverage": "Open goals with saved recipes only. Quantities are per slot across the saved batches. "
-                        "A possible use does not confirm stock, a reservation or a safe sale."}
+                        "A possible use does not confirm stock, a reservation or a safe sale. "
+                        "Check one goal’s full list from crafts_by_goal against the bag with plan_crafting_session."}
 
 
 async def dish_page(states: dict[str, str], records: list[dict] | None, uid: str, server: str, chef_level: int | None,

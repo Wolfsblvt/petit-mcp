@@ -34,11 +34,14 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             for hit in page["matches"]:
                 self.assertEqual(hit["items"], fruit["alternatives"])
                 self.assertFalse(hit["only_listed_choice"])
-                self.assertIn("(Regular) as an option", hit["summary"])
+                self.assertIn("Fruit (Regular) · 2 matching options", hit["summary"])
+                self.assertNotIn("Prize Pear", hit["summary"])
+                self.assertEqual(page["crafts_by_goal"][hit["goal_id"]], {"pie": hit["crafts"]})
             by_id = await server.find_goals_by_ingredient("crop.1")
             self.assertEqual(by_id["incomplete_recipes"], [])
             self.assertEqual(by_id["matches"][0]["items"], fruit["alternatives"][:1])
             self.assertFalse(by_id["matches"][0]["only_listed_choice"])
+            self.assertIn("Pear (Regular) as an option", by_id["matches"][0]["summary"])
             self.assertEqual((await server.find_goals_by_ingredient("crop.11"))["matches"], [])
 
     async def test_saved_uses_page_past_an_unavailable_recipe_and_keep_uncertain_quantities(self):
@@ -48,10 +51,12 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
         with patch.object(recipes, "MAX_RECIPES", 1), patch.object(recipes, "plan", side_effect=responses):
             page = await recipes.goal_uses(goals, "crop.2", "eng", 0)
             self.assertEqual(page["incomplete_recipes"], ["unknown"])
+            self.assertEqual(page["crafts_by_goal"], {})
             self.assertEqual(page["matches"], [])
             self.assertEqual(page["next_offset"], 1)
             more = await recipes.goal_uses(goals, "crop.2", "eng", page["next_offset"])
             self.assertIsNone(more["next_offset"])
+            self.assertEqual(more["crafts_by_goal"], {"a": {"unknown": 1, "buns": 2}})
             self.assertEqual(more["incomplete_recipes"], ["buns"])
             hit, = more["matches"]
             self.assertFalse(hit["only_listed_choice"])

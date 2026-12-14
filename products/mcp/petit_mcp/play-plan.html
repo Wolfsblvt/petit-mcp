@@ -1069,7 +1069,7 @@
       return [...rows.filter(row => row.goal_id), ...(budget?.goals_that_did_not_fit ?? []),
         ...(budget?.goals_without_estimates ?? []), ...(plan.other_open_goals ?? [])];
     }
-    function savedIngredientSearch(area, saved) {
+    function savedIngredientSearch(area, saved, cards, list) {
       const form = element("form", "", "options");
       const input = element("input", "", "goal-choice");
       input.type = "search";
@@ -1079,6 +1079,14 @@
       input.maxLength = 160;
       const output = element("div", "");
       output.setAttribute("aria-live", "polite");
+      const results = element("div", "");
+      function reset() {
+        output.replaceChildren();
+        for (const {card, uses} of cards.values()) {
+          uses.replaceChildren();
+          list.append(card);
+        }
+      }
       function search(ingredient, offset) {
         const language = toolArguments.language ?? "eng";
         const status = element("p", "Checking saved recipes…", "source");
@@ -1086,13 +1094,28 @@
         readCardTool("find_goals_by_ingredient", {ingredient, language, offset}, page => {
           if (page?.ingredient !== ingredient || page.language !== language || page.offset !== offset ||
               !Array.isArray(page.matches) || !Array.isArray(page.incomplete_recipes) ||
-              page.matches.some(hit => !hit?.summary || !Object.hasOwn(saved, hit.goal_id) ||
-                saved[hit.goal_id]?.[hit.slug] !== hit.crafts)) {
+              page.matches.some(hit => !hit?.summary || !Array.isArray(hit.items) || !Object.hasOwn(saved, hit.goal_id) ||
+                saved[hit.goal_id]?.[hit.slug] !== hit.crafts ||
+                !sameCounts(page.crafts_by_goal?.[hit.goal_id], saved[hit.goal_id]))) {
             status.textContent = "Couldn’t confirm the saved recipes. Refresh your plan and try again.";
             return;
           }
-          status.remove();
-          for (const hit of page.matches) output.append(element("p", hit.summary));
+          const firstResults = !results.childElementCount && page.matches.length;
+          if (firstResults) status.textContent = "Matching goals first · Each quantity covers all saved batches of that recipe.";
+          else status.remove();
+          for (const hit of page.matches) {
+            const {card, uses} = cards.get(hit.goal_id);
+            if (!uses.childElementCount) results.append(card);
+            if (hit.items.length === 1) {
+              uses.append(element("p", hit.summary, "label"));
+              continue;
+            }
+            const details = element("details", "");
+            const choices = element("ul", "");
+            for (const item of hit.items) choices.append(element("li", item.name + " [" + item.id + "]"));
+            details.append(element("summary", hit.summary), choices);
+            uses.append(details);
+          }
           if (!page.matches.length) output.append(element("p", "No matches on this page of saved recipes."));
           if (page.incomplete_recipes.length) {
             output.append(element("p", "Couldn’t check fully · " + page.incomplete_recipes.join(", "), "source"));
@@ -1107,14 +1130,14 @@
           }
         });
       }
-      input.oninput = () => output.replaceChildren();
+      input.oninput = reset;
       form.onsubmit = event => {
         event.preventDefault();
-        output.replaceChildren();
+        reset();
         if (input.value.trim()) search(input.value.trim(), 0);
       };
       form.append(input, element("button", "Find uses", "goal-choice"));
-      area.append(form, element("p", "Search saved recipes via Miracle Parade. A match doesn’t reserve anything in your bag.", "source"), output);
+      area.append(form, element("p", "Search saved recipes via Miracle Parade. A match doesn’t reserve anything in your bag.", "source"), output, results);
     }
 
     function showGoalRecipes(plan, rows, planet) {
@@ -1131,14 +1154,21 @@
       if (!entries.size) return;
       const goals = [...openGoals(plan, rows), ...(plan.skipped_goals ?? [])];
       area.append(element("h2", "Recipes on open goals"));
-      if (Object.keys(saved).length && hostCapabilities.serverTools && toolArguments) savedIngredientSearch(area, saved);
-      if (planet) area.append(element("p", "Check one goal against the full recorded bag. This looks up public recipes on Miracle Parade and leaves your visit unchanged.", "source"));
+      if (planet) area.append(element("p", "Check ingredients compares every recipe on one goal with your full bag. It leaves this visit unchanged.", "source"));
+      const cards = new Map();
+      const list = element("div", "");
+      if (Object.keys(saved).length && hostCapabilities.serverTools && toolArguments) savedIngredientSearch(area, saved, cards, list);
+      area.append(list);
       for (const [id, batches] of entries) {
         const goal = goals.find(item => item.goal_id === id);
         const title = goal?.title ?? goal?.action ?? id;
-        const list = Object.entries(batches).map(([slug, n]) => n + " × " + slug).join(", ");
+        const recipes = Object.entries(batches).map(([slug, n]) => n + " × " + slug).join(", ");
         const scope = Object.hasOwn(saved, id) ? "" : " · This visit only";
-        area.append(element("p", title + " · " + list + scope));
+        const card = element("div", "", "comparison");
+        const uses = element("div", "");
+        cards.set(id, {card, uses});
+        card.append(uses, element("p", title + " · " + recipes + scope));
+        list.append(card);
         if (!planet) continue;
         const controls = element("div", "", "options");
         const output = element("div", "");
@@ -1149,11 +1179,11 @@
         const role = {uid: planet.uid, server: planet.server};
         check.onclick = () => compareRecipes(role, toolArguments.language ?? "eng", batches, output);
         controls.append(check);
-        area.append(controls, output);
+        card.append(controls, output);
         if (toolArguments.crop || toolArguments.harvest) continue;
         const linked = Object.hasOwn(toolArguments.crafts_by_goal ?? {}, id);
         if (linked && !sameCounts(batches, toolArguments.crafts_by_goal[id])) {
-          area.append(element("p", "This visit uses different batches. Check the packing list below.", "source"));
+          card.append(element("p", "This visit uses different batches. Check the packing list below.", "source"));
         }
         const original = originalGoalCrafts?.[id] ?? saved[id];
         if (linked && original && !sameCounts(original, toolArguments.crafts_by_goal[id])) {
