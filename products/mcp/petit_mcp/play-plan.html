@@ -1335,7 +1335,7 @@
       bag.scrollIntoView({block: "start"});
     }
 
-    function offerPacking(output, role, goals) {
+    function offerPacking(output, role, goals, extras = null) {
       if (toolArguments.crop || toolArguments.harvest) return;
       const links = toolArguments.crafts_by_goal ?? {};
       const held = toolArguments.reserve_goal_ids ?? [];
@@ -1344,18 +1344,24 @@
         output.append(element("p", "This visit uses different batches. Check Recipes on open goals before changing what you keep.", "source"));
         return;
       }
-      if (ids.every(id => held.includes(id))) {
+      if (!extras && ids.every(id => held.includes(id))) {
         output.append(element("p", "Already on your packing list, even if skipped.", "source"));
         return;
       }
-      const keep = element("button", "Keep these batches before selling", "goal-choice");
+      const keep = element("button", extras ? "Keep list and goals before selling" : "Keep these batches before selling", "goal-choice");
       keep.type = "button";
       keep.onclick = () => {
         const before = {...role, crafts_by_goal: toolArguments.crafts_by_goal ?? null, reserve_goal_ids: held};
         const after = {...role, crafts_by_goal: {...links, ...goals}, reserve_goal_ids: [...new Set([...held, ...ids])]};
+        if (extras) {
+          before.crafts_before_sale = toolArguments.crafts_before_sale ?? null;
+          after.crafts_before_sale = combinedBatches(before.crafts_before_sale ?? {}, extras);
+        }
         choose("your packing list", after, plan => showPackingChange(plan, before));
       };
-      output.append(keep, element("p", "Recheck the sale with these batches even if you skip the goals. Other reservations and extra crafts still count. This visit only.", "source"));
+      const actions = element("div", "", "options");
+      actions.append(keep);
+      output.append(actions, element("p", "Recheck the sale with these batches even if you skip the goals. Other reservations and extra crafts still count. This visit only.", "source"));
     }
 
     function showGoalRecipes(plan, rows, planet) {
@@ -1633,23 +1639,53 @@
       return bid;
     }
 
-    function offerCookingReserve(cooking, role) {
-      if (toolArguments.harvest || toolArguments.crop) {
-        cooking.panel.append(element("p", "This visit prices a separate harvest. Start a bag sale to keep ingredients before selling.", "source"));
-        return;
+    function includeCookingGoals(cooking, plan, reserve, note) {
+      const saved = Object.entries(plan.saved_goal_crafts ?? {});
+      if (!saved.length) return;
+      const goals = [...openGoals(plan, plan.recommendations), ...(plan.skipped_goals ?? [])];
+      const picker = element("details", "", "cooking-goals");
+      const original = note.textContent;
+      const summary = element("summary", "Include saved goals");
+      const choices = element("fieldset", "", "goal-choice");
+      picker.append(summary, choices);
+      cooking.actions.before(picker);
+      choices.append(element("legend", "Add your list to these batches"));
+      for (const [id, batches] of saved) {
+        const goal = goals.find(row => row.goal_id === id);
+        const label = element("label", "");
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        const name = element("span", goal?.title ?? goal?.action ?? id);
+        name.append(element("span", Object.entries(batches).map(([slug, n]) => n + " × " + slug).join(", "), "source"));
+        label.append(box, name);
+        choices.append(label);
+        box.onchange = () => {
+          if (box.checked) cooking.selectedGoals.set(id, batches);
+          else cooking.selectedGoals.delete(id);
+          const count = cooking.selectedGoals.size;
+          summary.textContent = count ? "Saved goals included · " + count : "Include saved goals";
+          cooking.output.replaceChildren();
+          // With saved goals, offer packing only after confirming the batches in the current journal.
+          reserve.hidden = count > 0;
+          note.textContent = count ? "Your list is extra. Checking won’t change your visit." : original;
+        };
       }
+    }
+
+    function offerCookingReserve(cooking, role, plan) {
       const reserve = element("button", "Keep these before selling", "goal-choice");
-      reserve.type = "button";
       const note = element("p", "Replan with your assistant. These crafts add to any already planned. Only the remaining bag is priced.", "source");
-      reserve.onclick = () => {
-        const crafts = {...toolArguments.crafts_before_sale};
-        for (const [slug, amount] of Object.entries(cooking.quantities())) {
-          crafts[slug] = (crafts[slug] ?? 0) + amount;
-        }
-        choose("your cooking list", {...role, crafts_before_sale: crafts});
-      };
-      cooking.actions.append(reserve);
+      if (toolArguments.harvest || toolArguments.crop) {
+        note.textContent = "This visit prices a separate harvest. Start a bag sale to keep ingredients before selling.";
+      } else {
+        reserve.type = "button";
+        reserve.onclick = () => choose("your cooking list", {
+          ...role, crafts_before_sale: combinedBatches(toolArguments.crafts_before_sale ?? {}, cooking.quantities())
+        });
+        cooking.actions.append(reserve);
+      }
       cooking.actions.after(note);
+      includeCookingGoals(cooking, plan, reserve, note);
     }
 
     const noteCategories = ["creatures", "plants", "dishes", "furniture", "clothing", "miscellaneous"];
@@ -1759,7 +1795,7 @@
       const editable = Boolean(hostCapabilities.serverTools && toolArguments);
       const cooking = editable ? cookingList(role, language) : null;
       if (cooking) {
-        offerCookingReserve(cooking, role);
+        offerCookingReserve(cooking, role, plan);
         block.append(cooking.panel);
       }
       const pick = row.dish_to_check;

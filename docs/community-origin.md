@@ -294,6 +294,14 @@ For several recipes, use **Add to cooking list** on each dish, then **Check one 
 
 If the whole list comes up short, choose **Try 1 × Pear Tart** or another suggested quantity. The preview checks the bag again with the other dishes unchanged. Choose **Check original quantities** to go back, or **Use preview in cooking list** to change the temporary list before reserving ingredients. A preview from a saved goal leaves the goal alone.
 
+### Check a cooking list with saved goals
+
+In the play plan’s **Cook together** list, open **Include saved goals**, select a goal and choose **Check one bag for all**. Suppose you saved two pear tarts for a picnic and put two more on your list. The card checks four tarts against the same bag, along with any other dishes in the picnic or on your list.
+
+If the card offers **Try 1 extra × Pear Tart**, use it to check three tarts while keeping the two for your picnic. Choose **Use preview in cooking list** to change the extras, then check the bag again.
+
+For a bag sale, **Keep list and goals before selling** counts each selected goal once, even if you skip it. The list adds to any other extra crafts in this visit. **Undo packing change** restores the previous sale plan. Your saved goals and bag counts stay the same.
+
 When checking a sale, the play card can offer **Bake a snack · Buns from 2 to 1**. Choose it to reprice the bag with one batch for that goal. Other goals that use buns keep their quantities. The card offers this shortcut only when one change can cover the list without removing a dish. **Restore original batches** under the goal brings back its starting quantities. For extra crafts, use **Restore original crafts**. All these choices affect this visit alone.
 
 ## Run a development installation

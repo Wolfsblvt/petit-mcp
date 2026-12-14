@@ -429,10 +429,7 @@
 
     function savedBagCheck(planet, goals, title) {
       const count = Object.keys(goals).length;
-      const totals = Object.create(null);
-      for (const batches of Object.values(goals)) {
-        for (const [slug, n] of Object.entries(batches)) totals[slug] = (totals[slug] ?? 0) + n;
-      }
+      const totals = combinedBatches(...Object.values(goals));
       if (Object.keys(totals).length > 20) {
         return element("p", "Narrow your search to check up to 20 different recipes together.", "source");
       }

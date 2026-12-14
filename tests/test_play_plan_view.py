@@ -3716,6 +3716,78 @@ async def browser_specimen():
                     await frame.get_by_text("Look for Pear Tart.", exact=True).wait_for()
                     assert not await browse.count()
 
+                    # The temporary cooking list adds to saved batches, even when both use the same recipe.
+                    await page.evaluate("window.requests=[]")
+                    saved = {"picnic": {"pear-tart": 2, "toast": 1}}
+                    meal = {**proposed, "saved_goal_crafts": saved,
+                            "other_open_goals": [{"goal_id": "picnic", "title": "Breakfast by the pond"}],
+                            "recommendations": [milestone]}
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": meal})
+                    await frame.get_by_text("Pear Tart", exact=True).click()
+                    await frame.get_by_label("Crafts for Pear Tart", exact=True).fill("2")
+                    await add_tart.click()
+                    await selected.get_by_text("Include saved goals").click()
+                    picnic = selected.get_by_role("checkbox", name="Breakfast by the pond")
+                    await picnic.check()
+                    assert not await reserve.is_visible()
+                    await shared.click()
+                    request_id, args = await dish_request(1, "plan_crafting_session")
+                    assert args == {**role, "language": "eng", "goal_ids": ["picnic"], "crafts_by_recipe": extra}
+                    picnic_book = Journal(Path(state) / "picnic" / "companion.sqlite3")
+                    picnic_book.save_goal("picnic", "Breakfast by the pond", 3, None, False, crafts=saved["picnic"])
+                    picnic_book.record_ingredient(**role, item_id=pear["id"], quantity=4, observed_at=datetime.now(UTC))
+
+                    def picnic_recipe(slug, crafts, language):
+                        item = {"pear-tart": dish, "toast": toast}[slug]
+                        return {**item, "status": "ok", "requirements": [
+                            {"label": "Fruit", "quantity": crafts, "alternatives": [pear], "options_partial": False}]}
+
+                    async def picnic_call(operation, arguments):
+                        with patch.dict(os.environ, {"PETIT_STATE_DIR": str(picnic_book.path.parent)}), \
+                                patch("petit_mcp.recipes.plan", side_effect=picnic_recipe):
+                            return await operation(**arguments)
+
+                    trial = await picnic_call(plan_crafting_session, args)
+                    await deliver(id=request_id, result={"structuredContent": {**trial, "crafts_by_goal": {}}})
+                    await selected.get_by_text("Couldn’t confirm the saved batches", exact=False).wait_for()
+                    await shared.click()
+                    request_id, _ = await dish_request(2, "plan_crafting_session")
+                    await deliver(id=request_id, result={"structuredContent": trial})
+                    await selected.get_by_text("2 saved · 2 extra", exact=True).wait_for()
+                    await selected.get_by_text("1 saved", exact=True).wait_for()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await selected.get_by_role("button", name="Try 1 extra × Pear Tart").click()
+                    request_id, reduced = await dish_request(3, "plan_crafting_session")
+                    assert reduced == {**args, "crafts_by_recipe": {"pear-tart": 1}}
+                    smaller = await picnic_call(plan_crafting_session, reduced)
+                    await deliver(id=request_id, result={"structuredContent": smaller})
+                    await selected.get_by_text("Counted stacks cover this", exact=True).wait_for()
+                    await selected.get_by_text("2 saved · 1 extra", exact=True).wait_for()
+                    keep_both = selected.get_by_role("button", name="Keep list and goals before selling")
+                    assert not await keep_both.count()
+                    await selected.get_by_role("button", name="Use preview in cooking list").click()
+                    await selected.get_by_text("1 × Pear Tart", exact=True).wait_for()
+                    await shared.click()
+                    request_id, applied = await dish_request(4, "plan_crafting_session")
+                    assert applied == reduced
+                    await deliver(id=request_id, result={"structuredContent": smaller})
+                    await keep_both.click()
+                    request_id, pack = await dish_request(5, "what_should_i_do_next")
+                    assert pack == {**role, "minutes": 15, "crafts_by_goal": saved, "reserve_goal_ids": ["picnic"],
+                                    "crafts_before_sale": {"pear-tart": 1}}
+                    packed_picnic = await picnic_call(what_should_i_do_next, pack)
+                    assert packed_picnic["recorded_harvest"]["recipe_reserve"]["quantities"] == {pear["id"]: 4}
+                    await deliver(id=request_id, result={"structuredContent": packed_picnic})
+                    await bag.get_by_role("button", name="Undo packing change").click()
+                    request_id, undo = await dish_request(7, "what_should_i_do_next")
+                    assert undo == {**role, "minutes": 15, "crafts_before_sale": None, "crafts_by_goal": None,
+                                    "reserve_goal_ids": []}
+                    restored_picnic = await picnic_call(what_should_i_do_next, undo)
+                    assert restored_picnic["saved_goal_crafts"] == saved and not restored_picnic.get("recorded_harvest")
+                    await deliver(id=request_id, result={"structuredContent": restored_picnic})
+                    await page.wait_for_function("requests.length === 8")
+                    assert not await bag.get_by_role("button", name="Undo packing change").count()
+
                     # A recount replaces one stack. If the read fails, never offer the old sale or repeat the write.
                     role = {"uid": "82", "server": "garden"}
                     initial = {"crop.1": 9, "crop.2": 4}

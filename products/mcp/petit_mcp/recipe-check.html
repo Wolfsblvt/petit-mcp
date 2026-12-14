@@ -54,10 +54,27 @@
       }
     }
 
+    function combinedBatches(...lists) {
+      const totals = Object.create(null);
+      for (const batches of lists) {
+        for (const [slug, n] of Object.entries(batches)) totals[slug] = (totals[slug] ?? 0) + n;
+      }
+      return totals;
+    }
+
     function compareRecipes(role, language, batches, output, options = {}) {
       const {menu, goals, findStops, original = batches} = options;
-      const saved = goals && batches === original;
-      const args = saved ? {...role, language, goal_ids: Object.keys(goals)} : {...role, language, crafts_by_recipe: batches};
+      // On the menu, batches are additions. A goal-only comparison previews a replacement total.
+      const mixed = Boolean(menu && goals);
+      const saved = goals && (mixed || batches === original);
+      const totals = mixed ? combinedBatches(batches, ...Object.values(goals)) : batches;
+      if (Object.keys(totals).length > 20) {
+        output.textContent = "Choose up to 20 different recipes across the cooking list and saved goals.";
+        return;
+      }
+      const args = {...role, language};
+      if (saved) args.goal_ids = Object.keys(goals);
+      if (!saved || mixed) args.crafts_by_recipe = batches;
       if (findStops) args.find_stops = true;
       output.textContent = findStops ? "Finding gathering stops…" : "Checking your recorded bag…";
       callCardTool("plan_crafting_session", args, result => {
@@ -68,19 +85,20 @@
         }
         const stock = result?.stock_comparison;
         const dishes = result?.recipes ?? [];
-        const remaining = new Map(Object.entries(batches));
+        const remaining = new Map(Object.entries(totals));
         const count = remaining.size;
         for (const dish of dishes) {
           if (!remaining.has(dish.slug) || remaining.get(dish.slug) !== dish.crafts ||
-              (menu && menu.recipes.get(dish.slug)?.recipe_id !== dish.recipe_id)) break;
+              (menu?.recipes.has(dish.slug) && menu.recipes.get(dish.slug).recipe_id !== dish.recipe_id)) break;
           remaining.delete(dish.slug);
         }
         if (result?.status !== "ok" || !samePlanet(stock?.role, role) ||
-            dishes.length !== count || remaining.size) {
+            dishes.length !== count || remaining.size || (mixed && !sameCounts(result.extra_crafts, batches))) {
           output.textContent = "Couldn’t confirm the whole list for this planet. Check the dishes and try again.";
           return;
         }
         showComparison(output, stock);
+        const actions = element("div", "", "options");
         if (batches !== original) {
           const back = element("button", "Check original quantities", "goal-choice");
           back.type = "button";
@@ -90,27 +108,40 @@
             const use = element("button", "Use preview in cooking list", "goal-choice");
             use.type = "button";
             use.onclick = () => menu.apply(batches);
-            output.append(use);
+            actions.append(use);
           }
-          output.append(back);
+          actions.append(back);
         }
-        if (stock.smaller_batches?.length) output.append(element("p", "Try changing one quantity. The rest stay the same."));
+        if (stock.smaller_batches?.length) output.append(element("p", mixed
+          ? "Try fewer extras and keep the saved batches." : "Try changing one quantity. The rest stay the same."));
         for (const option of stock.smaller_batches ?? []) {
           const dish = dishes.find(row => row.slug === option.slug);
           if (!dish || !Number.isSafeInteger(option.crafts) || option.crafts < 1 || option.crafts >= dish.crafts) continue;
-          const preview = element("button", "Try " + option.crafts + " × " + (dish.name || dish.slug), "goal-choice");
+          const amount = mixed ? option.extra_crafts : option.crafts;
+          if (mixed && (!Number.isSafeInteger(amount) || amount < 1 ||
+              dish.crafts - option.crafts !== batches[dish.slug] - amount)) continue;
+          const preview = element("button", "Try " + amount + (mixed ? " extra × " : " × ") + (dish.name || dish.slug), "goal-choice");
           preview.type = "button";
-          preview.onclick = () => compareRecipes(role, language, {...batches, [dish.slug]: option.crafts},
+          preview.onclick = () => compareRecipes(role, language, {...batches, [dish.slug]: amount},
             output, {menu, goals, original});
-          output.append(preview);
+          actions.append(preview);
         }
+        if (actions.childElementCount) output.append(actions);
         for (const dish of dishes) {
           output.append(element("h2", dish.crafts + " × " + (dish.name || dish.slug)));
+          if (mixed) {
+            const extra = Object.hasOwn(batches, dish.slug) ? batches[dish.slug] : 0;
+            const kept = dish.crafts - extra;
+            const parts = [kept && kept + " saved", extra && extra + " extra"].filter(Boolean);
+            output.append(element("p", parts.join(" · "), "source"));
+          }
           appendSlots(output, stock, dish.requirements);
         }
         finishComparison(output, result.gathering, dishes,
           stops => compareRecipes(role, language, batches, output, {menu, goals, findStops: stops, original}));
-        if (saved && toolName === "what_should_i_do_next") offerPacking(output, role, goals);
+        if (saved && batches === original && toolName === "what_should_i_do_next") {
+          offerPacking(output, role, goals, mixed ? batches : null);
+        }
       });
     }
     </script>

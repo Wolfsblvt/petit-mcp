@@ -9,6 +9,10 @@
       .cooking-list { margin-top: .75rem; border-block: 1px solid var(--rule); padding-bottom: .6rem; }
       .cooking-list fieldset .options { justify-content: space-between; align-items: center; margin-bottom: .5rem; }
       .cooking-list fieldset span { flex: 1 1 8rem; }
+      .cooking-list .cooking-goals { margin: .5rem 0 .85rem; }
+      .cooking-goals label { display: flex; align-items: center; gap: .55rem; min-height: 44px; cursor: pointer; }
+      .cooking-goals input { width: 1.15rem; height: 1.15rem; flex-shrink: 0; accent-color: var(--leaf); }
+      .cooking-goals .source { display: block; }
     </style>
     <script>
     const leadLabels = {recipe_link: "Cooking link", ingredient_label: "Ingredient label only",
@@ -30,6 +34,7 @@
     // The list lives only in this tool result. Paging the menu keeps the same list.
     function cookingList(role, language) {
       const recipes = new Map();
+      const selectedGoals = new Map();
       const panel = element("section", "", "cooking-list");
       panel.hidden = true;
       const title = element("h2", "Cook together");
@@ -38,7 +43,9 @@
       const actions = element("div", "", "options");
       const check = element("button", "Check one bag for all", "goal-choice");
       check.type = "button";
-      check.onclick = () => compareRecipes(role, language, quantities(), output, {menu: {recipes, apply}});
+      check.onclick = () => compareRecipes(role, language, quantities(), output, {
+        menu: {recipes, apply}, goals: selectedGoals.size ? Object.fromEntries(selectedGoals) : null
+      });
       actions.append(check);
       const output = element("div", "");
       output.setAttribute("role", "status");
@@ -82,7 +89,7 @@
         return Object.fromEntries([...recipes].map(([slug, dish]) => [slug, dish.crafts]));
       }
 
-      return {panel, actions, update, quantities};
+      return {panel, actions, update, quantities, selectedGoals, output};
     }
 
     function batchView(dish, role, menu, lead, cooking) {
