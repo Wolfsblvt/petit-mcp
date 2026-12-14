@@ -12,9 +12,9 @@ public struct CreatureGuide: Decodable, Sendable {
     }
     private struct Field: Decodable, Sendable { let label, value: [String: String] }
 
-    public enum Season: String, Sendable, CaseIterable { case spring, summer, autumn, winter }
-    public enum Weather: String, Sendable, CaseIterable { case rain, snow, dry }
-    public enum Biome: String, Sendable, CaseIterable {
+    public enum Season: String, Codable, Sendable, CaseIterable { case spring, summer, autumn, winter }
+    public enum Weather: String, Codable, Sendable, CaseIterable { case rain, snow, dry }
+    public enum Biome: String, Codable, Sendable, CaseIterable {
         case starsea = "planetoid.starsea"
         case hexia = "planetoid.hexia"
         case tafa = "planetoid.tafa"
@@ -29,7 +29,7 @@ public struct CreatureGuide: Decodable, Sendable {
     }
     public enum Fit: String, Sendable { case possible = "Check here", unknown = "Check conditions", outside = "Outside your conditions" }
 
-    public struct Conditions: Hashable, Sendable {
+    public struct Conditions: Codable, Hashable, Sendable {
         public var season: Season?
         public var weather: Weather?
         public var hour: Int?
@@ -132,10 +132,10 @@ public struct CreatureGuide: Decodable, Sendable {
         }
     }
 
-    public enum Shadow: String, CaseIterable, Sendable { case small = "Small", medium = "Medium", large = "Large" }
+    public enum Shadow: String, Codable, CaseIterable, Sendable { case small = "Small", medium = "Medium", large = "Large" }
 
     /// What a player noticed. Neither a name nor a saved collection entry is required.
-    public struct Sighting: Hashable, Sendable {
+    public struct Sighting: Codable, Hashable, Sendable {
         public var habitat: String
         public var shadow: Shadow?
         public var conditions: Conditions
@@ -146,7 +146,12 @@ public struct CreatureGuide: Decodable, Sendable {
             self.conditions = conditions
         }
 
-        private var clues: String {
+        var valid: Bool {
+            !habitat.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+                conditions.hour.map { (0...23).contains($0) } != false
+        }
+
+        public var clues: String {
             var parts = [CreatureGuide.habitatTitle(habitat)]
             if let shadow { parts.append(shadow.rawValue + " shadow") }
             return (parts + conditions.labels).joined(separator: " · ")
@@ -157,6 +162,7 @@ public struct CreatureGuide: Decodable, Sendable {
         /// Preserve only the player's observations, even after revealing catalogue names.
         public func goal() -> PlayGoal {
             var draft = PlayGoal(title: "Revisit a sighting · " + CreatureGuide.habitatTitle(habitat))
+            draft.sighting = self
             draft.setBookmark(clues)
             return draft
         }

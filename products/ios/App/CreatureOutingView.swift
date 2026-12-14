@@ -204,6 +204,19 @@ private struct CreatureConditionsView: View {
     }
 }
 
+/// A fresh check starts with the original clues. Exploring another hour leaves the saved goal intact.
+struct SavedSightingLink: View {
+    let sighting: CreatureGuide.Sighting
+    let scope: PlayGoalScope
+    let sample: Bool
+
+    var body: some View {
+        NavigationLink("Check saved clues") {
+            CreatureSightingView(journal: nil, scope: scope, sample: sample, initial: sighting)
+        }
+    }
+}
+
 /// A clue can become a play-plan draft without claiming that the player identified a creature.
 struct CreatureSightingView: View {
     let journal: PlayGoalJournal?
@@ -233,11 +246,14 @@ struct CreatureSightingView: View {
     var body: some View {
         List {
             if let directory {
-                let habitats = Set(directory.compactMap(\.habitat)).sorted()
+                let habitats = Set(directory.compactMap(\.habitat))
                 Section {
                     Picker("Habitat", selection: $sighting.habitat) {
                         Text("Choose a place").tag("")
-                        ForEach(habitats, id: \.self) { Text(CreatureGuide.habitatTitle($0)).tag($0) }
+                        if !sighting.habitat.isEmpty && !habitats.contains(sighting.habitat) {
+                            Text(CreatureGuide.habitatTitle(sighting.habitat) + " · No longer listed").tag(sighting.habitat)
+                        }
+                        ForEach(habitats.sorted(), id: \.self) { Text(CreatureGuide.habitatTitle($0)).tag($0) }
                     }
                     .accessibilityIdentifier("sighting-habitat")
                     if !sighting.habitat.isEmpty {

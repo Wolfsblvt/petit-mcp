@@ -62,6 +62,9 @@ struct PlayPlanView: View {
                                 Text(bookmark.savedAt, style: .relative).font(.caption).foregroundStyle(.secondary)
                             }
                         }.buttonStyle(.plain).accessibilityIdentifier("latest-bookmark")
+                        if let sighting = recent.sighting {
+                            SavedSightingLink(sighting: sighting, scope: scope, sample: sample)
+                        }
                         if scope.role != nil, recent.recipe != nil || recent.giftVisit != nil {
                             GoalBagLink(goal: recent, journal: journal, scope: scope, sample: sample,
                                         countsChanged: { self.plan = $0 })
@@ -154,6 +157,9 @@ struct PlayPlanView: View {
                             }
                             if let bookmark = goal.bookmark {
                                 Text(bookmark.text).lineLimit(2).foregroundStyle(.secondary)
+                            }
+                            if let sighting = goal.sighting, sighting.clues != goal.bookmark?.text {
+                                Text(sighting.clues).font(.footnote).foregroundStyle(.secondary)
                             }
                             if let note = goal.note { Text(note).lineLimit(2).foregroundStyle(.secondary) }
                             Text("Priority \(goal.priority)/5 · " + (goal.minutes.map { "\($0) min" } ?? "No estimate"))
@@ -410,6 +416,18 @@ struct PlayGoalEditor: View {
                 TextField("Note for this goal", text: $note, axis: .vertical)
                     .accessibilityIdentifier("play-goal-note")
                 Toggle("Completed", isOn: $goal.completed)
+                if let sighting = goal.sighting {
+                    Section("Saved sighting") {
+                        Text(sighting.clues)
+                        if existing {
+                            SavedSightingLink(sighting: sighting, scope: scope, sample: sample)
+                        }
+                        Button("Remove clues from goal") {
+                            if bookmark == sighting.clues { bookmark = "" }
+                            goal.sighting = nil
+                        }
+                    }
+                }
                 if let visit = goal.giftVisit {
                     Section("Gift for " + visit.neighborName) {
                         LabeledContent("Bring", value: visit.giftName)

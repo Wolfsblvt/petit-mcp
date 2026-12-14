@@ -29,6 +29,8 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     private(set) var packingFinishedAt: Date?
     public var recipe: SavedRecipe?
     public var giftVisit: SavedGiftVisit?
+    /// Keep the observation separate from the player's editable "where I left it" text.
+    public var sighting: CreatureGuide.Sighting?
 
     public var packingItems: [RecipeIngredient] {
         if let giftVisit { return [giftVisit.item] }
@@ -189,7 +191,7 @@ public struct PlayGoals: Codable, Equatable, Sendable {
         let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
         return goals.filter { goal in
             guard !words.isEmpty else { return true }
-            let fields: [String?] = [goal.title, goal.note, goal.bookmark?.text, goal.recipe?.title,
+            let fields: [String?] = [goal.title, goal.note, goal.bookmark?.text, goal.sighting?.clues, goal.recipe?.title,
                                      goal.giftVisit?.neighborName]
             let items = goal.packingItems
             return words.allSatisfy { word in
@@ -564,6 +566,7 @@ public actor PlayGoalJournal {
         var edited = goal
         edited.title = goal.title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !edited.title.isEmpty, (1...5).contains(edited.priority),
+              edited.sighting?.valid != false,
               edited.minutes.map({ (1...1440).contains($0) }) != false else { throw InputError.invalidGoal }
         return try update(scope) { plan in
             if let index = plan.goals.firstIndex(where: { $0.id == edited.id }) { plan.goals[index] = edited }

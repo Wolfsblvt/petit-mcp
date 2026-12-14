@@ -3,6 +3,38 @@ import PlanetCore
 import XCTest
 
 final class PlayGoalTests: XCTestCase {
+    func testSavedSightingSurvivesTransferAndChangingTheBookmark() async throws {
+        let report = CreatureGuide.Sighting(habitat: "InlandRiver", shadow: .small,
+            conditions: .init(season: .spring, weather: .rain, hour: 0, biome: .hexia))
+        var goal = report.goal()
+        goal.title = "Look near the bridge"
+        let journal = PlayGoalJournal()
+        try await journal.save(goal, in: .personal)
+        _ = try await journal.change(.save, title: goal.title, bookmark: "Try the other bank", in: .personal)
+        let bytes = try await journal.exportPlan(in: .personal)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let destination = PlayGoalJournal(file: file)
+        let preview = try await destination.previewPlan(bytes, in: .personal)
+        _ = try await destination.restore(preview)
+        let reopened = try await PlayGoalJournal(file: file).read(.personal)
+        let match = try XCTUnwrap(reopened.findGoals("bridge bank rain Hexia").first)
+        XCTAssertEqual(match.sighting, report)
+        XCTAssertEqual(match.bookmark?.text, "Try the other bank")
+        XCTAssertTrue(reopened.collectionNotes.isEmpty)
+        var detached = match
+        detached.sighting = nil
+        let edited = try await destination.save(detached, in: .personal)
+        XCTAssertTrue(edited.findGoals("Hexia").isEmpty)
+        XCTAssertEqual(edited.latestOpenBookmark?.bookmark, match.bookmark)
+        let invalid = String(decoding: bytes, as: UTF8.self)
+            .replacingOccurrences(of: #""hour":0"#, with: #""hour":24"#)
+        do {
+            _ = try await destination.previewPlan(Data(invalid.utf8), in: .personal)
+            XCTFail("An invalid clock hour should not reach the clue picker")
+        } catch PlayPlanFileError.unreadable {}
+    }
+
     func testBookmarkRecencySurvivesEditsCompletionAndRelaunchWithoutChangingTheVisit() async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: file) }

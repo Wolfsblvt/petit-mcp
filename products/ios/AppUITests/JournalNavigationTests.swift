@@ -2100,6 +2100,8 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testRevealASightingAndTakeOneNameBackWithoutRecordingIt() {
+        executionTimeAllowance = 300
+        continueAfterFailure = false
         let app = XCUIApplication()
         openSamplePlanet(in: app)
         app.buttons["View Omnidex progress"].tap()
@@ -2136,6 +2138,19 @@ final class JournalNavigationTests: XCTestCase {
         choose.tap()
         XCTAssertTrue(app.buttons["Look for Blue fin"].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertFalse(app.staticTexts["Sample Bend"].exists)
+        goBack(in: app)
+        goBack(in: app)
+        goBack(in: app)
+        XCTAssertTrue(app.navigationBars["Sample planet"].waitForExistence(timeout: 8))
+        openJournalRow("Plan this planet visit", in: app)
+        let check = app.buttons["Check saved clues"]
+        XCTAssertTrue(check.waitForExistence(timeout: 8), app.debugDescription)
+        check.tap()
+        XCTAssertTrue(reveal.waitForExistence(timeout: 8))
+        XCTAssertFalse(keep.exists)
+        XCTAssertFalse(app.staticTexts["Blue fin"].exists)
+        reveal.tap()
+        XCTAssertTrue(app.staticTexts["Blue fin"].waitForExistence(timeout: 8), app.debugDescription)
     }
 
     func testPlanASampleCreatureOutingFromAName() {

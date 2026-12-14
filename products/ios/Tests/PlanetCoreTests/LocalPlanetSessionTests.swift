@@ -398,6 +398,22 @@ final class LocalPlanetSessionTests: XCTestCase {
         await session.close()
     }
 
+    func testFindSavedCluesAfterLeavingANewNote() async throws {
+        let journal = PlayGoalJournal()
+        var goal = CreatureGuide.Sighting(habitat: "InlandRiver", shadow: .small).goal()
+        goal.title = "Bridge"
+        try await journal.save(goal, in: .personal)
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
+        let catalogue = try await session.catalogue()
+        _ = try await catalogue.reply("change_play_goal", argumentsJSON:
+            #"{"action":"save","title":"Bridge","bookmark":"Start downstream"}"#)
+        let hit = try await session.reply("list_play_goals", goalQuery: "bridge river downstream")
+        XCTAssertEqual(hit.goal?.id, goal.id)
+        XCTAssertTrue(hit.text.contains("Saved sighting: Inland river · Small shadow"), hit.text)
+        XCTAssertTrue(hit.text.contains("Start downstream"))
+        await session.close()
+    }
+
     func testRememberAStepAndFindItAcrossTitleNoteAndBookmarkOnlyOnThisPlanet() async throws {
         let journal = PlayGoalJournal()
         let role = PlanetReading.Role(uid: "1", server: "fixture")

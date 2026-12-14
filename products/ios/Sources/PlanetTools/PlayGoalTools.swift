@@ -23,7 +23,7 @@ enum PlayGoalTools {
     static let list = Tool(name: "list_play_goals", title: "Which goals have I saved?",
                            description: "Recall where the player left off. Find open and completed goals in this plan with IDs, notes and estimates, newest bookmarks first. Use plan_play_session for visit order.",
                            inputSchema: ["type": "object", "additionalProperties": false, "properties": [
-                               "query": ["type": "string", "description": "Words from a title, bookmark, note, recipe, ingredient, gift or Neighbor, or an exact catalogue item ID. Omit to list all goals."]
+                               "query": ["type": "string", "description": "Words from a title, bookmark, sighting, note, recipe, ingredient, gift or Neighbor, or an exact catalogue item ID. Omit to list all goals."]
                            ]],
                            annotations: .init(readOnlyHint: true, openWorldHint: false))
     static let change = Tool(name: "change_play_goal", title: "Change a play goal",
@@ -108,7 +108,8 @@ enum PlayGoalTools {
             let date = interactive ? mark.savedAt.formatted(date: .abbreviated, time: .omitted) : mark.savedAt.ISO8601Format()
             return "\nWhere you left it (\(date)): " + mark.text
         } ?? ""
-        return bookmark + (goal.note.map { "\nYour note: " + $0 } ?? "")
+        let sighting = goal.sighting.map { "\nSaved sighting: " + $0.clues } ?? ""
+        return bookmark + (goal.note.map { "\nYour note: " + $0 } ?? "") + sighting
     }
 
     static func describe(_ goal: PlayGoal) -> String {
