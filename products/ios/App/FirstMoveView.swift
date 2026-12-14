@@ -228,7 +228,15 @@ private struct FirstMoveDetails<Controls: View>: View {
         }
     }
 
-    @ViewBuilder private func resumeBookmark(in visit: PlayGoals, agenda: PlayAgenda) -> some View {
+    @ViewBuilder private func savedClue(for goal: PlayGoal, scope: PlayGoalScope) -> some View {
+        if let sighting = goal.sighting {
+            SavedSightingLink(sighting: sighting, scope: scope, sample: sample)
+                .accessibilityHint("Checks the clues for “\(goal.title)” without changing this visit.")
+                .disabled(updating)
+        }
+    }
+
+    @ViewBuilder private func resumeBookmark(in visit: PlayGoals, agenda: PlayAgenda, scope: PlayGoalScope) -> some View {
         if let offer = visit.bookmarkOffer(in: agenda, preferring: firstGoalID) {
             Button {
                 if offer.needsTime {
@@ -250,6 +258,9 @@ private struct FirstMoveDetails<Controls: View>: View {
             .accessibilityIdentifier("resume-bookmark")
             .accessibilityHint("Tries this goal first for this visit only.")
             .disabled(updating)
+            if !agenda.selected.contains(where: { $0.id == offer.goal.id }) {
+                savedClue(for: offer.goal, scope: scope)
+            }
         }
     }
 
@@ -305,7 +316,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     firstChoice(in: visit, agenda: agenda)
-                    if !choosingFirst { resumeBookmark(in: visit, agenda: agenda) }
+                    if !choosingFirst { resumeBookmark(in: visit, agenda: agenda, scope: saved.scope) }
                     let lead = shop?.watchLead(at: now, minutes: Int(visitMinutes) ?? saved.plan.minutes, agenda: agenda)
                     if let lead { priceTargets(saved, at: now, lead: lead) }
                     let focus = visitFocus ?? saved.plan.collectionFocus ?? .nearestFinish
@@ -317,6 +328,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                     let firstPackingID = agenda.packingGoals.first?.id
                     ForEach(Array(advice.prefix(agenda.selected.count).enumerated()), id: \.offset) { index, line in
                         Text(line).font(index == 0 ? .headline : .body).textSelection(.enabled)
+                        savedClue(for: agenda.selected[index], scope: saved.scope)
                         if agenda.selected[index].id == firstPackingID {
                             RecipeIngredientLink(agenda: agenda, journal: goals, scope: saved.scope, sample: sample) { updated in
                                 self.saved?.plan = updated
