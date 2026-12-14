@@ -46,6 +46,18 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
         return recipe?.ingredientChoices ?? []
     }
 
+    /// What an open goal asked the player to pack. A rename is harmless, a new gift is a different choice.
+    public enum PackingTarget: Hashable, Sendable {
+        case recipe(slug: String)
+        case gift(neighbor: String, item: String)
+    }
+
+    public var packingTarget: PackingTarget? {
+        guard isOpen else { return nil }
+        if let giftVisit { return .gift(neighbor: giftVisit.neighborSlug, item: giftVisit.giftID) }
+        return recipe.map { .recipe(slug: $0.slug) }
+    }
+
     public var marketIDs: [String: String]? { giftVisit?.marketIDs ?? recipe?.marketIDs }
 
     /// Keep a saved recipe or gift recognizable even after the player renames the goal.

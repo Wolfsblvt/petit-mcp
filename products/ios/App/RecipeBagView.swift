@@ -29,6 +29,7 @@ struct RecipeBagView: View {
     let sample: Bool
     var countsChanged: ((PlayGoals) -> Void)? = nil
     var include: [UUID] = []
+    var expectedTarget: PlayGoal.PackingTarget? = nil
     @State private var plan: PlayGoals?
     @State private var crafts = "1"
     @State private var error: String?
@@ -48,7 +49,11 @@ struct RecipeBagView: View {
         }
     }
 
-    private var primary: PlayGoal? { plan?.goals.first { $0.id == goalID } }
+    private var primary: PlayGoal? {
+        guard let goal = plan?.goals.first(where: { $0.id == goalID }) else { return nil }
+        if let expectedTarget, goal.packingTarget != expectedTarget { return nil }
+        return goal
+    }
 
     var body: some View {
         List {
@@ -158,8 +163,10 @@ struct RecipeBagView: View {
                         .accessibilityIdentifier("ingredient-" + item.id)
                     }
                 }
-            } else if plan != nil { Text("Reopen the plan to choose a current goal.") }
-            else if error == nil { ProgressView("Opening bag…") }
+            } else if plan != nil {
+                Text(expectedTarget == nil ? "Reopen the plan to choose a current goal."
+                     : "This goal or its packing list changed. Go back and open the current plan to check what to bring.")
+            } else if error == nil { ProgressView("Opening bag…") }
             if let error { Text(error) }
         }
         .navigationTitle(primary?.recipe?.title ?? primary?.giftVisit?.giftName ?? "Packing")

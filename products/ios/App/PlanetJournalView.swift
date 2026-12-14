@@ -316,8 +316,18 @@ struct JournalImportButton: View {
     }
 }
 
+private extension PlayGoal.PackingTarget {
+    func bagLabel(for title: String) -> String {
+        switch self {
+        case .recipe: return "Check ingredients for “\(title)”"
+        case .gift: return "Check the gift for “\(title)”"
+        }
+    }
+}
+
 private enum SavedGoalAction {
     case edit, visit, ask
+    case bag(PlayGoal.PackingTarget)
 
     @MainActor @ViewBuilder
     func destination(for match: SavedGoalMatch, readings: [PlanetReading]) -> some View {
@@ -328,6 +338,8 @@ private enum SavedGoalAction {
             FirstMoveView(goals: .device, scope: match.scope, cards: readings, sample: false, firstGoalID: match.goal.id)
         case .ask:
             PlanetChat(scope: match.scope, cards: readings, goals: .device, savedGoal: match.goal)
+        case .bag(let target):
+            RecipeBagView(goalID: match.goal.id, journal: .device, scope: match.scope, sample: false, expectedTarget: target)
         }
     }
 }
@@ -374,6 +386,12 @@ private struct SavedGoalSearch: View {
                                 if match.goal.completed { Text("Completed").font(.caption.bold()) }
                                 if match.goal.isPutAway { Text("Put away").font(.caption.bold()) }
                             }
+                        }
+                        if let planet, let target = match.goal.packingTarget {
+                            NavigationLink(target.bagLabel(for: match.goal.title)) {
+                                destination(for: match, action: .bag(target))
+                            }
+                            .accessibilityHint(planet.title)
                         }
                         if match.goal.isOpen {
                             NavigationLink("Try first in a new visit") {
@@ -1373,6 +1391,11 @@ struct JournalAnswerLinks: View {
         if !used.isDisjoint(with: ["get_recorded_wallet", "plan_play_session", "list_play_goals", "list_saved_tasks",
                                    "add_saved_task", "save_daily_tasks", "set_saved_task_done", "change_play_goal", "plan_neighbor_gift"]) {
             ForEach(goalLinks.filter { $0.scope == scope }) { link in
+                if let target = link.packingTarget {
+                    NavigationLink(target.bagLabel(for: link.title)) {
+                        RecipeBagView(goalID: link.id, journal: goals, scope: scope, sample: sample, expectedTarget: target)
+                    }
+                }
                 NavigationLink("Open “\(link.title)”") {
                     PlayPlanView(journal: goals, scope: scope, sample: sample, readings: cards,
                                  openedFromAnswer: true, requestedGoalID: link.id)

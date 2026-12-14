@@ -300,12 +300,25 @@ final class NeighborGuideTests: XCTestCase {
         _ = try await journal.change(.save, title: "Afternoon round", id: first.id, priority: 5, minutes: 8, in: scope)
         XCTAssertEqual(answer.goal?.id, first.id)
         XCTAssertEqual(answer.goal?.scope, scope)
+        XCTAssertEqual(answer.goal?.packingTarget, .gift(neighbor: "orchard-friend", item: "sample.1"))
         let again = try await session.giftVisitReply(neighborSlug: "orchard-friend", giftID: "sample.1")
         XCTAssertEqual(again.goal?.id, first.id)
         XCTAssertEqual(again.goal?.title, "Afternoon round")
+        XCTAssertEqual(again.goal?.packingTarget, answer.goal?.packingTarget)
         let repeated = try await journal.read(scope).goals
         XCTAssertEqual(repeated.first?.giftVisit, first.giftVisit)
         _ = try await session.planGiftVisit(neighborSlug: "orchard-friend", giftID: "sample.3")
+        let changed = try await session.reply("list_play_goals", goalID: first.id.uuidString)
+        XCTAssertEqual(changed.goal?.packingTarget, .gift(neighbor: "orchard-friend", item: "sample.3"))
+        let current = try await journal.read(scope)
+        let replacement = try XCTUnwrap(current.goals.first)
+        XCTAssertNotEqual(replacement.packingTarget, answer.goal?.packingTarget)
+        XCTAssertEqual(replacement.packingTarget, changed.goal?.packingTarget)
+        var closed = replacement
+        closed.isPutAway = true
+        XCTAssertNil(closed.packingTarget)
+        closed.completed = true
+        XCTAssertNil(closed.packingTarget)
         do {
             _ = try await session.planGiftVisit(neighborSlug: "orchard-friend", giftID: "unlisted")
             XCTFail("An unlisted gift cannot be saved from the catalogue.")

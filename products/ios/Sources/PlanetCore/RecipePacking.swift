@@ -115,7 +115,7 @@ extension PlayAgenda {
 extension PlayGoals {
     /// Share one bag across a search result without changing which goals are scheduled.
     public func packingForMatches(_ matches: [PlayGoal]) -> (goals: [PlayGoal], step: String)? {
-        let open = matches.filter { $0.isOpen && ($0.recipe != nil || $0.giftVisit != nil) }
+        let open = matches.filter { $0.packingTarget != nil }
         guard open.count > 1 else { return nil }
         let orders = open.filter { $0.recipe != nil }.map { ($0.id, 1) }
         let gifts = open.filter { $0.giftVisit != nil }.map(\.id)

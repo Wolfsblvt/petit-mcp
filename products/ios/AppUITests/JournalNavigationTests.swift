@@ -1364,6 +1364,25 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(wheat.waitForExistence(timeout: 10), app.debugDescription)
         for _ in 0..<3 where !wheat.isHittable { app.swipeUp() }
         XCTAssertTrue(wheat.isHittable)
+        goBack(in: app)
+        XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 10))
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(latest.waitForExistence(timeout: 10))
+        openJournalRow("Ask about “Orchard picnic”", in: app)
+        let offline = app.buttons["Check this goal offline"]
+        XCTAssertTrue(offline.waitForExistence(timeout: 10), app.debugDescription)
+        offline.tap()
+        let bag = app.buttons["Check ingredients for “Orchard picnic”"]
+        XCTAssertTrue(bag.waitForExistence(timeout: 10), app.debugDescription)
+        for _ in 0..<3 where !bag.isHittable { app.swipeUp() }
+        XCTAssertTrue(bag.isHittable, app.debugDescription)
+        bag.tap()
+        XCTAssertTrue(wheat.waitForExistence(timeout: 10), app.debugDescription)
+        for _ in 0..<3 where !wheat.isHittable { app.swipeUp() }
+        XCTAssertTrue(wheat.isHittable, app.debugDescription)
+        wheat.tap()
+        XCTAssertTrue(units.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(units.value as? String, "4")
     }
 
     func testLeaveABookmarkAndRecoverItFromTheSameSamplePlanet() {
