@@ -19,6 +19,12 @@ Start with a sample planet or plan a few minutes on your own. The journal works 
 
 The three sample readings and your practice checklist stay separate from your own history. Leaving the sample discards your edits. Once you save or import a personal reading, the sample link moves beside **My play plan**.
 
+### Try a 15-minute visit
+
+On the sample planet, tap **Try a 15-minute visit**. If the plan has no goals, tap **Try two sample goals** to fit watering the pear trees (5 minutes) and picking fruit (10 minutes) into the visit.
+
+Tap **Finish and plan for 10 min** after watering. The planner leaves enough time to pick fruit. **Undo finish** brings watering back and restores the 15 minutes. You can also try picking fruit first or change either estimate for just this visit. Returning to the sample planet keeps your practice goals until you leave the planet.
+
 ## Explore the guides
 
 | I want to… | Open |
@@ -33,6 +39,8 @@ The three sample readings and your practice checklist stay separate from your ow
 | Change accounts, export a plan or remove saved data | [Manage saved data](saved-data.md#switch-accounts-or-remove-local-data) |
 
 ## Plan the first move on your phone
+
+From a saved planet, tap **What should I do first?** to plan with that planet’s readings and goals. Opening the planner from the journal home also lets you switch plans.
 
 Open **What should I do first?** on the journal home screen for a recommendation that works offline. After you save a Planet Card or import readings for one planet, the shortcut shows its UID, region and source. Tap it to start with that planet’s plan. With just one saved planet, the shortcut still names and opens it after a restart. With several, it starts on the device plan after a restart or a multi-planet import. Reviewing saved data keeps your selection. Deleting a planet removes it from the choices. The **Plan** menu lets you choose any saved planet or your device plan. Enter the minutes you have today to try a shorter or longer visit. Leaving the field empty uses your saved budget. A planet with a dated Omnidex reading can suggest which category to visit.
 

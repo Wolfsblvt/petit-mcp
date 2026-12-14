@@ -56,24 +56,40 @@ struct FirstMoveView: View {
         }
     }
 
-    let files: DeviceJournal
-    let cards: DeviceJournal
+    private let goals: PlayGoalJournal
+    private let sample: Bool
+    private let readings: @MainActor (Planet?) async throws -> (PlayGoalScope, [PlanetReading])
     private let planets: [Planet]
     @State private var planet: Planet?
     @State private var visitMinutes = ""
     @FocusState private var editingMinutes: Bool
 
     init(files: DeviceJournal, cards: DeviceJournal, planets: [Planet], initial: Planet?, minutes: String = "") {
-        self.files = files
-        self.cards = cards
+        goals = .device
+        sample = false
+        readings = { choice in
+            guard let choice else { return (.personal, []) }
+            let journal = choice.origin == .planetCard ? cards : files
+            let scope = PlayGoalScope(journalID: try await journal.journalID(), role: choice.role)
+            return (scope, try await journal.readings(for: choice.role))
+        }
         self.planets = planets
         _planet = State(initialValue: initial)
         _visitMinutes = State(initialValue: minutes)
     }
 
+    /// Stay in the open timeline, including its in-memory sample journal.
+    init(goals: PlayGoalJournal, scope: PlayGoalScope, cards: [PlanetReading], sample: Bool) {
+        self.goals = goals
+        self.sample = sample
+        planets = []
+        readings = { _ in (scope, cards) }
+        _visitMinutes = State(initialValue: sample ? "15" : "")
+    }
+
     var body: some View {
-        FirstMoveDetails(journal: planet?.origin == .planetCard ? cards : files,
-                         role: planet?.role, visitMinutes: $visitMinutes) {
+        FirstMoveDetails(goals: goals, sample: sample, readings: { try await readings(planet) },
+                         visitMinutes: $visitMinutes) {
             Section {
                 if !planets.isEmpty {
                     Picker("Plan", selection: $planet) {
@@ -86,11 +102,12 @@ struct FirstMoveView: View {
                 TextField("Minutes for this visit", text: $visitMinutes)
                     .keyboardType(.numberPad).focused($editingMinutes)
             } footer: {
-                Text("Leave the time empty to use this plan’s saved budget.")
+                Text(sample ? "Practice on the sample planet. Leaving the planet discards these changes."
+                            : "Leave the time empty to use this plan’s saved budget.")
             }
         }
         .id(planet)
-        .navigationTitle("First move")
+        .navigationTitle(sample ? "Sample visit" : "First move")
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
@@ -101,8 +118,9 @@ struct FirstMoveView: View {
 }
 
 private struct FirstMoveDetails<Controls: View>: View {
-    let journal: DeviceJournal
-    let role: PlanetReading.Role?
+    let goals: PlayGoalJournal
+    let sample: Bool
+    let readings: @MainActor () async throws -> (PlayGoalScope, [PlanetReading])
     @Binding var visitMinutes: String
     @ViewBuilder let controls: () -> Controls
     private struct Visit {
@@ -222,9 +240,23 @@ private struct FirstMoveDetails<Controls: View>: View {
     private func suggestions(at now: Date, visit: PlayGoals?, agenda: PlayAgenda?) -> some View {
         Section("This visit") {
             if let saved {
+                if let finished, saved.plan.goals.contains(where: { $0.id == finished.goal.id && $0.completed }) {
+                    Button("Undo finish · \(finished.goal.title)") {
+                        let restored = visitMinutes == finished.after ? finished.before : visitMinutes
+                        change(finished.goal, completed: false, minutes: restored)
+                    }
+                    .accessibilityIdentifier("undo-first-goal")
+                    .disabled(updating)
+                }
                 if visitMinutes == "0" {
                     Text("That’s all the time planned. Enter more minutes to keep playing.")
                 } else if let visit, let agenda {
+                    if sample && saved.plan.goals.isEmpty {
+                        Button("Try two sample goals") { addSampleGoals() }
+                            .disabled(updating)
+                        Text("Water the pear trees in 5 minutes, then pick fruit in 10. Try changing the order or the time.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                     firstChoice(in: visit, agenda: agenda)
                     let lead = shop?.watchLead(at: now, minutes: Int(visitMinutes) ?? saved.plan.minutes, agenda: agenda)
                     if let lead { priceTargets(saved, at: now, lead: lead) }
@@ -238,7 +270,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                     ForEach(Array(advice.prefix(agenda.selected.count).enumerated()), id: \.offset) { index, line in
                         Text(line).font(index == 0 ? .headline : .body).textSelection(.enabled)
                         if agenda.selected[index].id == firstPackingID {
-                            RecipeIngredientLink(agenda: agenda, journal: .device, scope: saved.scope, sample: false) { updated in
+                            RecipeIngredientLink(agenda: agenda, journal: goals, scope: saved.scope, sample: sample) { updated in
                                 self.saved?.plan = updated
                             }
                         }
@@ -257,7 +289,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                             .disabled(updating)
                     }
                     if let checklist = saved.plan.checklist {
-                        ChecklistMove(journal: .device, scope: saved.scope, checklist: checklist, sample: false) {
+                        ChecklistMove(journal: goals, scope: saved.scope, checklist: checklist, sample: sample) {
                             self.saved?.plan = $0
                         }
                         .id(checklist.savedAt)
@@ -266,8 +298,8 @@ private struct FirstMoveDetails<Controls: View>: View {
                     let wanted = saved.plan.nextWanted(for: suggestion)
                     let leading = agenda.selected.isEmpty && saved.plan.checklist?.open.first == nil
                     if saved.scope.role != nil {
-                        WantedMove(focus: suggestion, plan: saved.plan, journal: .device, scope: saved.scope,
-                                   sample: false, leading: leading) {
+                        WantedMove(focus: suggestion, plan: saved.plan, journal: goals, scope: saved.scope,
+                                   sample: sample, leading: leading) {
                             self.saved?.plan = $0
                         }
                         .disabled(updating)
@@ -277,10 +309,10 @@ private struct FirstMoveDetails<Controls: View>: View {
                             .textSelection(.enabled)
                     }
                     if let suggestion {
-                        CollectionVisitLink(categoryName: suggestion.category, journal: .device, scope: saved.scope, sample: false)
+                        CollectionVisitLink(categoryName: suggestion.category, journal: goals, scope: saved.scope, sample: sample)
                     }
                     if let card = saved.rosterCard, card.roster?.names.isEmpty == false {
-                        NeighborVisitMove(card: card, plan: saved.plan, journal: .device, scope: saved.scope) {
+                        NeighborVisitMove(card: card, plan: saved.plan, journal: goals, scope: saved.scope) {
                             self.saved?.plan = $0
                         }
                         .disabled(updating)
@@ -288,7 +320,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                     collectionChoice(in: saved)
                     if saved.plan.checklist == nil && saved.plan.goals.allSatisfy(\.completed) {
                         NavigationLink("Match daily tasks") {
-                            DailyGuideView(journal: .device, scope: saved.scope, sample: false, sharedOnly: true)
+                            DailyGuideView(journal: goals, scope: saved.scope, sample: sample, sharedOnly: true)
                         }
                     }
                     if let longer = agenda.longerVisit {
@@ -316,7 +348,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                     }
                     if lead == nil { priceTargets(saved, at: now, lead: nil) }
                     NavigationLink("Ask about this visit") {
-                        PlanetChat(scope: saved.scope, cards: saved.readings, goals: .device,
+                        PlanetChat(scope: saved.scope, cards: saved.readings, goals: goals, sample: sample,
                                    visit: VisitQuestion(plan: saved.plan, minutes: Int(visitMinutes),
                                                         skipping: skipped, estimates: estimates,
                                                         firstGoalID: firstGoalID, collectionFocus: visitFocus))
@@ -325,7 +357,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                     if saved.scope.role != nil, !saved.plan.cropBag.isEmpty {
                         if shopFailed { Text("Couldn’t open the shop. You can still check what to keep.") }
                         NavigationLink("Compare this visit’s surplus") {
-                            BagSaleView(plan: visit, shop: shop, sample: false, availableMinutes: Int(visitMinutes),
+                            BagSaleView(plan: visit, shop: shop, sample: sample, availableMinutes: Int(visitMinutes),
                                         skipped: skipped, firstGoalID: firstGoalID)
                         }
                     }
@@ -350,24 +382,16 @@ private struct FirstMoveDetails<Controls: View>: View {
                 } else {
                     Text("Enter a whole number from 1 to 1440 minutes.")
                 }
-                if let finished, saved.plan.goals.contains(where: { $0.id == finished.goal.id && $0.completed }) {
-                    Button("Undo finish · \(finished.goal.title)") {
-                        let restored = visitMinutes == finished.after ? finished.before : visitMinutes
-                        change(finished.goal, completed: false, minutes: restored)
-                    }
-                    .accessibilityIdentifier("undo-first-goal")
-                    .disabled(updating)
-                }
                 Button("Add goal") { editing = PlayGoal(title: "") }.disabled(updating)
                 NavigationLink("Edit this plan") {
-                    PlayPlanView(journal: .device, scope: saved.scope, readings: saved.readings)
+                    PlayPlanView(journal: goals, scope: saved.scope, sample: sample, readings: saved.readings)
                 }
                 if saved.scope.role != nil, !saved.plan.collectionNotes.isEmpty {
-                    NavigationLink("My collection notes") { CollectionNotesView(journal: .device, scope: saved.scope) }
+                    NavigationLink("My collection notes") { CollectionNotesView(journal: goals, scope: saved.scope, sample: sample) }
                 }
                 if let checklist = saved.plan.checklist, !validMinutes(visitMinutes) {
                     NavigationLink("Saved checklist") {
-                        SavedChecklistView(journal: .device, scope: saved.scope, checklist: checklist)
+                        SavedChecklistView(journal: goals, scope: saved.scope, checklist: checklist, sample: sample)
                     }
                 }
                 if saved.scope == .personal, !saved.plan.watches.isEmpty {
@@ -376,12 +400,12 @@ private struct FirstMoveDetails<Controls: View>: View {
                 }
                 if let card = saved.rosterCard {
                     NavigationLink("Resident birthdays") {
-                        ResidentBirthdayView(card: card, journal: .device, scope: saved.scope, sample: false) { updated in
+                        ResidentBirthdayView(card: card, journal: goals, scope: saved.scope, sample: sample) { updated in
                             self.saved?.plan = updated
                         }
                     }
                     NavigationLink("Plan Neighbor visits") {
-                        NeighborRoundView(card: card, journal: .device, scope: saved.scope) { updated in
+                        NeighborRoundView(card: card, journal: goals, scope: saved.scope) { updated in
                             self.saved?.plan = updated
                         }
                     }
@@ -411,13 +435,13 @@ private struct FirstMoveDetails<Controls: View>: View {
         .sheet(item: $editing) { goal in
             if let saved {
                 PlayGoalEditor(goal: goal, existing: saved.plan.goals.contains { $0.id == goal.id },
-                               journal: .device, scope: saved.scope, sample: false,
+                               journal: goals, scope: saved.scope, sample: sample,
                                save: { edited in
-                                   let plan = try await PlayGoalJournal.device.save(edited, in: saved.scope)
+                                   let plan = try await goals.save(edited, in: saved.scope)
                                    estimates[edited.id] = nil
                                    self.saved?.plan = plan
                                }, delete: {
-                                   let plan = try await PlayGoalJournal.device.delete(goal.id, in: saved.scope)
+                                   let plan = try await goals.delete(goal.id, in: saved.scope)
                                    estimates[goal.id] = nil
                                    self.saved?.plan = plan
                                })
@@ -442,18 +466,12 @@ private struct FirstMoveDetails<Controls: View>: View {
         .task(id: attempt) {
             failed = false
             do {
-                var scope = PlayGoalScope.personal
-                var progress: OmnidexProgress?
-                var readings: [PlanetReading] = []
-                if let role {
-                    scope = PlayGoalScope(journalID: try await journal.journalID(), role: role)
-                    readings = try await journal.readings(for: role)
-                    progress = OmnidexProgress(for: role, in: readings)
-                }
-                let plan = try await PlayGoalJournal.device.read(scope)
+                let (scope, cards) = try await readings()
+                let progress = scope.role.flatMap { OmnidexProgress(for: $0, in: cards) }
+                let plan = try await goals.read(scope)
                 let needsShop = scope == .personal ? !plan.watches.isEmpty : !plan.cropBag.isEmpty
                 if needsShop {
-                    do { shop = try await HomeShopJournal.device.read(); shopFailed = false }
+                    do { shop = try await HomeShopReading.forJournal(sample: sample); shopFailed = false }
                     catch { shop = nil; shopFailed = true }
                 } else {
                     shop = nil
@@ -466,10 +484,22 @@ private struct FirstMoveDetails<Controls: View>: View {
                         return current != nil && current?.minutes == previous.goals.first { $0.id == id }?.minutes
                     }
                 }
-                saved = Visit(scope: scope, readings: readings, progress: progress, plan: plan)
+                saved = Visit(scope: scope, readings: cards, progress: progress, plan: plan)
             } catch {
                 if !Task.isCancelled { saved = nil; failed = true }
             }
+        }
+    }
+
+    private func addSampleGoals() {
+        guard sample, let saved, saved.plan.goals.isEmpty, !updating else { return }
+        updating = true
+        Task {
+            defer { updating = false }
+            do {
+                try await goals.save(PlayGoal(title: "Water the pear trees", priority: 4, minutes: 5), in: saved.scope)
+                self.saved?.plan = try await goals.save(PlayGoal(title: "Pick orchard fruit", minutes: 10), in: saved.scope)
+            } catch { changeFailed = true }
         }
     }
 
@@ -486,7 +516,7 @@ private struct FirstMoveDetails<Controls: View>: View {
         Task {
             defer { updating = false }
             do {
-                let plan = try await PlayGoalJournal.device.setCompleted(completed, id: goal.id, in: saved.scope)
+                let plan = try await goals.setCompleted(completed, id: goal.id, in: saved.scope)
                 self.saved?.plan = plan
                 finished = completed ? (goal, before, minutes) : nil
                 if visitMinutes == before { visitMinutes = minutes }

@@ -398,6 +398,11 @@ private struct PlanetTimeline: View {
                     }
                 } header: { Text("Collection visit") }
             }
+            if let role = cards.first?.role {
+                NavigationLink(sample ? "Try a 15-minute visit" : "What should I do first?") {
+                    FirstMoveView(goals: goals, scope: .init(journalID: journalID, role: role), cards: cards, sample: sample)
+                }
+            }
             if cards.count >= 2, let progress = try? PlanetProgress(earlier: cards[1], latest: cards[0]) {
                 Section {
                     CounterChanges(progress: progress)

@@ -1030,6 +1030,41 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(remaining.exists)
     }
 
+    func testTryFifteenMinutesOnTheSamplePlanetAndLeaveTheGoalsBehind() {
+        let app = XCUIApplication()
+        openSamplePlanet(in: app)
+        openJournalRow("Try a 15-minute visit", in: app)
+        let practice = app.buttons["Try two sample goals"]
+        guard practice.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        let budget = app.textFields["Minutes for this visit"]
+        XCTAssertEqual(budget.value as? String, "15")
+        practice.tap()
+        let finish = app.buttons["finish-first-goal"]
+        guard finish.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        XCTAssertEqual(finish.label, "Finish and plan for 10 min")
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Practice a fifteen-minute visit"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        finish.tap()
+        let undo = app.buttons["undo-first-goal"]
+        guard undo.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        XCTAssertEqual(budget.value as? String, "10")
+        XCTAssertEqual(finish.label, "Finish this goal and end the visit")
+        XCTAssertTrue(undo.isHittable)
+        undo.tap()
+        guard undo.waitForNonExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        XCTAssertEqual(budget.value as? String, "15")
+        goBack(in: app)
+        XCTAssertTrue(app.staticTexts["Water the pear trees"].waitForExistence(timeout: 10))
+        goBack(in: app)
+        openJournalRow("Explore a sample planet", in: app)
+        guard app.navigationBars["Sample planet"].waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        openJournalRow("Try a 15-minute visit", in: app)
+        XCTAssertTrue(practice.waitForExistence(timeout: 10))
+        XCTAssertFalse(finish.exists)
+    }
+
     func testTryFirstGoalWithoutChangingSavedPriorities() throws {
         let app = XCUIApplication()
         app.launch()
