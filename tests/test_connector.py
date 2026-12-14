@@ -31,6 +31,18 @@ class MarketTests(unittest.TestCase):
 
 
 class RefreshTests(unittest.IsolatedAsyncioTestCase):
+    def test_new_shop_does_not_make_an_older_board_current(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            for kind, visit in (("shop", "new"), ("crop_list", "old"), ("seed_list", "new")):
+                record = {"kind": kind, "visit": visit, "facts": {}, "source": "Starmigo",
+                          "observed_at": "2026-03-01T10:00:00Z"}
+                (path / (kind + ".json")).write_text(json.dumps(record))
+            with patch("petit_mcp.server.private_dir", return_value=path):
+                market = get_connection_status()["market_views"]
+            self.assertFalse(market["crop_list"]["same_visit_as_shop"])
+            self.assertTrue(market["seed_list"]["same_visit_as_shop"])
+
     def test_status_command_reads_saved_sections_without_identifying_the_player(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "collector"
@@ -95,8 +107,13 @@ async def browser_specimen():
 
     async def fixture(page):
         board_api = f"https://{API_HOST}{API_PREFIX}/market/list"
-        html = f"""<button onclick="openBoard()">Greenmarket Board</button><script>
-            fetch('{api}');
+        html = f"""<script>
+            fetch('{api}').then(() => setTimeout(() => {{
+                const button = document.createElement('button');
+                button.textContent = 'Greenmarket Board';
+                button.onclick = openBoard;
+                document.body.append(button);
+            }}, 500));
             async function openBoard() {{
                 await fetch('{board_api}?type=crop');
                 await new Promise(resolve => setTimeout(resolve, 600));

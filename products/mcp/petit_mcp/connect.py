@@ -182,12 +182,12 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
                                 await changed.wait()
                     if not card_mode and "shop" in saved:
                         board = page.get_by_text("Greenmarket Board", exact=True).first
-                        if await board.is_visible():
-                            await board.click(timeout=5000)
-                            async with asyncio.timeout(10):
-                                while not {"crop_list", "seed_list"}.issubset(saved) and not page.is_closed() and not errors:
-                                    changed.clear()
-                                    await changed.wait()
+                        # The shop response can arrive before the page mounts the board button.
+                        await board.click(timeout=5000)
+                        async with asyncio.timeout(10):
+                            while not {"crop_list", "seed_list"}.issubset(saved) and not page.is_closed() and not errors:
+                                changed.clear()
+                                await changed.wait()
                 else:
                     print("Sign in on the official Planet Card and choose your role." if card_mode else
                           "Sign in on the official page and open your shop. Open the crop board for listings.", flush=True)

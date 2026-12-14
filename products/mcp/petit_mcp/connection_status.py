@@ -26,11 +26,15 @@ def connection_status(directory: Path) -> dict:
             cards.append({**role, "source": snapshot["source"], "sections": sorted(snapshot["facts"]),
                           "snapshot_status": snapshot.get("status", "observed")})
     market = {}
+    shop_visit = None
     for kind in ("shop", "crop_list", "seed_list"):
         view = saved_market(directory, kind, book.imported_market(kind))
         market[kind] = {k: view[k] for k in ("status", "observed_at", "age_seconds") if k in view}
         if kind == "shop":
             market[kind]["crop_period_expired"] = view.get("crop_period_expired")
+            shop_visit = view.get("visit")
+        else:
+            market[kind]["same_visit_as_shop"] = bool(shop_visit) and shop_visit == view.get("visit")
     web = saved_check_in(book)
     readings = bool(cards) or web is not None or any(row["status"] == "saved_observation" for row in market.values())
     browser = (directory / "browser").is_dir()

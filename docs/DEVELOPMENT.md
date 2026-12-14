@@ -161,7 +161,7 @@ Use `petit-connect --all --state-dir PATH` to connect both official pages in seq
 
 If a refresh reports `profile_in_use`, finish the sign-in or other refresh using this collector profile, then retry. You can ask the assistant for the saved Planet Card and market while the window is open. The refresh status keeps the last successful date alongside the latest attempt.
 
-When the Greenmarket Board opens, crop and seed listings can arrive in either order. The collector saves each as it arrives and waits up to ten seconds for both. A successful shop refresh can still have an older or missing board, so check the date on the particular listings you need.
+When the Greenmarket Board opens, crop and seed listings can arrive in either order. The collector waits for the board button, saves each list as it arrives and waits up to ten seconds for both. A successful shop refresh can still have an older or missing board. Check each list’s date and `same_visit_as_shop` in `petit-connect --status` before comparing buyers. A matching visit can still have expired prices.
 
 To keep both readings fresh while you play, close the sign-in window and run `petit-connect --refresh --all --interval-minutes 30 --state-dir PATH` on the collector host. It checks each source immediately, waits 30 minutes after both attempts finish, and repeats until you press Ctrl+C. Omit the interval for a single pass. If a browser session expires, the last saved readings remain available. Stop the repeating command, reconnect in the visible official page, and restart it.
 
@@ -263,6 +263,24 @@ petit-data export-readings --state-dir /private/collector --stdout | ssh -T play
 ```
 
 The export stream contains private player readings, including any displayed visit codes. The receiver prints only import counts. A truncated packet fails before the journal changes. Repeating a completed transfer keeps existing goals and preferences and skips readings the receiver already has. Check the command's exit status and the receiver's counts before relying on an update.
+
+### Keep a private server current
+
+Connecting an assistant does not start collection. Run the collector on a computer that stays on. Use its dedicated browser to sign in with `petit-connect --all --state-dir /private/collector` once. Wait for the shop and Planet Card windows to close. If your server uses a separate directory, schedule the **whole** cycle below with the same user and installed environment. A repeating local refresh alone leaves the remote journal unchanged.
+
+```bash
+set -euo pipefail
+result=0
+petit-connect --refresh --all --state-dir /private/collector || result=1
+petit-connect --refresh --web-check-in --state-dir /private/collector >/dev/null || result=1
+petit-data export-readings --state-dir /private/collector --stdout |
+  ssh -T -o BatchMode=yes player-host '/opt/petit/bin/petit-data ingest-readings --state-dir /private/player --stdin'
+exit "$result"
+```
+
+For example, use a systemd user timer to start this Bash script at login and 15 minutes after each run finishes. Use absolute paths in the service. When both accounts are on one machine, use the authorized local receiver command in place of SSH. Keep the installation private to one player. The separate web check-in request reads the reward status without claiming anything. Each successful source travels even if another fails.
+
+Verify two scheduled runs with `get_connection_status` in the connected assistant. Compare the Planet Card, shop, both lists and web check-in times individually. If a date stops moving, compare it with `petit-connect --status --state-dir /private/collector`. New local dates alone indicate a delivery problem. For an expired login, pause the timer, let the current run finish, reconnect in the same dedicated browser and resume the timer.
 
 The collector sends Chronicle observations, the latest market views and dated home crop bids. History preserves crop IDs, names, unit bids, read times and reported crop-period deadlines. Single-view exports retain the older format when the latest shop carries all the available prices. Update both ends before transferring a multi-reading packet (`petit-readings-v2`) or restoring a full history export (`petit-player-v4`).
 
