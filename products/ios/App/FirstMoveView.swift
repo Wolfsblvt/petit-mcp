@@ -413,10 +413,11 @@ private struct FirstMoveDetails<Controls: View>: View {
                                                         reserving: reserveGoalIDs))
                     }
                     .disabled(updating)
-                    if saved.scope.role != nil, !saved.plan.cropBag.isEmpty {
+                    if saved.scope.role != nil, !saved.plan.cropBag.isEmpty, let current = Binding($saved) {
                         if shopFailed { Text("Couldn’t open the shop. You can still check what to keep.") }
                         NavigationLink("Compare this visit’s surplus") {
-                            BagSaleView(plan: visit, shop: shop, sample: sample, availableMinutes: Int(visitMinutes),
+                            BagSaleView(savedPlan: current.plan, journal: goals, scope: saved.scope, shop: shop,
+                                        sample: sample, estimates: estimates, availableMinutes: Int(visitMinutes),
                                         skipped: skipped, firstGoalID: firstGoalID, reserveGoalIDs: $reserveGoalIDs)
                         }
                     }

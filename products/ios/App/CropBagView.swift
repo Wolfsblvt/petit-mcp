@@ -15,7 +15,7 @@ struct CropBagView: View {
 
     var body: some View {
         List {
-            if let plan {
+            if let plan, let current = Binding($plan) {
                 if let seedGap {
                     Section("Seed shopping") {
                         Text("You need \(seedGap) more Dough for the full order.")
@@ -23,8 +23,8 @@ struct CropBagView: View {
                             Text("Count a crop below to check how much of it you’d need to sell.")
                         } else {
                             NavigationLink("Compare surplus for seeds") {
-                                BagSaleView(plan: plan, shop: shop, sample: sample, reserveGoalIDs: $reserveGoalIDs,
-                                            target: String(seedGap))
+                                BagSaleView(savedPlan: current, journal: journal, scope: scope, shop: shop,
+                                            sample: sample, reserveGoalIDs: $reserveGoalIDs, target: String(seedGap))
                             }
                         }
                     }
@@ -54,7 +54,8 @@ struct CropBagView: View {
                 }
                 if seedGap == nil && !plan.cropBag.isEmpty {
                     NavigationLink("Compare bag at home shop") {
-                        BagSaleView(plan: plan, shop: shop, sample: sample, reserveGoalIDs: $reserveGoalIDs)
+                        BagSaleView(savedPlan: current, journal: journal, scope: scope, shop: shop,
+                                    sample: sample, reserveGoalIDs: $reserveGoalIDs)
                     }
                 }
             } else if error == nil { ProgressView("Opening crop bag…") }
@@ -496,9 +497,12 @@ private struct ScreenshotGradePicker: View {
 }
 
 struct BagSaleView: View {
-    let plan: PlayGoals
+    @Binding var savedPlan: PlayGoals
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
     let shop: HomeShopReading?
     let sample: Bool
+    var estimates: [UUID: Int] = [:]
     var availableMinutes: Int?
     var skipped: Set<UUID> = []
     var firstGoalID: UUID?
@@ -508,8 +512,13 @@ struct BagSaleView: View {
     @State var target = ""
     @State private var travel = SaleTravel()
     @FocusState private var editing: Bool
+    @State private var recount: BagCrop?
+    @State private var quantity = ""
+    @State private var saving = false
+    @State private var failed = false
 
     var body: some View {
+        let plan = savedPlan.forVisit(estimates: estimates)
         let visit = plan.agenda(availableMinutes: availableMinutes, skipping: skipped, firstGoalID: firstGoalID)
         let packed = reserveVisit ? Set(visit.selected.map(\.id)) : []
         let otherGoals = plan.openPackingGoals.filter { !packed.contains($0.id) }
@@ -549,6 +558,17 @@ struct BagSaleView: View {
                         VStack(alignment: .leading) {
                             Text(crop.label)
                             Text("\(crop.itemID) · \(crop.quantity) counted").font(.caption)
+                            if plan.needsRecount(crop) {
+                                Text("Counted before a recipe or gift was finished.").font(.footnote)
+                            }
+                            Button("Recount") {
+                                editing = false
+                                quantity = ""
+                                recount = crop
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Recount \(crop.label) [\(crop.itemID)]")
+                            .disabled(saving)
                         }
                         TextField("0", text: Binding(get: { reserves[crop.itemID] ?? "" }, set: { reserves[crop.itemID] = $0 }))
                             .multilineTextAlignment(.trailing).keyboardType(.numberPad).focused($editing)
@@ -577,6 +597,28 @@ struct BagSaleView: View {
             }
         }
         .navigationTitle("Bag surplus")
+        .alert("Update crop count", isPresented: Binding(get: { recount != nil }, set: {
+            if !$0 { recount = nil }
+        }), presenting: recount) { crop in
+            TextField("Units now", text: $quantity).keyboardType(.numberPad)
+            Button("Save count") {
+                guard let units = Int(quantity), units >= 0 else { return }
+                saving = true
+                Task {
+                    defer { saving = false }
+                    do {
+                        savedPlan = try await journal.recordCrop(itemID: crop.itemID, name: nil, quantity: units, in: scope)
+                    } catch { failed = true }
+                }
+            }
+            .disabled((Int(quantity) ?? -1) < 0)
+            Button("Cancel", role: .cancel) {}
+        } message: { crop in
+            Text("\(crop.label) [\(crop.itemID)] · Last count: \(crop.quantity). Enter the total you see now, including any units to keep.")
+        }
+        .alert("Couldn’t save the count", isPresented: $failed) {
+            Button("OK") {}
+        } message: { Text("Check the bag and try again. This estimate still uses the previous count.") }
         .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { editing = false } } }
     }
 }

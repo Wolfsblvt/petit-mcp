@@ -36,7 +36,7 @@ enum CropBagTools {
     }
 
     static let list = Tool(name: "get_crop_bag", title: "What crops have I counted?",
-        description: "Read this planet’s player-reported crop quantities, exact market grade IDs and count dates.",
+        description: "Read this planet’s reported crop quantities, exact market grade IDs and count dates. Ask for a new count when a recipe or gift may have used a stack.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": .object([:])],
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 

@@ -659,8 +659,29 @@ final class JournalNavigationTests: XCTestCase {
         if !skip.isHittable { app.swipeUp() }
         skip.tap()
         XCTAssertTrue(home.waitForExistence(timeout: 5), app.debugDescription)
-        app.buttons["Compare all buyers"].tap()
-        XCTAssertTrue(partial.waitForExistence(timeout: 5), app.debugDescription)
+        let recount = app.buttons["Recount Wheat [sample-wheat]"]
+        for _ in 0..<3 where !recount.isHittable { app.swipeDown() }
+        XCTAssertTrue(recount.isHittable, app.debugDescription)
+        recount.tap()
+        let correction = app.alerts["Update crop count"]
+        XCTAssertTrue(correction.waitForExistence(timeout: 10), app.debugDescription)
+        correction.textFields.firstMatch.tap()
+        correction.textFields.firstMatch.typeText("7")
+        correction.buttons["Save count"].tap()
+        let revised = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@ AND label CONTAINS %@",
+            "Total: 51 Dough", "Target 40 Dough · 3 units", "7 counted · keep 4 · 3 available")).firstMatch
+        if !revised.isHittable { app.swipeUp() }
+        XCTAssertTrue(revised.waitForExistence(timeout: 10), app.debugDescription)
+        let buyers = app.buttons["Compare all buyers"]
+        for _ in 0..<3 where !buyers.isHittable { app.swipeUp() }
+        buyers.tap()
+        let reset = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@ AND label CONTAINS %@",
+            "Total: 42 Dough", "Target 40 Dough · 2 units", "7 counted · keep 4 · 3 available")).firstMatch
+        XCTAssertTrue(reset.waitForExistence(timeout: 10), app.debugDescription)
+        goBack(in: app)
+        let updated = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+            "7 units", "sample-wheat")).firstMatch
+        XCTAssertTrue(updated.waitForExistence(timeout: 10), app.debugDescription)
     }
 
     func testReviewCropGradesFromOneImageBeforeUpdatingTheBag() {
