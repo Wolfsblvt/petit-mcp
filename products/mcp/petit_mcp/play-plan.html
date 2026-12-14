@@ -45,8 +45,10 @@
           <p class="source">Set aside gifts from this planet’s recorded bag before cooking or pricing surplus. Your counts stay the same.</p>
           <div class="options">
             <button type="button" id="check-birthdays">Check birthdays</button>
+            <button type="button" id="preview-birthdays">Preview seven days</button>
             <button type="button" id="clear-birthdays">Skip birthdays</button>
           </div>
+          <div id="birthday-week" role="status"></div>
         </fieldset>
       </details>
       <div id="outing-result"></div>
@@ -170,7 +172,7 @@
       const actions = element("div", "", "options");
       actions.append(button);
       const pack = packRoundButton(role, since, false);
-      const note = element("p", "Compare Miracle Parade favorites with the full recorded bag. This preview leaves cooking and sale plans unchanged.", "source");
+      const note = element("p", "Compare favorites with the full recorded bag. This preview leaves cooking and sale plans unchanged.", "source");
       const feedback = element("p", "", "source");
       feedback.setAttribute("role", "status");
       panel.append(actions, note, feedback);
@@ -265,7 +267,45 @@
     document.getElementById("clear-birthdays").addEventListener("click", () => {
       choose("the rest of this visit", {birthdays_on: null});
     });
-    function showBirthdays(plan, editable) {
+    const birthdayWeek = document.getElementById("birthday-week");
+    birthdayDate.addEventListener("input", () => birthdayWeek.replaceChildren());
+    function previewBirthdays(role) {
+      if (!birthdayDate.reportValidity()) return;
+      const starting = birthdayDate.value;
+      birthdayWeek.textContent = "Checking the week…";
+      const args = {...role, starting, days: 7, language: toolArguments.language ?? "eng"};
+      readCardTool("plan_resident_birthdays", args, data => {
+        if (birthdayDate.value !== starting) return;
+        if (data?.status !== "planned" || data.starting !== starting || data.days !== 7) {
+          birthdayWeek.textContent = data?.action || "Couldn’t check this week. Check your resident list and try again.";
+          return;
+        }
+        birthdayWeek.replaceChildren(element("h3", "Seven days from " + starting));
+        birthdayWeek.append(element("p", "Preview only · Uses the full bag. Your current round, cooking and sale plans stay the same.", "source"));
+        if (data.suggestions.length) {
+          const list = element("ol", "");
+          for (const stop of data.suggestions) {
+            const row = element("li", stop.birthday_on + " · " + stop.name);
+            row.append(element("p", giftHint(stop), "gift-hint source"));
+            list.append(row);
+          }
+          birthdayWeek.append(list);
+        } else {
+          birthdayWeek.append(element("p", "No confirmed birthdays in this week."));
+        }
+        if (data.unresolved.length) {
+          birthdayWeek.append(element("p", "Unconfirmed birthdays · " + data.unresolved.map(row => row.name).join(", "), "source"));
+        }
+        if (data.unnamed_roster_rows) birthdayWeek.append(element("p", "Unnamed residents · " + data.unnamed_roster_rows, "source"));
+        birthdayWeek.append(element("p", "Roster observed " + seenAt(data.roster_observed_at) + ". Check gift availability in game.", "source"));
+      });
+    }
+
+    function showBirthdays(plan, editable, role) {
+      birthdayWeek.replaceChildren();
+      const preview = byId("preview-birthdays");
+      preview.hidden = !role;
+      preview.onclick = role ? () => previewBirthdays(role) : null;
       const panel = byId("birthdays");
       const stops = byId("birthday-stops");
       stops.replaceChildren();
@@ -1561,7 +1601,7 @@
       if (planet) browser.append(collectionNotes(null, planet));
       showPlot(plan.plot_plan, editable, rows[0]);
       showRound(plan.neighbor_round, editable && roles.length === 1, planet);
-      showBirthdays(plan.birthday_plan, editable && roles.length === 1);
+      showBirthdays(plan.birthday_plan, editable && roles.length === 1, planet);
       showOuting(plan.outing_plan, editable && roles.length === 1);
       const daily = plan.daily_plan;
       const listed = [...(daily?.activities ?? []).flatMap(a => a.tasks), ...(daily?.reported_done ?? [])];

@@ -1051,6 +1051,34 @@ async def browser_specimen():
                     await page.wait_for_function("requests.length === 9")
                     assert await page.evaluate("requests[8].params.arguments.birthdays_on") is None
 
+                    # Send the real card request to a second, offline practice journal across New Year.
+                    practice = StdioServerParameters(command=sys.executable, args=[*params.args, "--sample"],
+                                                      env={"PETIT_STATE_DIR": state})
+                    async with stdio_client(practice) as pipes, ClientSession(*pipes) as sample:
+                        await sample.initialize()
+                        plan = await sample.call_tool("what_should_i_do_next", {})
+                        await deliver(method="ui/notifications/tool-input", params={"arguments": {}})
+                        await deliver(method="ui/notifications/tool-result", params={"structuredContent": plan.structuredContent})
+                        await frame.get_by_text("Plan birthday visits").click()
+                        await birthday.get_by_label("In-game date").fill("2026-12-31")
+                        await birthday.get_by_role("button", name="Preview seven days").click()
+                        await page.wait_for_function("requests.length === 10")
+                        request = await page.evaluate("requests[9]")
+                        assert request["params"] == {"name": "plan_resident_birthdays", "arguments": {
+                            "uid": "42", "server": "sample", "starting": "2026-12-31", "days": 7, "language": "eng"}}
+                        week = await sample.call_tool(request["params"]["name"], request["params"]["arguments"])
+                        await deliver(id=request["id"], result=week.model_dump(mode="json", by_alias=True))
+                        preview = birthday.locator("#birthday-week")
+                        await preview.get_by_text("Seven days from 2026-12-31").wait_for()
+                        rows = await preview.locator("li").all_text_contents()
+                        assert rows[0].startswith("2026-12-31 · Cove") and rows[1].startswith("2027-01-01 · Dawn")
+                        assert all("Bring one Wheat (loved)." in row for row in rows)
+                        assert "Unconfirmed birthdays · Vale" in await preview.inner_text()
+                        assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                        await birthday.get_by_label("In-game date").fill("2027-01-02")
+                        assert not await preview.inner_text()
+                        assert await page.evaluate("requests.length") == 10
+
                     invitation = await client.call_tool("what_should_i_do_next", {
                         "snowfall_invitation": {"neighbor": "Heyu", "starsea_encounters": 0}})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": invitation.structuredContent})

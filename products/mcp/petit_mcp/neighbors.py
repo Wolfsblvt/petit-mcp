@@ -3,7 +3,7 @@
 from collections import Counter
 from datetime import date, datetime
 
-from . import catalogue, visits
+from . import catalogue, sample, visits
 from .harvest import ConflictingHarvest
 from .ingredients import compare_stock
 
@@ -28,8 +28,16 @@ def preferences_for(entry):
     return refs, preferences
 
 
+async def gift_names(refs: list[dict], language: str, *, practice: bool) -> dict:
+    """Sample gift references include their own names and must stay off the public catalogue."""
+    if practice:
+        return {ref["id"]: catalogue.item_summary(ref, language) for ref in refs}
+    return await catalogue.describe_items(refs, language)
+
+
 async def visit(slug: str, language: str, candidates: list[str] | None) -> dict:
-    result = await catalogue.detail("neighbor", slug, language)
+    practice = sample.sample_active.get() and slug.startswith("sample-")
+    result = sample.resident_guide(slug) if practice else await catalogue.detail("neighbor", slug, language)
     if result["status"] != "ok":
         return result
     entry = result.pop("data")
@@ -37,7 +45,7 @@ async def visit(slug: str, language: str, candidates: list[str] | None) -> dict:
     if parsed is None:
         return {"status": "source_schema_changed", "source": catalogue.SOURCE}
     refs, preferences = parsed
-    descriptions = await catalogue.describe_items(refs, language)
+    descriptions = await gift_names(refs, language, practice=practice)
     ranked = {key: [] for key in (*PREFERENCES, "conflicting", "unlisted")}
     for key in dict.fromkeys(preferences if candidates is None else candidates):
         info = descriptions.get(key, {"id": key})
@@ -108,7 +116,10 @@ async def pack_round(itinerary: dict, records: list[dict], language: str, gift_t
 
 async def neighbor_index(language: str) -> tuple[dict, dict, list]:
     """Fetch the same public table for every roster, including translated names and gift references."""
-    reference = await catalogue.fetch("/neighbor", langs=language if language == "eng" else f"{language},eng")
+    if sample.sample_active.get():
+        reference = sample.resident_guide()
+    else:
+        reference = await catalogue.fetch("/neighbor", langs=language if language == "eng" else f"{language},eng")
     entries = reference.pop("data", None)
     if reference["status"] != "ok":
         return reference, {}, []
@@ -286,7 +297,7 @@ def birthday_moves(plan: dict) -> list[dict]:
 async def pack_stops(answer: dict, by_name: dict, refs: list, records: list[dict], language: str,
                      gift_times: dict[str, datetime]) -> dict:
     # Resolve the source's public gift list independently of who is on a player's roster or what is in their bag.
-    descriptions = await catalogue.describe_items(refs, language)
+    descriptions = await gift_names(refs, language, practice=sample.sample_active.get())
     bag = {record["item_id"]: record for record in records}
     stops, options = [], []
     for stop in answer["suggestions"]:

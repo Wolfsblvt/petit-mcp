@@ -59,6 +59,8 @@ profile can arrive without a Neighbor list. The list keeps its own date.
 An empty list and a section you have never saved appear separately.
 
 For birthday visits, type birthdays 2026-12-31 using the date in your game.
+Try birthdays week 2026-12-31 to check gifts for seven days without
+changing today's round. In the sample, Cove and Dawn both love Wheat.
 Type round to see numbered stops. Check the names in game. After a visit,
 type visited 1 or visited 1 Pear Tart in the list to record the visit and
 optional gift. Use undo visit at the main prompt to remove that report.

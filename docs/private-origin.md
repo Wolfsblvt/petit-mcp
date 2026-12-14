@@ -82,6 +82,8 @@ The card opens the round and shows how many named stops are left and how many ha
 
 For a birthday visit, open **Plan birthday visits** and enter the date shown in game. **Check birthdays** shows what to bring and flags residents whose birthdays could not be confirmed. Changing the date drops that filter. **Skip birthdays** releases the birthday gifts for this plan. Switching planets clears the date and round filter.
 
+Choose **Preview seven days** to look ahead from that date. The preview compares the named residents with one recorded bag in birthday order, including people you already visited in this round. Check the count dates and any recount warnings. This preview leaves the current round, recipe reservations and sale estimate alone. To plan one day, enter that date and choose **Check birthdays**.
+
 On an interactive card, open **Compare Omnidex rewards**. If several planets match, choose one first. Fill in the discovery counts you know and choose **Compare counts**. Clear every field to compare just the card readings. **Skip rewards** returns to the other activities. These buttons send the revised choices through your assistant to the planner. They leave your saved preferences alone.
 
 <img src="images/assistant-rewards.png" width="320" alt="With eight flowers discovered and zero fish, two more flower discoveries would earn three sample ribbons.">

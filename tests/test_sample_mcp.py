@@ -39,6 +39,13 @@ class PracticeServerTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual([role["server"] for role in status["roles"]], ["sample"])
                 snapshot = json.loads((await client.call_tool("get_planet_snapshot")).content[0].text)
                 self.assertEqual(snapshot["facts"]["profile"]["level"], 9)
+                role = {"uid": "42", "server": "sample"}
+                gifts = await client.call_tool("plan_neighbor_gift_round", role)
+                self.assertEqual(gifts.structuredContent["packing_list"][0]["pack_quantity"], 3)
+                week = await client.call_tool("plan_resident_birthdays", {**role, "starting": "2026-12-31"})
+                self.assertEqual(week.structuredContent["packing_list"][0]["pack_quantity"], 2)
+                self.assertEqual(week.structuredContent["gift_reference"]["source"], "Fictional sample calendar")
+                self.assertEqual([s["name"] for s in week.structuredContent["suggestions"]], ["Cove", "Dawn"])
                 self.assertIn("fictional", (await client.read_resource("petit://guide")).contents[0].text)
                 cards = [r for r in (await client.list_resources()).resources if r.uri.scheme == "ui"]
                 self.assertTrue(cards)

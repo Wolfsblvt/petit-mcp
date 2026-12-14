@@ -406,7 +406,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
         async def answer(token, name, args=None):
             result = await self.call(token, name, args)
             self.assertFalse(result["isError"], result["content"])
-            return json.loads(result["content"][0]["text"])
+            data = json.loads(result["content"][0]["text"])
+            if name in {"plan_neighbor_gift_round", "plan_resident_birthdays"}:
+                self.assertEqual(result["structuredContent"], data)
+            return data
         async with self.running():
             mine = (await answer(reader, "get_workspace"))["workspace_id"]
             args = {"expected_workspace": mine, "roster": {"role": role, "observed_at": "2026-03-01T10:00:00Z", "names": ["Vale"]}}

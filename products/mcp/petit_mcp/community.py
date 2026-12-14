@@ -991,7 +991,7 @@ def application(settings: CommunitySettings, keys=None):
     @app.tool(annotations=READ_SOURCE)
     async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
                                        since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] = 10,
-                                       language: Language = "eng", keep_order: bool = False) -> dict:
+                                       language: Language = "eng", keep_order: bool = False) -> dict[str, Any]:
         """Pack favorites from the recorded bag. Give since to skip reported visits and keep_order to follow the supplied candidates in order."""
         itinerary = await plan_neighbor_round(uid, server, candidates, since, limit, keep_order)
         player = player_subject()
@@ -1000,7 +1000,7 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_resident_birthdays(uid: PlanetUid, server: Region, starting: date,
-                                      days: Annotated[int, Field(ge=1, le=366)] = 7, language: Language = "eng") -> dict:
+                                      days: Annotated[int, Field(ge=1, le=366)] = 7, language: Language = "eng") -> dict[str, Any]:
         """Find birthdays on a shared roster and pack gifts from this planet's bag. Count the supplied in-game
         date as the first day. Confirm the event and gift eligibility in game."""
         player = player_subject()

@@ -308,7 +308,7 @@ def plan_neighbor_round(uid: PlanetUid, server: Region, candidates: visits.Candi
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
                                    since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] = 10,
-                                   language: Language = "eng", keep_order: bool = False) -> dict:
+                                   language: Language = "eng", keep_order: bool = False) -> dict[str, Any]:
     """Pack favorites from your dated bag. Give since to skip reported visits and keep_order to follow the supplied candidates in order."""
     itinerary = plan_neighbor_round(uid, server, candidates, since, limit, keep_order)
     book = journal()
@@ -317,7 +317,7 @@ async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: v
 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_resident_birthdays(uid: PlanetUid, server: Region, starting: date,
-                                  days: Annotated[int, Field(ge=1, le=366)] = 7, language: Language = "eng") -> dict:
+                                  days: Annotated[int, Field(ge=1, le=366)] = 7, language: Language = "eng") -> dict[str, Any]:
     """Find birthdays among residents on your dated Planet Card and choose gifts. Supply the calendar date shown
     in game and the number of dates to include, counting that date as the first. Check birthday events in game."""
     book = journal()

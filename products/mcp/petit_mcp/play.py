@@ -23,7 +23,7 @@ from .server import (GoalId, add_collection_names, edit_goal, find_dishes_from_m
                      get_crop_price_history, get_market_observation, get_reading_coverage, get_returning_player_brief, get_web_check_in,
                      journal, list_crop_watches, list_goals, list_ingredient_counts,
                      list_neighbor_visits, plan_creature_outing, plan_dish_discoveries, plan_harvest_sale, plan_neighbor_round,
-                     plan_recipe_from_journal, plan_seed_shopping, plan_snowfall_keepsake,
+                     plan_recipe_from_journal, plan_resident_birthdays, plan_seed_shopping, plan_snowfall_keepsake,
                      record_bag_counts, record_named_bag_counts, record_neighbor_visit,
                      record_collection_entry, record_collection_page, save_goal, set_collection_state,
                      watch_crop_price, what_should_i_do_next)
@@ -1987,19 +1987,44 @@ def session_birthdays(args: argparse.Namespace, value: str) -> bool:
     if value == "off":
         args.birthdays_on = None
         return True
-    if len(matching_roles(args)) != 1:
+    roles = matching_roles(args)
+    if len(roles) != 1:
         print("Choose one saved planet to check birthdays.")
         return False
+    preview = value.startswith("week ")
     try:
-        day = date.fromisoformat(value)
+        day = date.fromisoformat(value.removeprefix("week ").strip())
     except ValueError:
         print("Use the date shown in game, for example 'birthdays 2026-12-31'.")
+        return False
+    if preview:
+        week = asyncio.run(plan_resident_birthdays(**roles[0], starting=day))
+        show_birthday_week(week)
         return False
     if args.round_day is not None and day != args.round_day:
         args.visits_since = datetime.now().astimezone()
         print("New in-game date. Starting a fresh Neighbor round.")
     args.birthdays_on = args.round_day = day
     return True
+
+
+def show_birthday_week(week: dict) -> None:
+    """Preview seven in-game dates without moving the current round or reserving any gifts."""
+    if week.get("status") != "planned":
+        print(plain(week.get("action") or "Couldn’t check this week. Check your resident list and try again."))
+        return
+    print(f"Seven days from {week['starting']} | Roster observed {observation_time(week['roster_observed_at'])}")
+    print("Preview only. Uses the full bag. Your current round, cooking and sale plans stay the same.")
+    hints = gift_hints(week["suggestions"])
+    for stop in week["suggestions"]:
+        print(f"   {stop['birthday_on']} | {plain(stop['name'])} | {hints[stop['name']]}")
+    if not hints:
+        print("No confirmed birthdays in this week.")
+    if week["unresolved"]:
+        print("Unconfirmed birthdays: " + ", ".join(plain(row["name"]) for row in week["unresolved"]))
+    if week["unnamed_roster_rows"]:
+        print(f"Unnamed residents: {week['unnamed_roster_rows']}")
+    print("Check gift availability in game. Use 'birthdays YYYY-MM-DD' to plan one day.")
 
 
 def round_gifts(role: dict, names: list[str]) -> dict[str, str]:
@@ -2010,7 +2035,7 @@ def round_gifts(role: dict, names: list[str]) -> dict[str, str]:
     if plan["gift_status"] != "planned":
         print("Couldn’t load the gift guide. You can still record visits.")
         return {}
-    print("Gift preview | Miracle Parade favorites and this planet’s full recorded bag.")
+    print("Gift preview | Favorites and this planet’s full recorded bag.")
     print("Check eligibility in game. This preview does not reserve anything for cooking or sales.")
     print("Type 'round pack' at the main prompt to set aside gifts and price what’s left.")
     return gift_hints(plan["suggestions"])
@@ -2198,6 +2223,7 @@ def session_help() -> None:
     print("Type 'seeds wheat 3, rice 2' to plan shopping, or 'seeds 20 / wheat 3' to budget 20 Dough.")
     print("Type 'kitchen' to count ingredients, plan dishes and price your surplus.")
     print("Type 'round' for Neighbor visits or 'birthdays YYYY-MM-DD' for the date shown in game.")
+    print("Try 'birthdays week YYYY-MM-DD' to preview seven days without changing your round.")
     print("Use 'round today' to skip visits since local midnight, or 'round now' to start fresh.")
     print("Type 'round gifts' to check listed favorites against one bag for the remaining stops.")
     print("Use 'round pack' to set aside gifts before cooking and selling, or 'round unpack' to stop.")

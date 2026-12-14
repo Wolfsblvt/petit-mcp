@@ -15,6 +15,23 @@ from .planning import PlayPreferences
 sample_active = ContextVar("sample_active", default=False)
 
 
+def resident_guide(slug: str | None = None) -> dict:
+    """Keep practice birthdays and favorites fictional, including when a client follows a sample slug."""
+    guide = {"source": "Fictional sample calendar", "observed_at": datetime.now(UTC).isoformat()}
+    wheat = {"id": "crop.1", "name": {"eng": "Wheat"}}
+    residents = []
+    for name, birthday in [("Cove", {"month": 12, "day": 31}), ("Dawn", {"month": 1, "day": 1}), ("Vale", None)]:
+        key = "sample-" + name.lower()
+        residents.append({"kind": "neighbor", "id": key, "slug": key, "name": {"eng": name},
+                          "birthday": {"value": birthday}, "lovedGifts": [wheat]})
+    if slug is None:
+        return {**guide, "status": "ok", "data": residents}
+    for resident in residents:
+        if resident["slug"] == slug:
+            return {**guide, "status": "ok", "data": resident}
+    return {**guide, "status": "not_found"}
+
+
 def _populate(directory: Path) -> None:
     now = datetime.now(UTC)
     role = {"uid": "42", "server": "sample"}

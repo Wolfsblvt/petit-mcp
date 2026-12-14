@@ -1177,6 +1177,17 @@ class TerminalPlan(unittest.TestCase):
         self.assertEqual([(r["name"], r["gift"]) for r in reports], [("Willow", "Pear Tart")])
         self.assertIn("item.1 | 1 |", self.run_plan("bag", "list"))
 
+    def test_preview_week_keeps_today_and_uses_only_fictional_gifts_in_practice(self):
+        commands = ["birthdays 2027-01-01", "birthdays week 2026-12-31", "round", "", ""]
+        with patch("builtins.input", side_effect=commands), patch("petit_mcp.catalogue.fetch") as fetch:
+            output = self.run_plan("--sample", "--interactive")
+        fetch.assert_not_called()
+        self.assertIn("2026-12-31 | Cove | 1 x Wheat (loved)", output)
+        self.assertIn("2027-01-01 | Dawn | 1 x Wheat (loved)", output)
+        self.assertIn("Unconfirmed birthdays: Vale", output)
+        self.assertNotIn("New in-game date", output)
+        self.assertIn("1. Dawn (birthday)", output)
+
     def test_round_gifts_uses_one_count_and_a_report_does_not_spend_it(self):
         role = {"uid": "42", "server": "one"}
         play.journal().remember({"role": role, "source": "card", "observed_at": "2026-03-01T10:00:00Z",
@@ -1185,12 +1196,14 @@ class TerminalPlan(unittest.TestCase):
         table = [{"id": f"neighbor.{i}", "kind": "neighbor", "name": {"eng": name},
                   "lovedGifts": [{"id": "item.1"}], "birthday": {"value": {"month": 3, "day": day}}}
                  for i, (name, day) in enumerate([("Cove", 2), ("Vale", 1)])]
-        commands = ["birthdays 2026-03-01", "round gifts", "visited 1 Pear", "round gifts", "", ""]
+        commands = ["birthdays week 2026-03-01", "birthdays 2026-03-01", "round gifts", "visited 1 Pear", "round gifts", "", ""]
         with patch("builtins.input", side_effect=commands), patch(
                 "petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": table}) as fetch, patch(
                 "petit_mcp.catalogue.describe_items", return_value={"item.1": {"id": "item.1", "name": "Pear"}}):
             output = self.run_plan("--interactive")
-        _, first, second = output.split("Gift preview |")
+        preview, first, second = output.split("Gift preview |")
+        self.assertIn("2026-03-01 | Vale | 1 x Pear (loved)", preview)
+        self.assertIn("2026-03-02 | Cove | The counted favorites are set aside", preview)
         self.assertIn("1. Vale (birthday)\n      1 x Pear (loved)", first)
         self.assertIn("2. Cove\n      The counted favorites are set aside", first)
         self.assertIn("1. Cove\n      Recount Pear", second)
