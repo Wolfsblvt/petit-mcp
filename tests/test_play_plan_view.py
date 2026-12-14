@@ -1782,7 +1782,7 @@ async def browser_specimen():
                         await summary.click()
                         await frame.get_by_text("Plump Wheat [crop.2]", exact=True).wait_for()
                         matched = goals.locator(".comparison").filter(has_text="Plump Wheat")
-                        result = frame.locator("#saved-crafts").get_by_role("status")
+                        result = goals.locator(".comparison").filter(has_text="Bake a snack").get_by_role("status")
                         await matched.get_by_role("button", name="Check ingredients · Bake a snack").click()
                         await page.wait_for_function("requests.length === 1")
                         request = await page.evaluate("requests[0]")
