@@ -62,6 +62,14 @@ struct APIChatSetup: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+#if targetEnvironment(simulator)
+                if sample && ProcessInfo.processInfo.arguments.contains("-ReviewAPIContinuation") {
+                    NavigationLink("Try sample conversation") {
+                        APIConversation(provider: .openAI, modelID: "sample", modelLimit: nil, key: "", includeJournal: false,
+                                        scope: scope, cards: cards, goals: goals, sample: true)
+                    }
+                }
+#endif
                 Picker("Provider", selection: $provider) {
                     ForEach(APIProvider.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }.pickerStyle(.segmented).padding(.horizontal)
@@ -104,6 +112,9 @@ private struct ProviderSetup: View {
                 Text("Public lookups can send names and item IDs to Miracle Parade or request HoYoLAB’s reward calendar.").font(.footnote)
             }
             Section("\(provider.rawValue) API access") {
+                if provider == .claude {
+                    Text("Use a Claude key scoped to one workspace. Organization-wide keys need a workspace ID, which this app doesn’t send.").font(.footnote)
+                }
                 if saved {
                     Text("Using the \(provider.rawValue) key saved on this device.")
                     Button("Forget saved key", role: .destructive, action: forget)
@@ -137,7 +148,8 @@ private struct ProviderSetup: View {
         }
         .navigationDestination(isPresented: $chatting) {
             if let model = models.first(where: { $0.id == modelID }) {
-                APIConversation(provider: provider, model: model, key: key, includeJournal: includeJournal,
+                APIConversation(provider: provider, modelID: model.id, modelLimit: model.maxTokens,
+                                key: key, includeJournal: includeJournal,
                                 scope: scope, cards: cards, goals: goals, sample: sample)
             }
         }
@@ -206,7 +218,8 @@ private final class ConversationJournal: ObservableObject {
 
 private struct APIConversation: View {
     let provider: APIProvider
-    let model: ProviderModel
+    let modelID: String
+    let modelLimit: Int?
     let key: String
     let includeJournal: Bool
     let scope: PlayGoalScope
@@ -216,7 +229,8 @@ private struct APIConversation: View {
     @StateObject private var journal = ConversationJournal()
     @State private var catalogue: LocalPlanetSession.Catalogue?
     @State private var previous: ModelTurn?
-    @State private var pending: ModelTurn?
+    @Environment(\.dismiss) private var dismiss
+    @State private var pending: (turn: ModelTurn, reason: ModelTurn.Interruption)?
     @State private var messages: [JournalMessage] = []
     @State private var draft = ""
     @State private var notice: String?
@@ -246,21 +260,29 @@ private struct APIConversation: View {
             if let catalogue {
                 Divider()
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(model.id + (includeJournal ? " · Journal included" : " · Public guides only"))
+                    Text(modelID + (includeJournal ? " · Journal included" : " · Public guides only"))
                         .font(.caption).foregroundStyle(.secondary)
                     if let response {
                         ProgressView("Waiting for \(provider.rawValue)…")
                         Button("Stop response") { response.cancel() }
                     } else if let pending {
-                        Button("Continue this question") { run(pending) }
-                        Button("Start a new question") {
-                            self.pending = nil
-                            notice = nil
-                            messages.append(JournalMessage(speaker: "Journal", text: "Earlier messages stay here for reference."))
+                        Text(pending.reason.message).font(.callout)
+                        if let title = pending.reason.requestTitle {
+                            Text("Uses completed results. Another request may be billed.").font(.footnote)
+                            Button(title) { run(pending.turn) }
+                        }
+                        if pending.reason.action == .settings {
+                            Button("Change API key or model") { dismiss() }
+                        } else {
+                            Button("Start a new question") {
+                                self.pending = nil
+                                messages.append(JournalMessage(speaker: "Journal", text: "Earlier messages stay here for reference."))
+                            }
                         }
                     } else {
                         TextField(includeJournal ? "Ask about this planet" : "Ask about a public guide", text: $draft, axis: .vertical)
                             .textFieldStyle(.roundedBorder).lineLimit(1...4)
+                            .accessibilityIdentifier("api-question")
                         Button("Send to \(provider.rawValue)") { send(catalogue) }
                             .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
@@ -314,8 +336,29 @@ private struct APIConversation: View {
                 }
             }
         } else {
-            run(ModelTurn(provider: provider.route(modelLimit: model.maxTokens), model: model.id, prompt: prompt, catalogue: catalogue))
+            run(ModelTurn(provider: provider.route(modelLimit: modelLimit), model: modelID, prompt: prompt, catalogue: catalogue))
         }
+    }
+
+    private func requestAnswer(_ turn: ModelTurn) async throws -> String {
+#if targetEnvironment(simulator)
+        if sample && ProcessInfo.processInfo.arguments.contains("-ReviewAPIContinuation") {
+            return try await turn.run { body in
+                let request = try JSONSerialization.jsonObject(with: body) as? [String: Any]
+                let input = request?["input"] as? [[String: Any]]
+                let event: String
+                if input?.count == 1 {
+                    event = #"{"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[{"type":"message","content":[{"type":"output_text","text":"Pick pears."}]}]}}"#
+                } else if input?.count == 3, input?.dropFirst().first?["content"] as? String == "Pick pears." {
+                    event = #"{"type":"response.completed","response":{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"Then plant."}]}]}}"#
+                } else {
+                    throw ModelRequestError.accessDenied
+                }
+                return Data("data: \(event)\n\n".utf8)
+            }
+        }
+#endif
+        return try await turn.run(apiKey: key)
     }
 
     private func run(_ turn: ModelTurn) {
@@ -326,8 +369,8 @@ private struct APIConversation: View {
             defer { response = nil }
             let initial = await turn.receipts.count
             do {
-                let answer = try await turn.run(apiKey: key)
-                let readings = await turn.receipts
+                let answer = try await requestAnswer(turn)
+                let readings = Array((await turn.receipts).dropFirst(initial))
                 messages.append(JournalMessage(speaker: provider.rawValue, text: answer, readings: readings))
                 previous = turn
             } catch {
@@ -335,13 +378,13 @@ private struct APIConversation: View {
                 if !readings.isEmpty {
                     messages.append(JournalMessage(speaker: "Journal", text: readings.map(\.text).joined(separator: "\n"), readings: readings))
                 }
-                if await turn.canResume {
-                    pending = turn
-                    let reason = Task.isCancelled ? "Response stopped." :
-                        ((error as? ModelRequestError)?.localizedDescription ?? "The provider didn’t finish this answer.")
-                    notice = reason + " Continuing uses the same conversation and any completed results. Another request may be billed."
+                if let reason = await turn.interruption {
+                    if !reason.partialText.isEmpty {
+                        messages.append(JournalMessage(speaker: provider.rawValue, text: reason.partialText))
+                    }
+                    pending = (turn, reason)
                 } else {
-                    notice = "A tool stopped partway through. Check the journal before repeating a change. Your next question starts a new conversation."
+                    notice = "This conversation ended. Check any results before asking again."
                 }
             }
         }

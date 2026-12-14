@@ -1248,6 +1248,42 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Save"].tap()
     }
 
+    func testContinueAPIPartialAnswerThenRepairAccess() {
+        executionTimeAllowance = 300
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-ReviewAPIContinuation"]
+        openSampleGuide("Chat on this device", in: app)
+        let api = app.buttons["API chat"]
+        XCTAssertTrue(api.waitForExistence(timeout: 10))
+        api.tap()
+        let sample = app.buttons["Try sample conversation"]
+        XCTAssertTrue(sample.waitForExistence(timeout: 10))
+        sample.tap()
+        func ask(_ prompt: String) {
+            let field = app.descendants(matching: .any)["api-question"]
+            XCTAssertTrue(field.waitForExistence(timeout: 10))
+            field.tap()
+            field.typeText(prompt)
+            app.buttons["Send to OpenAI"].tap()
+        }
+        ask("Pears?")
+        let more = app.buttons["Continue answer"]
+        XCTAssertTrue(more.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Pick pears."].exists)
+        XCTAssertFalse(app.buttons["Retry request"].exists)
+        more.tap()
+        XCTAssertTrue(app.staticTexts["Then plant."].waitForExistence(timeout: 10))
+        XCTAssertFalse(more.exists)
+        ask("Where?")
+        let repair = app.buttons["Change API key or model"]
+        XCTAssertTrue(repair.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Retry request"].exists)
+        XCTAssertFalse(more.exists)
+        repair.tap()
+        XCTAssertTrue(app.switches["Include this journal"].waitForExistence(timeout: 10))
+    }
+
     func testAPIChatStartsWithOnlyGuidesOnEachProvider() {
         // A slow simulator reached the final journal switch check at 180 seconds.
         executionTimeAllowance = 300

@@ -27,8 +27,59 @@ public actor ModelTurn {
     public private(set) var receipts: [Receipt] = []
     public private(set) var answer: String?
 
-    /// A transport interruption can continue. A partially executed tool batch cannot.
-    public var canResume: Bool { phase == .waiting }
+    /// One decision shared by the transport and the conversation's buttons.
+    public struct Interruption: Error, Sendable {
+        public enum Action: Sendable, Equatable { case retry, continueAnswer, settings, newQuestion }
+        public let action: Action
+        public let message: String
+        public let partialText: String
+
+        public var allowsRequest: Bool { action == .retry || action == .continueAnswer }
+
+        public var requestTitle: String? {
+            switch action {
+            case .retry: "Retry request"
+            case .continueAnswer: "Continue answer"
+            case .settings, .newQuestion: nil
+            }
+        }
+
+        init(_ action: Action, _ message: String, text: String = "") {
+            self.action = action
+            self.message = message
+            self.partialText = text
+        }
+    }
+
+    public private(set) var interruption: Interruption?
+    public var canResume: Bool { interruption?.allowsRequest == true }
+
+    private func stop(_ reason: Interruption) {
+        interruption = reason
+        phase = canResume ? .waiting : .interrupted
+    }
+
+    private func handleFailure(_ error: Error) {
+        if phase == .executing {
+            stop(Interruption(.newQuestion, "A tool stopped partway through. Check the journal before repeating a change."))
+        } else if let reason = error as? Interruption {
+            stop(reason)
+        } else if let failure = error as? ModelRequestError {
+            let action: Interruption.Action
+            switch failure {
+            case .busy, .offline: action = .retry
+            case .requestTooLarge: action = .newQuestion
+            case .keyRequired, .accessDenied, .modelUnavailable, .refused: action = .settings
+            }
+            stop(Interruption(action, failure.localizedDescription))
+        } else if error is CancellationError {
+            stop(Interruption(.retry, "Response stopped."))
+        } else if error is URLError {
+            stop(Interruption(.retry, ModelRequestError.offline.localizedDescription))
+        } else {
+            stop(Interruption(.newQuestion, "Couldn’t use the provider’s reply. Check any completed results before asking again."))
+        }
+    }
 
     public init(provider: Provider, model: String, prompt: String, catalogue: LocalPlanetSession.Catalogue) {
         self.init(provider: provider, model: model, catalogue: catalogue,
@@ -99,39 +150,46 @@ public actor ModelTurn {
     }
 
     func run(apiKey: String, configuration: URLSessionConfiguration) async throws -> String {
-        let exchange = try ModelExchange(provider: provider, apiKey: apiKey, configuration: configuration)
+        guard phase == .waiting else { throw Failure.turnClosed }
+        let exchange: ModelExchange
+        do {
+            exchange = try ModelExchange(provider: provider, apiKey: apiKey, configuration: configuration)
+        } catch {
+            handleFailure(error)
+            throw error
+        }
         defer { exchange.close() }
         return try await run { try await exchange.send($0) }
     }
 
-    /// Send a question and continue with completed local tool results until the model answers.
-    /// The caller owns provider access and cancellation. A dropped connection never retries on its own.
+    /// Send only through a completed local tool round. User action is required after any stop.
     public func run(send: @Sendable (Data) async throws -> Data) async throws -> String {
-        while true {
-            try Task.checkCancellation()
-            let body = try request()
-            phase = .sending
-            let bytes: Data
-            do {
-                bytes = try await send(body)
-            } catch {
+        guard phase == .waiting else { throw Failure.turnClosed }
+        interruption = nil
+        do {
+            while true {
+                try Task.checkCancellation()
+                let body = try request()
+                phase = .sending
+                let bytes = try await send(body)
+                try Task.checkCancellation()
+                let payload: Data
+                switch provider {
+                case .responses: payload = try Self.terminalEvent(in: bytes)
+                case .claude: payload = bytes
+                }
                 phase = .waiting
-                throw error
+                try await accept(payload)
+                if let answer { return answer }
             }
-            phase = .waiting
-            try Task.checkCancellation()
-            switch provider {
-            case .responses:
-                try await receive(Self.completedEvent(in: bytes))
-            case .claude:
-                try await receive(bytes)
-            }
-            if let answer { return answer }
+        } catch {
+            handleFailure(error)
+            throw error
         }
     }
 
     /// The HTTP body uses server-sent events. A finished item alone is not a finished response.
-    private static func completedEvent(in data: Data) throws -> Data {
+    private static func terminalEvent(in data: Data) throws -> Data {
         guard let stream = String(data: data, encoding: .utf8) else { throw Failure.incompleteReply }
         struct Event: Decodable { let type: String }
         var fields: [Substring] = []
@@ -145,13 +203,12 @@ public actor ModelTurn {
                     throw Failure.incompleteReply
                 }
                 switch event.type {
-                case "response.completed": return payload
-                case "response.incomplete", "response.failed", "error": throw Failure.incompleteReply
+                case "response.completed", "response.incomplete", "response.failed", "error": return payload
                 default: continue
                 }
             }
         }
-        throw Failure.incompleteReply
+        throw Interruption(.retry, "The connection closed before the answer finished.")
     }
 
     private struct Call {
@@ -189,28 +246,58 @@ public actor ModelTurn {
         }
     }
 
-    /// Accept the final response.completed event or a complete Messages response, never a partial tool delta.
+    /// Accept one provider envelope directly. Invalid batches are rejected before the first tool runs.
     public func receive(_ data: Data) async throws {
         guard phase == .waiting else { throw Failure.turnClosed }
+        interruption = nil
+        do {
+            try await accept(data)
+        } catch Failure.invalidCall where phase != .executing {
+            throw Failure.invalidCall
+        } catch Failure.repeatedCall where phase != .executing {
+            throw Failure.repeatedCall
+        } catch {
+            handleFailure(error)
+            throw error
+        }
+    }
+
+    private func accept(_ data: Data) async throws {
         try Task.checkCancellation()
-        let reply = try JSONDecoder().decode(Object.self, from: data)
-        let items: [Value]
-        switch provider {
-        case .responses:
-            guard reply["type"] == "response.completed", case .object(let response) = reply["response"],
-                  response["status"] == "completed", case .array(let output) = response["output"] else {
-                throw Failure.incompleteReply
+        let reply = try ModelReply(provider: provider, data: data)
+        let text = reply.text
+        let items = reply.items
+        let expectsTools: Bool?
+        switch reply.outcome {
+        case .completed(let expected): expectsTools = expected
+        case .refused:
+            let reason = text.isEmpty ? "The provider declined this question." : text
+            history.append(["role": "assistant", "content": .string(reason)])
+            answer = reason
+            phase = .finished
+            return
+        case .paused:
+            guard !items.isEmpty else { throw Failure.incompleteReply }
+            // Claude resumes server work with its exact assistant blocks and no new user prompt.
+            appendAssistant(items)
+            throw Interruption(.continueAnswer, "Claude paused this answer.", text: text)
+        case .truncated:
+            guard !text.isEmpty else {
+                throw Interruption(.newQuestion, "The model reached its output limit before giving an answer. Try a smaller question.")
             }
-            items = output
-        case .claude:
-            guard reply["type"] == "message", reply["role"] == "assistant",
-                  reply["stop_reason"] == "tool_use" || reply["stop_reason"] == "end_turn",
-                  case .array(let content) = reply["content"] else { throw Failure.incompleteReply }
-            items = content
+            // Never send an unfinished client call back as if it had run.
+            history.append(["role": "assistant", "content": .string(text)])
+            history.append(["role": "user", "content": "Continue from the last line. Do not repeat completed actions."])
+            throw Interruption(.continueAnswer, "The model reached its output limit.", text: text)
+        case .contextFull:
+            throw Interruption(.newQuestion, "The conversation filled the model’s context. Ask a shorter question.", text: text)
+        case .filtered:
+            throw Interruption(.newQuestion, "The provider filtered this answer.", text: text)
+        case .stopped:
+            throw Interruption(.newQuestion, "The provider stopped this answer.", text: text)
         }
 
         var calls: [Call] = []
-        var texts: [String] = []
         var identifiers = seen
         for item in items {
             guard case .object(let block) = item, case .string(let type) = block["type"] else {
@@ -222,25 +309,15 @@ public actor ModelTurn {
                 guard identifiers.insert(action.id).inserted else { throw Failure.repeatedCall }
                 calls.append(action)
             case (.responses, "message"):
-                if block["phase"] == "commentary" { continue }
-                guard case .array(let content) = block["content"] else { throw Failure.incompleteReply }
-                for part in content {
-                    if case .object(let value) = part, value["type"] == "output_text",
-                       case .string(let text) = value["text"] { texts.append(text) }
-                }
-            case (.claude, "text"):
-                if case .string(let text) = block["text"] { texts.append(text) }
-            case (.responses, "reasoning"), (.claude, "thinking"), (.claude, "redacted_thinking"):
+                guard case .array = block["content"] else { throw Failure.incompleteReply }
+            case (.claude, "text"), (.responses, "reasoning"), (.claude, "thinking"), (.claude, "redacted_thinking"):
                 continue
             default:
                 throw Failure.incompleteReply
             }
         }
-        if case .claude = provider, (reply["stop_reason"] == "tool_use") != !calls.isEmpty {
-            throw Failure.incompleteReply
-        }
+        if let expectsTools, expectsTools != !calls.isEmpty { throw Failure.incompleteReply }
         guard !calls.isEmpty else {
-            let text = texts.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { throw Failure.incompleteReply }
             appendAssistant(items)
             answer = text
@@ -253,22 +330,17 @@ public actor ModelTurn {
         phase = .executing
         seen = identifiers
         var results: [Value] = []
-        do {
-            for action in calls {
-                try Task.checkCancellation()
-                let receipt = try await catalogue.reply(action.name, argumentsJSON: action.arguments)
-                receipts.append(receipt)
-                let result = receipt.text
-                switch provider {
-                case .responses:
-                    results.append(["type": "function_call_output", "call_id": .string(action.id), "output": .string(result)])
-                case .claude:
-                    results.append(["type": "tool_result", "tool_use_id": .string(action.id), "content": .string(result)])
-                }
+        for action in calls {
+            try Task.checkCancellation()
+            let receipt = try await catalogue.reply(action.name, argumentsJSON: action.arguments)
+            receipts.append(receipt)
+            let result = receipt.text
+            switch provider {
+            case .responses:
+                results.append(["type": "function_call_output", "call_id": .string(action.id), "output": .string(result)])
+            case .claude:
+                results.append(["type": "tool_result", "tool_use_id": .string(action.id), "content": .string(result)])
             }
-        } catch {
-            phase = .interrupted
-            throw error
         }
         appendAssistant(items)
         switch provider {

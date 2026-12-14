@@ -74,11 +74,13 @@ final class ModelTurnTests: XCTestCase {
         let item = #"{"type":"function_call","call_id":"c1","name":"change_play_goal","arguments":"{\"action\":\"save\",\"title\":\"Harvest pears\"}"}"#
         let early = "data: {\"type\":\"response.output_item.done\",\"item\":\(item)}\r\n\r\n"
         let complete = "event: response.completed\r\ndata: {\"type\":\"response.completed\",\r\ndata: \"response\":{\"status\":\"completed\",\"output\":[\(item)]}}\r\n\r\n"
-        for partial in [early, early + String(complete.dropLast()), early + "data: {\"type\":\"response.failed\"}\n\n"] {
+        for partial in [early, early + String(complete.dropLast())] {
             do {
                 _ = try await turn.run { _ in Data(partial.utf8) }
                 XCTFail("Ran a tool before the response completed")
-            } catch ModelTurn.Failure.incompleteReply {}
+            } catch let reason as ModelTurn.Interruption {
+                XCTAssertEqual(reason.requestTitle, "Retry request")
+            }
         }
         let untouched = try await journal.read(.personal)
         XCTAssertTrue(untouched.goals.isEmpty)
@@ -104,6 +106,129 @@ final class ModelTurnTests: XCTestCase {
         XCTAssertEqual(answer, "Added pears.")
         let receipts = await turn.receipts
         XCTAssertEqual(receipts.map(\.operation), ["change_play_goal"])
+        await session.close()
+    }
+
+    func testRefusalsEndTheTurnWithoutExecutingSiblingCalls() async throws {
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal())
+        let catalogue = try await session.catalogue()
+        let event = #"{"type":"response.completed","response":{"status":"completed","output":[{"type":"function_call","call_id":"c","name":"list_play_goals","arguments":"{}"},{"type":"message","content":[{"type":"refusal","refusal":"No thanks."}]}]}}"#
+        let cases: [(ModelTurn.Provider, String, String)] = [
+            (.responses, "data: \(event)\n\n", "No thanks."),
+            (.claude(maxTokens: 512), #"{"type":"message","role":"assistant","stop_reason":"refusal","content":[{"type":"text","text":"I decline."}]}"#, "I decline."),
+            (.claude(maxTokens: 512), #"{"type":"message","role":"assistant","stop_reason":"refusal","content":[]}"#, "The provider declined this question.")
+        ]
+        for (provider, response, expected) in cases {
+            let turn = ModelTurn(provider: provider, model: "fixture", prompt: "My plan?", catalogue: catalogue)
+            let answer = try await turn.run { _ in Data(response.utf8) }
+            XCTAssertEqual(answer, expected)
+            let stop = await turn.interruption
+            let receipts = await turn.receipts
+            XCTAssertNil(stop)
+            XCTAssertTrue(receipts.isEmpty)
+            do { _ = try await turn.request(); XCTFail("Replayed a refusal") }
+            catch ModelTurn.Failure.turnClosed {}
+        }
+        await session.close()
+    }
+
+    func testContinueAnswerSendsPartialTextAndNoUnfinishedCalls() async throws {
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal())
+        let catalogue = try await session.catalogue()
+        let incomplete = #"{"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[{"type":"message","content":[{"type":"output_text","text":"Pick pears."}]},{"type":"function_call","name":"list_play_goals","call_id":"unfinished","arguments":"{}"}]}}"#
+        let end = #"{"type":"response.completed","response":{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"Then plant."}]}]}}"#
+        let cases: [(ModelTurn.Provider, String, String, String)] = [
+            (.responses, "input", "data: \(incomplete)\n\n", "data: \(end)\n\n"),
+            (.claude(maxTokens: 512), "messages",
+             #"{"type":"message","role":"assistant","stop_reason":"max_tokens","content":[{"type":"text","text":"Pick pears."},{"type":"tool_use","id":"unfinished","name":"list_play_goals","input":{}}]}"#,
+             #"{"type":"message","role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":"Then plant."}]}"#)
+        ]
+        for (provider, field, response, final) in cases {
+            let turn = ModelTurn(provider: provider, model: "fixture", prompt: "My plan?", catalogue: catalogue)
+            do {
+                _ = try await turn.run { _ in Data(response.utf8) }
+                XCTFail("Expected explicit continuation")
+            } catch let reason as ModelTurn.Interruption {
+                XCTAssertEqual(reason.partialText, "Pick pears.")
+                XCTAssertEqual(reason.requestTitle, "Continue answer")
+            }
+            let receipts = await turn.receipts
+            XCTAssertTrue(receipts.isEmpty)
+            let answer = try await turn.run { data in
+                let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+                let history = try XCTUnwrap(object[field] as? [[String: String]])
+                XCTAssertEqual(history.compactMap { $0["role"] }, ["user", "assistant", "user"])
+                XCTAssertEqual(history.dropFirst().first?["content"], "Pick pears.")
+                XCTAssertTrue(history.last?["content"]?.hasPrefix("Continue") == true)
+                XCTAssertFalse(String(decoding: data, as: UTF8.self).contains(#""id":"unfinished""#))
+                return Data(final.utf8)
+            }
+            XCTAssertEqual(answer, "Then plant.")
+            let cleared = await turn.interruption
+            XCTAssertNil(cleared)
+        }
+        await session.close()
+    }
+
+    func testFullClaudeContextKeepsTextAndRequiresANewQuestion() async throws {
+        let session = try await LocalPlanetSession.openGuides()
+        let turn = ModelTurn(provider: .claude(maxTokens: 512), model: "fixture", prompt: "Pears?",
+                             catalogue: try await session.catalogue())
+        let full = #"{"type":"message","role":"assistant","stop_reason":"model_context_window_exceeded","content":[{"type":"text","text":"Pick pears."}]}"#
+        do {
+            _ = try await turn.run { _ in Data(full.utf8) }
+            XCTFail("Expected a full conversation")
+        } catch let reason as ModelTurn.Interruption {
+            XCTAssertEqual(reason.action, .newQuestion)
+            XCTAssertNil(reason.requestTitle)
+            XCTAssertEqual(reason.partialText, "Pick pears.")
+        }
+        await session.close()
+    }
+
+    func testClaudePauseCarriesAllServerBlocksWithoutAnotherUserPrompt() async throws {
+        let session = try await LocalPlanetSession.openGuides()
+        let turn = ModelTurn(provider: .claude(maxTokens: 512), model: "fixture", prompt: "Pears?",
+                             catalogue: try await session.catalogue())
+        let blocks = #"[{"type":"text","text":"Checking."},{"type":"server_tool_use","id":"s","name":"web_search","input":{"query":"pears"}}]"#
+        let pause = #"{"type":"message","role":"assistant","stop_reason":"pause_turn","content":\#(blocks)}"#
+        do {
+            _ = try await turn.run { _ in Data(pause.utf8) }
+            XCTFail("Expected a pause")
+        } catch let reason as ModelTurn.Interruption {
+            XCTAssertEqual(reason.requestTitle, "Continue answer")
+            XCTAssertEqual(reason.partialText, "Checking.")
+        }
+        let request = try await body(turn)
+        let history = try XCTUnwrap(request["messages"] as? [[String: Any]])
+        XCTAssertEqual(history.compactMap { $0["role"] as? String }, ["user", "assistant"])
+        let expected = try JSONSerialization.jsonObject(with: Data(blocks.utf8)) as? NSArray
+        XCTAssertEqual(history.last?["content"] as? NSArray, expected)
+        await session.close()
+    }
+
+    func testOnlyTransientStreamErrorsOfferRetry() async throws {
+        let session = try await LocalPlanetSession.openGuides()
+        let catalogue = try await session.catalogue()
+        let cases: [(String, ModelTurn.Interruption.Action)] = [
+            (#"{"type":"response.failed","response":{"error":{"code":"server_error"}}}"#, .retry),
+            (#"{"type":"error","code":"invalid_api_key","message":"private diagnostics"}"#, .settings),
+            (#"{"type":"response.failed","response":{"error":{"code":"context_length_exceeded"}}}"#, .newQuestion),
+            (#"{"type":"response.failed"}"#, .newQuestion),
+            (#"{"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"content_filter"},"output":[]}}"#, .newQuestion)
+        ]
+        for (event, expected) in cases {
+            let turn = ModelTurn(provider: .responses, model: "fixture", prompt: "Pears?", catalogue: catalogue)
+            do {
+                _ = try await turn.run { _ in Data("data: \(event)\n\n".utf8) }
+                XCTFail("Unexpected answer")
+            } catch {
+                let reason = await turn.interruption
+                XCTAssertEqual(reason?.action, expected)
+                XCTAssertEqual(reason?.requestTitle, expected == .retry ? "Retry request" : nil)
+                XCTAssertFalse(reason?.message.contains("private diagnostics") == true)
+            }
+        }
         await session.close()
     }
 
@@ -216,10 +341,15 @@ final class ModelTurnTests: XCTestCase {
             XCTFail("Executed a batch with a tool outside this session")
         } catch ModelTurn.Failure.invalidCall { }
         do {
-            try await turn.receive(Data(batch.replacingOccurrences(of: #""stop_reason":"tool_use""#,
+            let capped = ModelTurn(provider: .claude(maxTokens: 512), model: "fixture", prompt: "My plan?",
+                                   catalogue: try await session.catalogue())
+            try await capped.receive(Data(batch.replacingOccurrences(of: #""stop_reason":"tool_use""#,
                                                                   with: #""stop_reason":"max_tokens""#).utf8))
             XCTFail("Executed an incomplete batch")
-        } catch ModelTurn.Failure.incompleteReply { }
+        } catch let reason as ModelTurn.Interruption {
+            XCTAssertEqual(reason.action, .newQuestion)
+            XCTAssertNil(reason.requestTitle)
+        }
         let before = try await journal.read(.personal)
         XCTAssertTrue(before.goals.isEmpty)
         try await turn.receive(Data(batch.utf8))

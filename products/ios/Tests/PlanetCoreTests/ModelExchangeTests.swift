@@ -54,6 +54,10 @@ private final class ModelEndpoint: URLProtocol, @unchecked Sendable {
             client?.urlProtocol(self, didFailWithError: URLError(.badURL))
             return
         }
+        if let status = Int(model) {
+            respond(url, status, "Provider details stay out of chat")
+            return
+        }
         let text: String
         var status = 200
         switch url.absoluteString {
@@ -129,6 +133,34 @@ final class ModelExchangeTests: XCTestCase {
             XCTAssertEqual(answer, "Local plan read.")
             let receipts = await turn.receipts
             XCTAssertEqual(receipts.map(\.operation), ["list_play_goals"])
+        }
+        await session.close()
+    }
+
+    func testOnlyTemporaryHTTPFailuresCanResendTheRequest() async throws {
+        let session = try await LocalPlanetSession.openGuides()
+        let catalogue = try await session.catalogue()
+        let cases: [(Int, ModelTurn.Interruption.Action)] = [
+            (400, .settings), (401, .settings), (403, .settings), (404, .settings),
+            (413, .newQuestion), (429, .retry), (503, .retry)
+        ]
+        for (status, action) in cases {
+            let turn = ModelTurn(provider: .responses, model: String(status), prompt: "My plan?", catalogue: catalogue)
+            do {
+                _ = try await turn.run(apiKey: "fixture-only", configuration: offline())
+                XCTFail("Expected HTTP failure")
+            } catch is ModelRequestError {
+                let reason = await turn.interruption
+                let resumable = await turn.canResume
+                XCTAssertEqual(reason?.action, action)
+                XCTAssertEqual(resumable, action == .retry)
+                XCTAssertEqual(reason?.requestTitle, resumable ? "Retry request" : nil)
+                XCTAssertFalse(reason?.message.contains("Provider details") == true)
+                if !resumable {
+                    do { _ = try await turn.request(); XCTFail("Repeated an unchanged request") }
+                    catch ModelTurn.Failure.turnClosed {}
+                }
+            }
         }
         await session.close()
     }

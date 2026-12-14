@@ -108,8 +108,15 @@ The simulator can exercise the choice and disclosure. A cloud answer needs a com
 
 Open **API chat** and choose a provider. The new conversation starts with public guides. Earlier chats and unsent drafts stay separate. **Include this journal** also lets the model use your saved plan and make changes you request. The provider receives your messages, the conversation history, tool descriptions and results. These can contain private notes, planet IDs, activity times and buyer codes.
 
-The API key field is separate from the conversation. Never put a key into a message. **List models** contacts the chosen provider without sharing your journal. **Save in Keychain on this device** is optional. **Forget saved key** removes the local copy. To revoke access at the provider, use your API account settings.
+For Claude, use a [workspace-scoped key](https://platform.claude.com/docs/en/manage-claude/api-keys). Planet Journal doesn’t send the workspace ID required for an organization-wide key. The API key field is separate from the conversation. Never put a key into a message. **List models** contacts the chosen provider without sharing your journal. **Save in Keychain on this device** is optional. **Forget saved key** removes the local copy. To revoke access at the provider, use your API account settings.
 
-Choose a model that supports tools. The list can also include models for other tasks. Starting the chat opens the local tools. **Send** starts the provider request. A single answer can make several billable calls. After an interrupted reply, check any journal results before you continue. **Continue this question** uses the saved results. If a change stopped partway through, check the plan before asking for it again.
+Choose a model that supports tools. The list can also include models for other tasks. Starting the chat opens the local tools. **Send** starts the provider request. A single answer can make several billable calls. After an interruption, check any journal results before you continue. The app waits for your choice.
+
+- **Retry request** sends the interrupted step again after a connection problem or temporary provider error. Completed local results stay in the conversation.
+- **Continue answer** carries forward a paused or shortened reply. You can read the partial answer first. Both actions can incur another charge.
+- **Change API key or model** returns to setup. For a saved key, choose **Forget saved key** to enter a replacement.
+- **Start a new question** leaves earlier messages visible for reference and starts with fresh context. If a change stopped partway through, check the plan before asking for it again.
+
+A refusal appears as the provider’s answer. You can ask a different question.
 
 [Build and run in Xcode](../DEVELOPMENT.md#native-game-operations) · [Native app design](../ios-companion.md)
