@@ -29,6 +29,11 @@ struct CropBagView: View {
                 }
                 Section {
                     Button("Record a crop count") { editor = CropDraft() }
+                    NavigationLink("Count crops from one screenshot") {
+                        ScreenshotReview(sample: sample, target: .crops(plan.cropBag, shop) { changes, takenAt in
+                            self.plan = try await journal.recordCrops(changes, in: scope, screenshotTakenAt: takenAt)
+                        })
+                    }
                     ForEach(plan.cropBag) { crop in
                         Button {
                             editor = CropDraft(existing: crop)
@@ -191,17 +196,25 @@ struct BagCountFields: View {
 
 /// Keep the photo and recognized text here. Only reviewed values leave this screen.
 struct ScreenshotReview: View {
+    struct CountRow: Identifiable {
+        let id: String
+        let name: String
+        let record: BagCrop?
+    }
+
     enum Target {
         case count((Int, Date) -> Void)
         case name(Binding<String>)
         case names(([String]) -> Void)
-        case packing([RecipeBagView.IngredientRow], @MainActor ([String: Int], Date) async throws -> Void)
+        case packing([CountRow], @MainActor ([String: Int], Date) async throws -> Void)
+        case crops([BagCrop], HomeShopReading?, @MainActor ([(String, String?, Int)], Date) async throws -> Void)
 
         var title: String {
             switch self {
             case .count: "Bag screenshot"
             case .name, .names: "Collection screenshot"
             case .packing: "Packing screenshot"
+            case .crops: "Crop screenshot"
             }
         }
     }
@@ -217,6 +230,8 @@ struct ScreenshotReview: View {
     @State private var reading = false
     @State private var saving = false
     @State private var amounts: [String: String] = [:]
+    @State private var grades: [CountRow] = []
+    @State private var pickingGrade = false
     @State private var saveError: String?
     @State private var units = ""
     @State private var takenAt = Date.now
@@ -269,6 +284,28 @@ struct ScreenshotReview: View {
                     countFields(text?.counts ?? [], choose: choose)
                 case .packing(let items, let save):
                     packingFields(items, save: save)
+                case .crops(let bag, let shop, let save):
+                    Section {
+                        Button("Add a crop grade") { pickingGrade = true }
+                    } footer: {
+                        Text("Choose the exact market grade for each visible stack. A name alone can match several grades.")
+                    }
+                    .sheet(isPresented: $pickingGrade) {
+                        ScreenshotGradePicker(bag: bag, shop: shop, selected: Set(grades.map(\.id))) { row in
+                            grades.append(row)
+                            pickingGrade = false
+                        }
+                    }
+                    if !grades.isEmpty {
+                        packingFields(grades) { counts, time in
+                            let changes: [(String, String?, Int)] = grades.compactMap { grade in
+                                guard let units = counts[grade.id] else { return nil }
+                                let name = grade.record == nil && grade.name != grade.id ? grade.name : nil
+                                return (grade.id, name, units)
+                            }
+                            try await save(changes, time)
+                        }
+                    }
                 }
             }
         }
@@ -278,7 +315,7 @@ struct ScreenshotReview: View {
         .task(id: input) { if let input { await read(input) } }
     }
 
-    @ViewBuilder private func packingFields(_ items: [RecipeBagView.IngredientRow],
+    @ViewBuilder private func packingFields(_ items: [CountRow],
         save: @escaping @MainActor ([String: Int], Date) async throws -> Void) -> some View {
         let candidates = text?.counts ?? []
         Section {
@@ -300,6 +337,13 @@ struct ScreenshotReview: View {
                             Button(candidate.line) { amounts[item.id] = String(candidate.quantity) }
                                 .accessibilityIdentifier("packing-quantity-\(candidate.quantity)")
                         }
+                    }
+                }
+                if case .crops = target {
+                    Button("Remove from review") {
+                        amounts[item.id] = nil
+                        grades.removeAll { $0.id == item.id }
+                        saveError = nil
                     }
                 }
             } header: { Text(item.name) } footer: { Text(item.id) }
@@ -355,6 +399,7 @@ struct ScreenshotReview: View {
         selectedNames.removeAll()
         units = ""
         amounts = [:]
+        grades = []
         saveError = nil
         takenAt = .now
         text = nil
@@ -384,6 +429,61 @@ struct ScreenshotReview: View {
             guard !Task.isCancelled else { return }
             self.error = preview == nil ? "Couldn’t open this image. Choose a screenshot available on this device."
                 : "Couldn’t recognize the text. You can still enter what you see manually."
+        }
+    }
+}
+
+/// The grade comes from the player, never from a number or a name in the image.
+private struct ScreenshotGradePicker: View {
+    let bag: [BagCrop]
+    let shop: HomeShopReading?
+    let selected: Set<String>
+    let choose: (ScreenshotReview.CountRow) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var marketID = ""
+
+    private var rows: [ScreenshotReview.CountRow] {
+        var known = bag.map { ScreenshotReview.CountRow(id: $0.itemID, name: $0.label, record: $0) }
+        var seen = Set(known.map(\.id))
+        if let shop {
+            for bid in shop.bids + shop.boardOnlyCrops {
+                guard let id = bid.itemID, !id.isEmpty, seen.insert(id).inserted else { continue }
+                known.append(.init(id: id, name: bid.label, record: nil))
+            }
+        }
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return known.filter { term.isEmpty || $0.name.localizedStandardContains(term) || $0.id == term }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                NavigationLink("Find a crop by name") {
+                    CropGradePicker(excluding: selected) { grade in
+                        choose(.init(id: grade.itemID, name: grade.name, record: bag.first { $0.itemID == grade.itemID }))
+                    }
+                }
+                DisclosureGroup("Enter a market ID") {
+                    TextField("Market item ID", text: $marketID)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    let id = marketID.trimmingCharacters(in: .whitespacesAndNewlines)
+                    Button("Add this grade") {
+                        let record = bag.first { $0.itemID == id }
+                        choose(.init(id: id, name: record?.label ?? id, record: record))
+                    }.disabled(id.isEmpty || selected.contains(id))
+                }
+                Section("Your bag and shop") {
+                    ForEach(rows) { row in
+                        Button("\(row.name) [\(row.id)]") { choose(row) }
+                            .accessibilityIdentifier("review-grade-\(row.id)")
+                            .disabled(selected.contains(row.id))
+                    }
+                }
+            }
+            .searchable(text: $query, prompt: "Crop name or market ID")
+            .navigationTitle("Add a crop grade")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
     }
 }

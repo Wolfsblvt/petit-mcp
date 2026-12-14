@@ -429,18 +429,26 @@ public actor PlayGoalJournal {
     @discardableResult
     public func recordCrop(itemID: String, name: String?, quantity: Int, in scope: PlayGoalScope,
                            now: Date = .now, screenshotTakenAt: Date? = nil) throws -> PlayGoals {
-        let id = itemID.trimmingCharacters(in: .whitespacesAndNewlines)
-        let label = name?.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard scope.role != nil, !id.isEmpty, quantity >= 0 else { throw InputError.invalidBagCount }
+        try recordCrops([(itemID, name, quantity)], in: scope, now: now, screenshotTakenAt: screenshotTakenAt)
+    }
+
+    /// Apply a single observation together. Missing grades stay untouched, even when the player confirms zero elsewhere.
+    @discardableResult
+    public func recordCrops(_ counts: [(itemID: String, name: String?, quantity: Int)], in scope: PlayGoalScope,
+                            now: Date = .now, screenshotTakenAt: Date? = nil) throws -> PlayGoals {
+        guard scope.role != nil, !counts.isEmpty else { throw InputError.invalidBagCount }
         return try update(scope) { plan in
-            var bag = plan.cropBag
-            let previous = bag.first { $0.itemID == id }
-            let display = (label ?? previous?.name).flatMap { $0.isEmpty ? nil : $0 }
-            let crop = try Self.stack(itemID: id, name: display, quantity: quantity, previous: previous,
-                                      now: now, screenshotTakenAt: screenshotTakenAt)
-            bag.removeAll { $0.itemID == id }
-            bag.append(crop)
-            plan.reportedCrops = bag.sorted { ($0.label, $0.itemID) < ($1.label, $1.itemID) }
+            var changes: [String: BagCrop] = [:]
+            for (itemID, name, quantity) in counts {
+                let id = itemID.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !id.isEmpty, changes[id] == nil, quantity >= 0 else { throw InputError.invalidBagCount }
+                let previous = plan.cropBag.first { $0.itemID == id }
+                let label = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? previous?.name
+                changes[id] = try Self.stack(itemID: id, name: label.flatMap { $0.isEmpty ? nil : $0 },
+                                             quantity: quantity, previous: previous, now: now, screenshotTakenAt: screenshotTakenAt)
+            }
+            let unchanged = plan.cropBag.filter { changes[$0.itemID] == nil }
+            plan.reportedCrops = (unchanged + changes.values).sorted { ($0.label, $0.itemID) < ($1.label, $1.itemID) }
         }
     }
 

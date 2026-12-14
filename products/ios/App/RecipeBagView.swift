@@ -195,7 +195,8 @@ struct RecipeBagView: View {
 
     private func reviewScreenshot(_ items: [IngredientRow]) -> some View {
         NavigationLink("Review counts from one screenshot") {
-            ScreenshotReview(sample: sample, target: .packing(items) { counts, takenAt in
+            let rows = items.map { ScreenshotReview.CountRow(id: $0.id, name: $0.name, record: $0.record) }
+            ScreenshotReview(sample: sample, target: .packing(rows) { counts, takenAt in
                 let changes: [(UUID, String, Int?)] = items.compactMap { item in
                     guard let units = counts[item.id] else { return nil }
                     return (item.goalID, item.id, units)

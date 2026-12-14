@@ -2,6 +2,7 @@ import PlanetCore
 import SwiftUI
 
 struct CropGradePicker: View {
+    var excluding: Set<String> = []
     let choose: (CropGrade) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var grades: [CropGrade]?
@@ -25,6 +26,7 @@ struct CropGradePicker: View {
                             Text("Market item \(grade.itemID)").font(.caption).foregroundStyle(.secondary)
                         }
                     }
+                    .disabled(excluding.contains(grade.itemID))
                 }
             } else if let error {
                 Text(error)

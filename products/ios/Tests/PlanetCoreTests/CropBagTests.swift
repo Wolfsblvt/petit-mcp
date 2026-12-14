@@ -4,6 +4,36 @@ import XCTest
 import PlanetTools
 
 final class CropBagTests: XCTestCase {
+    func testReviewedCropStacksCommitTogetherAcrossGradesAndRelaunch() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let journal = PlayGoalJournal(file: file)
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "fixture"))
+        let captured = Date(timeIntervalSince1970: 3600)
+        let later = captured.addingTimeInterval(60)
+        let counts: [(String, String?, Int)] = [("41", "Wheat", 12), ("42", "Wheat", 0)]
+        let initial = try await journal.recordCrop(itemID: "44", name: "Pear", quantity: 3, in: scope, now: later)
+        let saved = try await journal.recordCrops(counts, in: scope, now: later, screenshotTakenAt: captured)
+        XCTAssertEqual(saved.cropBag.first { $0.itemID == "44" }, initial.cropBag.first)
+        let wheat = saved.cropBag.filter { $0.name == "Wheat" }
+        XCTAssertEqual(wheat.map(\.quantity), [12, 0])
+        XCTAssertTrue(wheat.allSatisfy { $0.observedAt == captured && $0.origin == .screenshot })
+        let revised = try await journal.recordCrops([("41", nil, 11), ("42", nil, 1)],
+                                                    in: scope, now: later, screenshotTakenAt: captured)
+        XCTAssertEqual(revised.cropBag.filter { $0.name == "Wheat" }.map(\.quantity), [11, 1])
+        do {
+            try await journal.recordCrops([("41", nil, 2), ("44", nil, 8)], in: scope,
+                                          now: later, screenshotTakenAt: captured)
+            XCTFail("An older image must not change even the first stack when another row is stale.")
+        } catch PlayGoalJournal.InputError.supersededCount {}
+        do {
+            try await journal.recordCrops([("41", nil, 2), (" 41 ", nil, 9)], in: scope)
+            XCTFail("The same grade cannot be counted twice.")
+        } catch PlayGoalJournal.InputError.invalidBagCount {}
+        let reopened = try await PlayGoalJournal(file: file).read(scope)
+        XCTAssertEqual(reopened, revised)
+    }
+
     func testScreenshotCountIsReviewedAndCannotReplaceANewerCount() async throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-crop-bag", withExtension: "png", subdirectory: "Fixtures"))
         let text = try await ScreenshotText.read(Data(contentsOf: url))

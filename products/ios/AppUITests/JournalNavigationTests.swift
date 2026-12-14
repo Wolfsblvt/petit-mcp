@@ -625,6 +625,43 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(partial.waitForExistence(timeout: 5), app.debugDescription)
     }
 
+    func testReviewCropGradesFromOneImageBeforeUpdatingTheBag() {
+        executionTimeAllowance = 300
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        openSamplePlanet(in: app)
+        openJournalRow("Crop bag", in: app)
+        let review = app.buttons["Count crops from one screenshot"]
+        XCTAssertTrue(review.waitForExistence(timeout: 10))
+        review.tap()
+        app.buttons["Try the sample bag screenshot"].tap()
+        let add = app.buttons["Add a crop grade"]
+        XCTAssertTrue(add.waitForExistence(timeout: 30))
+        add.tap()
+        let wheat = app.buttons["review-grade-sample-wheat"]
+        XCTAssertTrue(wheat.waitForExistence(timeout: 10))
+        wheat.tap()
+        let menu = app.buttons["Choose a line for Wheat"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 10))
+        if !menu.isHittable { app.swipeUp() }
+        menu.tap()
+        app.buttons["packing-quantity-12"].firstMatch.tap()
+        if !add.isHittable { app.swipeDown() }
+        add.tap()
+        XCTAssertTrue(wheat.waitForExistence(timeout: 10))
+        XCTAssertFalse(wheat.isEnabled)
+        app.buttons["review-grade-sample-turnip"].tap()
+        // The practice image shows only Wheat. Leave the second grade blank.
+        let save = app.buttons["Save counts (1)"]
+        for _ in 0..<3 where !save.isHittable { app.swipeUp() }
+        XCTAssertTrue(save.isHittable, app.debugDescription)
+        save.tap()
+        let record = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                       "12 units", "confirmed screenshot")).firstMatch
+        XCTAssertTrue(record.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "sample-turnip")).firstMatch.exists)
+    }
+
     func testConfirmScreenshotCountForChosenGrade() {
         // A slow simulator spent 150 seconds reaching the grade picker, before OCR began.
         executionTimeAllowance = 300
