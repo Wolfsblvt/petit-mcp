@@ -1,5 +1,6 @@
 """Compare keeping a harvest at home with adding one visit to a listed buyer."""
 
+from collections import Counter, defaultdict
 from datetime import datetime
 from typing import Annotated
 
@@ -395,6 +396,50 @@ def include_gift_check(suggestions: list[dict], bag_sale: dict | None, shopping:
             return
 
 
+def keep_breakdown(records: list[dict], reserves: dict, minimums: dict, dishes: list[dict],
+                   gifts: dict, gift_plan: dict) -> dict:
+    """Explain the actual allocation, including repeated slots and overlapping minimums."""
+    recipes_by_item = defaultdict(list)
+    for dish in dishes:
+        used = Counter()
+        for slot in dish["requirements"]:
+            used.update(slot["stock"]["use"])
+        for item, amount in used.items():
+            recipes_by_item[item].append({"slug": dish["slug"], "name": dish.get("name") or dish["slug"],
+                                          "quantity": amount})
+    recipients = defaultdict(list)
+    for stop in gift_plan.get("gift_stops", gift_plan.get("suggestions", [])):
+        if gift := stop.get("gift"):
+            recipients[gift["id"]].append(stop["name"])
+
+    details = {}
+    for row in records:
+        item = row["item_id"]
+        if not reserves.get(item):
+            continue
+        kept = min(reserves[item], row["quantity"])
+        dishes_used = recipes_by_item[item]
+        parts = [f"{dish['quantity']} for {dish['name']}" for dish in dishes_used]
+        gift_count = gifts.get(item, 0)
+        names = recipients[item]
+        if gift_count:
+            parts.append(f"{gift_count} for " + (", ".join(names) if len(names) == gift_count else "gifts"))
+        minimum = minimums.get(item, 0)
+        extra = kept - gift_count - sum(dish["quantity"] for dish in dishes_used)
+        if minimum > row["quantity"]:
+            if extra and parts:
+                parts.append(f"{extra} extra kept")
+            parts.append(f"{minimum - kept} short of your minimum of {minimum}")
+        elif extra:
+            parts.append(f"{extra} extra to reach your minimum of {minimum}" if parts else f"Your minimum of {minimum}")
+        elif minimum:
+            parts.append(f"Already covers your minimum of {minimum}")
+        details[item] = {"counted_at": row["observed_at"], "keep_quantity": kept, "unallocated": row["quantity"] - kept,
+                         "recipes": dishes_used, "gift_recipients": names, "minimum": minimum,
+                         "extra_for_minimum": extra, "summary": " · ".join(parts)}
+    return details
+
+
 async def planet_bag_sale(records: list[dict], role: dict, shop: dict, board: dict, keep: dict | None,
                           crafts_by_recipe: recipes.CraftingList | None, language: str, limit: int, *,
                           gift_times: dict[str, datetime], gift_plan: dict | None = None, target_dough: int | None = None,
@@ -402,6 +447,7 @@ async def planet_bag_sale(records: list[dict], role: dict, shop: dict, board: di
     """Reserve from the same bag snapshot used to price this planet’s remaining stacks."""
     context = {"role": role}
     reserves = dict(keep or {})
+    dishes = []
     packing = (gift_plan or {}).get("packing_list", [])
     gifts = {gift["id"]: gift["pack_quantity"] for gift in packing}
     if gifts:
@@ -415,6 +461,7 @@ async def planet_bag_sale(records: list[dict], role: dict, shop: dict, board: di
         if stock.get("status") != "covered_by_recorded_counts":
             return {**context, "status": "check_recipe_before_sale", "crafting_plan": crafting,
                     "source": "player-recorded bag and Miracle Parade recipes"}
+        dishes = crafting["recipes"]
         ingredients = stock["allocated_counts"]
         context["recipe_reserve"] = {"crafts_by_recipe": crafts_by_recipe, "quantities": ingredients,
                                      "source": crafting["source"], "records_used": stock["records_used"]}
@@ -422,6 +469,8 @@ async def planet_bag_sale(records: list[dict], role: dict, shop: dict, board: di
             context["recipe_reserve"]["recount_before_cooking"] = checks
         for item, amount in ingredients.items():
             reserves[item] = max(reserves.get(item, 0), gifts.get(item, 0) + amount)
+    if reserves:
+        context["keep_breakdown"] = keep_breakdown(records, reserves, keep or {}, dishes, gifts, gift_plan or {})
     result = await recorded_sale(records, shop, board, reserves, language, limit, target_dough=target_dough, travel=travel)
     if result.get("sale") and (check := gift_recount(result["stacks"], gift_times)):
         context["recount_before_sale"] = check

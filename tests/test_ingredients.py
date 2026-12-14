@@ -147,6 +147,36 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             unknown = await server.plan_recipe("unknown", counts={})
             self.assertIsNone(unknown["stock_comparison"]["batch_capacity"])
 
+    async def test_explain_the_chosen_ingredients_and_gift_even_when_prices_are_stale(self):
+        wheat, rice = "crop.1", "crop.2"
+        stamp = "2026-12-12T10:00:00+00:00"
+        gift = {"id": wheat, "reaction": "liked", "counted_at": stamp}
+        birthday = {"status": "planned", "roster_observed_at": stamp, "packing_list": [{**gift, "pack_quantity": 1}],
+                    "suggestions": [{"name": "Vale", "birthday_on": "2026-12-12", "gift": gift}]}
+        def recipe(slug, crafts, language):
+            return {"status": "ok", "name": "Garden loaf",
+                    "requirements": [slot("Grain", 2, rice, wheat), slot("Flour", 1, wheat)]}
+
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.neighbors.birthdays", return_value=birthday), \
+                patch("petit_mcp.recipes.plan", side_effect=recipe):
+            server.record_bag_counts("42", "one", {wheat: 10, rice: 0}, observed_at=datetime.fromisoformat(stamp))
+            visit = await server.what_should_i_do_next(birthdays_on=date(2026, 12, 12), crafts_before_sale={"loaf": 1},
+                                                       keep_in_bag={wheat: 6})
+            bag = visit["recorded_harvest"]
+            self.assertEqual(bag["status"], "needs_fresh_prices")
+            self.assertNotIn("sale", bag)
+            self.assertNotIn(rice, bag["keep_breakdown"])
+            detail = bag["keep_breakdown"][wheat]
+            self.assertEqual(detail["recipes"], [{"slug": "loaf", "name": "Garden loaf", "quantity": 3}])
+            self.assertEqual(detail["gift_recipients"], ["Vale"])
+            self.assertEqual((detail["minimum"], detail["extra_for_minimum"], detail["unallocated"]), (6, 2, 4))
+            self.assertEqual(detail["summary"], "3 for Garden loaf · 1 for Vale · 2 extra to reach your minimum of 6")
+            empty = await server.plan_recorded_harvest_sale("42", "one", keep={rice: 2, "crop.3": 2})
+            self.assertEqual(empty["keep_breakdown"][rice]["summary"], "2 short of your minimum of 2")
+            self.assertEqual(empty["keep_breakdown"][rice]["keep_quantity"], 0)
+            self.assertNotIn("crop.3", empty["keep_breakdown"])
+
     async def test_one_stack_can_cover_a_birthday_and_dinner_only_when_enough_remains(self):
         wheat = "crop.1"
         day = date(2026, 12, 12)
@@ -165,9 +195,12 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(bag["recipe_reserve"]["records_used"][0]["quantity"], 3)
             self.assertEqual(bag["status"], "all_reserved")
             self.assertEqual(bag["stacks"][0]["keep_quantity"], 3)
+            self.assertEqual(bag["keep_breakdown"][wheat]["extra_for_minimum"], 0)
+            self.assertIn("Already covers your minimum of 2", bag["keep_breakdown"][wheat]["summary"])
 
             short = await server.what_should_i_do_next(birthdays_on=day, crafts_before_sale={"buns": 3})
             self.assertEqual(short["recorded_harvest"]["status"], "check_recipe_before_sale")
+            self.assertNotIn("keep_breakdown", short["recorded_harvest"])
             dish = short["recorded_harvest"]["crafting_plan"]["recipes"][0]
             self.assertEqual(dish["requirements"][0]["stock"]["unfilled"], 1)
             move = next(r for r in short["recommendations"] if r.get("bag_sale_status") == "check_recipe_before_sale")
@@ -253,6 +286,8 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
                                                             crafts_by_recipe={"buns": 2, "stew": 1})
             self.assertEqual(result["status"], "all_reserved")
             self.assertEqual(result["recipe_reserve"]["quantities"], {wheat: 6})
+            self.assertEqual(result["keep_breakdown"][wheat]["summary"],
+                             "4 for buns · 2 for stew · Already covers your minimum of 3")
             self.assertEqual(result["stacks"][0]["available_to_sell"], 0)
             extra = await server.plan_recorded_harvest_sale("42", "one", keep={wheat: 6},
                                                            crafts_by_recipe={"buns": 1})

@@ -136,6 +136,7 @@ async def browser_specimen():
                     assert await pick.get_attribute("aria-pressed") == "true"
                     await frame.get_by_text("What to keep before selling").click()
                     assert "keep 9 of 9 counted" in await frame.locator("#bag").inner_text()
+                    assert "1 short of your minimum of 10" in await frame.locator("#bag").inner_text()
                     await page.wait_for_function("requests.length === 3")
                     assert await page.evaluate("requests[2].params.structuredContent") == {
                         "selected_planet": {"uid": "42", "server": "hill"}, "visit_minutes": 15}
@@ -1335,6 +1336,7 @@ async def browser_specimen():
                     assert "Refresh the shop and board" in await frame.locator("#card").text_content()
                     await bag.locator("summary").click()
                     assert await amount.input_value() == "3"
+                    assert "1 left after packing" in await bag.inner_text()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     await frame.get_by_role("button", name="42 · hill").click()
                     await page.wait_for_function("requests.length === 6")
@@ -1420,6 +1422,9 @@ async def browser_specimen():
                     assert await page.evaluate("requests[1].params.structuredContent.crafts_before_sale") == {"buns": 2}
                     await bag.locator("summary").click()
                     assert "4 for cooking" in await bag.inner_text()
+                    assert "4 for Buns" in await bag.inner_text()
+                    assert await bag.get_by_label("Recipe", exact=True).locator("option:checked").inner_text() == "Buns · 2 planned"
+                    assert "Wheat · crop.1 · 4 counted" in await bag.get_by_label("Bag item").inner_text()
                     assert "keep 4 of 4 counted" in await bag.inner_text()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     await crafts.fill("0")

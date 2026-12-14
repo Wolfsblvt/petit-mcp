@@ -1093,11 +1093,15 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                                       "visits_since": "2026-03-01T09:00:00Z"}
                         together = await answer(reader, "what_should_i_do_next", round_args)
                         self.assertEqual(together["recorded_harvest"]["round_reserve"][0]["pack_quantity"], 2)
+                        held = together["recorded_harvest"]["keep_breakdown"]["crop.8"]
+                        self.assertEqual(held["gift_recipients"], ["Vale", "Rue"])
+                        self.assertEqual(held["unallocated"], 1)
                         self.assertEqual(together["recorded_harvest"]["sale"]["complete_trips"][0]["total_proceeds"], 9)
                         self.assertEqual(together["birthday_plan"]["packing_list"][0]["pack_quantity"], 1)
                         web = await self.http.post("/mcp/v1/play-plan", headers=headers, json=round_args)
                         self.assertEqual(web.status_code, 200)
                         self.assertEqual(web.json()["neighbor_round"], together["neighbor_round"])
+                        self.assertEqual(web.json()["recorded_harvest"]["keep_breakdown"]["crop.8"], held)
                     with patch("petit_mcp.catalogue.fetch", return_value={"status": "rate_limited"}):
                         unavailable = await self.http.post("/mcp/v1/play-plan", headers=headers, json=round_args)
                         self.assertEqual(unavailable.status_code, 503)

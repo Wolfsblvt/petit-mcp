@@ -1403,7 +1403,8 @@ def application(settings: CommunitySettings, keys=None):
                                          home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None) -> dict:
         """Value this planet's surplus at a shared shop. Supply recipe slugs and craft counts to set aside ingredients.
         Use home_only or skip_buyer_codes for this sale only.
-        Optional keep quantities are total minimums by catalogue ID. Give target_dough for the fewest units needed."""
+        Optional keep quantities are total minimums by catalogue ID. Give target_dough for the fewest units needed.
+        keep_breakdown explains which dishes use each stack and how much extra the requested minimum holds."""
         player = player_subject()
         records = await journal.ingredient_counts(player, uid, server)
         return await price_bag(player, {"uid": uid, "server": server}, records, label, keep, crafts_by_recipe, language, limit,
@@ -1679,6 +1680,7 @@ def application(settings: CommunitySettings, keys=None):
         Set find_stops to look up gathering places for recipe shortages before selling.
         To sell recorded surplus, select a shop label and give keep_in_bag ({} for everything) or crafts_before_sale.
         Supply birthdays_on for the in-game date. Gifts for remaining birthdays are reserved before crafting and sale.
+        recorded_harvest.keep_breakdown explains which gifts, recipes and minimums hold each stack.
         Give visits_since with a time zone to see the remaining Neighbor round and visits reported since that time.
         Set pack_round_gifts with visits_since to set aside gifts for all remaining stops before cooking and pricing the recorded bag.
         Pass reported subgroup_counts to prioritize nearby Omnidex rewards for this visit, even without a card.

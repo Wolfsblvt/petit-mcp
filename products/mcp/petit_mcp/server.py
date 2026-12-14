@@ -761,6 +761,7 @@ async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, keep: BagCo
 
     Use home_only or skip_buyer_codes for this sale only.
     Supply target_dough to find the fewest units of surplus needed. Explicit keep quantities include the recipe reserve.
+    keep_breakdown explains which dishes use each stack and how much extra the requested minimum holds.
     If the recorded bag cannot cover a recipe, return the ingredient checks before suggesting any sale.
     """
     role = {"uid": uid, "server": server}
@@ -856,6 +857,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     To price this planet's recorded crops, pass keep_in_bag
     with reserve quantities by catalogue ID, {} for all surplus, or crafts_before_sale with the planned crafts per recipe slug.
     Packed birthday gifts are set aside before allocating ingredients and pricing the remainder.
+    recorded_harvest.keep_breakdown explains which gifts, recipes and minimums hold each stack.
     Give visits_since with a time zone to see the remaining Neighbor round and visits reported since that time.
     Set pack_round_gifts with visits_since to set aside gifts for all remaining stops before cooking and pricing the recorded bag.
     Use skip_goal_ids to leave open goals out of this visit without completing or editing them.

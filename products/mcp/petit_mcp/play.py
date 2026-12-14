@@ -478,9 +478,16 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
                 lines.append(f"   {amount} x {plain(names.get(item) or item)} [{plain(item)}]")
         if cooking := bag.get("crafting_plan"):
             lines.extend(crafting_lines(cooking))
+        explanations = dict(bag.get("keep_breakdown", {}))
         for row in bag.get("stacks", []):
             lines.append(f"   {plain(row['item_id'])}: {row['quantity']} recorded, keep {row['keep_quantity']}, "
                          f"{row['available_to_sell']} available | {plain(row['status'])} | {observation_time(row['observed_at'])}")
+            if detail := explanations.pop(row["item_id"], None):
+                lines.append("      " + plain(detail["summary"]))
+        for item, detail in explanations.items():
+            lines.append(f"   {plain(item)}: keep {detail['keep_quantity']}, {detail['unallocated']} left after packing"
+                         f" | {observation_time(detail['counted_at'])}")
+            lines.append("      " + plain(detail["summary"]))
         if bag.get("unmatched_crop_ids"):
             lines.append("   Unmatched crop IDs: " + ", ".join(plain(item) for item in bag["unmatched_crop_ids"]))
         if sale := bag.get("sale"):

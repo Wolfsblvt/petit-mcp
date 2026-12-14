@@ -803,14 +803,13 @@
       }
       return details;
     }
-    function bagEditors(stacks, role, plan) {
+    function bagEditors(stacks, role, recipeNames) {
       const planet = {uid: role.uid, server: role.server};
       const fields = [];
       const crafts = toolArguments.crafts_before_sale ?? {};
       if (originalCrafts || toolArguments.crafts_before_sale) {
-        const names = new Map((plan?.recipes ?? []).map(dish => [dish.slug, dish.name]));
         const choices = Object.keys({...originalCrafts, ...crafts}).map(slug => [
-          slug, (names.get(slug) || slug) + " · " + (crafts[slug] ?? 0) + " planned"
+          slug, (recipeNames.get(slug) || slug) + " · " + (crafts[slug] ?? 0) + " planned"
         ]);
         fields.push(quantityEditor({
           title: toolArguments.crafts_by_goal ? "Extra crafts before selling" : "Crafts before selling",
@@ -927,18 +926,29 @@
       const gifts = new Map((bag.round_reserve ?? bag.birthday_reserve ?? []).map(gift => [gift.id, gift]));
       const stacks = new Map((bag.stacks ?? []).map(stack => [stack.item_id, stack]));
       const counted = new Map((cooking?.records_used ?? []).map(stack => [stack.item_id, stack]));
-      const ids = new Set([...Object.keys(cooking?.quantities ?? {}), ...gifts.keys(),
+      const recipeNames = new Map((bag.crafting_plan?.recipes ?? []).map(dish => [dish.slug, dish.name]));
+      const editorStacks = new Map(stacks);
+      const ids = new Set([...Object.keys(cooking?.quantities ?? {}), ...gifts.keys(), ...Object.keys(bag.keep_breakdown ?? {}),
         ...[...stacks.values()].filter(stack => stack.keep_quantity > 0).map(stack => stack.item_id)]);
       for (const id of ids) {
         const stack = stacks.get(id);
         const record = counted.get(id);
         const gift = gifts.get(id);
+        const detail = bag.keep_breakdown?.[id];
+        const name = stack?.name || record?.name || gift?.name;
+        if (detail) {
+          for (const dish of detail.recipes) recipeNames.set(dish.slug, dish.name);
+          editorStacks.set(id, {name, quantity: detail.keep_quantity + detail.unallocated});
+        }
         const parts = [];
         if (cooking?.quantities[id]) parts.push(cooking.quantities[id] + " for cooking");
         if (gift) parts.push(gift.pack_quantity + (bag.round_reserve ? " for this round" : " for birthday visits"));
         if (stack) parts.push("keep " + stack.keep_quantity + " of " + stack.quantity + " counted");
-        const li = element("li", (stack?.name || record?.name || gift?.name || id) + " · " + parts.join(" · "));
-        const date = stack?.observed_at ?? record?.observed_at ?? gift?.counted_at;
+        else if (detail) parts.push("keep " + detail.keep_quantity + " of " + (detail.keep_quantity + detail.unallocated) + " counted");
+        const li = element("li", (name || id) + " · " + parts.join(" · "));
+        if (detail?.summary) li.append(element("p", detail.summary));
+        if (detail?.unallocated > 0) li.append(element("p", detail.unallocated + " left after packing.", "source"));
+        const date = stack?.observed_at ?? record?.observed_at ?? gift?.counted_at ?? detail?.counted_at;
         if (date && Number.isFinite(Date.parse(date))) {
           li.append(element("p", "Counted " + new Date(date).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}), "source"));
         }
@@ -967,7 +977,7 @@
           }
         }
       }
-      const editors = selected ? bagEditors(stacks, selected, plan) : [];
+      const editors = selected ? bagEditors(editorStacks, selected, recipeNames) : [];
       if (!list.childElementCount && !editors.length) return choices;
       details.append(element("summary", plan ? "What to check before selling" : "What to keep before selling"));
       if (list.childElementCount) details.append(list);
