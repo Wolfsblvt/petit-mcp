@@ -493,10 +493,13 @@
       send({id, method: "tools/call", params: {name, arguments: args}});
     }
 
-    function visitReceipt(receipt) {
+    function visitReceipt(receipt, plan) {
       if (!receipt?.undo) return receipt?.text ?? receipt;
       const feedback = element("span", receipt.text, "options");
-      const undo = element("button", receipt.undoLabel ?? "Undo finish", "goal-choice");
+      if (receipt.previousBag && plan?.recorded_harvest) {
+        showRepackedBag(feedback, receipt.previousBag, plan.recorded_harvest);
+      }
+      const undo = element("button", receipt.undoLabel, "goal-choice");
       undo.type = "button";
       undo.onclick = () => receipt.undo(feedback);
       feedback.append(undo);
@@ -662,7 +665,7 @@
         toolArguments = args;
         render(message.result, planet, true);
         if (receipt) {
-          byId("status").replaceChildren(visitReceipt(receipt));
+          byId("status").replaceChildren(visitReceipt(receipt, data));
           byId("status").hidden = false;
         }
         if (typeof reveal === "function") {

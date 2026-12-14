@@ -394,6 +394,7 @@
         if (changes) {
           estimates = changes.visit_estimates;
           firstGoal = changes.first_goal_id;
+          if (changes.skip_goal_ids) excluded = changes.skip_goal_ids;
           if (changes.minutes === 0) {
             input.value = "";
             move.replaceChildren(visitReceipt(receipt), "Visit complete. Enter more minutes to keep playing.");

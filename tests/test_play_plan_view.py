@@ -1583,6 +1583,37 @@ async def browser_specimen():
                         await deliver(id=undo["id"], result={"structuredContent": cooking})
                         await page.wait_for_function("requests.length === 1")
                         await page.evaluate("requests.shift()")
+
+                        # Putting a goal away releases its own order without spending minutes or touching extras.
+                        search = await find_saved("Bake a snack")
+                        pause = search.get_by_role("button", name="Put away for later · Bake a snack")
+                        await pause.click()
+                        await search.get_by_text("Remove from this visit’s packing list · 1 × buns").wait_for()
+                        await search.get_by_role("button", name="Cancel", exact=True).click()
+                        assert await page.evaluate("requests.length") == 0
+                        await pause.click()
+                        await search.get_by_role("button", name="Put goal away").click()
+                        await answer_tool("edit_goal", {"id": "bake", "changes": {"paused": True}})
+                        await page.wait_for_function("requests.length === 1")
+                        change = await page.evaluate("requests.shift()")
+                        released = {**kept, "minutes": 10, "crafts_before_sale": {"buns": 1}}
+                        assert change["params"]["arguments"] == released, change
+                        remaining = await what_should_i_do_next(**released)
+                        assert remaining["recorded_harvest"]["recipe_reserve"]["quantities"] == {"crop.1": 4}
+                        await deliver(id=change["id"], result={"structuredContent": remaining})
+                        await page.wait_for_function("requests.length === 1")
+                        update = await page.evaluate("requests.shift().params.structuredContent")
+                        assert update["goal_update"] == {"id": "bake", "paused": True}
+                        assert update["reserve_goal_ids"] == ["plant"]
+                        await frame.get_by_role("button", name="Undo put away").click()
+                        await answer_tool("edit_goal", {"id": "bake", "changes": {"paused": False}})
+                        await page.wait_for_function("requests.length === 1")
+                        undo = await page.evaluate("requests.shift()")
+                        assert undo["params"]["arguments"] == {**held, "visit_estimates": {}}
+                        await deliver(id=undo["id"], result={"structuredContent": cooking})
+                        await page.wait_for_function("requests.length === 1")
+                        assert await page.evaluate("requests.shift().params.structuredContent.goal_update") == {
+                            "id": "bake", "paused": False}
                         await deliver(method="ui/notifications/tool-input", params={"arguments": crowded})
                         shortage = await what_should_i_do_next(**crowded)
                         await deliver(method="ui/notifications/tool-result", params={"structuredContent": shortage})
@@ -1834,6 +1865,30 @@ async def browser_specimen():
                         await bag.locator("summary").click()
                         assert "keep 4 of 4 counted" in await bag.inner_text()
                         await page.evaluate("window.requests=[]")
+
+                        # Even an already skipped goal may have a separate reservation for later.
+                        search = await find_saved("Bake a snack")
+                        await search.get_by_role("button", name="Put away for later · Bake a snack").click()
+                        await search.get_by_role("button", name="Put goal away").click()
+                        await answer_tool("edit_goal", {"id": "bake", "changes": {"paused": True}})
+                        await answer_tool("what_should_i_do_next", {
+                            **unlinked, "first_goal_id": None, "skip_goal_ids": [], "visit_estimates": {},
+                            "keep_in_bag": {}, "crafts_by_goal": None, "reserve_goal_ids": []})
+                        await page.wait_for_function("requests.length === 1")
+                        selection = await page.evaluate("requests.shift().params.structuredContent")
+                        assert selection["skip_goal_ids"] == selection["reserve_goal_ids"] == []
+                        await frame.get_by_text("Kept 4 → 0 · 4 left after packing.", exact=False).wait_for()
+                        await frame.get_by_role("button", name="Review updated bag").click()
+                        assert await bag.locator("details").evaluate("e => e.open")
+                        await frame.get_by_role("button", name="Undo put away").click()
+                        await answer_tool("edit_goal", {"id": "bake", "changes": {"paused": False}})
+                        await page.wait_for_function("requests.length === 1")
+                        undo = await page.evaluate("requests.shift()")
+                        assert undo["params"]["arguments"] == {**protected_args, "first_goal_id": None, "visit_estimates": {}}
+                        await deliver(id=undo["id"], result={"structuredContent": protected})
+                        await page.wait_for_function("requests.length === 1")
+                        restored = await page.evaluate("requests.shift().params.structuredContent")
+                        assert restored["skip_goal_ids"] == restored["reserve_goal_ids"] == ["bake"]
                         await deliver(method="ui/notifications/tool-input", params={"arguments": linked})
                         plan = await what_should_i_do_next(**linked)
                         await deliver(method="ui/notifications/tool-result", params={"structuredContent": plan})
@@ -3044,6 +3099,18 @@ async def browser_specimen():
                     await answer_tool("what_should_i_do_next", {**regular, "first_goal_id": "plant"})
                     await preview.get_by_text("Check beside the reeds", exact=True).wait_for()
                     assert await minutes.input_value() == "5"
+                    assert await history.locator("li").first.is_visible()
+                    search = await find_saved("Plant fruit")
+                    await search.get_by_role("button", name="Put away for later · Plant fruit").click()
+                    await search.get_by_role("button", name="Put goal away").click()
+                    await answer_tool("edit_goal", {"id": "plant", "changes": {"paused": True}})
+                    # The visit keeps all five minutes. Its temporary three-minute estimate belongs to the paused goal.
+                    await answer_tool("what_should_i_do_next", {**planets[0], "minutes": 5})
+                    assert await minutes.input_value() == "5"
+                    await preview.get_by_role("button", name="Undo put away").click()
+                    await answer_tool("edit_goal", {"id": "plant", "changes": {"paused": False}})
+                    await answer_tool("what_should_i_do_next", {**regular, "first_goal_id": "plant"})
+                    await preview.get_by_text("Check beside the reeds", exact=True).wait_for()
                     assert await history.locator("li").first.is_visible()
                     search = await find_saved("Bake a snack")
                     await search.get_by_role("button", name="Check ingredients for “Bake a snack”").click()

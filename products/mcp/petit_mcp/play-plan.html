@@ -1243,6 +1243,31 @@
       area.append(form, element("p", "Search saved recipes via Miracle Parade. A match doesn’t reserve anything in your bag.", "source"), output, together, results);
     }
 
+    // A replacement goal may use the same ingredients. Compare the two real allocations.
+    function showRepackedBag(feedback, before, after) {
+      if (!after.role || !samePlanet(before.role, after.role)) return;
+      const previous = new Map((before.stacks ?? []).map(stack => [stack.item_id, stack]));
+      const names = new Map((before.recipe_reserve?.records_used ?? []).map(row => [row.item_id, row.name]));
+      for (const stack of after.stacks ?? []) {
+        const old = previous.get(stack.item_id);
+        if (!old?.observed_at || old.observed_at !== stack.observed_at || old.quantity !== stack.quantity ||
+            old.keep_quantity === stack.keep_quantity) continue;
+        const name = stack.name || old.name || names.get(stack.item_id) || stack.item_id;
+        feedback.append(element("span", name + " · Kept " + old.keep_quantity + " → " + stack.keep_quantity +
+          " · " + stack.available_to_sell + " left after packing."));
+      }
+      const details = byId("bag").querySelector("details");
+      if (!details) return;
+      const review = element("button", "Review updated bag", "goal-choice");
+      review.type = "button";
+      review.onclick = () => {
+        details.open = true;
+        details.querySelector("summary").focus();
+        details.scrollIntoView({block: "start"});
+      };
+      feedback.append(review);
+    }
+
     function showPackingChange(plan, before) {
       const bag = byId("bag");
       const details = bag.querySelector("details");
@@ -1357,18 +1382,10 @@
         const button = element("button", action, "goal-choice");
         button.setAttribute("aria-label", action + " · " + title);
         button.onclick = () => {
-          const byGoal = {...toolArguments.crafts_by_goal};
-          if (linked) delete byGoal[id];
-          else byGoal[id] = batches;
-          const args = {...role, crafts_by_goal: Object.keys(byGoal).length ? byGoal : null};
-          if (linked) {
-            if (toolArguments.reserve_goal_ids?.includes(id)) {
-              args.reserve_goal_ids = toolArguments.reserve_goal_ids.filter(key => key !== id);
-            }
-            if (!args.crafts_by_goal && !toolArguments.keep_in_bag && !toolArguments.crafts_before_sale &&
-                !toolArguments.pack_round_gifts) args.keep_in_bag = {};
-          }
-          choose("your saved recipes", args);
+          const packing = linked
+            ? unlinkBatches(id, toolArguments)
+            : {crafts_by_goal: {...toolArguments.crafts_by_goal, [id]: batches}};
+          choose("your saved recipes", {...role, ...packing});
         };
         controls.append(button);
       }

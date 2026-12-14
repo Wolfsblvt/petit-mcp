@@ -256,41 +256,51 @@
       return panel;
     }
 
-    // Completing a goal tells us nothing about what the player actually consumed.
-    // Move its reservation into extra batches, adding to any already packed.
-    function keepBatches(id, links, extras, reserved) {
-      const remaining = {...links};
+    // Finishing doesn't tell us what was consumed. Putting an idea away releases its batches.
+    function unlinkBatches(id, visit, keepAsExtras = false) {
+      const remaining = {...visit.crafts_by_goal};
       delete remaining[id];
-      const batches = {...extras};
-      for (const [slug, n] of Object.entries(links[id])) {
-        batches[slug] = (batches[slug] ?? 0) + n;
+      const packing = {crafts_by_goal: Object.keys(remaining).length ? remaining : null};
+      const reserved = visit.reserve_goal_ids;
+      if (reserved?.includes(id)) packing.reserve_goal_ids = reserved.filter(key => key !== id);
+      if (keepAsExtras) {
+        const batches = {...visit.crafts_before_sale};
+        for (const [slug, n] of Object.entries(visit.crafts_by_goal[id])) batches[slug] = (batches[slug] ?? 0) + n;
+        packing.crafts_before_sale = batches;
+      } else if (!packing.crafts_by_goal && !visit.keep_in_bag && !visit.crafts_before_sale && !visit.pack_round_gifts) {
+        // Continue pricing the recorded bag when the last linked recipe leaves.
+        packing.keep_in_bag = {};
       }
-      return {
-        crafts_by_goal: Object.keys(remaining).length ? remaining : null,
-        reserve_goal_ids: (reserved ?? []).filter(key => key !== id),
-        crafts_before_sale: batches
-      };
+      return packing;
     }
 
-    function finishChoice(plan, row, goal, refresh) {
+    function closeGoalChoice(plan, goal, refresh, controls, finishedRow = null) {
       const id = goal.id;
+      const finishing = finishedRow !== null;
+      const key = finishing ? "done" : "paused";
       const before = {
         first_goal_id: plan.first_choice?.goal_id ?? null,
         visit_estimates: plan.visit_estimates ?? {}
       };
+      if (plan.session_plan) before.minutes = plan.session_plan.available_minutes;
       const after = {...before, visit_estimates: {...before.visit_estimates}};
       delete after.visit_estimates[id];
       if (after.first_goal_id === id) after.first_goal_id = null;
+      if (plan.skipped_goals?.some(item => item.goal_id === id)) {
+        before.skip_goal_ids = plan.skipped_goals.map(item => item.goal_id);
+        after.skip_goal_ids = before.skip_goal_ids.filter(other => other !== id);
+      }
       const form = element("form", "");
       const field = element("fieldset", "", "goal-choice");
-      field.append(element("legend", "Finish “" + goal.title + "”?"));
+      field.append(element("legend", (finishing ? "Finish “" : "Put away “") + goal.title + "”?"));
       form.append(field);
       const left = element("input", "");
-      if (plan.session_plan) {
-        before.minutes = plan.session_plan.available_minutes;
+      if (!finishing) {
+        field.append(element("p", "Leave this goal out of future visits until you bring it back. Your notes, bookmark and saved recipes stay in Find saved goals."));
+      } else if (plan.session_plan) {
         const label = element("label", "Minutes left after this goal");
         Object.assign(left, {type: "number", min: 0, max: 1440, required: true,
-          inputMode: "numeric", value: before.minutes - row.estimated_minutes});
+          inputMode: "numeric", value: before.minutes - finishedRow.estimated_minutes});
         label.append(left);
         field.append(label, element("p", "Based on your estimate. Change it or enter 0 to end the visit.", "source"));
       }
@@ -298,53 +308,68 @@
       const playCard = toolName === "what_should_i_do_next";
       if (playCard && Object.hasOwn(toolArguments.crafts_by_goal ?? {}, id)) {
         before.crafts_by_goal = toolArguments.crafts_by_goal;
-        before.crafts_before_sale = toolArguments.crafts_before_sale ?? null;
         before.reserve_goal_ids = toolArguments.reserve_goal_ids ?? [];
-        Object.assign(after, keepBatches(id, before.crafts_by_goal, before.crafts_before_sale, before.reserve_goal_ids));
-        field.append(element("p", "Ingredients stay set aside as extra batches this visit. Check your counts before selling."));
+        Object.assign(after, unlinkBatches(id, toolArguments, finishing));
+        if (finishing) {
+          before.crafts_before_sale = toolArguments.crafts_before_sale ?? null;
+          field.append(element("p", "Ingredients stay set aside as extra batches this visit. Check your counts before selling."));
+        } else {
+          if (after.keep_in_bag) before.keep_in_bag = null;
+          const batches = Object.entries(before.crafts_by_goal[id]).map(([slug, n]) => n + " × " + slug);
+          field.append(element("p", "Remove from this visit’s packing list · " + batches.join(", ")),
+            element("p", "Other batches, gifts and minimums still count. Check the updated bag before selling.", "source"));
+        }
       }
       const actions = element("div", "", "options");
       const cancel = element("button", "Cancel");
       cancel.type = "button";
       cancel.onclick = () => {
-        const controls = firstGoalEditor(plan, row, refresh);
         form.replaceWith(controls);
         controls.querySelector("button").focus();
       };
-      actions.append(element("button", "Mark finished"), cancel);
+      actions.append(element("button", finishing ? "Mark finished" : "Put goal away"), cancel);
       field.append(actions);
       const feedback = element("p", "", "source");
       feedback.setAttribute("role", "status");
       field.append(feedback);
       form.onsubmit = event => {
         event.preventDefault();
-        if (plan.session_plan) after.minutes = left.valueAsNumber;
+        if (finishing && plan.session_plan) after.minutes = left.valueAsNumber;
         feedback.textContent = "Updating your journal…";
-        callCardTool("edit_goal", {id, changes: {done: true}}, result => {
+        callCardTool("edit_goal", {id, changes: {[key]: true}}, result => {
           if (result?.id !== id || result.status !== "updated") {
-            feedback.textContent = "Couldn’t confirm the finish. Check your saved goals before trying again.";
+            feedback.textContent = "Couldn’t confirm the change. Check your saved goals before trying again.";
             return;
           }
           // A planet switch restores the original packing. Never restore a closed link.
-          const original = [originalGoalCrafts, originalCrafts, originalReservedGoals];
+          const original = [originalGoalCrafts, originalCrafts, originalReservedGoals, originalKeep];
           if (playCard && Object.hasOwn(originalGoalCrafts ?? {}, id)) {
-            const kept = keepBatches(id, ...original);
+            const kept = unlinkBatches(id, {
+              crafts_by_goal: originalGoalCrafts, crafts_before_sale: originalCrafts,
+              reserve_goal_ids: originalReservedGoals, keep_in_bag: originalKeep,
+              pack_round_gifts: toolArguments.pack_round_gifts
+            }, finishing);
             originalGoalCrafts = kept.crafts_by_goal;
-            originalCrafts = kept.crafts_before_sale;
-            originalReservedGoals = kept.reserve_goal_ids;
+            if (finishing) originalCrafts = kept.crafts_before_sale;
+            if (kept.keep_in_bag) originalKeep = kept.keep_in_bag;
+            originalReservedGoals = kept.reserve_goal_ids ?? originalReservedGoals;
           }
-          const undo = feedback => callCardTool("edit_goal", {id, changes: {done: false}}, reopened => {
+          const undo = feedback => callCardTool("edit_goal", {id, changes: {[key]: false}}, reopened => {
             if (reopened?.id !== id || reopened.status !== "updated") {
               feedback.textContent = "Couldn’t confirm undo. Check your saved goals before continuing.";
               return;
             }
-            [originalGoalCrafts, originalCrafts, originalReservedGoals] = original;
-            refresh({text: "Reopened “" + goal.title + "”.", goal: {id, done: false}}, before);
+            [originalGoalCrafts, originalCrafts, originalReservedGoals, originalKeep] = original;
+            refresh({text: "Reopened “" + goal.title + "”.", goal: {id, [key]: false}}, before);
           });
-          refresh({text: "Finished “" + goal.title + "”.", goal: {id, done: true}, undo}, after);
+          const text = (finishing ? "Finished “" : "Put away “") + goal.title + "”.";
+          const receipt = {text, goal: {id, [key]: true}, undo, undoLabel: finishing ? "Undo finish" : "Undo put away"};
+          if (!finishing && before.crafts_by_goal) receipt.previousBag = plan.recorded_harvest;
+          refresh(receipt, after);
         });
       };
-      return form;
+      controls.replaceWith(form);
+      form.querySelector("input, button").focus();
     }
 
     function firstGoalEditor(plan, row, refresh) {
@@ -379,9 +404,8 @@
               feedback.textContent = "This goal is no longer open. Recheck your plan.";
               return;
             }
-            const form = finishChoice(plan, row, goal, refresh);
-            controls.replaceWith(form);
-            form.querySelector("input, button").focus();
+            feedback.textContent = "";
+            closeGoalChoice(plan, goal, refresh, controls, row);
             return;
           }
           const editor = ideaEditor(refresh, goal);
@@ -519,6 +543,15 @@
             }
             if (plan.write_allowed === true) {
               if (goal.done || goal.paused) item.append(reopenGoal(goal, refresh));
+              else {
+                const controls = element("div", "", "options");
+                const pause = element("button", "Put away for later", "goal-choice");
+                pause.type = "button";
+                pause.setAttribute("aria-label", "Put away for later · " + goal.title);
+                pause.onclick = () => closeGoalChoice(plan, goal, refresh, controls);
+                controls.append(pause);
+                item.append(controls);
+              }
               item.append(ideaEditor(refresh, goal));
             }
             item.append(goalQuestion(goal));
