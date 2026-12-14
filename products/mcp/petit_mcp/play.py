@@ -288,6 +288,8 @@ def crafting_lines(cooking: dict, *, details: bool = False) -> list[str]:
     """Summarize shared shortages and optionally show how the bag fills each slot."""
     stock = cooking.get("stock_comparison", {})
     lines = [plain(row["action"]) for row in stock.get("recount_before_cooking", [])]
+    for option in stock.get("smaller_batches", []):
+        lines.append("   " + plain(option["action"]))
     records = {row["item_id"]: row for row in stock.get("records_used", [])}
     if cooking.get("failed_recipe"):
         lines.append(f"   Could not read {plain(cooking['failed_recipe'])}: {plain(cooking['status'])}")

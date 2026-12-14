@@ -261,6 +261,40 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(sum(row["use"].get("fruit.red", 0) for row in rows), 2)
             self.assertEqual([r["quantity"] for r in server.list_ingredient_counts("42", "one")["counts"]], [1, 2])
 
+    async def test_try_one_smaller_batch_and_keep_the_rest_of_the_picnic(self):
+        from petit_mcp.play import crafting_lines
+        from petit_mcp.recipes import plan_session
+        from petit_mcp.visits import GiftReports
+
+        def recipe(slug, crafts, language):
+            fruit = slot("Fruit", 2 * crafts, "fruit.red", "fruit.blue")
+            jam = slot("Red fruit", crafts, "fruit.red")
+            return {"status": "ok", "name": slug.title(), "crafts": crafts,
+                    "requirements": [fruit if slug == "pies" else jam]}
+
+        counts = [{"item_id": "fruit." + color, "quantity": 4, "observed_at": "2026-03-01T10:00:00Z"}
+                  for color in ("red", "blue")]
+        orders = {"pies": 3, "jam": 3}
+        with patch("petit_mcp.recipes.plan", side_effect=recipe):
+            result = await plan_session(orders, "eng", "42", "one", counts)
+            stock = result["stock_comparison"]
+            self.assertEqual(stock["status"], "need_more_ingredients")
+            self.assertEqual([(o["slug"], o["crafts"]) for o in stock["smaller_batches"]],
+                             [("pies", 2), ("jam", 2)])
+            self.assertIn("Try 2 × Pies instead of 3. Keep the other quantities.", "\n".join(crafting_lines(result)))
+            self.assertEqual([dish["crafts"] for dish in result["recipes"]], [3, 3])
+            # With a gift reserved, only pies can shrink. Jam still needs three red fruit.
+            reserved = await plan_session(orders, "eng", "42", "one", counts, set_aside={"fruit.blue": 2})
+            option, = reserved["stock_comparison"]["smaller_batches"]
+            self.assertEqual((option["slug"], option["crafts"]), ("pies", 1))
+            fit = await plan_session({"pies": 1, "jam": 3}, "eng", "42", "one", counts, set_aside={"fruit.blue": 2})
+            self.assertEqual(fit["stock_comparison"]["status"], "covered_by_recorded_counts")
+            self.assertNotIn("smaller_batches", fit["stock_comparison"])
+            reports = GiftReports({"fruit.blue": datetime.fromisoformat("2026-03-01T11:00:00Z")})
+            stale = await plan_session(orders, "eng", "42", "one", counts, reports=reports)
+            self.assertNotIn("smaller_batches", stale["stock_comparison"])
+            self.assertIn("recount_before_cooking", stale["stock_comparison"])
+
     async def test_crafting_session_retains_incomplete_and_failed_recipe_coverage(self):
         from petit_mcp.harvest import recipe_check
         from petit_mcp.recipes import plan_session

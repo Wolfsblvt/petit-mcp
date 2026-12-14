@@ -8,7 +8,7 @@ from pydantic import Field
 
 from . import catalogue
 from .catalogue import localized
-from .ingredients import plan_from_records
+from .ingredients import available_counts, largest_batch, plan_from_records
 from .visits import GiftReports
 
 RecipeSlug = Annotated[str, Field(pattern=f"^{catalogue.SEGMENT.pattern}$", max_length=120)]
@@ -229,6 +229,30 @@ async def compare_dishes(candidates: list[dict], records: list[dict], uid: str, 
     return alternatives
 
 
+def _smaller_batches(dishes: list[dict], comparison: dict, set_aside: dict[str, int] | None,
+                     reports: GiftReports | None) -> list[dict]:
+    """Offer independent ways to keep every dish, without counting possibly gifted substitutes."""
+    counts = available_counts(comparison["records_used"], set_aside)
+    if reports and reports.latest:
+        for row in comparison["records_used"]:
+            if reports.after_count(row["item_id"], row.get("name"), row["observed_at"]):
+                counts.pop(row["item_id"])
+    options = []
+    for dish in dishes:
+        if dish["crafts"] < 2:
+            continue
+        fixed = [slot for other in dishes if other is not dish for slot in other["requirements"]]
+        crafts = largest_batch(dish["requirements"], counts, dish["crafts"],
+                               upper=dish["crafts"] - 1, alongside=fixed)
+        if crafts:
+            name = dish.get("name") or dish["slug"]
+            action = f"Try {crafts} × {name} instead of {dish['crafts']}."
+            if fixed:
+                action += " Keep the other quantities."
+            options.append({"slug": dish["slug"], "crafts": crafts, "action": action})
+    return options
+
+
 async def plan_session(crafts_by_recipe: CraftingList, language: str, uid: str, server: str, records: list[dict],
                        *, set_aside: dict[str, int] | None = None, reports: GiftReports | None = None) -> dict:
     """Allocate one planet's recorded bag across all requested crafts."""
@@ -239,11 +263,15 @@ async def plan_session(crafts_by_recipe: CraftingList, language: str, uid: str, 
         if dish["status"] != "ok":
             return {**dish, "failed_recipe": slug, "source": catalogue.SOURCE,
                     "coverage": "A recipe lookup failed. Retry the crafting list once this recipe is available."}
-        dishes.append({"slug": slug, **dish})
+        dishes.append({**dish, "slug": slug, "crafts": crafts})
         requirements.extend(dish["requirements"])
 
     comparison = plan_from_records({"requirements": requirements}, uid, server, records,
                                    set_aside=set_aside, reports=reports)["stock_comparison"]
+    if (comparison["status"] in {"need_more_ingredients", "check_unrecorded_counts"}
+            and all(dish["requirements"] for dish in dishes)):
+        if options := _smaller_batches(dishes, comparison, set_aside, reports):
+            comparison["smaller_batches"] = options
     allocated = {}
     for slot in comparison["slots"]:
         for item, amount in slot["use"].items():

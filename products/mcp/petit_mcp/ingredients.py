@@ -52,6 +52,12 @@ def bag_receipt(counts: dict[str, int], recorded: set[str], stamp: str, *, same_
     return result
 
 
+def available_counts(records: list[dict], set_aside: dict[str, int] | None) -> dict[str, int]:
+    """Keep counted zeroes distinct from uncounted stacks after reserving gifts."""
+    reserved = set_aside or {}
+    return {row["item_id"]: max(0, row["quantity"] - reserved.get(row["item_id"], 0)) for row in records}
+
+
 def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict], *,
                       set_aside: dict[str, int] | None = None, batch_size: int | None = None,
                       reports: "GiftReports | None" = None) -> dict:
@@ -67,10 +73,7 @@ def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict], 
         item_id = row["item_id"]
         if item_id in relevant:
             selected.append({**row, "name": relevant[item_id]} if relevant[item_id] else row)
-    counts = {row["item_id"]: row["quantity"] for row in selected}
-    for item, amount in (set_aside or {}).items():
-        if item in counts:
-            counts[item] = max(0, counts[item] - amount)
+    counts = available_counts(selected, set_aside)
     comparison = compare_stock(slots, counts, batch_size=batch_size)
     if reports and reports.latest:
         # A single-dish capacity can use alternatives outside the first batch's allocation.
@@ -221,24 +224,29 @@ def _trace_substitutes(requirements: list[dict], slots: list[dict]) -> bool:
     return unchecked
 
 
-def _batch_capacity(requirements: list[dict], counts: dict[str, int], batch_size: int) -> dict:
-    """Find the largest repeatable batch when the same stack can fill different slots."""
-    per_craft = [slot["quantity"] // batch_size for slot in requirements]
-    upper = min(sum(counts.get(item, 0) for item in {option["id"] for option in slot["alternatives"]})
-                // amount for slot, amount in zip(requirements, per_craft))
+def _scaled(requirements: list[dict], batch_size: int, crafts: int) -> list[dict]:
+    return [{**slot, "quantity": slot["quantity"] // batch_size * crafts} for slot in requirements]
 
-    def allocation(crafts: int) -> dict:
-        scaled = [{**slot, "quantity": amount * crafts} for slot, amount in zip(requirements, per_craft)]
-        return compare_stock(scaled, counts)
 
+def largest_batch(requirements: list[dict], counts: dict[str, int], batch_size: int,
+                  *, upper: int, alongside: list[dict] | None = None) -> int:
+    """Vary one recipe while letting all recipes exchange substitutes on every attempt."""
     lower = 0
     while lower < upper:
         candidate = (lower + upper + 1) // 2
-        if allocation(candidate)["status"] == "covered_by_recorded_counts":
+        slots = _scaled(requirements, batch_size, candidate) + (alongside or [])
+        if compare_stock(slots, counts)["status"] == "covered_by_recorded_counts":
             lower = candidate
         else:
             upper = candidate - 1
-    next_batch = allocation(lower + 1)
+    return lower
+
+
+def _batch_capacity(requirements: list[dict], counts: dict[str, int], batch_size: int) -> dict:
+    upper = min(sum(counts.get(item, 0) for item in {option["id"] for option in slot["alternatives"]})
+                // slot["quantity"] for slot in _scaled(requirements, batch_size, 1))
+    lower = largest_batch(requirements, counts, batch_size, upper=upper)
+    next_batch = compare_stock(_scaled(requirements, batch_size, lower + 1), counts)
     return {"crafts_from_counted_stacks": lower, "next_batch_status": next_batch["status"],
             "next_batch_shortages": [{**slot, "slot_index": index} for index, slot in enumerate(next_batch["slots"])
                                      if slot["unfilled"]],

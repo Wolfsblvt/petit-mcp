@@ -260,6 +260,8 @@ Ask the hosted assistant when a reading was taken, when it first reached the wor
 
 For several recipes, use **Add to cooking list** on each dish, then **Check one bag for all**. Change filters or pages to find another dish. Adding one again updates its quantity. Removing one clears the old estimate. The list is temporary. In the play plan, choose **Keep these before selling** to add the list to the visit’s cooking quantities and price the remaining recorded stacks. Choose a shared shop if prompted. **Restore original crafts** returns to the quantities you started with. An explicitly entered harvest stays separate. You can also ask the assistant to use `plan_crafting_session` with the quantities you want to make. It shares the bag counts from your selected planet across the whole list and reports how much of each ingredient still needs gathering or checking.
 
+If the whole list comes up short, choose **Try 1 × Pear Tart** or another suggested quantity. The preview checks the bag again with the other dishes unchanged. Choose **Check original quantities** to go back, or **Use preview in cooking list** to change the temporary list before reserving ingredients. A preview from a saved goal leaves the goal alone.
+
 ## Run a development installation
 
 Give players the root URL of your community installation. Its setup page shows the exact HTTPS MCP address from your service configuration and explains how to connect an assistant, collect a reading on their computer and confirm the destination. Players can use goals before sharing game data. The setup page works without signing into a player account. Opening it does not connect a game account.

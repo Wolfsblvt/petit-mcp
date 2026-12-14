@@ -1179,6 +1179,7 @@ async def browser_specimen():
                         await deliver(method="ui/notifications/tool-result", params={"structuredContent": short})
                         await bag.locator("summary").click()
                         assert "2 × Wheat still unfilled" in await bag.inner_text()
+                        assert "Try 2 × Buns instead of 3." in await bag.inner_text()
                         await bag.get_by_role("button", name="Find gathering stops").click()
                         await page.wait_for_function("requests.length === 1")
                         request = await page.evaluate("requests[0]")
@@ -2913,7 +2914,8 @@ async def browser_specimen():
                     assert args == together
                     tart = {**batch, "name": "Pear Tart", "slug": "pear-tart",
                             "requirements": [{**batch["requirements"][0], "stock": stock["slots"][0]}]}
-                    split = {"status": "ok", "stock_comparison": stock, "recipes": [tart, {**toast, "crafts": 1,
+                    shared_stock = {**stock, "smaller_batches": [{"slug": "pear-tart", "crafts": 1}]}
+                    split = {"status": "ok", "stock_comparison": shared_stock, "recipes": [tart, {**toast, "crafts": 1,
                         "requirements": [{"label": "Fruit", "alternatives": [pear], "stock": {
                             "needed": 1, "use": {}, "unfilled": 1, "minimum_short_from_recorded_counts": 0,
                             "swap_to_check": {"instruction": "Check for an Apple to free a Pear."}}}]}]}
@@ -2938,9 +2940,38 @@ async def browser_specimen():
                     assert "Pear from Sample store" not in await selected.inner_text()
                     await selected.get_by_text("Pear Tart · 1 × Fruit — Pear or Apple", exact=True).wait_for()
                     assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await selected.get_by_role("button", name="Try 1 × Pear Tart").click()
+                    request_id, args = await dish_request(12, "plan_crafting_session")
+                    assert args == {**together, "crafts_by_recipe": {"pear-tart": 1, "toast": 1}}
+                    def portion(dish, count):
+                        filled = {"needed": count, "use": {"forage.7": count}, "unfilled": 0}
+                        return {**dish, "crafts": 1, "requirements": [
+                            {"label": "Fruit", "alternatives": [pear], "stock": filled}]}
+                    covered = {**stock, "status": "covered_by_recorded_counts"}
+                    preview = {"status": "ok", "stock_comparison": covered, "recipes": [portion(tart, 2), portion(toast, 1)]}
+                    await deliver(id=request_id, result={"structuredContent": preview})
+                    await selected.get_by_text("Preview only", exact=False).wait_for()
+                    await selected.get_by_text("Counted stacks cover this", exact=True).wait_for()
+                    await selected.get_by_text("2 × Pear Tart", exact=True).wait_for()
+                    await selected.get_by_role("button", name="Check original quantities").click()
+                    request_id, args = await dish_request(13, "plan_crafting_session")
+                    assert args == together
+                    await deliver(id=request_id, result={"structuredContent": split})
+                    await selected.get_by_role("button", name="Try 1 × Pear Tart").click()
+                    request_id, args = await dish_request(14, "plan_crafting_session")
+                    await deliver(id=request_id, result={"structuredContent": preview})
+                    await selected.get_by_role("button", name="Use preview in cooking list").click()
+                    await selected.get_by_text("1 × Pear Tart", exact=True).wait_for()
+                    await shared.click()
+                    request_id, updated = await dish_request(15, "plan_crafting_session")
+                    assert updated == args == {**together, "crafts_by_recipe": {"pear-tart": 1, "toast": 1}}
+                    await deliver(id=request_id, result={"structuredContent": preview})
+                    await selected.get_by_text("Counted stacks cover this", exact=True).wait_for()
+                    assert "Preview only" not in await selected.inner_text()
                     await selected.get_by_role("button", name="Remove Pear Tart").click()
                     assert "Orchard" not in await selected.inner_text()
-                    assert await page.evaluate("requests.length") == 11
+                    assert "Counted stacks cover this" not in await selected.inner_text()
+                    assert await page.evaluate("requests.length") == 15
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": ideas})
                     await frame.get_by_text("Discover a dish", exact=True).wait_for()
                     assert await selected.is_hidden()

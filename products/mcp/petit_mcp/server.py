@@ -504,7 +504,7 @@ async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_crafting_session(uid: PlanetUid, server: Region, crafts_by_recipe: recipes.CraftingList,
                                 language: Language = "eng", find_stops: bool = False) -> dict[str, Any]:
-    """Allocate one bag across recipe slugs and craft counts. Use find_stops for places covering multiple gaps."""
+    """Share one bag across recipes. Try one smaller_batches option at a time or use find_stops to gather."""
     book = journal()
     plan = await recipes.plan_session(crafts_by_recipe, language, uid, server, book.ingredient_counts(uid, server),
                                       reports=visits.GiftReports(book.gift_times(uid, server)))

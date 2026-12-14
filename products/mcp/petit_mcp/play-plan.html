@@ -831,6 +831,9 @@
         choices.push(element("p", check.action));
       }
       if (plan?.failed_recipe) list.append(element("li", "Check the recipe for " + plan.failed_recipe + " in game."));
+      for (const option of plan?.stock_comparison?.smaller_batches ?? []) {
+        list.append(element("li", option.action));
+      }
       for (const dish of plan?.recipes ?? []) {
         const title = dish.name || dish.slug;
         if (!dish.requirements.length) list.append(element("li", title + " · check the ingredient list in game."));
