@@ -1010,6 +1010,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     plan = await answer(reader, "what_should_i_do_next", session)
                     self.assertEqual(plan["crafts_before_sale"], {"bread": 2})
                     self.assertEqual(plan["recorded_harvest"], meal)
+                    too_many = {**session, "crafts_before_sale": {"bread": 7}}
+                    smaller = await answer(reader, "what_should_i_do_next", too_many)
+                    choice, = smaller["recorded_harvest"]["batch_changes"]
+                    self.assertEqual((choice["goal_id"], choice["slug"], choice["previous"], choice["crafts"]),
+                                     (None, "bread", 7, 5))
+                    preview = await self.http.post("/mcp/v1/play-plan", headers=headers, json=too_many)
+                    self.assertEqual(preview.json()["recorded_harvest"]["batch_changes"], [choice])
                     self.assertEqual(meal["recipe_reserve"]["quantities"], {"crop.8": 2})
                     self.assertEqual(plan["recommendations"][0]["visit_code"], "alice-fixture")
                     self.assertEqual(meal["sale"]["complete_trips"][0]["total_proceeds"], 27)

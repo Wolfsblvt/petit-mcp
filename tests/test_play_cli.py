@@ -363,6 +363,28 @@ class TerminalPlan(unittest.TestCase):
         self.assertEqual(output.count("Picked from Pear tree"), 1)
         self.assertIn("crop.1 | 3", self.run_plan(*role, "bag", "list"))
 
+    def test_smaller_batch_reprices_one_held_goal_without_rewriting_the_goal(self):
+        role = ["--uid", "42", "--server", "fixture"]
+        self.run_plan(*role, "bag", "record", "--id", "crop.1", "4")
+        self.run_plan("goal", "set", "bake", "Make breakfast", "--estimate", "10", "--craft", "pie", "3")
+
+        def recipe(slug, crafts, language):
+            return {"status": "ok", "name": "Pie", "requirements": [
+                {"label": "Pear", "quantity": crafts * 2, "alternatives": [{"id": "crop.1", "name": "Pear"}]}]}
+
+        commands = ["skip keep", "batch 0", "batch 1", "back 1", ""]
+        with patch("builtins.input", side_effect=commands), patch("petit_mcp.recipes.plan", side_effect=recipe), \
+                patch("petit_mcp.catalogue.fetch", return_value={"status": "unavailable"}):
+            output = self.run_plan(*role, "--minutes", "15", "--interactive")
+        _, short, smaller, back = output.split("Your Petit Planet play plan")[1:]
+        self.assertIn("batch 1 | Make breakfast · Pie from 3 to 2", short)
+        self.assertIn("Use the number shown after 'batch'", short)
+        self.assertIn("Outside this visit | Keep even if skipped | Make breakfast | 2 x pie", smaller)
+        self.assertIn("4 x Pear [crop.1]", smaller)
+        self.assertIn("In this visit | Keep even if skipped | Make breakfast | 2 x pie", back)
+        self.assertIn("3 x pie", self.run_plan("goal", "list"))
+        self.assertIn("crop.1 | 4", self.run_plan(*role, "bag", "list"))
+
     def test_skip_keep_reserves_the_visit_batches_or_falls_back_to_saved_recipes(self):
         role = ["--uid", "42", "--server", "fixture"]
         self.run_plan(*role, "bag", "record", "--id", "crop.1", "4")

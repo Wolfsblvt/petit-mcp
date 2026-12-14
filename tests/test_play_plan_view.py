@@ -1180,6 +1180,21 @@ async def browser_specimen():
                         await bag.locator("summary").click()
                         assert "2 × Wheat still unfilled" in await bag.inner_text()
                         assert "Try 2 × Buns instead of 3." in await bag.inner_text()
+                        await bag.get_by_role("button", name="extra crafts · Buns from 3 to 2").click()
+                        await page.wait_for_function("requests.length === 1")
+                        reduce = await page.evaluate("requests[0]")
+                        assert reduce["params"]["arguments"] == {**batches, "crafts_before_sale": {"buns": 2}}
+                        packed = await what_should_i_do_next(**reduce["params"]["arguments"])
+                        await deliver(id=reduce["id"], result={"structuredContent": packed})
+                        await page.wait_for_function("requests.length === 2")
+                        await bag.get_by_role("button", name="Restore original crafts").click()
+                        await page.wait_for_function("requests.length === 3")
+                        restore = await page.evaluate("requests[2]")
+                        assert restore["params"]["arguments"] == batches
+                        await deliver(id=restore["id"], result={"structuredContent": short})
+                        await page.wait_for_function("requests.length === 4")
+                        await page.evaluate("window.requests=[]")
+                        await bag.locator("summary").click()
                         await bag.get_by_role("button", name="Find gathering stops").click()
                         await page.wait_for_function("requests.length === 1")
                         request = await page.evaluate("requests[0]")
@@ -1286,6 +1301,25 @@ async def browser_specimen():
                         # The assistant linked two recipes for this visit without editing either saved goal.
                         temporary = {**linked, "crafts_by_goal": {"plant": {"buns": 1}, "bake": {"buns": 1}},
                                      "reserve_goal_ids": ["plant", "bake"]}
+                        crowded = {**temporary, "crafts_by_goal": {"plant": {"buns": 1}, "bake": {"buns": 2}}}
+                        await deliver(method="ui/notifications/tool-input", params={"arguments": crowded})
+                        shortage = await what_should_i_do_next(**crowded)
+                        await deliver(method="ui/notifications/tool-result", params={"structuredContent": shortage})
+                        await bag.get_by_role("button", name="Bake a snack · Buns from 2 to 1").click()
+                        await page.wait_for_function("requests.length === 1")
+                        reduce = await page.evaluate("requests[0]")
+                        assert reduce["params"]["arguments"] == temporary
+                        reduced = await what_should_i_do_next(**temporary)
+                        await deliver(id=reduce["id"], result={"structuredContent": reduced})
+                        await page.wait_for_function("requests.length === 2")
+                        assert await page.evaluate("requests[1].params.structuredContent.crafts_by_goal") == temporary["crafts_by_goal"]
+                        await frame.get_by_role("button", name="Restore original batches · Bake a snack").click()
+                        await page.wait_for_function("requests.length === 3")
+                        original = await page.evaluate("requests[2]")
+                        assert original["params"]["arguments"] == crowded
+                        await deliver(id=original["id"], result={"structuredContent": shortage})
+                        await page.wait_for_function("requests.length === 4")
+                        await page.evaluate("window.requests=[]")
                         await deliver(method="ui/notifications/tool-input", params={"arguments": temporary})
                         both = await what_should_i_do_next(**temporary)
                         assert not both.get("saved_goal_crafts")

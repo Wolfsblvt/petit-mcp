@@ -763,6 +763,28 @@
       details.append(controls);
       if (!guide) details.append(element("p", "Looks up public item IDs on Miracle Parade. Your counts stay in the journal.", "source"));
     }
+    function smallerVisitBatches(bag, role) {
+      const buttons = [];
+      for (const change of bag.batch_changes ?? []) {
+        const {goal_id: id, slug, previous, crafts} = change;
+        const current = id == null ? toolArguments.crafts_before_sale : toolArguments.crafts_by_goal?.[id];
+        if (current?.[slug] !== previous || !Number.isSafeInteger(crafts) || crafts < 1 || crafts >= previous) continue;
+        const button = element("button", change.action, "goal-choice");
+        button.type = "button";
+        button.onclick = () => {
+          const next = {...current, [slug]: crafts};
+          const options = id == null ? {crafts_before_sale: next}
+            : {crafts_by_goal: {...toolArguments.crafts_by_goal, [id]: next}};
+          choose("a smaller batch", {uid: role.uid, server: role.server, ...options});
+        };
+        buttons.push(button);
+      }
+      if (!buttons.length) return [];
+      const controls = element("div", "", "options");
+      controls.append(...buttons);
+      return [element("p", "Try one smaller batch and reprice this visit. Saved goals stay the same."), controls];
+    }
+
     function bagPacking(bag, role, crafts) {
       if (!bag) return [];
       const details = document.createElement("details");
@@ -834,6 +856,7 @@
       for (const option of plan?.stock_comparison?.smaller_batches ?? []) {
         list.append(element("li", option.action));
       }
+      if (selected) choices.push(...smallerVisitBatches(bag, selected));
       for (const dish of plan?.recipes ?? []) {
         const title = dish.name || dish.slug;
         if (!dish.requirements.length) list.append(element("li", title + " · check the ingredient list in game."));
@@ -1082,6 +1105,15 @@
         const linked = Object.hasOwn(toolArguments.crafts_by_goal ?? {}, id);
         if (linked && !sameCounts(batches, toolArguments.crafts_by_goal[id])) {
           area.append(element("p", "This visit uses different batches. Check the packing list below.", "source"));
+        }
+        const original = originalGoalCrafts?.[id] ?? saved[id];
+        if (linked && original && !sameCounts(original, toolArguments.crafts_by_goal[id])) {
+          const restore = element("button", "Restore original batches", "goal-choice");
+          restore.type = "button";
+          restore.setAttribute("aria-label", "Restore original batches · " + title);
+          restore.onclick = () => choose("the original batches for " + title,
+            {...role, crafts_by_goal: {...toolArguments.crafts_by_goal, [id]: original}});
+          controls.append(restore);
         }
         const action = linked ? "Unlink for this visit" : "Pack when scheduled";
         const button = element("button", action, "goal-choice");

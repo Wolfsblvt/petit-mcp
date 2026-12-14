@@ -2405,6 +2405,7 @@ def session_choice(args, first, remaining, reopen, plan: dict) -> str:
     skipped = plan.get("skipped_goals", [])
     sale = plan.get("harvest_comparison") or plan.get("recorded_harvest", {}).get("sale")
     cooking = plan.get("recorded_harvest", {}).get("crafting_plan")
+    changes = plan.get("recorded_harvest", {}).get("batch_changes", [])
     birthdays = plan.get("birthday_plan")
     batches = None
     if first and not args.harvest and len(plan["matching_planets"]) == 1:
@@ -2431,6 +2432,10 @@ def session_choice(args, first, remaining, reopen, plan: dict) -> str:
             print("Type 'rewards off' to stop prioritizing rewards.")
         if cooking and cooking.get("recipes"):
             print("Type 'gather' for possible stops for this visit’s missing ingredients.")
+        if changes:
+            print("Try one smaller batch and reprice this visit. Saved goals stay the same.")
+            for number, option in enumerate(changes, 1):
+                print(f"   batch {number} | {plain(option['action'])}")
         if first:
             suffix = f" and allow {minutes_text(remaining)} for the rest" if remaining is not None else ""
             print(f"Type 'finish' to complete {plain(first['action'])}{suffix}, or 'skip' to leave it open for later.")
@@ -2450,6 +2455,15 @@ def session_choice(args, first, remaining, reopen, plan: dict) -> str:
             entered = input("> ").strip()
             choice = entered.lower()
             command, _, query = choice.partition(" ")
+            if command == "batch" and changes:
+                option = next((row for n, row in enumerate(changes, 1) if str(n) == query.strip()), None)
+                if option is None:
+                    print("Use the number shown after 'batch' beside a recipe.")
+                    continue
+                key = option["goal_id"]
+                target = args.crafts_before_sale if key is None else args.crafts_by_goal[key]
+                target[option["slug"]] = option["crafts"]
+                return "refresh"
             if choice in {"stay home", "buyers"}:
                 args.home_only = choice == "stay home"
                 if not args.home_only:

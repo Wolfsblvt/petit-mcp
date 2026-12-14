@@ -32,7 +32,7 @@ from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, Collection
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, recent_reports, target_suggestion)
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetUid, Region, bag_receipt, observation_time, plan_from_records
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, harvest_sale, include_gift_check, include_harvest,
-                      include_recorded_harvest, planet_bag_sale, prioritize_target, check_sale_target, visit_crafts)
+                      include_recorded_harvest, include_visit_crafts, planet_bag_sale, prioritize_target, check_sale_target, visit_crafts)
 from .market import SaleTravel, include_price_watches
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedRoster, SubmittedSeedBoard, SubmittedShop, workspace_market_inputs, workspace_watch_results
 from .progress import (CollectionFocus, ReadingSource, check_comparison_dates, collection_progress, collection_suggestion,
@@ -1770,8 +1770,7 @@ def application(settings: CommunitySettings, keys=None):
                 suggestions.append({"action": action, "source": "player workspace", "reason": "Needed for this bag sale."})
             else:
                 suggestions = include_recorded_harvest(suggestions, bag_sale)
-            if goal_crafts:
-                bag_sale["goal_crafts"] = goal_crafts
+            include_visit_crafts(bag_sale, goal_crafts, crafts_before_sale)
             if find_stops and bag_sale.get("crafting_plan"):
                 await gathering.include_recipe_stops(bag_sale["crafting_plan"], language)
         if shopping is not None:

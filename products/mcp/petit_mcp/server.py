@@ -22,7 +22,7 @@ from .journal import Journal
 from . import arbor, bag_names, daily_tasks, memos, seed_shopping, snowfall, wallet
 from .connection_status import connection_status, saved_check_in
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
-                      include_recorded_harvest, planet_bag_sale, prioritize_target, check_sale_target, visit_crafts)
+                      include_recorded_harvest, include_visit_crafts, planet_bag_sale, prioritize_target, check_sale_target, visit_crafts)
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, recent_reports, target_suggestion)
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, compare_stock, observation_time, plan_from_records
@@ -912,8 +912,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
             if not roles:
                 suggestions.append({"action": "Record crop quantities for the planet you want to sell from.",
                                     "reason": "No saved planet matches this bag selection.", "source": "player bag journal"})
-        if goal_crafts:
-            bag_sale["goal_crafts"] = goal_crafts
+        include_visit_crafts(bag_sale, goal_crafts, crafts_before_sale)
         if find_stops and bag_sale.get("crafting_plan"):
             await gathering.include_recipe_stops(bag_sale["crafting_plan"], language)
     elif offer and (offer["gain_over_home"] is None or offer["gain_over_home"] > 0):

@@ -95,6 +95,29 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             self.assertIn("1 × Wheat for buns", move["action"])
             self.assertEqual(server.list_ingredient_counts("42", "one")["counts"][0]["quantity"], 3)
 
+    async def test_offer_single_reservation_changes_for_one_dish_shared_across_goals(self):
+        def recipe(slug, crafts, language):
+            return {"status": "ok", "name": "Buns", "requirements": [slot("Wheat", crafts, "crop.1")]}
+
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.recipes.plan", side_effect=recipe):
+            server.record_bag_counts("42", "one", {"crop.1": 6})
+            for key in ("breakfast", "picnic", "party"):
+                server.save_goal(key, key.title(), minutes=10)
+            choices = {"minutes": 10, "first_goal_id": "breakfast", "crafts_before_sale": {"buns": 2},
+                       "crafts_by_goal": {"breakfast": {"buns": 3}, "picnic": {"buns": 2}, "party": {"buns": 4}},
+                       "skip_goal_ids": ["picnic"], "reserve_goal_ids": ["picnic"]}
+            bag = (await server.what_should_i_do_next(**choices))["recorded_harvest"]
+            self.assertEqual(bag["crafting_plan"]["recipes"][0]["crafts"], 7)
+            self.assertEqual({row["goal_id"]: row["crafts"] for row in bag["batch_changes"]},
+                             {None: 1, "breakfast": 2, "picnic": 1})
+            # Cutting three would require dropping a reservation or deciding how to split it.
+            server.record_bag_counts("42", "one", {"crop.1": 4})
+            short = (await server.what_should_i_do_next(**choices))["recorded_harvest"]
+            self.assertNotIn("batch_changes", short)
+            smaller, = short["crafting_plan"]["stock_comparison"]["smaller_batches"]
+            self.assertEqual(smaller["crafts"], 4)
+
     async def test_bake_only_when_the_goal_fits_and_keep_an_extra_batch_regardless(self):
         wheat = "crop.1"
 

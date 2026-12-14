@@ -53,6 +53,36 @@ def visit_crafts(active: list[dict], selected: list[dict], always: recipes.Craft
     return crafts or None, choices
 
 
+def include_visit_crafts(bag: dict, goals: list[dict], extras: recipes.CraftingList | None) -> None:
+    """Translate a smaller combined batch into choices that change just one visit reservation."""
+    if goals:
+        bag["goal_crafts"] = goals
+    plan = bag.get("crafting_plan") or {}
+    options = plan.get("stock_comparison", {}).get("smaller_batches")
+    if not options:
+        return
+    dishes = {dish["slug"]: dish for dish in plan["recipes"]}
+    sources = [(None, "extra crafts", extras or {})]
+    for goal in goals:
+        if goal["included"]:
+            sources.append((goal["goal_id"], goal["title"], goal["crafts"]))
+    changes = []
+    for option in options:
+        slug = option["slug"]
+        dish = dishes[slug]
+        reduction = dish["crafts"] - option["crafts"]
+        for goal_id, title, batches in sources:
+            current = batches.get(slug, 0)
+            if current <= reduction:
+                # Dropping a dish from a goal or splitting the cut needs a separate choice.
+                continue
+            amount = current - reduction
+            changes.append({"goal_id": goal_id, "slug": slug, "previous": current, "crafts": amount,
+                            "action": f"{title} · {dish.get('name') or slug} from {current} to {amount}"})
+    if changes:
+        bag["batch_changes"] = changes
+
+
 def harvest_suggestion(comparison: dict) -> dict:
     """Turn a one-visit calculation into the first actionable step of a play plan."""
     status = comparison["status"]

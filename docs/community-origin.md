@@ -262,6 +262,8 @@ For several recipes, use **Add to cooking list** on each dish, then **Check one 
 
 If the whole list comes up short, choose **Try 1 × Pear Tart** or another suggested quantity. The preview checks the bag again with the other dishes unchanged. Choose **Check original quantities** to go back, or **Use preview in cooking list** to change the temporary list before reserving ingredients. A preview from a saved goal leaves the goal alone.
 
+When checking a sale, the play card can offer **Bake a snack · Buns from 2 to 1**. Choose it to reprice the bag with one batch for that goal. Other goals that use buns keep their quantities. The card offers this shortcut only when one change can cover the list without removing a dish. **Restore original batches** under the goal brings back its starting quantities. For extra crafts, use **Restore original crafts**. All these choices affect this visit alone.
+
 ## Run a development installation
 
 Give players the root URL of your community installation. Its setup page shows the exact HTTPS MCP address from your service configuration and explains how to connect an assistant, collect a reading on their computer and confirm the destination. Players can use goals before sharing game data. The setup page works without signing into a player account. Opening it does not connect a game account.
