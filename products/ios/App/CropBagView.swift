@@ -10,6 +10,7 @@ struct CropBagView: View {
     @State private var plan: PlayGoals?
     @State private var shop: HomeShopReading?
     @State private var editor: CropDraft?
+    @State private var reserveGoalIDs: Set<UUID> = []
     @State private var error: String?
 
     var body: some View {
@@ -22,7 +23,8 @@ struct CropBagView: View {
                             Text("Count a crop below to check how much of it you’d need to sell.")
                         } else {
                             NavigationLink("Compare surplus for seeds") {
-                                BagSaleView(plan: plan, shop: shop, sample: sample, target: String(seedGap))
+                                BagSaleView(plan: plan, shop: shop, sample: sample, reserveGoalIDs: $reserveGoalIDs,
+                                            target: String(seedGap))
                             }
                         }
                     }
@@ -51,7 +53,9 @@ struct CropBagView: View {
                     if let role = scope.role { Text("Planet \(role.uid) · \(role.server)") }
                 }
                 if seedGap == nil && !plan.cropBag.isEmpty {
-                    NavigationLink("Compare bag at home shop") { BagSaleView(plan: plan, shop: shop, sample: sample) }
+                    NavigationLink("Compare bag at home shop") {
+                        BagSaleView(plan: plan, shop: shop, sample: sample, reserveGoalIDs: $reserveGoalIDs)
+                    }
                 }
             } else if error == nil { ProgressView("Opening crop bag…") }
             if let error { Text(error) }
@@ -497,7 +501,7 @@ struct BagSaleView: View {
     var firstGoalID: UUID?
     @State private var reserves: [String: String] = [:]
     @State private var reserveVisit = true
-    @State private var reserveGoalIDs: Set<UUID> = []
+    @Binding var reserveGoalIDs: Set<UUID>
     @State var target = ""
     @State private var travel = SaleTravel()
     @FocusState private var editing: Bool

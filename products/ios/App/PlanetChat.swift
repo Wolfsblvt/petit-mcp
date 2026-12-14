@@ -319,7 +319,7 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
         var reserves: [CropStack]?
         @Guide(description: "For plan_bag_sale only, set false only if the player asks to ignore this visit’s recipes and gifts. Otherwise omit.")
         var reserveVisit: Bool?
-        @Guide(description: "For plan_bag_sale only, open recipe or gift IDs from list_play_goals to pack even if the player is leaving those goals for later.")
+        @Guide(description: "For plan_play_session or plan_bag_sale on a planet, open recipe or gift IDs from list_play_goals to pack even if the player is leaving those goals for later.")
         var reserveGoalIDs: [String]?
         @Guide(description: "For plan_play_session or plan_bag_sale only, omit these open goal IDs from list_play_goals when the player asks to skip them this visit.")
         var skipGoalIDs: [String]?

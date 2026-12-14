@@ -7,17 +7,20 @@ struct VisitQuestion {
     let minutes: Int?
     let collectionFocus: CollectionFocus?
     let skipped: [String]
+    let reserveGoalIDs: [String]?
     let firstGoalID: String?
     let estimates: [String: Int]
     let summary: String
 
     init(plan: PlayGoals, minutes: Int?, skipping ids: Set<UUID>, estimates: [UUID: Int],
-         firstGoalID: UUID?, collectionFocus: CollectionFocus?) {
+         firstGoalID: UUID?, collectionFocus: CollectionFocus?, reserving reserved: Set<UUID>) {
         self.minutes = minutes ?? plan.minutes
         self.collectionFocus = collectionFocus
         let open = plan.goals.filter { !$0.completed }
         let deferred = open.filter { ids.contains($0.id) }
         skipped = deferred.map { $0.id.uuidString }
+        let held = plan.openPackingGoals.filter { reserved.contains($0.id) }
+        reserveGoalIDs = held.isEmpty ? nil : held.map { $0.id.uuidString }
         var times: [String: Int] = [:]
         var lines: [String] = []
         let preferred = open.first { $0.id == firstGoalID && !ids.contains($0.id) }
@@ -29,6 +32,7 @@ struct VisitQuestion {
                          : "Try the Omnidex category closest to finishing this visit.")
         }
         if !deferred.isEmpty { lines.append("Skip for this visit: " + deferred.map(\.title).joined(separator: ", ")) }
+        if !held.isEmpty { lines.append("Keep supplies even if skipped: " + held.map(\.title).joined(separator: ", ")) }
         for goal in open where !ids.contains(goal.id) {
             if let time = estimates[goal.id] {
                 times[goal.id.uuidString] = time
@@ -134,6 +138,7 @@ private struct FirstMoveDetails<Controls: View>: View {
     @State private var saved: Visit?
     @State private var visitFocus: CollectionFocus?
     @State private var skipped: Set<UUID> = []
+    @State private var reserveGoalIDs: Set<UUID> = []
     @State private var firstGoalID: UUID?
     @State private var choosingFirst = false
     @State private var estimates: [UUID: Int] = [:]
@@ -262,6 +267,23 @@ private struct FirstMoveDetails<Controls: View>: View {
         }
     }
 
+    @ViewBuilder private func skipOptions(for goal: PlayGoal, onPlanet: Bool) -> some View {
+        let held = reserveGoalIDs.contains(goal.id)
+        Button("Skip goal for now") { skipped.insert(goal.id) }
+            .accessibilityValue(goal.title)
+            .accessibilityHint(held ? "Keeps the supplies you set aside." : "Frees its time and automatic packing for this visit.")
+            .disabled(updating)
+        if onPlanet, !held, goal.recipe != nil || goal.giftVisit != nil {
+            Button(goal.giftVisit == nil ? "Skip and keep ingredients" : "Skip and keep gift") {
+                reserveGoalIDs.insert(goal.id)
+                skipped.insert(goal.id)
+            }
+            .accessibilityValue(goal.title)
+            .accessibilityHint("Leaves this goal open and sets aside one craft or gift before pricing the surplus.")
+            .disabled(updating)
+        }
+    }
+
     private func suggestions(at now: Date, visit: PlayGoals?, agenda: PlayAgenda?) -> some View {
         Section("This visit") {
             if let saved {
@@ -312,10 +334,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                             }.disabled(updating)
                         }
                         tryEstimate(agenda.selected[index])
-                        Button("Skip goal for now") { skipped.insert(agenda.selected[index].id) }
-                            .accessibilityValue(agenda.selected[index].title)
-                            .accessibilityHint("Leaves this goal open and frees its time and packed items for this visit.")
-                            .disabled(updating)
+                        skipOptions(for: agenda.selected[index], onPlanet: saved.scope.role != nil)
                     }
                     if let checklist = saved.plan.checklist {
                         ChecklistMove(journal: goals, scope: saved.scope, checklist: checklist, sample: sample) {
@@ -376,18 +395,29 @@ private struct FirstMoveDetails<Controls: View>: View {
                         }
                     }
                     if lead == nil { priceTargets(saved, at: now, lead: nil) }
+                    if let firstPackingID, agenda.keptForLater.first?.id == firstPackingID {
+                        RecipeIngredientLink(agenda: agenda, journal: goals, scope: saved.scope, sample: sample) {
+                            self.saved?.plan = $0
+                        }
+                    }
+                    ForEach(visit.openPackingGoals.filter { reserveGoalIDs.contains($0.id) }) { goal in
+                        Button("Keep only when scheduled · \(goal.title)") { reserveGoalIDs.remove(goal.id) }
+                            .accessibilityHint("Removes the extra reservation without changing your schedule.")
+                            .disabled(updating)
+                    }
                     NavigationLink("Ask about this visit") {
                         PlanetChat(scope: saved.scope, cards: saved.readings, goals: goals, sample: sample,
                                    visit: VisitQuestion(plan: saved.plan, minutes: Int(visitMinutes),
                                                         skipping: skipped, estimates: estimates,
-                                                        firstGoalID: firstGoalID, collectionFocus: visitFocus))
+                                                        firstGoalID: firstGoalID, collectionFocus: visitFocus,
+                                                        reserving: reserveGoalIDs))
                     }
                     .disabled(updating)
                     if saved.scope.role != nil, !saved.plan.cropBag.isEmpty {
                         if shopFailed { Text("Couldn’t open the shop. You can still check what to keep.") }
                         NavigationLink("Compare this visit’s surplus") {
                             BagSaleView(plan: visit, shop: shop, sample: sample, availableMinutes: Int(visitMinutes),
-                                        skipped: skipped, firstGoalID: firstGoalID)
+                                        skipped: skipped, firstGoalID: firstGoalID, reserveGoalIDs: $reserveGoalIDs)
                         }
                     }
                     ForEach(agenda.skipped) { goal in
@@ -452,7 +482,8 @@ private struct FirstMoveDetails<Controls: View>: View {
         let minutes = Int(visitMinutes) ?? saved?.plan.minutes
         let visit = saved?.plan.forVisit(estimates: estimates)
         let agenda = validMinutes(visitMinutes)
-            ? visit?.agenda(availableMinutes: minutes, skipping: skipped, firstGoalID: firstGoalID) : nil
+            ? visit?.agenda(availableMinutes: minutes, skipping: skipped, firstGoalID: firstGoalID,
+                            reserveGoalIDs: reserveGoalIDs) : nil
         let updates = shop?.priceChanges(minutes: minutes, agenda: saved?.scope == .personal ? agenda : nil) ?? []
         let now = Date.now
         TimelineView(.explicit([now] + updates.filter { $0 > now })) { context in
@@ -460,6 +491,9 @@ private struct FirstMoveDetails<Controls: View>: View {
                 controls()
                 suggestions(at: context.date, visit: visit, agenda: agenda)
             }
+        }
+        .onChange(of: saved?.plan.openPackingGoals.map(\.id)) { open in
+            if let open { reserveGoalIDs.formIntersection(open) }
         }
         .sheet(item: $editing) { goal in
             if let saved {

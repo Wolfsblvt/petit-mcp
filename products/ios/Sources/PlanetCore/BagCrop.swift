@@ -43,19 +43,15 @@ extension PlayGoals {
                               skipping ids: Set<UUID> = [], firstGoalID: UUID? = nil,
                               reserveGoalIDs: Set<UUID> = [],
                               at now: Date = .now, targetDough: Int? = nil, travel: SaleTravel = .init()) -> MarketAdvice {
-        let visit = agenda(availableMinutes: availableMinutes, skipping: ids, firstGoalID: firstGoalID)
+        let visit = agenda(availableMinutes: availableMinutes, skipping: ids, firstGoalID: firstGoalID,
+                           reserveGoalIDs: reserveGoalIDs)
         let open = openPackingGoals
         guard reserveGoalIDs.isSubset(of: Set(open.map(\.id))) else {
             return MarketAdvice("Choose open recipe or gift goals from this planet before pricing.")
         }
-        let scheduled = reserveVisit ? Set(visit.selected.map(\.id)) : []
-        let extra = open.filter { reserveGoalIDs.contains($0.id) && !scheduled.contains($0.id) }
-        var orders = reserveVisit ? visit.recipeOrders : []
-        var gifts = reserveVisit ? visit.giftGoals : []
-        for goal in extra {
-            if goal.recipe != nil { orders.append((goal.id, 1)) }
-            else { gifts.append(goal.id) }
-        }
+        let extra = reserveVisit ? visit.keptForLater : open.filter { reserveGoalIDs.contains($0.id) }
+        let orders = reserveVisit ? visit.recipeOrders : extra.filter { $0.recipe != nil }.map { ($0.id, 1) }
+        let gifts = reserveVisit ? visit.giftGoals : extra.filter { $0.giftVisit != nil }.map(\.id)
         let advice: MarketAdvice
         if !orders.isEmpty || !gifts.isEmpty {
             let packing = packRecipes(orders, giftGoals: gifts)

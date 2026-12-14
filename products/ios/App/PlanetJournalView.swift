@@ -996,6 +996,7 @@ private struct JournalAnswer: View {
             since: options.useDate ? options.date.ISO8601Format() : nil,
             source: options.source, skipGoalIDs: visit?.skipped,
             visitEstimates: visit?.estimates, firstGoalID: visit?.firstGoalID,
+            reserveGoalIDs: visit?.reserveGoalIDs,
             goalQuery: question.id == "list_play_goals" ? options.goalQuery : nil, travel: travel)
     }
 

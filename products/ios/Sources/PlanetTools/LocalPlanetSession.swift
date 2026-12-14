@@ -445,6 +445,7 @@ public struct LocalPlanetSession: Sendable {
         var planProperties = ["available_minutes": visitMinutesSchema, "skip_goal_ids": skippedGoalsSchema,
                               "visit_estimates": visitEstimatesSchema, "first_goal_id": firstGoalSchema]
         if scope.role != nil {
+            planProperties["reserve_goal_ids"] = CropBagTools.reservedGoals
             planProperties["collection_focus"] = ["type": "string", "enum": ["nearest_finish", "least_complete"],
                 "description": "Override the usual collection focus for this visit."]
         }
@@ -838,7 +839,7 @@ public struct LocalPlanetSession: Sendable {
                 let arguments = request.arguments ?? [:]
                 guard arguments.keys.allSatisfy({ $0 == "available_minutes" || $0 == "first_goal_id" ||
                                                   $0 == "skip_goal_ids" || $0 == "visit_estimates" ||
-                                                  ($0 == "collection_focus" && scope.role != nil) }) else {
+                                                  (scope.role != nil && ($0 == "collection_focus" || $0 == "reserve_goal_ids")) }) else {
                     throw MCPError.invalidParams("Choose arguments available for this plan.")
                 }
                 let minutes = try Self.visitMinutes(arguments["available_minutes"])
@@ -852,7 +853,9 @@ public struct LocalPlanetSession: Sendable {
                 }
                 let skipped = try Self.openGoalIDs(arguments["skip_goal_ids"], in: plan)
                 let first = try Self.firstGoal(arguments["first_goal_id"], in: plan)
-                let agenda = plan.agenda(availableMinutes: minutes, skipping: skipped, firstGoalID: first)
+                let reserved = try CropBagTools.reservations(arguments["reserve_goal_ids"], in: plan)
+                let agenda = plan.agenda(availableMinutes: minutes, skipping: skipped, firstGoalID: first,
+                                         reserveGoalIDs: reserved)
                 collection = progress?.unfinished(focus).first
                 wantedCategory = plan.nextWanted(for: collection)?.category
                 var moves = Self.firstMoves(plan: plan, agenda: agenda, visit: collection, focus: focus, rosterCard: rosterCard)
@@ -1025,6 +1028,12 @@ public struct LocalPlanetSession: Sendable {
                 } else {
                     lines.append("Add a goal to your play plan to choose a first activity.")
                 }
+            }
+        }
+        if !agenda.keptForLater.isEmpty {
+            lines.append("Keeping supplies for later: " + agenda.keptForLater.map(\.title).joined(separator: ", "))
+            if firstPackingID == agenda.keptForLater.first?.id {
+                lines.append(plan.packRecipes(agenda.recipeOrders, giftGoals: agenda.giftGoals).nextAction)
             }
         }
         if let longer = agenda.longerVisit {

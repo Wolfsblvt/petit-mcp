@@ -3,6 +3,19 @@ import MCP
 import PlanetCore
 
 enum CropBagTools {
+    static let reservedGoals: Value = [
+        "type": "array", "items": ["type": "string", "format": "uuid"],
+        "description": "Pack once for these open recipe or gift goals, even when skipped or outside the visit. Does not schedule them."
+    ]
+
+    static func reservations(_ value: Value?, in plan: PlayGoals) throws -> Set<UUID> {
+        let ids = try LocalPlanetSession.openGoalIDs(value, in: plan)
+        guard ids.isSubset(of: Set(plan.openPackingGoals.map(\.id))) else {
+            throw MCPError.invalidParams("Only open recipes and gift visits can be packed.")
+        }
+        return ids
+    }
+
     static let homeOnly: Value = ["type": "boolean", "description": "Use only home bids for this sale, without visiting buyers."]
     static let skipBuyers: Value = ["type": "array", "items": ["type": "string", "minLength": 1],
                                     "description": "Exact buyer Star Codes to ignore for this sale only."]
@@ -31,8 +44,7 @@ enum CropBagTools {
         description: "Compare this planet’s counts against the device shop and board (no planet ID). Pack one craft or gift per goal in Next up. Pass keep as minimum totals by exact market ID, including packed units. Set reserve_visit false only to ignore planned goals on request. Supply target_dough to sell the fewest surplus units for that amount.",
         inputSchema: ["type": "object", "additionalProperties": false, "properties": [
             "reserve_visit": ["type": "boolean", "default": true],
-            "reserve_goal_ids": ["type": "array", "items": ["type": "string", "format": "uuid"],
-                                 "description": "Also pack once for these open recipe or gift goals, even when skipped or outside the visit. Does not schedule them."],
+            "reserve_goal_ids": reservedGoals,
             "target_dough": ["type": "integer", "minimum": 1],
             "home_only": homeOnly, "skip_buyer_codes": skipBuyers,
             "available_minutes": LocalPlanetSession.visitMinutesSchema,
@@ -77,10 +89,7 @@ enum CropBagTools {
             let minutes = try LocalPlanetSession.visitMinutes(arguments["available_minutes"])
             let plan = try await LocalPlanetSession.visitPlan(journal.read(scope), estimates: arguments["visit_estimates"])
             let skipped = try LocalPlanetSession.openGoalIDs(arguments["skip_goal_ids"], in: plan)
-            let extra = try LocalPlanetSession.openGoalIDs(arguments["reserve_goal_ids"], in: plan)
-            guard extra.isSubset(of: Set(plan.openPackingGoals.map(\.id))) else {
-                throw MCPError.invalidParams("Only open recipes and gift visits can be packed.")
-            }
+            let extra = try reservations(arguments["reserve_goal_ids"], in: plan)
             let first = try LocalPlanetSession.firstGoal(arguments["first_goal_id"], in: plan)
             let prefix = sampleDate == nil ? "" : "Sample prices at the time of the reading.\n"
             return prefix + plan.bagSale(using: shop, keep: keep, reserveVisit: reserve,

@@ -565,6 +565,55 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(three.waitForExistence(timeout: 10), app.debugDescription)
     }
 
+    func testSkipBakingButKeepTheWheatInTheVisitAndItsAnswer() {
+        executionTimeAllowance = 300
+        let app = XCUIApplication()
+        openCookingSample("Try a sample cooking goal", in: app)
+        let wheat = app.buttons["ingredient-crop.1"]
+        XCTAssertTrue(wheat.waitForExistence(timeout: 10))
+        if !wheat.isHittable { app.swipeUp() }
+        wheat.tap()
+        let units = app.textFields["Units counted"]
+        XCTAssertTrue(units.waitForExistence(timeout: 10))
+        units.tap()
+        units.typeText("10")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(units.waitForNonExistence(timeout: 10))
+        goBack(in: app)
+        goBack(in: app)
+        let visit = app.buttons["Try a 15-minute visit"]
+        for _ in 0..<4 where !visit.isHittable { app.swipeDown() }
+        openJournalRow("Try a 15-minute visit", in: app)
+        openJournalRow("Try a different time", in: app)
+        let dialog = app.alerts["Time for this visit"]
+        XCTAssertTrue(dialog.waitForExistence(timeout: 10))
+        dialog.textFields.firstMatch.tap()
+        dialog.textFields.firstMatch.typeText("8")
+        dialog.buttons["Try estimate"].tap()
+        let skip = app.buttons["Skip and keep ingredients"]
+        for _ in 0..<3 where !skip.isHittable { app.swipeDown() }
+        openJournalRow("Skip and keep ingredients", in: app)
+        let held = app.staticTexts["Keeping supplies for later: Cook Sample Garden Loaf"]
+        XCTAssertTrue(held.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["15 min left after planned goals."].exists)
+        openJournalRow("Compare this visit’s surplus", in: app)
+        let protected = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Also packing for: Cook Sample Garden Loaf", "keep 4 · 6 available")).firstMatch
+        if !protected.isHittable { app.swipeUp() }
+        XCTAssertTrue(protected.waitForExistence(timeout: 10), app.debugDescription)
+        goBack(in: app)
+        let chat = app.buttons["Ask about this visit"]
+        for _ in 0..<3 where !chat.isHittable { app.swipeDown() }
+        openJournalRow("Ask about this visit", in: app)
+        let ask = app.buttons["Ask the journal"]
+        XCTAssertTrue(ask.waitForExistence(timeout: 10))
+        ask.tap()
+        let answer = app.buttons["Check surplus for this visit"]
+        XCTAssertTrue(answer.waitForExistence(timeout: 10))
+        answer.tap()
+        XCTAssertTrue(protected.waitForExistence(timeout: 10), app.debugDescription)
+    }
+
     func testCountACropAndKeepPartForCooking() {
         let app = XCUIApplication()
         app.launch()
@@ -626,9 +675,13 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Try the sample bag screenshot"].tap()
         let add = app.buttons["Add a crop grade"]
         XCTAssertTrue(add.waitForExistence(timeout: 30))
+        if !add.isHittable { app.swipeUp() }
+        XCTAssertTrue(add.isHittable, app.debugDescription)
         add.tap()
+        let picker = app.navigationBars["Add a crop grade"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 10), app.debugDescription)
         let wheat = app.buttons["review-grade-sample-wheat"]
-        XCTAssertTrue(wheat.waitForExistence(timeout: 10))
+        XCTAssertTrue(wheat.waitForExistence(timeout: 10), app.debugDescription)
         wheat.tap()
         let menu = app.buttons["Choose a line for Wheat"]
         XCTAssertTrue(menu.waitForExistence(timeout: 10))
@@ -637,7 +690,8 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["packing-quantity-12"].firstMatch.tap()
         if !add.isHittable { app.swipeDown() }
         add.tap()
-        XCTAssertTrue(wheat.waitForExistence(timeout: 10))
+        XCTAssertTrue(picker.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(wheat.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertFalse(wheat.isEnabled)
         app.buttons["review-grade-sample-turnip"].tap()
         // The practice image shows only Wheat. Leave the second grade blank.

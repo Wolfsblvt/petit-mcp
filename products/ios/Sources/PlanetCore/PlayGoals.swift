@@ -62,6 +62,8 @@ public struct PlayAgenda: Sendable {
     public let skipped: [PlayGoal]
     public let needsEstimate: [PlayGoal]
     public let outsideBudget: [PlayGoal]
+    /// Also pack for these open goals without assigning them any of this visit's time.
+    public fileprivate(set) var keptForLater: [PlayGoal] = []
     public let remainingMinutes: Int?
     public typealias ExtensionOption = (goal: PlayGoal, minutes: Int, extra: Int)
     /// Shortest longer budget that changes the first scheduled goal, keeping this visit’s edits.
@@ -194,9 +196,14 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     }
 
     /// Skip open goals for this calculation only. The saved plan still owns their time and packing details.
-    public func agenda(availableMinutes: Int? = nil, skipping ids: Set<UUID> = [], firstGoalID: UUID? = nil) -> PlayAgenda {
+    public func agenda(availableMinutes: Int? = nil, skipping ids: Set<UUID> = [], firstGoalID: UUID? = nil,
+                       reserveGoalIDs: Set<UUID> = []) -> PlayAgenda {
         let budget = availableMinutes ?? minutes
         var visit = schedule(budget: budget, skipping: ids, firstGoalID: firstGoalID)
+        if !reserveGoalIDs.isEmpty {
+            let scheduled = Set(visit.selected.map(\.id))
+            visit.keptForLater = openPackingGoals.filter { reserveGoalIDs.contains($0.id) && !scheduled.contains($0.id) }
+        }
         if let firstGoalID, visit.selected.first?.id == firstGoalID {
             let usual = schedule(budget: budget, skipping: ids, firstGoalID: nil, includeExtensions: false)
             visit.orderComparison = visit.compared(with: usual)
