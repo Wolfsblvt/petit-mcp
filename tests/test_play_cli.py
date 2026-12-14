@@ -1216,6 +1216,22 @@ class TerminalPlan(unittest.TestCase):
         self.assertEqual(play.list_neighbor_visits("42", "one")["visits"], [])
         self.assertEqual(len(play.list_neighbor_visits("42", "two")["visits"]), 1)
 
+    def test_resume_visits_from_local_midnight_then_start_fresh_without_erasing_reports(self):
+        role = {"uid": "42", "server": "garden"}
+        start = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0, fold=0).astimezone()
+        book = play.journal()
+        book.remember({"role": role, "source": "card", "observed_at": start.isoformat(),
+                       "facts": {"neighbors": {"entries": [{"name": "Cove"}, {"name": "Vale"}]}}})
+        record_neighbor_visit(**role, name="Cove", visited_at=start, gift="Pear")
+        with patch("builtins.input", side_effect=["round today", "round", "", "round now", "round", "", ""]):
+            output = self.run_plan("--interactive")
+        first, fresh = output.split("Neighbor round | UID 42 | server garden | since ")[1:]
+        self.assertIn("Visited: Cove", first)
+        self.assertIn("1. Vale", first)
+        self.assertNotIn("Visited: Cove", fresh)
+        self.assertIn("2. Cove", fresh)
+        self.assertEqual(play.list_neighbor_visits(**role)["visits"][0]["gift"], "Pear")
+
     def test_birthday_lookup_without_a_roster_keeps_the_players_plan(self):
         self.run_plan("goal", "set", "fish", "Go fishing")
         output = self.run_plan("--birthdays-on", "2026-12-31")

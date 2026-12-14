@@ -59,6 +59,9 @@ optional gift. Use undo visit at the main prompt to remove that report.
 The plan skips reported stops for this round. The reports stay in your
 journal. Update your bag by hand after giving a gift.
 
+Coming back later? Type round today to skip visits recorded since local
+midnight. Type round now to start fresh. Both keep your reports.
+
 Type round gifts to check the remaining stops against one bag. This
 looks up public favorites on Miracle Parade. Your roster and counts
 stay here. The preview uses the full recorded bag. Plain round still

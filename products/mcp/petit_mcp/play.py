@@ -2198,6 +2198,7 @@ def session_help() -> None:
     print("Type 'seeds wheat 3, rice 2' to plan shopping, or 'seeds 20 / wheat 3' to budget 20 Dough.")
     print("Type 'kitchen' to count ingredients, plan dishes and price your surplus.")
     print("Type 'round' for Neighbor visits or 'birthdays YYYY-MM-DD' for the date shown in game.")
+    print("Use 'round today' to skip visits since local midnight, or 'round now' to start fresh.")
     print("Type 'round gifts' to check listed favorites against one bag for the remaining stops.")
     print("Use 'round pack' to set aside gifts before cooking and selling, or 'round unpack' to stop.")
     print("Use 'want koi', 'wanted' or 'caught' for creatures. Try 'outing rain 22', 'outing for bridge' or 'outing off'.")
@@ -2268,6 +2269,16 @@ def session_choice(args, first, remaining, reopen, plan: dict) -> str:
                 if session_birthdays(args, query.strip()):
                     return "refresh"
                 continue
+            if choice in {"round today", "round now"}:
+                if len(matching_roles(args)) != 1:
+                    print("Choose one saved planet to start a Neighbor round.")
+                    continue
+                start = datetime.now()
+                if choice == "round today":
+                    # Resolve the offset at midnight, which can differ from the current offset.
+                    start = start.replace(hour=0, minute=0, second=0, microsecond=0, fold=0)
+                args.visits_since = start.astimezone()
+                return "refresh"
             if choice == "round pack":
                 if args.harvest:
                     print("Use 'harvest off' before pricing your recorded bag.")

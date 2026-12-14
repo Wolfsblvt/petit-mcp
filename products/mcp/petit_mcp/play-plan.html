@@ -31,6 +31,7 @@
           <label>Round start in local time<input id="round-start" type="datetime-local" required></label>
           <p class="source" id="round-note"></p>
           <div class="options">
+            <button type="button" id="round-today">Who’s left today?</button>
             <button type="button" id="apply-round">Skip recorded visits</button>
             <button type="button" id="clear-round">Include everyone</button>
           </div>
@@ -121,6 +122,14 @@
     const viewName = "play plan";
     const minutesInput = document.getElementById("minutes");
     const roundStart = document.getElementById("round-start");
+    function localMidnight() {
+      const start = new Date();
+      start.setHours(0, 0, 0, 0);
+      return start;
+    }
+    function roundToday(role) {
+      choose("today’s Neighbor round", {...role, visits_since: localMidnight().toISOString()});
+    }
     document.getElementById("apply-round").addEventListener("click", () => {
       if (!roundStart.reportValidity()) return;
       // Keep seconds and the original offset when reapplying a round supplied by the assistant.
@@ -197,6 +206,10 @@
       panel.open = false;
       const since = toolArguments?.visits_since ?? plan?.since;
       const start = since ? new Date(since) : new Date();
+      const today = byId("round-today");
+      today.hidden = !editable || !role;
+      today.onclick = () => roundToday(role);
+      if (plan && start.getTime() === localMidnight().getTime()) panel.open = true;
       const local = new Date(start.getTime() - start.getTimezoneOffset() * 60000);
       roundStart.defaultValue = Number.isFinite(local.getTime()) ? local.toISOString().slice(0, 16) : "";
       roundStart.value = roundStart.defaultValue;
@@ -236,7 +249,7 @@
         stops.append(element("p", "Based on " + plan.candidate_source + date + ". Check who’s here in game.", "source"));
       }
       byId("round-note").textContent = "Use " + Intl.DateTimeFormat().resolvedOptions().timeZone +
-        " time. Skip Neighbors with a visit recorded from then on, including birthday visits. Your assistant receives the start time. Your journal stays unchanged.";
+        " time. Today starts at local midnight. Pick a different start to skip visits recorded since then, including birthdays. Your assistant receives the start time. Your journal stays unchanged.";
       byId("clear-round").hidden = !since;
     }
     const birthdayDate = document.getElementById("birthday-date");
@@ -1349,6 +1362,15 @@
       const block = Number.isFinite(row.expires_unix) ? element("div", "") : result;
       block.append(element("h2", row.action));
       if (row.reason) block.append(element("p", row.watch_summary ?? row.reason));
+      if (row.neighbor && !plan.neighbor_round && hostCapabilities.serverTools && toolArguments !== null) {
+        const role = collectionPlanet(plan);
+        if (role) {
+          const today = element("button", "Who’s left today?", "goal-choice");
+          today.type = "button";
+          today.onclick = () => roundToday(role);
+          block.append(today, element("p", "Skip visits recorded since local midnight.", "source"));
+        }
+      }
       if (row.gift_matches?.length) {
         const checks = document.createElement("ul");
         const local = time => new Date(time).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "medium"});

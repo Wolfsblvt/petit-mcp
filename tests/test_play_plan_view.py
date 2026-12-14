@@ -879,6 +879,29 @@ async def browser_specimen():
                     assert "Look for Rue for a Neighbor visit." in await frame.locator("#card").text_content()
                     assert not await panel.locator("#round-stops").text_content()
 
+                    # The quick round uses the device day and the chosen planet. A new report at midnight counts.
+                    midnight = await page.evaluate("new Date(new Date().setHours(0, 0, 0, 0)).toISOString()")
+                    report = {**planets[0], "name": "Rue", "visited_at": midnight}
+                    assert not (await client.call_tool("record_neighbor_visit", report)).isError
+                    await page.evaluate("window.requests=[]")
+                    quick = frame.locator("#first, #later").get_by_role("button", name="Who’s left today?")
+                    opened_more = not await quick.is_visible()
+                    if opened_more:
+                        await frame.locator("#rest-title").click()
+                    await quick.click()
+                    await page.wait_for_function("requests.length === 1")
+                    assert await page.evaluate("requests[0].params.arguments") == {**planets[0], "visits_since": midnight}
+                    await answer_visit()
+                    await page.wait_for_function("requests.length === 2")
+                    await panel.get_by_text("Recorded this round · Rue").wait_for()
+                    assert "0 left · 1 reported" in await panel.locator("summary").text_content()
+                    assert await page.evaluate("requests[1].params.structuredContent") == {
+                        "selected_planet": planets[0], "visits_since": midnight}
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    assert not (await client.call_tool("forget_neighbor_visit", report)).isError
+                    if opened_more:
+                        await frame.locator("#rest-title").click()
+
                     # Check the literal game date and share the choice without copying roster or gift details.
                     await page.evaluate("window.requests=[]")
                     since = "2026-03-01T10:00:41+02:00"
