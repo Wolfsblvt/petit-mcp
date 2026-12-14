@@ -166,7 +166,9 @@ Enter to keep playing, or type names to see possible matches and more
 for another page. This uses the public directory without saving a catch.
 Type keep at the hint prompt to bookmark your search as a goal across
 your planets. Give it a title like Look near the bridge, or press Enter
-to cancel. Use find bridge later to see the hint command again.
+to cancel. Later, type hint saved bridge and pick a number to check
+the same conditions again. Type hint saved to see all clue bookmarks.
+Names stay hidden until you ask. Checking again leaves the goal alone.
 
 To find a creature, type want koi and choose a result by number. Try
 outing rain 22 if it is raining at 22:00 in game. The plan can suggest

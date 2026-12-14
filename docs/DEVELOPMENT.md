@@ -290,7 +290,9 @@ Type `collection` to read dated notes for all categories and both states, or typ
 
 Try `hint river small rain 22` for a small river shadow at 10 pm in the rain. Type `hint` to see the habitat names. Only the habitat is required. Add a shadow size (`small`, `medium` or `large`) and any of the outing conditions below. Type `names` at the prompt to reveal possible creatures, then `more` for another page if offered. Press Enter to return to the same plan. This works without a saved planet and never marks a discovery.
 
-At any hint prompt, type `keep` and give the clue a title like “Look near the bridge”. This creates a goal shared across your planets. Press Enter instead of entering a title to cancel. The bookmark holds just your `hint` command, even when the directory is offline or you’ve already revealed names. Later, type `find bridge` and repeat the command to check the directory again.
+When checking a new clue, type `keep` and give it a title like “Look near the bridge”. This creates a goal shared across your planets. Press Enter instead of entering a title to cancel. The bookmark holds just your `hint` command, even when the directory is offline or you’ve already revealed names.
+
+Later, type `hint saved bridge` to find that clue or `hint saved` to list all clue bookmarks. Pick a number to check the original conditions against the directory again. Names stay hidden until you type `names`. Checking a saved clue leaves your goals unchanged. If you replace the bookmark with a personal note, you can still read it with `find bridge` but it no longer offers the lookup.
 
 Use `outing rain 22` for a rainy 10 pm visit. Each new report replaces the previous conditions. Combine an hour from 0 to 23, a season, weather (`rain`, `snow` or `dry`) and a location (`starsea`, `hexia` or `tafa`). Omit anything unknown. Add `for` followed by part of a name or written clue, as in `outing rain 22 for bridge` or `outing for koi`. Use `outing next` for the next 25 targets and `outing off` to clear the report. The conditions disappear when you close the shortcut. Your collection stays saved.
 

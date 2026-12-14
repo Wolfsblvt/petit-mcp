@@ -1513,12 +1513,32 @@ def keep_sighting(query: str) -> bool:
     except ValidationError as error:
         print("Goal not saved. " + error.errors(include_input=False)[0]["msg"])
         return False
-    print(f"Saved {plain(title)}. Type 'find {plain(title)}' to return to the clue.")
+    print(f"Saved {plain(title)}. Type 'hint saved' to check your clues again.")
     return True
+
+
+def choose_saved_hint(query: str) -> str | None:
+    """Choose a bookmark locally. Only the normal sighting parser reads its conditions."""
+    clues = [goal for goal in list_goals(query)["goals"] if goal.get("bookmark", "").lower().startswith("hint ")]
+    if not clues:
+        print("No matching clues. Try 'hint saved' for all clues or 'hint river' to check a new one.")
+        return None
+    show_goals(clues, numbered=True)
+    index = goal_number("Clue number to check (Enter to go back): ", len(clues))
+    if index is None:
+        return None
+    return clues[index - 1]["bookmark"].lower().removeprefix("hint ")
 
 
 def session_hint(query: str) -> bool:
     """Check observable clues without a planet. Reveal and saving are independent choices."""
+    source, _, search = query.strip().partition(" ")
+    saved = source == "saved"
+    if saved:
+        selection = choose_saved_hint(search.strip())
+        if not selection:
+            return False
+        query = selection
     words = query.split()
     habitats = {key.lower(): key for key in get_args(hunting.Habitat)}
     habitats.update(river="InlandRiver", intertidal="IntertidalZone")
@@ -1542,13 +1562,13 @@ def session_hint(query: str) -> bool:
     elif not hint["matching"] and not hint["unconfirmed"]:
         print("No listed possibilities. Try leaving one condition out.")
     else:
-        return show_sighting(query, lookup, hint)
-    if input("Type 'keep' to bookmark your clues anyway or Enter to go back: ").strip().lower() == "keep":
+        return show_sighting(None if saved else query, lookup, hint)
+    if not saved and input("Type 'keep' to bookmark your clues anyway or Enter to go back: ").strip().lower() == "keep":
         return keep_sighting(query)
     return False
 
 
-def show_sighting(query: str, lookup: dict, hint: dict) -> bool:
+def show_sighting(query: str | None, lookup: dict, hint: dict) -> bool:
     """Present anonymous traits first, then page through names only when requested."""
     print(f"Fits your clues: {hint['matching']} | Unconfirmed: {hint['unconfirmed']}")
     labels = {"spawn_conditions": "spawn conditions", "shadow_size": "shadow size"}
@@ -1562,8 +1582,12 @@ def show_sighting(query: str, lookup: dict, hint: dict) -> bool:
     while True:
         option = "more" if offset else "names"
         prompt = f"'{option}' for possible matches, " if offset is not None else ""
-        choice = input("Type " + prompt + "'keep' to bookmark this clue or Enter to go back: ").strip().lower()
-        if choice == "keep":
+        if query is not None:
+            prompt += "'keep' to bookmark this clue, "
+        if not prompt:
+            return False
+        choice = input("Type " + prompt + "or Enter to go back: ").strip().lower()
+        if query is not None and choice == "keep":
             return keep_sighting(query)
         if offset is None or choice != option:
             return False
@@ -2547,6 +2571,7 @@ def session_help() -> None:
     print("Use 'round pack' to set aside gifts before cooking and selling, or 'round unpack' to stop.")
     print("Use 'want koi', 'wanted' or 'caught' for creatures. Try 'outing rain 22', 'outing for bridge' or 'outing off'.")
     print("Try 'hint river small rain 22' for an unknown creature. Type 'hint' to list habitats.")
+    print("Use 'hint saved' to check an earlier clue or 'hint saved bridge' to narrow the list.")
     print("Type 'collect' for one entry, 'collect list' for several or 'collection' to read your notes.")
     print("Try 'collection pond' to search names, categories and clues.")
     print("For any collection, type 'found mint' to mark a discovery or 'rewant mint' to put it back.")

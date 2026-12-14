@@ -665,6 +665,36 @@ class TerminalPlan(unittest.TestCase):
         with patch("builtins.input", side_effect=["find bridge", ""]):
             self.assertIn("hint river small 0", self.run_plan("--interactive"))
 
+    def test_check_saved_sighting_by_title_without_revealing_or_saving_twice(self):
+        play.save_goal("one", "Old bridge", bookmark="hint river small 0")
+        play.save_goal("two", "Tree", bookmark="hint trees")
+        play.save_goal("three", "New bridge", bookmark="Bring a picnic")
+        before = play.list_goals()
+        row = {"kind": "critter", "habitat": "InlandRiver", "id": "critter.1", "name": "Night fin",
+               "spawn": [{"hours": [[18, 6]]}], "extra": [{"label": "Shadow size", "value": "Small"}]}
+        with patch("builtins.input", side_effect=["hint saved bridge", "1", "keep", ""]), patch(
+                "petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": [row]}) as fetch:
+            output = self.run_plan("--interactive")
+            fetch.assert_awaited_once_with("/critter", langs="eng")
+        self.assertIn("1 | open | priority 3 | time unknown | Old bridge", output)
+        self.assertIn("Fits your clues: 1", output)
+        self.assertNotIn("Night fin", output)
+        self.assertEqual(play.list_goals(), before)
+        with patch("builtins.input", side_effect=["hint saved bridge", "1", "names", ""]), patch(
+                "petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": [row]}):
+            self.assertIn("Night fin | Fits your clues", self.run_plan("--interactive"))
+
+    def test_saved_clue_choice_can_cancel_and_revalidates_edited_bookmarks_locally(self):
+        play.save_goal("one", "Pond", bookmark="hint river 28")
+        play.save_goal("two", "Old bridge", bookmark="hint saved pond")
+        commands = ["hint saved", "", "hint saved tree", "hint saved pond", "2", "hint saved pond", "1", ""]
+        with patch("builtins.input", side_effect=commands), patch("petit_mcp.catalogue.fetch") as fetch:
+            output = self.run_plan("--interactive")
+            fetch.assert_not_awaited()
+        self.assertIn("No matching clues", output)
+        self.assertIn("hour 0 to 23", output)
+        self.assertIn("Choose a habitat", output)
+
     def test_outing_needs_one_planet_and_a_number_before_saving(self):
         with patch("builtins.input", side_effect=["want koi", "outing rain", ""]), patch("petit_mcp.catalogue.fetch") as lookup:
             output = self.run_plan("--interactive")
