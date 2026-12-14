@@ -130,6 +130,7 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(plan["session_plan"]["ordered_goal_ids"], ["evening"])
                     self.assertEqual(plan["recommendations"][0]["note"], "Near the gate")
                     found = await session.call_tool("list_goals", {"query": "ORCHARD gate lamp"})
+                    self.assertEqual(found.structuredContent["query"], "ORCHARD gate lamp")
                     goal, = found.structuredContent["goals"]
                     self.assertEqual(goal["bookmark"], "Bring a lamp")
                     self.assertEqual(plan["recommendations"][0]["bookmarked_at"], goal["bookmarked_at"])

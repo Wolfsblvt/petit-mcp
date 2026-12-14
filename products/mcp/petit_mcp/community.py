@@ -1251,7 +1251,7 @@ def application(settings: CommunitySettings, keys=None):
         """Recall where you left off. Find words in titles, notes, bookmarks or recipe slugs, newest bookmarks first.
         Includes finished and put-away goals. A paused goal is searchable but excluded from visits and packing.
         To recheck a saved clue, pass its sighting fields to narrow_creature_sighting. Reveal names only on request."""
-        return {"source": "player journal", "goals": find_goals(await journal.list(player_subject()), query)}
+        return {"source": "player journal", "query": query, "goals": find_goals(await journal.list(player_subject()), query)}
 
     @app.tool(annotations=READ_SOURCE)
     async def find_goals_by_ingredient(ingredient: recipes.IngredientQuery, language: Language = "eng",

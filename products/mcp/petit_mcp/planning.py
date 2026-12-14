@@ -7,7 +7,7 @@ from typing import Annotated, Any, Literal, NotRequired, TypedDict
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, with_config
 
 from .catalogue import name_key
-from .hunting import sighting_filters
+from .hunting import sighting_filters, sighting_label
 from .progress import CollectionFocus
 
 MAX_MINUTES = 1440
@@ -22,16 +22,16 @@ def is_open_goal(goal: dict) -> bool:
 def find_goals(goals: list[dict], query: str | None) -> list[dict]:
     """Recall recent stopping points without changing the order used to plan a visit."""
     words = name_key(query or "").split()
+    goals = [{**goal, **bookmark_fields(goal)} if goal.get("bookmark") else goal for goal in goals]
     if words:
         def matches(goal: dict) -> bool:
-            labels = [goal.get(key, "") for key in ("title", "note", "bookmark")]
+            labels = [goal.get(key, "") for key in ("title", "note", "bookmark", "sighting_label")]
             labels.extend(goal.get("crafts", {}))
             text = name_key(" ".join(labels))
             return all(word in text for word in words)
 
         goals = [goal for goal in goals if matches(goal)]
-    recent = sorted(goals, key=lambda goal: goal.get("bookmarked_at", ""), reverse=True)
-    return [{**goal, **bookmark_fields(goal)} if goal.get("bookmark") else goal for goal in recent]
+    return sorted(goals, key=lambda goal: goal.get("bookmarked_at", ""), reverse=True)
 
 
 @with_config(ConfigDict(extra="allow"))
@@ -115,6 +115,7 @@ class BookmarkOffer(TypedDict):
     preview: str
     needs_time: bool
     sighting: NotRequired[dict]
+    sighting_label: NotRequired[str]
 
 
 def bookmark_fields(goal: dict) -> dict:
@@ -124,6 +125,7 @@ def bookmark_fields(goal: dict) -> dict:
     if command == "hint":
         try:
             fields["sighting"] = sighting_filters(query)
+            fields["sighting_label"] = sighting_label(fields["sighting"])
         except ValueError:
             return fields
     return fields

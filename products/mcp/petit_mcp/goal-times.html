@@ -8,10 +8,12 @@
       if (!goal.sighting?.habitat || !hostCapabilities.serverTools || !toolArguments) return;
       const button = element("button", "Check saved clues", "goal-choice");
       button.type = "button";
+      const controls = element("div", "", "options");
+      controls.append(button);
       const result = element("div", "");
       result.setAttribute("role", "status");
       button.onclick = () => checkClues(result, goal.sighting);
-      area.append(button, result);
+      area.append(controls, result);
     }
 
     function checkClues(sightingResult, filters, {reveal = false, offset = 0, offerBookmark} = {}) {
@@ -90,7 +92,7 @@
     function showGoalBookmark(block, row) {
       if (!row.bookmark) return;
       block.append(element("div", "Where you left it · " + seenAt(row.bookmarked_at), "source"),
-        element("p", row.bookmark));
+        element("p", row.sighting_label ?? row.bookmark));
       savedClues(block, row);
     }
 
@@ -98,10 +100,15 @@
       const offer = plan.bookmark_offer;
       if (!offer) return;
       area.append(element("strong", "Resume “" + offer.title + "”?"),
-        element("p", offer.bookmark), element("p", "Bookmarked · " + seenAt(offer.bookmarked_at), "source"),
+        element("p", offer.sighting_label ?? offer.bookmark), element("p", "Bookmarked · " + seenAt(offer.bookmarked_at), "source"),
         element("p", offer.preview));
       savedClues(area, offer);
       if (!hostCapabilities.serverTools || !toolArguments) return;
+      resumeGoal(area, plan, apply, offer, "Resume this visit");
+      area.append(element("p", "Try this goal first. Saved times and priorities stay the same.", "source"));
+    }
+
+    function resumeGoal(area, plan, apply, offer, label) {
       const form = element("form", "", "options");
       const input = document.createElement("input");
       if (offer.needs_time) {
@@ -113,16 +120,76 @@
         input.required = true;
         input.className = "goal-choice";
         input.setAttribute("aria-label", "Minutes to resume " + offer.title);
+        area.append(element("p", "Minutes for this goal", "source"));
         form.append(input);
       }
-      form.append(element("button", "Resume this visit", "goal-choice"));
+      form.append(element("button", label, "goal-choice"));
       form.onsubmit = event => {
         event.preventDefault();
         const args = {first_goal_id: offer.goal_id};
         if (offer.needs_time) args.visit_estimates = {...plan.visit_estimates, [offer.goal_id]: input.valueAsNumber};
         apply(args);
       };
-      area.append(form, element("p", "Try this goal first. Saved times and priorities stay the same.", "source"));
+      area.append(form);
+    }
+
+    function savedGoalSearch(plan, apply) {
+      const panel = element("details", "");
+      panel.id = "saved-goal-search";
+      const form = element("form", "", "options");
+      const input = element("input", "", "goal-choice");
+      input.type = "search";
+      input.placeholder = "Try “bridge”";
+      input.setAttribute("aria-label", "Words from a saved goal");
+      const status = element("p", "", "source");
+      status.setAttribute("role", "status");
+      const list = element("ul", "", "collection-entries");
+      input.oninput = () => {
+        status.textContent = "";
+        list.replaceChildren();
+      };
+      form.onsubmit = event => {
+        event.preventDefault();
+        const query = input.value.trim();
+        status.textContent = "Reading your journal…";
+        list.replaceChildren();
+        callCardTool("list_goals", {query}, result => {
+          if (result?.source !== "player journal" || result.query !== query || !Array.isArray(result.goals) ||
+              result.goals.some(goal => !goal?.title || !goal.id || ![0, 1, true, false].includes(goal.done))) {
+            status.textContent = "Couldn’t confirm these goals. Try again.";
+            return;
+          }
+          status.textContent = result.goals.length ? "Saved goals · " + result.goals.length
+            : query ? "No matching goals. Try fewer words." : "No saved goals yet.";
+          for (const goal of result.goals) {
+            const item = element("li", "");
+            const state = goal.done ? "Finished" : goal.paused ? "Put away" : "Open";
+            const time = goal.minutes ? goal.minutes + " min saved" : "No saved time";
+            item.append(element("strong", goal.title), element("p", state + " · " + time, "source"));
+            if (goal.note) item.append(element("p", goal.note));
+            showGoalBookmark(item, goal);
+            if (goal.crafts) item.append(element("p", Object.entries(goal.crafts)
+              .map(([slug, count]) => count + " × " + slug).join(", ")));
+            if (!goal.done && !goal.paused) {
+              if (plan.skipped_goals?.some(row => row.goal_id === goal.id)) {
+                item.append(element("p", "Skipped for this visit. Choose Bring back to include it.", "source"));
+              } else {
+                const limit = plan.session_plan?.available_minutes;
+                const minutes = plan.visit_estimates?.[goal.id] ?? goal.minutes;
+                if (minutes !== goal.minutes) item.append(element("p", minutes + " min for this visit", "source"));
+                resumeGoal(item, plan, apply, {goal_id: goal.id, title: goal.title,
+                  needs_time: limit != null && (!minutes || minutes > limit)}, "Try first this visit");
+              }
+            }
+            list.append(item);
+          }
+        });
+      };
+      form.append(input, element("button", "Show goals", "goal-choice"));
+      panel.append(element("summary", "Find saved goals"),
+        element("p", "Across your planets, including finished and put-away goals. Leave blank to see all.", "source"),
+        form, status, list);
+      return panel;
     }
 
     function openGoals(plan, rows) {
@@ -182,6 +249,7 @@
         actions.append(reset);
         area.append(actions);
       }
+      area.append(savedGoalSearch(plan, apply));
     }
 
     function quantityEditor({title, picker, choices, current, action, hint, apply, selected, min = 0, max = Number.MAX_SAFE_INTEGER}) {

@@ -19,6 +19,8 @@ Biome = Literal["planetoid.hexia", "planetoid.tafa", "planetoid.starsea"]
 Hour = Annotated[int, Field(ge=0, le=23, strict=True)]
 PUBLIC_ID = re.compile(r"critter\.[0-9]{1,20}")
 STARSEA_ISLETS = "planetoid.starsea"
+HABITAT_NAMES = {"InlandRiver": "Inland river", "IntertidalZone": "Intertidal zone",
+                 "Highlake": "High lake", "Lowlake": "Low lake"}
 CATCH_FIELDS = {"Distribution": "distribution", "Islets": "islets", "Shadow size": "shadow_size",
                 "Catch difficulty": "catch_difficulty"}
 
@@ -74,6 +76,20 @@ def sighting_filters(query: str) -> dict:
     if size:
         lookup["shadow_size"] = size
     return lookup
+
+
+def sighting_label(clues: dict) -> str:
+    """Use the same words for a saved observation in a card and a journal search."""
+    habitat = clues["habitat"]
+    parts = [HABITAT_NAMES.get(habitat, habitat)]
+    if biome := clues.get("biome"):
+        parts.append("Starsea islets" if biome == STARSEA_ISLETS else biome.removeprefix("planetoid.").title())
+    if size := clues.get("shadow_size"):
+        parts.append(f"{size} shadow")
+    parts.extend(clues[key] for key in ("season", "weather") if key in clues)
+    if "planet_hour" in clues:
+        parts.append(f"{clues['planet_hour']:02d}:00")
+    return " · ".join(parts)
 
 
 def hour_matches(ranges, hour: int) -> bool | None:
@@ -404,7 +420,7 @@ def field_note(target: dict) -> str | None:
     parts = [target["name"]]
     habitat = target["habitat"]
     if isinstance(habitat, str) and habitat:
-        parts.append({"InlandRiver": "Inland river", "IntertidalZone": "Intertidal zone"}.get(habitat, habitat))
+        parts.append(HABITAT_NAMES.get(habitat, habitat))
     for key, label in (("shadow_size", "Shadow size"), ("catch_difficulty", "Catch difficulty")):
         if value := target["catch_clues"].get(key):
             parts.append(f"{label} {value}")

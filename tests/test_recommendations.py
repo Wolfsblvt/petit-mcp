@@ -322,12 +322,17 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         with patch("petit_mcp.catalogue.fetch") as fetch:
             short = await what_should_i_do_next(minutes=5)
             self.assertEqual(short["bookmark_offer"]["sighting"], expected)
+            label = "Inland river · Hexia · Small shadow · summer · rain · 00:00"
+            self.assertEqual(short["bookmark_offer"]["sighting_label"], label)
             visit = await what_should_i_do_next(minutes=10, first_goal_id="bridge")
             self.assertEqual(visit["recommendations"][0]["sighting"], expected)
+            self.assertEqual(visit["recommendations"][0]["sighting_label"], label)
             server.edit_goal("bridge", {"paused": True})
             saved, = server.list_goals("bridge")["goals"]
             self.assertTrue(saved["paused"])
             self.assertEqual(saved["sighting"], expected)
+            self.assertEqual(server.list_goals("Inland river shadow 00:00")["goals"], [saved])
+            self.assertEqual(saved["bookmark"], command)
             self.assertNotIn("sighting", book.list_goals()[0])
             server.edit_goal("bridge", {"paused": False})
             for note in ("hint river 25", "hint river near my house", "hint river rain snow"):

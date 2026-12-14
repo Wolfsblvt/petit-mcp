@@ -610,7 +610,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 garden = {"id": "garden", "title": "My garden", "note": "Near the mill", "bookmark": "Choose a lamp"}
                 await asyncio.gather(answer(alice, "save_goal", garden),
                                      answer(bob, "save_goal", {"id": "garden", "title": "Other garden"}))
-                marked, = (await answer(reader, "list_goals", {"query": "lamp"}))["goals"]
+                result = await answer(reader, "list_goals", {"query": "lamp"})
+                self.assertEqual(result["query"], "lamp")
+                marked, = result["goals"]
                 await answer(alice, "save_goal", garden)
                 await answer(alice, "share_planet_observation", {"card": card})
                 captured = {**role, "source": "screenshot", "observed_at": card["observed_at"], "counts": {"crop.1": 8}}

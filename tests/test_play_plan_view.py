@@ -868,7 +868,59 @@ async def browser_specimen():
                         assert "Fin 0" not in await frame.locator("body").inner_text()
                         assert await page.evaluate("requests.length") == 0
 
+                    async def find_saved(query, wrong=False):
+                        search = frame.locator("#saved-goal-search")
+                        if not await search.evaluate("e => e.open"):
+                            await search.locator("summary").click()
+                        await search.get_by_label("Words from a saved goal").fill(query)
+                        await search.get_by_role("button", name="Show goals").click()
+                        await page.wait_for_function("requests.length === 1")
+                        request = await page.evaluate("requests.shift()")
+                        assert request["params"] == {"name": "list_goals", "arguments": {"query": query}}
+                        response = await client.call_tool(**request["params"])
+                        assert not response.isError
+                        data = response.structuredContent
+                        if wrong:
+                            data = {**data, "query": "other"}
+                        await deliver(id=request["id"], result={"structuredContent": data})
+                        return search
+
+                    # The card predates this save. Search reads the journal without replanning.
                     clue_rows = rows
+                    search = await find_saved("bridge", wrong=True)
+                    await search.get_by_text("Couldn’t confirm these goals. Try again.").wait_for()
+                    assert not await search.locator("li").count()
+                    await find_saved("absent")
+                    await search.get_by_text("No matching goals.", exact=False).wait_for()
+                    await find_saved("bridge 00:00")
+                    await search.get_by_text("Look near the bridge", exact=True).wait_for()
+                    await search.get_by_text("Inland river · Small shadow · 00:00").wait_for()
+                    await check_saved_clues(search, clue_rows)
+                    assert await search.get_by_role("button", name="Try first this visit").is_visible()
+                    assert await outing.get_by_label("Weather").input_value() == "rain"
+                    await search.get_by_label("Minutes to resume Look near the bridge").fill("3")
+                    await search.get_by_role("button", name="Try first this visit").click()
+                    await page.wait_for_function("requests.length === 1")
+                    request = await page.evaluate("requests.shift()")
+                    assert request["params"] == {"name": "what_should_i_do_next", "arguments": {
+                        "minutes": 10, "first_goal_id": clue_id, "visit_estimates": {clue_id: 3}}}
+                    resumed = await client.call_tool(**request["params"])
+                    assert resumed.structuredContent["session_plan"]["ordered_goal_ids"] == [clue_id, "water"]
+                    await deliver(id=request["id"], result={"structuredContent": resumed.structuredContent})
+                    await frame.get_by_role("heading", name="Look near the bridge").wait_for()
+                    assert "7 of 10 min" in await frame.locator("#time").inner_text()
+                    await page.wait_for_function("requests.length === 1")
+                    assert await page.evaluate("requests.shift().params.structuredContent.first_goal_status") == "scheduled"
+
+                    for changes, label in (({"paused": True}, "Put away"), ({"done": True}, "Finished")):
+                        edited = await client.call_tool("edit_goal", {"id": clue_id, "changes": changes})
+                        assert not edited.isError
+                        await find_saved("bridge")
+                        await search.get_by_text(label + " · No saved time").wait_for()
+                        assert not await search.get_by_role("button", name="Try first this visit").count()
+                        await check_saved_clues(search, clue_rows)
+                    assert not (await client.call_tool("edit_goal", {"id": clue_id, "changes": {"done": False}})).isError
+
                     for args in ({"minutes": 5}, {"minutes": 5, "first_goal_id": clue_id, "visit_estimates": {clue_id: 4}}):
                         lookup = await client.call_tool("what_should_i_do_next", args)
                         assert not lookup.isError
@@ -2766,7 +2818,7 @@ async def browser_specimen():
 
                     # Resume a bookmark in the private preview, keeping the comparison and saved order intact.
                     offer = preview.locator("#first-choice")
-                    await offer.get_by_text("hint river small 0").wait_for()
+                    await offer.get_by_text("Inland river · Small shadow · 00:00").wait_for()
                     await check_saved_clues(offer, clue_rows)
                     resume_time = offer.get_by_role("spinbutton", name="Minutes to resume Plant fruit")
                     await resume_time.fill("6")
@@ -2784,12 +2836,18 @@ async def browser_specimen():
                     await preview.get_by_text("Couldn’t plan this visit.", exact=False).wait_for()
                     await try_move("Resume this visit", 5, estimates=trial, preferred="plant")
                     await preview.get_by_role("heading", name="Plant fruit").wait_for()
-                    await preview.locator("#visit-move").get_by_text("hint river small 0").wait_for()
+                    await preview.locator("#visit-move").get_by_text("Inland river · Small shadow · 00:00").wait_for()
                     await check_saved_clues(preview.locator("#visit-move"), clue_rows)
                     assert await history.locator("li").first.is_visible()
                     await minutes.fill("6")
                     assert await offer.inner_text() == ""
                     await try_move("Find first move", 6, estimates=trial, preferred="plant")
+                    await try_move("Use usual goal order", 6, estimates=trial)
+                    search = await find_saved("water")
+                    await search.get_by_text("Water seedlings", exact=True).wait_for()
+                    await try_move("Try first this visit", 6, estimates=trial, preferred="water")
+                    await preview.get_by_role("heading", name="Water seedlings").wait_for()
+                    assert await history.locator("li").first.is_visible()
                     await try_move("Use usual goal order", 6, estimates=trial)
                     await offer.get_by_text("Choose a first goal").click()
                     await offer.get_by_label("First goal for this visit").select_option("water")
