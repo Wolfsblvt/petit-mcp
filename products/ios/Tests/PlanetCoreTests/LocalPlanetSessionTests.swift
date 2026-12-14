@@ -31,6 +31,7 @@ final class LocalPlanetSessionTests: XCTestCase {
         XCTAssertEqual(byGrade.goal?.id, goal.id)
         XCTAssertTrue(byGrade.text.contains("10 counted"), byGrade.text)
         XCTAssertTrue(byGrade.text.contains("4 × Wheat"), byGrade.text)
+        XCTAssertTrue(byGrade.text.contains("4 for Sample Garden Loaf · 6 unallocated in this comparison."), byGrade.text)
         for invalid in [#"{"market_id":""}"#, #"{"market_id":1}"#, #"{"market_id":"sample-wheat","query":"Bake"}"#] {
             let result = try? await catalogue.reply("list_play_goals", argumentsJSON: invalid)
             XCTAssertNil(result, invalid)

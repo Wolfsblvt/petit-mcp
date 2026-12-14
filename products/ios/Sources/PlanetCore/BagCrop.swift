@@ -32,7 +32,7 @@ extension PlayGoals {
     }
 
     /// Keep a stack's date and recount warning with the quantity in a focused answer.
-    public func cropReport(_ crop: BagCrop) -> String {
+    func cropReport(_ crop: BagCrop) -> String {
         let check = needsRecount(crop) ? " · Recount after finishing a recipe or gift. The remaining quantity is unknown." : ""
         return "\(crop.label) [\(crop.itemID)] · \(crop.quantity) counted · \(crop.observedAt.ISO8601Format()) · \(crop.sourceLabel)\(check)"
     }
@@ -90,6 +90,10 @@ extension PlayGoals {
                       at: now, targetDough: targetDough, travel: travel).text
     }
 
+    static func packingReasons(_ uses: [String: Int]) -> [String] {
+        uses.sorted { $0.key < $1.key }.map { "\($0.value) for \($0.key)" }
+    }
+
     func priceSurplus(using shop: HomeShopReading?, keep: [String: Int], packed: [String: [String: Int]] = [:],
                       at now: Date, targetDough: Int? = nil, travel: SaleTravel = .init()) -> MarketAdvice {
         let bag = cropBag
@@ -112,7 +116,7 @@ extension PlayGoals {
                 if needsRecount(crop) { recheck.append(crop.label) }
             }
             lines.append("\(crop.label) [\(crop.itemID)] · \(crop.quantity) counted · keep \(reserve) · \(surplus) available · \(crop.observedAt.ISO8601Format())")
-            var reasons = uses.sorted { $0.key < $1.key }.map { "\($0.value) for \($0.key)" }
+            var reasons = Self.packingReasons(uses)
             if minimum > crop.quantity {
                 if reserve > allocated && allocated > 0 { reasons.append("\(reserve - allocated) extra kept") }
                 reasons.append("\(minimum - reserve) short of your minimum of \(minimum)")

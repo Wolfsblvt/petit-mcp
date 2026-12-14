@@ -148,10 +148,35 @@ extension PlayGoals {
     public func packingForMatches(_ matches: [PlayGoal]) -> (goals: [PlayGoal], step: String)? {
         let open = matches.filter { $0.packingTarget != nil }
         guard open.count > 1 else { return nil }
+        return (open, packOneEach(open).nextAction)
+    }
+
+    private func packOneEach(_ open: [PlayGoal]) -> RecipePacking {
         let orders = open.filter { $0.recipe != nil }.map { ($0.id, 1) }
         let gifts = open.filter { $0.giftVisit != nil }.map(\.id)
-        let step = packRecipes(orders, giftGoals: gifts).nextAction
-        return (open, step)
+        return packRecipes(orders, giftGoals: gifts)
+    }
+
+    /// Compare only open uses of this grade. A possible ingredient may be covered by another stack.
+    public func checkCropGrade(_ id: String) -> (goals: [PlayGoal], report: String) {
+        let matches = openPackingGoals.filter { $0.canUseCrop(id) }
+        let crop = cropBag.first { $0.itemID == id }
+        var lines = [crop.map(cropReport) ?? "No count recorded for market grade [\(id)]."]
+        guard !matches.isEmpty else {
+            lines.append("No open recipe or gift has a saved link to this grade. Check unlinked ingredients before selling.")
+            return ([], lines.joined(separator: "\n"))
+        }
+        let packing = packOneEach(matches)
+        lines.append(matches.count == 1 ? "For this goal alone" : "One bag for \(matches.count) matching goals")
+        lines.append("One craft per recipe and one item per gift. This check doesn’t reserve anything.")
+        if let crop, packing.covered, packing.unresolvedMarketItems.isEmpty, !needsRecount(crop) {
+            let uses = packing.marketUses[id] ?? [:]
+            let total = uses.values.reduce(0, +)
+            let why = uses.isEmpty ? "Other ingredients cover this plan" : Self.packingReasons(uses).joined(separator: " · ")
+            lines.append("\(why) · \(crop.quantity - total) unallocated in this comparison.")
+        }
+        lines.append(packing.nextAction)
+        return (matches, lines.joined(separator: "\n"))
     }
 
     /// What to check for one open goal, independent of the order or budget of a visit.

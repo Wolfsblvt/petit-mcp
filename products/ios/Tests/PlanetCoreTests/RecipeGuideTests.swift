@@ -439,6 +439,7 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertEqual(byGrade.matchingBag?.targets, bag.targets)
         XCTAssertTrue(byGrade.text.contains("2 counted"), byGrade.text)
         XCTAssertTrue(byGrade.text.contains("1 unfilled"), byGrade.text)
+        XCTAssertFalse(byGrade.text.contains("unallocated"))
         XCTAssertTrue(byGrade.text.contains("Pear [crop.001] as an option for 2 × Fruit"), byGrade.text)
         XCTAssertFalse(byGrade.text.contains("Berry [forage.77]"))
         let differentGrade = try await session.reply("list_play_goals", marketID: "1")
@@ -468,9 +469,16 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertFalse(blocked.contains("Total:"))
         XCTAssertFalse(short.packRecipes([], giftGoals: [gift.id, gift.id]).covered)
 
+        // Two berries cover the flexible slot. Only the fixed pair and the gift use pears.
+        _ = try await book.recordCrop(itemID: "001", name: "Pear", quantity: 3, in: scope)
+        let substituted = try await session.reply("list_play_goals", marketID: "001")
+        XCTAssertTrue(substituted.text.contains("2 for Fruit Tart · 1 for Orchard Friend’s gift · 0 unallocated"), substituted.text)
+
         // The flexible fruit slot must also use pears once there are no berries.
         _ = try await book.countIngredient(goalID: food.id, itemID: "forage.77", quantity: 0, in: scope)
         let ready = try await book.recordCrop(itemID: "001", name: "Pear", quantity: 6, in: scope, now: now)
+        let allPears = try await session.reply("list_play_goals", marketID: "001")
+        XCTAssertTrue(allPears.text.contains("4 for Fruit Tart · 1 for Orchard Friend’s gift · 1 unallocated"), allPears.text)
         let lower = ready.packRecipes([(food.id, 3)], giftGoals: [gift.id])
         XCTAssertFalse(lower.covered)
         XCTAssertEqual(lower.smallerBatches.map(\.goalID), [food.id])
@@ -613,6 +621,7 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertNil(remaining.matchingBag)
         XCTAssertFalse(remaining.text.contains(gift.title))
         XCTAssertTrue(remaining.text.contains("Recount after finishing a recipe or gift"), remaining.text)
+        XCTAssertFalse(remaining.text.contains("unallocated"), remaining.text)
         XCTAssertTrue(finished.packRecipes([(food.id, 1)]).nextAction.contains("Recheck"))
         let restored = try JSONDecoder().decode(PlayGoals.self, from: JSONEncoder().encode(finished))
         XCTAssertTrue(restored.bagSale(using: shop).contains("Recheck before selling: Pear"))
