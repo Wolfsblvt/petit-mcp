@@ -2117,6 +2117,19 @@ final class JournalNavigationTests: XCTestCase {
         let choose = app.buttons["Use Blue fin in outing"]
         XCTAssertFalse(choose.exists)
         XCTAssertFalse(app.staticTexts["Blue fin"].exists)
+        let keep = app.buttons["Keep clue in planet plan"]
+        XCTAssertTrue(keep.waitForExistence(timeout: 5))
+        keep.tap()
+        let title = app.textFields["Goal title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertEqual(title.value as? String, "Revisit a sighting · Inland river")
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(keep.waitForExistence(timeout: 5))
+        keep.tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["In your plan · Revisit a sighting · Inland river"].waitForExistence(timeout: 5))
+        XCTAssertFalse(choose.exists)
         reveal.tap()
         XCTAssertTrue(choose.waitForExistence(timeout: 5), app.debugDescription)
         if !choose.isHittable { app.swipeUp() }

@@ -52,6 +52,8 @@ In Planet chat, try “Add Blue fin and Gold beetle to my wanted creatures.” T
 
 Open **What did I see?** on the journal home screen. Choose a habitat and add any clues you remember, such as a small shadow or the hour in the game. Compare the field clues before tapping **Show possible names**. Changing a clue hides the names again. A missing shadow size or an uncertain changeover hour can leave a possibility open. One entry can lack both details.
 
+To come back later, tap **Keep clue in personal plan** from the home guide or **Keep clue in planet plan** during an outing. The draft keeps your observations in **Where I left it**. Give it a title like “Look near the bridge” and tap **Save**. You can find it again in that play plan by searching for the habitat or your own words. You can leave the minutes blank. Saving a clue leaves your collection unchanged. Public-guide-only chat has no save button.
+
 Try **My collection notes → Plan a creature outing → What did I see?** on the sample planet. Choose **Inland river**, a **Small** shadow and **Hexia** at noon. One entry fits and another lacks enough detail. Reveal the names and choose **Use Blue fin in outing**. That fills in your search. Only **Look for Blue fin** adds it to the wanted list.
 
 In chat, ask “I saw a small shadow in the river. Give me a hint first.” The local tool is `narrow_creature_sighting`. It works in public guide chat, too. The **Check clues** link opens the same filters with names hidden. The phone matches clues against the [Miracle Parade directory](https://api.miracleparade.com/v1/critter?langs=eng) or the bundled sample. A match can’t confirm a catch.

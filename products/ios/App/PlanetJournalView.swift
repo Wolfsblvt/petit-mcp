@@ -118,7 +118,7 @@ struct PlanetJournalView: View {
                         NavigationLink("Explore a sample planet") { SamplePlanetView() }
                     }
                     NavigationLink("My play plan") { PlayPlanView(journal: .device, scope: .personal) }
-                    NavigationLink("What did I see?") { CreatureSightingView() }
+                    NavigationLink("What did I see?") { CreatureSightingView(journal: .device, scope: .personal) }
                     NavigationLink("Omnidex rewards") {
                         RewardVisit(readings: [], journal: .device, scope: .personal, sample: false)
                     }

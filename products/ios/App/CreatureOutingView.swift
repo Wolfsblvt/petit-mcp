@@ -40,7 +40,7 @@ struct CreatureOutingView: View {
                 let outing = guide.outing(for: wanted, conditions: conditions)
                 Section {
                     NavigationLink("What did I see?") {
-                        CreatureSightingView(sample: sample, directory: guide.creatures,
+                        CreatureSightingView(journal: journal, scope: scope, sample: sample, directory: guide.creatures,
                                              initial: .init(habitat: "", conditions: conditions)) { name, report in
                             query = name
                             conditions = report
@@ -204,20 +204,26 @@ private struct CreatureConditionsView: View {
     }
 }
 
-/// A player can explore a sighting without opening a journal or changing their collection.
+/// A clue can become a play-plan draft without claiming that the player identified a creature.
 struct CreatureSightingView: View {
+    let journal: PlayGoalJournal?
+    let scope: PlayGoalScope
     let sample: Bool
     let choose: ((String, CreatureGuide.Conditions) -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var directory: [CreatureGuide.Creature]?
     @State private var sighting: CreatureGuide.Sighting
     @State private var revealed: CreatureGuide.Sighting?
+    @State private var draft: PlayGoal?
+    @State private var saved: String?
     @State private var failure: String?
     @State private var attempt = 0
 
-    init(sample: Bool = false, directory: [CreatureGuide.Creature]? = nil,
+    init(journal: PlayGoalJournal?, scope: PlayGoalScope, sample: Bool = false, directory: [CreatureGuide.Creature]? = nil,
          initial: CreatureGuide.Sighting = .init(habitat: ""),
          choose: ((String, CreatureGuide.Conditions) -> Void)? = nil) {
+        self.journal = journal
+        self.scope = scope
         self.sample = sample
         self.choose = choose
         _directory = State(initialValue: directory)
@@ -255,6 +261,15 @@ struct CreatureSightingView: View {
                                 revealed = showingNames ? nil : sighting
                             }
                         }
+                        if journal != nil {
+                            if let saved {
+                                Text("In your plan · \(saved)").foregroundStyle(.secondary)
+                            } else {
+                                Button(scope.role == nil ? "Keep clue in personal plan" : "Keep clue in planet plan") {
+                                    draft = sighting.goal()
+                                }
+                            }
+                        }
                     } header: {
                         Text("Field clues")
                     } footer: {
@@ -286,7 +301,19 @@ struct CreatureSightingView: View {
             }
         }
         .navigationTitle("What did I see?")
-        .onChange(of: sighting) { _ in revealed = nil }
+        .sheet(item: $draft) { item in
+            if let journal {
+                PlayGoalEditor(goal: item, existing: false, journal: journal, scope: scope, sample: sample,
+                               save: { edited in
+                                   _ = try await journal.save(edited, in: scope)
+                                   saved = edited.title
+                               }, delete: {})
+            }
+        }
+        .onChange(of: sighting) { _ in
+            revealed = nil
+            saved = nil
+        }
         .onChange(of: sighting.habitat) { _ in sighting.shadow = nil }
         .task(id: attempt) {
             guard directory == nil else { return }

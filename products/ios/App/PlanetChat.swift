@@ -207,7 +207,8 @@ struct JournalMessageRow: View {
                 }
                 ForEach(message.sightings, id: \.self) { sighting in
                     NavigationLink(sighting.linkTitle) {
-                        CreatureSightingView(sample: sample && !guidesOnly, initial: sighting)
+                        CreatureSightingView(journal: guidesOnly ? nil : goals, scope: scope,
+                                             sample: sample && !guidesOnly, initial: sighting)
                     }
                     .disabled(busy)
                 }

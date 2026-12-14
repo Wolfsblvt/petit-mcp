@@ -146,10 +146,19 @@ public struct CreatureGuide: Decodable, Sendable {
             self.conditions = conditions
         }
 
-        public var linkTitle: String {
-            var parts = ["Check clues", CreatureGuide.habitatTitle(habitat)]
+        private var clues: String {
+            var parts = [CreatureGuide.habitatTitle(habitat)]
             if let shadow { parts.append(shadow.rawValue + " shadow") }
             return (parts + conditions.labels).joined(separator: " · ")
+        }
+
+        public var linkTitle: String { "Check clues · " + clues }
+
+        /// Preserve only the player's observations, even after revealing catalogue names.
+        public func goal() -> PlayGoal {
+            var draft = PlayGoal(title: "Revisit a sighting · " + CreatureGuide.habitatTitle(habitat))
+            draft.setBookmark(clues)
+            return draft
         }
 
         public struct Lead: Identifiable, Sendable {
