@@ -98,8 +98,17 @@
               <option value="">Not sure</option><option>Small</option><option>Medium</option><option>Large</option>
             </select></label>
           </div>
-          <button type="button" id="sighting-hint">Give me a hint</button>
+          <div class="options"><button type="button" id="sighting-hint">Give me a hint</button></div>
           <div id="sighting-result" role="status"></div>
+          <details id="keep-sighting" hidden>
+            <summary>Keep these clues</summary>
+            <form id="clue-form">
+              <p class="source">Save just the conditions as a new goal across your planets.</p>
+              <label>Goal title<input id="clue-title" required maxlength="300" placeholder="Look near the bridge"></label>
+              <div class="options"><button type="submit">Save as a goal</button></div>
+            </form>
+            <p id="clue-feedback" role="status"></p>
+          </details>
         </fieldset>
       </details>
       <details id="plot" hidden>
@@ -203,7 +212,7 @@
         pack.remove();
         feedback.textContent = "Checking gifts…";
         const args = {...role, candidates: names, since, keep_order: true, limit: names.length, language: toolArguments.language ?? "eng"};
-        readCardTool("plan_neighbor_gift_round", args, data => {
+        callCardTool("plan_neighbor_gift_round", args, data => {
           for (const hint of list.querySelectorAll(".gift-hint")) hint.remove();
           if (!data || !Array.isArray(data.suggestions)) {
             feedback.textContent = "Couldn’t check gifts. Try again.";
@@ -297,7 +306,7 @@
       const starting = birthdayDate.value;
       birthdayWeek.textContent = "Checking the week…";
       const args = {...role, starting, days: 7, language: toolArguments.language ?? "eng"};
-      readCardTool("plan_resident_birthdays", args, data => {
+      callCardTool("plan_resident_birthdays", args, data => {
         if (birthdayDate.value !== starting) return;
         if (data?.status !== "planned" || data.starting !== starting || data.days !== 7) {
           birthdayWeek.textContent = data?.action || "Couldn’t check this week. Check your resident list and try again.";
@@ -406,7 +415,7 @@
         status.textContent = "Checking islets…";
         const args = {...outing.report, ...role};
         if (toolArguments.language) args.language = toolArguments.language;
-        readCardTool("plan_creature_outing", args, trip => {
+        callCardTool("plan_creature_outing", args, trip => {
           const stops = trip?.islet_stops?.stops;
           if (!samePlanet(trip?.role, role) || trip.offset !== (args.offset ?? 0) ||
               !matchesOuting({...trip.conditions, offset: trip.offset, query: trip.query}, args) ||
@@ -464,7 +473,7 @@
           if (toolArguments.language) args.language = toolArguments.language;
           result.textContent = "Checking " + label + "…";
           const id = nextId++;
-          setPending({id, onSearch: data => {
+          setPending({id, onResult: data => {
             const plan = data?.outing_plan;
             const move = data?.recommendations?.find(row => row.creature_outing);
             if (!move || data.matching_planets?.length !== 1 || !matchesPlanet(data, role) ||
@@ -485,7 +494,45 @@
       return [area, result];
     }
     const sightingResult = document.getElementById("sighting-result");
-    function checkSighting() {
+    const keepSighting = document.getElementById("keep-sighting");
+    function offerClueBookmark(bookmark) {
+      const form = byId("clue-form");
+      const feedback = byId("clue-feedback");
+      if (form.dataset.bookmark === bookmark) return;
+      form.dataset.bookmark = bookmark;
+      form.hidden = false;
+      keepSighting.hidden = false;
+      feedback.textContent = "";
+      const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, "0")).join("");
+      form.onsubmit = event => {
+        event.preventDefault();
+        const title = byId("clue-title").value.trim();
+        if (!title) {
+          feedback.textContent = "Give your clue a title first.";
+          return;
+        }
+        feedback.textContent = "Saving your goal…";
+        callCardTool("save_goal", {id, title, bookmark}, result => {
+          if (result?.status !== "saved" || result.id !== id) {
+            feedback.textContent = "Couldn’t confirm the save. Check your goals before trying again.";
+            return;
+          }
+          form.hidden = true;
+          feedback.textContent = "Saved “" + title + "”. Ask for a new plan to see your goal.";
+        });
+      };
+    }
+    function clearSighting() {
+      sightingResult.replaceChildren();
+      keepSighting.hidden = true;
+      keepSighting.open = false;
+      const form = byId("clue-form");
+      form.reset();
+      delete form.dataset.bookmark;
+      form.onsubmit = null;
+      byId("clue-feedback").textContent = "";
+    }
+    function checkSighting(writeAllowed) {
       const habitat = byId("sighting-habitat");
       if (!habitat.reportValidity()) return;
       const args = outingConditions(0);
@@ -497,17 +544,17 @@
       args.habitat = habitat.value;
       const size = byId("sighting-size").value;
       if (size) args.shadow_size = size;
-      checkClues(sightingResult, args);
+      checkClues(sightingResult, args, {offerBookmark: writeAllowed ? offerClueBookmark : null});
     }
-    document.getElementById("sighting-hint").onclick = () => checkSighting();
-    function showOuting(plan, editable) {
+    function showOuting(plan, editable, writeAllowed) {
       const panel = byId("outing");
       panel.hidden = !hostCapabilities.serverTools || toolArguments === null;
       panel.open = false;
       for (const id of ["outing-title", "wanted-label", "wanted-controls"]) byId(id).hidden = !editable;
       byId("sighting-habitat").value = "";
       byId("sighting-size").value = "";
-      sightingResult.replaceChildren();
+      clearSighting();
+      byId("sighting-hint").onclick = () => checkSighting(writeAllowed);
       const report = plan?.report ?? {};
       byId("outing-query").value = report.query ?? "";
       byId("outing-hour").value = report.planet_hour ?? "";
@@ -525,7 +572,7 @@
       more.onclick = () => checkOuting(plan.next_offset);
       panel.oninput = event => {
         if (event.target.id.startsWith("outing-")) more.hidden = true;
-        if (event.target.id !== "outing-query") sightingResult.replaceChildren();
+        if (event.target.id !== "outing-query" && !keepSighting.contains(event.target)) clearSighting();
       };
     }
     const conditions = {watered_this_stage: "plot-water", pests_present: "plot-pests"};
@@ -1125,7 +1172,7 @@
         const language = toolArguments.language ?? "eng";
         const status = element("p", "Checking saved recipes…", "source");
         output.append(status);
-        readCardTool("find_goals_by_ingredient", {ingredient, language, offset}, page => {
+        callCardTool("find_goals_by_ingredient", {ingredient, language, offset}, page => {
           if (page?.ingredient !== ingredient || page.language !== language || page.offset !== offset ||
               !Array.isArray(page.matches) || !Array.isArray(page.incomplete_recipes) ||
               page.matches.some(hit => !hit?.summary || !Array.isArray(hit.items) || !Object.hasOwn(saved, hit.goal_id) ||
@@ -1540,7 +1587,7 @@
         const args = {...role, state, offset, limit};
         if (category) args.category = category;
         if (phrase) args.query = phrase;
-        readCardTool("list_collection_entries", args, page => {
+        callCardTool("list_collection_entries", args, page => {
           if (!samePlanet(page?.role, role) || page.category !== category || page.state !== state ||
               (page.query ?? "") !== phrase || page.offset !== offset || !Array.isArray(page.entries) ||
               page.entries.some(item => item?.state !== state || (category && item.category !== category))) {
@@ -1842,7 +1889,7 @@
       showPlot(plan.plot_plan, editable, rows[0]);
       showRound(plan.neighbor_round, editable && roles.length === 1, planet);
       showBirthdays(plan.birthday_plan, editable && roles.length === 1, planet);
-      showOuting(plan.outing_plan, editable && roles.length === 1);
+      showOuting(plan.outing_plan, editable && roles.length === 1, plan.write_allowed === true);
       const daily = plan.daily_plan;
       const listed = [...(daily?.activities ?? []).flatMap(a => a.tasks), ...(daily?.reported_done ?? [])];
       presentTaskSearch(listed, editable, checklist => choose("your updated boards", {checklist}));

@@ -425,7 +425,9 @@ async def narrow_creature_sighting(habitat: hunting.Habitat, shadow_size: huntin
                                    reveal_names: Annotated[bool, Field(strict=True)] = False,
                                    language: Language = "eng", offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
     """Give a hint about an unknown creature. Ask for the habitat if unclear, then one distinguishing trait.
-    Use in-game time. Only set reveal_names when asked for names. These are possibilities, never proof of a catch."""
+    Use in-game time. Only set reveal_names when asked for names. These are possibilities, never proof of a catch.
+    If asked to keep the clues, use save_goal with a fresh ID, the player's title and the returned bookmark.
+    The bookmark only holds their observations, even after revealing names or when the directory is offline."""
     return await hunting.sighting(habitat, shadow_size, biome, season, planet_hour, weather, language, reveal_names, offset)
 
 
@@ -540,7 +542,9 @@ def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=3
 
 @mcp.tool(annotations=READ_LOCAL)
 def list_goals(query: str | None = None) -> dict[str, Any]:
-    """Recall where you left off. Find words in titles, notes, bookmarks or recipe slugs, newest bookmarks first. Includes finished and put-away goals. A paused goal is searchable but excluded from visits and packing."""
+    """Recall where you left off. Find words in titles, notes, bookmarks or recipe slugs, newest bookmarks first.
+    Includes finished and put-away goals. A paused goal is searchable but excluded from visits and packing.
+    To recheck a saved clue, pass its sighting fields to narrow_creature_sighting. Reveal names only on request."""
     return {"source": "player journal", "goals": find_goals(journal().list_goals(), query)}
 
 
@@ -1022,7 +1026,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
         suggestions.append({"action": action, "source": "planning suggestion",
                             "reason": "No recorded goal fits the supplied time." if active else "Your journal has no open goals yet."})
     return {"recommendations": suggestions, **goals, "session_settings": settings, "market_status": shop["status"],
-            "suggest_task_search": suggest_tasks,
+            "suggest_task_search": suggest_tasks, "write_allowed": True,
             **travel.choices(),
             **({"target_dough": target_dough} if target_dough is not None else {}),
             **({"crafts_before_sale": crafts_before_sale} if crafts_before_sale else {}),

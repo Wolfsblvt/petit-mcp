@@ -1248,7 +1248,9 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_LOCAL)
     async def list_goals(query: str | None = None) -> dict[str, Any]:
-        """Recall where you left off. Find words in titles, notes, bookmarks or recipe slugs, newest bookmarks first. Includes finished and put-away goals. A paused goal is searchable but excluded from visits and packing."""
+        """Recall where you left off. Find words in titles, notes, bookmarks or recipe slugs, newest bookmarks first.
+        Includes finished and put-away goals. A paused goal is searchable but excluded from visits and packing.
+        To recheck a saved clue, pass its sighting fields to narrow_creature_sighting. Reveal names only on request."""
         return {"source": "player journal", "goals": find_goals(await journal.list(player_subject()), query)}
 
     @app.tool(annotations=READ_SOURCE)
@@ -1837,7 +1839,7 @@ def application(settings: CommunitySettings, keys=None):
             action = ("Choose a goal to split into a shorter step or give it a time estimate." if active else
                       "Name a creature to find or a dish to cook. You can look these up before sharing a planet.")
         return {"recommendations": suggestions, **goals, "session_settings": settings,
-                "suggest_task_search": suggest_tasks,
+                "suggest_task_search": suggest_tasks, "write_allowed": WRITE in get_access_token().scopes,
                 **({"shop_label": shop_label} if shop_label is not None else {}),
                 **travel.choices(),
                 **({"target_dough": target_dough} if target_dough is not None else {}),

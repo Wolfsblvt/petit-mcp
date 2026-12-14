@@ -6,6 +6,15 @@ from petit_mcp import hunting, server
 
 
 class CreatureSighting(unittest.IsolatedAsyncioTestCase):
+    async def test_offline_bookmark_round_trips_only_the_observation(self):
+        clues = dict(habitat="IntertidalZone", shadow_size="Medium", weather="snow", planet_hour=0,
+                     season="winter", biome="planetoid.tafa")
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "source_unavailable"}):
+            page = await server.narrow_creature_sighting(**clues, reveal_names=True, offset=10, language="deu")
+        self.assertEqual(page["status"], "source_unavailable")
+        self.assertEqual(page["bookmark"], "hint intertidal medium snow 0 winter tafa")
+        self.assertEqual(hunting.sighting_filters(page["bookmark"].removeprefix("hint ")), clues)
+
     async def test_hint_keeps_names_hidden_and_reveal_preserves_unknowns(self):
         night = {"biomes": [{"id": "planetoid.hexia"}], "hours": [[18, 6]]}
         base = {"kind": "critter", "habitat": "InlandRiver", "name": {"eng": "Secret fin", "deu": "Geheim"},
@@ -25,6 +34,8 @@ class CreatureSighting(unittest.IsolatedAsyncioTestCase):
             for spoiler in ("critter.", "Secret", "Geheim", "secret-fin", "candidates"):
                 self.assertNotIn(spoiler, str(hint))
             reveal = await server.narrow_creature_sighting(**conditions, reveal_names=True)
+            self.assertEqual(hint["bookmark"], "hint river small 22")
+            self.assertEqual(hint["bookmark"], reveal["bookmark"])
             self.assertEqual([(row["id"], row["name"], row["fit"]) for row in reveal["candidates"]],
                              [("critter.2", "Geheim", "matches"), ("critter.1", "Geheim", "unconfirmed")])
             boundary = await server.narrow_creature_sighting("InlandRiver", planet_hour=18)

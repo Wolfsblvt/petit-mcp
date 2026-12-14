@@ -14,18 +14,27 @@
       area.append(button, result);
     }
 
-    function checkClues(sightingResult, filters, reveal = false, offset = 0) {
+    function checkClues(sightingResult, filters, {reveal = false, offset = 0, offerBookmark} = {}) {
       const args = {habitat: filters.habitat, language: toolArguments.language ?? "eng", offset};
       for (const key of ["shadow_size", "weather", "season", "biome", "planet_hour"]) {
         if (filters[key] != null) args[key] = filters[key];
       }
       if (reveal) args.reveal_names = true;
       sightingResult.textContent = "Checking the creature directory…";
-      readCardTool("narrow_creature_sighting", args, page => {
+      callCardTool("narrow_creature_sighting", args, page => {
         const report = page?.report;
-        if (page?.status !== "ok" || page.habitat !== args.habitat || !matchesOuting(report, args) ||
+        if (page?.habitat !== args.habitat || !matchesOuting(report, args) ||
             report.shadow_size !== (args.shadow_size ?? null) || report.language !== args.language ||
-            report.reveal_names !== reveal || ![page.matching, page.unconfirmed].every(n => Number.isInteger(n) && n >= 0) ||
+            report.reveal_names !== reveal) {
+          sightingResult.textContent = "Couldn’t confirm these clues. Try again.";
+          return;
+        }
+        if (typeof page.bookmark === "string" && page.bookmark.startsWith("hint ")) offerBookmark?.(page.bookmark);
+        if (page.status !== "ok") {
+          sightingResult.textContent = "Couldn’t check the creature directory. Try again later.";
+          return;
+        }
+        if (![page.matching, page.unconfirmed].every(n => Number.isInteger(n) && n >= 0) ||
             (reveal && (!Array.isArray(page.candidates) || page.candidates.some(row => !Array.isArray(row?.unconfirmed_clues))))) {
           sightingResult.textContent = "Couldn’t confirm these clues. Try again.";
           return;
@@ -70,10 +79,10 @@
         }
         sightingResult.append(names);
         action("Hide names", () => showSighting(sightingResult, filters, page, false));
-        if (page.report.offset) action("Previous names", () => checkClues(sightingResult, filters, true, Math.max(0, page.report.offset - 10)));
-        if (page.next_offset != null) action("Next names", () => checkClues(sightingResult, filters, true, page.next_offset));
+        if (page.report.offset) action("Previous names", () => checkClues(sightingResult, filters, {reveal: true, offset: Math.max(0, page.report.offset - 10)}));
+        if (page.next_offset != null) action("Next names", () => checkClues(sightingResult, filters, {reveal: true, offset: page.next_offset}));
       } else {
-        action("Show possible names", () => checkClues(sightingResult, filters, true));
+        action("Show possible names", () => checkClues(sightingResult, filters, {reveal: true}));
       }
       sightingResult.append(controls);
     }

@@ -50,7 +50,7 @@
     .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 0 .75rem; }
     .harvest-stack { display: grid; grid-template-columns: minmax(0, 1fr) 5rem; gap: .6rem; margin-block: .5rem; }
     #harvest input, #harvest select { width: 100%; margin: .2rem 0 0; min-height: 44px; }
-    #harvest button[type="submit"] { background: var(--leaf); color: var(--paper); }
+    #harvest button[type="submit"], #clue-form button, #sighting-hint { background: var(--leaf); color: var(--paper); }
     #duration button, #apply-day, #compare-rewards, #progress button, #apply-plot, #apply-outing, #apply-round, #check-birthdays, #price-history button, #bag button { background: var(--leaf); color: var(--paper); }
     #comparison-start label { display: block; margin-top: .65rem; }
     #start-day { display: block; min-width: 0; }
@@ -483,9 +483,9 @@
         : "Each option keeps the other quantities the same.", "source"));
     }
 
-    function readCardTool(name, args, onSearch) {
+    function callCardTool(name, args, onResult) {
       const id = nextId++;
-      setPending({id, onSearch});
+      setPending({id, onResult});
       send({id, method: "tools/call", params: {name, arguments: args}});
     }
 
@@ -572,11 +572,11 @@
         shops = [];
         render(message.params);
       } else if (ready && pending && message.id === pending.id && !message.method) {
-        const {args, minutes, onSearch, reveal} = pending;
+        const {args, minutes, onResult, reveal} = pending;
         setPending(null);
         const data = message.result?.structuredContent;
-        if (onSearch) {
-          onSearch(message.error || message.result?.isError ? null : data);
+        if (onResult) {
+          onResult(message.error || message.result?.isError ? null : data);
           return;
         }
         const planet = args.uid && args.server ? {uid: args.uid, server: args.server} : null;

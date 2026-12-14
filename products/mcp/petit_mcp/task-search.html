@@ -139,7 +139,7 @@
       const args = {language: toolArguments.language ?? "eng"};
       if (query) args.query = query;
       if (shared) args.shared_only = true;
-      readCardTool("search_daily_tasks", args, data => showMatches(data, shared));
+      callCardTool("search_daily_tasks", args, data => showMatches(data, shared));
     }
     taskQuery.addEventListener("input", clearMatches);
     taskQuery.addEventListener("keydown", event => { if (event.key === "Enter") findTasks(); });

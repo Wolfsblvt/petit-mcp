@@ -26,7 +26,7 @@
     function readDishMenu(role, menu, receive) {
       const {compare_bag, ...filters} = menu;
       const operation = compare_bag ? "find_dishes_from_my_bag" : "plan_dish_discoveries";
-      readCardTool(operation, {...role, ...filters}, data => {
+      callCardTool(operation, {...role, ...filters}, data => {
         if (!samePlanet(data?.role, role) || !data.menu || !["ok", "needs_bag_counts"].includes(data.status) ||
             Object.entries(menu).some(([key, value]) => data.menu[key] !== value)) {
           receive(null);
@@ -87,7 +87,7 @@
       const args = saved ? {...role, language, goal_ids: Object.keys(goals)} : {...role, language, crafts_by_recipe: batches};
       if (findStops) args.find_stops = true;
       output.textContent = findStops ? "Finding gathering stops…" : "Checking your recorded bag…";
-      readCardTool("plan_crafting_session", args, result => {
+      callCardTool("plan_crafting_session", args, result => {
         if (saved && (Object.keys(result?.crafts_by_goal ?? {}).length !== args.goal_ids.length ||
             args.goal_ids.some(id => !sameCounts(result.crafts_by_goal[id], goals[id])))) {
           output.textContent = "Couldn’t confirm the saved batches. Refresh your plan and check the matching goals again.";
@@ -228,7 +228,7 @@
         const args = {...role, slug: dish.slug, language: menu.language, crafts};
         if (findStops) args.find_stops = true;
         output.textContent = findStops ? "Finding gathering stops…" : "Checking your stacks…";
-        readCardTool("plan_recipe_from_journal", args, result => {
+        callCardTool("plan_recipe_from_journal", args, result => {
           const stock = result?.stock_comparison;
           if (!stock || !samePlanet(stock.role, role) || result.recipe_id !== dish.recipe_id || result.crafts !== crafts) {
             output.textContent = "Couldn’t confirm the recipe and counts. Check this dish in game.";

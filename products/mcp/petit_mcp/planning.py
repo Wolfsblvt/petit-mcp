@@ -30,7 +30,8 @@ def find_goals(goals: list[dict], query: str | None) -> list[dict]:
             return all(word in text for word in words)
 
         goals = [goal for goal in goals if matches(goal)]
-    return sorted(goals, key=lambda goal: goal.get("bookmarked_at", ""), reverse=True)
+    recent = sorted(goals, key=lambda goal: goal.get("bookmarked_at", ""), reverse=True)
+    return [{**goal, **bookmark_fields(goal)} if goal.get("bookmark") else goal for goal in recent]
 
 
 @with_config(ConfigDict(extra="allow"))
@@ -147,6 +148,7 @@ class PlayPlan(GoalPlan):
     """Common first-move result for an MCP client."""
 
     recommendations: list[Recommendation]
+    write_allowed: bool
     session_settings: SessionSettings
     matching_planets: list[dict[str, Any]]
     coverage: str

@@ -168,7 +168,14 @@ def catch_clues(ref: dict, language: str) -> dict:
 async def sighting(habitat: Habitat, shadow_size: Shadow | None, biome: Biome | None, season: Season | None,
                    hour: int | None, weather: Weather | None, language: str, reveal_names: bool, offset: int) -> dict:
     """Narrow a sighting locally. Only an explicit reveal includes any creature names or identifiers."""
+    location = {"InlandRiver": "river", "IntertidalZone": "intertidal"}.get(habitat, habitat.lower())
+    clues = (location, shadow_size, weather, hour, season, biome and biome.removeprefix("planetoid."))
+    bookmark = "hint " + " ".join(str(value).lower() for value in clues if value is not None)
+    report = {"planet_hour": hour, "weather": weather, "season": season, "biome": biome,
+              "shadow_size": shadow_size, "reveal_names": reveal_names, "offset": offset, "language": language}
     source = await catalogue.fetch("/critter", langs="eng" if language == "eng" else f"{language},eng")
+    # The player's observation is worth keeping even if the directory can't answer today.
+    source.update(habitat=habitat, report=report, bookmark=bookmark)
     if source["status"] != "ok":
         return source
     rows = source.pop("data")
@@ -214,9 +221,7 @@ async def sighting(habitat: Habitat, shadow_size: Shadow | None, biome: Biome | 
         uncertain.update(unknown)
 
     matching = sum(not unknown for unknown, _ in candidates)
-    report = {"planet_hour": hour, "weather": weather, "season": season, "biome": biome,
-              "shadow_size": shadow_size, "reveal_names": reveal_names, "offset": offset, "language": language}
-    result = {**source, "habitat": habitat, "report": report, "matching": matching, "unconfirmed": len(candidates) - matching,
+    result = {**source, "matching": matching, "unconfirmed": len(candidates) - matching,
               "unconfirmed_clues": dict(uncertain),
               "shadow_sizes": dict(sizes), "catch_difficulties": dict(difficulty),
               "listed_regions": dict(regions),

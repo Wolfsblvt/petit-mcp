@@ -324,12 +324,19 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(short["bookmark_offer"]["sighting"], expected)
             visit = await what_should_i_do_next(minutes=10, first_goal_id="bridge")
             self.assertEqual(visit["recommendations"][0]["sighting"], expected)
+            server.edit_goal("bridge", {"paused": True})
+            saved, = server.list_goals("bridge")["goals"]
+            self.assertTrue(saved["paused"])
+            self.assertEqual(saved["sighting"], expected)
+            self.assertNotIn("sighting", book.list_goals()[0])
+            server.edit_goal("bridge", {"paused": False})
             for note in ("hint river 25", "hint river near my house", "hint river rain snow"):
                 book.save_goal("bridge", "Under the bridge", 3, 10, False, bookmark=note)
                 plan = await what_should_i_do_next(minutes=10, first_goal_id="bridge")
                 move = plan["recommendations"][0]
                 self.assertEqual(move["bookmark"], note)
                 self.assertNotIn("sighting", move)
+                self.assertNotIn("sighting", server.list_goals("bridge")["goals"][0])
             fetch.assert_not_called()
 
     async def test_latest_bookmark_is_an_option_until_the_player_chooses(self):

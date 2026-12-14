@@ -649,6 +649,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 await answer(bob, "record_collection_entry", {**entry, "state": "discovered", "note": "Found at dusk"})
                 plan = await answer(reader, "what_should_i_do_next", role)
                 self.assertEqual(plan["session_plan"]["available_minutes"], 20)
+                self.assertFalse(plan["write_allowed"])
+                self.assertTrue((await answer(alice, "what_should_i_do_next", role))["write_allowed"])
                 self.assertEqual(plan["bookmark_offer"]["bookmark"], "Choose a lamp")
                 self.assertTrue(plan["bookmark_offer"]["needs_time"])
                 self.assertIsNone((await answer(bob, "what_should_i_do_next")).get("bookmark_offer"))
@@ -678,6 +680,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": [pond]}):
                     hint = await answer(reader, "narrow_creature_sighting", {"habitat": "Lowlake", "planet_hour": 14})
                     self.assertEqual(hint["matching"], 1)
+                    self.assertEqual(hint["bookmark"], "hint lowlake 14")
                     self.assertNotIn("Pond fish", str(hint))
                 with patch("petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": [pond]},
                                                                     {"status": "ok", "data": []}]) as public_lookup:

@@ -817,9 +817,41 @@ async def browser_specimen():
                     await sighting("Give me a hint", 6)
                     await sighting("Show possible names", 7)
                     await hints.get_by_text("Fin 0").wait_for()
+                    keep = outing.get_by_text("Keep these clues", exact=True)
+                    await keep.click()
+                    title = outing.get_by_label("Goal title")
+                    await title.fill("   ")
+                    save = outing.get_by_role("button", name="Save as a goal")
+                    await save.click()
+                    await outing.get_by_text("Give your clue a title first.").wait_for()
+                    await title.fill("Look near the bridge")
+                    assert await page.evaluate("requests.length") == 7
+                    await page.evaluate("window.requests=[]")
+                    await save.click()
+                    await page.wait_for_function("requests.length === 1")
+                    request = await page.evaluate("requests.shift()")
+                    clue_id = request["params"]["arguments"]["id"]
+                    assert len(clue_id) == 32 and int(clue_id, 16) >= 0
+                    assert request["params"] == {"name": "save_goal", "arguments": {
+                        "id": clue_id, "title": "Look near the bridge", "bookmark": "hint river small 0"}}
+                    assert await save.is_disabled()
+                    await deliver(id=request["id"], result={"structuredContent": {"id": "other", "status": "saved"}})
+                    await outing.get_by_text("Couldn’t confirm the save.", exact=False).wait_for()
+                    await save.click()
+                    await page.wait_for_function("requests.length === 1")
+                    retry = await page.evaluate("requests.shift()")
+                    assert retry["params"] == request["params"]
+                    saved = await client.call_tool(**retry["params"])
+                    assert not saved.isError
+                    await deliver(id=retry["id"], result={"structuredContent": saved.structuredContent})
+                    await outing.get_by_text("Saved “Look near the bridge”.", exact=False).wait_for()
+                    assert not await save.is_visible()
+                    await hints.get_by_role("button", name="Hide names").click()
+                    assert not await save.is_visible()
                     await outing.get_by_label("Weather").select_option("rain")
                     assert not await hints.text_content()
-                    assert await page.evaluate("requests.length") == 7
+                    assert not await keep.is_visible()
+                    assert await page.evaluate("requests.length") == 0
 
                     # Check a bookmarked sighting without replacing the outing draft or sending the private title.
                     async def check_saved_clues(container, creatures):
@@ -837,11 +869,7 @@ async def browser_specimen():
                         assert await page.evaluate("requests.length") == 0
 
                     clue_rows = rows
-                    saved = await client.call_tool("save_goal", {"id": "clue", "title": "Look near the bridge",
-                                                                 "bookmark": "hint river small 0"})
-                    assert not saved.isError
-                    await page.evaluate("window.requests=[]")
-                    for args in ({"minutes": 5}, {"minutes": 5, "first_goal_id": "clue", "visit_estimates": {"clue": 4}}):
+                    for args in ({"minutes": 5}, {"minutes": 5, "first_goal_id": clue_id, "visit_estimates": {clue_id: 4}}):
                         lookup = await client.call_tool("what_should_i_do_next", args)
                         assert not lookup.isError
                         await deliver(method="ui/notifications/tool-input", params={"arguments": args})
@@ -853,7 +881,23 @@ async def browser_specimen():
                         await check_saved_clues(frame, clue_rows)
                         assert await outing.get_by_label("Weather").input_value() == "snow"
                         assert await outing.get_by_label("Habitat").input_value() == "Trees"
-                    assert not (await client.call_tool("delete_goal", {"id": "clue"})).isError
+                    assert not (await client.call_tool("delete_goal", {"id": clue_id})).isError
+
+                    # The directory can fail with a perfectly useful observation. Respect read-only workspaces.
+                    for writable in (False, True):
+                        await deliver(method="ui/notifications/tool-result",
+                                      params={"structuredContent": {**start.structuredContent, "write_allowed": writable}})
+                        await outing.get_by_text("What did I see?").click()
+                        await outing.get_by_label("Habitat").select_option("Trees")
+                        await outing.get_by_role("button", name="Give me a hint").click()
+                        await page.wait_for_function("requests.length === 1")
+                        request = await page.evaluate("requests.shift()")
+                        with patch("petit_mcp.catalogue.fetch", return_value={"status": "source_unavailable"}):
+                            offline = await narrow_creature_sighting(**request["params"]["arguments"])
+                        await deliver(id=request["id"], result={"structuredContent": offline})
+                        await outing.get_by_text("Couldn’t check the creature directory.", exact=False).wait_for()
+                        assert await keep.is_visible() == writable
+                        assert await page.evaluate("requests.length") == 0
 
                     saved = await client.call_tool("record_collection_entry", {
                         **planets[0], "entry_id": "local.pond", "name": "Pond fish", "state": "wanted", "category": "creatures"})

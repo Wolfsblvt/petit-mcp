@@ -81,6 +81,8 @@ Try “I saw a small shadow in the river at night. Give me a hint first.” The 
 
 Ask “Show me the names” to repeat the lookup with `reveal_names=true`. Each page lists up to ten possibilities, strongest matches first. Continue with `next_offset` as `offset` and the same clues. Even a single result is a lead. Choosing to record it as wanted or discovered is a separate step.
 
+Ask “Save those clues as Look near the bridge” to keep the conditions in a goal with write access. The tool returns a reusable `bookmark` even when the catalogue is unavailable. It includes only the reported habitat and optional conditions. Revealing names never adds them to the bookmark. A later check uses the directory available then, so its counts may change.
+
 For a wanted personal entry in **Creatures**, the outing compares its full name with the selected language and English. It ignores case, surrounding spaces and differences between straight and curly apostrophes. A unique match adds a `catalogue_id` for this outing. Partial names, ambiguous labels and unavailable lookups stay unconfirmed. Stop and time suggestions refer to the original journal IDs. If several notes on one page describe the same catalogue creature, the outing keeps the notes and counts the creature once, preferring a saved catalogue selection. It leaves your journal unchanged.
 
 If you give an in-game hour, `plan_creature_outing` can suggest a later check. Its `next_check` groups the earliest later targets on this page. The `islet_stops.next_stops` list names only those with a matching Starsea window at that hour. A mainland window alone cannot put a creature on that route.
