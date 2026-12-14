@@ -486,8 +486,13 @@ public actor PlayGoalJournal {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw InputError.invalidGoal }
         let goals = try read(scope).goals
-        let savedDish = recipe.map { dish in goals.filter { $0.recipe?.slug == dish.slug } } ?? []
-        let matches = id == nil && !savedDish.isEmpty ? savedDish : goals.filter { goal in
+        // A guide re-save uses the default title. An explicitly named project can use the
+        // same recipe as another goal without renaming it or taking over its bookmark.
+        let guideMatches: [PlayGoal]
+        if let recipe, id == nil, name == recipe.defaultGoalTitle {
+            guideMatches = goals.filter { $0.recipe?.slug == recipe.slug }
+        } else { guideMatches = [] }
+        let matches = !guideMatches.isEmpty ? guideMatches : goals.filter { goal in
             if let id { return goal.id == id }
             if recipe != nil && goal.giftVisit != nil { return false }
             if let recipe, let existing = goal.recipe, existing.slug != recipe.slug { return false }
@@ -499,8 +504,7 @@ public actor PlayGoalJournal {
         switch action {
         case .save:
             guard recipe == nil || goal.giftVisit == nil else { throw InputError.invalidGoal }
-            // A repeat tap on a dish should keep the name the player gave its goal.
-            if savedDish.isEmpty || id != nil || name != recipe?.defaultGoalTitle { goal.title = name }
+            if guideMatches.isEmpty { goal.title = name }
             if let priority { goal.priority = priority }
             if let minutes { goal.minutes = minutes }
             if let note { goal.setNote(note) }

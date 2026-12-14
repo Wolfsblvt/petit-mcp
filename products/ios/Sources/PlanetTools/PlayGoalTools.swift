@@ -34,7 +34,7 @@ enum PlayGoalTools {
                                 "goal_id": ["type": "string", "format": "uuid"],
                                 "note": ["type": "string", "description": "On save, set the player's note. Omit to keep the existing note. An empty string clears it."],
                                 "bookmark": ["type": "string", "description": "On save, remember where the player left off in their own words. Omit to preserve. Empty clears only the bookmark."],
-                                "recipe_slug": ["type": "string", "description": "On save only: keep the listed Miracle Parade recipe under this slug with the goal for offline use."],
+                                "recipe_slug": ["type": "string", "description": "On save, keep this Miracle Parade recipe offline. To attach it to a saved idea, pass that goal_id and title."],
                                 "priority": ["type": "integer", "minimum": 1, "maximum": 5],
                                 "estimated_minutes": ["type": "integer", "minimum": 1, "maximum": 1440]]],
                              annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: true))
@@ -75,7 +75,7 @@ enum PlayGoalTools {
         return "\(entry.label) is \(state) in your plan. Nothing changed in game.\n" + next.report
     }
 
-    static func listGoals(_ arguments: [String: Value], plan: PlayGoals) throws -> (text: String, goal: PlayGoal?) {
+    static func listGoals(_ arguments: [String: Value], plan: PlayGoals, onPlanet: Bool) throws -> (text: String, goal: PlayGoal?) {
         guard arguments.keys.allSatisfy({ $0 == "query" }) else {
             throw MCPError.invalidParams("Search this play plan by query.")
         }
@@ -87,7 +87,12 @@ enum PlayGoalTools {
         guard !plan.goals.isEmpty else { return ("This play plan has no saved goals.", nil) }
         let matches = plan.findGoals(query)
         guard !matches.isEmpty else { return ("No matching goals in this plan. Try fewer words.", nil) }
-        return (matches.map(describe).joined(separator: "\n"), matches.count == 1 ? matches.first : nil)
+        let single = matches.count == 1 ? matches.first : nil
+        var text = matches.map(describe).joined(separator: "\n")
+        if onPlanet, let single, let step = plan.packingStep(for: single.id) {
+            text += "\nFor this goal alone: " + step
+        }
+        return (text, single)
     }
 
     static func playerNotes(_ goal: PlayGoal, interactive: Bool = false) -> String {
@@ -143,7 +148,7 @@ enum PlayGoalTools {
                                                 minutes: integer("estimated_minutes"), recipe: recipe, note: note,
                                                 bookmark: bookmark, in: scope)
         } catch PlayGoalJournal.InputError.ambiguousGoal {
-            throw MCPError.invalidParams("Several goals have that title. List this plan’s goals and use the matching goal ID.")
+            throw MCPError.invalidParams("Several goals match that title or recipe. List this plan’s goals and use the matching goal ID.")
         } catch PlayGoalJournal.InputError.missingGoal {
             throw MCPError.invalidParams("This plan has no matching goal. List its goals to choose one.")
         } catch PlayGoalJournal.InputError.invalidGoal {

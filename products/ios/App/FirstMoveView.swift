@@ -465,6 +465,7 @@ private struct FirstMoveDetails<Controls: View>: View {
             if let saved {
                 PlayGoalEditor(goal: goal, existing: saved.plan.goals.contains { $0.id == goal.id },
                                journal: goals, scope: saved.scope, sample: sample,
+                               countsChanged: { self.saved?.plan = $0 },
                                save: { edited in
                                    let plan = try await goals.save(edited, in: saved.scope)
                                    if goal.minutes != edited.minutes || edited.completed {

@@ -1084,6 +1084,47 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(remaining.exists)
     }
 
+    func testAttachRecipeToABookmarkedIdeaAndCheckItsBag() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        openSamplePlanet(in: app)
+        openJournalRow("Plan this planet visit", in: app)
+        let add = app.buttons["Add goal"]
+        XCTAssertTrue(add.waitForExistence(timeout: 10))
+        add.tap()
+        let title = app.textFields["Goal title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        title.tap()
+        title.typeText("Orchard picnic\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10))
+        let mark = app.descendants(matching: .any)["goal-bookmark"]
+        mark.tap()
+        mark.typeText("Bake by the pond")
+        let choose = app.buttons["Choose a recipe"]
+        for _ in 0..<3 where !choose.isHittable { app.swipeUp() }
+        XCTAssertTrue(choose.isHittable)
+        choose.tap()
+        let loaf = app.buttons["Sample Garden Loaf"]
+        XCTAssertTrue(loaf.waitForExistence(timeout: 10))
+        loaf.tap()
+        XCTAssertTrue(loaf.waitForNonExistence(timeout: 10))
+        app.buttons["Save"].tap()
+        let latest = app.buttons["latest-bookmark"]
+        XCTAssertTrue(latest.waitForExistence(timeout: 10))
+        XCTAssertTrue(latest.label.contains("Bake by the pond"), latest.label)
+        XCTAssertTrue(latest.label.contains("Check your bag for Wheat"), latest.label)
+        latest.tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        XCTAssertEqual(title.value as? String, "Orchard picnic")
+        let check = app.buttons["Check ingredients in my bag"]
+        for _ in 0..<3 where !check.isHittable { app.swipeUp() }
+        XCTAssertTrue(check.isHittable)
+        check.tap()
+        let wheat = app.buttons["ingredient-crop.1"]
+        for _ in 0..<3 where !wheat.isHittable { app.swipeUp() }
+        XCTAssertTrue(wheat.isHittable)
+    }
+
     func testLeaveABookmarkAndRecoverItFromTheSameSamplePlanet() {
         executionTimeAllowance = 300
         continueAfterFailure = false

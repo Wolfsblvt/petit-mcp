@@ -113,6 +113,14 @@ extension PlayAgenda {
 }
 
 extension PlayGoals {
+    /// What to check for one open goal, independent of the order or budget of a visit.
+    public func packingStep(for goalID: UUID) -> String? {
+        guard let goal = goals.first(where: { $0.id == goalID && !$0.completed }) else { return nil }
+        if goal.giftVisit != nil { return packRecipes([], giftGoals: [goalID]).nextAction }
+        guard goal.recipe != nil else { return nil }
+        return packRecipes([(goalID, 1)]).nextAction
+    }
+
     /// Which stacks can't give up one unit without losing an ingredient? Try one craft per open recipe.
     func recipeHolds(after visits: [SavedGiftVisit]) -> [String: String] {
         let recipes = openPackingGoals.compactMap(\.recipe)

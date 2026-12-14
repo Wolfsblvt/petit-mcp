@@ -829,7 +829,7 @@ public struct LocalPlanetSession: Sendable {
                 answer = try await PlayGoalTools.setCheckmark(request.arguments ?? [:], journal: goals, scope: scope)
             case PlayGoalTools.list.name:
                 let plan = try await goals.read(scope)
-                (answer, linkedGoal) = try PlayGoalTools.listGoals(request.arguments ?? [:], plan: plan)
+                (answer, linkedGoal) = try PlayGoalTools.listGoals(request.arguments ?? [:], plan: plan, onPlanet: scope.role != nil)
             case PlayGoalTools.change.name:
                 let goal = try await PlayGoalTools.apply(request.arguments ?? [:], journal: goals, scope: scope, recipes: recipes)
                 linkedGoal = goal

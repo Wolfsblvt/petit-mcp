@@ -31,6 +31,9 @@ struct PlayPlanView: View {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(recent.title).font(.headline)
                                 Text(bookmark.text)
+                                if scope.role != nil, let step = plan.packingStep(for: recent.id) {
+                                    Text("For this goal alone: " + step).font(.callout)
+                                }
                                 Text(bookmark.savedAt, style: .relative).font(.caption).foregroundStyle(.secondary)
                             }
                         }.buttonStyle(.plain).accessibilityIdentifier("latest-bookmark")
@@ -97,6 +100,7 @@ struct PlayPlanView: View {
         }
         .sheet(item: $editing) { goal in
             PlayGoalEditor(goal: goal, existing: plan?.goals.contains { $0.id == goal.id } == true, journal: journal, scope: scope, sample: sample,
+                           countsChanged: { plan = $0 },
                            save: { edited in plan = try await journal.save(edited, in: scope) },
                            delete: { plan = try await journal.delete(goal.id, in: scope) })
         }
@@ -317,6 +321,9 @@ struct PlayGoalEditor: View {
     @State private var estimate: String
     @State private var note: String
     @State private var bookmark: String
+    @State private var choosingRecipe = false
+    private let originalRecipe: SavedRecipe?
+    private let countsChanged: ((PlayGoals) -> Void)?
     @State private var saving = false
     @State private var failure = false
     @State private var confirmDelete = false
@@ -329,8 +336,11 @@ struct PlayGoalEditor: View {
     let delete: () async throws -> Void
 
     init(goal: PlayGoal, existing: Bool, journal: PlayGoalJournal, scope: PlayGoalScope, sample: Bool,
+         countsChanged: ((PlayGoals) -> Void)? = nil,
          save: @escaping (PlayGoal) async throws -> Void, delete: @escaping () async throws -> Void) {
         _goal = State(initialValue: goal)
+        originalRecipe = goal.recipe
+        self.countsChanged = countsChanged
         _note = State(initialValue: goal.note ?? "")
         _bookmark = State(initialValue: goal.bookmark?.text ?? "")
         _estimate = State(initialValue: goal.minutes.map(String.init) ?? "")
@@ -360,7 +370,7 @@ struct PlayGoalEditor: View {
                         Text("Saved " + visit.savedAt.formatted()).font(.footnote).foregroundStyle(.secondary)
                         if scope.role != nil && !goal.completed {
                             NavigationLink("Check this gift in my bag") {
-                                RecipeBagView(goalID: goal.id, journal: journal, scope: scope, sample: sample)
+                                RecipeBagView(goalID: goal.id, journal: journal, scope: scope, sample: sample, countsChanged: countsChanged)
                             }
                         }
                         if let source = visit.source { Link("View on Miracle Parade", destination: source) }
@@ -368,19 +378,37 @@ struct PlayGoalEditor: View {
                     }
                 }
                 if let recipe = goal.recipe {
-                    Section("Saved recipe") {
+                    Section(originalRecipe == recipe ? "Saved recipe" : "Recipe for this goal") {
                         Text(recipe.title).font(.headline)
                         if let station = recipe.station { LabeledContent("Cooked in", value: station) }
                         if let quality = recipe.quality { LabeledContent("Quality", value: quality) }
                         if recipe.ingredients.isEmpty { Text("No ingredient list was supplied.") }
                         ForEach(Array(recipe.ingredients.enumerated()), id: \.offset) { _, line in Text(line) }
-                        if scope.role != nil {
+                        if originalRecipe != recipe {
+                            Text("Save the goal to keep this recipe offline.").font(.footnote)
+                        } else if scope.role != nil {
                             NavigationLink("Check ingredients in my bag") {
-                                RecipeBagView(goalID: goal.id, journal: journal, scope: scope, sample: sample)
+                                RecipeBagView(goalID: goal.id, journal: journal, scope: scope, sample: sample, countsChanged: countsChanged)
                             }
                         }
-                        Text("Saved " + recipe.savedAt.formatted()).font(.footnote).foregroundStyle(.secondary)
+                        if originalRecipe == recipe {
+                            Text("Saved " + recipe.savedAt.formatted()).font(.footnote).foregroundStyle(.secondary)
+                        }
                         if let source = recipe.source { Link("View on Miracle Parade", destination: source) }
+                        if !goal.completed {
+                            Button("Remove recipe from goal") { goal.recipe = nil }
+                        }
+                    }
+                } else if goal.giftVisit == nil && !goal.completed {
+                    Section {
+                        Button("Choose a recipe") { choosingRecipe = true }
+                        if let originalRecipe {
+                            Button("Restore " + originalRecipe.title) { goal.recipe = originalRecipe }
+                        }
+                    } footer: {
+                        if originalRecipe != nil {
+                            Text("Saving removes the recipe and its ingredient needs from this goal. Your bag counts stay the same.")
+                        }
                     }
                 }
                 if existing { Button("Delete goal", role: .destructive) { confirmDelete = true } }
@@ -388,6 +416,19 @@ struct PlayGoalEditor: View {
                 if failure { Text("Couldn’t update this goal. Your changes are still here.") }
             }
             .navigationTitle("Play goal").navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $choosingRecipe) {
+                NavigationStack {
+                    RecipeGuideView(journal: journal, scope: scope, sample: sample, choose: { recipe in
+                        goal.recipe = recipe
+                        choosingRecipe = false
+                    })
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cancel") { choosingRecipe = false }
+                        }
+                    }
+                }
+            }
             .confirmationDialog("Delete this goal?", isPresented: $confirmDelete) {
                 Button("Delete", role: .destructive) {
                     saving = true

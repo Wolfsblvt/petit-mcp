@@ -5,6 +5,8 @@ struct RecipeGuideView: View {
     var journal: PlayGoalJournal = .device
     var scope: PlayGoalScope = .personal
     var sample = false
+    var choose: ((SavedRecipe) -> Void)?
+    @State private var examples: [SavedRecipe] = []
     @State private var draft = ""
     @State private var searchID: UUID?
     @State private var query = ""
@@ -14,7 +16,17 @@ struct RecipeGuideView: View {
 
     var body: some View {
         List {
-            if sample {
+            if sample, let choose {
+                Section("Sample recipes") {
+                    ForEach(examples, id: \.slug) { recipe in
+                        Button(recipe.title) { choose(recipe) }
+                    }
+                }
+                .task {
+                    do { examples = try SavedRecipe.sampleRecipes() }
+                    catch { message = "Couldn’t open the sample recipes." }
+                }
+            } else if sample {
                 Section {
                     NavigationLink("Try a sample cooking goal") { SampleCookingView(journal: journal, scope: scope) }
                     NavigationLink("Try two recipes together") {
@@ -22,7 +34,7 @@ struct RecipeGuideView: View {
                     }
                 } footer: { Text("Use the sample planet’s bag offline. The second example adds goals for a loaf and crackers that share the same Wheat.") }
             }
-            if scope.role != nil {
+            if choose == nil && scope.role != nil {
                 NavigationLink("Discover a dish") {
                     DishDiscoveryView(journal: journal, scope: scope, sample: sample)
                 }
@@ -39,7 +51,9 @@ struct RecipeGuideView: View {
             if !recipes.isEmpty {
                 Section("Recipes matching “\(query)”") {
                     ForEach(recipes) { recipe in
-                        NavigationLink { RecipeDetailView(summary: recipe, journal: journal, scope: scope, sample: sample) } label: {
+                        NavigationLink {
+                            RecipeDetailView(summary: recipe, journal: journal, scope: scope, sample: sample, choose: choose)
+                        } label: {
                             VStack(alignment: .leading) {
                                 Text(recipe.title)
                                 if let ingredients = recipe.ingredients { Text(ingredients).font(.footnote).foregroundStyle(.secondary) }
@@ -49,7 +63,7 @@ struct RecipeGuideView: View {
                 }
             }
         }
-        .navigationTitle("Recipe guide")
+        .navigationTitle(choose == nil ? "Recipe guide" : "Choose a recipe")
         .task(id: searchID) {
             guard searchID != nil else { return }
             do {
@@ -82,6 +96,7 @@ private struct RecipeDetailView: View {
     let scope: PlayGoalScope
     let sample: Bool
     var loaded = false
+    var choose: ((SavedRecipe) -> Void)?
     @State private var full: RecipeGuide.Recipe?
     @State private var message: String?
     @State private var attempt = 0
@@ -120,27 +135,32 @@ private struct RecipeDetailView: View {
                 Text(message)
                 Button("Try again") { attempt += 1 }
             } else if full == nil { ProgressView("Loading ingredient options…") }
-            Section(planName) {
-                Button(recipe.isMaterialCraft ? "Add crafting goal" : "Add cooking goal") {
-                    addingGoal = true
-                    Task { @MainActor in
-                        defer { addingGoal = false }
-                        do {
-                            let saved = SavedRecipe(recipe)
-                            let goal = try await journal.change(.save, title: saved.defaultGoalTitle, recipe: saved, in: scope)
-                            if goal.completed { goalNotice = "Already completed in this plan." }
-                            else if full == nil { goalNotice = "Saved the available recipe details in this plan." }
-                            else { goalNotice = "Recipe saved in this plan for offline use." }
-                        } catch PlayGoalJournal.InputError.ambiguousGoal {
-                            goalNotice = "Several goals have this name. Open the plan to choose one."
-                        } catch { goalNotice = "Couldn’t save the recipe goal. Try again." }
+            if let choose {
+                Button("Use this recipe") { choose(SavedRecipe(recipe)) }
+                    .disabled(full == nil && message == nil)
+            } else {
+                Section(planName) {
+                    Button(recipe.isMaterialCraft ? "Add crafting goal" : "Add cooking goal") {
+                        addingGoal = true
+                        Task { @MainActor in
+                            defer { addingGoal = false }
+                            do {
+                                let saved = SavedRecipe(recipe)
+                                let goal = try await journal.change(.save, title: saved.defaultGoalTitle, recipe: saved, in: scope)
+                                if goal.completed { goalNotice = "Already completed in this plan." }
+                                else if full == nil { goalNotice = "Saved the available recipe details in this plan." }
+                                else { goalNotice = "Recipe saved in this plan for offline use." }
+                            } catch PlayGoalJournal.InputError.ambiguousGoal {
+                            goalNotice = "Several goals match this recipe. Open the plan to choose one."
+                            } catch { goalNotice = "Couldn’t save the recipe goal. Try again." }
+                        }
+                    }.disabled(addingGoal || (full == nil && message == nil))
+                    if let goalNotice { Text(goalNotice).font(.footnote).foregroundStyle(.secondary) }
+                    NavigationLink(scope.role == nil ? "Open My play plan" : "Open this planet’s plan") {
+                        PlayPlanView(journal: journal, scope: scope, sample: sample)
                     }
-                }.disabled(addingGoal || (full == nil && message == nil))
-                if let goalNotice { Text(goalNotice).font(.footnote).foregroundStyle(.secondary) }
-                NavigationLink(scope.role == nil ? "Open My play plan" : "Open this planet’s plan") {
-                    PlayPlanView(journal: journal, scope: scope, sample: sample)
+                    if sample { Text("Goals in the sample last while the sample planet is open.").font(.footnote) }
                 }
-                if sample { Text("Goals in the sample last while the sample planet is open.").font(.footnote) }
             }
             Link("View on Miracle Parade", destination: recipe.source)
         }

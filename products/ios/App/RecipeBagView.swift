@@ -324,6 +324,19 @@ private struct GatheringStopsView: View {
     }
 }
 
+extension SavedRecipe {
+    static func sampleRecipes() throws -> [SavedRecipe] {
+        guard let url = Bundle.main.url(forResource: "sample-recipe", withExtension: "json") else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let recipes = try decoder.decode([SavedRecipe].self, from: Data(contentsOf: url))
+        guard !recipes.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        return recipes
+    }
+}
+
 /// Open the sample through the same saved goal and bag that the live recipe screens use.
 struct SampleCookingView: View {
     let journal: PlayGoalJournal
@@ -342,12 +355,7 @@ struct SampleCookingView: View {
         .task {
             guard goal == nil else { return }
             do {
-                guard let url = Bundle.main.url(forResource: "sample-recipe", withExtension: "json") else {
-                    throw CocoaError(.fileNoSuchFile)
-                }
-                let decoder = JSONDecoder()
-                decoder.dateDecodingStrategy = .iso8601
-                let recipes = try decoder.decode([SavedRecipe].self, from: Data(contentsOf: url))
+                let recipes = try SavedRecipe.sampleRecipes()
                 guard let loaf = recipes.first else { throw CocoaError(.fileReadCorruptFile) }
                 if includeCrackers {
                     for side in recipes.dropFirst() {

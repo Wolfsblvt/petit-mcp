@@ -693,6 +693,52 @@ final class RecipeGuideTests: XCTestCase {
         return RecipeGuide(session: URLSession(configuration: config))
     }
 
+    func testReturnToABookmarkedIdeaWithItsRecipeAndCurrentBag() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
+        let journal = PlayGoalJournal(file: file)
+        let idea = try await journal.change(.save, title: "Reading corner", priority: 2, minutes: 7,
+                                            note: "By the pond", bookmark: "Make the seat", in: scope)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: guide())
+        _ = try await session.changeGoal(action: "save", title: idea.title, id: idea.id.uuidString, recipeSlug: "garden-bench")
+        await session.close()
+
+        let reopened = PlayGoalJournal(file: file)
+        let plan = try await reopened.read(scope)
+        XCTAssertEqual(plan.goals.count, 1)
+        var saved = try XCTUnwrap(plan.latestOpenBookmark)
+        XCTAssertEqual(saved.recipe?.title, "Garden Bench")
+        saved.recipe = nil
+        XCTAssertEqual(saved, idea)
+        let offline = try await LocalPlanetSession.open(in: scope, readings: [], goals: reopened)
+        let hit = try await offline.reply("list_play_goals", goalQuery: "pond seat bench")
+        XCTAssertEqual(hit.goal?.id, idea.id)
+        XCTAssertTrue(hit.text.contains("For this goal alone: Check your bag for Reeds."), hit.text)
+        try await reopened.countIngredient(goalID: idea.id, itemID: "forage.77", quantity: 2, in: scope)
+        try await reopened.countIngredient(goalID: idea.id, itemID: "material.2", quantity: 1, in: scope)
+        let ready = try await offline.reply("list_play_goals", goalQuery: "seat")
+        XCTAssertTrue(ready.text.contains("Recorded counts cover 1 × Garden Bench."), ready.text)
+        let second = try await reopened.change(.save, title: "A seat for the beach", in: scope)
+        let attached = try await reopened.change(.save, title: second.title, recipe: plan.latestOpenBookmark?.recipe, in: scope)
+        XCTAssertEqual(attached.id, second.id)
+        XCTAssertEqual(attached.recipe?.title, "Garden Bench")
+        let both = try await reopened.read(scope)
+        XCTAssertEqual(both.latestOpenBookmark, plan.latestOpenBookmark)
+        XCTAssertFalse(both.packRecipes([(idea.id, 1), (second.id, 1)]).covered)
+        let multiple = try await offline.reply("list_play_goals", goalQuery: "seat")
+        XCTAssertNil(multiple.goal)
+        XCTAssertFalse(multiple.text.contains("For this goal alone"))
+        let completed = try await reopened.setCompleted(true, id: idea.id, in: scope)
+        XCTAssertNil(completed.packingStep(for: idea.id))
+        XCTAssertTrue(completed.packingStep(for: second.id)?.contains("Recheck") == true)
+        let detached = try await reopened.save(saved, in: scope)
+        XCTAssertNil(detached.packingStep(for: idea.id))
+        XCTAssertEqual(detached.ingredientBag, completed.ingredientBag)
+        XCTAssertEqual(detached.latestOpenBookmark, idea)
+        await offline.close()
+    }
+
     func testCraftingMaterialsSurviveOfflineAndUseOnePlanetsRecordedCounts() async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: file) }

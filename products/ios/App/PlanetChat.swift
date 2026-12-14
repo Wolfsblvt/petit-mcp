@@ -535,7 +535,7 @@ private struct ChangePlayGoal: FoundationModels.Tool {
         var note: String?
         @Guide(description: "On save, the player’s own words about where they left off. Omit to preserve or use empty text to clear.")
         var bookmark: String?
-        @Guide(description: "Only when asked to keep a recipe with a goal: its slug from Miracle Parade. Omit for ordinary goal edits.")
+        @Guide(description: "Only when asked to keep a recipe with a goal. Use its Miracle Parade slug and the existing goal ID if attaching to a saved idea. Omit for ordinary edits.")
         var recipeSlug: String?
     }
 

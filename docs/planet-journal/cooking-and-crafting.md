@@ -20,6 +20,12 @@ For new ideas, **Check the menu** compares five public dishes at a time. Enter a
 
 ## Save a recipe or a craft
 
+Already have a goal like “Reading corner by the pond”? Open it and tap **Choose a recipe**, search for the seat you want to make, then tap **Use this recipe** and **Save**. You can also ask chat to attach the recipe to that goal. Your title, notes, bookmark and estimate stay together. The same recipe on two goals counts as two crafts when you pack both.
+
+On a planet, the latest open bookmark and a goal search in **Ask the journal** with one match show what to check for that goal alone. Open the saved goal and tap **Check ingredients in my bag** to update a count or include other plans before selling. To change the recipe on an open goal, tap **Remove recipe from goal**, then choose another one or leave it empty. Save to apply the change. Your counts stay in the bag.
+
+To try this offline, add a goal and a bookmark on the sample planet. Choose **Sample Garden Loaf** and save. Check the bookmark for the four Wheat you need.
+
 Open **Recipe guide** to search Miracle Parade by a recipe name. Select a match to see the listed ingredients, quantities, ingredient options and cooking station when the catalogue supplies them. The lookup sends the search term or recipe slug to the community service. It works before connecting a planet.
 
 Choose **Add cooking goal** to keep those instructions on the phone. Open the goal in **My play plan** to read it offline, set a priority or estimate the time. To keep the dish on one planet, open that planet and choose **Recipe guide for this planet**. In on-device chat, ask “What ingredients did I save for this goal?” Older cooking goals can pick up the instructions by adding the same dish again under its original goal title. Your existing priority, estimate and completion status carry over. The ingredients describe what the dish calls for. Your planet’s inventory and recipe unlocks are separate records.
