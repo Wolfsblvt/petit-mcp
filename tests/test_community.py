@@ -232,9 +232,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 player = str(uuid4())
                 token = self.token(player, f"{READ} {WRITE}")
                 writer = {"Authorization": "Bearer " + token}
-                reader = {"Authorization": "Bearer " + self.token(player, READ)}
-                async def mcp(name, args=None):
-                    result = await self.call(token, name, args)
+                read_token = self.token(player, READ)
+                reader = {"Authorization": "Bearer " + read_token}
+                async def mcp(name, args=None, *, access=token):
+                    result = await self.call(access, name, args)
                     self.assertFalse(result["isError"], result["content"])
                     return json.loads(result["content"][0]["text"])
                 workspace = (await mcp("get_workspace"))["workspace_id"]
@@ -263,7 +264,9 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 native_plan = await self.http.post("/mcp/v1/play-plan", headers=reader, json=options)
                 self.assertEqual(native_plan.status_code, 200)
                 self.assertIn("no-store", native_plan.headers["cache-control"])
-                self.assertEqual(native_plan.json(), await mcp("what_should_i_do_next", options))
+                self.assertFalse(native_plan.json()["write_allowed"])
+                self.assertEqual(native_plan.json(), await mcp("what_should_i_do_next", options, access=read_token))
+                self.assertEqual({**native_plan.json(), "write_allowed": True}, await mcp("what_should_i_do_next", options))
                 self.assertEqual(native_plan.json()["session_plan"]["available_minutes"], day * 10)
                 self.assertIn(f"Goal for player {day}", [r["action"] for r in native_plan.json()["recommendations"]])
                 override = await self.http.post("/mcp/v1/play-plan", headers=reader, json={"minutes": 3})
@@ -273,7 +276,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 board = {"sections": [{"id": "mingle", "rows": [{"task": {"eng": "Visit the port"}}]}]}
                 with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": board}):
                     daily = await self.http.post("/mcp/v1/play-plan", headers=reader, json=reported)
-                    self.assertEqual(daily.json(), await mcp("what_should_i_do_next", reported))
+                    self.assertEqual(daily.json(), await mcp("what_should_i_do_next", reported, access=read_token))
                     self.assertEqual(bool(daily.json()["daily_plan"]["activities"]), day == 1)
                     self.assertEqual(bool(daily.json()["daily_plan"]["reported_done"]), day == 2)
                 self.assertNotIn("daily_plan", (await self.http.post("/mcp/v1/play-plan", headers=reader, json={})).json())
@@ -282,7 +285,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                                      {"id": "care", "rows": [{"check": {"eng": "The plot is watered"}}]}]}
                 with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": care}):
                     checked = await self.http.post("/mcp/v1/play-plan", headers=reader, json=plot)
-                    self.assertEqual(checked.json(), await mcp("what_should_i_do_next", plot))
+                    self.assertEqual(checked.json(), await mcp("what_should_i_do_next", plot, access=read_token))
                     self.assertEqual(checked.json()["recommendations"][0]["action"], "Water this plot.")
                     self.assertEqual(checked.json()["plot_plan"]["plot"]["pests_present"], day == 2)
                 self.assertNotIn("plot_plan", (await self.http.post("/mcp/v1/play-plan", headers=reader, json={})).json())
@@ -290,7 +293,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 with patch("petit_mcp.community.datetime", wraps=datetime) as clock:
                     clock.now.return_value = datetime(2026, 12, 12, tzinfo=UTC)
                     moves = await self.http.post("/mcp/v1/play-plan", headers=reader, json=invitation)
-                    self.assertEqual(moves.json(), await mcp("what_should_i_do_next", invitation))
+                    self.assertEqual(moves.json(), await mcp("what_should_i_do_next", invitation, access=read_token))
                     first = moves.json()["recommendations"][0]
                     self.assertEqual(first["snowfall_invitation"]["status"], "seek_encounter" if day == 1 else "requirements_reported_met")
                 result = await self.http.get("/mcp/v1/workspace", headers=reader)
