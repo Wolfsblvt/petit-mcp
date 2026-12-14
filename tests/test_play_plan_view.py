@@ -3723,7 +3723,17 @@ async def browser_specimen():
                             "other_open_goals": [{"goal_id": "picnic", "title": "Breakfast by the pond"}],
                             "recommendations": [milestone]}
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": meal})
+                    await frame.get_by_text("Check the recipe unlock.", exact=True).wait_for()
+                    assert await frame.locator(".cooking-list").count() == 1
+                    # The picnic still has a menu when the first move is unrelated to cooking.
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        **meal, "recommendations": [{"action": "Water the garden."}]}})
+                    await frame.locator("#saved-crafts").get_by_role("button", name="Browse dish ideas").click()
+                    request_id, args = await dish_request(1, "plan_dish_discoveries")
+                    assert args == {**role, **{k: v for k, v in brief.items() if k != "compare_bag"}}
+                    await deliver(id=request_id, result={"structuredContent": {**ideas, "menu": brief}})
                     await frame.get_by_text("Pear Tart", exact=True).click()
+                    await page.evaluate("window.requests=[]")
                     await frame.get_by_label("Crafts for Pear Tart", exact=True).fill("2")
                     await add_tart.click()
                     await selected.get_by_text("Include saved goals").click()

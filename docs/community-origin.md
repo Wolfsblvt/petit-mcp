@@ -296,7 +296,9 @@ If the whole list comes up short, choose **Try 1 × Pear Tart** or another sugge
 
 ### Check a cooking list with saved goals
 
-In the play plan’s **Cook together** list, open **Include saved goals**, select a goal and choose **Check one bag for all**. Suppose you saved two pear tarts for a picnic and put two more on your list. The card checks four tarts against the same bag, along with any other dishes in the picnic or on your list.
+Choose **Browse dish ideas** on a Dishes suggestion. When your plan suggests other activities instead, look under **Recipes on open goals**. Add the extra dishes you’re considering to your cooking list.
+
+In **Cook together**, open **Include saved goals**, select a goal and choose **Check one bag for all**. Suppose you saved two pear tarts for a picnic and put two more on your list. The card checks four tarts against the same bag, along with any other dishes in the picnic or on your list.
 
 If the card offers **Try 1 extra × Pear Tart**, use it to check three tarts while keeping the two for your picnic. Choose **Use preview in cooking list** to change the extras, then check the bag again.
 

@@ -1432,6 +1432,7 @@
         controls.append(button);
       }
       area.append(element("p", "Only linked batches count toward this visit’s packing list. Packing checks public recipes and prices the recorded bag. Saved goals stay the same.", "source"));
+      if (planet && Object.keys(saved).length && !dishSuggestion(rows)) dishVisit(null, plan, area);
       return findGoals;
     }
     function goalChoice(label, ids, packing = {}) {
@@ -1788,6 +1789,11 @@
       return panel;
     }
 
+    function dishSuggestion(rows) {
+      return rows.find(row => row.dish_to_check || row.milestones?.some(item => item.track === "dishes"))
+        ?? rows.find(row => row.category === "dishes");
+    }
+
     function dishVisit(row, plan, block) {
       const role = collectionPlanet(plan);
       if (!role) return;
@@ -1798,7 +1804,7 @@
         offerCookingReserve(cooking, role, plan);
         block.append(cooking.panel);
       }
-      const pick = row.dish_to_check;
+      const pick = row?.dish_to_check;
       if (pick?.status === "candidate") {
         block.append(element("p", pick.check));
         const detail = element("div", "", "dish-list");
@@ -1878,11 +1884,6 @@
           row === plan.recommendations.find(item => item.category === row.category)) {
         const role = collectionPlanet(plan);
         if (role) block.append(collectionNotes(row, role, outing));
-      }
-      if (row.category === "dishes" || row.dish_to_check || row.milestones?.some(item => item.track === "dishes")) {
-        const suggestion = plan.recommendations.find(item => item.milestones?.some(track => track.track === "dishes"))
-          ?? plan.recommendations.find(item => item.category === "dishes");
-        if (row === suggestion) dishVisit(row, plan, block);
       }
       if (block !== result) result.append(block);
       if (row.alternative_focus && hostCapabilities.serverTools && toolArguments !== null) {
@@ -1967,10 +1968,12 @@
       later.replaceChildren();
       outing.replaceChildren();
       const cards = new Map();
+      const dishes = dishSuggestion(rows);
       for (const row of rows) {
         // Keep the active field mounted even as the leading quote disappears.
         const keepDraft = row === rows[0] && Number.isFinite(row.expires_unix);
         const card = recommendation(row, sale, plan, skipped, keepDraft ? drafts : null);
+        if (row === dishes) dishVisit(row, plan, card);
         const slot = row.creature_outing ? outing : element("li", "");
         if (slot !== outing) later.append(slot);
         cards.set(row, {card, slot});
