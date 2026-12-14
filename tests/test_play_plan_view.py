@@ -1282,6 +1282,27 @@ async def browser_specimen():
                     linked = {**planets[0], "minutes": 8, "crafts_by_goal": {"bake": {"buns": 2}}}
                     await page.evaluate("window.requests=[]")
                     with patch.dict(os.environ, {"PETIT_STATE_DIR": state}), patch("petit_mcp.recipes.plan", side_effect=buns):
+                        # The assistant linked two recipes for this visit without editing either saved goal.
+                        temporary = {**linked, "crafts_by_goal": {"plant": {"buns": 1}, "bake": {"buns": 1}},
+                                     "reserve_goal_ids": ["plant", "bake"]}
+                        await deliver(method="ui/notifications/tool-input", params={"arguments": temporary})
+                        both = await what_should_i_do_next(**temporary)
+                        assert not both.get("saved_goal_crafts")
+                        await deliver(method="ui/notifications/tool-result", params={"structuredContent": both})
+                        goals = frame.locator("#saved-crafts")
+                        await goals.get_by_text("Plant fruit · 1 × buns · This visit only").wait_for()
+                        await goals.get_by_role("button", name="Unlink for this visit · Bake a snack").click()
+                        await page.wait_for_function("requests.length === 1")
+                        remove = await page.evaluate("requests[0]")
+                        assert remove["params"]["arguments"] == {**temporary, "crafts_by_goal": {"plant": {"buns": 1}},
+                                                                  "reserve_goal_ids": ["plant"]}
+                        with patch("petit_mcp.catalogue.fetch", return_value={"status": "unavailable"}):
+                            only_plant = await what_should_i_do_next(**remove["params"]["arguments"])
+                        await deliver(id=remove["id"], result={"structuredContent": only_plant})
+                        await page.wait_for_function("requests.length === 2")
+                        assert await page.evaluate("requests[1].params.structuredContent.included_cooking_goals") == ["plant"]
+                        assert "Bake a snack" not in await goals.inner_text()
+                        await page.evaluate("window.requests=[]")
                         saved = await client.call_tool("edit_goal", {"id": "bake", "changes": {"crafts": {"buns": 2}}})
                         assert not saved.isError
                         unlinked = {**planets[0], "minutes": 8}

@@ -1040,19 +1040,27 @@
       return [...rows.filter(row => row.goal_id), ...(budget?.goals_that_did_not_fit ?? []),
         ...(budget?.goals_without_estimates ?? []), ...(plan.other_open_goals ?? [])];
     }
-    function showSavedCrafts(plan, rows, planet) {
+    function showGoalRecipes(plan, rows, planet) {
       const area = byId("saved-crafts");
       area.replaceChildren();
-      if (!plan.saved_goal_crafts) return;
+      const saved = plan.saved_goal_crafts ?? {};
+      const entries = new Map(Object.entries(saved));
+      for (const goal of plan.recorded_harvest?.goal_crafts ?? []) {
+        if (planet && samePlanet(plan.recorded_harvest.role, planet) &&
+            sameCounts(goal.crafts, toolArguments.crafts_by_goal?.[goal.goal_id]) && !entries.has(goal.goal_id)) {
+          entries.set(goal.goal_id, goal.crafts);
+        }
+      }
+      if (!entries.size) return;
       const goals = [...openGoals(plan, rows), ...(plan.skipped_goals ?? [])];
-      const entries = Object.entries(plan.saved_goal_crafts);
       area.append(element("h2", "Recipes on open goals"));
       if (planet) area.append(element("p", "Check one goal against the full recorded bag. This looks up public recipes on Miracle Parade and leaves your visit unchanged.", "source"));
       for (const [id, batches] of entries) {
         const goal = goals.find(item => item.goal_id === id);
         const title = goal?.title ?? goal?.action ?? id;
         const list = Object.entries(batches).map(([slug, n]) => n + " × " + slug).join(", ");
-        area.append(element("p", title + " · " + list));
+        const scope = Object.hasOwn(saved, id) ? "" : " · This visit only";
+        area.append(element("p", title + " · " + list + scope));
         if (!planet) continue;
         const controls = element("div", "", "options");
         const output = element("div", "");
@@ -1745,7 +1753,7 @@
       if (editable && plan.suggest_task_search) byId("task-search").open = true;
       const labels = plan.recorded_harvest?.labels ?? plan.harvest_comparison?.labels ?? plan.harvest_comparison?.boards?.map(b => b.label) ?? [];
       showPickers(roles, selected ?? (roles.length === 1 ? roles[0] : null), labels, plan.shop_label);
-      showSavedCrafts(plan, rows, editable && roles.length === 1 ? roles[0] : null);
+      showGoalRecipes(plan, rows, editable && roles.length === 1 ? roles[0] : null);
       byId("bag").replaceChildren(...bagPacking(plan.recorded_harvest,
         editable && roles.length === 1 ? roles[0] : null, plan.crafts_before_sale));
       showHarvest(plan.harvest_comparison, editable && !plan.recorded_harvest);

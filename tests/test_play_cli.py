@@ -420,6 +420,36 @@ class TerminalPlan(unittest.TestCase):
         self.assertNotIn("In this visit | Make breakfast", unlinked)
         self.assertIn("crop.1 | 4", self.run_plan(*role, "bag", "list"))
 
+    def test_recount_after_baking_keeps_tomorrows_reservation(self):
+        role = ["--uid", "42", "--server", "fixture"]
+        self.run_plan(*role, "bag", "record", "--id", "crop.1", "5")
+        self.run_plan("goal", "set", "bake", "Breakfast", "--estimate", "10", "--priority", "5", "--craft", "pie", "1")
+        self.run_plan("goal", "set", "later", "Tomorrow", "--estimate", "20", "--priority", "1", "--craft", "jam", "1")
+
+        def recipe(slug, crafts, language):
+            return {"status": "ok", "name": slug, "crafts": crafts, "requirements": [
+                {"label": "Pear", "quantity": 2, "alternatives": [{"id": "crop.1", "name": "Pear"}]}]}
+
+        commands = ["kitchen", "link saved", "2", "reserve", "2", "link saved", "1", "reserve", "1", "",
+                    "finish", "kitchen", "unlink", "", "unlink", "2", "id crop.1 3", "",
+                    "kitchen", "unlink", "1", "", ""]
+        with patch("builtins.input", side_effect=commands), patch("petit_mcp.recipes.plan", side_effect=recipe), \
+                patch("petit_mcp.catalogue.fetch", return_value={"status": "unavailable"}):
+            output = self.run_plan(*role, "--minutes", "15", "--interactive")
+        _, planned, paused, revised, released = output.split("Your Petit Planet play plan")[1:]
+        self.assertIn("4 x Pear [crop.1]", planned)
+        self.assertIn("Surplus pricing paused", planned)
+        self.assertIn("2. Breakfast (finished) [bake]", paused)
+        self.assertIn("crop.1 | 5", paused)
+        self.assertEqual(paused.count("Unlinked bake"), 1)
+        self.assertIn("Outside this visit | Keep even if skipped | Tomorrow | 1 x jam", revised)
+        self.assertIn("2 x Pear [crop.1]", revised)
+        self.assertNotIn("Surplus pricing paused", revised)
+        self.assertIn("Recorded bag:", released)
+        self.assertNotIn("Set aside for cooking:", released)
+        self.assertIn("crop.1 | 3", self.run_plan(*role, "bag", "list"))
+        self.assertIn("1 x pie", self.run_plan("goal", "list"))
+
     def test_kitchen_refuses_ambiguous_planets_and_counts_without_ending_the_visit(self):
         for server in ("one", "two"):
             self.run_plan("--uid", "42", "--server", server, "bag", "record", "--id", "crop.1", "3")
