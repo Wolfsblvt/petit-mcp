@@ -27,7 +27,8 @@ from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, Collection
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, recent_reports, target_suggestion)
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, compare_stock, observation_time, plan_from_records
 from .market import SaleTravel, crop_quotes, include_price_watches, latest_market, saved_market, stock_matches, unix_seconds, watch_result
-from .planning import GoalEdits, Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, find_goals, plan_goals, session_settings
+from .goal_edits import GoalEdits
+from .planning import Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, find_goals, is_open_goal, plan_goals, session_settings
 from .progress import CollectionFocus, ReadingSource, collection_progress, collection_suggestion
 from .sample import sample_active
 
@@ -531,7 +532,7 @@ def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=3
               priority: Annotated[int, Field(ge=1, le=5)] = 3,
               minutes: Minutes | None = None, done: bool = False, note: Note | None = None,
               bookmark: Note | None = None, crafts: recipes.CraftingList | None = None) -> dict[str, Any]:
-    """Create or replace a player goal. Priority 5 is highest. Omit note, bookmark or crafts (recipe slugs to batch counts) to keep them. Use edit_goal for partial changes."""
+    """Create or replace a player goal. Priority 5 is highest. Omit note, bookmark or crafts (recipe slugs to batch counts) to keep them. A paused goal stays paused unless finished. Use edit_goal for partial changes."""
     if not title.strip():
         raise ValueError("Give the goal a title.")
     return journal().save_goal(id, title.strip(), priority, minutes, done, note, bookmark, crafts)
@@ -539,7 +540,7 @@ def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=3
 
 @mcp.tool(annotations=READ_LOCAL)
 def list_goals(query: str | None = None) -> dict[str, Any]:
-    """Recall where you left off. Find words in titles, notes, bookmarks or recipe slugs, newest bookmarks first. Includes finished goals."""
+    """Recall where you left off. Find words in titles, notes, bookmarks or recipe slugs, newest bookmarks first. Includes finished and put-away goals. A paused goal is searchable but excluded from visits and packing."""
     return {"source": "player journal", "goals": find_goals(journal().list_goals(), query)}
 
 
@@ -552,7 +553,7 @@ async def find_goals_by_ingredient(ingredient: recipes.IngredientQuery, language
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
 def edit_goal(id: GoalId, changes: GoalEdits) -> dict[str, Any]:
-    """Change only the named fields of an existing goal. Null clears minutes, note, bookmark or crafts. Set done to false to reopen it."""
+    """Change only the named fields of an existing goal. Null clears minutes, note, bookmark or crafts. Set paused to true to put an unfinished goal away until paused is false. This releases its time and linked supplies without changing counts. Use skip_goal_ids for just one visit. Set done to false to reopen."""
     return journal().edit_goal(id, changes)
 
 
@@ -887,7 +888,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                 omnidex_rewards.session_priority(prioritize_reward, subgroup_counts))
     prioritize_reward = settings["prioritize_reward"]
     minutes, collection_focus = settings["minutes"], settings["collection_focus"]
-    active = [g for g in book.list_goals() if not g["done"]]
+    active = [g for g in book.list_goals() if is_open_goal(g)]
     suggestions, goals = plan_goals(active, minutes, skip_goal_ids, visit_estimates, first_goal_id)
     batches, goal_crafts = visit_crafts(active, suggestions, crafts_before_sale, crafts_by_goal, reserve_goal_ids)
     shop = get_market_observation()

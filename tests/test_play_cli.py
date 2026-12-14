@@ -423,6 +423,30 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("3 x pie", self.run_plan("goal", "list"))
         self.assertIn("crop.1 | 4", self.run_plan(*role, "bag", "list"))
 
+    def test_pause_releases_a_linked_recipe_and_unpause_recovers_the_goal_without_spending_time(self):
+        role = ["--uid", "42", "--server", "fixture"]
+        self.run_plan(*role, "bag", "record", "--id", "crop.1", "4")
+        self.run_plan("goal", "set", "bake", "Make breakfast", "--estimate", "10", "--craft", "pie", "2")
+        commands = ["skip keep", "pause breakfast", "", "pause breakfast", "1", "find pie", ""]
+        with patch("builtins.input", side_effect=commands), patch("petit_mcp.recipes.plan", return_value={
+                "status": "ok", "name": "pie", "crafts": 2, "requirements": [
+                    {"label": "Pear", "quantity": 4, "alternatives": [{"id": "crop.1", "name": "Pear"}]}]}):
+            output = self.run_plan(*role, "--minutes", "15", "--interactive")
+        self.assertIn("Keep even if skipped | Make breakfast", output)
+        after = output.split("Put away Make breakfast.")[-1]
+        self.assertNotIn("Surplus pricing paused", after)
+        self.assertNotIn("Keep even if skipped", after)
+        self.assertIn("bake | put away", after)
+        self.assertIn("crop.1 | 4", self.run_plan(*role, "bag", "list"))
+        with patch("builtins.input", side_effect=["unpause pie", "1", ""]):
+            output = self.run_plan("--interactive", "--minutes", "10")
+        self.assertIn("Brought back Make breakfast.", output)
+        self.assertIn("2 x pie", self.run_plan("goal", "list"))
+        self.run_plan("goal", "edit", "bake", "--pause")
+        self.assertNotIn("Make breakfast", self.run_plan())
+        self.run_plan("goal", "edit", "bake", "--reopen")
+        self.assertIn("Make breakfast", self.run_plan())
+
     def test_skip_keep_reserves_the_visit_batches_or_falls_back_to_saved_recipes(self):
         role = ["--uid", "42", "--server", "fixture"]
         self.run_plan(*role, "bag", "record", "--id", "crop.1", "4")

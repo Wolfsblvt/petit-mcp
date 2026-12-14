@@ -8,6 +8,7 @@ from pydantic import Field
 
 from . import catalogue
 from .catalogue import localized
+from .planning import is_open_goal
 from .ingredients import available_counts, largest_batch, plan_from_records
 from .visits import GiftReports
 
@@ -166,7 +167,7 @@ async def goal_uses(goals: list[dict], ingredient: str, language: str, offset: i
     by_id = bool(re.fullmatch(r"[a-z0-9_-]+\.[a-z0-9_.-]+", query))
     orders = {}
     for goal in goals:
-        if not goal["done"]:
+        if is_open_goal(goal):
             for slug, count in (goal.get("crafts") or {}).items():
                 orders.setdefault(slug, []).append((goal, count))
 
@@ -318,7 +319,7 @@ def _smaller_batches(dishes: list[dict], comparison: dict, set_aside: dict[str, 
 
 def saved_batches(goals: list[dict], goal_ids: list[str]) -> dict[str, CraftingList]:
     """Resolve each selected goal once within this player's open journal."""
-    available = {g["id"]: g["crafts"] for g in goals if not g["done"] and g.get("crafts")}
+    available = {g["id"]: g["crafts"] for g in goals if is_open_goal(g) and g.get("crafts")}
     if not goal_ids or set(goal_ids).difference(available):
         raise ValueError("Choose open goals with saved recipes. Check the current goal list and try again.")
     return {key: available[key] for key in goal_ids}

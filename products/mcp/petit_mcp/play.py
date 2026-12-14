@@ -17,6 +17,7 @@ from .collection import Category
 from .harvest import ConflictingHarvest, Harvest, HarvestStack
 from .ingredients import BagCounts, PlanetRole
 from .market import unit_bid
+from .planning import is_open_goal
 from .progress import ReadingSource
 from .server import (GoalId, add_collection_names, edit_goal, find_dishes_from_my_bag, find_goals_by_ingredient,
                      forget_crop_watch, forget_ingredient_count, forget_neighbor_visit,
@@ -538,7 +539,7 @@ def show_goals(records: list[dict], *, numbered: bool = False, visit: dict | Non
     previews = (visit or {}).get("first_goal_previews") or {}
     skipped = {goal["goal_id"]: i for i, goal in enumerate((visit or {}).get("skipped_goals", []), 1)}
     for index, record in enumerate(records, 1):
-        status = "done" if record["done"] else "open"
+        status = "put away" if record.get("paused") else ("done" if record["done"] else "open")
         estimate = minutes_text(record["minutes"]) if record["minutes"] is not None else "time unknown"
         if record["id"] in estimates:
             estimate = minutes_text(estimates[record["id"]]) + " this visit"
@@ -577,7 +578,8 @@ def run_goal(args, parser):
     else:
         try:
             if args.goal_action == "edit":
-                changes = {field: getattr(args, field) for field in ("title", "priority", "done", "note", "bookmark") if hasattr(args, field)}
+                fields = ("title", "priority", "done", "paused", "note", "bookmark")
+                changes = {field: getattr(args, field) for field in fields if hasattr(args, field)}
                 if hasattr(args, "craft"):
                     changes["crafts"] = asyncio.run(cooking_list(args.craft)) if args.craft else None
                 if hasattr(args, "estimate"):
@@ -862,7 +864,7 @@ def goal_number(prompt: str, maximum: int) -> int | None:
 
 def choose_open_goal(action: str, *, visit: dict | None = None) -> dict | None:
     """Choose from open goals by number, keeping the journal ID for the visit."""
-    records = [goal for goal in list_goals()["goals"] if not goal["done"]]
+    records = [goal for goal in list_goals()["goals"] if is_open_goal(goal)]
     if not records:
         print("No open goals. Type 'add' to plan one.")
         return None
@@ -870,6 +872,44 @@ def choose_open_goal(action: str, *, visit: dict | None = None) -> dict | None:
     show_goals(records, numbered=True, visit=visit)
     index = goal_number(f"Goal number to {action} (Enter to go back): ", len(records))
     return records[index - 1] if index is not None else None
+
+
+def session_pause(args, query: str, *, pause: bool) -> bool:
+    """Keep the saved idea but release its visit-only choices when putting it away."""
+    matches = list_goals(query)["goals"]
+    if pause:
+        choices = [goal for goal in matches if is_open_goal(goal)]
+    else:
+        choices = [goal for goal in matches if goal.get("paused")]
+    if not choices:
+        print("No matching open goals." if pause else "No matching goals put away.")
+        return False
+    show_goals(choices, numbered=True)
+    if pause:
+        print("Leave out of future visits and packing until you unpause. Supplies may become surplus to sell.")
+    verb = "put away" if pause else "bring back"
+    index = goal_number(f"Goal number to {verb} (Enter to cancel): ", len(choices))
+    if index is None:
+        return False
+    goal = choices[index - 1]
+    key = goal["id"]
+    try:
+        result = edit_goal(key, {"paused": pause})
+    except ValueError as error:
+        print(plain(str(error)))
+        return False
+    if result["status"] != "updated":
+        print("That goal is no longer in the journal.")
+        return False
+    if pause:
+        args.crafts_by_goal.pop(key, None)
+        args.reserve_goal_ids.discard(key)
+        args.visit_estimates.pop(key, None)
+        args.skip_goal_ids = [item for item in args.skip_goal_ids if item != key]
+        if args.first_goal_id == key:
+            args.first_goal_id = None
+    print(("Put away " if pause else "Brought back ") + plain(goal["title"]) + ".")
+    return True
 
 
 def session_estimate(estimates: dict[str, int], *, reset: bool = False) -> bool:
@@ -1719,6 +1759,8 @@ def show_packing(args: argparse.Namespace) -> None:
             label = plain(goal["title"]) if goal else "Missing goal"
             if goal and goal["done"]:
                 label += " (finished)"
+            elif goal and goal.get("paused"):
+                label += " (put away)"
             mode = " | Keep even if skipped" if goal_id in args.reserve_goal_ids else ""
             print(f"   {number}. {label} [{plain(goal_id)}]{mode}")
             for slug, crafts in batches.items():
@@ -1856,7 +1898,7 @@ async def check_saved_recipes(role: dict, *, find_stops: bool, selected: list[di
     elif not selected:
         raise ValueError("Search with 'uses' first to choose matching goals.")
     else:
-        current = {g["id"]: g for g in list_goals()["goals"] if not g["done"]}
+        current = {g["id"]: g for g in list_goals()["goals"] if is_open_goal(g)}
         for match in selected:
             goal = current.get(match["id"])
             if not goal or goal.get("crafts") != match["crafts"] or goal["title"] != match["title"]:
@@ -2553,6 +2595,7 @@ def session_help() -> None:
     print("Use 'estimate' for a visit-only time, 'estimate reset' to restore one or 'estimate off' to restore all.")
     print("Use 'first' to preview and choose a first goal or 'first off' to use the usual order.")
     print("Use 'resume' to try the suggested bookmark first. Enter a visit-only time if asked.")
+    print("Use 'pause' to put an idea away until 'unpause'. Add words to search, e.g. 'pause corner'.")
     print("Use 'focus finish' for the closest category, 'focus explore' for least explored or 'focus off' to reset.")
     print("Use 'harvest Wheat 2, Turnip 8' to set or replace stacks, 'harvest off' to clear the sale.")
     print("Type 'stay home', 'skip buyer CODE' or 'buyers' to compare all buyers again. Only for this visit.")
@@ -2812,6 +2855,10 @@ def session_choice(args, first, remaining, reopen, plan: dict) -> str:
             if choice == "estimate off":
                 args.visit_estimates.clear()
                 return "refresh"
+            if command in {"pause", "unpause"}:
+                if session_pause(args, query.strip(), pause=command == "pause"):
+                    return "refresh"
+                continue
             if command == "find":
                 show_matches(query.strip())
                 continue
@@ -3044,6 +3091,8 @@ def main(argv=None):
     batches.add_argument("--clear-crafts", dest="craft", action="store_const", const=None)
     completion = change.add_mutually_exclusive_group()
     completion.add_argument("--done", action="store_true")
+    completion.add_argument("--pause", dest="paused", action="store_true",
+                            help="Put away until reopened. Releases linked supplies without changing counts.")
     completion.add_argument("--reopen", dest="done", action="store_false")
     args = parser.parse_args(argv)
     if args.sample and args.command:

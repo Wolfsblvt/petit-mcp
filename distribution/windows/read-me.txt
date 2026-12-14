@@ -39,6 +39,10 @@ to search for the word lamp in titles, notes and bookmarks. If your latest
 open bookmark isn't first, type resume when offered to try it first.
 If it's too long or has no estimate, enter minutes just for this visit.
 Press Enter at the time prompt to cancel.
+Type pause corner to put the reading corner away. Choose a goal number
+or press Enter to cancel. Its supplies can appear as surplus to sell.
+Try find lamp to read the bookmark later or unpause lamp to bring it
+back into future plans. To skip just this visit, use skip instead.
 Type focus finish to work on your closest unfinished Omnidex category,
 focus explore for the least explored, or focus off to use your usual focus.
 When possible, the plan suggests a wanted item in that category.

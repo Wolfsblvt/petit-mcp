@@ -50,6 +50,33 @@ class PlayerTransfer(unittest.TestCase):
                     main()
                 self.assertFalse(missing.exists())
 
+    def test_paused_goal_survives_full_transfer_and_does_not_follow_a_reused_id(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            book = Journal(root / "source" / "companion.sqlite3")
+            book.save_goal("park", "Swing", 2, None, False)
+            book.edit_goal("park", {"paused": True})
+            full = root / "player.json"
+            export_player(book.path.parent, full)
+            packet = json.loads(full.read_text())
+            self.assertEqual(packet["format"], "petit-player-v15")
+            restore_player(full, root / "restored")
+            restored = Journal(root / "restored" / "companion.sqlite3")
+            self.assertEqual(restored.list_goals(), book.list_goals())
+            restored.finish_goal("park")
+            self.assertNotIn("paused", restored.list_goals()[0])
+            with self.assertRaisesRegex(ValueError, "Reopen"):
+                restored.edit_goal("park", {"title": "Changed", "paused": True})
+            self.assertEqual(restored.list_goals()[0]["title"], "Swing")
+            book.delete_goal("park")
+            book.save_goal("park", "Sky", 2, None, False)
+            self.assertNotIn("paused", book.list_goals()[0])
+            packet["goals"][0]["done"] = True
+            full.write_text(json.dumps(packet))
+            with self.assertRaises(ValueError):
+                restore_player(full, root / "invalid")
+            self.assertFalse((root / "invalid").exists())
+
     def test_saved_recipes_travel_with_goals_and_disappear_when_the_goal_is_deleted(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

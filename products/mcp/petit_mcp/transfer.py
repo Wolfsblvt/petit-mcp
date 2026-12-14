@@ -23,7 +23,7 @@ from .recipes import CraftingList
 from .visits import Visit
 
 MARKETS = ("shop", "crop_list", "seed_list")
-PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 15))
+PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 16))
 READING_FORMATS = ("petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4")
 
 
@@ -116,7 +116,8 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
     has_goal_notes = any("note" in goal for goal in goals)
     has_bookmarks = any("bookmark" in goal for goal in goals)
     has_crafts = any("crafts" in goal for goal in goals)
-    if visits or "prioritize_reward" in preferences or has_screenshots or has_goal_notes or has_bookmarks or has_crafts:
+    has_pauses = any(goal.get("paused") for goal in goals)
+    if visits or "prioritize_reward" in preferences or has_screenshots or has_goal_notes or has_bookmarks or has_crafts or has_pauses:
         backup.update(format="petit-player-v10" if "prioritize_reward" in preferences else "petit-player-v9",
                       crop_watches=watches, ingredient_counts=ingredients,
                       collection_entries=collection, play_preferences=preferences, home_price_history=history,
@@ -129,6 +130,8 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
             backup["format"] = "petit-player-v13"
         if has_crafts:
             backup["format"] = "petit-player-v14"
+        if has_pauses:
+            backup["format"] = "petit-player-v15"
     result = {"goals": len(goals), "crop_watches": len(watches), "observations": len(observations), "markets": len(markets)}
     if ingredients:
         result["ingredient_counts"] = len(ingredients)
@@ -300,6 +303,10 @@ def restore_player(source: Path, directory: Path) -> dict:
             for goal in goals:
                 db.execute("INSERT INTO goals VALUES (?, ?, ?, ?, ?)",
                            tuple(goal[k] for k in ("id", "title", "priority", "minutes", "done")))
+                if "paused" in goal:
+                    if version < 15 or goal["paused"] is not True or goal["done"]:
+                        raise ValueError("Only unfinished goals can be put away in a v15 backup.")
+                    db.execute("INSERT INTO goal_pauses VALUES (?)", (goal["id"],))
                 if version >= 12 and "note" in goal:
                     note = TypeAdapter(Note).validate_python(goal["note"])
                     if note:

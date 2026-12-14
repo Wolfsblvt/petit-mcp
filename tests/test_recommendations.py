@@ -33,6 +33,28 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
                 {"id": 30, "unit_price": 90, "stale_period": False}]
         save(self.root / "crop_list.json", {**common, "visit": visit, "kind": "crop_list", "facts": {"entries": rows}})
 
+    async def test_put_away_excludes_an_idea_from_visits_and_saved_recipe_lookups_until_reopened(self):
+        server.save_goal("garden", "Reading corner", 5, 6, bookmark="Choose a lamp", crafts={"bench": 1})
+        server.save_goal("walk", "Walk", 2, 4)
+        original, _ = server.list_goals()["goals"]
+        server.edit_goal("garden", {"paused": True})
+        server.save_goal("garden", "Reading corner", 5, 6)
+        hit, = server.list_goals("lamp")["goals"]
+        self.assertEqual(hit, {**original, "paused": True})
+        plan = await server.what_should_i_do_next(minutes=10, first_goal_id="garden", visit_estimates={"garden": 1})
+        self.assertEqual(plan["open_goals"], 1)
+        self.assertEqual([row["action"] for row in plan["recommendations"]], ["Walk"])
+        self.assertFalse(plan.get("bookmark_offer"))
+        self.assertFalse(plan.get("saved_goal_crafts"))
+        with patch("petit_mcp.recipes.plan") as recipe:
+            self.assertEqual((await server.find_goals_by_ingredient("reed"))["matches"], [])
+            recipe.assert_not_called()
+        with self.assertRaisesRegex(ValueError, "open goals"):
+            await server.plan_crafting_session(uid="42", server="fixture", goal_ids=["garden"])
+        server.edit_goal("garden", {"paused": False})
+        self.assertEqual(server.list_goals("lamp")["goals"], [original])
+        self.assertEqual((await server.what_should_i_do_next(minutes=10))["saved_goal_crafts"], {"garden": {"bench": 1}})
+
     async def test_plan_prices_one_recorded_bag_after_reserving_cooking_ingredients(self):
         self.market()
         common = {"source": "Starmigo", "observed_at": "2026-01-02T00:00:00+00:00", "visit": "single-read"}

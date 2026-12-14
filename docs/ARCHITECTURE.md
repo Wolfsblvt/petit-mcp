@@ -19,7 +19,8 @@ The Python application serves a single player's journal over stdio or authentica
 | `snowfall.py` | Budget Snowspring Archiboos for a Keepsake and use reported Starsea encounters and Bond levels to plan a seasonal invitation |
 | `ingredients.py` | Compare cooking slots and alternatives with recorded item counts, tracking how much of each stack remains available |
 | `neighbors.py` and `visits.py` | Order visits using the roster and journal, then match public gift preferences to the same planet’s dated bag and allocate a shared packing list |
-| `journal.py` | Local goals and observations scoped to a verified role |
+| `journal.py` | Local goals shared across planets and observations scoped to a verified role |
+| `goal_edits.py` and `planning.py` | Apply the same goal changes in both journals and schedule open goals within the player's time budget |
 | `server.py` | MCP operations, recommendation ordering and evidence accompanying an answer |
 
 MCP clients can read `what_should_i_do_next` from `structuredContent` using its advertised output schema. Each recommendation includes the action, reason and source, alongside evidence specific to that activity. The session budget and settings describe which goal estimates fit and where the player's preferences came from. A client reading the JSON text still receives the existing plan. In the structured result, a null optional reward or harvest field means that comparison was not supplied.

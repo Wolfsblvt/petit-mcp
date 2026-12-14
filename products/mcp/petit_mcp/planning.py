@@ -7,26 +7,15 @@ from typing import Annotated, Any, Literal, NotRequired, TypedDict
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, with_config
 
 from .catalogue import name_key
-from .collection import Name, Note
-from .recipes import CraftingList
-
 from .progress import CollectionFocus
 
 MAX_MINUTES = 1440
 Minutes = Annotated[int, Field(ge=1, le=MAX_MINUTES)]
 
 
-@with_config(ConfigDict(extra="forbid"))
-class GoalEdits(TypedDict, total=False):
-    """Only supplied fields change. Null clears an estimate, note, bookmark or recipe list."""
-
-    title: Name
-    priority: Annotated[int, Field(ge=1, le=5)]
-    minutes: Minutes | None
-    done: StrictBool
-    note: Note | None
-    bookmark: Note | None
-    crafts: CraftingList | None
+def is_open_goal(goal: dict) -> bool:
+    """Only active ideas belong in visit suggestions and ingredient reservations."""
+    return not goal["done"] and not goal.get("paused")
 
 
 def find_goals(goals: list[dict], query: str | None) -> list[dict]:

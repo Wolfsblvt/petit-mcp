@@ -24,6 +24,8 @@ Open **Goals outside this plan** to estimate an untimed goal or try a shorter st
 
 If the first goal can wait, choose **Skip goal for now**. The card tries the other open goals against the same time budget. **Bring back** puts a skipped goal back in contention. For example, skipping a twelve-minute planting goal can make room for a four-minute watering goal. Your assistant receives the skipped IDs for this visit. A fresh plan includes the goals again unless you ask to skip them. This leaves your journal unchanged.
 
+For a longer break, ask “Put my reading corner away until I bring it back.” With write access, the assistant can use `edit_goal` with `paused` set to `true`. It stays searchable by title, notes and bookmark. Its supplies can appear as surplus to sell. Ask to bring it back to set `paused` to `false`. Replan with the updated journal before using an earlier sale comparison.
+
 To keep a fifteen-minute limit, open **Choose a first goal** and pick watering. The preview shows which goals would move out and how much time you’d have left. Changing the selection stays on the card. **Try this goal first** asks the assistant to replan for this visit, keeping your skips and temporary estimates. **Use usual goal order** restores the order based on your saved priorities.
 
 Ask “Can I afford the seeds if I sell some wheat?” Give the seed quantities and either the stacks you want to sell or the amounts to keep in your bag. The play card can suggest a smaller sale that covers the gap or a smaller seed order that fits without selling. Picking a smaller order keeps your cooking plans and visit length. The assistant receives the new quantities. Check the bids, stock and limits before you trade. Saved counts stay unchanged.

@@ -9,7 +9,8 @@ import sqlite3
 from .progress import ReadingSource, check_comparison_dates, compare_readings, count, progress_timeline, reading_coverage
 from .collection import CollectionAdditions, CollectionEntry, CollectionPage, EntryState
 from .ingredients import BagSource, bag_receipt
-from .planning import GoalEdits, PlayPreferences
+from .goal_edits import GoalEdits, normalize_goal_edits
+from .planning import PlayPreferences
 from .recipes import CraftingList
 from .visits import Visit, compare_rosters
 
@@ -39,6 +40,13 @@ class Journal:
                         id TEXT PRIMARY KEY, title TEXT NOT NULL, priority INTEGER NOT NULL,
                         minutes INTEGER, done INTEGER NOT NULL DEFAULT 0
                     );
+                    CREATE TABLE IF NOT EXISTS goal_pauses (id TEXT PRIMARY KEY);
+                    CREATE TRIGGER IF NOT EXISTS clear_deleted_goal_pause AFTER DELETE ON goals BEGIN
+                        DELETE FROM goal_pauses WHERE id=OLD.id;
+                    END;
+                    CREATE TRIGGER IF NOT EXISTS clear_finished_goal_pause AFTER UPDATE OF done ON goals WHEN NEW.done BEGIN
+                        DELETE FROM goal_pauses WHERE id=NEW.id;
+                    END;
                     CREATE TABLE IF NOT EXISTS goal_notes (id TEXT PRIMARY KEY, note TEXT NOT NULL);
                     CREATE TRIGGER IF NOT EXISTS remove_deleted_goal_note AFTER DELETE ON goals BEGIN
                         DELETE FROM goal_notes WHERE id=OLD.id;
@@ -198,8 +206,15 @@ class Journal:
             raise ValueError("Choose at least one goal field to change.")
         with self.open() as db:
             db.execute("BEGIN IMMEDIATE")
-            if not db.execute("SELECT 1 FROM goals WHERE id=?", (key,)).fetchone():
+            row = db.execute("SELECT done FROM goals WHERE id=?", (key,)).fetchone()
+            if row is None:
                 return {"id": key, "status": "not_found"}
+            changes = normalize_goal_edits(changes, completed=bool(row["done"]))
+            if "paused" in changes:
+                if changes["paused"]:
+                    db.execute("INSERT OR IGNORE INTO goal_pauses VALUES (?)", (key,))
+                else:
+                    db.execute("DELETE FROM goal_pauses WHERE id=?", (key,))
             fields = [name for name in ("title", "priority", "minutes", "done") if name in changes]
             if fields:
                 assignments = ", ".join(f"{name}=?" for name in fields)
@@ -215,12 +230,15 @@ class Journal:
     @staticmethod
     def read_goals(db) -> list[dict]:
         """Read player goals and optional instructions in a single journal snapshot."""
-        rows = db.execute("""SELECT goals.*, note, bookmark, bookmarked_at, crafts FROM goals
+        rows = db.execute("""SELECT goals.*, note, bookmark, bookmarked_at, crafts, goal_pauses.id AS paused FROM goals
+                             LEFT JOIN goal_pauses USING (id)
                              LEFT JOIN goal_notes USING (id) LEFT JOIN goal_bookmarks USING (id)
                              LEFT JOIN goal_crafts USING (id)
                              ORDER BY done, priority DESC, goals.id""")
         goals = [{key: row[key] for key in row.keys() if key == "minutes" or row[key] is not None} for row in rows]
         for goal in goals:
+            if "paused" in goal:
+                goal["paused"] = True
             if "crafts" in goal:
                 goal["crafts"] = json.loads(goal["crafts"])
         return goals
