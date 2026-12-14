@@ -80,6 +80,10 @@ struct PlanetJournalView: View {
                     .accessibilityHint("Try it offline without signing in.")
                 }
                 NavigationLink("Home crop bids") { HomeShopView() }.disabled(clearingSignIn)
+                NavigationLink("Find saved goals") {
+                    SavedGoalSearch(files: journal, cards: cardJournal, planets: planets)
+                }
+                .disabled(loading || importing)
                 Section {
                     Button("Open HoYoLAB Planet Card") {
                         websiteReset = .idle
@@ -312,16 +316,95 @@ struct JournalImportButton: View {
     }
 }
 
+private struct SavedGoalSearch: View {
+    let files: DeviceJournal
+    let cards: DeviceJournal
+    let planets: [FirstMoveView.Planet]
+    @State private var query = ""
+    @State private var sources: [PlayGoalScope: FirstMoveView.Planet] = [:]
+    @State private var matches: [SavedGoalMatch]?
+    @State private var failed = false
+
+    var body: some View {
+        List {
+            if failed {
+                Text("Couldn’t read your saved plans. Go back and open the search again.")
+            } else if let matches {
+                if matches.isEmpty {
+                    if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text("No saved goals yet. Add one in My play plan or on a saved planet.")
+                    } else {
+                        Text("No matching goals on this device. Try fewer words.")
+                    }
+                }
+                ForEach(matches) { match in
+                    let planet = sources[match.scope]
+                    NavigationLink {
+                        if let planet {
+                            SavedPlanetView(role: planet.role, journal: planet.origin == .planetCard ? cards : files,
+                                            requestedGoal: match)
+                        } else if match.scope == .personal {
+                            PlayPlanView(journal: .device, scope: .personal, requestedGoalID: match.goal.id)
+                        }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(planet?.title ?? "My device plan").font(.subheadline).foregroundStyle(.secondary)
+                            GoalSummary(goal: match.goal, search: query)
+                            if match.goal.completed { Text("Completed").font(.caption.bold()) }
+                            if match.goal.isPutAway { Text("Put away").font(.caption.bold()) }
+                        }
+                    }
+                }
+            } else {
+                ProgressView("Opening saved plans…")
+            }
+        }
+        .navigationTitle("Saved goals")
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
+                    prompt: "Goal, ingredient, note or bookmark")
+        .task(id: query) {
+            do {
+                var plans: [PlayGoalScope: FirstMoveView.Planet] = [:]
+                for (origin, saved) in Dictionary(grouping: planets, by: \.origin) {
+                    let source = origin == .planetCard ? cards : files
+                    let id = try await source.journalID()
+                    for planet in saved {
+                        plans[PlayGoalScope(journalID: id, role: planet.role)] = planet
+                    }
+                }
+                let results = try await PlayGoalJournal.device.findGoals(query, in: Set(plans.keys).union([.personal]))
+                guard !Task.isCancelled else { return }
+                sources = plans
+                matches = results
+                failed = false
+            } catch {
+                if !Task.isCancelled { failed = true }
+            }
+        }
+    }
+}
+
 private struct SavedPlanetView: View {
     let role: PlanetReading.Role
     let journal: DeviceJournal
+    var requestedGoal: SavedGoalMatch?
     @State private var saved: (id: UUID, cards: [PlanetReading])?
     @State private var failed = false
 
     var body: some View {
         Group {
-            if let saved { PlanetTimeline(cards: saved.cards, goals: .device, journalID: saved.id) }
-            else if failed { Text("Couldn’t read this planet’s history.") }
+            if let saved {
+                if let requestedGoal {
+                    if requestedGoal.scope == PlayGoalScope(journalID: saved.id, role: role), !saved.cards.isEmpty {
+                        PlayPlanView(journal: .device, scope: requestedGoal.scope, readings: saved.cards,
+                                     requestedGoalID: requestedGoal.goal.id)
+                    } else {
+                        Text("This planet is no longer saved here.")
+                    }
+                } else {
+                    PlanetTimeline(cards: saved.cards, goals: .device, journalID: saved.id)
+                }
+            } else if failed { Text("Couldn’t read this planet’s history.") }
             else { ProgressView() }
         }
         .navigationTitle("Planet \(role.uid)")

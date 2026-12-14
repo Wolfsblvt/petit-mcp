@@ -197,7 +197,12 @@ public struct PlayGoals: Codable, Equatable, Sendable {
 
     /// Find a thought or a listed ingredient without reordering the visit.
     public func findGoals(_ query: String = "") -> [PlayGoal] {
-        let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        matchingGoals(query.split(whereSeparator: \.isWhitespace).map(String.init)).sorted { first, second in
+            (first.bookmark?.savedAt ?? .distantPast) > (second.bookmark?.savedAt ?? .distantPast)
+        }
+    }
+
+    fileprivate func matchingGoals(_ words: [String]) -> [PlayGoal] {
         return goals.filter { goal in
             guard !words.isEmpty else { return true }
             let fields: [String?] = [goal.title, goal.note, goal.bookmark?.text, goal.sighting?.clues, goal.recipe?.title,
@@ -207,8 +212,6 @@ public struct PlayGoals: Codable, Equatable, Sendable {
                 fields.contains { $0?.localizedStandardContains(word) == true }
                     || items.contains { $0.matches(word) }
             }
-        }.sorted { first, second in
-            (first.bookmark?.savedAt ?? .distantPast) > (second.bookmark?.savedAt ?? .distantPast)
         }
     }
 
@@ -331,6 +334,18 @@ public struct PlayGoalScope: Codable, Hashable, Sendable {
     public init(journalID: UUID, role: PlanetReading.Role) { self.journalID = journalID; self.role = role }
 }
 
+/// A restored copy can have the same goal ID as a goal in another journal.
+public struct SavedGoalMatch: Identifiable, Sendable {
+    public struct ID: Hashable, Sendable {
+        let scope: PlayGoalScope
+        let goalID: UUID
+    }
+
+    public let scope: PlayGoalScope
+    public let goal: PlayGoal
+    public var id: ID { ID(scope: scope, goalID: goal.id) }
+}
+
 /// All windows in the app use one writer. A sample or test can supply an in-memory journal.
 public actor PlayGoalJournal {
     public static let device = PlayGoalJournal(file: URL.applicationSupportDirectory
@@ -354,6 +369,20 @@ public actor PlayGoalJournal {
 
     public func read(_ scope: PlayGoalScope) throws -> PlayGoals {
         try load().first { $0.scope == scope }?.plan ?? PlayGoals()
+    }
+
+    /// Only search plans still reachable from the device's journal home.
+    public func findGoals(_ query: String, in scopes: Set<PlayGoalScope>) throws -> [SavedGoalMatch] {
+        let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        var matches: [SavedGoalMatch] = []
+        for entry in try load() where scopes.contains(entry.scope) {
+            for goal in entry.plan.matchingGoals(words) {
+                matches.append(SavedGoalMatch(scope: entry.scope, goal: goal))
+            }
+        }
+        return matches.sorted {
+            ($0.goal.bookmark?.savedAt ?? .distantPast) > ($1.goal.bookmark?.savedAt ?? .distantPast)
+        }
     }
 
     /// A checkmark must still refer to the same selection if another window replaced the board.

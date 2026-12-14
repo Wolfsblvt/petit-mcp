@@ -152,23 +152,7 @@ struct PlayPlanView: View {
             Section(title) {
                 ForEach(goals) { goal in
                     Button { editing = goal } label: {
-                        VStack(alignment: .leading) {
-                            Text(goal.title)
-                            if let match = goal.ingredientMatch(search) {
-                                Text(match).font(.footnote).foregroundStyle(.secondary)
-                            }
-                            if let bookmark = goal.bookmark {
-                                Text(bookmark.text).lineLimit(2).foregroundStyle(.secondary)
-                            }
-                            if let sighting = goal.sighting, sighting.clues != goal.bookmark?.text {
-                                Text(sighting.clues).font(.footnote).foregroundStyle(.secondary)
-                            }
-                            if let note = goal.note { Text(note).lineLimit(2).foregroundStyle(.secondary) }
-                            Text("Priority \(goal.priority)/5 · " + (goal.minutes.map { "\($0) min" } ?? "No estimate"))
-                                .font(.footnote).foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
+                        GoalSummary(goal: goal, search: search)
                     }.buttonStyle(.plain)
                     .swipeActions {
                         if !goal.isPutAway {
@@ -183,6 +167,31 @@ struct PlayPlanView: View {
                 }
             }
         }
+    }
+}
+
+struct GoalSummary: View {
+    let goal: PlayGoal
+    let search: String
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            Text(goal.title)
+            if let match = goal.ingredientMatch(search) {
+                Text(match).font(.footnote).foregroundStyle(.secondary)
+            }
+            if let bookmark = goal.bookmark {
+                Text(bookmark.text).lineLimit(2).foregroundStyle(.secondary)
+            }
+            if let sighting = goal.sighting, sighting.clues != goal.bookmark?.text {
+                Text(sighting.clues).font(.footnote).foregroundStyle(.secondary)
+            }
+            if let note = goal.note { Text(note).lineLimit(2).foregroundStyle(.secondary) }
+            Text("Priority \(goal.priority)/5 · " + (goal.minutes.map { "\($0) min" } ?? "No estimate"))
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
     }
 }
 

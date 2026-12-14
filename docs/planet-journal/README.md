@@ -52,6 +52,8 @@ Finish the first goal directly from its recommendation. With a time budget, the 
 
 ### Pick up where you left off
 
+Forgot which planet you were working on? Tap **Find saved goals** on the journal home screen. Search for a few words such as “corner lamp” across your device plan and every saved planet. Recent bookmarks come first. You can also find completed goals and ones you put away. Check the planet, region and **Files** or **Planet Card** label before you tap a result. It opens the goal in that plan, even when another plan has a copy. Search works offline and leaves your first-move selection alone.
+
 Open **Edit this plan → Add goal** and give your idea a title like “Reading corner under the pear tree.” A title alone is enough. In **Where I left it**, try “Seat placed. Pick a lamp next time.” Tap **Save**. You can also tap **Leave a bookmark** on the first goal of a visit.
 
 When you come back, the plan shows the latest open bookmark at the top. Tap it to update your stopping point, or search for words like “corner lamp” to find older goals, including completed ones. A bookmark keeps the existing note, recipe or gift intact. It doesn’t change your priority, time budget or progress in the game. Clear the bookmark field and save to remove it.

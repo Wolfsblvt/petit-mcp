@@ -184,6 +184,8 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testCompareSeedQuantitiesWithATripBudget() {
+        // A slow simulator was still looking for Plan seed shopping after 179 seconds.
+        executionTimeAllowance = 360
         let app = XCUIApplication()
         openSampleGuide("Crop care", in: app)
         let shopping = app.buttons["Plan seed shopping"]
@@ -351,6 +353,25 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Transfer play plan"].tap()
         XCTAssertTrue(app.buttons["Export this planet’s readings to Files"].waitForExistence(timeout: 5))
 
+        func searchForOrchard() {
+            openJournalRow("Find saved goals", in: app)
+            let field = app.searchFields.firstMatch
+            if !field.isHittable, app.buttons["Search"].exists { app.buttons["Search"].tap() }
+            guard field.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+            field.tap()
+            field.typeText("orchard visit\n")
+        }
+        app.terminate()
+        app.launch()
+        searchForOrchard()
+        let result = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Planet 1 · fixture · Files", "Visit the test orchard")).firstMatch
+        guard result.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        result.tap()
+        let title = app.textFields["Goal title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(title.value as? String, "Visit the test orchard")
+
         // This launch uses a disposable imported journal. Check cancellation before deleting the fixture.
         app.terminate()
         app.launch()
@@ -378,6 +399,9 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.staticTexts["No readings saved on this device."].waitForExistence(timeout: 10))
         XCTAssertFalse(planet.exists)
+        searchForOrchard()
+        XCTAssertTrue(app.staticTexts["No matching goals on this device. Try fewer words."].waitForExistence(timeout: 10))
+        XCTAssertFalse(result.exists)
     }
 
     private func openCookingSample(_ name: String, in app: XCUIApplication) {

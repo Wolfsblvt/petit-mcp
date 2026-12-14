@@ -457,6 +457,40 @@ final class LocalPlanetSessionTests: XCTestCase {
         await session.close()
     }
 
+    func testFindBookmarksAfterRelaunchAndEditOnlyTheSelectedCopy() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let role = PlanetReading.Role(uid: "1", server: "fixture")
+        let files = PlayGoalScope(journalID: UUID(), role: role)
+        let card = PlayGoalScope(journalID: UUID(), role: role)
+        let old = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal(file: file)
+        var goal = PlayGoal(title: "Reading corner")
+        goal.setBookmark("Choose a lamp", at: Date(timeIntervalSince1970: 10))
+        try await journal.save(goal, in: files)
+        try await journal.save(goal, in: old)
+        goal.isPutAway = true
+        goal.setBookmark("Place the lamp", at: Date(timeIntervalSince1970: 30))
+        try await journal.save(goal, in: card)
+        var personal = PlayGoal(title: "Corner ideas", completed: true)
+        personal.setBookmark("Sketch the lamp", at: Date(timeIntervalSince1970: 20))
+        try await journal.save(personal, in: .personal)
+
+        let reopened = PlayGoalJournal(file: file)
+        let scopes: Set<PlayGoalScope> = [.personal, files, card]
+        let matches = try await reopened.findGoals("lamp CORNER", in: scopes)
+        XCTAssertEqual(matches.map(\.scope), [card, .personal, files])
+        XCTAssertEqual(Set(matches.map(\.id)).count, 3)
+        let first = try XCTUnwrap(matches.first)
+        XCTAssertTrue(first.goal.isPutAway)
+        var updated = first.goal
+        updated.setBookmark("Choose a cushion")
+        try await reopened.save(updated, in: first.scope)
+        let remaining = try await reopened.findGoals("lamp", in: scopes)
+        XCTAssertEqual(remaining.map(\.scope), [.personal, files])
+        XCTAssertEqual(remaining.last?.goal.bookmark?.text, "Choose a lamp")
+    }
+
     func testRememberAStepAndFindItAcrossTitleNoteAndBookmarkOnlyOnThisPlanet() async throws {
         let journal = PlayGoalJournal()
         let role = PlanetReading.Role(uid: "1", server: "fixture")
