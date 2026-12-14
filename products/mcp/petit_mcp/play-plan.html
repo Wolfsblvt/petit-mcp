@@ -1243,6 +1243,62 @@
       area.append(form, element("p", "Search saved recipes via Miracle Parade. A match doesn’t reserve anything in your bag.", "source"), output, together, results);
     }
 
+    function showPackingChange(plan, before) {
+      const bag = byId("bag");
+      const details = bag.querySelector("details");
+      if (details) details.open = true;
+      const undo = element("button", "Undo packing change", "goal-choice");
+      undo.type = "button";
+      undo.onclick = () => choose("your previous packing list", before);
+      const note = element("div", "", "options");
+      const next = plan.recommendations.find(row => row.bag_sale_status || row.market_status);
+      const heading = element("h2", "Kept on your list even if skipped");
+      heading.tabIndex = -1;
+      note.append(heading);
+      if (next?.market_status === "compared") {
+        const show = element("button", "See sale comparison", "goal-choice");
+        show.type = "button";
+        show.onclick = () => {
+          checkPrices();
+          const sale = byId("packing-sale");
+          if (!sale) return;
+          if (byId("rest").contains(sale)) byId("rest").open = true;
+          sale.tabIndex = -1;
+          sale.focus();
+        };
+        if (Number.isFinite(next.expires_unix)) show.dataset.bidEnd = next.expires_unix;
+        note.append(show);
+      } else if (next) note.append(element("p", next.action));
+      note.append(undo);
+      bag.prepend(note);
+      checkPrices();
+      heading.focus({preventScroll: true});
+      bag.scrollIntoView({block: "start"});
+    }
+
+    function offerPacking(output, role, goals) {
+      if (toolArguments.crop || toolArguments.harvest) return;
+      const links = toolArguments.crafts_by_goal ?? {};
+      const held = toolArguments.reserve_goal_ids ?? [];
+      const ids = Object.keys(goals);
+      if (ids.some(id => Object.hasOwn(links, id) && !sameCounts(links[id], goals[id]))) {
+        output.append(element("p", "This visit uses different batches. Check Recipes on open goals before changing what you keep.", "source"));
+        return;
+      }
+      if (ids.every(id => held.includes(id))) {
+        output.append(element("p", "Already on your packing list, even if skipped.", "source"));
+        return;
+      }
+      const keep = element("button", "Keep these batches before selling", "goal-choice");
+      keep.type = "button";
+      keep.onclick = () => {
+        const before = {...role, crafts_by_goal: toolArguments.crafts_by_goal ?? null, reserve_goal_ids: held};
+        const after = {...role, crafts_by_goal: {...links, ...goals}, reserve_goal_ids: [...new Set([...held, ...ids])]};
+        choose("your packing list", after, plan => showPackingChange(plan, before));
+      };
+      output.append(keep, element("p", "Recheck the sale with these batches even if you skip the goals. Other reservations and extra crafts still count. This visit only.", "source"));
+    }
+
     function showGoalRecipes(plan, rows, planet) {
       const area = byId("saved-crafts");
       area.replaceChildren();
@@ -1797,6 +1853,7 @@
         block.append(details);
       }
       if (row.market_status === "compared" && sale?.status === "compared") {
+        block.id = "packing-sale";
         const harvest = plan.target_dough ? saleOptions(sale.target_sale, sale.whole_harvest_alternative, sale, false)
                                           : harvestDetails(row, sale);
         if (harvest) block.append(harvest);

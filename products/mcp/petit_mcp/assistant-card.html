@@ -665,7 +665,9 @@
           byId("status").replaceChildren(visitReceipt(receipt));
           byId("status").hidden = false;
         }
-        if (reveal && !reveal.hidden) {
+        if (typeof reveal === "function") {
+          reveal(data);
+        } else if (reveal && !reveal.hidden) {
           reveal.open = true;
           reveal.querySelector("summary").focus({preventScroll: true});
           reveal.scrollIntoView({block: "start"});
@@ -694,6 +696,7 @@
         if (args.crafts_by_goal === null && changedLinks) {
           selection.crafts_by_goal = {};
           selection.included_cooking_goals = [];
+          selection.reserve_goal_ids = [];
           labels.push("no recipes linked to goals for this visit");
         }
         if (args.crafts_by_goal && data.recorded_harvest?.goal_crafts) {

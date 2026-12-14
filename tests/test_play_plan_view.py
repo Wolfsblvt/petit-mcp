@@ -1622,6 +1622,8 @@ async def browser_specimen():
                         await deliver(id=pair["id"], result={"structuredContent": both})
                         await search.get_by_text("3 × Buns", exact=True).wait_for()
                         await search.get_by_text("Short on ingredients", exact=True).wait_for()
+                        keep_batches = "Keep these batches before selling"
+                        assert await search.get_by_role("button", name=keep_batches).count() == 2
                         await search.get_by_role("button", name="Check ingredients for “Bake a snack”").click()
                         await page.wait_for_function("requests.length === 1")
                         stale = await page.evaluate("requests.shift()")
@@ -1663,10 +1665,37 @@ async def browser_specimen():
                         reduced_list = await plan_crafting_session(**reduced_args)
                         await deliver(id=preview["id"], result={"structuredContent": reduced_list})
                         await goals.get_by_role("button", name="Check original quantities").click()
+                        assert not await goals.get_by_role("button", name=keep_batches).count()
                         await page.wait_for_function("requests.length === 1")
                         restored = await page.evaluate("requests.shift()")
                         assert restored["params"]["arguments"] == requested
                         await deliver(id=restored["id"], result={"structuredContent": all_three})
+                        await goals.get_by_role("button", name=keep_batches).click()
+                        await page.wait_for_function("requests.length === 1")
+                        packing = await page.evaluate("requests.shift()")
+                        pack_args = packing["params"]["arguments"]
+                        assert packing["params"]["name"] == "what_should_i_do_next"
+                        assert sorted(pack_args["reserve_goal_ids"]) == ["bake", "plant"]
+                        assert {**pack_args, "reserve_goal_ids": ["plant", "bake"]} == crowded
+                        combined = await what_should_i_do_next(**pack_args)
+                        await deliver(id=packing["id"], result={"structuredContent": combined})
+                        await page.wait_for_function("requests.length === 1")
+                        notice = await page.evaluate("requests.shift().params.structuredContent")
+                        assert sorted(notice["included_cooking_goals"]) == ["bake", "plant"]
+                        assert sorted(notice["reserve_goal_ids"]) == ["bake", "plant"]
+                        next_check = next(row for row in combined["recommendations"] if row.get("bag_sale_status"))
+                        assert next_check["action"] in await bag.inner_text()
+                        assert "2 × Wheat still unfilled" in await bag.inner_text()
+                        await bag.get_by_role("button", name="Undo packing change").click()
+                        await page.wait_for_function("requests.length === 1")
+                        unpack = await page.evaluate("requests.shift()")
+                        assert unpack["params"]["arguments"] == {**unlinked, "crafts_by_goal": None, "reserve_goal_ids": []}
+                        await deliver(id=unpack["id"], result={"structuredContent": shared.structuredContent})
+                        await page.wait_for_function("requests.length === 1")
+                        removed = await page.evaluate("requests.shift().params.structuredContent")
+                        assert removed["reserve_goal_ids"] == removed["included_cooking_goals"] == []
+                        assert removed["crafts_by_goal"] == {}
+                        assert not await bag.get_by_role("button", name="Undo packing change").count()
                         clear = await client.call_tool("edit_goal", {"id": "plant", "changes": {"crafts": None}})
                         assert not clear.isError
                         initial = await client.call_tool("what_should_i_do_next", unlinked)
@@ -3002,6 +3031,7 @@ async def browser_specimen():
                         saved_dish = await plan_crafting_session(**bag_request["params"]["arguments"])
                     await deliver(id=bag_request["id"], result={"structuredContent": saved_dish})
                     await search.get_by_text("2 × Buns", exact=True).wait_for()
+                    assert not await search.get_by_role("button", name=keep_batches).count()
                     assert await history.locator("li").first.is_visible()
                     assert await minutes.input_value() == "5"
                     assert await page.evaluate("requests.length") == 0

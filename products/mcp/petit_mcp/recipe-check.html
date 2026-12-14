@@ -110,6 +110,7 @@
         }
         finishComparison(output, result.gathering, dishes,
           stops => compareRecipes(role, language, batches, output, {menu, goals, findStops: stops, original}));
+        if (saved && toolName === "what_should_i_do_next") offerPacking(output, role, goals);
       });
     }
     </script>
