@@ -2117,8 +2117,8 @@ async def browser_specimen():
                     # Checkpoints change on a saved card without requesting another plan or losing edits.
                     await page.evaluate("window.requests=[]")
                     now = await page.evaluate("Math.floor(Date.now() / 1000)")
-                    goals = [{"action": "Water", "goal_id": "garden", "estimated_minutes": 3},
-                             {"action": "Go fishing", "goal_id": "fish", "estimated_minutes": 10}]
+                    goals = [{"source": "player goal", "action": "Water", "goal_id": "garden", "estimated_minutes": 3},
+                             {"source": "player goal", "action": "Go fishing", "goal_id": "fish", "estimated_minutes": 10}]
                     match = {"status": "target_met", "crop": "Wheat", "location": "home", "unit_bid": 23,
                              "minimum_unit_bid": 20, "observed_at": datetime.fromtimestamp(now, UTC).isoformat()}
                     with patch("petit_mcp.market.datetime") as clock:
@@ -2165,22 +2165,33 @@ async def browser_specimen():
                     # A watch originally below both goals becomes urgent on a still-open card.
                     start = await page.evaluate("Math.floor(Date.now() / 1000)")
                     late = {**goals[-1], "expires_unix": start + 900}
-                    delayed = {"recommendations": [goals[0], goals[1], goals[2], late], "matching_planets": [planets[0]]}
+                    delayed = {"recommendations": [goals[0], goals[1], goals[2], late],
+                               "matching_planets": [planets[0]], "write_allowed": True}
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": delayed})
                     await page.wait_for_function("!document.querySelector('iframe').contentDocument.querySelector('#minutes').value")
                     assert await first_move.get_by_role("heading", level=1, name="Water", exact=True).is_visible()
                     assert "Another offer in this plan is still open" in await first_move.inner_text()
                     assert not await closed.count()
+                    await frame.get_by_role("button", name="Note or bookmark · Water", exact=True).click()
+                    await page.wait_for_function("requests.length === 1")
+                    lookup = await page.evaluate("requests.shift()")
+                    assert lookup["params"] == {"name": "list_goals", "arguments": {"goal_id": "garden"}}
+                    await deliver(id=lookup["id"], result={"structuredContent": {"source": "player journal",
+                        "goals": [{"id": "garden", "title": "Water", "done": False}]}})
+                    draft = frame.get_by_label("Where I left it", exact=True)
+                    await draft.fill("Return with a watering can")
                     await frame.locator("#rest-title").click()
                     fishing = frame.locator("#later li").filter(has_text="Go fishing").get_by_role("button", name="Skip goal for now")
                     await fishing.focus()
                     await page.clock.fast_forward(120_000)
                     await first_move.get_by_role("heading", level=1, name=late["action"]).wait_for(timeout=3000)
                     assert await first_goal.is_visible()
+                    assert await draft.is_visible() and await draft.input_value() == "Return with a watering can"
                     assert await fishing.evaluate("e => document.activeElement === e")
                     await page.clock.fast_forward(780_000)
                     await first_move.get_by_role("heading", level=1, name="Water", exact=True).wait_for(timeout=3000)
                     assert await fishing.evaluate("e => document.activeElement === e")
+                    assert await draft.is_visible() and await draft.input_value() == "Return with a watering can"
                     await frame.locator("#rest-title").click()
                     assert await page.evaluate("requests.length === 0")
 
@@ -2875,6 +2886,30 @@ async def browser_specimen():
                     await preview.locator("#visit-move").get_by_text("Inland river · Small shadow · 00:00").wait_for()
                     await preview.locator("#visit-move").get_by_text("Try the quiet bank", exact=True).wait_for()
                     await check_saved_clues(preview.locator("#visit-move"), clue_rows)
+                    await offer.get_by_role("button", name="Note or bookmark · Plant fruit").click()
+                    await page.wait_for_function("requests.length === 1")
+                    lookup = await page.evaluate("requests.shift()")
+                    assert lookup["params"] == {"name": "list_goals", "arguments": {"goal_id": "plant"}}
+                    clue = await client.call_tool(**lookup["params"])
+                    await deliver(id=lookup["id"], result={"structuredContent": clue.structuredContent})
+                    await offer.get_by_text("Edit note · Plant fruit", exact=True).wait_for()
+                    assert not await offer.get_by_label("Where I left it", exact=True).count()
+                    await offer.get_by_label("My note", exact=True).fill("Check beside the reeds")
+                    await offer.get_by_role("button", name="Save changes").click()
+                    await page.wait_for_function("requests.length === 1")
+                    update = await page.evaluate("requests.shift()")
+                    assert update["params"] == {"name": "edit_goal", "arguments": {
+                        "id": "plant", "changes": {"note": "Check beside the reeds"}}}
+                    saved_note = await client.call_tool(**update["params"])
+                    await deliver(id=update["id"], result={"structuredContent": saved_note.structuredContent})
+                    await page.wait_for_function("requests.length === 1")
+                    refresh = await page.evaluate("requests.shift()")
+                    assert refresh["params"] == {"name": "what_should_i_do_next",
+                                                  "arguments": {**regular, "first_goal_id": "plant"}}
+                    plan = await client.call_tool(**refresh["params"])
+                    await deliver(id=refresh["id"], result={"structuredContent": plan.structuredContent})
+                    await preview.get_by_text("Check beside the reeds", exact=True).wait_for()
+                    await preview.get_by_text("Inland river · Small shadow · 00:00", exact=True).wait_for()
                     assert await history.locator("li").first.is_visible()
                     await minutes.fill("6")
                     assert await offer.inner_text() == ""
@@ -3591,6 +3626,53 @@ async def browser_specimen():
                     match = await client.call_tool("list_goals", {"goal_id": key})
                     after, = match.structuredContent["goals"]
                     assert after == {k: v for k, v in entry.items() if k != "note"}
+
+                    # The first move is an older card. Open the exact current entry before editing it.
+                    await page.wait_for_function("requests.length === 3")
+                    await page.evaluate("window.requests=[]")
+                    short = {**options, "first_goal_id": key, "visit_estimates": {key: 3}}
+                    visit = await client.call_tool("what_should_i_do_next", short)
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": short})
+                    shortcut = frame.get_by_role("button", name="Note or bookmark · Reading corner", exact=True)
+                    for writable in (False, True):
+                        await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                            **visit.structuredContent, "write_allowed": writable}})
+                        assert await shortcut.count() == int(writable)
+                    for number, (goals, message) in enumerate([
+                        ([{"id": "other", "title": "Reading corner"}], "Couldn’t confirm this goal."),
+                        ([], "This goal is no longer saved."),
+                    ], 1):
+                        await shortcut.click()
+                        request_id, args = await dish_request(number, "list_goals")
+                        assert args == {"goal_id": key}
+                        await deliver(id=request_id, result={"structuredContent": {"source": "player journal", "goals": goals}})
+                        await frame.get_by_text(message, exact=False).wait_for()
+                        assert not await frame.get_by_role("button", name="Save changes").count()
+                    changes = {"title": "Orchard nook", "bookmark": "Cushion placed", "note": "Soft light"}
+                    assert not (await client.call_tool("edit_goal", {"id": key, "changes": changes})).isError
+                    await shortcut.click()
+                    request_id, args = await dish_request(3, "list_goals")
+                    assert args == {"goal_id": key}
+                    current = await client.call_tool("list_goals", args)
+                    await deliver(id=request_id, result={"structuredContent": current.structuredContent})
+                    await frame.get_by_text("Edit note and bookmark · Orchard nook", exact=True).wait_for()
+                    mark = frame.get_by_label("Where I left it", exact=True)
+                    assert await mark.input_value() == "Cushion placed"
+                    await mark.fill("Find a rug")
+                    await frame.get_by_role("button", name="Save changes").click()
+                    request_id, args = await dish_request(4, "edit_goal")
+                    assert args == {"id": key, "changes": {"bookmark": "Find a rug"}}
+                    edited = await client.call_tool("edit_goal", args)
+                    await deliver(id=request_id, result={"structuredContent": edited.structuredContent})
+                    request_id, args = await dish_request(5, "what_should_i_do_next")
+                    assert args == short
+                    visit = await client.call_tool("what_should_i_do_next", args)
+                    await deliver(id=request_id, result={"structuredContent": visit.structuredContent})
+                    await frame.get_by_text("Updated “Orchard nook”.", exact=True).wait_for()
+                    for text in ("Orchard nook", "Find a rug", "Soft light"):
+                        await frame.locator("#first").get_by_text(text, exact=True).wait_for()
+                    match = await client.call_tool("list_goals", {"goal_id": key})
+                    assert match.structuredContent["goals"][0]["minutes"] == 7
                 finally:
                     await context.close()
 

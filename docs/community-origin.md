@@ -132,7 +132,7 @@ In **Find saved goals** on the play card or the visit preview in **What changed?
 
 With write access, open **Keep an idea** on either card. A title alone creates an open goal across your planets. Use **My note** for what matters to you (“warm light for reading”) and **Where I left it** for the next step (“choose a lamp”). Choose **Save idea**. When the card offers to resume the goal, you’ll see both together.
 
-Later, search for “lamp” in **Find saved goals** and choose **Edit note and bookmark**. Only changed fields are saved. Clear a field and choose **Save changes** to remove its text. For saved creature clues, choose **Edit note**. The clues stay in the bookmark.
+For the first scheduled goal, choose **Note or bookmark** beside its title. The card checks that exact goal in your journal before opening the editor. You can keep typing if a price watch moves ahead of the goal. To edit another idea, search for “lamp” in **Find saved goals** and choose **Edit note and bookmark**. Only changed fields are saved. Clear a field and choose **Save changes** to remove its text. For saved creature clues, choose **Edit note**. The clues stay in the bookmark.
 
 When the latest bookmarked goal is open but isn’t first, the play card can offer **Resume this visit**. The preview explains which goals would move. If the goal needs a time estimate or takes longer than the whole visit, enter the minutes you have for a smaller step. Skipping that goal or choosing another first hides the offer. An assistant can read `bookmark_offer` from `what_should_i_do_next` and, on request, pass its `goal_id` as `first_goal_id`. When `needs_time` is true, add the player’s estimate to the current `visit_estimates`. This replans the visit without editing saved goals.
 
