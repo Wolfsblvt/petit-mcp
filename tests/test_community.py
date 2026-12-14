@@ -371,8 +371,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                         view, = (await session.read_resource(resources[uri].uri)).contents
                         self.assertIn("Compare with my bag", view.text)
                     for name in ("plan_dish_discoveries", "find_dishes_from_my_bag", "match_catalogue_names",
-                                 "plan_recipe_from_journal", "plan_crafting_session"):
+                                 "plan_recipe_from_journal", "plan_crafting_session", "find_goals_by_ingredient"):
                         self.assertIsNotNone(tools[name].outputSchema)
+                    self.assertEqual(tools["find_goals_by_ingredient"].meta["securitySchemes"],
+                                     [{"type": "oauth2", "scopes": [READ]}])
                     for name in ("what_should_i_do_next", "get_returning_player_brief", "plan_snowfall_keepsake",
                                  "plan_seed_shopping", "get_web_check_in_calendar"):
                         tool = tools[name]
@@ -1498,6 +1500,14 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(found["bookmark"], "Lamp placed")
                 self.assertEqual(found["crafts"], {"garden-bench": 1})
                 self.assertEqual((await answer(bob, "list_goals", {"query": "bench"}))["goals"], [])
+                bench = {"status": "ok", "name": "Bench", "requirements": [
+                    {"label": "Wood", "quantity": 3, "alternatives": [{"id": "item.7", "name": "Wood"}]}]}
+                with patch("petit_mcp.recipes.plan", return_value=bench) as catalogue:
+                    query = {"ingredient": "Wood"}
+                    uses = await answer(alice, "find_goals_by_ingredient", query)
+                    self.assertEqual(uses["matches"][0]["goal_id"], "garden")
+                    self.assertEqual((await answer(bob, "find_goals_by_ingredient", query))["matches"], [])
+                    catalogue.assert_awaited_once_with("garden-bench", 1, "eng")
                 self.assertEqual((await answer(bob, "list_goals", {"query": "lamp"}))["goals"], [])
                 await answer(alice, "edit_goal", mark)
                 self.assertEqual((await answer(alice, "list_goals"))["goals"], [found])

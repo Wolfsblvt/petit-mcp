@@ -1239,6 +1239,12 @@ def application(settings: CommunitySettings, keys=None):
         """Recall where you left off. Find words in titles, notes, bookmarks or recipe slugs, newest bookmarks first. Includes finished goals."""
         return {"source": "player journal", "goals": find_goals(await journal.list(player_subject()), query)}
 
+    @app.tool(annotations=READ_SOURCE)
+    async def find_goals_by_ingredient(ingredient: recipes.IngredientQuery, language: Language = "eng",
+                                       offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
+        """What was I keeping this for? Match a name fragment or exact item ID in open goals’ saved recipes via Miracle Parade. Follow next_offset."""
+        return await recipes.goal_uses(await journal.list(player_subject()), ingredient, language, offset)
+
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
     async def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=300)],
                         priority: Annotated[int, Field(ge=1, le=5)] = 3,

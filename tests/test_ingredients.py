@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from petit_mcp import bag_names, server
+from petit_mcp import bag_names, recipes, server
 from petit_mcp.ingredients import compare_stock
 from petit_mcp.journal import Journal
 
@@ -16,6 +16,47 @@ def slot(label, count, *items, partial=False):
 
 
 class IngredientPlans(unittest.IsolatedAsyncioTestCase):
+    async def test_saved_uses_distinguish_alternatives_and_share_only_public_recipe_keys(self):
+        fruit = {"label": "Fruit", "quantity": 2, "grade": "Regular", "alternatives": [
+            {"id": "crop.1", "name": "Pear"}, {"id": "crop.10", "name": "Prize Pear"}]}
+        pie = {"status": "ok", "name": "Pie", "requirements": [fruit, slot("Crust", 1, "item.7")]}
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.recipes.plan", return_value=pie) as lookup:
+            server.save_goal("one", "Picnic", crafts={"pie": 3}, note="Private note")
+            server.save_goal("two", "Tea", crafts={"pie": 1}, bookmark="Private bookmark")
+            server.save_goal("done", "Breakfast", crafts={"toast": 1}, done=True)
+            page = await server.find_goals_by_ingredient("  pEaR ")
+            lookup.assert_awaited_once_with("pie", 1, "eng")
+            self.assertNotIn("Private", str(page))
+            self.assertEqual(page["incomplete_recipes"], ["pie"])  # Unnamed crust material
+            self.assertEqual({m["title"]: m["quantity"] for m in page["matches"]}, {"Picnic": 6, "Tea": 2})
+            self.assertEqual(len(page["matches"]), 2)
+            for hit in page["matches"]:
+                self.assertEqual(hit["items"], fruit["alternatives"])
+                self.assertFalse(hit["only_listed_choice"])
+                self.assertIn("(Regular) as an option", hit["summary"])
+            by_id = await server.find_goals_by_ingredient("crop.1")
+            self.assertEqual(by_id["incomplete_recipes"], [])
+            self.assertEqual(by_id["matches"][0]["items"], fruit["alternatives"][:1])
+            self.assertFalse(by_id["matches"][0]["only_listed_choice"])
+            self.assertEqual((await server.find_goals_by_ingredient("crop.11"))["matches"], [])
+
+    async def test_saved_uses_page_past_an_unavailable_recipe_and_keep_uncertain_quantities(self):
+        goals = [{"id": "a", "title": "Bake", "done": False, "crafts": {"unknown": 1, "buns": 2}}]
+        responses = [{"status": "source_unavailable"},
+                     {"status": "ok", "requirements": [slot("Grain", None, "crop.2", partial=True)]}]
+        with patch.object(recipes, "MAX_RECIPES", 1), patch.object(recipes, "plan", side_effect=responses):
+            page = await recipes.goal_uses(goals, "crop.2", "eng", 0)
+            self.assertEqual(page["incomplete_recipes"], ["unknown"])
+            self.assertEqual(page["matches"], [])
+            self.assertEqual(page["next_offset"], 1)
+            more = await recipes.goal_uses(goals, "crop.2", "eng", page["next_offset"])
+            self.assertIsNone(more["next_offset"])
+            self.assertEqual(more["incomplete_recipes"], ["buns"])
+            hit, = more["matches"]
+            self.assertFalse(hit["only_listed_choice"])
+            self.assertIsNone(hit["quantity"])
+
     async def test_gift_after_count_follows_the_recipe_and_only_its_planet(self):
         role = {"uid": "42", "server": "garden"}
         counted = datetime.fromisoformat("2026-03-01T10:00:00Z")

@@ -18,7 +18,7 @@ from .harvest import ConflictingHarvest, Harvest, HarvestStack
 from .ingredients import BagCounts, PlanetRole
 from .market import unit_bid
 from .progress import ReadingSource
-from .server import (GoalId, add_collection_names, edit_goal, find_dishes_from_my_bag,
+from .server import (GoalId, add_collection_names, edit_goal, find_dishes_from_my_bag, find_goals_by_ingredient,
                      forget_crop_watch, forget_ingredient_count, forget_neighbor_visit,
                      get_crop_price_history, get_market_observation, get_reading_coverage, get_returning_player_brief, get_web_check_in,
                      journal, list_crop_watches, list_goals, list_ingredient_counts,
@@ -1755,6 +1755,24 @@ async def check_saved_recipes(role: dict, *, find_stops: bool) -> None:
         show_stops(guide, {dish["slug"]: dish.get("name") for dish in result["recipes"]})
 
 
+async def show_saved_uses(ingredient: str) -> None:
+    """Keep the current menu and visit intact while checking the saved recipes."""
+    offset = 0
+    while True:
+        page = await validate_call(find_goals_by_ingredient)(ingredient=ingredient, offset=offset)
+        for match in page["matches"]:
+            print(plain(match["summary"]))
+        if not page["matches"]:
+            print("No matching ingredients on this page of saved recipes.")
+        if page["incomplete_recipes"]:
+            print("Could not check fully: " + plain(", ".join(page["incomplete_recipes"])))
+        offset = page["next_offset"]
+        if offset is None or input("Check more saved recipes? [y/N] ").strip().lower() not in {"y", "yes"}:
+            break
+    print(page["coverage"])
+    print("Use 'check saved' to compare one goal with your bag.")
+
+
 def session_kitchen(args: argparse.Namespace) -> bool:
     """Replan the same visit after a count or packing choice changes."""
     roles = matching_roles(args)
@@ -1767,6 +1785,7 @@ def session_kitchen(args: argparse.Namespace) -> bool:
     print("Try 'dishes', 'dishes 2 Cooking Pot' or 'recipe NAME'. Press Enter to return to your visit.")
     print("Type 'discover' to find dishes not yet marked discovered. No bag counts needed.")
     print("Try 'discover with Egg' or 'dishes with Wheat' to look up an ingredient.")
+    print("Try 'uses Pear' or 'uses ITEM_ID' to check open goals’ saved recipes on Miracle Parade.")
     print("Use 'gather NAME' or 'gather 1' to find ingredients for one more craft.")
     print("Use 'check saved' for one goal’s recipes or 'stops saved' for gathering places too. Both use Miracle Parade.")
     if args.harvest:
@@ -1793,6 +1812,8 @@ def session_kitchen(args: argparse.Namespace) -> bool:
         try:
             if command == "bag":
                 show_bag(role)
+            elif command == "uses" and value:
+                asyncio.run(show_saved_uses(value))
             elif command in {"check", "stops"} and value.lower() == "saved":
                 asyncio.run(check_saved_recipes(role, find_stops=command == "stops"))
             elif line.lower() in {"remember recipes", "clear recipes"}:
@@ -1849,7 +1870,7 @@ def session_kitchen(args: argparse.Namespace) -> bool:
                 dish = menu_dish(page, value) if command == "gather" and value.isdecimal() else value
                 asyncio.run(recipe_from_bag(dish, role, find_stops=command == "gather"))
             else:
-                print("Choose bag, count, id, forget, dishes, discover, next, want, found, recipe, gather, check saved, stops saved, pack, link, unlink, keep or sell. Enter returns to the visit.")
+                print("Choose bag, count, id, forget, dishes, discover, next, want, found, recipe, gather, uses, check saved, stops saved, pack, link, unlink, keep or sell. Enter returns to the visit.")
         except ValidationError as error:
             print("Check your kitchen entry. " + plain(error.errors(include_input=False)[0]["msg"]))
         except ValueError as error:

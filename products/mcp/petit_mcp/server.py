@@ -530,6 +530,13 @@ def list_goals(query: str | None = None) -> dict[str, Any]:
     return {"source": "player journal", "goals": find_goals(journal().list_goals(), query)}
 
 
+@mcp.tool(annotations=READ_SOURCE)
+async def find_goals_by_ingredient(ingredient: recipes.IngredientQuery, language: Language = "eng",
+                                   offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
+    """What was I keeping this for? Match a name fragment or exact item ID in open goals’ saved recipes via Miracle Parade. Follow next_offset."""
+    return await recipes.goal_uses(journal().list_goals(), ingredient, language, offset)
+
+
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
 def edit_goal(id: GoalId, changes: GoalEdits) -> dict[str, Any]:
     """Change only the named fields of an existing goal. Null clears minutes, note, bookmark or crafts. Set done to false to reopen it."""

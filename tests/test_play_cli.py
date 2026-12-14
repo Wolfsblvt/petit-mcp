@@ -345,7 +345,7 @@ class TerminalPlan(unittest.TestCase):
                 {"label": "Pear", "quantity": crafts * 2, "alternatives": [pear]}]}
 
         fruit = {**pear, "extra": [{"label": "Picked from", "value": "Pear tree"}]}
-        commands = ["kitchen", "check saved", "1", "stops saved", "1", "", ""]
+        commands = ["kitchen", "uses pear", "uses crop.1", "check saved", "1", "stops saved", "1", "", ""]
         with patch("builtins.input", side_effect=commands), patch("petit_mcp.recipes.plan", side_effect=recipe), \
                 patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": [fruit]}) as places:
             output = self.run_plan(*role, "--interactive")
@@ -353,6 +353,8 @@ class TerminalPlan(unittest.TestCase):
         self.assertEqual(output.count("Your Petit Planet play plan"), 1)
         self.assertNotIn("Recorded bag:", output)
         self.assertEqual(output.count("Picnic by the pond | Full recorded bag"), 2)
+        self.assertEqual(output.count("Picnic by the pond · 2 × Jam · 4 × Pear"), 2)
+        self.assertEqual(output.count("Picnic by the pond · 1 × Pie · 2 × Pear"), 2)
         self.assertIn("2 x Jam", output)
         self.assertIn("1 x Pie", output)
         self.assertIn("4 x Pear", output)

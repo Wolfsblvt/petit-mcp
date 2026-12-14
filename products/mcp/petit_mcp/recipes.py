@@ -17,6 +17,7 @@ CraftingList = Annotated[dict[RecipeSlug, Annotated[int, Field(ge=1, strict=True
 ChefLevel = Annotated[int, Field(ge=1, strict=True)]
 Cookware = Annotated[str, Field(min_length=1, max_length=100)]
 IngredientId = Annotated[str, Field(pattern=r"^forage\.[0-9]{1,24}$")]
+IngredientQuery = Annotated[str, Field(min_length=1, max_length=160)]
 
 
 async def discoveries(states: dict[str, str], chef_level: int | None, cookware: str | None,
@@ -155,6 +156,61 @@ async def plan(slug: str, crafts: int, language: str) -> dict:
             "reference_details": [{"label": localized(row.get("label"), language),
                                    "value": localized(row.get("value"), language)} for row in recipe.get("extra") or []],
             "coverage": "Choose alternatives within each slot. Missing counts or unlisted requirements are unknown. Check your bag and recipe unlock in game."}
+
+
+async def goal_uses(goals: list[dict], ingredient: str, language: str, offset: int) -> dict:
+    """Look up each distinct saved recipe once. Only public slugs and material IDs leave the journal."""
+    query = catalogue.name_key(ingredient)
+    if not query:
+        raise ValueError("Enter an ingredient name or an exact item ID.")
+    by_id = bool(re.fullmatch(r"[a-z0-9_-]+\.[a-z0-9_.-]+", query))
+    orders = {}
+    for goal in goals:
+        if not goal["done"]:
+            for slug, count in (goal.get("crafts") or {}).items():
+                orders.setdefault(slug, []).append((goal, count))
+
+    page = list(orders)[offset:offset + MAX_RECIPES]
+    matches, incomplete = [], []
+    for slug in page:
+        recipe = await plan(slug, 1, language)
+        slots = recipe.get("requirements") or []
+        if not slots:
+            incomplete.append(slug)
+            continue
+        for index, slot in enumerate(slots):
+            options = slot["alternatives"]
+            partial = slot.get("options_partial", False)
+            if not options or partial or slot["quantity"] is None or (
+                    not by_id and any(not item.get("name") for item in options)):
+                if slug not in incomplete:
+                    incomplete.append(slug)
+            if by_id:
+                hits = [item for item in options if catalogue.name_key(item["id"]) == query]
+            else:
+                hits = [item for item in options if query in catalogue.name_key(item.get("name"))]
+            if not hits:
+                continue
+            only = len(options) == 1 and not partial
+            name = recipe.get("name") or slug
+            choices = " or ".join(item.get("name") or item["id"] for item in hits)
+            grade = f" ({slot['grade']})" if slot.get("grade") else ""
+            for goal, count in orders[slug]:
+                total = quantity(slot["quantity"], count)
+                use = f"{total or '?'} × {choices}{grade}"
+                if not only:
+                    use += " as an option"
+                matches.append({"goal_id": goal["id"], "title": goal["title"], "slug": slug,
+                                "recipe": name, "crafts": count, "slot_index": index,
+                                "label": slot["label"], "grade": slot.get("grade"),
+                                "quantity": total, "items": hits, "only_listed_choice": only,
+                                "summary": f"{goal['title']} · {count} × {name} · {use}"})
+    end = offset + len(page)
+    return {"ingredient": ingredient, "language": language, "offset": offset,
+            "next_offset": end if end < len(orders) else None, "matches": matches,
+            "incomplete_recipes": incomplete, "source": catalogue.SOURCE,
+            "coverage": "Open goals with saved recipes only. Quantities are per slot across the saved batches. "
+                        "A possible use does not confirm stock, a reservation or a safe sale."}
 
 
 async def dish_page(states: dict[str, str], records: list[dict] | None, uid: str, server: str, chef_level: int | None,

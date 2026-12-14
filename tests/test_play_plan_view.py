@@ -16,7 +16,8 @@ from petit_mcp import daily_tasks, farming, hunting, omnidex_rewards, price_hist
 from petit_mcp.harvest import HarvestStack
 from petit_mcp.journal import Journal
 from petit_mcp.market import include_price_watches
-from petit_mcp.server import plan_crafting_session, plan_creature_outing, plan_snowfall_keepsake, what_should_i_do_next
+from petit_mcp.server import (find_goals_by_ingredient, plan_crafting_session, plan_creature_outing,
+                              plan_snowfall_keepsake, what_should_i_do_next)
 
 
 def save_visits(state):
@@ -1168,7 +1169,7 @@ async def browser_specimen():
                     def buns(slug, crafts, language):
                         assert slug == "buns"
                         slot = {"label": "Wheat", "quantity": crafts * 2,
-                                "alternatives": [{"id": "crop.1"}], "options_partial": False}
+                                "alternatives": [{"id": "crop.1", "name": "Wheat"}], "options_partial": False}
                         return {"status": "ok", "name": "Buns", "crafts": crafts, "requirements": [slot]}
 
                     batches = {**planets[0], "crafts_before_sale": {"buns": 3}}
@@ -1348,6 +1349,19 @@ async def browser_specimen():
                         await deliver(method="ui/notifications/tool-result", params={"structuredContent": initial.structuredContent})
                         pack = frame.get_by_role("button", name="Pack when scheduled · Bake a snack")
                         ingredients = frame.get_by_role("button", name="Check ingredients · Bake a snack")
+                        ingredient = frame.get_by_label("Ingredient in saved recipes")
+                        await ingredient.fill("Wheat")
+                        await frame.get_by_role("button", name="Find uses", exact=True).click()
+                        await page.wait_for_function("requests.length === 1")
+                        lookup = await page.evaluate("requests.shift()")
+                        assert lookup["params"] == {"name": "find_goals_by_ingredient",
+                                                    "arguments": {"ingredient": "Wheat", "language": "eng", "offset": 0}}
+                        uses = await find_goals_by_ingredient(**lookup["params"]["arguments"])
+                        await deliver(id=lookup["id"], result={"structuredContent": uses})
+                        summary = frame.get_by_text("Bake a snack · 2 × Buns · 4 × Wheat", exact=True)
+                        await summary.wait_for()
+                        await ingredient.fill("Pear")
+                        assert await summary.count() == 0
                         result = frame.locator("#saved-crafts").get_by_role("status")
                         await ingredients.click()
                         await page.wait_for_function("requests.length === 1")
@@ -1376,7 +1390,7 @@ async def browser_specimen():
                         warned = await plan_crafting_session(**recheck["params"]["arguments"])
                         await deliver(id=recheck["id"], result={"structuredContent": warned})
                         await result.get_by_text("Recount after gifting", exact=True).wait_for()
-                        assert "Recount crop.1 before cooking" in await result.inner_text()
+                        assert "Recount Wheat [crop.1] before cooking" in await result.inner_text()
                         assert "Counted stacks cover this" not in await result.inner_text()
                         removed = await client.call_tool("forget_neighbor_visit", gift)
                         assert not removed.isError

@@ -1069,6 +1069,54 @@
       return [...rows.filter(row => row.goal_id), ...(budget?.goals_that_did_not_fit ?? []),
         ...(budget?.goals_without_estimates ?? []), ...(plan.other_open_goals ?? [])];
     }
+    function savedIngredientSearch(area, saved) {
+      const form = element("form", "", "options");
+      const input = element("input", "", "goal-choice");
+      input.type = "search";
+      input.placeholder = "Pear or item ID";
+      input.setAttribute("aria-label", "Ingredient in saved recipes");
+      input.required = true;
+      input.maxLength = 160;
+      const output = element("div", "");
+      output.setAttribute("aria-live", "polite");
+      function search(ingredient, offset) {
+        const language = toolArguments.language ?? "eng";
+        const status = element("p", "Checking saved recipes…", "source");
+        output.append(status);
+        readCardTool("find_goals_by_ingredient", {ingredient, language, offset}, page => {
+          if (page?.ingredient !== ingredient || page.language !== language || page.offset !== offset ||
+              !Array.isArray(page.matches) || !Array.isArray(page.incomplete_recipes) ||
+              page.matches.some(hit => !hit?.summary || !Object.hasOwn(saved, hit.goal_id) ||
+                saved[hit.goal_id]?.[hit.slug] !== hit.crafts)) {
+            status.textContent = "Couldn’t confirm the saved recipes. Refresh your plan and try again.";
+            return;
+          }
+          status.remove();
+          for (const hit of page.matches) output.append(element("p", hit.summary));
+          if (!page.matches.length) output.append(element("p", "No matches on this page of saved recipes."));
+          if (page.incomplete_recipes.length) {
+            output.append(element("p", "Couldn’t check fully · " + page.incomplete_recipes.join(", "), "source"));
+          }
+          if (page.next_offset != null) {
+            const more = element("button", "Check more saved recipes", "goal-choice");
+            more.onclick = () => {
+              more.remove();
+              search(ingredient, page.next_offset);
+            };
+            output.append(more);
+          }
+        });
+      }
+      input.oninput = () => output.replaceChildren();
+      form.onsubmit = event => {
+        event.preventDefault();
+        output.replaceChildren();
+        if (input.value.trim()) search(input.value.trim(), 0);
+      };
+      form.append(input, element("button", "Find uses", "goal-choice"));
+      area.append(form, element("p", "Search saved recipes via Miracle Parade. A match doesn’t reserve anything in your bag.", "source"), output);
+    }
+
     function showGoalRecipes(plan, rows, planet) {
       const area = byId("saved-crafts");
       area.replaceChildren();
@@ -1083,6 +1131,7 @@
       if (!entries.size) return;
       const goals = [...openGoals(plan, rows), ...(plan.skipped_goals ?? [])];
       area.append(element("h2", "Recipes on open goals"));
+      if (Object.keys(saved).length && hostCapabilities.serverTools && toolArguments) savedIngredientSearch(area, saved);
       if (planet) area.append(element("p", "Check one goal against the full recorded bag. This looks up public recipes on Miracle Parade and leaves your visit unchanged.", "source"));
       for (const [id, batches] of entries) {
         const goal = goals.find(item => item.goal_id === id);
