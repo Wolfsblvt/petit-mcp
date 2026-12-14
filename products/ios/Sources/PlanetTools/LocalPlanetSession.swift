@@ -64,6 +64,7 @@ public struct LocalPlanetSession: Sendable {
         public let search: CollectionSearch?
         public let nextOffset: Int?
         public let outing: CreatureOutingSelection?
+        public let sighting: CreatureGuide.Sighting?
         public let priceCheck: PriceCheck?
         public var nextPriceChange: Date? { priceCheck?.date }
         public let observations: [ReadingEvidence]
@@ -327,6 +328,7 @@ public struct LocalPlanetSession: Sendable {
                 outing = CreatureOutingSelection(query: query, conditions: .init())
             }
         }
+        let sighting = name == CreatureOutingTool.sighting.name ? try CreatureOutingTool.clues(arguments ?? [:]) : nil
         let check = try nextPriceChange.map { date in
             var inputs = arguments ?? [:]
             // Reprice a saved recipe without repeating an optional online gathering search.
@@ -338,7 +340,7 @@ public struct LocalPlanetSession: Sendable {
         }
         return Reply(operation: name, text: lines.joined(separator: "\n"), collection: collection,
                      wantedCategory: wantedCategory, search: search, nextOffset: nextOffset,
-                     outing: outing, priceCheck: check, observations: observations, goal: goal)
+                     outing: outing, sighting: sighting, priceCheck: check, observations: observations, goal: goal)
     }
 
     public static func open(for role: PlanetReading.Role, readings: [PlanetReading],
@@ -505,7 +507,7 @@ public struct LocalPlanetSession: Sendable {
             annotations: .init(readOnlyHint: true, openWorldHint: true))
         let guides = [calendar, DailyLookup.search, DailyLookup.tool, SnowfallLookup.keepsake, SnowfallLookup.invitation, MemoLookup.tool,
                       ArborLookup.tool, CropGradeLookup.tool, FarmingLookup.tool, FarmingLookup.shopping,
-                      RecipeLookup.tool, NeighborLookup.tool, OmnidexLookup.tool]
+                      RecipeLookup.tool, NeighborLookup.tool, OmnidexLookup.tool, CreatureOutingTool.sighting]
         let sharedTools = guides + [NeighborLookup.plan, planTool, PlayGoalTools.list, PlayGoalTools.tasks,
                                    PlayGoalTools.addTask, DailyLookup.save, PlayGoalTools.setTask, PlayGoalTools.change]
         let watchTools = scope == .personal ? [
@@ -657,6 +659,10 @@ public struct LocalPlanetSession: Sendable {
                 let plan = try await goals.read(scope)
                 let report = try await NeighborLookup.birthdayReport(request.arguments ?? [:], guide: neighbors,
                                                                      card: rosterCard, plan: plan)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == CreatureOutingTool.sighting.name {
+                let report = try await CreatureOutingTool.hint(request.arguments ?? [:], reader: gradeReader, sample: samplePrices)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == CreatureOutingTool.tool.name {
@@ -1084,6 +1090,6 @@ extension LocalPlanetSession.Reply {
     /// Native shortcuts with a plain text result have no navigation or price metadata.
     public init(operation: String, text: String) {
         self.init(operation: operation, text: text, collection: nil, wantedCategory: nil, search: nil,
-                  nextOffset: nil, outing: nil, priceCheck: nil, observations: [], goal: nil)
+                  nextOffset: nil, outing: nil, sighting: nil, priceCheck: nil, observations: [], goal: nil)
     }
 }

@@ -36,6 +36,10 @@ public struct CreatureGuide: Decodable, Sendable {
         public var biome: Biome?
         public var includesIslets: Bool { biome == nil || biome == .starsea }
         public var hasWindowFilters: Bool { season != nil || weather != nil || hour != nil }
+        public var labels: [String] {
+            [biome?.title, season?.rawValue.capitalized, weather?.rawValue.capitalized,
+             hour.map { "\($0):00" }].compactMap { $0 }
+        }
         public init(season: Season? = nil, weather: Weather? = nil, hour: Int? = nil, biome: Biome? = nil) {
             self.season = season
             self.weather = weather
@@ -90,20 +94,18 @@ public struct CreatureGuide: Decodable, Sendable {
     public struct Creature: Decodable, Identifiable, Sendable {
         public let id: String
         private let name: [String: String]
-        private let habitat: String?
+        public let habitat: String?
         private let spawn: [Window]?
         private let extra: [Field]?
         public var title: String { name["eng"] ?? id }
 
+        fileprivate func trait(_ label: String) -> String? {
+            extra?.first { $0.label["eng"] == label }?.value["eng"]
+        }
+
         public var clues: String {
             var parts: [String] = []
-            if let habitat {
-                switch habitat {
-                case "InlandRiver": parts.append("Inland river")
-                case "IntertidalZone": parts.append("Intertidal zone")
-                default: parts.append(habitat)
-                }
-            }
+            if let habitat { parts.append(CreatureGuide.habitatTitle(habitat)) }
             parts += (spawn ?? []).map(\.label).filter { !$0.isEmpty }
             for field in extra ?? [] {
                 if let label = field.label["eng"], ["Distribution", "Shadow size", "Catch difficulty"].contains(label),
@@ -117,6 +119,101 @@ public struct CreatureGuide: Decodable, Sendable {
             if results.contains(.possible) { return .possible }
             if results.isEmpty || results.contains(.unknown) { return .unknown }
             return .outside
+        }
+    }
+
+    public static func habitatTitle(_ value: String) -> String {
+        switch value {
+        case "InlandRiver": "Inland river"
+        case "IntertidalZone": "Intertidal zone"
+        case "Highlake": "High lake"
+        case "Lowlake": "Low lake"
+        default: value
+        }
+    }
+
+    public enum Shadow: String, CaseIterable, Sendable { case small = "Small", medium = "Medium", large = "Large" }
+
+    /// What a player noticed. Neither a name nor a saved collection entry is required.
+    public struct Sighting: Hashable, Sendable {
+        public var habitat: String
+        public var shadow: Shadow?
+        public var conditions: Conditions
+
+        public init(habitat: String, shadow: Shadow? = nil, conditions: Conditions = .init()) {
+            self.habitat = habitat
+            self.shadow = shadow
+            self.conditions = conditions
+        }
+
+        public var linkTitle: String {
+            var parts = ["Check clues", CreatureGuide.habitatTitle(habitat)]
+            if let shadow { parts.append(shadow.rawValue + " shadow") }
+            return (parts + conditions.labels).joined(separator: " · ")
+        }
+
+        public struct Lead: Identifiable, Sendable {
+            public let creature: Creature
+            fileprivate enum Missing: String, Sendable { case conditions, shadow = "shadow size" }
+            fileprivate let uncertain: [Missing]
+            public var id: String { creature.id }
+            public var confidence: String {
+                uncertain.isEmpty ? "Fits your clues" : "Unconfirmed · " + uncertain.map(\.rawValue).joined(separator: ", ")
+            }
+        }
+
+        public func candidates(in creatures: [Creature]) -> [Lead] {
+            var leads: [Lead] = []
+            for creature in creatures where creature.habitat == habitat {
+                var uncertain: [Lead.Missing] = []
+                if conditions.hasWindowFilters || conditions.biome != nil {
+                    switch creature.fit(conditions) {
+                    case .outside: continue
+                    case .unknown: uncertain.append(.conditions)
+                    case .possible: break
+                    }
+                }
+                if let shadow {
+                    if let size = creature.trait("Shadow size").flatMap(Shadow.init(rawValue:)) {
+                        if size != shadow { continue }
+                    } else { uncertain.append(.shadow) }
+                }
+                leads.append(Lead(creature: creature, uncertain: uncertain))
+            }
+            return leads.sorted { left, right in
+                if left.uncertain.count != right.uncertain.count { return left.uncertain.count < right.uncertain.count }
+                // Prefer a matching visible shadow over a missing size when a window is uncertain.
+                if left.uncertain != right.uncertain { return left.uncertain.first == .conditions }
+                return left.id < right.id
+            }
+        }
+
+        /// Aggregate only the reported traits. Descriptions and even slugs can give away a name.
+        public func hint(for leads: [Lead]) -> String {
+            guard !leads.isEmpty else { return "No listed possibilities. Check the habitat or clear a filter." }
+            let matching = leads.filter { $0.uncertain.isEmpty }.count
+            var lines = ["Fits your clues · \(matching) · Unconfirmed · \(leads.count - matching)"]
+            for trait in [Lead.Missing.conditions, .shadow] {
+                let count = leads.filter { $0.uncertain.contains(trait) }.count
+                if count > 0 { lines.append("Unconfirmed \(trait.rawValue) · \(count)") }
+            }
+            for (field, options) in [("Shadow size", Shadow.allCases.map(\.rawValue)),
+                                     ("Catch difficulty", ["Easy", "Normal", "Hard"])] {
+                let values = leads.compactMap { $0.creature.trait(field) }
+                let counts = options.compactMap { option -> String? in
+                    let count = values.filter { $0 == option }.count
+                    return count > 0 ? "\(option) \(count)" : nil
+                }
+                if !counts.isEmpty { lines.append(field + " · " + counts.joined(separator: ", ")) }
+            }
+            if conditions.biome == nil {
+                let regions = Biome.allCases.compactMap { biome -> String? in
+                    let count = leads.filter { $0.creature.fit(.init(biome: biome)) == .possible }.count
+                    return count > 0 ? "\(biome.title) \(count)" : nil
+                }
+                if !regions.isEmpty { lines.append("Listed locations · " + regions.joined(separator: ", ")) }
+            }
+            return lines.joined(separator: "\n")
         }
     }
 
@@ -167,8 +264,19 @@ public struct CreatureGuide: Decodable, Sendable {
         self.islets = islets
     }
 
+    public static func directory(using reader: CatalogueReader = .shared) async throws -> [Creature] {
+        try await reader.read([Creature].self, path: "critter", route: "critter", params: [])
+    }
+
+    public static func sample() throws -> Self {
+        guard let file = Bundle.main.url(forResource: "sample-outing", withExtension: "json") else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        return try JSONDecoder().decode(Self.self, from: Data(contentsOf: file))
+    }
+
     public static func load(using reader: CatalogueReader = .shared) async throws -> Self {
-        let creatures = try await reader.read([Creature].self, path: "critter", route: "critter", params: [])
+        let creatures = try await directory(using: reader)
         let islets = try await reader.read([Islet].self, path: "islet", route: "islet", params: [])
         return Self(creatures: creatures, islets: islets)
     }

@@ -2099,6 +2099,32 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["No unique English match"].exists)
     }
 
+    func testRevealASightingAndTakeOneNameBackWithoutRecordingIt() {
+        let app = XCUIApplication()
+        openSamplePlanet(in: app)
+        app.buttons["View Omnidex progress"].tap()
+        app.buttons["My collection notes"].tap()
+        app.buttons["Plan a creature outing"].tap()
+        let sighting = app.buttons["What did I see?"]
+        guard sighting.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        sighting.tap()
+        let habitat = app.descendants(matching: .any)["sighting-habitat"].firstMatch
+        XCTAssertTrue(habitat.waitForExistence(timeout: 5))
+        habitat.tap()
+        app.buttons["Inland river"].tap()
+        let reveal = app.buttons["Show possible names"]
+        XCTAssertTrue(reveal.waitForExistence(timeout: 5), app.debugDescription)
+        let choose = app.buttons["Use Blue fin in outing"]
+        XCTAssertFalse(choose.exists)
+        XCTAssertFalse(app.staticTexts["Blue fin"].exists)
+        reveal.tap()
+        XCTAssertTrue(choose.waitForExistence(timeout: 5), app.debugDescription)
+        if !choose.isHittable { app.swipeUp() }
+        choose.tap()
+        XCTAssertTrue(app.buttons["Look for Blue fin"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertFalse(app.staticTexts["Sample Bend"].exists)
+    }
+
     func testPlanASampleCreatureOutingFromAName() {
         let app = XCUIApplication()
         app.launch()

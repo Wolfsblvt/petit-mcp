@@ -118,6 +118,7 @@ struct PlanetJournalView: View {
                         NavigationLink("Explore a sample planet") { SamplePlanetView() }
                     }
                     NavigationLink("My play plan") { PlayPlanView(journal: .device, scope: .personal) }
+                    NavigationLink("What did I see?") { CreatureSightingView() }
                     NavigationLink("Omnidex rewards") {
                         RewardVisit(readings: [], journal: .device, scope: .personal, sample: false)
                     }
@@ -1152,11 +1153,7 @@ struct JournalAnswerLinks: View {
         let conditions = selection.conditions
         var parts = ["Plan a creature outing"]
         if !selection.query.isEmpty { parts.append("“\(selection.query)”") }
-        if let location = conditions.biome { parts.append(location.title) }
-        if let season = conditions.season { parts.append(season.rawValue.capitalized) }
-        if let weather = conditions.weather { parts.append(weather.rawValue.capitalized) }
-        if let hour = conditions.hour { parts.append("\(hour):00") }
-        return parts.joined(separator: " · ")
+        return (parts + conditions.labels).joined(separator: " · ")
     }
 
     var body: some View {

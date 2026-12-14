@@ -281,6 +281,39 @@ final class PublicGuideTests: XCTestCase {
         XCTAssertEqual(trip.later?.suggestion, "Try Lake at 7:00 tomorrow in game for Day fish.")
     }
 
+    func testSightingStartsWithoutNamesAndRevealsUncertainPossibilitiesOnlyOnRequest() async throws {
+        let session = try await LocalPlanetSession.openGuides(gradeReader: fixtureReader())
+        let tools = try await session.catalogue()
+        let hint = try await tools.reply("narrow_creature_sighting", argumentsJSON:
+            #"{"habitat":"InlandRiver","shadow_size":"Small","planet_hour":12,"biome":"planetoid.hexia"}"#)
+        let sighting = try XCTUnwrap(hint.sighting)
+        XCTAssertEqual(sighting.linkTitle, "Check clues · Inland river · Small shadow · Hexia · 12:00")
+        XCTAssertTrue(hint.text.contains("Fits your clues · 1 · Unconfirmed · 1"), hint.text)
+        XCTAssertTrue(hint.text.contains("Shadow size · Small 1"), hint.text)
+        for spoiler in ["Blue fin", "Pebble dace", "critter.1"] {
+            XCTAssertFalse(hint.text.contains(spoiler), hint.text)
+        }
+        let reveal = try await tools.reply("narrow_creature_sighting", argumentsJSON:
+            #"{"habitat":"InlandRiver","shadow_size":"Small","planet_hour":12,"biome":"planetoid.hexia","reveal_names":true}"#)
+        XCTAssertEqual(reveal.sighting, sighting)
+        XCTAssertTrue(reveal.text.contains("Blue fin · Fits your clues"), reveal.text)
+        XCTAssertTrue(reveal.text.contains("Pebble dace · Unconfirmed · conditions, shadow size"), reveal.text)
+        let edge = try await tools.perform("narrow_creature_sighting", argumentsJSON:
+            #"{"habitat":"InlandRiver","planet_hour":18,"reveal_names":true,"offset":1}"#)
+        XCTAssertFalse(edge.contains("Blue fin"), edge)
+        XCTAssertTrue(edge.contains("Pebble dace · Unconfirmed · conditions"), edge)
+        let large = try await tools.perform("narrow_creature_sighting", argumentsJSON:
+            #"{"habitat":"InlandRiver","shadow_size":"Large","reveal_names":true}"#)
+        XCTAssertFalse(large.contains("Blue fin"))
+        XCTAssertTrue(large.contains("Pebble dace · Unconfirmed · shadow size"), large)
+        for invalid in [#"{"habitat":"Trees","reveal_names":"yes"}"#, #"{"habitat":"Air","planet_hour":24}"#,
+                        #"{"habitat":"InlandRiver","shadow_size":"Huge"}"#, #"{"query":"a private note"}"#] {
+            let result = try? await tools.perform("narrow_creature_sighting", argumentsJSON: invalid)
+            XCTAssertNil(result)
+        }
+        await session.close()
+    }
+
     func testCreatureToolRanksSharedStopsWithoutSendingPlayerNames() async throws {
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
         let journal = PlayGoalJournal()

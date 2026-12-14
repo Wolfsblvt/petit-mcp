@@ -48,6 +48,14 @@ For example, enter Blue fin and Gold beetle on separate lines under **Creatures*
 
 In Planet chat, try “Add Blue fin and Gold beetle to my wanted creatures.” The local MCP tool `add_collection_names` takes one category, one state and a list of names. The result tells you which names it added and which reports it kept. For a discovery you’ve already marked wanted, ask to update that entry individually.
 
+## Start with a hint
+
+Open **What did I see?** on the journal home screen. Choose a habitat and add any clues you remember, such as a small shadow or the hour in the game. Compare the field clues before tapping **Show possible names**. Changing a clue hides the names again. A missing shadow size or an uncertain changeover hour can leave a possibility open. One entry can lack both details.
+
+Try **My collection notes → Plan a creature outing → What did I see?** on the sample planet. Choose **Inland river**, a **Small** shadow and **Hexia** at noon. One entry fits and another lacks enough detail. Reveal the names and choose **Use Blue fin in outing**. That fills in your search. Only **Look for Blue fin** adds it to the wanted list.
+
+In chat, ask “I saw a small shadow in the river. Give me a hint first.” The local tool is `narrow_creature_sighting`. It works in public guide chat, too. The **Check clues** link opens the same filters with names hidden. The phone matches clues against the [Miracle Parade directory](https://api.miracleparade.com/v1/critter?langs=eng) or the bundled sample. A match can’t confirm a catch.
+
 ## Plan a creature outing
 
 Choose **My collection notes → Plan a creature outing** to search English names and add a creature. **Listed here** shows where it can appear. Choose the season, weather and hour you see in the game. Stops with more catches that fit your report appear first. **Check conditions** marks catches with missing rules or an exact changeover hour. These break ties between stops with the same number of matches.

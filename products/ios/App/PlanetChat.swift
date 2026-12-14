@@ -170,6 +170,11 @@ struct JournalMessage: Identifiable {
         return readings.compactMap(\.search).filter { seen.insert($0).inserted }
     }
 
+    var sightings: [CreatureGuide.Sighting] {
+        var seen = Set<CreatureGuide.Sighting>()
+        return readings.compactMap(\.sighting).filter { seen.insert($0).inserted }
+    }
+
     var outings: [CreatureOutingSelection] {
         var seen = Set<CreatureOutingSelection>()
         return readings.compactMap(\.outing).filter { seen.insert($0).inserted }
@@ -199,6 +204,12 @@ struct JournalMessageRow: View {
                     DisclosureGroup("Journal evidence") {
                         ForEach(message.readings, id: \.self) { Text($0.text).font(.footnote).textSelection(.enabled) }
                     }
+                }
+                ForEach(message.sightings, id: \.self) { sighting in
+                    NavigationLink(sighting.linkTitle) {
+                        CreatureSightingView(sample: sample && !guidesOnly, initial: sighting)
+                    }
+                    .disabled(busy)
                 }
                 if !guidesOnly {
                     JournalAnswerLinks(operations: message.readings.map(\.operation), scope: scope,

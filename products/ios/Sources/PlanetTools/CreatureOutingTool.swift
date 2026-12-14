@@ -10,14 +10,28 @@ public struct CreatureOutingSelection: Hashable, Sendable {
 
 /// Use the in-game conditions supplied by the player. The phone's clock and weather can differ.
 enum CreatureOutingTool {
-    static let tool = Tool(name: "plan_creature_outing", title: "Where could I find my wanted creatures?",
-        description: "Match wanted creatures with Miracle Parade by English name. Use query to narrow the wanted list by name or clue. Choose a biome or omit to rank Starsea islets and show all habitats. Use only reported game conditions. Missing rules are uncertain.",
-        inputSchema: ["type": "object", "additionalProperties": false, "properties": [
-            "query": ["type": "string", "minLength": 1],
+    private static let conditionFields: [String: Value] = [
             "biome": ["type": "string", "enum": .array(CreatureGuide.Biome.allCases.map { .string($0.rawValue) })],
             "season": ["type": "string", "enum": ["spring", "summer", "autumn", "winter"]],
             "weather": ["type": "string", "enum": ["rain", "snow", "dry"]],
-            "planet_hour": ["type": "integer", "minimum": 0, "maximum": 23]]],
+            "planet_hour": ["type": "integer", "minimum": 0, "maximum": 23]
+    ]
+
+    static let tool = Tool(name: "plan_creature_outing", title: "Where could I find my wanted creatures?",
+        description: "Match wanted creatures with Miracle Parade by English name. Use query to narrow the wanted list by name or clue. Choose a biome or omit to rank Starsea islets and show all habitats. Use only reported game conditions. Missing rules are uncertain.",
+        inputSchema: ["type": "object", "additionalProperties": false,
+                      "properties": .object(conditionFields.merging(["query": ["type": "string", "minLength": 1]]) { _, new in new })],
+        annotations: .init(readOnlyHint: true, openWorldHint: true))
+
+    static let sighting = Tool(name: "narrow_creature_sighting", title: "What did I see?",
+        description: "Give a hint without naming a creature. Ask for the habitat if unclear. Use reported game conditions only. Set reveal_names only when the player asks. A possibility is never a recorded catch.",
+        inputSchema: ["type": "object", "additionalProperties": false, "required": ["habitat"],
+                      "properties": .object(conditionFields.merging([
+                        "habitat": ["type": "string", "description": "Use a catalogue habitat such as InlandRiver, Sea, IntertidalZone, Highlake, Lowlake, Falldown, Air, Trees, Meadow, Flowers, Bushland, Ore, Crop or Cliff."],
+                        "shadow_size": ["type": "string", "enum": .array(CreatureGuide.Shadow.allCases.map { .string($0.rawValue) })],
+                        "reveal_names": ["type": "boolean"],
+                        "offset": ["type": "integer", "minimum": 0]
+                      ]) { _, new in new })],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static func selection(_ arguments: [String: Value]) throws -> CreatureOutingSelection {
@@ -31,6 +45,10 @@ enum CreatureOutingTool {
             }
             query = value.trimmingCharacters(in: .whitespacesAndNewlines)
         }
+        return CreatureOutingSelection(query: query, conditions: try conditions(arguments))
+    }
+
+    private static func conditions(_ arguments: [String: Value]) throws -> CreatureGuide.Conditions {
         var conditions = CreatureGuide.Conditions()
         if let field = arguments["biome"] {
             guard case .string(let value) = field, let biome = CreatureGuide.Biome(rawValue: value) else {
@@ -56,7 +74,49 @@ enum CreatureOutingTool {
             }
             conditions.hour = hour
         }
-        return CreatureOutingSelection(query: query, conditions: conditions)
+        return conditions
+    }
+
+    static func clues(_ args: [String: Value]) throws -> CreatureGuide.Sighting {
+        guard args.keys.allSatisfy({ conditionFields[$0] != nil || ["habitat", "shadow_size", "reveal_names", "offset"].contains($0) }),
+              case .string(let habitat) = args["habitat"], !habitat.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw MCPError.invalidParams("Choose the habitat where you saw it.")
+        }
+        var shadow: CreatureGuide.Shadow?
+        if let field = args["shadow_size"] {
+            guard case .string(let value) = field, let size = CreatureGuide.Shadow(rawValue: value) else {
+                throw MCPError.invalidParams("Choose Small, Medium or Large, or leave out the shadow size.")
+            }
+            shadow = size
+        }
+        return CreatureGuide.Sighting(habitat: habitat, shadow: shadow, conditions: try conditions(args))
+    }
+
+    static func hint(_ args: [String: Value], reader: CatalogueReader, sample: Bool) async throws -> String {
+        let sighting = try clues(args)
+        guard case .bool(let reveal) = args["reveal_names"] ?? .bool(false),
+              case .int(let offset) = args["offset"] ?? .int(0), offset >= 0 else {
+            throw MCPError.invalidParams("Use true or false for reveal_names and a nonnegative offset.")
+        }
+        let directory: [CreatureGuide.Creature]
+        if sample { directory = try CreatureGuide.sample().creatures }
+        else { directory = try await CreatureGuide.directory(using: reader) }
+        guard directory.contains(where: { $0.habitat == sighting.habitat }) else {
+            let habitats = Set(directory.compactMap(\.habitat)).sorted()
+            throw MCPError.invalidParams("Choose a listed habitat: " + habitats.joined(separator: ", "))
+        }
+        let leads = sighting.candidates(in: directory)
+        var lines = [CreatureGuide.habitatTitle(sighting.habitat), sighting.hint(for: leads),
+                     "Missing traits are omitted. Locations can overlap. Check the possibilities in game."]
+        if reveal {
+            let page = leads.dropFirst(offset).prefix(10)
+            for lead in page {
+                lines.append(lead.creature.title + " · " + lead.confidence + "\n" + lead.creature.clues)
+            }
+            if offset + page.count < leads.count { lines.append("Next offset · \(offset + page.count)") }
+        }
+        lines.append(sample ? "Sample creatures" : "Miracle Parade · https://api.miracleparade.com/v1/critter?langs=eng")
+        return lines.joined(separator: "\n")
     }
 
     static func report(_ arguments: [String: Value], plan: PlayGoals, reader: CatalogueReader) async throws -> String {

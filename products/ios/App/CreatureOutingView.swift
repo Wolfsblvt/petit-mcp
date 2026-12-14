@@ -39,6 +39,13 @@ struct CreatureOutingView: View {
                 let wanted = plan.wantedCreatures(matching: wantedQuery)
                 let outing = guide.outing(for: wanted, conditions: conditions)
                 Section {
+                    NavigationLink("What did I see?") {
+                        CreatureSightingView(sample: sample, directory: guide.creatures,
+                                             initial: .init(habitat: "", conditions: conditions)) { name, report in
+                            query = name
+                            conditions = report
+                        }
+                    }
                     TextField("Find a creature by name", text: $query)
                         .focused($searching)
                     if !query.isEmpty {
@@ -77,7 +84,7 @@ struct CreatureOutingView: View {
                     }
                 }
                 if !outing.targets.isEmpty {
-                    filters
+                    CreatureConditionsView(conditions: $conditions)
                     Section {
                         if outing.stops.isEmpty { Text("No matching stops listed. Check the habitats below.") }
                         ForEach(outing.stops) { stop in
@@ -146,19 +153,35 @@ struct CreatureOutingView: View {
             do {
                 plan = try await journal.read(scope)
                 lastCatch = nil
-                if sample {
-                    guard let file = Bundle.main.url(forResource: "sample-outing", withExtension: "json") else {
-                        throw CocoaError(.fileNoSuchFile)
-                    }
-                    guide = try JSONDecoder().decode(CreatureGuide.self, from: Data(contentsOf: file))
-                } else { guide = try await CreatureGuide.load() }
+                if sample { guide = try CreatureGuide.sample() }
+                else { guide = try await CreatureGuide.load() }
             } catch {
                 if !Task.isCancelled { self.error = error.localizedDescription }
             }
         }
     }
 
-    private var filters: some View {
+    private func record(_ name: String, as state: CollectionNote.State, replacing previous: CollectionNote?) {
+        saving = true
+        searching = false
+        Task { @MainActor in
+            defer { saving = false }
+            do {
+                let saved = try await journal.recordCollection(name, category: .creatures, state: state,
+                                                                replacing: previous, in: scope)
+                plan = try await journal.read(scope)
+                lastCatch = state == .discovered ? saved : nil
+                query = ""
+                error = nil
+            } catch { self.error = "Couldn’t confirm the change. Reload your notes to check \(name)." }
+        }
+    }
+}
+
+private struct CreatureConditionsView: View {
+    @Binding var conditions: CreatureGuide.Conditions
+
+    var body: some View {
         Section("On your planet") {
             Picker("Location", selection: $conditions.biome) {
                 Text("Any").tag(CreatureGuide.Biome?.none)
@@ -179,20 +202,101 @@ struct CreatureOutingView: View {
             }
         }
     }
+}
 
-    private func record(_ name: String, as state: CollectionNote.State, replacing previous: CollectionNote?) {
-        saving = true
-        searching = false
-        Task { @MainActor in
-            defer { saving = false }
+/// A player can explore a sighting without opening a journal or changing their collection.
+struct CreatureSightingView: View {
+    let sample: Bool
+    let choose: ((String, CreatureGuide.Conditions) -> Void)?
+    @Environment(\.dismiss) private var dismiss
+    @State private var directory: [CreatureGuide.Creature]?
+    @State private var sighting: CreatureGuide.Sighting
+    @State private var revealed: CreatureGuide.Sighting?
+    @State private var failure: String?
+    @State private var attempt = 0
+
+    init(sample: Bool = false, directory: [CreatureGuide.Creature]? = nil,
+         initial: CreatureGuide.Sighting = .init(habitat: ""),
+         choose: ((String, CreatureGuide.Conditions) -> Void)? = nil) {
+        self.sample = sample
+        self.choose = choose
+        _directory = State(initialValue: directory)
+        _sighting = State(initialValue: initial)
+    }
+
+    var body: some View {
+        List {
+            if let directory {
+                let habitats = Set(directory.compactMap(\.habitat)).sorted()
+                Section {
+                    Picker("Habitat", selection: $sighting.habitat) {
+                        Text("Choose a place").tag("")
+                        ForEach(habitats, id: \.self) { Text(CreatureGuide.habitatTitle($0)).tag($0) }
+                    }
+                    .accessibilityIdentifier("sighting-habitat")
+                    if !sighting.habitat.isEmpty {
+                        Picker("Shadow size", selection: $sighting.shadow) {
+                            Text("Not sure").tag(CreatureGuide.Shadow?.none)
+                            ForEach(CreatureGuide.Shadow.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
+                        }
+                    }
+                } header: {
+                    Text(sample ? "Sample sighting" : "Where did you see it?")
+                } footer: {
+                    Text("Use only what you noticed in the game. Names stay hidden until you ask.")
+                }
+                if !sighting.habitat.isEmpty {
+                    let leads = sighting.candidates(in: directory)
+                    let showingNames = revealed == sighting
+                    Section {
+                        Text(sighting.hint(for: leads))
+                        if !leads.isEmpty {
+                            Button(showingNames ? "Hide names" : "Show possible names") {
+                                revealed = showingNames ? nil : sighting
+                            }
+                        }
+                    } header: {
+                        Text("Field clues")
+                    } footer: {
+                        Text("Counts include uncertain entries and omit missing traits. Locations can overlap.")
+                    }
+                    if showingNames {
+                        ForEach(leads) { lead in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(lead.creature.title).font(.headline)
+                                Text(lead.confidence)
+                                Text(lead.creature.clues).font(.subheadline).foregroundStyle(.secondary)
+                                if let choose {
+                                    Button("Use \(lead.creature.title) in outing") {
+                                        choose(lead.creature.title, sighting.conditions)
+                                        dismiss()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    CreatureConditionsView(conditions: $sighting.conditions)
+                }
+                if !sample { Text("Miracle Parade · English creature directory").font(.footnote).foregroundStyle(.secondary) }
+            } else if let failure {
+                Text(failure)
+                Button("Reload") { attempt += 1 }
+            } else {
+                ProgressView("Opening the creature directory…")
+            }
+        }
+        .navigationTitle("What did I see?")
+        .onChange(of: sighting) { _ in revealed = nil }
+        .onChange(of: sighting.habitat) { _ in sighting.shadow = nil }
+        .task(id: attempt) {
+            guard directory == nil else { return }
+            failure = nil
             do {
-                let saved = try await journal.recordCollection(name, category: .creatures, state: state,
-                                                                replacing: previous, in: scope)
-                plan = try await journal.read(scope)
-                lastCatch = state == .discovered ? saved : nil
-                query = ""
-                error = nil
-            } catch { self.error = "Couldn’t confirm the change. Reload your notes to check \(name)." }
+                if sample { directory = try CreatureGuide.sample().creatures }
+                else { directory = try await CreatureGuide.directory() }
+            } catch {
+                if !Task.isCancelled { failure = error.localizedDescription }
+            }
         }
     }
 }

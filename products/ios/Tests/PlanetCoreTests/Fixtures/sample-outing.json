@@ -1,7 +1,7 @@
 {
   "creatures": [
     {
-      "id": "critter.1", "name": {"eng": "Blue fin"}, "habitat": "River",
+      "id": "critter.1", "name": {"eng": "Blue fin"}, "habitat": "InlandRiver",
       "spawn": [
         {"biomes": [{"id": "planetoid.hexia"}], "hours": [[6, 18]]},
         {"biomes": [{"id": "planetoid.starsea"}], "hours": [[18, 6]], "weather": ["rain"], "seasons": ["summer"]}
@@ -14,6 +14,10 @@
     },
     {
       "id": "critter.3", "name": {"eng": "Pond snail"}, "habitat": "Reeds",
+      "spawn": [{"biomes": [{"id": "planetoid.hexia"}]}]
+    },
+    {
+      "id": "critter.4", "name": {"eng": "Pebble dace"}, "habitat": "InlandRiver",
       "spawn": [{"biomes": [{"id": "planetoid.hexia"}]}]
     }
   ],
