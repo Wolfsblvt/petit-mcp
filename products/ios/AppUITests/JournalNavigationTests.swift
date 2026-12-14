@@ -1085,6 +1085,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testAttachRecipeToABookmarkedIdeaAndCheckItsBag() {
+        executionTimeAllowance = 300
         continueAfterFailure = false
         let app = XCUIApplication()
         openSamplePlanet(in: app)
@@ -1113,6 +1114,23 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(latest.waitForExistence(timeout: 10))
         XCTAssertTrue(latest.label.contains("Bake by the pond"), latest.label)
         XCTAssertTrue(latest.label.contains("Check your bag for Wheat"), latest.label)
+        let shortcut = app.buttons["bookmark-bag"]
+        XCTAssertTrue(shortcut.waitForExistence(timeout: 10))
+        shortcut.tap()
+        let wheat = app.buttons["ingredient-crop.1"]
+        XCTAssertTrue(wheat.waitForExistence(timeout: 10))
+        if !wheat.isHittable { app.swipeUp() }
+        wheat.tap()
+        let units = app.textFields["Units counted"]
+        XCTAssertTrue(units.waitForExistence(timeout: 10))
+        units.tap()
+        units.typeText("4")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(units.waitForNonExistence(timeout: 10))
+        goBack(in: app)
+        let updated = NSPredicate(format: "label CONTAINS %@", "Recorded counts cover 1 × Sample Garden Loaf")
+        XCTAssertTrue(app.buttons.matching(updated).firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(latest.label.contains("Bake by the pond"))
         latest.tap()
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         XCTAssertEqual(title.value as? String, "Orchard picnic")
@@ -1120,7 +1138,6 @@ final class JournalNavigationTests: XCTestCase {
         for _ in 0..<3 where !check.isHittable { app.swipeUp() }
         XCTAssertTrue(check.isHittable)
         check.tap()
-        let wheat = app.buttons["ingredient-crop.1"]
         for _ in 0..<3 where !wheat.isHittable { app.swipeUp() }
         XCTAssertTrue(wheat.isHittable)
     }
@@ -1454,6 +1471,7 @@ final class JournalNavigationTests: XCTestCase {
     func testAPIChatStartsWithOnlyGuidesOnEachProvider() {
         // A slow simulator reached the final journal switch check at 180 seconds.
         executionTimeAllowance = 300
+        continueAfterFailure = false
         let app = XCUIApplication()
         openSampleGuide("Chat on this device", in: app)
         let api = app.buttons["API chat"]
@@ -1561,7 +1579,8 @@ final class JournalNavigationTests: XCTestCase {
         let samplePage = app.navigationBars["Sample planet"]
         let ready = NSPredicate(format: "exists == true AND enabled == true")
         let homeReady = XCTNSPredicateExpectation(predicate: ready, object: app.buttons["What should I do first?"])
-        guard XCTWaiter.wait(for: [homeReady], timeout: 15) == .completed else { return XCTFail(app.debugDescription) }
+        // On a cold simulator a single readiness check took almost the entire 15-second wait.
+        guard XCTWaiter.wait(for: [homeReady], timeout: 45) == .completed else { return XCTFail(app.debugDescription) }
         openJournalRow("Explore a sample planet", in: app)
         guard samplePage.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
     }

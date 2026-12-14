@@ -37,6 +37,11 @@ struct PlayPlanView: View {
                                 Text(bookmark.savedAt, style: .relative).font(.caption).foregroundStyle(.secondary)
                             }
                         }.buttonStyle(.plain).accessibilityIdentifier("latest-bookmark")
+                        if scope.role != nil, recent.recipe != nil || recent.giftVisit != nil {
+                            GoalBagLink(goal: recent, journal: journal, scope: scope, sample: sample,
+                                        countsChanged: { self.plan = $0 })
+                                .accessibilityIdentifier("bookmark-bag")
+                        }
                     }
                 }
                 Section {
@@ -316,6 +321,20 @@ func validMinutes(_ text: String) -> Bool {
     text.isEmpty || Int(text).map { (1...1440).contains($0) } == true
 }
 
+private struct GoalBagLink: View {
+    let goal: PlayGoal
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let sample: Bool
+    let countsChanged: ((PlayGoals) -> Void)?
+
+    var body: some View {
+        NavigationLink(goal.giftVisit == nil ? "Check ingredients in my bag" : "Check this gift in my bag") {
+            RecipeBagView(goalID: goal.id, journal: journal, scope: scope, sample: sample, countsChanged: countsChanged)
+        }
+    }
+}
+
 struct PlayGoalEditor: View {
     @State var goal: PlayGoal
     @State private var estimate: String
@@ -369,9 +388,7 @@ struct PlayGoalEditor: View {
                         LabeledContent("Catalogue reaction", value: visit.reaction.rawValue)
                         Text("Saved " + visit.savedAt.formatted()).font(.footnote).foregroundStyle(.secondary)
                         if scope.role != nil && !goal.completed {
-                            NavigationLink("Check this gift in my bag") {
-                                RecipeBagView(goalID: goal.id, journal: journal, scope: scope, sample: sample, countsChanged: countsChanged)
-                            }
+                            GoalBagLink(goal: goal, journal: journal, scope: scope, sample: sample, countsChanged: countsChanged)
                         }
                         if let source = visit.source { Link("View on Miracle Parade", destination: source) }
                         else { Text("Sample planet · fictional gift preferences") }
@@ -387,9 +404,7 @@ struct PlayGoalEditor: View {
                         if originalRecipe != recipe {
                             Text("Save the goal to keep this recipe offline.").font(.footnote)
                         } else if scope.role != nil {
-                            NavigationLink("Check ingredients in my bag") {
-                                RecipeBagView(goalID: goal.id, journal: journal, scope: scope, sample: sample, countsChanged: countsChanged)
-                            }
+                            GoalBagLink(goal: goal, journal: journal, scope: scope, sample: sample, countsChanged: countsChanged)
                         }
                         if originalRecipe == recipe {
                             Text("Saved " + recipe.savedAt.formatted()).font(.footnote).foregroundStyle(.secondary)
