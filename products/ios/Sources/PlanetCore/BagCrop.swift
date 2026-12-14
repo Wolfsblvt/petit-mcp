@@ -28,10 +28,13 @@ extension PlayGoals {
 
     public var bagReport: String {
         guard !cropBag.isEmpty else { return "No crop counts recorded for this planet." }
-        return (["Player-reported crop bag"] + cropBag.map { crop in
-            let check = needsRecount(crop) ? " · Recount after finishing a recipe or gift. The remaining quantity is unknown." : ""
-            return "\(crop.label) [\(crop.itemID)] · \(crop.quantity) counted · \(crop.observedAt.ISO8601Format()) · \(crop.sourceLabel)\(check)"
-        }).joined(separator: "\n")
+        return (["Player-reported crop bag"] + cropBag.map(cropReport)).joined(separator: "\n")
+    }
+
+    /// Keep a stack's date and recount warning with the quantity in a focused answer.
+    public func cropReport(_ crop: BagCrop) -> String {
+        let check = needsRecount(crop) ? " · Recount after finishing a recipe or gift. The remaining quantity is unknown." : ""
+        return "\(crop.label) [\(crop.itemID)] · \(crop.quantity) counted · \(crop.observedAt.ISO8601Format()) · \(crop.sourceLabel)\(check)"
     }
 
     public var openPackingGoals: [PlayGoal] {

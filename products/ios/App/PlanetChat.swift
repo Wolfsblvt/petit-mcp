@@ -322,8 +322,10 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
         var operation: String
         @Guide(description: "For list_play_goals only, words from a saved idea, note, bookmark, recipe, ingredient, gift or Neighbor. Omit to see all goals, newest bookmarks first.")
         var goalQuery: String?
-        @Guide(description: "For list_play_goals only, read one known goal ID instead of searching. Omit goalQuery when using this.")
+        @Guide(description: "For list_play_goals only, read one known goal ID instead of searching. Omit goalQuery and marketID.")
         var goalID: String?
+        @Guide(description: "For list_play_goals on a planet only, find open recipes and gifts that can use this exact grade ID from get_crop_bag. Preserve leading zeros. Omit goalQuery and goalID.")
+        var marketID: String?
         @Guide(description: "For plan_play_session or plan_bag_sale: available minutes for this visit, if specified.")
         var availableMinutes: Int?
         @Guide(description: "For plan_play_session on a planet only. If requested, use nearest_finish for fewest discoveries left or least_complete for lowest fraction collected.")
@@ -381,7 +383,7 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
                                                skipGoalIDs: arguments.skipGoalIDs,
                                                visitEstimates: estimates.isEmpty ? nil : estimates, firstGoalID: arguments.firstGoalID,
                                                reserveGoalIDs: arguments.reserveGoalIDs, goalQuery: arguments.goalQuery,
-                                               goalID: arguments.goalID,
+                                               goalID: arguments.goalID, marketID: arguments.marketID,
                                                travel: SaleTravel(homeOnly: arguments.homeOnly ?? false,
                                                                   skipped: Set(arguments.skipBuyerCodes ?? [])))
         try Task.checkCancellation()

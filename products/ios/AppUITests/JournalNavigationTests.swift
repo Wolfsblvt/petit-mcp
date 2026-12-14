@@ -493,6 +493,7 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testOpenTheSharedBagFromAnOfflineAnswer() {
+        executionTimeAllowance = 300
         let app = returnToPlanetWithTwoRecipes()
         let questions = app.buttons["Ask about this planet"]
         for _ in 0..<4 where !questions.isHittable { app.swipeDown() }
@@ -507,6 +508,31 @@ final class JournalNavigationTests: XCTestCase {
         for _ in 0..<4 where !check.isHittable { app.swipeUp() }
         guard check.isHittable else { return XCTFail(app.debugDescription) }
         checkBothRecipes(check, in: app)
+
+        // A new count should become a selectable grade back in the same journal answer.
+        openJournalRow("ingredient-crop.1", in: app)
+        let units = app.textFields["Units counted"]
+        guard units.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        units.tap()
+        units.typeText("10")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(units.waitForNonExistence(timeout: 5))
+        goBack(in: app)
+        let picker = app.buttons["goal-grade-picker"]
+        for _ in 0..<4 where !picker.isHittable { app.swipeDown() }
+        guard picker.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        picker.tap()
+        let grade = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "sample-wheat")).firstMatch
+        guard grade.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        grade.tap()
+        let exact = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                         "[sample-wheat] · 10 counted", "One bag for 2 matching goals")).firstMatch
+        XCTAssertTrue(exact.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(query.exists)
+        picker.tap()
+        app.buttons["Words or catalogue ID"].tap()
+        XCTAssertTrue(query.waitForExistence(timeout: 5))
+        XCTAssertEqual(query.value as? String, "Wheat")
     }
 
     func testCompareSavedDishesWithOneStackOffline() {

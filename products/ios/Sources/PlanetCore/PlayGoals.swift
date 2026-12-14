@@ -73,9 +73,19 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     /// Show why a recipe surfaced without claiming the player needs this particular substitute.
     public func ingredientMatch(_ query: String) -> String? {
         let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard !words.isEmpty, let recipe else { return nil }
+        guard !words.isEmpty else { return nil }
+        return ingredientMatch { item in words.contains { item.matches($0) } }
+    }
+
+    /// Only list alternatives that have a confirmed link to this market grade.
+    public func ingredientMatch(marketID: String) -> String? {
+        ingredientMatch { marketIDs?[$0.id] == marketID }
+    }
+
+    private func ingredientMatch(_ matches: (RecipeIngredient) -> Bool) -> String? {
+        guard let recipe else { return nil }
         let lines = (recipe.requirements ?? []).compactMap { slot -> String? in
-            let items = slot.choices.filter { item in words.contains { item.matches($0) } }
+            let items = slot.choices.filter(matches)
             guard let first = items.first else { return nil }
             let label = first.name == first.id ? first.id : "\(first.name) [\(first.id)]"
             let quantity = slot.quantity.map { "\($0) × " } ?? "Check quantity · "

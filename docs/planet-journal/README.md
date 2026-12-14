@@ -74,6 +74,8 @@ If that bookmark has a saved recipe or gift on this planet, you can check your b
 
 Forgot why you were keeping something? In **Play plan** or **Which goals have I saved?**, search for its name or exact catalogue ID. Try “pond reeds” to match a note about the pond and a recipe that lists reeds. A listed ingredient may be one of several options. When a single open goal matches on this planet, you can check its bag from the search results. Completed goals remain searchable.
 
+For an exact crop grade, open **Which goals have I saved?** on that planet and choose a counted stack under **Search by**. You’ll see its dated count and the open recipes and gifts with a saved link to that market ID. A match can be an alternative ingredient. Missing links can leave out a use, so check before selling. Switch back to **Words or catalogue ID** to return to your search.
+
 The plan, **Find saved goals** and the latest bookmark show the saved recipe or the gift and its recipient alongside your own title. For example, “Reading corner” can show “Recipe · Garden Bench” so you can see why a search for reeds found it.
 
 If searching for Wheat turns up a loaf and crackers, choose **Check these goals together** in **Find saved goals**, the planet’s play plan or an answer from the journal. Try **Which goals have I saved?** and enter `Wheat`. You can also follow the link when chat searches your saved goals. Check the titles beside the link. Each planet and each source has its own bag, even if you imported a copy of the same plan.

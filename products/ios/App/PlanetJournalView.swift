@@ -1129,6 +1129,8 @@ private struct JournalAnswer: View {
     let travel: SaleTravel
     @Environment(\.dismiss) private var dismiss
     @State private var options = Options()
+    @State private var countedGrades: [BagCrop] = []
+    @State private var gradeReadFailed = false
     @FocusState private var editingAnswer: Bool
     @State private var answer: String?
     @State private var collections: Set<CollectionNote.Category> = []
@@ -1147,6 +1149,7 @@ private struct JournalAnswer: View {
         var useDate = false { didSet { reportOffset = 0 } }
         var reportOffset = 0
         var goalQuery = ""
+        var marketID: String?
         var search = CollectionSearch() { didSet { reportOffset = 0 } }
         var source: String? { didSet { reportOffset = 0 } }
         var date = Date() { didSet { reportOffset = 0 } }
@@ -1172,8 +1175,36 @@ private struct JournalAnswer: View {
         CollectionReportFilter(after: $options.search.after)
     }
 
+    @ViewBuilder private var goalFilters: some View {
+        if gradeReadFailed {
+            Text("Couldn’t load the counted grades. Reopen this answer to try again.").font(.footnote)
+        }
+        if options.marketID == nil {
+            TextField("Goal, ingredient, note or bookmark", text: $options.goalQuery)
+                .focused($editingAnswer)
+                .submitLabel(.done)
+                .onSubmit { editingAnswer = false }
+        }
+        if !countedGrades.isEmpty || options.marketID != nil {
+            Picker("Search by", selection: $options.marketID) {
+                Text("Words or catalogue ID").tag(nil as String?)
+                Section("Counted grades") {
+                    ForEach(countedGrades) { crop in
+                        Text(crop.name.map { "\($0) · \(crop.itemID)" } ?? crop.itemID).tag(Optional(crop.itemID))
+                    }
+                }
+                if let id = options.marketID, !countedGrades.contains(where: { $0.itemID == id }) {
+                    Text(id).tag(Optional(id))
+                }
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("goal-grade-picker")
+        }
+    }
+
     private func readAnswer() async throws -> LocalPlanetSession.Reply {
         if let goalID { return try await session.reply("list_play_goals", goalID: goalID.uuidString) }
+        if let marketID = options.marketID { return try await session.reply("list_play_goals", marketID: marketID) }
         if isTimeline {
             return try await session.progressTimeline(source: options.source, since: options.useDate ? options.date : nil,
                                                       offset: options.reportOffset)
@@ -1221,10 +1252,7 @@ private struct JournalAnswer: View {
                         Text("Leave minutes blank for your usual budget. Changes apply only to this answer.")
                             .font(.footnote).foregroundStyle(.secondary)
                     case "list_play_goals" where goalID == nil:
-                        TextField("Goal, ingredient, note or bookmark", text: $options.goalQuery)
-                            .focused($editingAnswer)
-                            .submitLabel(.done)
-                            .onSubmit { editingAnswer = false }
+                        goalFilters
                     case "list_collection_entries":
                         reportFilters
                     case "compare_planet_readings", "compare_neighbor_rosters", "get_progress_timeline":
@@ -1275,6 +1303,19 @@ private struct JournalAnswer: View {
                                    matchingBags: matchingBag.map { [$0] } ?? [])
             }
             // Refresh on return from an edit while preserving this answer’s visit settings.
+            .task {
+                guard question.id == "list_play_goals", goalID == nil, scope.role != nil else { return }
+                do {
+                    let plan = try await goals.read(scope)
+                    guard !Task.isCancelled else { return }
+                    gradeReadFailed = false
+                    countedGrades = plan.cropBag
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    gradeReadFailed = true
+                    countedGrades = []
+                }
+            }
             .task(id: options) {
                 collections = []
                 nextOffset = nil
