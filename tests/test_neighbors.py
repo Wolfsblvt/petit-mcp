@@ -9,6 +9,21 @@ from petit_mcp.journal import Journal
 
 
 class VisitPlanning(unittest.IsolatedAsyncioTestCase):
+    def test_dated_favor_in_round_and_comparison_requires_two_known_levels(self):
+        role = {"uid": "42", "server": "test"}
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}):
+            book = server.journal()
+            for day, entries in enumerate(([{"name": "Vale"}], [{"name": "Vale", "favor_level": 2}],
+                                           [{"name": "Vale", "favor_level": 3}]), 1):
+                book.remember({"role": role, "source": "card", "observed_at": f"2026-03-0{day}T10:00:00Z",
+                               "facts": {"neighbors": {"entries": entries}}})
+                if day == 2:
+                    self.assertEqual(book.changes(**role, neighbor_roster=True)["favor_level_changes"], [])
+            self.assertEqual(server.get_observed_neighbors(**role)["entries"][0]["favor_level"], 3)
+            self.assertEqual(server.plan_neighbor_round(**role)["suggestions"][0]["favor_level"], 3)
+            self.assertEqual(book.changes(**role, neighbor_roster=True)["favor_level_changes"],
+                             [{"name": "Vale", "before": 2, "after": 3}])
+
     async def test_reserve_the_whole_round_before_cooking_and_selling(self):
         day = date(2026, 3, 1)
         since = datetime.fromisoformat("2026-03-01T10:00:00+00:00")

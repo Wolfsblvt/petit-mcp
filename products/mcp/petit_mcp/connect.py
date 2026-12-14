@@ -59,8 +59,8 @@ async def open_profile(driver, directory: Path, channel: str, *, headless: bool,
         raise CollectorBrowserError("browser_unavailable", "Check the selected browser installation on the collector host.") from None
 
 
-async def displayed_neighbor_names(page, uid: str) -> list[str]:
-    """Wait for the selected Planet Card and its visible resident rows in the same render."""
+async def displayed_residents(page, uid: str) -> list[dict]:
+    """Read the selected Planet Card's visible names and portraits in the same render."""
     from playwright.async_api import Error
 
     try:
@@ -72,8 +72,12 @@ async def displayed_neighbor_names(page, uid: str) -> list[str]:
             const selected = label?.normalize('NFKC').replace(/^UID\s*:\s*/i, '');
             if (selected !== uid) return false;
             const rows = [...cards[0].querySelectorAll('section .neighbors .neighbor')].filter(e => e.getClientRects().length);
-            const names = rows.map(row => row.querySelector('.neighbor-name')?.innerText.trim());
-            return names.length && names.every(Boolean) ? names : false;
+            const residents = rows.map(row => {
+                const avatar = row.querySelector('img.neighbor-avatar, .neighbor-avatar img');
+                return {name: row.querySelector('.neighbor-name')?.innerText.trim(),
+                        icon: avatar?.currentSrc || avatar?.src || null};
+            });
+            return residents.length && residents.every(r => r.name) ? residents : false;
         }""", arg={"uid": uid, "url": CARD_PAGE}, timeout=5000)
         return await result.json_value()
     except Error:
@@ -130,8 +134,8 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
                             role = request[1:]
                             if "card" in sections and "neighbors" not in card.records[role]["facts"] and role not in roster_attempted:
                                 roster_attempted.add(role)
-                                names = await displayed_neighbor_names(page, role[0])
-                                if card.remember_displayed_names(*role, names):
+                                rows = await displayed_residents(page, role[0])
+                                if card.remember_residents(*role, rows):
                                     saved.add("neighbors")
                                     if role == roster_role:
                                         saved.add("selected_roster")

@@ -1,5 +1,6 @@
 """Normalize display data from the first-party Planet Card into a role-scoped observation."""
 
+from collections import Counter
 from urllib.parse import parse_qs, urlsplit
 
 from .account import activity_fields, now
@@ -52,19 +53,55 @@ def section_facts(section, data):
     return None
 
 
+def portrait(url):
+    """Compare the HTTPS asset on both sides without saving temporary query parameters."""
+    if not isinstance(url, str):
+        return None
+    try:
+        asset = urlsplit(url)
+    except ValueError:
+        return None
+    if asset.scheme == "https" and asset.netloc and asset.path:
+        return asset.netloc, asset.path
+    return None
+
+
+def resident_entries(displayed: list[dict], npcs: list[dict]) -> list[dict]:
+    """Join one card's visible names to unambiguous favor levels, never by row position."""
+    portraits = [portrait(row.get("icon")) for row in displayed]
+    occurrences = Counter(portraits)
+    levels = {}
+    for npc in npcs:
+        if not isinstance(npc, dict):
+            continue
+        key = portrait(npc.get("icon"))
+        if key and occurrences[key] == 1:
+            levels[key] = npc.get("favor_level") if key not in levels else None
+    entries = []
+    for row, key in zip(displayed, portraits):
+        entry = {"name": row["name"]}
+        level = levels.get(key)
+        if type(level) is int and level >= 0:
+            entry["favor_level"] = level
+        entries.append(entry)
+    return entries
+
+
 class CardVisit:
     def __init__(self, journal: Journal):
         self.journal = journal
         self.records = {}
+        self.npcs = {}
 
-    def remember_displayed_names(self, uid: str, server: str, names: list[str]) -> bool:
-        """Attach visible names only to a uniquely matched role that has already supplied a card."""
+    def remember_residents(self, uid: str, server: str, rows: list[dict]) -> bool:
+        """Attach displayed residents only to a uniquely matched role with a complete card."""
         record = self.records.get((uid, server))
-        if not record or record["status"] != "ok" or "neighbors" in record["facts"] or not names:
+        if not record or record["status"] != "ok" or "neighbors" in record["facts"] or not rows:
             return False
         if sum(role_uid == uid for role_uid, _ in self.records) != 1:
             return False
-        record["facts"]["neighbors"] = {"returned_count": len(names), "entries": [{"name": name} for name in names],
+        entries = resident_entries(rows, self.npcs.get((uid, server), []))
+        record["facts"]["neighbors"] = {"returned_count": len(entries), "entries": entries,
                                        "source": "Planet Card displayed Resident Neighbors"}
         self.journal.remember(record)
         return True
@@ -76,6 +113,9 @@ class CardVisit:
         fields = section_facts(section, envelope["data"])
         if fields is None:
             return set()
+        if section == "omnidex":
+            npcs = envelope["data"].get("npc_list")
+            self.npcs[(uid, server)] = npcs if isinstance(npcs, list) else []
         record = self.records.setdefault((uid, server), {
             "source": "HoYoLAB Planet Card", "role": {"uid": uid, "server": server},
             "observed_at": now(), "upstream_updated_at": None, "facts": {},

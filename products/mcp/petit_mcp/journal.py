@@ -588,4 +588,5 @@ class Journal:
         return {"status": "observed", "source": card["source"], "observed_at": card["observed_at"],
                 "latest_card_at": latest, "role": card["role"], "entries": neighbors["entries"],
                 "returned_count": neighbors.get("returned_count", len(neighbors["entries"])),
-                "coverage": "Rows returned in this dated reading. Daily gifts, interactions and full roster coverage are unknown."}
+                "coverage": "Planet Card favor_level is reported only when matched. Missing levels, daily gifts, "
+                            "encounters and full roster coverage are unknown."}

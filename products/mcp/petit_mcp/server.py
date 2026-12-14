@@ -272,7 +272,7 @@ async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None,
 
 @mcp.tool(annotations=READ_LOCAL)
 def get_observed_neighbors(uid: PlanetUid, server: Region) -> dict:
-    """Read the latest saved Neighbor rows for a planet, even when a newer card only returned progress."""
+    """Read dated residents and their Planet Card favor levels when matched. Missing levels and daily gift state are unknown."""
     return journal().observed_neighbors(uid, server)
 
 

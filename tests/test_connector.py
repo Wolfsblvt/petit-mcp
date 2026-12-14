@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, patch
 
 from petit_mcp.connect import collect, main, refresh_once, refresh_sources
 from petit_mcp.server import get_connection_status, get_shop_stock_changes
-from petit_mcp.card import CARD_PAGE
+from petit_mcp.card import CARD_PAGE, resident_entries
 from petit_mcp.journal import Journal
 from petit_mcp.market import API_HOST, API_PREFIX, MARKET_PAGE, observation, response_kind
 from petit_mcp import price_history
@@ -31,6 +31,17 @@ class MarketTests(unittest.TestCase):
 
 
 class RefreshTests(unittest.IsolatedAsyncioTestCase):
+    def test_match_favor_by_unique_portrait_without_persisting_images(self):
+        a, b = "https://example.test/a", "https://example.test/b"
+        rows = [{"name": "Vale", "icon": a}, {"name": "Brook", "icon": b}]
+        npcs = [{"icon": b, "favor_level": 0}, {"icon": a + "?size=40", "favor_level": 4}]
+        self.assertEqual(resident_entries(rows, npcs),
+                         [{"name": "Vale", "favor_level": 4}, {"name": "Brook", "favor_level": 0}])
+        self.assertEqual(resident_entries(rows, npcs + [npcs[1]])[0], {"name": "Vale"})
+        self.assertEqual(resident_entries(rows * 2, npcs)[0], {"name": "Vale"})
+        for invalid in [True, -1, "5", None]:
+            self.assertEqual(resident_entries(rows, [{"icon": a, "favor_level": invalid}])[0], {"name": "Vale"})
+
     def test_new_shop_does_not_make_an_older_board_current(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root)
@@ -181,6 +192,8 @@ async def browser_specimen():
                   "npc/basic": {"nap_list": [{"name": "Fixture neighbor"}]}}
         if displayed_uid is not None:
             del bodies["npc/basic"]
+            bodies["index"]["npc_list"] = [{"icon": "https://example.test/vale.png", "favor_level": 3}]
+            await page.route("https://example.test/**", lambda route: route.abort())
         urls = {prefix + endpoint + "?uid=42&region=fixture": body for endpoint, body in bodies.items()}
         if roster_only:
             urls = {prefix + "npc/basic?uid=43&region=fixture": {"nap_list": [{"name": "Other planet"}]},
@@ -192,7 +205,8 @@ async def browser_specimen():
         html = '<meta charset="utf-8"><script>' + ";".join("fetch(" + json.dumps(url) + ")" for url in urls) + "</script>"
         if displayed_uid is not None:
             html += (f'<div class="record-page"><span class="uid-value">UID：{displayed_uid}</span><section><div class="neighbors">'
-                     '<div class="neighbor"><span class="neighbor-name">Vale</span></div>'
+                     '<div class="neighbor"><img class="neighbor-avatar" src="https://example.test/vale.png?size=80">'
+                     '<span class="neighbor-name">Vale</span></div>'
                      '<div hidden class="neighbor"><span class="neighbor-name">Hidden</span></div></div></section></div>')
         await page.route(CARD_PAGE, lambda route: route.fulfill(body=html, content_type="text/html"))
 
@@ -223,7 +237,7 @@ async def browser_specimen():
             assert await collect(path, channel, True, page_url=CARD_PAGE, fixture=display_fixture)
             snapshot = Journal(path / "companion.sqlite3").latest("42", "fixture")
             if selected_uid == "42":
-                assert snapshot["facts"]["neighbors"]["entries"] == [{"name": "Vale"}]
+                assert snapshot["facts"]["neighbors"]["entries"] == [{"name": "Vale", "favor_level": 3}]
                 assert "neighbors" not in local_card(path, "42", "fixture").projected_facts()
                 selected = local_card(path, "42", "fixture", roster=True)
                 async def refresh_display(*args, **kwargs):

@@ -60,15 +60,39 @@ def roster_names(roster: dict) -> tuple[dict[str, str], int]:
     return names, max(unnamed, count(roster.get("unnamed_rows")) or 0)
 
 
+def favor_levels(roster: dict) -> dict[str, int]:
+    """Keep only unambiguous names with a reported Planet Card favor level."""
+    levels = {}
+    seen = set()
+    for row in roster.get("entries", []):
+        if not isinstance(row, dict):
+            continue
+        name = row.get("npc_name") or row.get("name")
+        if not isinstance(name, str) or not name.strip():
+            continue
+        key = name.strip().casefold()
+        level = row.get("favor_level")
+        if key in seen:
+            levels.pop(key, None)
+        elif type(level) is int and level >= 0:
+            levels[key] = level
+        seen.add(key)
+    return levels
+
+
 def compare_rosters(earlier: dict, latest: dict) -> dict:
     """Compare displayed names independently of rows whose identity the card omitted."""
     before, old_unnamed = roster_names(earlier["facts"]["neighbors"])
     after, new_unnamed = roster_names(latest["facts"]["neighbors"])
+    old_levels = favor_levels(earlier["facts"]["neighbors"])
+    new_levels = favor_levels(latest["facts"]["neighbors"])
     return {"status": "compared", "compared_with": earlier["observed_at"], "observed_at": latest["observed_at"],
             "newly_listed": [after[k] for k in sorted(after.keys() - before.keys())],
             "no_longer_listed": [before[k] for k in sorted(before.keys() - after.keys())],
             "earlier_unnamed_rows": old_unnamed, "latest_unnamed_rows": new_unnamed,
-            "coverage": "Changes in displayed names on two Planet Cards. Actual move-in and move-out dates are unknown."}
+            "favor_level_changes": [{"name": after[k], "before": old_levels[k], "after": new_levels[k]}
+                                    for k in sorted(old_levels.keys() & new_levels.keys()) if old_levels[k] != new_levels[k]],
+            "coverage": "Favor changes require levels on both cards for the same name. Actual move dates are unknown."}
 
 
 def plan(latest: list[dict], roster: dict, candidates: list[str] | None, since: datetime | None,
@@ -88,9 +112,12 @@ def plan(latest: list[dict], roster: dict, candidates: list[str] | None, since: 
             by_name.setdefault(name.strip().casefold(), name.strip())
     options = []
     already_visited = []
+    levels = favor_levels(roster) if candidates is None else {}
     for key, name in by_name.items():
         last = records.get(key)
         row = {"name": name, "last_reported_visit": last}
+        if key in levels:
+            row["favor_level"] = levels[key]
         if last and since is not None and datetime.fromisoformat(last["visited_at"]) >= since:
             already_visited.append(row)
         else:
@@ -103,7 +130,7 @@ def plan(latest: list[dict], roster: dict, candidates: list[str] | None, since: 
             "since": since.isoformat() if since else None, "suggestions": options[:limit], "eligible_count": len(options),
             "already_visited_since": already_visited[:limit], "already_visited_count": len(already_visited),
             "coverage": "Visits are player reports matched by name on this planet. Check presence in game. "
-                        "A missing report leaves the actual visit unknown. Bond, gift eligibility and reset time are unknown."}
+                        "Favor levels are dated Planet Card readings. Today's visits, gift eligibility and encounters require confirmation."}
 
 
 def round_names(itinerary: dict, birthdays: dict | None) -> tuple[list[str], list[str]]:
@@ -142,6 +169,8 @@ def first_visit(itinerary: dict) -> dict | None:
     stamp = (stop["last_reported_visit"] or {}).get("visited_at")
     reason = (f"The last visit you recorded for {stop['name']} was {stamp}."
               if stamp else f"Your dated roster includes {stop['name']}, and your journal has no visit recorded for them.")
+    if "favor_level" in stop:
+        reason += f" The Planet Card reported favor level {stop['favor_level']}."
     return {"action": f"Look for {stop['name']} for a Neighbor visit.", "reason": reason,
             "source": itinerary["candidate_source"], "neighbor": stop["name"],
             "roster_observed_at": itinerary["roster_observed_at"], "last_reported_visit_at": stamp}
