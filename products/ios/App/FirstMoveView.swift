@@ -405,7 +405,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                         }
                     }
                     NavigationLink("Plan Neighbor visits") {
-                        NeighborRoundView(card: card, journal: goals, scope: saved.scope) { updated in
+                        NeighborRoundView(card: card, journal: goals, scope: saved.scope, sample: sample) { updated in
                             self.saved?.plan = updated
                         }
                     }

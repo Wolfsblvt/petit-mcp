@@ -146,6 +146,36 @@ final class NeighborGuideTests: XCTestCase {
         await session.close()
     }
 
+    func testBirthdayWeekPacksTheEarlierGiftFirstEvenAfterAVisit() async throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-birthdays", withExtension: "json", subdirectory: "Fixtures"))
+        let examples = try NeighborGuide.sampleVisits(from: Data(contentsOf: url))
+        let dates = #"""
+        [
+          {"kind":"neighbor","id":"neighbor.1","slug":"orchard-friend","name":{"eng":"Orchard Friend"},"birthday":{"value":{"month":12,"day":31}}},
+          {"kind":"neighbor","id":"neighbor.2","slug":"cove-friend","name":{"eng":"Cove Friend"},"birthday":{"value":{"month":1,"day":2}}}
+        ]
+        """#
+        let calendar = try JSONDecoder().decode(NeighborGuide.BirthdayCalendar.self, from: Data(dates.utf8))
+        let date = try XCTUnwrap(NeighborGuide.BirthdayCalendar.gameDate("2026-12-31"))
+        let roster = ResidentRoster(names: ["Cove Friend", "Orchard Friend", "orchard-friend"], unnamedCount: 0)
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: PlanetReading.Role(uid: "7", server: "sample"))
+        let cove = try XCTUnwrap(examples.first { $0.neighbor.title == "Cove Friend" })
+        let orchard = try XCTUnwrap(examples.first { $0.neighbor.title == "Orchard Friend" })
+        let later = try await journal.planGiftVisit(cove, giftID: "crop.1", in: scope)
+        let first = try await journal.planGiftVisit(orchard, giftID: "crop.1", in: scope)
+        _ = try await journal.countIngredient(goalID: first.id, itemID: "crop.1", quantity: 1, in: scope)
+        let plan = try await journal.setVisited(true, name: "Orchard Friend", in: scope)
+        let week = calendar.week(starting: date, roster: roster, plan: plan)
+        XCTAssertEqual(week.giftGoalIDs, [first.id, later.id])
+        let check = plan.packRecipes([], giftGoals: week.giftGoalIDs)
+        XCTAssertFalse(check.covered)
+        XCTAssertTrue(check.nextAction.contains("Cove Friend"), check.nextAction)
+        let completed = try await journal.setCompleted(true, id: first.id, in: scope)
+        XCTAssertEqual(calendar.week(starting: date, roster: roster, plan: completed).giftGoalIDs, [later.id])
+        XCTAssertEqual(completed.cropBag.first?.quantity, 1)
+    }
+
     func testCalendarUsesGameDatesAndDoesNotInventLeapBirthdays() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [GiftCatalogue.self]
@@ -184,20 +214,25 @@ final class NeighborGuideTests: XCTestCase {
             XCTAssertTrue(result.contains(expected), result)
         }
         XCTAssertFalse(result.contains("Birthday stop"))
+        XCTAssertTrue(result.contains("Pear Lantern: 0 of 1 allocated."), result)
+        _ = try await journal.countIngredient(goalID: goal.id, itemID: "sample.1", quantity: 1, in: scope)
         let today = #"{"starting":"2027-01-02"}"#
         let first = try await tools.perform("plan_resident_birthdays", argumentsJSON: today)
+        XCTAssertTrue(first.contains("Pear Lantern: 1 of 1 allocated."), first)
         XCTAssertTrue(first.contains("Birthday stop for 2027-01-02: Orchard Friend"), first)
         try await journal.setVisited(true, name: "Orchard Friend", in: scope)
         let visited = try await tools.perform("plan_resident_birthdays", argumentsJSON: today)
         XCTAssertFalse(visited.contains("Birthday stop"))
         XCTAssertTrue(visited.contains("Visited today by the device calendar"), visited)
         XCTAssertTrue(visited.contains("Bring Pear Lantern"), visited)
+        XCTAssertTrue(visited.contains("Pear Lantern: 1 of 1 allocated."), visited)
         try await journal.setVisited(false, name: "Orchard Friend", in: scope)
         let reversed = try await tools.perform("plan_resident_birthdays", argumentsJSON: today)
         XCTAssertEqual(first, reversed)
         _ = try await journal.setCompleted(true, id: goal.id, in: scope)
         let refreshed = try await tools.perform("plan_resident_birthdays", argumentsJSON: args)
         XCTAssertFalse(refreshed.contains("Bring Pear Lantern"))
+        XCTAssertFalse(refreshed.contains("allocated."))
         await session.close()
     }
 

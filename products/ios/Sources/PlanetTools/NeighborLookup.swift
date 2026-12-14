@@ -3,7 +3,7 @@ import PlanetCore
 
 enum NeighborLookup {
     static let birthdays = Tool(name: "plan_resident_birthdays", title: "Who has a birthday this week?",
-        description: "Match this planet’s dated roster against the public English Neighbor calendar for seven days starting on the player's in-game date. Include saved gift plans and device-day visit reports for the starting date.",
+        description: "Match this planet’s dated roster to the public English birthday calendar for seven days from the in-game date. Check the week's open gifts together against recorded counts and show device-day visits for the starting date.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["starting"],
                       "properties": ["starting": ["type": "string", "format": "date", "description": "YYYY-MM-DD in game"]]],
         annotations: .init(readOnlyHint: true, openWorldHint: true))
@@ -31,6 +31,11 @@ enum NeighborLookup {
                 lines.append("Visited today by the device calendar. Gift delivery is unknown.")
             }
             if let gift = day.gift { lines.append("Saved plan: " + gift.packingNote) }
+        }
+        let gifts = week.giftGoalIDs
+        if !gifts.isEmpty {
+            lines.append("This week’s open birthday gifts only, in date order. No items deducted.")
+            lines.append(plan.packRecipes([], giftGoals: gifts).report)
         }
         lines += week.gaps
         lines.append("Check presence and gift availability in game. Use lookup_neighbor_gifts for gift ideas.")

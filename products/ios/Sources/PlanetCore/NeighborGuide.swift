@@ -145,7 +145,8 @@ public struct NeighborGuide: Sendable {
         public struct Occasion: Identifiable, Sendable {
             public let neighbor: Neighbor
             public let date: String
-            public let gift: SavedGiftVisit?
+            fileprivate let giftGoal: PlayGoal?
+            public var gift: SavedGiftVisit? { giftGoal?.giftVisit }
             /// Only a birthday on the selected game day can be the next birthday stop.
             public let visit: NeighborRound.Stop?
             public var id: String { neighbor.id }
@@ -155,6 +156,9 @@ public struct NeighborGuide: Sendable {
             public let occasions: [Occasion]
             public let gaps: [String]
             public var nextVisit: Occasion? { occasions.first { $0.visit?.visitedToday == false } }
+
+            /// A reported visit does not establish gift delivery. Pack open gifts in calendar order.
+            public var giftGoalIDs: [UUID] { occasions.compactMap { $0.giftGoal?.id } }
         }
 
         private static var dayFormat: DateFormatter {
@@ -196,9 +200,14 @@ public struct NeighborGuide: Sendable {
                 if let date = days.first(where: { calendar.component(.month, from: $0) == birthday.month &&
                                                    calendar.component(.day, from: $0) == birthday.day }) {
                     let neighbor = Neighbor(id: row.id, slug: row.slug, name: row.name)
+                    // A display name and its catalogue alias can point at the same birthday.
+                    guard !occasions.contains(where: { $0.id == neighbor.id }) else { continue }
                     let gifts = plan.goals.filter { !$0.completed && $0.giftVisit?.neighborSlug == row.slug }
+                    if gifts.count > 1 {
+                        gaps.append(name + " · several open gift plans. Choose one before packing.")
+                    }
                     occasions.append(.init(neighbor: neighbor, date: format.string(from: date),
-                                            gift: gifts.count == 1 ? gifts.first?.giftVisit : nil,
+                                            giftGoal: gifts.count == 1 ? gifts.first : nil,
                                             visit: calendar.isDate(date, inSameDayAs: start) ? stop : nil))
                 }
             }

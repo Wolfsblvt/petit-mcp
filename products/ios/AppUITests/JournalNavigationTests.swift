@@ -1565,6 +1565,40 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Saved for this visit: Pear Lantern"].waitForExistence(timeout: 5))
     }
 
+    func testChooseABirthdayGiftAndCheckTheCountWithoutLeavingTheWeek() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        openSamplePlanet(in: app)
+        openJournalRow("Resident roster", in: app)
+        openJournalRow("Resident birthdays", in: app)
+        let birthday = app.buttons["2026-01-05 · Orchard Friend"]
+        XCTAssertTrue(birthday.waitForExistence(timeout: 10))
+        birthday.tap()
+        let choice = app.buttons["gift-choice"]
+        XCTAssertTrue(choice.waitForExistence(timeout: 5))
+        choice.tap()
+        app.buttons["Wheat · Loved"].tap()
+        app.buttons["Save gift visit"].tap()
+        XCTAssertTrue(app.staticTexts["Saved for this visit: Wheat"].waitForExistence(timeout: 5))
+        goBack(in: app)
+        let bag = app.buttons["Check birthday gifts in my bag"]
+        XCTAssertTrue(birthday.waitForExistence(timeout: 5))
+        openJournalRow("Check birthday gifts in my bag", in: app)
+        let wheat = app.buttons["ingredient-crop.1"]
+        XCTAssertTrue(wheat.waitForExistence(timeout: 5))
+        if !wheat.isHittable { app.swipeUp() }
+        wheat.tap()
+        let units = app.textFields["Units counted"]
+        units.tap()
+        units.typeText("1")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(units.waitForNonExistence(timeout: 5))
+        goBack(in: app)
+        XCTAssertTrue(bag.waitForExistence(timeout: 5))
+        let ready = NSPredicate(format: "label BEGINSWITH %@", "Recorded counts cover 1 × Wheat for Orchard Friend.")
+        XCTAssertTrue(app.staticTexts.matching(ready).firstMatch.waitForExistence(timeout: 5))
+    }
+
     func testReadNamedAndUnnamedResidentsFromTheDatedSampleCard() {
         let app = XCUIApplication()
         app.launch()
@@ -1583,7 +1617,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Find Neighbor"].isEnabled)
         goBack(in: app)
         app.buttons["Resident birthdays"].tap()
-        XCTAssertTrue(app.staticTexts["2026-01-05 · Orchard Friend"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["2026-01-05 · Orchard Friend"].waitForExistence(timeout: 5))
         let stop = app.staticTexts["Birthday stop · Orchard Friend"]
         XCTAssertTrue(stop.exists)
         app.buttons["Mark Orchard Friend visited today"].tap()

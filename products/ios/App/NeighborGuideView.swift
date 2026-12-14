@@ -101,6 +101,7 @@ struct ResidentBirthdayView: View {
     @State private var saving = false
     @State private var date: Date?
     @State private var guide: NeighborGuide.BirthdayCalendar?
+    @State private var examples: [NeighborGuide.Visit] = []
     @State private var plan: PlayGoals?
     @State private var failure: String?
     @State private var attempt = 0
@@ -113,10 +114,14 @@ struct ResidentBirthdayView: View {
         .task(id: attempt) {
             failure = nil
             do {
-                plan = try await journal.read(scope)
+                let latest = try await journal.read(scope)
+                if let plan, plan != latest { changed(latest) }
+                plan = latest
                 guard guide == nil else { return }
                 if sample {
-                    guide = try JSONDecoder().decode(NeighborGuide.BirthdayCalendar.self, from: sampleCalendar())
+                    let data = try sampleCalendar()
+                    examples = try NeighborGuide.sampleVisits(from: data)
+                    guide = try JSONDecoder().decode(NeighborGuide.BirthdayCalendar.self, from: data)
                 } else { guide = try await NeighborGuide.shared.birthdays() }
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }
@@ -148,12 +153,13 @@ struct ResidentBirthdayView: View {
                     if week.occasions.isEmpty { Text("No confirmed birthdays in this week.") }
                     ForEach(week.occasions) { day in
                         let title = day.date + " · " + day.neighbor.title
-                        if sample { Text(title) }
-                        else {
+                        let example = examples.first { $0.neighbor.id == day.id }
+                        if !sample || example != nil {
                             NavigationLink(title) {
-                                NeighborGiftView(neighbor: day.neighbor, journal: journal, scope: scope, sample: sample)
+                                NeighborGiftView(neighbor: day.neighbor, journal: journal, scope: scope,
+                                                 sample: sample, example: example)
                             }
-                        }
+                        } else { Text(title) }
                         if let gift = day.gift { Text(gift.packingNote).foregroundStyle(.secondary) }
                         if let stop = day.visit {
                             if stop.visitedToday { Text("Visited today").foregroundStyle(.secondary) }
@@ -167,6 +173,22 @@ struct ResidentBirthdayView: View {
                     Text("\(card.source) · \(card.observedAt.formatted())\nCheck presence and gift availability in game.")
                     if week.occasions.contains(where: { $0.visit != nil }) {
                         Text("Visits follow today on this device. Marking a visit leaves gift plans open.")
+                    }
+                }
+                let gifts = week.giftGoalIDs
+                if let first = gifts.first {
+                    Section {
+                        Text(plan.packRecipes([], giftGoals: gifts).nextAction)
+                        NavigationLink("Check birthday gifts in my bag") {
+                            RecipeBagView(goalID: first, journal: journal, scope: scope, sample: sample,
+                                          countsChanged: { updated in
+                                              self.plan = updated
+                                              changed(updated)
+                                          }, include: Array(gifts.dropFirst()))
+                        }
+                        .disabled(saving)
+                    } header: { Text("Pack for the week") } footer: {
+                        Text("Counts one gift per open birthday plan in date order. Visits don’t confirm delivery. Your counts stay unchanged.")
                     }
                 }
                 if !week.gaps.isEmpty {
