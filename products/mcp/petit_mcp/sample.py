@@ -1,6 +1,7 @@
 """A disposable player journal for trying the ordinary planner before connecting a planet."""
 
 from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import UTC, datetime, timedelta
 import json
 import os
@@ -10,6 +11,8 @@ from tempfile import TemporaryDirectory
 from .collection import CollectionEntry
 from .journal import Journal
 from .planning import PlayPreferences
+
+sample_active = ContextVar("sample_active", default=False)
 
 
 def _populate(directory: Path) -> None:
@@ -47,10 +50,12 @@ def temporary_planet():
         _populate(Path(directory))
         previous = os.environ.get("PETIT_STATE_DIR")
         connection = os.environ.pop("PETIT_HOYOLAB_SESSION", None)
+        token = sample_active.set(True)
         try:
             os.environ["PETIT_STATE_DIR"] = directory
             yield
         finally:
+            sample_active.reset(token)
             if previous is None:
                 del os.environ["PETIT_STATE_DIR"]
             else:

@@ -224,6 +224,14 @@ to the full path of companion.py and the second to serve. For example:
   command: D:\Petit Planet\Runtime\python.exe
   arguments: ["D:\\Petit Planet\\companion.py", "serve"]
 
+To try a fictional journal first, add "--sample" after "serve" and restart:
+
+  arguments: ["D:\\Petit Planet\\companion.py", "serve", "--sample"]
+
+Ask "Who pays at least 20 for Wheat? Give me a backup too." The visit codes
+are fictional. Practice edits disappear when the server stops. Remove
+"--sample" and restart to use your own Player folder.
+
 Ask "What should I do first on my planet?" To update the readings, ask the
 assistant to refresh your player data or open Connect Petit Planet again.
 A ChatGPT web or mobile connection requires an authenticated remote service.

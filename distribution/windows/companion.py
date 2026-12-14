@@ -78,8 +78,8 @@ def main():
     if len(sys.argv) < 2 or sys.argv[1] not in {"connect", "refresh", "serve", "share"}:
         raise SystemExit("Choose connect, refresh, serve, share, plan --help, collector --help or export-readings --help.")
     operation = sys.argv[1]
-    if operation != "share" and len(sys.argv) != 2:
-        raise SystemExit("Additional options are available for share, plan and collector.")
+    if operation not in {"share", "serve"} and len(sys.argv) != 2:
+        raise SystemExit("Additional options are available for share, serve, plan and collector.")
     os.environ["PETIT_STATE_DIR"] = str(directory)
     if operation == "share":
         from petit_mcp.share import main as share
@@ -88,8 +88,8 @@ def main():
         share()
         return
     if operation == "serve":
-        from petit_mcp.server import main as serve
-        serve()
+        from petit_mcp.stdio import main as serve
+        serve(sys.argv[2:])
         return
     from petit_mcp.connect import main as collect
     print(f"Your private player folder: {directory}", flush=True)

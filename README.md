@@ -70,7 +70,9 @@ To use the terminal planner’s journal with an assistant, add this configuratio
 }
 ```
 
-Try **“I have 15 minutes. What should I do first? What if I bake first instead?”** Ask about a crop or recipe to look up reference data from [Miracle Parade](https://miracleparade.com).
+To practice first, append `"--sample"` after `"petit-mcp"` in the arguments. Restart the server and ask **“I have 15 minutes. What should I do first? What if I bake first instead?”** The sample has two goals, fictional buyers and a new Neighbor. Your practice edits disappear when the server stops. Remove `"--sample"` and restart to use your own journal.
+
+Ask about a crop or recipe to look up reference data from [Miracle Parade](https://miracleparade.com).
 
 For **ChatGPT web or mobile**, the development route requires your own authenticated remote MCP server. In a compatible client, the play card lets you try different priorities, time budgets and harvest sales. [Preview the card and set up a private connection](docs/private-origin.md#read-a-play-plan).
 

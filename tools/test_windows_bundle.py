@@ -136,6 +136,7 @@ if __name__ == "__main__":
         assert (Path(state) / "companion.sqlite3").is_file()
     os.environ["PETIT_TEST_WINDOWS_ENTRY"] = str(entry)
     suite = unittest.defaultTestLoader.discover(str(tests), pattern="test_player_journey.py")
+    suite.addTests(unittest.defaultTestLoader.discover(str(tests), pattern="test_sample_mcp.py"))
     if not unittest.TextTestRunner().run(suite).wasSuccessful():
         raise SystemExit(1)
     asyncio.run(runpy.run_path(str(tests / "test_connector.py"))["browser_specimen"]())

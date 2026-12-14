@@ -11,6 +11,7 @@ on:
       - 'tests/test_connector.py'
       - 'tests/test_play_plan_view.py'
       - 'tests/test_player_journey.py'
+      - 'tests/test_sample_mcp.py'
       - 'pyproject.toml'
       - 'uv.lock'
   pull_request:
@@ -22,6 +23,7 @@ on:
       - 'tests/test_connector.py'
       - 'tests/test_play_plan_view.py'
       - 'tests/test_player_journey.py'
+      - 'tests/test_sample_mcp.py'
       - 'pyproject.toml'
       - 'uv.lock'
 

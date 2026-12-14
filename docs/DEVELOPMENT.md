@@ -8,6 +8,8 @@ Start with [a first visit in the iPhone simulator](planet-journal/README.md#try-
 
 Install [uv](https://docs.astral.sh/uv/) and Python 3.12 or newer. From the repository root run `uv sync --locked`. Use `uv run petit-mcp` to start the MCP stdio server. It waits for a client on standard input. Point your MCP client at the absolute checkout directory using the example in the README.
 
+For a practice connection, have your client run `uv run --locked petit-mcp --sample`. The client should show **Petit Planet (sample)** on initialization. Ask “What changed since yesterday?” or “Who pays at least 20 for Wheat? Give me a backup too.” The sample has a new Neighbor named Dawn and two fictional buyers offering 22 and 20. The account refresh tool is absent. Edits last for one server process, so a client that starts a new process for every question will reset your practice journal between questions. Restart without `--sample` to return to your own data.
+
 Run `uv run python -m unittest discover -s tests` for the offline suite, including a real MCP client session. Run `uv build` to create the wheel and source distribution. For the end-to-end optional browser connector specimen, install the browser extra and Microsoft Edge, then run `uv run --extra browser python tests/test_connector.py`. That test uses a dedicated temporary profile and synthetic shop response.
 
 ## Private player data
