@@ -353,20 +353,20 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Transfer play plan"].tap()
         XCTAssertTrue(app.buttons["Export this planet’s readings to Files"].waitForExistence(timeout: 5))
 
-        func searchForOrchard() {
-            openJournalRow("Find saved goals", in: app)
+        func searchField() -> XCUIElement {
             let field = app.searchFields.firstMatch
             if !field.isHittable, app.buttons["Search"].exists { app.buttons["Search"].tap() }
-            guard field.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
-            field.tap()
-            field.typeText("orchard visit\n")
+            XCTAssertTrue(field.waitForExistence(timeout: 5), app.debugDescription)
+            return field
         }
         app.terminate()
+        app.launchEnvironment["JOURNAL_TEST_FIND_GOALS"] = "  orchard visit  "
         app.launch()
-        searchForOrchard()
+        app.launchEnvironment.removeValue(forKey: "JOURNAL_TEST_FIND_GOALS")
         let result = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
             "Planet 1 · fixture · Files", "Visit the test orchard")).firstMatch
         guard result.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        XCTAssertEqual(searchField().value as? String, "orchard visit")
         openJournalRow("Ask about this goal", in: app)
         let offline = app.buttons["Check this goal offline"]
         XCTAssertTrue(offline.waitForExistence(timeout: 10), app.debugDescription)
@@ -417,7 +417,10 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.staticTexts["No readings saved on this device."].waitForExistence(timeout: 10))
         XCTAssertFalse(planet.exists)
-        searchForOrchard()
+        openJournalRow("Find saved goals", in: app)
+        let field = searchField()
+        field.tap()
+        field.typeText("orchard visit\n")
         XCTAssertTrue(app.staticTexts["No matching goals on this device. Try fewer words."].waitForExistence(timeout: 10))
         XCTAssertFalse(result.exists)
     }

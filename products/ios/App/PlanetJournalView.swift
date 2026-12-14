@@ -152,6 +152,8 @@ struct PlanetJournalView: View {
                 switch destination {
                 case .firstMove(let minutes):
                     FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial, minutes: minutes)
+                case .findGoals(let query):
+                    SavedGoalSearch(files: journal, cards: cardJournal, planets: planets, query: query)
                 case .shop(let end):
                     HomeShopView(reminderEnd: end)
                 case nil:
@@ -218,6 +220,11 @@ struct PlanetJournalView: View {
                     if loading, let time = ProcessInfo.processInfo.environment["JOURNAL_TEST_FIRST_MOVE"] {
                         var intent = PlanFirstMoveIntent()
                         intent.minutes = Int(time)
+                        _ = try await intent.perform()
+                    }
+                    if loading, let query = ProcessInfo.processInfo.environment["JOURNAL_TEST_FIND_GOALS"] {
+                        var intent = FindSavedGoalsIntent()
+                        intent.query = query
                         _ = try await intent.perform()
                     }
                     if loading, let end = ProcessInfo.processInfo.environment["JOURNAL_TEST_SHOP_REMINDER"],
@@ -360,10 +367,17 @@ private struct SavedGoalSearch: View {
     let files: DeviceJournal
     let cards: DeviceJournal
     let planets: [FirstMoveView.Planet]
-    @State private var query = ""
+    @State private var query: String
     @State private var sources: [PlayGoalScope: FirstMoveView.Planet] = [:]
     @State private var matches: [SavedGoalMatch]?
     @State private var failed = false
+
+    init(files: DeviceJournal, cards: DeviceJournal, planets: [FirstMoveView.Planet], query: String = "") {
+        self.files = files
+        self.cards = cards
+        self.planets = planets
+        _query = State(initialValue: query)
+    }
 
     @ViewBuilder private func destination(for match: SavedGoalMatch, action: SavedGoalAction) -> some View {
         if let planet = sources[match.scope] {

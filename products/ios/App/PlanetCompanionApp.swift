@@ -19,6 +19,7 @@ struct PlanetCompanionApp: App {
 final class JournalRequest: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
     enum Destination: Equatable {
         case firstMove(String)
+        case findGoals(String)
         case shop(reminderEnd: Date?)
     }
 
@@ -67,6 +68,23 @@ struct PlanFirstMoveIntent: AppIntent {
     }
 }
 
+struct FindSavedGoalsIntent: AppIntent {
+    static var title: LocalizedStringResource = "Find Saved Goals"
+    static var description = IntentDescription("Search your plans on this device. Leave the search empty to see recent bookmarks first.")
+    static var openAppWhenRun: Bool { true }
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { .foreground(.immediate) }
+
+    @Parameter(title: "Words to find")
+    var query: String?
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        JournalRequest.shared.pending = .findGoals(query?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+        return .result()
+    }
+}
+
 struct PlanetJournalShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -77,6 +95,15 @@ struct PlanetJournalShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Plan My First Move",
             systemImageName: "list.bullet.clipboard"
+        )
+        AppShortcut(
+            intent: FindSavedGoalsIntent(),
+            phrases: [
+                "Find my saved goals in \(.applicationName)",
+                "Where did I leave off in \(.applicationName)"
+            ],
+            shortTitle: "Find Saved Goals",
+            systemImageName: "magnifyingglass"
         )
     }
 }

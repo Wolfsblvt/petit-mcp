@@ -54,6 +54,8 @@ Finish the first goal directly from its recommendation. With a time budget, the 
 
 Forgot which planet you were working on? Tap **Find saved goals** on the journal home screen. Search for a few words such as “corner lamp” across your device plan and every saved planet. Recent bookmarks come first. You can also find completed goals and ones you put away. Check the planet, region and **Files** or **Planet Card** label before you tap a result. It opens the goal in that plan, even when another plan has a copy. Search works offline and leaves your first-move selection alone.
 
+In **Shortcuts**, choose **Planet Journal → Find Saved Goals**. Leave **Words to find** empty to pick up a recent bookmark, or enter a clue like `Wheat`. You can edit the search when the journal opens. If you’re in the middle of an edit, finish it and return to the journal home screen to see the results. Only the latest shortcut or reminder waits there.
+
 Ready to pick it up? Tap **Try first in a new visit** under an open result. You can also start a visit from the latest bookmark, a single open match in your play plan or a journal answer that links to an open goal. The visit starts from the saved plan. A previous visit’s skips and temporary times stay with that visit.
 
 If the goal needs an estimate or won’t fit, tap **Try a different time** beside the explanation. To undo the choice, tap **First choice** and then **Use usual goal order**. Trying the goal leaves its saved priority and estimate alone.
