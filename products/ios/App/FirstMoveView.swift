@@ -137,7 +137,7 @@ private struct FirstMoveDetails<Controls: View>: View {
     @State private var firstGoalID: UUID?
     @State private var choosingFirst = false
     @State private var estimates: [UUID: Int] = [:]
-    @State private var estimating: PlayGoal?
+    @State private var estimating: (goal: PlayGoal, resume: Bool)?
     @State private var duration = ""
     @State private var editing: PlayGoal?
     @State private var finished: (goal: PlayGoal, before: String, after: String)?
@@ -172,7 +172,7 @@ private struct FirstMoveDetails<Controls: View>: View {
     private func tryEstimate(_ goal: PlayGoal) -> some View {
         Button {
             duration = ""
-            estimating = goal
+            estimating = (goal, false)
         } label: {
             if let minutes = estimates[goal.id] {
                 Text("This visit only · \(minutes) min")
@@ -223,6 +223,31 @@ private struct FirstMoveDetails<Controls: View>: View {
         }
     }
 
+    @ViewBuilder private func resumeBookmark(in visit: PlayGoals, agenda: PlayAgenda) -> some View {
+        if let offer = visit.bookmarkOffer(in: agenda, preferring: firstGoalID) {
+            Button {
+                if offer.needsTime {
+                    duration = ""
+                    estimating = (offer.goal, true)
+                } else {
+                    firstGoalID = offer.goal.id
+                    choosingFirst = false
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text((offer.needsTime ? "Try a time for “" : "Resume “") + offer.goal.title + "”")
+                    Text(offer.bookmark.text).foregroundStyle(.primary).lineLimit(3)
+                    Text("Bookmarked \(offer.bookmark.savedAt.formatted(date: .abbreviated, time: .omitted))")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Text(offer.preview).font(.footnote).foregroundStyle(.secondary)
+                }.multilineTextAlignment(.leading)
+            }
+            .accessibilityIdentifier("resume-bookmark")
+            .accessibilityHint("Tries this goal first for this visit only.")
+            .disabled(updating)
+        }
+    }
+
     @ViewBuilder private func collectionChoice(in saved: Visit) -> some View {
         let usual = saved.plan.collectionFocus ?? .nearestFinish
         if visitFocus != nil {
@@ -258,6 +283,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     firstChoice(in: visit, agenda: agenda)
+                    if !choosingFirst { resumeBookmark(in: visit, agenda: agenda) }
                     let lead = shop?.watchLead(at: now, minutes: Int(visitMinutes) ?? saved.plan.minutes, agenda: agenda)
                     if let lead { priceTargets(saved, at: now, lead: lead) }
                     let focus = visitFocus ?? saved.plan.collectionFocus ?? .nearestFinish
@@ -454,16 +480,25 @@ private struct FirstMoveDetails<Controls: View>: View {
         }
         .alert("Time for this visit", isPresented: Binding(get: { estimating != nil }, set: {
             if !$0 { estimating = nil }
-        }), presenting: estimating) { goal in
+        }), presenting: estimating) { choice in
+            let limit = choice.resume ? (minutes ?? 1440) : 1440
+            let entered = Int(duration) ?? 0
             TextField("Minutes for this goal", text: $duration).keyboardType(.numberPad)
-            Button("Try estimate") { estimates[goal.id] = Int(duration) }
-                .disabled(!(1...1440).contains(Int(duration) ?? 0))
-            if estimates[goal.id] != nil {
-                Button("Use saved time") { estimates[goal.id] = nil }
+            Button(choice.resume ? "Try first" : "Try estimate") {
+                estimates[choice.goal.id] = Int(duration)
+                if choice.resume { firstGoalID = choice.goal.id }
+            }
+            .disabled(entered < 1 || entered > limit)
+            if !choice.resume, estimates[choice.goal.id] != nil {
+                Button("Use saved time") { estimates[choice.goal.id] = nil }
             }
             Button("Cancel", role: .cancel) {}
-        } message: { goal in
-            Text("Enter 1 to 1440 minutes for “\(goal.title)”. Your saved plan stays the same.")
+        } message: { choice in
+            if choice.resume, let minutes {
+                Text("How many of your \(minutes) minutes can you spend on “\(choice.goal.title)”? This tries it first without changing the saved plan.")
+            } else {
+                Text("Enter 1 to 1440 minutes for “\(choice.goal.title)”. Your saved plan stays the same.")
+            }
         }
         .alert("Couldn’t update this goal", isPresented: $changeFailed) {
             Button("Reload plan") { attempt += 1 }

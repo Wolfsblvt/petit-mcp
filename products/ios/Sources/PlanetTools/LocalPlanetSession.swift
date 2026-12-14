@@ -848,11 +848,16 @@ public struct LocalPlanetSession: Sendable {
                 wantedCategory = plan.nextWanted(for: collection)?.category
                 var moves = Self.firstMoves(plan: plan, agenda: agenda, visit: collection, focus: focus, rosterCard: rosterCard)
                 if let notice = agenda.firstChoiceNotice(first) { moves.append(notice) }
+                let offer = plan.bookmarkOffer(in: agenda, preferring: first)
+                if let offer, !agenda.selected.contains(where: { $0.id == offer.goal.id }) {
+                    moves.append("Resume “\(offer.goal.title)”? " + offer.preview + PlayGoalTools.playerNotes(offer.goal))
+                    linkedGoal = offer.goal
+                }
                 if !agenda.skipped.isEmpty { moves.append("Skipped this visit: " + agenda.skipped.map(\.title).joined(separator: ", ")) }
                 if !agenda.needsEstimate.isEmpty { moves.append("Needs an estimate: " + agenda.needsEstimate.map(\.title).joined(separator: ", ")) }
                 if !agenda.outsideBudget.isEmpty { moves.append("Outside this budget: " + agenda.outsideBudget.map(\.title).joined(separator: ", ")) }
                 if let budget = minutes ?? plan.minutes {
-                    for goal in agenda.outsideBudget where (goal.minutes ?? .max) <= budget {
+                    for goal in agenda.outsideBudget where goal.id != offer?.goal.id && (goal.minutes ?? .max) <= budget {
                         if let preview = plan.firstChoicePreview(goal.id, in: agenda) {
                             moves.append("Start with “\(goal.title)”? " + preview)
                         }

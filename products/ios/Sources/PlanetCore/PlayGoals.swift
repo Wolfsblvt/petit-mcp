@@ -73,6 +73,11 @@ public struct PlayAgenda: Sendable {
 
     fileprivate var orderComparison: String?
 
+    /// The full visit time before subtracting scheduled goals. Nil means the player set no budget.
+    fileprivate var budget: Int? {
+        remainingMinutes.map { $0 + selected.compactMap(\.minutes).reduce(0, +) }
+    }
+
     /// Explain what the first choice changed or why it couldn't lead this visit.
     public func firstChoiceNotice(_ id: UUID?) -> String? {
         guard let id else { return nil }
@@ -164,6 +169,18 @@ public struct PlayGoals: Codable, Equatable, Sendable {
         findGoals().first { $0.bookmark != nil && !$0.completed }
     }
 
+    /// Offer a return to the newest open bookmark without overriding the player's visit choices.
+    public func bookmarkOffer(in agenda: PlayAgenda, preferring first: UUID? = nil)
+        -> (goal: PlayGoal, bookmark: PlayGoal.Bookmark, preview: String, needsTime: Bool)? {
+        guard !goals.contains(where: { $0.id == first && !$0.completed }),
+              let goal = latestOpenBookmark, let bookmark = goal.bookmark,
+              agenda.selected.first?.id != goal.id,
+              !agenda.skipped.contains(where: { $0.id == goal.id }),
+              let preview = firstChoicePreview(goal.id, in: agenda) else { return nil }
+        let needsTime = agenda.budget.map { (goal.minutes ?? .max) > $0 } ?? false
+        return (goal, bookmark, preview, needsTime)
+    }
+
     /// Project temporary durations into the planner and bag comparison without changing the journal.
     public func forVisit(estimates: [UUID: Int]) -> Self {
         guard !estimates.isEmpty else { return self }
@@ -189,8 +206,7 @@ public struct PlayGoals: Codable, Equatable, Sendable {
 
     /// Compare a new first choice with the visit on screen, including its temporary estimates and skips.
     public func firstChoicePreview(_ id: UUID, in current: PlayAgenda) -> String? {
-        let budget = current.remainingMinutes.map { $0 + current.selected.compactMap(\.minutes).reduce(0, +) }
-        let trial = schedule(budget: budget, skipping: Set(current.skipped.map(\.id)), firstGoalID: id,
+        let trial = schedule(budget: current.budget, skipping: Set(current.skipped.map(\.id)), firstGoalID: id,
                              includeExtensions: false)
         guard trial.selected.first?.id == id else { return trial.firstChoiceNotice(id) }
         return trial.compared(with: current, preview: true)

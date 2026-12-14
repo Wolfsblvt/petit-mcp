@@ -1066,6 +1066,24 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Save"].tap()
         XCTAssertTrue(app.buttons["Update bookmark"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.buttons["finish-first-goal"].label, "Finish and plan for 10 min")
+
+        let budget = app.textFields["Minutes for this visit"]
+        budget.tap()
+        budget.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2))
+        budget.typeText("4")
+        app.buttons["Done"].tap()
+        let resume = app.buttons["resume-bookmark"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 10))
+        XCTAssertTrue(resume.label.contains("Start by the pond"), resume.label)
+        resume.tap()
+        let dialog = app.alerts["Time for this visit"]
+        XCTAssertTrue(dialog.waitForExistence(timeout: 5))
+        dialog.textFields.firstMatch.tap()
+        dialog.textFields.firstMatch.typeText("3")
+        dialog.buttons["Try first"].tap()
+        XCTAssertTrue(app.buttons["finish-first-goal"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["finish-first-goal"].label, "Finish and plan for 1 min")
+        XCTAssertFalse(resume.exists)
         goBack(in: app)
         openJournalRow("Plan this planet visit", in: app)
         let latest = app.buttons["latest-bookmark"]
@@ -1074,6 +1092,7 @@ final class JournalNavigationTests: XCTestCase {
         latest.tap()
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         XCTAssertEqual(field.value as? String, "Start by the pond")
+        XCTAssertEqual(app.textFields["Estimated minutes (optional)"].value as? String, "5")
         XCTAssertEqual(app.textFields["Goal title"].value as? String, "Water the pear trees")
     }
 

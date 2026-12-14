@@ -29,6 +29,32 @@ final class PlayGoalTests: XCTestCase {
         XCTAssertEqual(reopened.latestOpenBookmark, pond)
     }
 
+    func testResumeOffersAChoiceWithoutSpendingTimeOrOverridingASkip() async throws {
+        let journal = PlayGoalJournal()
+        let usual = try await journal.change(.save, title: "Pick fruit", priority: 5, minutes: 4, in: .personal)
+        let idea = try await journal.change(.save, title: "Reading corner", minutes: 15,
+                                            bookmark: "Look for a lamp", in: .personal)
+        let plan = try await journal.read(.personal)
+        let short = plan.agenda(availableMinutes: 12)
+        let offer = try XCTUnwrap(plan.bookmarkOffer(in: short))
+        XCTAssertEqual(offer.goal.id, idea.id)
+        XCTAssertTrue(offer.needsTime)
+        XCTAssertEqual(short.selected, [usual])
+        XCTAssertNil(plan.bookmarkOffer(in: plan.agenda(skipping: [idea.id])))
+        XCTAssertNil(plan.bookmarkOffer(in: short, preferring: usual.id))
+        XCTAssertNil(plan.bookmarkOffer(in: plan.agenda(firstGoalID: idea.id)))
+
+        let trial = plan.forVisit(estimates: [idea.id: 10])
+        let preview = try XCTUnwrap(trial.bookmarkOffer(in: trial.agenda(availableMinutes: 12)))
+        XCTAssertFalse(preview.needsTime)
+        XCTAssertTrue(preview.preview.contains("would replace “Pick fruit”"), preview.preview)
+        let resumed = trial.agenda(availableMinutes: 12, firstGoalID: idea.id)
+        XCTAssertEqual(resumed.selected.map(\.id), [idea.id])
+        XCTAssertEqual(resumed.remainingMinutes, 2)
+        let unchanged = try await journal.read(.personal)
+        XCTAssertEqual(unchanged, plan)
+    }
+
     func testClearingOneReviewedPlanKeepsTheDeviceAndOtherJournalAfterRelaunch() async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: file) }
