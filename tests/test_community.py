@@ -1546,10 +1546,15 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     combined = {"uid": "42", "server": "garden", "goal_ids": ["garden"]}
                     plan = await answer(alice, "plan_crafting_session", combined)
                     self.assertEqual(plan["crafts_by_goal"], {"garden": {"garden-bench": 1}})
+                    combined["crafts_by_recipe"] = {"garden-table": 1}
+                    preview = await answer(alice, "plan_crafting_session", combined)
+                    self.assertEqual(preview["crafts_by_goal"], plan["crafts_by_goal"])
+                    self.assertEqual(preview["extra_crafts"], {"garden-table": 1})
+                    self.assertEqual([dish["slug"] for dish in preview["recipes"]], ["garden-bench", "garden-table"])
                     refused = await self.call(bob, "plan_crafting_session", combined)
                     self.assertTrue(refused["isError"])
                     self.assertNotIn("garden-bench", str(refused))
-                    self.assertEqual(catalogue.await_count, 2)
+                    self.assertEqual(catalogue.await_count, 4)
                 self.assertEqual((await answer(bob, "list_goals", {"query": "lamp"}))["goals"], [])
                 await answer(alice, "edit_goal", mark)
                 self.assertEqual((await answer(alice, "list_goals"))["goals"], [found])

@@ -33,12 +33,12 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             for ids in ([], ["done"], ["one", "idea"], ["missing"]):
                 with self.assertRaisesRegex(ValueError, "open goals"):
                     await server.plan_crafting_session(**role, goal_ids=ids)
-            with self.assertRaisesRegex(ValueError, "either"):
-                await server.plan_crafting_session(**role, goal_ids=["one"], crafts_by_recipe={"buns": 1})
-            with self.assertRaisesRegex(ValueError, "either"):
+            with self.assertRaisesRegex(ValueError, "goal_ids"):
                 await server.plan_crafting_session(**role)
             with patch.object(recipes, "MAX_RECIPES", 1), self.assertRaisesRegex(ValueError, "different recipes"):
                 await server.plan_crafting_session(**role, goal_ids=["one", "two"])
+            with patch.object(recipes, "MAX_RECIPES", 1), self.assertRaisesRegex(ValueError, "different recipes"):
+                await server.plan_crafting_session(**role, goal_ids=["two"], crafts_by_recipe={"jam": 1})
             lookup.assert_not_awaited()
             plan = await server.plan_crafting_session(**role, goal_ids=["one", "two", "one"])
             self.assertEqual(lookup.await_count, 2)
@@ -47,6 +47,37 @@ class IngredientPlans(unittest.IsolatedAsyncioTestCase):
             stock = plan["stock_comparison"]
             self.assertEqual(stock["status"], "need_more_ingredients")
             self.assertEqual(stock["allocated_counts"], {"crop.1": 4, "crop.2": 2})
+            self.assertEqual(server.list_goals(), before)
+
+    async def test_preview_extra_batches_leaves_saved_goals_intact(self):
+        role = {"uid": "42", "server": "garden"}
+
+        def fixture(slug, crafts, language):
+            return {"status": "ok", "name": slug, "requirements": [slot(slug, 2 * crafts, "crop.1")]}
+
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.recipes.plan", side_effect=fixture) as lookup:
+            server.save_goal("one", "Breakfast", crafts={"buns": 2})
+            server.record_bag_counts(**role, counts={"crop.1": 8})
+            bag = server.list_ingredient_counts(**role)
+            before = server.list_goals()
+            request = {**role, "goal_ids": ["one", "one"], "crafts_by_recipe": {"buns": 2, "pie": 1}}
+            trial = await server.plan_crafting_session(**request)
+            self.assertEqual(lookup.await_count, 2)
+            self.assertEqual(trial["crafts_by_goal"], {"one": {"buns": 2}})
+            self.assertEqual(trial["extra_crafts"], {"buns": 2, "pie": 1})
+            self.assertEqual({d["slug"]: d["crafts"] for d in trial["recipes"]}, {"buns": 4, "pie": 1})
+            option, = trial["stock_comparison"]["smaller_batches"]
+            self.assertEqual((option["slug"], option["crafts"], option["extra_crafts"]), ("buns", 3, 1))
+            request["crafts_by_recipe"][option["slug"]] = option["extra_crafts"]
+            fits = await server.plan_crafting_session(**request)
+            self.assertEqual(fits["stock_comparison"]["status"], "covered_by_recorded_counts")
+            self.assertEqual(fits["stock_comparison"]["allocated_counts"], {"crop.1": 8})
+            self.assertEqual(server.list_ingredient_counts(**role), bag)
+            server.record_bag_counts(**role, counts={"crop.1": 4})
+            request["crafts_by_recipe"] = {"buns": 2}
+            short = await server.plan_crafting_session(**request)
+            self.assertNotIn("smaller_batches", short["stock_comparison"])
             self.assertEqual(server.list_goals(), before)
 
     async def test_saved_uses_distinguish_alternatives_and_share_only_public_recipe_keys(self):

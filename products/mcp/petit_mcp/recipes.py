@@ -294,7 +294,7 @@ async def compare_dishes(candidates: list[dict], records: list[dict], uid: str, 
 
 
 def _smaller_batches(dishes: list[dict], comparison: dict, set_aside: dict[str, int] | None,
-                     reports: GiftReports | None) -> list[dict]:
+                     reports: GiftReports | None, extras: CraftingList | None = None) -> list[dict]:
     """Offer independent ways to keep every dish, without counting possibly gifted substitutes."""
     counts = available_counts(comparison["records_used"], set_aside)
     if reports and reports.latest:
@@ -303,17 +303,27 @@ def _smaller_batches(dishes: list[dict], comparison: dict, set_aside: dict[str, 
                 counts.pop(row["item_id"])
     options = []
     for dish in dishes:
-        if dish["crafts"] < 2:
+        # In a mixed preview, only the extra batches are negotiable.
+        adjustable = extras.get(dish["slug"], 0) if extras is not None else dish["crafts"]
+        if adjustable < 2:
             continue
         fixed = [slot for other in dishes if other is not dish for slot in other["requirements"]]
         crafts = largest_batch(dish["requirements"], counts, dish["crafts"],
                                upper=dish["crafts"] - 1, alongside=fixed)
-        if crafts:
-            name = dish.get("name") or dish["slug"]
+        saved_count = dish["crafts"] - adjustable
+        if crafts <= saved_count:
+            continue
+        name = dish.get("name") or dish["slug"]
+        option = {"slug": dish["slug"], "crafts": crafts}
+        if extras is not None:
+            remaining = crafts - saved_count
+            option["extra_crafts"] = remaining
+            action = f"Try {remaining} extra × {name} instead of {adjustable}. Keep all saved batches and other quantities."
+        else:
             action = f"Try {crafts} × {name} instead of {dish['crafts']}."
             if fixed:
                 action += " Keep the other quantities."
-            options.append({"slug": dish["slug"], "crafts": crafts, "action": action})
+        options.append({**option, "action": action})
     return options
 
 
@@ -329,14 +339,17 @@ async def plan_session(crafts_by_recipe: CraftingList | None, language: str, uid
                        *, set_aside: dict[str, int] | None = None, reports: GiftReports | None = None,
                        saved: dict[str, CraftingList] | None = None) -> dict:
     """Allocate one planet's recorded bag across all requested crafts."""
-    if (crafts_by_recipe is None) == (saved is None):
-        raise ValueError("Choose either goal_ids or crafts_by_recipe for this comparison.")
+    if not crafts_by_recipe and not saved:
+        raise ValueError("Choose open goal_ids, crafts_by_recipe or both for this comparison.")
+    extras = crafts_by_recipe if saved is not None else None
     if saved is not None:
         crafts_by_recipe = Counter()
         for batches in saved.values():
             crafts_by_recipe.update(batches)
+        if extras:
+            crafts_by_recipe.update(extras)
         if len(crafts_by_recipe) > MAX_RECIPES:
-            raise ValueError(f"Choose goals with up to {MAX_RECIPES} different recipes for one bag check.")
+            raise ValueError(f"Choose up to {MAX_RECIPES} different recipes across the goals and extra crafts for one bag check.")
     dishes = []
     requirements = []
     for slug, crafts in crafts_by_recipe.items():
@@ -351,7 +364,7 @@ async def plan_session(crafts_by_recipe: CraftingList | None, language: str, uid
                                    set_aside=set_aside, reports=reports)["stock_comparison"]
     if (comparison["status"] in {"need_more_ingredients", "check_unrecorded_counts"}
             and all(dish["requirements"] for dish in dishes)):
-        if options := _smaller_batches(dishes, comparison, set_aside, reports):
+        if options := _smaller_batches(dishes, comparison, set_aside, reports, extras):
             comparison["smaller_batches"] = options
     allocated = {}
     for slot in comparison["slots"]:
@@ -366,4 +379,6 @@ async def plan_session(crafts_by_recipe: CraftingList | None, language: str, uid
     result = {"status": "ok", "source": catalogue.SOURCE, "recipes": dishes, "stock_comparison": comparison}
     if saved is not None:
         result["crafts_by_goal"] = saved
+    if extras:
+        result["extra_crafts"] = extras
     return result

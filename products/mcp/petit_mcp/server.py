@@ -519,7 +519,11 @@ async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
 async def plan_crafting_session(uid: PlanetUid, server: Region, crafts_by_recipe: recipes.CraftingList | None = None,
                                 language: Language = "eng", find_stops: bool = False,
                                 goal_ids: list[GoalId] | None = None) -> dict[str, Any]:
-    """Share one bag across explicit crafts_by_recipe or open goal_ids. Each goal counts once. Try smaller_batches or find_stops."""
+    """Check one bag for crafts_by_recipe, open goal_ids or both. Each goal counts once.
+
+    With both, crafts_by_recipe is additional. To retry a smaller batch, change only that slug to the suggested
+    extra_crafts and keep the same goal_ids. Use find_stops for gathering.
+    """
     book = journal()
     saved = recipes.saved_batches(book.list_goals(), goal_ids) if goal_ids is not None else None
     plan = await recipes.plan_session(crafts_by_recipe, language, uid, server, book.ingredient_counts(uid, server),
