@@ -69,7 +69,8 @@ class PlayerJourney(unittest.IsolatedAsyncioTestCase):
                         self.assertTrue(invalid_edit.isError)
                     result = await client.call_tool("what_should_i_do_next", {})
                     counts = await client.call_tool("list_ingredient_counts", {"uid": "1", "server": "test"})
-                    stacks = json.loads(counts.content[0].text)["counts"]
+                    self.assertEqual(counts.structuredContent, json.loads(counts.content[0].text))
+                    stacks = counts.structuredContent["counts"]
                     self.assertEqual([s["quantity"] for s in stacks], [0, 3])
                     self.assertEqual(stacks[0]["observed_at"], stacks[1]["observed_at"])
                     self.assertFalse(result.isError)

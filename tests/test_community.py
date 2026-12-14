@@ -1237,8 +1237,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     needed = sum(row["requirements"][0]["stock"]["unfilled"] for row in plan["recipes"])
                     self.assertEqual(needed, expected_missing)
                 await answer(alice, "forget_ingredient_count", item)
-                self.assertEqual((await answer(reader, "list_ingredient_counts", role))["counts"], [])
-                self.assertEqual((await answer(bob, "list_ingredient_counts", role))["counts"][0]["quantity"], 8)
+                for token, quantities in ((reader, []), (bob, [8])):
+                    counts = await self.call(token, "list_ingredient_counts", role)
+                    self.assertEqual(counts["structuredContent"], json.loads(counts["content"][0]["text"]))
+                    self.assertEqual([row["quantity"] for row in counts["structuredContent"]["counts"]], quantities)
                 batch = {**role, "counts": {"material.wood": 1, "forage.1": 0}, "observed_at": "2025-03-01T10:00:00Z"}
                 self.assertTrue((await self.call(reader, "record_bag_counts", batch))["isError"])
                 response = await self.call(bob, "record_bag_counts", batch)

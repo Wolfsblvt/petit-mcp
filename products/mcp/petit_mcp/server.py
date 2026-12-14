@@ -456,7 +456,7 @@ def record_ingredient_count(uid: PlanetUid, server: Region, item_id: ItemId, qua
 
 
 @mcp.tool(annotations=READ_LOCAL)
-def list_ingredient_counts(uid: PlanetUid, server: Region) -> dict:
+def list_ingredient_counts(uid: PlanetUid, server: Region) -> dict[str, Any]:
     """List dated, player-recorded bag counts for one planet."""
     return {"source": "player-recorded counts", "counts": journal().ingredient_counts(uid, server)}
 

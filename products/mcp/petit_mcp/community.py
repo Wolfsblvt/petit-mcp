@@ -1157,7 +1157,7 @@ def application(settings: CommunitySettings, keys=None):
         return result
 
     @app.tool(annotations=READ_LOCAL)
-    async def list_ingredient_counts(uid: PlanetUid, server: Region) -> dict:
+    async def list_ingredient_counts(uid: PlanetUid, server: Region) -> dict[str, Any]:
         """Read the dated bag counts you recorded for this planet."""
         return {"source": "player-recorded counts", "counts": await journal.ingredient_counts(player_subject(), uid, server)}
 
