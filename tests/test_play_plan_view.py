@@ -128,7 +128,7 @@ async def browser_specimen():
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": result.structuredContent})
                     pick = frame.get_by_role("button", name="42 · hill")
                     await pick.focus()
-                    assert not await frame.locator("#journal-notes").is_visible()
+                    assert await frame.locator("#journal-notes").is_visible()
                     await page.keyboard.press("Enter")
                     await page.wait_for_function("requests.length === 1")
                     attempt = await page.evaluate("requests[0]")
@@ -2397,9 +2397,75 @@ async def browser_specimen():
                     await frame.locator("#rest-title").click()
                     assert await page.evaluate("requests.length === 0")
 
-                    # The target is a player report. The choice of category comes from a dated card.
+                    # Remember the bridge, but not which planet the moth was on.
                     with TemporaryDirectory() as isolated, patch.dict(os.environ, {"PETIT_STATE_DIR": isolated}):
                         from petit_mcp.server import list_collection_entries, record_collection_entry
+                        for planet, state_name in zip(planets, ("discovered", "wanted")):
+                            record_collection_entry(**planet, entry_id="local.moth", name="Dusk moth",
+                                                    state=state_name, category="creatures", note="Beside the bridge",
+                                                    observed_at=datetime(2026, 3, 1, tzinfo=UTC))
+                        for index in range(4):
+                            record_collection_entry(**planets[0], entry_id=f"local.herb{index}", name=f"Herb {index}",
+                                                    state="wanted", category="plants", note="Below the bridge",
+                                                    observed_at=datetime(2026, 2, index + 1, tzinfo=UTC))
+                        visit = {"minutes": 15}
+                        await deliver(method="ui/notifications/tool-input", params={"arguments": visit})
+                        await deliver(method="ui/notifications/tool-result", params={
+                            "structuredContent": await what_should_i_do_next(**visit)})
+                        await frame.get_by_role("button", name="42 · hill", exact=True).wait_for()
+                        notes = frame.locator("#journal-notes")
+                        await notes.locator("summary").click()
+                        clue = notes.get_by_role("searchbox", name="Name or clue")
+                        await clue.fill("  ")
+                        assert not await notes.get_by_role("button").count()
+                        await clue.fill(" bridge ")
+                        assert await page.evaluate("requests.length") == 0
+
+                        async def across(label, offset=0, missing_planet=False, **filters):
+                            await notes.get_by_role("button", name=label, exact=True).click()
+                            await page.wait_for_function("requests.length === 1")
+                            request = await page.evaluate("requests.shift()")
+                            args = {"limit": 5, "offset": offset, "query": "bridge", **filters}
+                            assert request["params"] == {"name": "list_collection_entries", "arguments": args}
+                            reports = list_collection_entries(**args)
+                            if missing_planet:
+                                del reports["entries"][0]["role"]
+                            await deliver(id=request["id"], result={"structuredContent": reports})
+
+                        await across("Search all planets", missing_planet=True)
+                        await notes.get_by_text("Couldn’t confirm the planets for these notes. Try again.").wait_for()
+                        assert not await notes.locator("li").count()
+                        await across("Search all planets")
+                        await notes.get_by_text("Discovered · 42 · garden").wait_for()
+                        assert await notes.locator("li").count() == 5
+                        await across("Next notes", offset=5)
+                        await notes.get_by_text("Herb 0", exact=True).wait_for()
+                        assert await notes.locator("li").count() == 1
+                        await notes.get_by_label("Omnidex category").select_option("creatures")
+                        assert not await notes.locator("li").count()
+                        await across("Search all planets", category="creatures")
+                        await notes.get_by_text("Wanted · 42 · hill").wait_for()
+                        assert await notes.get_by_text("Dusk moth", exact=True).count() == 2
+                        assert await notes.get_by_role("button", name="Plan outing").count() == 1
+                        assert await notes.evaluate("el => el.scrollWidth <= el.clientWidth")
+                        outing_link = notes.get_by_role("button", name="Plan outing · 42 · hill")
+                        for target in planets:
+                            await outing_link.click()
+                            await page.wait_for_function("requests.length === 1")
+                            request = await page.evaluate("requests.shift()")
+                            assert request["params"] == {"name": "what_should_i_do_next", "arguments": {**visit, **planets[1]}}
+                            await deliver(id=request["id"], result={
+                                "structuredContent": await what_should_i_do_next(**visit, **target)})
+                            if target == planets[0]:
+                                await frame.get_by_text("Choose again or ask your assistant.", exact=False).wait_for()
+                                assert not await frame.locator("#outing").evaluate("el => el.open")
+                        await frame.get_by_text("Showing planet 42 · hill").wait_for()
+                        assert await frame.get_by_label("Wanted creature or clue").input_value() == "bridge"
+                        await page.wait_for_function("requests.length === 1")
+                        assert await page.evaluate("requests.shift().params.structuredContent.selected_planet") == planets[1]
+
+                    # The target is a player report. The choice of category comes from a dated card.
+                    with TemporaryDirectory() as isolated, patch.dict(os.environ, {"PETIT_STATE_DIR": isolated}):
                         Journal(Path(isolated) / "companion.sqlite3").remember({
                             "role": planets[0], "source": "HoYoLAB Planet Card", "observed_at": "2026-03-01T10:00:00Z",
                             "facts": {"omnidex": {"categories": [{"type_id": 2, "collected": 4, "total": 5},

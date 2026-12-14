@@ -186,6 +186,8 @@ When you know the names on an Omnidex page, ask to add them together as discover
 
 Forgot which planet? Ask “Where did I write about the bridge?” With a search phrase and neither `uid` nor `server`, `list_collection_entries` searches your collection journal across planets. Each result carries its own planet ID and region under `role`. Follow `next_offset` for more matches. Pick the right planet before asking for an outing or correcting a note.
 
+In the play plan, open **Browse collection notes** even before choosing a planet. Enter `bridge` under **Name or clue** and choose **Search all planets**. You can narrow the results by category. If a wanted creature matches, **Plan outing** opens that planet’s outing form with your clue. Add the conditions you know and choose **Check wanted creatures**.
+
 Remember the bridge but forgot the fish? Ask “Which wanted entries did I mark near the bridge?” The assistant can use `list_collection_entries` with `query="bridge"` and `state="wanted"`. It checks names, categories and your clues on the selected planet before paging through matches.
 
 To update known entries by ID, `record_collection_page` can change their names and states while preserving notes and newer reports. Listings you leave out keep their previous state.

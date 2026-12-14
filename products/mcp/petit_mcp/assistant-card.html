@@ -519,40 +519,42 @@
       setPending({id, args: {...toolArguments, ...args}, minutes: args.minutes, reveal, receipt});
       send({id, method: "tools/call", params: {name: toolName, arguments: pending.args}});
     }
+    const planetLabel = r => r.uid + " · " + r.server;
+    function choosePlanet(role, {uid, server}, reveal = null) {
+      const args = {uid, server};
+      if (role && !samePlanet(role, args) && toolArguments?.keep_in_bag !== originalKeep) {
+        args.keep_in_bag = originalKeep ?? null;
+      }
+      if (role && !samePlanet(role, args) && toolArguments?.crafts_before_sale !== originalCrafts) {
+        args.crafts_before_sale = originalCrafts ?? null;
+      }
+      if (role && !samePlanet(role, args) && toolArguments?.crafts_by_goal !== originalGoalCrafts) {
+        args.crafts_by_goal = originalGoalCrafts ?? null;
+      }
+      if (role && !samePlanet(role, args) && toolArguments?.reserve_goal_ids !== originalReservedGoals) {
+        args.reserve_goal_ids = originalReservedGoals ?? [];
+      }
+      if (toolArguments?.collection_offset && (!role || !samePlanet(role, args))) args.collection_offset = 0;
+      if (role && !samePlanet(role, args) && toolArguments?.checklist) args.checklist = null;
+      if (role && !samePlanet(role, args) && toolArguments?.plot) args.plot = null;
+      if (role && !samePlanet(role, args) && toolArguments?.creature_outing) args.creature_outing = null;
+      if (role && !samePlanet(role, args) && toolArguments?.birthdays_on) args.birthdays_on = null;
+      if (role && !samePlanet(role, args) && toolArguments?.visits_since) args.visits_since = null;
+      if (role && !samePlanet(role, args) && toolArguments?.subgroup_counts) {
+        args.subgroup_counts = null;
+        args.prioritize_reward = true;
+      }
+      choose(planetLabel(args), args, reveal);
+    }
     function showPickers(roles, role, labels, shop, minimum = 2) {
       if (!role || !planets.length) planets = roles;
       if (labels.length || !shop) shops = labels;
-      const planetLabel = r => r.uid + " · " + r.server;
       const message = [];
       if (role) message.push("Showing planet " + planetLabel(role));
       if (shop) message.push("Shop " + shop);
       planetStatus(message.join(" · "));
       showChoices("planet", planets.map(planetLabel), role && planetLabel(role), minimum, label => {
-        const {uid, server} = planets.find(r => planetLabel(r) === label);
-        const args = {uid, server};
-        if (role && !samePlanet(role, args) && toolArguments?.keep_in_bag !== originalKeep) {
-          args.keep_in_bag = originalKeep ?? null;
-        }
-        if (role && !samePlanet(role, args) && toolArguments?.crafts_before_sale !== originalCrafts) {
-          args.crafts_before_sale = originalCrafts ?? null;
-        }
-        if (role && !samePlanet(role, args) && toolArguments?.crafts_by_goal !== originalGoalCrafts) {
-          args.crafts_by_goal = originalGoalCrafts ?? null;
-        }
-        if (role && !samePlanet(role, args) && toolArguments?.reserve_goal_ids !== originalReservedGoals) {
-          args.reserve_goal_ids = originalReservedGoals ?? [];
-        }
-        if (toolArguments?.collection_offset && (!role || !samePlanet(role, args))) args.collection_offset = 0;
-        if (role && !samePlanet(role, args) && toolArguments?.checklist) args.checklist = null;
-        if (role && !samePlanet(role, args) && toolArguments?.plot) args.plot = null;
-        if (role && !samePlanet(role, args) && toolArguments?.creature_outing) args.creature_outing = null;
-        if (role && !samePlanet(role, args) && toolArguments?.birthdays_on) args.birthdays_on = null;
-        if (role && !samePlanet(role, args) && toolArguments?.visits_since) args.visits_since = null;
-        if (role && !samePlanet(role, args) && toolArguments?.subgroup_counts) {
-          args.subgroup_counts = null;
-          args.prioritize_reward = true;
-        }
-        choose(label, args);
+        choosePlanet(role, planets.find(r => planetLabel(r) === label));
       });
       showChoices("shop", shops, shop, 1, label => choose(label, {shop_label: label}));
     }
