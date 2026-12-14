@@ -141,7 +141,14 @@ struct CreatureOutingView: View {
                 if !sample {
                     Link("Community data from Miracle Parade", destination: URL(string: "https://miracleparade.com")!)
                 }
-            } else if error == nil { ProgressView("Checking creatures and islets…") }
+            } else if error == nil {
+                ProgressView("Checking creatures and islets…")
+            } else if !sample && plan != nil {
+                NavigationLink("What did I see?") {
+                    CreatureSightingView(journal: journal, scope: scope,
+                                         initial: .init(habitat: "", conditions: conditions))
+                }
+            }
         }
         .navigationTitle("Creature outing")
         .scrollDismissesKeyboard(.interactively)
@@ -252,9 +259,17 @@ struct CreatureSightingView: View {
 
     var body: some View {
         List {
-            if let directory {
-                let habitats = Set(directory.creatures.compactMap(\.habitat))
-                if let notice = directory.offlineNotice { Text(notice).font(.footnote) }
+            if directory == nil {
+                if let failure {
+                    Text(failure)
+                    Button("Reload") { attempt += 1 }
+                } else {
+                    ProgressView("Opening the creature directory…")
+                }
+            }
+            if directory != nil || !sample {
+                let habitats = Set(directory?.creatures.compactMap(\.habitat) ?? CreatureGuide.knownHabitats)
+                if let notice = directory?.offlineNotice { Text(notice).font(.footnote) }
                 Section {
                     Picker("Habitat", selection: $sighting.habitat) {
                         Text("Choose a place").tag("")
@@ -276,10 +291,14 @@ struct CreatureSightingView: View {
                     Text("Use only what you noticed in the game. Names stay hidden until you ask.")
                 }
                 if !sighting.habitat.isEmpty {
-                    let leads = sighting.candidates(in: directory.creatures)
+                    let leads = directory.map { sighting.candidates(in: $0.creatures) } ?? []
                     let showingNames = revealed == sighting
                     Section {
-                        Text(sighting.hint(for: leads))
+                        if directory != nil {
+                            Text(sighting.hint(for: leads))
+                        } else {
+                            Text(sighting.clues)
+                        }
                         if !leads.isEmpty {
                             Button(showingNames ? "Hide names" : "Show possible names") {
                                 revealed = showingNames ? nil : sighting
@@ -297,7 +316,11 @@ struct CreatureSightingView: View {
                     } header: {
                         Text("Field clues")
                     } footer: {
-                        Text("Counts include uncertain entries and omit missing traits. Locations can overlap.")
+                        if directory != nil {
+                            Text("Counts include uncertain entries and omit missing traits. Locations can overlap.")
+                        } else {
+                            Text("Matches need the creature directory. Your observations are still available here.")
+                        }
                     }
                     if showingNames {
                         ForEach(leads) { lead in
@@ -316,12 +339,9 @@ struct CreatureSightingView: View {
                     }
                     CreatureConditionsView(conditions: $sighting.conditions)
                 }
-                if !sample { Text("Miracle Parade · English creature directory").font(.footnote).foregroundStyle(.secondary) }
-            } else if let failure {
-                Text(failure)
-                Button("Reload") { attempt += 1 }
-            } else {
-                ProgressView("Opening the creature directory…")
+                if directory != nil && !sample {
+                    Text("Miracle Parade · English creature directory").font(.footnote).foregroundStyle(.secondary)
+                }
             }
         }
         .navigationTitle("What did I see?")
@@ -343,6 +363,11 @@ struct CreatureSightingView: View {
             guard directory == nil else { return }
             failure = nil
             do {
+                #if targetEnvironment(simulator)
+                if ProcessInfo.processInfo.environment["JOURNAL_TEST_OFFLINE_SIGHTING"] == "1" {
+                    throw URLError(.notConnectedToInternet)
+                }
+                #endif
                 if sample { directory = try CreatureGuide.sample().directory }
                 else { directory = try await CreatureGuide.loadDirectory() }
             } catch {

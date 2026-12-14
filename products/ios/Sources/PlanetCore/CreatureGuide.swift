@@ -122,6 +122,10 @@ public struct CreatureGuide: Decodable, Sendable {
         }
     }
 
+    /// Places a player can report before the first directory download.
+    public static let knownHabitats = ["InlandRiver", "Sea", "IntertidalZone", "Highlake", "Lowlake", "Falldown",
+                                       "Air", "Trees", "Meadow", "Flowers", "Bushland", "Ore", "Crop", "Cliff"]
+
     public static func habitatTitle(_ value: String) -> String {
         switch value {
         case "InlandRiver": "Inland river"

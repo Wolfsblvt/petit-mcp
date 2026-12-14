@@ -2139,6 +2139,33 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["No unique English match"].exists)
     }
 
+    func testDraftASightingWithoutAnAvailableDirectory() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["JOURNAL_TEST_OFFLINE_SIGHTING"] = "1"
+        app.launch()
+        guard app.buttons["What should I do first?"].waitForExistence(timeout: 45) else {
+            return XCTFail(app.debugDescription)
+        }
+        openJournalRow("What did I see?", in: app)
+        let reload = app.buttons["Reload"]
+        XCTAssertTrue(reload.waitForExistence(timeout: 10), app.debugDescription)
+        app.descendants(matching: .any)["sighting-habitat"].firstMatch.tap()
+        app.buttons["Air"].tap()
+        let keep = app.buttons["Keep clue in personal plan"]
+        XCTAssertTrue(keep.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Show possible names"].exists)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'No listed possibilities'")).firstMatch.exists)
+        reload.tap()
+        XCTAssertTrue(reload.waitForExistence(timeout: 5))
+        keep.tap()
+        let title = app.textFields["Goal title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertEqual(title.value as? String, "Revisit a sighting · Air")
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(keep.waitForExistence(timeout: 5))
+    }
+
     func testRevealASightingAndTakeOneNameBackWithoutRecordingIt() {
         executionTimeAllowance = 300
         continueAfterFailure = false

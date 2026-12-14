@@ -122,6 +122,24 @@ final class OfflineGuideTests: XCTestCase {
         await session.close()
     }
 
+    func testUnverifiedDirectoryKeepsTheObservationWithoutSuggestingMatches() async throws {
+        let session = try await LocalPlanetSession.openGuides(gradeReader: reader(policy: "no-store"))
+        let tools = try await session.catalogue()
+        let reply = try await tools.reply("narrow_creature_sighting", argumentsJSON:
+            #"{"habitat":"InlandRiver","shadow_size":"Small","planet_hour":0,"reveal_names":true}"#)
+        let observation = try XCTUnwrap(reply.sighting)
+        XCTAssertEqual(observation.clues, "Inland river · Small shadow · 0:00")
+        XCTAssertTrue(reply.text.contains(observation.clues))
+        XCTAssertTrue(reply.text.contains("Couldn’t check possible matches"), reply.text)
+        XCTAssertFalse(reply.text.contains("No listed possibilities"))
+        XCTAssertFalse(reply.text.contains("Blue fin"))
+        let journal = PlayGoalJournal()
+        let plan = try await journal.save(observation.goal(), in: .personal)
+        XCTAssertEqual(plan.latestOpenBookmark?.sighting, observation)
+        XCTAssertTrue(plan.collectionNotes.isEmpty)
+        await session.close()
+    }
+
     func testTableRequiringRevalidationRemainsUnavailableOffline() async throws {
         let reader = try reader(policy: "public, max-age=0, must-revalidate")
         do {

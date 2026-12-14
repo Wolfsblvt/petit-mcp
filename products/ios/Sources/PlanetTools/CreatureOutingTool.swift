@@ -27,7 +27,7 @@ enum CreatureOutingTool {
         description: "Give a hint without naming a creature. Ask for the habitat if unclear. Use reported game conditions only. Set reveal_names only when the player asks. A possibility is never a recorded catch.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["habitat"],
                       "properties": .object(conditionFields.merging([
-                        "habitat": ["type": "string", "description": "Use a catalogue habitat such as InlandRiver, Sea, IntertidalZone, Highlake, Lowlake, Falldown, Air, Trees, Meadow, Flowers, Bushland, Ore, Crop or Cliff."],
+                        "habitat": ["type": "string", "description": .string("Use a catalogue habitat such as " + CreatureGuide.knownHabitats.joined(separator: ", ") + ".")],
                         "shadow_size": ["type": "string", "enum": .array(CreatureGuide.Shadow.allCases.map { .string($0.rawValue) })],
                         "reveal_names": ["type": "boolean"],
                         "offset": ["type": "integer", "minimum": 0]
@@ -99,8 +99,18 @@ enum CreatureOutingTool {
             throw MCPError.invalidParams("Use true or false for reveal_names and a nonnegative offset.")
         }
         let directory: CreatureGuide.Directory
-        if sample { directory = try CreatureGuide.sample().directory }
-        else { directory = try await CreatureGuide.loadDirectory(using: reader) }
+        if sample {
+            directory = try CreatureGuide.sample().directory
+        } else {
+            do {
+                directory = try await CreatureGuide.loadDirectory(using: reader)
+            } catch {
+                try Task.checkCancellation()
+                guard CreatureGuide.knownHabitats.contains(sighting.habitat),
+                      error is URLError || error is CatalogueReader.Failure else { throw error }
+                return "Your clues · " + sighting.clues + "\nCouldn’t check possible matches. " + error.localizedDescription
+            }
+        }
         guard directory.creatures.contains(where: { $0.habitat == sighting.habitat }) else {
             let habitats = Set(directory.creatures.compactMap(\.habitat)).sorted()
             throw MCPError.invalidParams("Choose a listed habitat: " + habitats.joined(separator: ", "))
