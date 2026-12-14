@@ -1508,6 +1508,13 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(uses["matches"][0]["goal_id"], "garden")
                     self.assertEqual((await answer(bob, "find_goals_by_ingredient", query))["matches"], [])
                     catalogue.assert_awaited_once_with("garden-bench", 1, "eng")
+                    combined = {"uid": "42", "server": "garden", "goal_ids": ["garden"]}
+                    plan = await answer(alice, "plan_crafting_session", combined)
+                    self.assertEqual(plan["crafts_by_goal"], {"garden": {"garden-bench": 1}})
+                    refused = await self.call(bob, "plan_crafting_session", combined)
+                    self.assertTrue(refused["isError"])
+                    self.assertNotIn("garden-bench", str(refused))
+                    self.assertEqual(catalogue.await_count, 2)
                 self.assertEqual((await answer(bob, "list_goals", {"query": "lamp"}))["goals"], [])
                 await answer(alice, "edit_goal", mark)
                 self.assertEqual((await answer(alice, "list_goals"))["goals"], [found])

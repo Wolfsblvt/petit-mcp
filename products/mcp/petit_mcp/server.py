@@ -502,12 +502,14 @@ async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
 
 
 @mcp.tool(annotations=READ_SOURCE)
-async def plan_crafting_session(uid: PlanetUid, server: Region, crafts_by_recipe: recipes.CraftingList,
-                                language: Language = "eng", find_stops: bool = False) -> dict[str, Any]:
-    """Share one bag across recipes. Try one smaller_batches option at a time or use find_stops to gather."""
+async def plan_crafting_session(uid: PlanetUid, server: Region, crafts_by_recipe: recipes.CraftingList | None = None,
+                                language: Language = "eng", find_stops: bool = False,
+                                goal_ids: list[GoalId] | None = None) -> dict[str, Any]:
+    """Share one bag across explicit crafts_by_recipe or open goal_ids. Each goal counts once. Try smaller_batches or find_stops."""
     book = journal()
+    saved = recipes.saved_batches(book.list_goals(), goal_ids) if goal_ids is not None else None
     plan = await recipes.plan_session(crafts_by_recipe, language, uid, server, book.ingredient_counts(uid, server),
-                                      reports=visits.GiftReports(book.gift_times(uid, server)))
+                                      reports=visits.GiftReports(book.gift_times(uid, server)), saved=saved)
     if find_stops:
         await gathering.include_recipe_stops(plan, language)
     return plan

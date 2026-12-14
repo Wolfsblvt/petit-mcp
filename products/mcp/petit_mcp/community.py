@@ -1190,13 +1190,15 @@ def application(settings: CommunitySettings, keys=None):
         return plan
 
     @app.tool(annotations=READ_SOURCE)
-    async def plan_crafting_session(uid: PlanetUid, server: Region, crafts_by_recipe: recipes.CraftingList,
-                                    language: Language = "eng", find_stops: bool = False) -> dict[str, Any]:
-        """Share one bag across recipes. Try one smaller_batches option at a time or use find_stops to gather."""
+    async def plan_crafting_session(uid: PlanetUid, server: Region, crafts_by_recipe: recipes.CraftingList | None = None,
+                                    language: Language = "eng", find_stops: bool = False,
+                                    goal_ids: list[GoalId] | None = None) -> dict[str, Any]:
+        """Share one bag across explicit crafts_by_recipe or open goal_ids. Each goal counts once. Try smaller_batches or find_stops."""
         player = player_subject()
+        saved = recipes.saved_batches(await journal.list(player), goal_ids) if goal_ids is not None else None
         records = await journal.ingredient_counts(player, uid, server)
         plan = await recipes.plan_session(crafts_by_recipe, language, uid, server, records,
-                                          reports=visits.GiftReports(await journal.gift_times(player, uid, server)))
+                                          reports=visits.GiftReports(await journal.gift_times(player, uid, server)), saved=saved)
         if find_stops:
             await gathering.include_recipe_stops(plan, language)
         return plan

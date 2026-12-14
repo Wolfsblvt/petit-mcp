@@ -217,7 +217,7 @@ async def goal_uses(goals: list[dict], ingredient: str, language: str, offset: i
             "crafts_by_goal": batches, "incomplete_recipes": incomplete, "source": catalogue.SOURCE,
             "coverage": "Open goals with saved recipes only. Quantities are per slot across the saved batches. "
                         "A possible use does not confirm stock, a reservation or a safe sale. "
-                        "Check one goal’s full list from crafts_by_goal against the bag with plan_crafting_session."}
+                        "Pass the matching goal_ids to plan_crafting_session to check all their saved batches together."}
 
 
 async def dish_page(states: dict[str, str], records: list[dict] | None, uid: str, server: str, chef_level: int | None,
@@ -316,9 +316,26 @@ def _smaller_batches(dishes: list[dict], comparison: dict, set_aside: dict[str, 
     return options
 
 
-async def plan_session(crafts_by_recipe: CraftingList, language: str, uid: str, server: str, records: list[dict],
-                       *, set_aside: dict[str, int] | None = None, reports: GiftReports | None = None) -> dict:
+def saved_batches(goals: list[dict], goal_ids: list[str]) -> dict[str, CraftingList]:
+    """Resolve each selected goal once within this player's open journal."""
+    available = {g["id"]: g["crafts"] for g in goals if not g["done"] and g.get("crafts")}
+    if not goal_ids or set(goal_ids).difference(available):
+        raise ValueError("Choose open goals with saved recipes. Check the current goal list and try again.")
+    return {key: available[key] for key in goal_ids}
+
+
+async def plan_session(crafts_by_recipe: CraftingList | None, language: str, uid: str, server: str, records: list[dict],
+                       *, set_aside: dict[str, int] | None = None, reports: GiftReports | None = None,
+                       saved: dict[str, CraftingList] | None = None) -> dict:
     """Allocate one planet's recorded bag across all requested crafts."""
+    if (crafts_by_recipe is None) == (saved is None):
+        raise ValueError("Choose either goal_ids or crafts_by_recipe for this comparison.")
+    if saved is not None:
+        crafts_by_recipe = Counter()
+        for batches in saved.values():
+            crafts_by_recipe.update(batches)
+        if len(crafts_by_recipe) > MAX_RECIPES:
+            raise ValueError(f"Choose goals with up to {MAX_RECIPES} different recipes for one bag check.")
     dishes = []
     requirements = []
     for slug, crafts in crafts_by_recipe.items():
@@ -345,4 +362,7 @@ async def plan_session(crafts_by_recipe: CraftingList, language: str, uid: str, 
         dish["requirements"] = [{**slot, "stock": next(slots)} for slot in dish["requirements"]]
         if not dish["requirements"]:
             comparison["status"] = "incomplete_recipe"
-    return {"status": "ok", "source": catalogue.SOURCE, "recipes": dishes, "stock_comparison": comparison}
+    result = {"status": "ok", "source": catalogue.SOURCE, "recipes": dishes, "stock_comparison": comparison}
+    if saved is not None:
+        result["crafts_by_goal"] = saved
+    return result

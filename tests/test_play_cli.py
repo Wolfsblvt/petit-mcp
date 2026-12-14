@@ -383,6 +383,24 @@ class TerminalPlan(unittest.TestCase):
         self.assertEqual(output.count("Picked from Pear tree"), 1)
         self.assertIn("crop.1 | 3", self.run_plan(*role, "bag", "list"))
 
+    def test_check_matches_combines_recipe_counts_across_goals(self):
+        role = ["--uid", "42", "--server", "fixture"]
+        self.run_plan(*role, "bag", "record", "--id", "crop.1", "4")
+        self.run_plan("goal", "set", "trip", "Field trip", "--craft", "pie", "2")
+        self.run_plan("goal", "set", "park", "Picnic", "--craft", "pie", "1")
+
+        def recipe(slug, crafts, language):
+            return {"status": "ok", "name": "Pie", "requirements": [
+                {"label": "Pear", "quantity": crafts * 2, "alternatives": [{"id": "crop.1", "name": "Pear"}]}]}
+
+        commands = ["kitchen", "uses pear", "check matches", "", ""]
+        with patch("builtins.input", side_effect=commands), patch("petit_mcp.recipes.plan", side_effect=recipe):
+            output = self.run_plan(*role, "--interactive")
+        self.assertIn("Full recorded bag for these 2 goals together", output)
+        self.assertIn("3 x Pie", output)
+        self.assertIn("2 still unfilled", output)
+        self.assertEqual(output.count("Your Petit Planet play plan"), 1)
+
     def test_smaller_batch_reprices_one_held_goal_without_rewriting_the_goal(self):
         role = ["--uid", "42", "--server", "fixture"]
         self.run_plan(*role, "bag", "record", "--id", "crop.1", "4")

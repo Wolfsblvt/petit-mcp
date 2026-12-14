@@ -140,7 +140,9 @@ the links for this visit or clear recipes to forget a goal's saved list.
 Wondering what you kept the wheat for? Type uses Wheat in the kitchen
 to check open goals' saved recipes on Miracle Parade. A goal with two
 dishes gets one number. Type options 1 for matching varieties, check 1
-for the whole first goal or stops 1 for gathering places too.
+for the whole first goal or stops 1 for gathering places too. Type
+check matches to share one bag across all matching goals shown so far.
+Type stops matches to include gathering places for the whole list.
 
 Just want a shopping list? In the kitchen, type check saved and choose
 the goal. Type stops saved to include gathering places and shop estimates.

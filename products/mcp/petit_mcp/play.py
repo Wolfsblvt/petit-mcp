@@ -1733,17 +1733,31 @@ def remember_recipes(args: argparse.Namespace, *, clear: bool) -> bool:
     return True
 
 
-async def check_saved_recipes(role: dict, *, find_stops: bool, goal: dict | None = None) -> None:
-    """Compare just one goal with the full bag, independently of visit reservations."""
-    if goal is None:
+async def check_saved_recipes(role: dict, *, find_stops: bool, selected: list[dict] | None = None) -> None:
+    """Share the full recorded bag between selected goals, independently of visit reservations."""
+    if selected is None:
         goal = choose_open_goal("check")
-    if goal is None:
-        return
-    if not goal.get("crafts"):
-        print("This goal has no saved recipes. Try 'recipe NAME' to check a single dish.")
-        return
-    result = await plan_crafting_session(**role, crafts_by_recipe=goal["crafts"], find_stops=find_stops)
-    print(f"{plain(goal['title'])} | Full recorded bag for this goal alone | Miracle Parade")
+        if goal is None:
+            return
+        if not goal.get("crafts"):
+            print("This goal has no saved recipes. Try 'recipe NAME' to check a single dish.")
+            return
+        selected = [goal]
+    elif not selected:
+        raise ValueError("Search with 'uses' first to choose matching goals.")
+    else:
+        current = {g["id"]: g for g in list_goals()["goals"] if not g["done"]}
+        for match in selected:
+            goal = current.get(match["id"])
+            if not goal or goal.get("crafts") != match["crafts"] or goal["title"] != match["title"]:
+                raise ValueError("That goal changed. Search again with 'uses' to check its current recipes.")
+    expected = {g["id"]: g["crafts"] for g in selected}
+    result = await plan_crafting_session(**role, goal_ids=list(expected), find_stops=find_stops)
+    if result["status"] == "ok" and result["crafts_by_goal"] != expected:
+        raise ValueError("The saved recipes changed. Try the search again.")
+    titles = ", ".join(plain(g["title"]) for g in selected)
+    scope = "this goal alone" if len(selected) == 1 else f"these {len(selected)} goals together"
+    print(f"{titles} | Full recorded bag for {scope} | Miracle Parade")
     print("\n".join(crafting_lines(result, details=True)))
     if result["status"] != "ok":
         return
@@ -1781,6 +1795,8 @@ async def show_saved_uses(ingredient: str) -> list[dict]:
         if any(goal["options"] for goal in goals.values()):
             print("Use 'options NUMBER' to see matching alternatives and their IDs.")
         print("Use 'check 1' or 'stops 1' for all saved recipes on the first matching goal.")
+        if len(goals) > 1:
+            print("Use 'check matches' or 'stops matches' to share one bag across the goals shown.")
     return list(goals.values())
 
 
@@ -1827,6 +1843,8 @@ def session_kitchen(args: argparse.Namespace) -> bool:
             elif command == "uses" and value:
                 matches = []
                 matches = asyncio.run(show_saved_uses(value))
+            elif command in {"check", "stops"} and value.lower() == "matches":
+                asyncio.run(check_saved_recipes(role, find_stops=command == "stops", selected=matches))
             elif command in {"check", "stops", "options"} and value.isdecimal():
                 number = int(value)
                 if not 1 <= number <= len(matches):
@@ -1840,10 +1858,7 @@ def session_kitchen(args: argparse.Namespace) -> bool:
                         for item in slot["items"]:
                             print("   " + plain(f"{item['name']} [{item['id']}]"))
                     continue
-                goal = next((g for g in list_goals()["goals"] if g["id"] == match["id"]), None)
-                if not goal or goal["done"] or goal.get("crafts") != match["crafts"] or goal["title"] != match["title"]:
-                    raise ValueError("That goal changed. Search again with 'uses' to check its current recipes.")
-                asyncio.run(check_saved_recipes(role, find_stops=command == "stops", goal=goal))
+                asyncio.run(check_saved_recipes(role, find_stops=command == "stops", selected=[match]))
             elif command in {"check", "stops"} and value.lower() == "saved":
                 asyncio.run(check_saved_recipes(role, find_stops=command == "stops"))
             elif line.lower() in {"remember recipes", "clear recipes"}:

@@ -81,11 +81,18 @@
       }
     }
 
-    function compareRecipes(role, language, batches, output, menu = null, findStops = false, original = batches) {
-      const args = {...role, language, crafts_by_recipe: batches};
+    function compareRecipes(role, language, batches, output, options = {}) {
+      const {menu, goals, findStops, original = batches} = options;
+      const saved = goals && batches === original;
+      const args = saved ? {...role, language, goal_ids: Object.keys(goals)} : {...role, language, crafts_by_recipe: batches};
       if (findStops) args.find_stops = true;
       output.textContent = findStops ? "Finding gathering stops…" : "Checking your recorded bag…";
       readCardTool("plan_crafting_session", args, result => {
+        if (saved && (Object.keys(result?.crafts_by_goal ?? {}).length !== args.goal_ids.length ||
+            args.goal_ids.some(id => !sameCounts(result.crafts_by_goal[id], goals[id])))) {
+          output.textContent = "Couldn’t confirm the saved batches. Refresh your plan and check the matching goals again.";
+          return;
+        }
         const stock = result?.stock_comparison;
         const dishes = result?.recipes ?? [];
         const remaining = new Map(Object.entries(batches));
@@ -104,7 +111,7 @@
         if (batches !== original) {
           const back = element("button", "Check original quantities", "goal-choice");
           back.type = "button";
-          back.onclick = () => compareRecipes(role, language, original, output, menu);
+          back.onclick = () => compareRecipes(role, language, original, output, {menu, goals});
           output.append(element("p", "Preview only · Your list and saved goals are unchanged."));
           if (menu) {
             const use = element("button", "Use preview in cooking list", "goal-choice");
@@ -121,7 +128,7 @@
           const preview = element("button", "Try " + option.crafts + " × " + (dish.name || dish.slug), "goal-choice");
           preview.type = "button";
           preview.onclick = () => compareRecipes(role, language, {...batches, [dish.slug]: option.crafts},
-            output, menu, false, original);
+            output, {menu, goals, original});
           output.append(preview);
         }
         for (const dish of dishes) {
@@ -129,7 +136,7 @@
           appendSlots(output, stock, dish.requirements);
         }
         finishComparison(output, result.gathering, dishes,
-          stops => compareRecipes(role, language, batches, output, menu, stops, original));
+          stops => compareRecipes(role, language, batches, output, {menu, goals, findStops: stops, original}));
       });
     }
 
@@ -144,7 +151,7 @@
       const actions = element("div", "", "options");
       const check = element("button", "Check one bag for all", "goal-choice");
       check.type = "button";
-      check.onclick = () => compareRecipes(role, language, quantities(), output, {recipes, apply});
+      check.onclick = () => compareRecipes(role, language, quantities(), output, {menu: {recipes, apply}});
       actions.append(check);
       const output = element("div", "");
       output.setAttribute("role", "status");

@@ -1069,7 +1069,7 @@
       return [...rows.filter(row => row.goal_id), ...(budget?.goals_that_did_not_fit ?? []),
         ...(budget?.goals_without_estimates ?? []), ...(plan.other_open_goals ?? [])];
     }
-    function savedIngredientSearch(area, saved, cards, list) {
+    function savedIngredientSearch(area, saved, cards, list, planet) {
       const form = element("form", "", "options");
       const input = element("input", "", "goal-choice");
       input.type = "search";
@@ -1080,12 +1080,32 @@
       const output = element("div", "");
       output.setAttribute("aria-live", "polite");
       const results = element("div", "");
+      const together = element("div", "");
+      const matching = new Set();
       function reset() {
         output.replaceChildren();
+        together.replaceChildren();
+        matching.clear();
         for (const {card, uses} of cards.values()) {
           uses.replaceChildren();
           list.append(card);
         }
+      }
+      function offerSharedBag(language) {
+        together.replaceChildren();
+        if (!planet || matching.size < 2) return;
+        const goals = Object.fromEntries([...matching].map(id => [id, saved[id]]));
+        const totals = Object.create(null);
+        for (const batches of Object.values(goals)) {
+          for (const [slug, n] of Object.entries(batches)) totals[slug] = (totals[slug] ?? 0) + n;
+        }
+        const controls = element("div", "", "options");
+        const check = element("button", "Check " + matching.size + " matching goals together", "goal-choice");
+        const comparison = element("div", "");
+        comparison.setAttribute("role", "status");
+        check.onclick = () => compareRecipes({uid: planet.uid, server: planet.server}, language, totals, comparison, {goals});
+        controls.append(check);
+        together.append(controls, element("p", "One bag for all saved recipes on the matching goals shown.", "source"), comparison);
       }
       function search(ingredient, offset) {
         const language = toolArguments.language ?? "eng";
@@ -1105,6 +1125,7 @@
           else status.remove();
           for (const hit of page.matches) {
             const {card, uses} = cards.get(hit.goal_id);
+            matching.add(hit.goal_id);
             if (!uses.childElementCount) results.append(card);
             if (hit.items.length === 1) {
               uses.append(element("p", hit.summary, "label"));
@@ -1116,6 +1137,7 @@
             details.append(element("summary", hit.summary), choices);
             uses.append(details);
           }
+          offerSharedBag(language);
           if (!page.matches.length) output.append(element("p", "No matches on this page of saved recipes."));
           if (page.incomplete_recipes.length) {
             output.append(element("p", "Couldn’t check fully · " + page.incomplete_recipes.join(", "), "source"));
@@ -1137,7 +1159,7 @@
         if (input.value.trim()) search(input.value.trim(), 0);
       };
       form.append(input, element("button", "Find uses", "goal-choice"));
-      area.append(form, element("p", "Search saved recipes via Miracle Parade. A match doesn’t reserve anything in your bag.", "source"), output, results);
+      area.append(form, element("p", "Search saved recipes via Miracle Parade. A match doesn’t reserve anything in your bag.", "source"), output, together, results);
     }
 
     function showGoalRecipes(plan, rows, planet) {
@@ -1157,7 +1179,7 @@
       if (planet) area.append(element("p", "Check ingredients compares every recipe on one goal with your full bag. It leaves this visit unchanged.", "source"));
       const cards = new Map();
       const list = element("div", "");
-      if (Object.keys(saved).length && hostCapabilities.serverTools && toolArguments) savedIngredientSearch(area, saved, cards, list);
+      if (Object.keys(saved).length && hostCapabilities.serverTools && toolArguments) savedIngredientSearch(area, saved, cards, list, planet);
       area.append(list);
       for (const [id, batches] of entries) {
         const goal = goals.find(item => item.goal_id === id);

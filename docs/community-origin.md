@@ -88,7 +88,7 @@ Ask for Planet Card readings only or Battle Chronicle readings only to compare c
 
 The MCP connection points assistants to `petit://guide` during initialization. A client with resource support can read the guide before the player shares anything. It explains how to start a play session, choose a market label, and interpret the dates and coverage of each source.
 
-Ask “What was I keeping the wheat for?” A read-only connection can use [`find_goals_by_ingredient`](source-coverage.md) to check open goals in your workspace against the public catalogue. Use `list_goals` instead to search your own notes, bookmarks and recipe slugs without a catalogue request.
+Ask “What was I keeping the wheat for?” A read-only connection can use [`find_goals_by_ingredient`](source-coverage.md) to check open goals in your workspace against the public catalogue. The same connection can check several open goals with `plan_crafting_session` and `goal_ids`. Use `list_goals` instead to search your own notes, bookmarks and recipe slugs without a catalogue request.
 
 Try “Plan fifteen minutes and skip planting this time.” Give `what_should_i_do_next` the saved goal IDs in `skip_goal_ids`, or use **Skip goal for now** and **Bring back** on the play card. The planner tries other goals against the unchanged budget. Skipped goals remain open. The selection applies to this request and follows the card while you adjust the visit. A read-only connection can use it.
 

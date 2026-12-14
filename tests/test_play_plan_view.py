@@ -1342,6 +1342,48 @@ async def browser_specimen():
                         saved = await client.call_tool("edit_goal", {"id": "bake", "changes": {"crafts": {"buns": 2}}})
                         assert not saved.isError
                         unlinked = {**planets[0], "minutes": 8}
+                        second = await client.call_tool("edit_goal", {"id": "plant", "changes": {"crafts": {"buns": 1}}})
+                        assert not second.isError
+                        shared = await client.call_tool("what_should_i_do_next", unlinked)
+                        await deliver(method="ui/notifications/tool-input", params={"arguments": unlinked})
+                        await deliver(method="ui/notifications/tool-result", params={"structuredContent": shared.structuredContent})
+                        await frame.get_by_label("Ingredient in saved recipes").fill("Wheat")
+                        await goals.get_by_role("button", name="Find uses", exact=True).click()
+                        await page.wait_for_function("requests.length === 1")
+                        lookup = await page.evaluate("requests.shift()")
+                        uses = await find_goals_by_ingredient(**lookup["params"]["arguments"])
+                        await deliver(id=lookup["id"], result={"structuredContent": uses})
+                        together = goals.get_by_role("button", name="Check 2 matching goals together")
+                        await together.click()
+                        await page.wait_for_function("requests.length === 1")
+                        compare = await page.evaluate("requests.shift()")
+                        requested = compare["params"]["arguments"]
+                        assert sorted(requested["goal_ids"]) == ["bake", "plant"]
+                        assert "crafts_by_recipe" not in requested
+                        all_three = await plan_crafting_session(**requested)
+                        assert all_three["recipes"][0]["crafts"] == 3
+                        swapped = {"plant": {"buns": 2}, "bake": {"buns": 1}}
+                        await deliver(id=compare["id"], result={"structuredContent": {**all_three, "crafts_by_goal": swapped}})
+                        await goals.get_by_text("Couldn’t confirm the saved batches.", exact=False).wait_for()
+                        await together.click()
+                        await page.wait_for_function("requests.length === 1")
+                        retry = await page.evaluate("requests.shift()")
+                        await deliver(id=retry["id"], result={"structuredContent": all_three})
+                        await goals.get_by_text("3 × Buns", exact=True).wait_for()
+                        await goals.get_by_role("button", name="Try 2 × Buns").click()
+                        await page.wait_for_function("requests.length === 1")
+                        preview = await page.evaluate("requests.shift()")
+                        reduced_args = preview["params"]["arguments"]
+                        assert reduced_args == {**planets[0], "language": "eng", "crafts_by_recipe": {"buns": 2}}
+                        reduced_list = await plan_crafting_session(**reduced_args)
+                        await deliver(id=preview["id"], result={"structuredContent": reduced_list})
+                        await goals.get_by_role("button", name="Check original quantities").click()
+                        await page.wait_for_function("requests.length === 1")
+                        restored = await page.evaluate("requests.shift()")
+                        assert restored["params"]["arguments"] == requested
+                        await deliver(id=restored["id"], result={"structuredContent": all_three})
+                        clear = await client.call_tool("edit_goal", {"id": "plant", "changes": {"crafts": None}})
+                        assert not clear.isError
                         initial = await client.call_tool("what_should_i_do_next", unlinked)
                         assert initial.structuredContent["saved_goal_crafts"] == linked["crafts_by_goal"]
                         assert not initial.structuredContent.get("recorded_harvest")
