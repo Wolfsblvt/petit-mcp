@@ -42,11 +42,15 @@ enum CropBagTools {
             "keep": ["type": "object", "additionalProperties": ["type": "integer", "minimum": 0]]]],
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 
-    static let change = Tool(name: "change_crop_bag", title: "Record or forget a crop count",
-        description: "Record or forget a player-reported count by market ID. For an ingredient or gift, use its catalogue item_id and pass the saved recipe or gift goal ID as recipe_goal_id. Zero is a known count.",
+    static let change = Tool(name: "change_crop_bag", title: "Record crop counts or forget a count",
+        description: "Use exact market IDs and absolute counts reported by the player. Record multiple crops together with additional_counts. Zero is a known count. Forget one item at a time. For a single ingredient or gift, use its catalogue item_id and pass its saved goal ID as recipe_goal_id.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["action", "item_id"],
             "properties": ["action": ["type": "string", "enum": ["record", "forget"]], "item_id": ["type": "string"],
                            "name": ["type": "string"], "quantity": ["type": "integer", "minimum": 0],
+                           "additional_counts": ["type": "array", "items": [
+                               "type": "object", "additionalProperties": false, "required": ["item_id", "quantity"],
+                               "properties": ["item_id": ["type": "string"], "name": ["type": "string"],
+                                              "quantity": ["type": "integer", "minimum": 0]]]],
                            "recipe_goal_id": ["type": "string", "format": "uuid"]]],
         annotations: .init(readOnlyHint: false, openWorldHint: false))
 
@@ -106,16 +110,26 @@ enum CropBagTools {
             if action == "forget", arguments.count == 2 {
                 return try await journal.forgetCrop(itemID: id, in: scope).bagReport
             }
-            guard action == "record", case .int(let count) = arguments["quantity"], count >= 0,
-                  arguments.keys.allSatisfy({ ["action", "item_id", "name", "quantity"].contains($0) }) else {
-                throw MCPError.invalidParams("Recording a count requires a nonnegative whole quantity.")
+            var primary = arguments
+            primary.removeValue(forKey: "action")
+            guard action == "record", case .array(let extra) = primary.removeValue(forKey: "additional_counts") ?? .array([]) else {
+                throw MCPError.invalidParams("Only a crop count report can include a list of additional counts.")
             }
-            var name: String?
-            if let value = arguments["name"] {
-                guard case .string(let text) = value else { throw MCPError.invalidParams("Use a crop name as text.") }
-                name = text
+            let counts = try ([Value.object(primary)] + extra).map { value -> (String, String?, Int) in
+                guard case .object(let row) = value,
+                      row.keys.allSatisfy({ ["item_id", "name", "quantity"].contains($0) }),
+                      case .string(let key) = row["item_id"], case .int(let count) = row["quantity"], count >= 0 else {
+                    throw MCPError.invalidParams("Each crop needs an exact market ID and a nonnegative whole quantity.")
+                }
+                guard let name = row["name"] else { return (key, nil, count) }
+                guard case .string(let text) = name else { throw MCPError.invalidParams("Use a crop name as text.") }
+                return (key, text, count)
             }
-            return try await journal.recordCrop(itemID: id, name: name, quantity: count, in: scope).bagReport
+            do {
+                return try await journal.recordCrops(counts, in: scope).bagReport
+            } catch PlayGoalJournal.InputError.invalidBagCount {
+                throw MCPError.invalidParams("No counts saved. Use a distinct, nonempty market ID for each crop grade.")
+            }
         }
     }
 }

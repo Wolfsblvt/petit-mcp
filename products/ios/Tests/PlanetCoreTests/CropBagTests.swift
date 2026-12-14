@@ -74,6 +74,42 @@ final class CropBagTests: XCTestCase {
         XCTAssertNil(retained.cropBag.first?.origin)
     }
 
+    func testAssistantRecordsOneWholeCropReportOrLeavesTheBagAlone() async throws {
+        let journal = PlayGoalJournal()
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "1", server: "fixture"))
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal)
+        let catalogue = try await session.catalogue()
+        let report = try await session.changeBag(action: "record", itemID: "41", name: "Wheat", quantity: 3,
+                                                 additionalCounts: [("42", "Pear", 0), ("43", nil, 2)])
+        XCTAssertTrue(report.contains("Pear [42] · 0 counted"), report)
+        let initial = try await journal.read(scope)
+        XCTAssertEqual(initial.cropBag.count, 3)
+        XCTAssertEqual(Set(initial.cropBag.map(\.observedAt)).count, 1)
+        for invalid in [
+            #"{"action":"record","item_id":"41","quantity":8,"additional_counts":[{"item_id":" 41 ","quantity":1}]}"#,
+            #"{"action":"record","item_id":"41","quantity":8,"additional_counts":[{"item_id":"42","quantity":-1}]}"#,
+            #"{"action":"record","item_id":"41","quantity":8,"additional_counts":[{"item_id":"42","quantity":1.5}]}"#,
+            #"{"action":"record","item_id":"41","quantity":8,"recipe_goal_id":"154BED84-AE23-4B9D-A1D1-E8B6556E8ADD","additional_counts":[{"item_id":"42","quantity":1}]}"#,
+            #"{"action":"record","item_id":"41","quantity":8,"additional_counts":[{"item_id":"42","quantity":1,"action":"forget"}]}"#,
+            #"{"action":"forget","item_id":"41","additional_counts":[{"item_id":"42","quantity":1}]}"#
+        ] {
+            do {
+                _ = try await catalogue.reply("change_crop_bag", argumentsJSON: invalid)
+                XCTFail("Accepted invalid batch \(invalid)")
+            } catch {}
+            let unchanged = try await journal.read(scope)
+            XCTAssertEqual(unchanged, initial)
+        }
+        let revised = try await catalogue.reply("change_crop_bag", argumentsJSON:
+            #"{"action":"record","item_id":"41","quantity":8,"additional_counts":[{"item_id":"42","quantity":1}]}"#)
+        XCTAssertTrue(revised.text.contains("Wheat [41] · 8 counted"), revised.text)
+        XCTAssertTrue(revised.text.contains("Pear [42] · 1 counted"), revised.text)
+        let latest = try await journal.read(scope)
+        XCTAssertEqual(latest.cropBag.first { $0.itemID == "43" }, initial.cropBag.first { $0.itemID == "43" })
+        XCTAssertTrue(latest.cropBag.allSatisfy { $0.origin == nil })
+        await session.close()
+    }
+
     func testReopenedPlanetBagAndLocalAssistantUseTheSameDatedSurplus() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

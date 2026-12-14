@@ -365,22 +365,31 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
 @available(iOS 26, *)
 private struct ChangeCropBag: FoundationModels.Tool {
     let name = "change_crop_bag"
-    let description = "Record a player-reported count or forget a count on request. Use a market ID for a crop, or put the saved gift or recipe goal ID in recipeGoalID with the exact catalogue item ID."
+    let description = "Record reported crop totals together by exact market ID, or forget one count on request. Ask which grade if unclear. For one gift or recipe use recipeGoalID and the exact catalogue item ID."
     let session: LocalPlanetSession
     let evidence: JournalEvidence
 
     @Generable enum Action: String { case record, forget }
+    @Generable struct OtherCrop {
+        var itemID: String
+        var cropName: String?
+        var quantity: Int
+    }
     @Generable struct Arguments {
         var action: Action
         var itemID: String
         var cropName: String?
         var quantity: Int?
         var recipeGoalID: String?
+        @Guide(description: "For record only. Include other market grades from this report with absolute quantities. Omit for a recipe, gift or forget.")
+        var additionalCounts: [OtherCrop]?
     }
 
     func call(arguments: Arguments) async throws -> String {
         let result = try await session.changeBag(action: arguments.action.rawValue, itemID: arguments.itemID,
-                                                 name: arguments.cropName, quantity: arguments.quantity, recipeGoalID: arguments.recipeGoalID)
+                                                 name: arguments.cropName, quantity: arguments.quantity,
+                                                 recipeGoalID: arguments.recipeGoalID,
+                                                 additionalCounts: arguments.additionalCounts?.map { ($0.itemID, $0.cropName, $0.quantity) } ?? [])
         await evidence.record(result, operation: name)
         return result
     }

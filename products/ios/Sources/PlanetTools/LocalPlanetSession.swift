@@ -258,11 +258,20 @@ public struct LocalPlanetSession: Sendable {
         try await call("set_neighbor_visited", arguments: ["name": .string(name), "visited": .bool(visited)])
     }
 
-    public func changeBag(action: String, itemID: String, name: String? = nil, quantity: Int? = nil, recipeGoalID: String? = nil) async throws -> String {
+    /// Record a player report in one operation. Recipe and gift counts use their own single-goal path.
+    public func changeBag(action: String, itemID: String, name: String? = nil, quantity: Int? = nil,
+                          recipeGoalID: String? = nil, additionalCounts: [(String, String?, Int)] = []) async throws -> String {
         var args: [String: Value] = ["action": .string(action), "item_id": .string(itemID)]
         args["quantity"] = quantity.map(Value.int)
         args["name"] = name.map(Value.string)
         args["recipe_goal_id"] = recipeGoalID.map(Value.string)
+        if !additionalCounts.isEmpty {
+            args["additional_counts"] = .array(additionalCounts.map { key, label, units in
+                var row: [String: Value] = ["item_id": .string(key), "quantity": .int(units)]
+                row["name"] = label.map(Value.string)
+                return .object(row)
+            })
+        }
         return try await call(CropBagTools.change.name, arguments: args)
     }
 
