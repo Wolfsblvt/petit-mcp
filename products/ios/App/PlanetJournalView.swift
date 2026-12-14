@@ -316,6 +316,22 @@ struct JournalImportButton: View {
     }
 }
 
+private enum SavedGoalAction {
+    case edit, visit, ask
+
+    @MainActor @ViewBuilder
+    func destination(for match: SavedGoalMatch, readings: [PlanetReading]) -> some View {
+        switch self {
+        case .edit:
+            PlayPlanView(journal: .device, scope: match.scope, readings: readings, requestedGoalID: match.goal.id)
+        case .visit:
+            FirstMoveView(goals: .device, scope: match.scope, cards: readings, sample: false, firstGoalID: match.goal.id)
+        case .ask:
+            PlanetChat(scope: match.scope, cards: readings, goals: .device, savedGoal: match.goal)
+        }
+    }
+}
+
 private struct SavedGoalSearch: View {
     let files: DeviceJournal
     let cards: DeviceJournal
@@ -325,16 +341,12 @@ private struct SavedGoalSearch: View {
     @State private var matches: [SavedGoalMatch]?
     @State private var failed = false
 
-    @ViewBuilder private func destination(for match: SavedGoalMatch, startVisit: Bool) -> some View {
+    @ViewBuilder private func destination(for match: SavedGoalMatch, action: SavedGoalAction) -> some View {
         if let planet = sources[match.scope] {
             SavedPlanetView(role: planet.role, journal: planet.origin == .planetCard ? cards : files,
-                            requestedGoal: match, startVisit: startVisit)
+                            requestedGoal: match, goalAction: action)
         } else if match.scope == .personal {
-            if startVisit {
-                FirstMoveView(goals: .device, scope: .personal, cards: [], sample: false, firstGoalID: match.goal.id)
-            } else {
-                PlayPlanView(journal: .device, scope: .personal, requestedGoalID: match.goal.id)
-            }
+            action.destination(for: match, readings: [])
         }
     }
 
@@ -354,7 +366,7 @@ private struct SavedGoalSearch: View {
                     let planet = sources[match.scope]
                     Section {
                         NavigationLink {
-                            destination(for: match, startVisit: false)
+                            destination(for: match, action: .edit)
                         } label: {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(planet?.title ?? "My device plan").font(.subheadline).foregroundStyle(.secondary)
@@ -365,10 +377,14 @@ private struct SavedGoalSearch: View {
                         }
                         if match.goal.isOpen {
                             NavigationLink("Try first in a new visit") {
-                                destination(for: match, startVisit: true)
+                                destination(for: match, action: .visit)
                             }
                             .accessibilityHint(match.goal.title + " · " + (planet?.title ?? "My device plan"))
                         }
+                        NavigationLink("Ask about this goal") {
+                            destination(for: match, action: .ask)
+                        }
+                        .accessibilityHint(match.goal.title + " · " + (planet?.title ?? "My device plan"))
                     }
                 }
             } else {
@@ -404,7 +420,7 @@ private struct SavedPlanetView: View {
     let role: PlanetReading.Role
     let journal: DeviceJournal
     var requestedGoal: SavedGoalMatch?
-    var startVisit = false
+    var goalAction: SavedGoalAction = .edit
     @State private var saved: (id: UUID, cards: [PlanetReading])?
     @State private var failed = false
 
@@ -413,13 +429,7 @@ private struct SavedPlanetView: View {
             if let saved {
                 if let requestedGoal {
                     if requestedGoal.scope == PlayGoalScope(journalID: saved.id, role: role), !saved.cards.isEmpty {
-                        if startVisit {
-                            FirstMoveView(goals: .device, scope: requestedGoal.scope, cards: saved.cards,
-                                          sample: false, firstGoalID: requestedGoal.goal.id)
-                        } else {
-                            PlayPlanView(journal: .device, scope: requestedGoal.scope, readings: saved.cards,
-                                         requestedGoalID: requestedGoal.goal.id)
-                        }
+                        goalAction.destination(for: requestedGoal, readings: saved.cards)
                     } else {
                         Text("This planet is no longer saved here.")
                     }

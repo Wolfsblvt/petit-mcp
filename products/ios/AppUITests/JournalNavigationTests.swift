@@ -367,6 +367,16 @@ final class JournalNavigationTests: XCTestCase {
         let result = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
             "Planet 1 · fixture · Files", "Visit the test orchard")).firstMatch
         guard result.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        openJournalRow("Ask about this goal", in: app)
+        let offline = app.buttons["Check this goal offline"]
+        XCTAssertTrue(offline.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(app.buttons["Open “Visit the test orchard”"].exists)
+        offline.tap()
+        XCTAssertTrue(app.buttons["Open “Visit the test orchard”"].waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Close answer"].tap()
+        XCTAssertTrue(offline.waitForExistence(timeout: 10))
+        goBack(in: app)
+        XCTAssertTrue(result.waitForExistence(timeout: 10), app.debugDescription)
         openJournalRow("Try first in a new visit", in: app)
         let choice = app.buttons["First choice · Visit the test orchard"]
         XCTAssertTrue(choice.waitForExistence(timeout: 10), app.debugDescription)

@@ -62,7 +62,9 @@ Open **Edit this plan → Add goal** and give your idea a title like “Reading 
 
 When you come back, the plan shows the latest open bookmark at the top. Tap it to update your stopping point, or search for words like “corner lamp” to find older goals, including completed ones. A bookmark keeps the existing note, recipe or gift intact. It doesn’t change your priority, time budget or progress in the game. Clear the bookmark field and save to remove it.
 
-Under the latest bookmark, tap **Ask about “Reading corner under the pear tree”**. The same shortcut appears when your search in **Play plan** finds one goal. Choose **Check this goal offline** to read the current bookmark, notes and any packing advice for that goal. If you have on-device chat, you can edit the question before sending it. The first message includes the current entry for that saved goal, even if you renamed it. Opening the chat sends nothing.
+In **Find saved goals**, tap **Ask about this goal** under the result for the plan you want. You can ask about a completed or put-away idea without reopening it. Under the latest bookmark or a single match in **Play plan**, tap **Ask about “Reading corner under the pear tree”**.
+
+Choose **Check this goal offline** to read the current bookmark, notes and any packing advice for that goal. If you have on-device chat, you can edit the question before sending it. The first message includes the current entry for that saved goal, even if you renamed it. Opening the chat sends nothing.
 
 If that bookmark has a saved recipe or gift on this planet, you can check your bag directly under **Where I left it**. The first comparison uses just this goal, even if it doesn’t fit today’s visit. Correct a count and go back to see the updated advice beside your bookmark.
 
