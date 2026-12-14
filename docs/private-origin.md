@@ -207,6 +207,12 @@ Check the returned grade, the six units available to sell, the buyer and the obs
 
 If you know the recipe, ask “I want to make four Gingerbread Cookies. Which ingredients should I set aside, and where could I sell the rest of my harvest?” The assistant can look up the recipe and compare it with your dated bag. When a required ingredient is missing from those counts, it can tell you what to check before selling.
 
+## Refresh during play
+
+Ask “Refresh market prices now, then compare selling 16 Wheat here and away.” The private MCP tool **Refresh now** (`refresh_player_data`) accepts one source. Use `market` for current bids, `planet_card` after progress or a resident change, and `web_check_in` to check the web reward status. A check never claims the reward. Use saved readings for follow-up questions.
+
+On an installation with a [separate collector](DEVELOPMENT.md#refresh-on-demand), concurrent requests for the same source share a pass. The result lists which readings actually advanced. Check the returned role and date before using the Planet Card. For sales check that the price period is open and both lists belong to the same visit as the shop. A partial result can have a new shop and an older list. If the result is unconfirmed, check the dates with `get_connection_status` before retrying. Collection may still be running.
+
 ## State and recovery
 
 The single-player journal contains personal observations and player goals. The shop and board files contain the last observations, which can include a published visit code. Keep them private and back up the journal through SQLite's backup API or with all writers stopped. Use a separate data directory for each installation. The dedicated browser profile lives with the player or collector and holds that device's upstream sign-in. A database restore alone cannot restore the first-party sign-in. Reconnect in the official page when the session expires.

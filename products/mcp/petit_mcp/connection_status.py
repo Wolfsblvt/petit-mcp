@@ -1,11 +1,16 @@
 """Read the current collector's saved observations without opening a browser."""
 
+import asyncio
+from datetime import datetime
 import os
 from pathlib import Path
+import socket
 
 from . import checkin
 from .journal import Journal
 from .market import saved_market
+
+REFRESH_SOCKET = "refresh.sock"
 
 
 def saved_check_in(book: Journal) -> dict | None:
@@ -44,7 +49,7 @@ def connection_status(directory: Path) -> dict:
         refresh["planet_card"].append({"tool": "get_planet_snapshot"})
         refresh["web_check_in"].append({"tool": "get_web_check_in"})
     for source, options in refresh.items():
-        if browser:
+        if browser or (directory / REFRESH_SOCKET).is_socket():
             options.append({"tool": "refresh_player_data", "arguments": {"source": source}})
         if not options:
             options.append({"action": "Collect this reading on the player's collector. If the journal is on "
@@ -55,3 +60,46 @@ def connection_status(directory: Path) -> dict:
             "local_browser_profile_present": browser, "sdk_connection_configured": sdk,
             "refresh_options": refresh,
             "coverage": "Saved observations confirm previous reads. A new source read is required to confirm a sign-in still works."}
+
+
+def reading_times(status: dict, source: str) -> dict[str, str]:
+    """Track each role or market view independently across a collection."""
+    if source == "planet_card":
+        return {f"{card['server']}/{card['uid']}": card["last_seen"] for card in status["planet_cards"]
+                if card["snapshot_status"] != "partial" and {"profile", "omnidex"}.issubset(card["sections"])}
+    if source == "market":
+        return {key: view["observed_at"] for key, view in status["market_views"].items() if view.get("observed_at")}
+    at = status["web_check_in_observed_at"]
+    return {"web_check_in": at} if at else {}
+
+
+async def request_collection(directory: Path, source: str, *, wait_seconds: float = 25) -> dict:
+    """Signal a separate collector and verify new observations in this server's journal."""
+    before = reading_times(connection_status(directory), source)
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
+            sender.setblocking(False)
+            sender.sendto((source + "\n").encode("ascii"), str(directory / REFRESH_SOCKET))
+    except OSError:
+        return {"source": source, "status": "collector_unavailable", "observed_at": before,
+                "action": "The collector did not receive this request. Check the collector and use dated readings."}
+    deadline = asyncio.get_running_loop().time() + wait_seconds
+    while True:
+        status = connection_status(directory)
+        current = reading_times(status, source)
+        advanced = [key for key, at in current.items()
+                    if key not in before or datetime.fromisoformat(at) > datetime.fromisoformat(before[key])]
+        answer = {"source": source, "observed_at": current, "updated": advanced}
+        if source == "market":
+            views = status["market_views"]
+            answer["market_views"] = views
+            if "shop" in advanced:
+                complete = all(k in advanced and views[k].get("same_visit_as_shop") for k in ("crop_list", "seed_list"))
+                return {**answer, "status": "refreshed" if complete else "partial",
+                        "action": "Use only matching lists and check crop_period_expired before recommending a sale."}
+        elif advanced:
+            return {**answer, "status": "refreshed"}
+        if asyncio.get_running_loop().time() >= deadline:
+            return {**answer, "status": "refresh_unconfirmed",
+                    "action": "No complete new reading confirmed yet. Check get_connection_status before retrying."}
+        await asyncio.sleep(1)

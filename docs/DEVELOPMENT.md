@@ -282,6 +282,25 @@ For example, use a systemd user timer to start this Bash script at login and 15 
 
 Verify two scheduled runs with `get_connection_status` in the connected assistant. Compare the Planet Card, shop, both lists and web check-in times individually. If a date stops moving, compare it with `petit-connect --status --state-dir /private/collector`. New local dates alone indicate a delivery problem. For an expired login, pause the timer, let the current run finish, reconnect in the same dedicated browser and resume the timer.
 
+### Refresh on demand
+
+When a separate collector runs on the same Linux machine as one private MCP, the operator can place a Unix datagram socket named `refresh.sock` inside the server's private state directory. Keep the directory private to the server user and the socket mode 0600. The socket takes precedence over a local browser profile. With no socket, the original same-profile refresh still works.
+
+For example, the following Bash listener uses `socat` as the journal owner. Run the loop as the collector operator. Replace `/private/collect-and-import` with the script above, modified to select just the requested source. Use the same lock for scheduled collection and reconnect. Limit the listener to one instance and remove only its own stale socket before a restart.
+
+```bash
+sudo -n -u player socat -u UNIX-RECV:/private/player/refresh.sock,mode=0600,unlink-close STDOUT |
+while IFS= read -r source; do
+  case "$source" in
+    market|planet_card|web_check_in)
+      flock -w 25 /private/collector/collector.lock /private/collect-and-import "$source" </dev/null ||
+        echo "Refresh incomplete for $source" >&2 ;;
+  esac
+done
+```
+
+The three source names select `petit-connect --refresh`, `--refresh --planet-card` or `--refresh --web-check-in`, respectively. Keep the export and import for every pass. The [tool](private-origin.md#refresh-during-play) waits up to 25 seconds for a newer journal reading. A busy or slow collector can still complete after that. The socket carries only the source name and a newline. Browser credentials stay on the collector.
+
 The collector sends Chronicle observations, the latest market views and dated home crop bids. History preserves crop IDs, names, unit bids, read times and reported crop-period deadlines. Single-view exports retain the older format when the latest shop carries all the available prices. Update both ends before transferring a multi-reading packet (`petit-readings-v2`) or restoring a full history export (`petit-player-v4`).
 
 Historical seed and goods displays travel in `petit-readings-v4` or `petit-player-v8` when the latest shop alone cannot recover them. Update the receiver before importing these files. Each historical shelf contains only its section, observation time, item IDs and display names. An older installation can contribute its last saved shop as the first baseline.

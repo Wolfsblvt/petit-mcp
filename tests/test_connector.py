@@ -2,14 +2,17 @@
 
 import asyncio
 import json
+import os
 from pathlib import Path
+import socket
 import tempfile
 import unittest
 import sys
 from unittest.mock import AsyncMock, patch
 
 from petit_mcp.connect import collect, main, refresh_once, refresh_sources
-from petit_mcp.server import get_connection_status, get_shop_stock_changes
+from petit_mcp.server import get_connection_status, get_shop_stock_changes, refresh_player_data
+from petit_mcp.connection_status import REFRESH_SOCKET, request_collection
 from petit_mcp.card import CARD_PAGE, resident_entries
 from petit_mcp.journal import Journal
 from petit_mcp.market import API_HOST, API_PREFIX, MARKET_PAGE, observation, response_kind
@@ -31,6 +34,47 @@ class MarketTests(unittest.TestCase):
 
 
 class RefreshTests(unittest.IsolatedAsyncioTestCase):
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux collector socket")
+    async def test_coalesced_request_only_succeeds_after_import(self):
+        with tempfile.TemporaryDirectory(dir="/tmp") as root, patch.dict(os.environ, {"PETIT_STATE_DIR": root}), \
+                socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as receiver:
+            path = Path(root)
+            receiver.bind(str(path / REFRESH_SOCKET))
+            receiver.setblocking(False)
+            self.assertIn("refresh_player_data", [row.get("tool") for row in get_connection_status()["refresh_options"]["planet_card"]])
+            first = asyncio.create_task(refresh_player_data("planet_card"))
+            second = asyncio.create_task(refresh_player_data("planet_card"))
+            request = await asyncio.wait_for(asyncio.get_running_loop().sock_recv(receiver, 80), timeout=3)
+            self.assertEqual(request, b"planet_card\n")
+            self.assertFalse(first.done())
+            Journal(path / "companion.sqlite3").remember({"role": {"uid": "42", "server": "test"},
+                "observed_at": "2026-03-01T10:00:00Z", "source": "card", "facts": {"profile": {"level": 1}, "omnidex": {"score": 10}}})
+            a, b = await asyncio.wait_for(asyncio.gather(first, second), timeout=4)
+            self.assertEqual(a, b)
+            self.assertEqual(a["status"], "refreshed")
+            self.assertEqual(a["updated"], ["test/42"])
+            with self.assertRaises(BlockingIOError):
+                receiver.recv(80)
+            unchanged = await request_collection(path, "planet_card", wait_seconds=0)
+            self.assertEqual(unchanged["status"], "refresh_unconfirmed")
+            receiver.close()
+            self.assertEqual((await refresh_player_data("planet_card"))["status"], "collector_unavailable")
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux collector socket")
+    async def test_market_requires_both_boards_from_this_shop_visit(self):
+        with tempfile.TemporaryDirectory(dir="/tmp") as root, socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as receiver:
+            path = Path(root)
+            receiver.bind(str(path / REFRESH_SOCKET))
+            receiver.setblocking(False)
+            for attempt, expected in [(1, "partial"), (2, "refreshed")]:
+                result = asyncio.create_task(request_collection(path, "market"))
+                self.assertEqual(await asyncio.wait_for(asyncio.get_running_loop().sock_recv(receiver, 80), 3), b"market\n")
+                for kind in ("shop", "crop_list", "seed_list"):
+                    visit = "old" if attempt == 1 and kind == "seed_list" else str(attempt)
+                    (path / (kind + ".json")).write_text(json.dumps({"kind": kind, "visit": visit, "facts": {},
+                        "source": "Starmigo", "observed_at": f"2026-03-0{attempt}T10:00:00Z"}))
+                self.assertEqual((await asyncio.wait_for(result, 4))["status"], expected)
+
     def test_match_favor_by_unique_portrait_without_persisting_images(self):
         a, b = "https://example.test/a", "https://example.test/b"
         rows = [{"name": "Vale", "icon": a}, {"name": "Brook", "icon": b}]

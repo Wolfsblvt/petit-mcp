@@ -75,6 +75,7 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
                 async with streamable_http_client(settings.public_url, http_client=client) as (read, write, _), ClientSession(read, write) as session:
                     await session.initialize()
                     tools = {tool.name: tool for tool in (await session.list_tools()).tools}
+                    self.assertIn("Refresh now", tools["refresh_player_data"].description)
                     self.assertEqual(tools["what_should_i_do_next"].title, "Plan my next play session")
                     resources = {str(item.uri): item for item in (await session.list_resources()).resources}
                     for name in ("what_should_i_do_next", "get_returning_player_brief", "plan_snowfall_keepsake",
