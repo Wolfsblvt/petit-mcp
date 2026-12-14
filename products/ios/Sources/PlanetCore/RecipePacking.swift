@@ -15,10 +15,18 @@ public struct RecipeRequirement: Codable, Equatable, Sendable {
 }
 
 public struct RecipePacking: Sendable {
+    /// One change to the visit that keeps every other recipe and gift.
+    public struct SmallerBatch: Sendable {
+        public let goalID: UUID
+        public let title: String
+        public let crafts: Int
+    }
+
     public let covered: Bool
     public let report: String
     public let nextAction: String
     public let marketReserves: [String: Int]
+    public private(set) var smallerBatches: [SmallerBatch] = []
     fileprivate var unresolvedMarketItems: [String] = []
     var gaps: [Gap] = []
 
@@ -78,23 +86,13 @@ extension SavedRecipe {
             }
             upper = min(upper, available / amount)
         }
-        var lower = 0
-        while lower < upper {
-            let gap = upper - lower
-            let candidate = lower + gap / 2 + gap % 2
-            let needed = amounts.map { $0 * candidate }
-            let used = allocate(requirements, needed: needed, counts: counts).used
-            let covered = zip(needed, used).allSatisfy { target, stacks in
-                stacks.values.reduce(0, +) == target
-            }
-            if covered { lower = candidate }
-            else { upper = candidate - 1 }
+        return largestCoveredBatch(requirements, counts: counts, upper: upper) { crafts in
+            amounts.map { $0 * crafts }
         }
-        return lower
     }
 
     public func packing(in plan: PlayGoals, crafts: Int = 1) -> RecipePacking {
-        RecipePacking.pack([(self, crafts)], in: plan)
+        RecipePacking.pack([(nil, self, crafts)], in: plan)
     }
 }
 
@@ -157,13 +155,13 @@ extension PlayGoals {
 
     /// Reserve one item per chosen visit and share the remaining stacks between the selected crafts.
     public func packRecipes(_ orders: [(goalID: UUID, crafts: Int)], giftGoals: [UUID] = []) -> RecipePacking {
-        var selected: [(SavedRecipe, Int)] = []
+        var selected: [(UUID?, SavedRecipe, Int)] = []
         var seen = Set<UUID>()
         for (id, crafts) in orders {
             guard seen.insert(id).inserted, let recipe = goals.first(where: { $0.id == id })?.recipe else {
                 return .unavailable("Choose each saved recipe goal once from this planet’s plan.")
             }
-            selected.append((recipe, crafts))
+            selected.append((id, recipe, crafts))
         }
         var gifts: [SavedGiftVisit] = []
         for id in giftGoals {
@@ -181,7 +179,7 @@ extension RecipePacking {
         .init(covered: false, report: message, nextAction: message, marketReserves: [:])
     }
 
-    fileprivate static func pack(_ orders: [(recipe: SavedRecipe, crafts: Int)], gifts: [SavedGiftVisit] = [],
+    fileprivate static func pack(_ orders: [(goalID: UUID?, recipe: SavedRecipe, crafts: Int)], gifts: [SavedGiftVisit] = [],
                                  in plan: PlayGoals) -> Self {
         guard !orders.isEmpty || !gifts.isEmpty, orders.allSatisfy({ $0.crafts > 0 }) else {
             return .unavailable("Enter a positive number of crafts.")
@@ -196,7 +194,7 @@ extension RecipePacking {
             let item = RecipeRequirement(label: gift.giftName, quantity: 1, choices: [gift.item], partial: false)
             groups.append(("1 × \(gift.giftName) for \(gift.neighborName)", 1, [item], gift.marketIDs))
         }
-        for (recipe, crafts) in orders {
+        for (_, recipe, crafts) in orders {
             guard let slots = recipe.requirements, !slots.isEmpty else {
                 return .unavailable("\(recipe.title) has no ingredient IDs. Open the Recipe guide and save the detailed recipe again to check its requirements.")
             }
@@ -289,10 +287,50 @@ extension RecipePacking {
             .compactMap { $0 }.joined(separator: " ")
         if let reminder { lines.insert(reminder, at: 0) }
         if let gradeCheck { lines.insert(gradeCheck, at: 0) }
+        var alternatives: [SmallerBatch] = []
+        let targets = needed.compactMap { $0 }
+        if !covered, groups.count > 1, targets.count == requirements.count, orders.contains(where: { $0.crafts > 1 }) {
+            let current = counts.filter { !plan.needsRecount($0.value, ingredientID: $0.key) }.mapValues(\.quantity)
+            // Each gift occupies one slot before the recipes. Vary only the chosen recipe’s slots.
+            var start = gifts.count
+            for order in orders {
+                let end = start + (order.recipe.requirements?.count ?? 0)
+                defer { start = end }
+                guard order.crafts > 1, let id = order.goalID else { continue }
+                let best = largestCoveredBatch(requirements, counts: current, upper: order.crafts - 1) { crafts in
+                    var trial = targets
+                    for index in start..<end { trial[index] = targets[index] / order.crafts * crafts }
+                    return trial
+                }
+                guard best > 0 else { continue }
+                let title = plan.goals.first { $0.id == id }?.title ?? order.recipe.title
+                alternatives.append(SmallerBatch(goalID: id, title: title, crafts: best))
+            }
+        }
         return .init(covered: covered, report: ([headline] + lines).joined(separator: "\n"),
                      nextAction: reminder ?? nextAction, marketReserves: keep,
+                     smallerBatches: alternatives,
                      unresolvedMarketItems: unresolved.sorted(), gaps: gaps)
     }
+}
+
+/// Reallocate all substitutes at each size. A smaller batch may free the only option for another recipe.
+private func largestCoveredBatch(_ requirements: [RecipeRequirement], counts: [String: Int], upper: Int,
+                                 quantities: (Int) -> [Int]) -> Int {
+    var lower = 0
+    var upper = upper
+    while lower < upper {
+        let gap = upper - lower
+        let candidate = lower + gap / 2 + gap % 2
+        let needed = quantities(candidate)
+        let used = allocate(requirements, needed: needed, counts: counts).used
+        let covered = zip(needed, used).allSatisfy { target, stacks in
+            stacks.values.reduce(0, +) == target
+        }
+        if covered { lower = candidate }
+        else { upper = candidate - 1 }
+    }
+    return lower
 }
 
 private enum PackingNode: Hashable { case bag, item(String), slot(Int), recipe }

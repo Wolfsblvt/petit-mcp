@@ -97,6 +97,16 @@ struct RecipeBagView: View {
                             Text("Your recorded counts don’t cover one craft yet.").foregroundStyle(.secondary)
                         }
                     }
+                    if !packing.smallerBatches.isEmpty {
+                        Text("Change one quantity for this visit. Keep the other recipes and gifts.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        ForEach(packing.smallerBatches, id: \.goalID) { option in
+                            Button("Try \(option.crafts) for \(option.title)") {
+                                if option.goalID == goalID { crafts = String(option.crafts) }
+                                else { extras[option.goalID] = String(option.crafts) }
+                            }
+                        }
+                    }
                     if showSale {
                         let dates = [Date.now] + [shop?.observedAt, shop?.board?.observedAt, shop?.endsAt].compactMap { $0 }
                         TimelineView(.explicit(dates.sorted())) { context in

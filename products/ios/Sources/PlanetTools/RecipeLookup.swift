@@ -61,6 +61,12 @@ enum RecipeLookup {
                 let packing = plan.packRecipes(orders, giftGoals: visits)
                 if price, sampleDate != nil { lines.append("Sample prices at the time of the reading.") }
                 lines.append(price ? packing.sale(in: plan, using: shop, at: sampleDate ?? .now) : packing.report)
+                if !packing.smallerBatches.isEmpty {
+                    lines.append("Try one change at a time. Keep the other recipes and gifts.")
+                    for option in packing.smallerBatches {
+                        lines.append("\(option.title) [\(option.goalID)]: try \(option.crafts) instead.")
+                    }
+                }
                 if findStops && packing.canLookUpStops {
                     do {
                         let places = try await guide.gathering(for: packing, sample: recipe.source == nil || sampleDate != nil)

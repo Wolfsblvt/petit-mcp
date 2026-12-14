@@ -425,6 +425,7 @@ final class RecipeGuideTests: XCTestCase {
         let short = try await book.countIngredient(goalID: food.id, itemID: "forage.77", quantity: 2, in: scope)
         XCTAssertTrue(tart.packing(in: short).covered)
         XCTAssertTrue(short.packRecipes([], giftGoals: [gift.id]).covered)
+        XCTAssertTrue(short.packRecipes([(food.id, 3)], giftGoals: [gift.id]).smallerBatches.isEmpty)
         let both = short.packRecipes([(food.id, 1)], giftGoals: [gift.id])
         XCTAssertFalse(both.covered)
         XCTAssertTrue(both.nextAction.contains("1 unfilled"), both.report)
@@ -442,6 +443,14 @@ final class RecipeGuideTests: XCTestCase {
         // The flexible fruit slot must also use pears once there are no berries.
         _ = try await book.countIngredient(goalID: food.id, itemID: "forage.77", quantity: 0, in: scope)
         let ready = try await book.recordCrop(itemID: "001", name: "Pear", quantity: 6, in: scope, now: now)
+        let lower = ready.packRecipes([(food.id, 3)], giftGoals: [gift.id])
+        XCTAssertFalse(lower.covered)
+        XCTAssertEqual(lower.smallerBatches.map(\.goalID), [food.id])
+        XCTAssertEqual(lower.smallerBatches.map(\.crafts), [1])
+        let smaller = try await session.lookupRecipe(savedGoalID: food.id.uuidString, crafts: 3, priceSurplus: true,
+                                                    giftGoals: [gift.id.uuidString])
+        XCTAssertTrue(smaller.contains("\(food.title) [\(food.id)]: try 1 instead."), smaller)
+        XCTAssertFalse(smaller.contains("Total:"))
         let answer = try await session.lookupRecipe(savedGoalID: food.id.uuidString, priceSurplus: true,
                                                    giftGoals: [gift.id.uuidString])
         XCTAssertTrue(answer.contains("1 × Prize Pear for Orchard Friend"), answer)
@@ -629,12 +638,18 @@ final class RecipeGuideTests: XCTestCase {
         let orders = [(food.id, 1), (seat.id, 2)]
         let shared = short.packRecipes(orders)
         XCTAssertFalse(shared.covered)
+        XCTAssertEqual(shared.smallerBatches.map(\.goalID), [seat.id])
+        XCTAssertEqual(shared.smallerBatches.map(\.crafts), [1])
+        XCTAssertTrue(short.packRecipes([(food.id, 1), (seat.id, 1)]).covered)
+        XCTAssertEqual(short.packRecipes(Array(orders.reversed())).smallerBatches.map(\.goalID), [seat.id])
+        XCTAssertTrue(short.packRecipes([(food.id, 2), (seat.id, 2)]).smallerBatches.isEmpty)
         XCTAssertTrue(shared.report.contains("2 × Garden Bench"))
         XCTAssertFalse(shared.sale(in: short, using: nil).contains("available"))
 
         let ready = try await book.recordCrop(itemID: "001", name: "Pear", quantity: 5, in: scope)
         let packed = ready.packRecipes(orders)
         XCTAssertTrue(packed.covered, packed.report)
+        XCTAssertTrue(packed.smallerBatches.isEmpty)
         XCTAssertEqual(packed.marketReserves, ["001": 4])
         let advice = LocalPlanetSession.firstMoves(plan: ready, agenda: ready.agenda(), progress: nil, rosterCard: nil)
         XCTAssertTrue(advice[0].contains("1 × Fruit Tart") && advice[0].contains("1 × Garden Bench"))
