@@ -439,6 +439,9 @@ final class JournalNavigationTests: XCTestCase {
         let bag = app.buttons["Crop bag"]
         for _ in 0..<4 where !bag.isHittable { app.swipeDown() }
         openJournalRow("Crop bag", in: app)
+        let uses = NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@ AND label CONTAINS %@",
+                               "Can use this grade", "Cook Sample Garden Loaf", "Cook Sample Wheat Crackers")
+        XCTAssertTrue(app.buttons.matching(uses).firstMatch.waitForExistence(timeout: 10), app.debugDescription)
         app.buttons["Compare bag at home shop"].tap()
         let automatic = app.switches["Pack for this visit"]
         if automatic.waitForExistence(timeout: 3) { changeSwitch(automatic, to: "0") }
@@ -1207,10 +1210,12 @@ final class JournalNavigationTests: XCTestCase {
         latest.tap()
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         XCTAssertEqual(title.value as? String, "Orchard picnic")
-        let check = app.buttons["Check ingredients in my bag"]
+        let check = app.buttons["editor-recipe-bag"]
         for _ in 0..<3 where !check.isHittable { app.swipeUp() }
-        XCTAssertTrue(check.isHittable)
+        XCTAssertTrue(check.isHittable, app.debugDescription)
+        XCTAssertEqual(check.label, "Check ingredients in my bag")
         check.tap()
+        XCTAssertTrue(wheat.waitForExistence(timeout: 10), app.debugDescription)
         for _ in 0..<3 where !wheat.isHittable { app.swipeUp() }
         XCTAssertTrue(wheat.isHittable)
     }

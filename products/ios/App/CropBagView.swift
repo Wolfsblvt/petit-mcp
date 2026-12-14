@@ -42,6 +42,11 @@ struct CropBagView: View {
                         } label: {
                             VStack(alignment: .leading) {
                                 LabeledContent(crop.label, value: "\(crop.quantity) units")
+                                let uses = plan.openPackingGoals.filter { $0.canUseCrop(crop.itemID) }
+                                if !uses.isEmpty {
+                                    Text("Can use this grade · " + uses.map(\.title).joined(separator: ", "))
+                                        .font(.footnote).foregroundStyle(.secondary)
+                                }
                                 if plan.needsRecount(crop) {
                                     Text("Counted before a recipe or gift was finished. Tap to check the quantity.").font(.footnote)
                                 }

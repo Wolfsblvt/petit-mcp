@@ -1,5 +1,9 @@
 import Foundation
 
+private extension RecipeIngredient {
+    func matches(_ word: String) -> Bool { id == word || (name != id && name.localizedStandardContains(word)) }
+}
+
 /// A player's estimate and priority. Completing a goal keeps its history available to reopen.
 public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     public let id: UUID
@@ -32,6 +36,23 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     }
 
     public var marketIDs: [String: String]? { giftVisit?.marketIDs ?? recipe?.marketIDs }
+
+    /// Show why a recipe surfaced without claiming the player needs this particular substitute.
+    public func ingredientMatch(_ query: String) -> String? {
+        let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !words.isEmpty, let recipe else { return nil }
+        let items = recipe.ingredientChoices.filter { item in
+            words.contains { item.matches($0) }
+        }
+        guard !items.isEmpty else { return nil }
+        return "Recipe options · " + items.map { $0.name == $0.id ? $0.id : "\($0.name) [\($0.id)]" }.joined(separator: ", ")
+    }
+
+    /// Only a published market link ties a counted grade to an ingredient or gift.
+    public func canUseCrop(_ marketID: String) -> Bool {
+        guard let marketIDs else { return false }
+        return packingItems.contains { marketIDs[$0.id] == marketID }
+    }
 
     public init(id: UUID = UUID(), title: String, priority: Int = 3, minutes: Int? = nil, completed: Bool = false) {
         self.id = id
@@ -154,14 +175,18 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     fileprivate var savedWatches: [PriceWatch]?
     public var watches: [PriceWatch] { savedWatches ?? [] }
 
-    /// Find a thought across its title, note and bookmark without reordering the visit.
+    /// Find a thought or a listed ingredient without reordering the visit.
     public func findGoals(_ query: String = "") -> [PlayGoal] {
         let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
         return goals.filter { goal in
             guard !words.isEmpty else { return true }
             let fields: [String?] = [goal.title, goal.note, goal.bookmark?.text, goal.recipe?.title,
-                                     goal.giftVisit?.neighborName, goal.giftVisit?.giftName]
-            return words.allSatisfy { word in fields.contains { $0?.localizedStandardContains(word) == true } }
+                                     goal.giftVisit?.neighborName]
+            let items = goal.packingItems
+            return words.allSatisfy { word in
+                fields.contains { $0?.localizedStandardContains(word) == true }
+                    || items.contains { $0.matches(word) }
+            }
         }.sorted { first, second in
             (first.bookmark?.savedAt ?? .distantPast) > (second.bookmark?.savedAt ?? .distantPast)
         }

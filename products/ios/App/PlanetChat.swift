@@ -295,7 +295,7 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
     struct Arguments {
         @Guide(description: "The exact operation ID from the tool description.")
         var operation: String
-        @Guide(description: "For list_play_goals only, words from a saved idea, note or bookmark. Omit to see all goals, newest bookmarks first.")
+        @Guide(description: "For list_play_goals only, words from a saved idea, note, bookmark, recipe, ingredient, gift or Neighbor. Omit to see all goals, newest bookmarks first.")
         var goalQuery: String?
         @Guide(description: "For plan_play_session or plan_bag_sale: available minutes for this visit, if specified.")
         var availableMinutes: Int?

@@ -23,7 +23,7 @@ enum PlayGoalTools {
     static let list = Tool(name: "list_play_goals", title: "Which goals have I saved?",
                            description: "Recall where the player left off. Find open and completed goals in this plan with IDs, notes and estimates, newest bookmarks first. Use plan_play_session for visit order.",
                            inputSchema: ["type": "object", "additionalProperties": false, "properties": [
-                               "query": ["type": "string", "description": "Words from a title, bookmark, note, recipe, gift or Neighbor. Omit to list all goals."]
+                               "query": ["type": "string", "description": "Words from a title, bookmark, note, recipe, ingredient, gift or Neighbor, or an exact catalogue item ID. Omit to list all goals."]
                            ]],
                            annotations: .init(readOnlyHint: true, openWorldHint: false))
     static let change = Tool(name: "change_play_goal", title: "Change a play goal",
@@ -88,7 +88,9 @@ enum PlayGoalTools {
         let matches = plan.findGoals(query)
         guard !matches.isEmpty else { return ("No matching goals in this plan. Try fewer words.", nil) }
         let single = matches.count == 1 ? matches.first : nil
-        var text = matches.map(describe).joined(separator: "\n")
+        var text = matches.map { goal in
+            describe(goal) + (goal.ingredientMatch(query).map { "\n" + $0 } ?? "")
+        }.joined(separator: "\n")
         if onPlanet, let single, let step = plan.packingStep(for: single.id) {
             text += "\nFor this goal alone: " + step
         }

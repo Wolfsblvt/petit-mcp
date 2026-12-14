@@ -58,6 +58,8 @@ When you come back, the plan shows the latest open bookmark at the top. Tap it t
 
 If that bookmark has a saved recipe or gift on this planet, you can check your bag directly under **Where I left it**. The first comparison uses just this goal, even if it doesn’t fit today’s visit. Correct a count and go back to see the updated advice beside your bookmark.
 
+Forgot why you were keeping something? In **Play plan** or **Which goals have I saved?**, search for its name or exact catalogue ID. Try “pond reeds” to match a note about the pond and a recipe that lists reeds. A listed ingredient may be one of several options. When a single open goal matches on this planet, you can check its bag from the search results. Completed goals remain searchable.
+
 In **First move**, look for **Resume** if your latest open bookmark isn’t already first. Check which goals would move, then tap to try it first for this visit. If you have four minutes and the goal usually takes five, **Try a time** lets you plan a smaller step. Enter three minutes and tap **Try first**. The saved estimate stays at five. Skipping the goal or choosing a different one first hides the offer.
 
 In **Ask the journal → Which goals have I saved?**, search for a few words from your note or bookmark. When one goal matches, tap its name below the answer to open it. A chat that finds one goal or saves a change also offers a link. The link opens the latest version in that plan, even if you renamed it. If you deleted it, you’ll see the current plan instead. Two matches? Add another word or tap **Open this play plan** to choose.

@@ -22,6 +22,15 @@ struct PlayPlanView: View {
                 let matches = plan.findGoals(search)
                 if matches.isEmpty { Text("No matching goals in this plan. Try fewer words.") }
                 goalSection("Open", matches.filter { !$0.completed })
+                if matches.count == 1, let goal = matches.first, scope.role != nil,
+                   let step = plan.packingStep(for: goal.id) {
+                    Section("For this goal alone") {
+                        Text(step)
+                        GoalBagLink(goal: goal, journal: journal, scope: scope, sample: sample,
+                                    countsChanged: { self.plan = $0 })
+                            .accessibilityIdentifier("search-goal-bag")
+                    }
+                }
                 goalSection("Completed", matches.filter(\.completed))
             } else if let plan {
                 let agenda = plan.agenda()
@@ -124,6 +133,9 @@ struct PlayPlanView: View {
                     Button { editing = goal } label: {
                         VStack(alignment: .leading) {
                             Text(goal.title)
+                            if let match = goal.ingredientMatch(search) {
+                                Text(match).font(.footnote).foregroundStyle(.secondary)
+                            }
                             if let bookmark = goal.bookmark {
                                 Text(bookmark.text).lineLimit(2).foregroundStyle(.secondary)
                             }
@@ -397,14 +409,16 @@ struct PlayGoalEditor: View {
                 if let recipe = goal.recipe {
                     Section(originalRecipe == recipe ? "Saved recipe" : "Recipe for this goal") {
                         Text(recipe.title).font(.headline)
+                        if originalRecipe == recipe, scope.role != nil {
+                            GoalBagLink(goal: goal, journal: journal, scope: scope, sample: sample, countsChanged: countsChanged)
+                                .accessibilityIdentifier("editor-recipe-bag")
+                        }
                         if let station = recipe.station { LabeledContent("Cooked in", value: station) }
                         if let quality = recipe.quality { LabeledContent("Quality", value: quality) }
                         if recipe.ingredients.isEmpty { Text("No ingredient list was supplied.") }
                         ForEach(Array(recipe.ingredients.enumerated()), id: \.offset) { _, line in Text(line) }
                         if originalRecipe != recipe {
                             Text("Save the goal to keep this recipe offline.").font(.footnote)
-                        } else if scope.role != nil {
-                            GoalBagLink(goal: goal, journal: journal, scope: scope, sample: sample, countsChanged: countsChanged)
                         }
                         if originalRecipe == recipe {
                             Text("Saved " + recipe.savedAt.formatted()).font(.footnote).foregroundStyle(.secondary)

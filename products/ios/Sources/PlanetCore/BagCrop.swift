@@ -63,8 +63,16 @@ extension PlayGoals {
         var notes: [String] = []
         if reserveVisit, let notice = visit.firstChoiceNotice(firstGoalID) { notes.append(notice) }
         if !extra.isEmpty { notes.append("Also packing for: " + extra.map(\.title).joined(separator: ", ")) }
-        let omitted = open.count - orders.count - gifts.count
-        if omitted > 0 { notes.append("Open recipe or gift goals excluded from this estimate: \(omitted).") }
+        let packed = Set(orders.map { $0.0 } + gifts)
+        let omitted = open.filter { !packed.contains($0.id) }
+        if !omitted.isEmpty {
+            notes.append("Open recipe or gift goals excluded from this estimate: \(omitted.count).")
+            for goal in omitted {
+                let crops = cropBag.filter { goal.canUseCrop($0.itemID) }.map { "\($0.label) [\($0.itemID)]" }
+                let options = crops.isEmpty ? "" : " · Can use " + crops.joined(separator: ", ")
+                notes.append("Not packed · " + goal.title + options)
+            }
+        }
         guard !notes.isEmpty else { return advice }
         return MarketAdvice(report: (notes + [advice.text]).joined(separator: "\n"), including: advice)
     }
