@@ -91,8 +91,14 @@ enum PlayGoalTools {
         var text = matches.map { goal in
             describe(goal) + (goal.ingredientMatch(query).map { "\n" + $0 } ?? "")
         }.joined(separator: "\n")
-        if onPlanet, let single, let step = plan.packingStep(for: single.id) {
-            text += "\nFor this goal alone: " + step
+        let open = matches.filter { !$0.completed }
+        if onPlanet, open.count == 1, let goal = open.first, let step = plan.packingStep(for: goal.id) {
+            text += (single == nil ? "\nOnly open match · “\(goal.title)”\n" : "\nFor this goal alone: ") + step
+        } else if onPlanet, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  let check = plan.packingForMatches(matches) {
+            let names = check.goals.map(\.title).joined(separator: ", ")
+            text += "\nOne bag for \(check.goals.count) matching goals · \(names)"
+            text += "\nOne craft per recipe and one item per gift. " + check.step
         }
         return (text, single)
     }

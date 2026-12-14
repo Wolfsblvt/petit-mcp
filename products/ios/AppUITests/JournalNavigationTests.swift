@@ -412,6 +412,32 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Use largest counted batch (3)"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
+    func testSearchWheatAndCheckBothSavedRecipesTogether() {
+        let app = XCUIApplication()
+        openCookingSample("Try two recipes together", in: app)
+        XCTAssertTrue(app.buttons["ingredient-crop.1"].waitForExistence(timeout: 10), app.debugDescription)
+        goBack(in: app)
+        XCTAssertTrue(app.buttons["Try two recipes together"].waitForExistence(timeout: 10))
+        goBack(in: app)
+        let plan = app.buttons["Plan this planet visit"]
+        for _ in 0..<3 where !plan.isHittable { app.swipeDown() }
+        openJournalRow("Plan this planet visit", in: app)
+        XCTAssertTrue(app.navigationBars["Play plan"].waitForExistence(timeout: 10))
+        let field = app.searchFields.firstMatch
+        if !field.isHittable { app.swipeDown() }
+        if !field.isHittable, app.buttons["Search"].exists { app.buttons["Search"].tap() }
+        guard field.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        field.tap()
+        field.typeText("Wheat\n")
+        let check = app.buttons["search-matching-bag"]
+        guard check.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        check.tap()
+        XCTAssertTrue(app.buttons["Also making · 1"].waitForExistence(timeout: 10), app.debugDescription)
+        let shared = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                           "Sample Garden Loaf", "Sample Wheat Crackers")).firstMatch
+        XCTAssertTrue(shared.waitForExistence(timeout: 10), app.debugDescription)
+    }
+
     func testCompareSavedDishesWithOneStackOffline() {
         executionTimeAllowance = 300
         let app = XCUIApplication()
@@ -1403,7 +1429,7 @@ final class JournalNavigationTests: XCTestCase {
         let saved = app.buttons["Which goals have I saved?"]
         guard saved.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         saved.tap()
-        let search = app.textFields["Find a goal, note or bookmark"]
+        let search = app.textFields["Goal, ingredient, note or bookmark"]
         guard search.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         search.tap()
         search.typeText("seedlings pond\n")

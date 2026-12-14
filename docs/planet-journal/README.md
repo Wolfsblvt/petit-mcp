@@ -60,6 +60,8 @@ If that bookmark has a saved recipe or gift on this planet, you can check your b
 
 Forgot why you were keeping something? In **Play plan** or **Which goals have I saved?**, search for its name or exact catalogue ID. Try “pond reeds” to match a note about the pond and a recipe that lists reeds. A listed ingredient may be one of several options. When a single open goal matches on this planet, you can check its bag from the search results. Completed goals remain searchable.
 
+If Wheat turns up a loaf and crackers, choose **Check these goals together** in the planet’s play plan. The journal shares one bag across matching open recipes and gifts, starting with one craft per recipe and one item per gift. Change the quantities to try a different mix. The check leaves the schedule alone and excludes completed goals. **Which goals have I saved?** also shows the shared check when you enter a search.
+
 In **First move**, look for **Resume** if your latest open bookmark isn’t already first. Check which goals would move, then tap to try it first for this visit. If you have four minutes and the goal usually takes five, **Try a time** lets you plan a smaller step. Enter three minutes and tap **Try first**. The saved estimate stays at five. Skipping the goal or choosing a different one first hides the offer.
 
 In **Ask the journal → Which goals have I saved?**, search for a few words from your note or bookmark. When one goal matches, tap its name below the answer to open it. A chat that finds one goal or saves a change also offers a link. The link opens the latest version in that plan, even if you renamed it. If you deleted it, you’ll see the current plan instead. Two matches? Add another word or tap **Open this play plan** to choose.

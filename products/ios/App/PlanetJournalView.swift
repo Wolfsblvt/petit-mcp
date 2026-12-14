@@ -1022,7 +1022,7 @@ private struct JournalAnswer: View {
                         Text("Leave minutes blank for your usual budget. Changes apply only to this answer.")
                             .font(.footnote).foregroundStyle(.secondary)
                     case "list_play_goals":
-                        TextField("Find a goal, note or bookmark", text: $options.goalQuery)
+                        TextField("Goal, ingredient, note or bookmark", text: $options.goalQuery)
                             .focused($editingAnswer)
                             .submitLabel(.done)
                             .onSubmit { editingAnswer = false }

@@ -21,8 +21,24 @@ struct PlayPlanView: View {
             if let plan, !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 let matches = plan.findGoals(search)
                 if matches.isEmpty { Text("No matching goals in this plan. Try fewer words.") }
-                goalSection("Open", matches.filter { !$0.completed })
-                if matches.count == 1, let goal = matches.first, scope.role != nil,
+                if scope.role != nil, let check = plan.packingForMatches(matches), let first = check.goals.first {
+                    Section {
+                        Text(check.goals.map(\.title).joined(separator: ", "))
+                        Text(check.step)
+                        NavigationLink("Check these goals together") {
+                            RecipeBagView(goalID: first.id, journal: journal, scope: scope, sample: sample,
+                                          countsChanged: { self.plan = $0 }, include: check.goals.dropFirst().map(\.id))
+                        }
+                        .accessibilityIdentifier("search-matching-bag")
+                    } header: {
+                        Text("One bag for \(check.goals.count) matching goals")
+                    } footer: {
+                        Text("One craft per recipe and one item per gift. Your visit stays the same.")
+                    }
+                }
+                let open = matches.filter { !$0.completed }
+                goalSection("Open", open)
+                if open.count == 1, let goal = open.first, scope.role != nil,
                    let step = plan.packingStep(for: goal.id) {
                     Section("For this goal alone") {
                         Text(step)
@@ -96,7 +112,7 @@ struct PlayPlanView: View {
             } else if error == nil { ProgressView("Opening play plan…") }
         }
         .navigationTitle("Play plan")
-        .searchable(text: $search, prompt: "Find a goal, note or bookmark")
+        .searchable(text: $search, prompt: "Goal, ingredient, note or bookmark")
         .toolbar { Button("Add goal") { editing = PlayGoal(title: "") }.disabled(plan == nil) }
         .task {
             do {

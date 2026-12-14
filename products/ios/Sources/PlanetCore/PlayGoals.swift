@@ -41,11 +41,20 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     public func ingredientMatch(_ query: String) -> String? {
         let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
         guard !words.isEmpty, let recipe else { return nil }
-        let items = recipe.ingredientChoices.filter { item in
-            words.contains { item.matches($0) }
+        let lines = (recipe.requirements ?? []).compactMap { slot -> String? in
+            let items = slot.choices.filter { item in words.contains { item.matches($0) } }
+            guard let first = items.first else { return nil }
+            let label = first.name == first.id ? first.id : "\(first.name) [\(first.id)]"
+            let quantity = slot.quantity.map { "\($0) × " } ?? "Check quantity · "
+            let requirement = quantity + slot.label
+            let check = slot.requiresGradeCheck == true ? " · Check grade" : ""
+            if items.count > 1 {
+                return "\(requirement) · \(items.count) matching options" + check
+            }
+            let option = slot.partial || slot.choices.count > 1 ? " as an option for " : " · "
+            return label + option + requirement + check
         }
-        guard !items.isEmpty else { return nil }
-        return "Recipe options · " + items.map { $0.name == $0.id ? $0.id : "\($0.name) [\($0.id)]" }.joined(separator: ", ")
+        return lines.isEmpty ? nil : "Recipe options · " + lines.joined(separator: "\n")
     }
 
     /// Only a published market link ties a counted grade to an ingredient or gift.
