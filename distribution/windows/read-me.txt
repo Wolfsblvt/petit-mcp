@@ -34,6 +34,11 @@ saved time. Type estimate off to restore all saved times.
 Type first to see which goals would fit if you changed the order. Choose a
 number to try that goal first, or press Enter to keep the current plan.
 Type first off to go back to your usual priorities.
+Type bookmark to save where you stopped on an open goal. Try find lamp
+to search for the word lamp in titles, notes and bookmarks. If your latest
+open bookmark isn't first, type resume when offered to try it first.
+If it's too long or has no estimate, enter minutes just for this visit.
+Press Enter at the time prompt to cancel.
 Type focus finish to work on your closest unfinished Omnidex category,
 focus explore for the least explored, or focus off to use your usual focus.
 When possible, the plan suggests a wanted item in that category.

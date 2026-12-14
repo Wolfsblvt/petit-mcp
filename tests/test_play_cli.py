@@ -1021,6 +1021,21 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("With 2 more minutes, your first scheduled goal would be Water plants.",
                       self.run_plan("--minutes", "8"))
 
+    def test_resume_uses_only_this_visits_time_and_order(self):
+        self.run_plan("goal", "set", "pond", "Clear the pond", "--priority", "5", "--estimate", "4")
+        self.run_plan("goal", "set", "pear", "Reading corner", "--estimate", "10", "--bookmark", "Pick a lamp")
+        original = self.run_plan("goal", "list")
+        with patch("builtins.input", side_effect=["resume", "", "resume", "7", "3", ""]):
+            output = self.run_plan("--minutes", "5", "--interactive")
+        self.assertIn("Resume Reading corner?", output)
+        self.assertIn("Enter a whole number from 1 to 5", output)
+        self.assertIn("Your first choice for this visit.", output)
+        self.assertIn("Unallocated: 2 minutes", output)
+        self.assertEqual(self.run_plan("goal", "list"), original)
+        with patch("builtins.input", side_effect=["resume", ""]):
+            output = self.run_plan("--interactive")
+        self.assertIn("Your first choice for this visit.", output)
+
     def test_return_to_a_bookmark_without_changing_the_visit_order_or_the_note(self):
         self.run_plan("goal", "set", "pond", "Clear the pond", "--priority", "5", "--estimate", "10")
         self.run_plan("goal", "set", "pear", "Reading corner", "--note", "Under the pear tree",

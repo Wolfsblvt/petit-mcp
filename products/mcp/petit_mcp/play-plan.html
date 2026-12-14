@@ -1004,6 +1004,36 @@
       details.append(element("p", "Check progress and seasonal rewards in game. Tasks have no time estimate.", "source"));
       return [details];
     }
+    function showBookmarkOffer(area, plan) {
+      const offer = plan.bookmark_offer;
+      if (!offer) return;
+      area.append(element("strong", "Resume “" + offer.title + "”?"),
+        element("p", offer.bookmark), element("p", "Bookmarked · " + seenAt(offer.bookmarked_at), "source"),
+        element("p", offer.preview));
+      if (!hostCapabilities.serverTools || !toolArguments) return;
+      const form = element("form", "", "options");
+      const input = document.createElement("input");
+      if (offer.needs_time) {
+        input.type = "number";
+        input.inputMode = "numeric";
+        input.min = "1";
+        input.max = String(plan.session_plan.available_minutes);
+        input.placeholder = "1–" + input.max;
+        input.required = true;
+        input.className = "goal-choice";
+        input.setAttribute("aria-label", "Minutes to resume " + offer.title);
+        form.append(input);
+      }
+      form.append(element("button", "Resume this visit", "goal-choice"));
+      form.onsubmit = event => {
+        event.preventDefault();
+        const args = {first_goal_id: offer.goal_id};
+        if (offer.needs_time) args.visit_estimates = {...plan.visit_estimates, [offer.goal_id]: input.valueAsNumber};
+        choose("this visit", args);
+      };
+      area.append(form, element("p", "Try this goal first. Saved times and priorities stay the same.", "source"));
+    }
+
     function showFirstChoice(plan, rows) {
       const area = byId("first-choice");
       area.replaceChildren();
@@ -1018,6 +1048,7 @@
         area.append(element("p", (choice.title || "Your first choice") + " " + reason));
       }
       if (plan.first_choice_effect) area.append(element("p", plan.first_choice_effect.summary));
+      showBookmarkOffer(area, plan);
       if (!hostCapabilities.serverTools || !toolArguments) return;
       const budget = plan.session_plan;
       const goals = [...rows.filter(row => row.goal_id), ...(budget?.goals_that_did_not_fit ?? []),

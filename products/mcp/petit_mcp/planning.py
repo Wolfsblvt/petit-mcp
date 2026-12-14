@@ -110,6 +110,17 @@ class OtherGoal(TypedDict):
     estimated_minutes: int | None
 
 
+class BookmarkOffer(TypedDict):
+    """A possible first move, separate from the goals already using the player's time."""
+
+    goal_id: str
+    title: str
+    bookmark: str
+    bookmarked_at: str
+    preview: str
+    needs_time: bool
+
+
 class GoalPlan(TypedDict):
     """One visit's goal choices and time budget, shared by both servers."""
 
@@ -120,6 +131,7 @@ class GoalPlan(TypedDict):
     first_choice: NotRequired[FirstChoice | None]
     first_choice_effect: NotRequired[FirstChoiceEffect | None]
     first_goal_previews: NotRequired[dict[str, str] | None]
+    bookmark_offer: NotRequired[BookmarkOffer | None]
     other_open_goals: NotRequired[list[OtherGoal] | None]
 
 
@@ -296,6 +308,19 @@ def plan_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str]
         details["first_choice_effect"] = _first_choice_effect(picked, _fit(usual, minutes), minutes)
     if len(usual) > 1:
         details["first_goal_previews"] = {g["id"]: _preview_first(g, usual, picked, minutes) for g in usual}
+
+    # A skip is intentional. Don't substitute a different bookmark when the latest one is skipped.
+    recent = max((g for g in active if g.get("bookmark")), key=lambda g: g["bookmarked_at"], default=None)
+    if (recent and first_goal_id is None and recent["id"] not in excluded
+            and (not picked or picked[0]["id"] != recent["id"])):
+        key = recent["id"]
+        goal = next(g for g in eligible if g["id"] == key)
+        preview = (details.get("first_goal_previews") or {}).get(key) or _preview_first(goal, usual, picked, minutes)
+        details["bookmark_offer"] = {
+            "goal_id": key, "title": goal["title"], "bookmark": goal["bookmark"],
+            "bookmarked_at": goal["bookmarked_at"], "preview": preview,
+            "needs_time": minutes is not None and (goal["minutes"] is None or goal["minutes"] > minutes),
+        }
 
     if minutes is None and len(ranked) > len(picked):
         details["other_open_goals"] = [

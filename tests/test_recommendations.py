@@ -291,6 +291,31 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(trial["first_goal_previews"]["visit"], "Same goals, in a different order.")
         self.assertEqual(book.list_goals(), before)
 
+    async def test_latest_bookmark_is_an_option_until_the_player_chooses(self):
+        book = Journal(self.root / "companion.sqlite3")
+        book.save_goal("garden", "Garden", 5, 10, False)
+        book.save_goal("lamp", "Reading corner", 3, 12, False, bookmark="Choose a lamp")
+        book.save_goal("done", "Finished", 5, 3, True, bookmark="Already placed")
+        original = book.list_goals()
+        short = await what_should_i_do_next(minutes=10)
+        self.assertEqual(short["session_plan"]["ordered_goal_ids"], ["garden"])
+        offer = short["bookmark_offer"]
+        self.assertEqual(offer["goal_id"], "lamp")
+        self.assertEqual(offer["bookmark"], "Choose a lamp")
+        self.assertTrue(offer["needs_time"])
+        options = {"minutes": 10, "visit_estimates": {"lamp": 7}}
+        trial = await what_should_i_do_next(**options)
+        self.assertFalse(trial["bookmark_offer"]["needs_time"])
+        self.assertIn("would replace “Garden”", trial["bookmark_offer"]["preview"])
+        resumed = await what_should_i_do_next(**options, first_goal_id=offer["goal_id"])
+        self.assertEqual(resumed["session_plan"]["ordered_goal_ids"], ["lamp"])
+        self.assertEqual(resumed["session_plan"]["remaining_minutes"], 3)
+        self.assertNotIn("bookmark_offer", resumed)
+        for choice in ({"skip_goal_ids": ["lamp"]}, {"first_goal_id": "garden"}, {"skip_goal_ids": ["garden"]}):
+            plan = await what_should_i_do_next(**options, **choice)
+            self.assertNotIn("bookmark_offer", plan)
+        self.assertEqual(book.list_goals(), original)
+
     async def test_try_a_different_goal_first_keeps_budget_and_saved_priorities(self):
         book = Journal(self.root / "companion.sqlite3")
         for key, priority, duration in [("garden", 5, 10), ("fish", 4, 8), ("gift", 3, 4), ("learn", 1, None)]:

@@ -173,6 +173,31 @@ async def browser_specimen():
                     saved = await client.call_tool("edit_goal", {"id": "plant", "changes": {"bookmark": "Pears by the gate."}})
                     assert not saved.isError
                     options = {**original, "server": "garden", "uid": "42"}
+                    # The bookmark doesn't fit. Reuse this visit's other edits and keep the saved times.
+                    await page.evaluate("window.beforeResume=requests; window.requests=[]")
+                    brief = {**options, "minutes": 5, "visit_estimates": {"water": 3}}
+                    short = await client.call_tool("what_should_i_do_next", brief)
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": brief})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": short.structuredContent})
+                    resume = frame.get_by_role("button", name="Resume this visit")
+                    duration = frame.get_by_role("spinbutton", name="Minutes to resume Plant fruit")
+                    await duration.fill("6")
+                    await resume.click()
+                    assert await page.evaluate("requests.length") == 0
+                    await duration.fill("4")
+                    await resume.click()
+                    await page.wait_for_function("requests.length === 1")
+                    attempt = await page.evaluate("requests[0]")
+                    assert attempt["params"]["arguments"] == {
+                        **brief, "first_goal_id": "plant", "visit_estimates": {"water": 3, "plant": 4}}
+                    resumed = await client.call_tool(**attempt["params"])
+                    await deliver(id=attempt["id"], result={"structuredContent": resumed.structuredContent})
+                    await frame.get_by_role("heading", name="Plant fruit").wait_for()
+                    assert "4 of 5 min" in await frame.locator("#time").inner_text()
+                    assert not await resume.is_visible()
+                    await page.wait_for_function("requests.length === 2")
+                    assert await page.evaluate("requests[1].params.structuredContent.first_goal_status") == "scheduled"
+                    await page.evaluate("window.requests=window.beforeResume")
                     full = await client.call_tool("what_should_i_do_next", options)
                     await deliver(method="ui/notifications/tool-input", params={"arguments": options})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": full.structuredContent})

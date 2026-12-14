@@ -414,6 +414,12 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
             lines.append("   " + plain(rec["note"]))
         if interactive and rec.get("source") == "player collection journal" and rec.get("entry_id"):
             lines.append("   Type 'found' to pick a discovery, or 'rewant' to put one back.")
+    if offer := plan.get("bookmark_offer"):
+        lines.append(f"\nResume {plain(offer['title'])}? " + plain(offer["preview"]))
+        if not any(row.get("goal_id") == offer["goal_id"] for row in plan["recommendations"]):
+            lines.append("   " + bookmark_line(offer))
+        if interactive:
+            lines.append("   Type 'resume' to try this goal first for this visit.")
     if sale := plan.get("harvest_comparison"):
         lines.extend(harvest_lines(sale))
     if bag := plan.get("recorded_harvest"):
@@ -2256,6 +2262,7 @@ def session_help() -> None:
     print("Type 'checkin' for web rewards or 'checkin 3' for the next one after three claims.")
     print("Use 'estimate' for a visit-only time, 'estimate reset' to restore one or 'estimate off' to restore all.")
     print("Use 'first' to preview and choose a first goal or 'first off' to use the usual order.")
+    print("Use 'resume' to try the suggested bookmark first. Enter a visit-only time if asked.")
     print("Use 'focus finish' for the closest category, 'focus explore' for least explored or 'focus off' to reset.")
     print("Use 'harvest Wheat 2, Turnip 8' to set or replace stacks, 'harvest off' to clear the sale.")
     print("Type 'stay home', 'skip buyer CODE' or 'buyers' to compare all buyers again. Only for this visit.")
@@ -2456,6 +2463,19 @@ def session_choice(args, first, remaining, reopen, plan: dict) -> str:
                 else:
                     print("Use 'raise 50' for a positive Dough target or 'raise off' to clear it.")
                     continue
+                return "refresh"
+            if choice == "resume":
+                offer = plan.get("bookmark_offer")
+                if not offer:
+                    print("No other bookmark suggested. Type 'first' to choose an open goal.")
+                    continue
+                if offer["needs_time"]:
+                    limit = plan["session_plan"]["available_minutes"]
+                    duration = goal_number(f"Minutes for {plain(offer['title'])} (1–{limit}, Enter to cancel): ", limit)
+                    if duration is None:
+                        continue
+                    args.visit_estimates[offer["goal_id"]] = duration
+                args.first_goal_id = offer["goal_id"]
                 return "refresh"
             if choice == "first":
                 if goal := choose_open_goal("try first", visit=plan):
