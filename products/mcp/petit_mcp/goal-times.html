@@ -427,6 +427,39 @@
       return controls;
     }
 
+    function reopenGoal(goal, refresh) {
+      const {id, title} = goal;
+      const field = goal.done ? "done" : "paused";
+      const controls = element("div", "", "options");
+      const button = element("button", goal.done ? "Reopen goal" : "Return to plan", "goal-choice");
+      button.type = "button";
+      button.setAttribute("aria-label", button.textContent + " · " + title);
+      const status = element("span", "", "source");
+      status.setAttribute("role", "status");
+      controls.append(button, status);
+      function update(closed, feedback) {
+        const changes = {[field]: closed};
+        callCardTool("edit_goal", {id, changes}, result => {
+          if (result?.id !== id || result.status !== "updated") {
+            feedback.textContent = "Couldn’t confirm the change. Check your saved goals before trying again.";
+            return;
+          }
+          const verb = closed ? (goal.done ? "Finished" : "Put away") : "Reopened";
+          const receipt = {text: verb + " “" + title + "”.", goal: {id, ...changes}};
+          if (!closed) {
+            receipt.undoLabel = "Undo reopening";
+            receipt.undo = target => update(true, target);
+          }
+          refresh(receipt);
+        });
+      }
+      button.onclick = () => {
+        status.textContent = "Updating your journal…";
+        update(false, status);
+      };
+      return controls;
+    }
+
     function savedGoalSearch(plan, apply, refresh) {
       const panel = element("details", "");
       panel.id = "saved-goal-search";
@@ -484,7 +517,10 @@
                   needs_time: limit != null && (!minutes || minutes > limit)}, "Try first this visit");
               }
             }
-            if (plan.write_allowed === true) item.append(ideaEditor(refresh, goal));
+            if (plan.write_allowed === true) {
+              if (goal.done || goal.paused) item.append(reopenGoal(goal, refresh));
+              item.append(ideaEditor(refresh, goal));
+            }
             item.append(goalQuestion(goal));
             list.append(item);
           }

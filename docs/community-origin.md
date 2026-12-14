@@ -136,6 +136,8 @@ For the first scheduled goal, choose **Note or bookmark** beside its title. The 
 
 Choose **Finish goal** on either card and check the title. For a timed visit, adjust the suggested minutes left or enter zero to end the visit. **Mark finished** updates your journal and shows what fits next if you have time. **Undo finish** on the confirmation reopens the goal and restores the previous visit settings. Your saved estimate, note and bookmark stay intact.
 
+Coming back later? In **Find saved goals**, choose **Return to plan** for an idea you put away or **Reopen goal** for a finished one. With write access, this puts it back among your open goals and checks what fits in the current visit. Your saved time, notes and clues stay with it. **Undo reopening** on the confirmation returns it to its previous state.
+
 On the play card, batches linked to the finished goal move to extra crafts for this visit. Check your counts and adjust those batches if you used ingredients. Finishing alone leaves the bag counts unchanged. After replanning, the play card can share the goal ID, completion state and updated visit choices with your assistant. The preview in **What changed?** keeps its visit choices inside the card.
 
 With one planet selected, open **Find saved goals** on either card and search for a word like “picnic”. Choose **Check ingredients** for one open recipe goal, or check the matching recipe goals together. If two orders need the same wheat, the combined check uses each counted unit once. It compares the saved batches with this planet’s full recorded bag, including stacks you might have reserved elsewhere. It leaves the visit, reservations and counts alone. Recipe lookups use the public Miracle Parade catalogue.

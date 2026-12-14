@@ -496,7 +496,7 @@
     function visitReceipt(receipt) {
       if (!receipt?.undo) return receipt?.text ?? receipt;
       const feedback = element("span", receipt.text, "options");
-      const undo = element("button", "Undo finish", "goal-choice");
+      const undo = element("button", receipt.undoLabel ?? "Undo finish", "goal-choice");
       undo.type = "button";
       undo.onclick = () => receipt.undo(feedback);
       feedback.append(undo);
@@ -679,7 +679,8 @@
         const labels = [];
         if (receipt?.goal) {
           selection.goal_update = receipt.goal;
-          labels.push((receipt.goal.done ? "finish goal " : "reopen goal ") + receipt.goal.id);
+          const action = receipt.goal.paused ? "put away" : receipt.goal.done ? "finish" : "reopen";
+          labels.push(action + " goal " + receipt.goal.id);
         }
         if (Object.hasOwn(args, "find_stops")) {
           selection.find_stops = args.find_stops;

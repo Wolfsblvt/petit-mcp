@@ -951,13 +951,37 @@ async def browser_specimen():
                     await page.wait_for_function("requests.length === 1")
                     assert await page.evaluate("requests.shift().params.structuredContent.first_goal_status") == "scheduled"
 
-                    for changes, label in (({"paused": True}, "Put away"), ({"done": True}, "Finished")):
-                        edited = await client.call_tool("edit_goal", {"id": clue_id, "changes": changes})
+                    for field, label, action in (("paused", "Put away", "Return to plan"), ("done", "Finished", "Reopen goal")):
+                        edited = await client.call_tool("edit_goal", {"id": clue_id, "changes": {field: True}})
                         assert not edited.isError
+                        fresh = {"minutes": 10}
+                        plan = await client.call_tool("what_should_i_do_next", fresh)
+                        await deliver(method="ui/notifications/tool-input", params={"arguments": fresh})
+                        restore = search.get_by_role("button", name=action + " · Look near the bridge")
+                        for writable in (False, True):
+                            await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                                **plan.structuredContent, "write_allowed": writable}})
+                            await find_saved("bridge")
+                            await search.get_by_text(label + " · No saved time").wait_for()
+                            assert await restore.count() == int(writable)
+                            assert not await search.get_by_role("button", name="Try first this visit").count()
+                        await check_saved_clues(search, clue_rows)
+                        for closing in (False, True):
+                            update = {field: closing}
+                            button = frame.get_by_role("button", name="Undo reopening") if closing else restore
+                            await button.click()
+                            await answer_tool("edit_goal", {"id": clue_id, "changes": update})
+                            await answer_tool("what_should_i_do_next", fresh)
+                            await page.wait_for_function("requests.length === 1")
+                            context_update = await page.evaluate("requests.shift().params.structuredContent")
+                            assert context_update["goal_update"] == {"id": clue_id, **update}
+                            assert clue_id not in context_update.get("visit_estimates", {})
+                            if not closing:
+                                await find_saved("bridge")
+                                await search.get_by_text("Open · No saved time").wait_for()
+                                await check_saved_clues(search, clue_rows)
                         await find_saved("bridge")
                         await search.get_by_text(label + " · No saved time").wait_for()
-                        assert not await search.get_by_role("button", name="Try first this visit").count()
-                        await check_saved_clues(search, clue_rows)
                     assert not (await client.call_tool("edit_goal", {"id": clue_id, "changes": {"done": False}})).isError
 
                     for args in ({"minutes": 5}, {"minutes": 5, "first_goal_id": clue_id, "visit_estimates": {clue_id: 4}}):
