@@ -693,10 +693,19 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(picker.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(wheat.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertFalse(wheat.isEnabled)
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(picker.waitForNonExistence(timeout: 10), app.debugDescription)
+        if !add.isHittable { app.swipeDown() }
+        add.tap()
+        XCTAssertTrue(picker.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(wheat.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(wheat.isEnabled)
         app.buttons["review-grade-sample-turnip"].tap()
         // The practice image shows only Wheat. Leave the second grade blank.
+        XCTAssertTrue(picker.waitForNonExistence(timeout: 10), app.debugDescription)
         let save = app.buttons["Save counts (1)"]
         for _ in 0..<3 where !save.isHittable { app.swipeUp() }
+        XCTAssertTrue(app.textFields["Units of Turnip"].exists, app.debugDescription)
         XCTAssertTrue(save.isHittable, app.debugDescription)
         save.tap()
         let record = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",

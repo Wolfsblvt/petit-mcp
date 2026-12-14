@@ -288,17 +288,11 @@ struct ScreenshotReview: View {
                     countFields(text?.counts ?? [], choose: choose)
                 case .packing(let items, let save):
                     packingFields(items, save: save)
-                case .crops(let bag, let shop, let save):
+                case .crops(_, _, let save):
                     Section {
                         Button("Add a crop grade") { pickingGrade = true }
                     } footer: {
                         Text("Choose the exact market grade for each visible stack. A name alone can match several grades.")
-                    }
-                    .sheet(isPresented: $pickingGrade) {
-                        ScreenshotGradePicker(bag: bag, shop: shop, selected: Set(grades.map(\.id))) { row in
-                            grades.append(row)
-                            pickingGrade = false
-                        }
                     }
                     if !grades.isEmpty {
                         packingFields(grades) { counts, time in
@@ -316,6 +310,15 @@ struct ScreenshotReview: View {
         .disabled(saving)
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle(target.title)
+        // The form outlives its visible rows as the image and reviewed stacks change the layout.
+        .sheet(isPresented: $pickingGrade) {
+            if case .crops(let bag, let shop, _) = target {
+                ScreenshotGradePicker(bag: bag, shop: shop, selected: Set(grades.map(\.id))) { row in
+                    grades.append(row)
+                    pickingGrade = false
+                }
+            }
+        }
         .task(id: input) { if let input { await read(input) } }
     }
 
