@@ -22,7 +22,7 @@ from .progress import ReadingSource
 from .server import (GoalId, add_collection_names, edit_goal, find_dishes_from_my_bag, find_goals_by_ingredient,
                      forget_crop_watch, forget_ingredient_count, forget_neighbor_visit,
                      get_crop_price_history, get_market_observation, get_reading_coverage, get_returning_player_brief, get_web_check_in,
-                     journal, list_crop_watches, list_goals, list_ingredient_counts,
+                     journal, list_collection_entries, list_crop_watches, list_goals, list_ingredient_counts,
                      list_neighbor_visits, narrow_creature_sighting, plan_crafting_session, plan_creature_outing,
                      plan_dish_discoveries, plan_harvest_sale, plan_neighbor_round,
                      plan_recipe_from_journal, plan_resident_birthdays, plan_seed_shopping, plan_snowfall_keepsake,
@@ -63,9 +63,11 @@ def display_changes(brief: dict, *, interactive: bool = False) -> str:
             lines.extend(["", "Your collection reports", reports["coverage"]])
             if not reports["entries"]:
                 lines.append("No reports on this page.")
-            for entry in reports["entries"]:
+            for number, entry in enumerate(reports["entries"], reports["offset"] + 1):
                 lines.append(f"   {entry['state'].capitalize()} · {plain(entry['name'])} · {plain(entry['entry_id'])}"
                              f" · {observation_time(entry['observed_at'])}")
+                if interactive and entry.get("has_note"):
+                    lines.append(f"      Read my note · type 'changes note {number}'")
             for label, key in [("Previous", "previous_offset"), ("Next", "next_offset")]:
                 if reports[key] is not None:
                     if interactive:
@@ -2535,11 +2537,33 @@ def show_reading_dates(role: dict) -> None:
     print("These dates do not confirm a live connection.")
 
 
+def show_report_note(brief: dict | None, number: str) -> None:
+    """Resolve the printed number on this page and check the report again before showing a note."""
+    reports = brief and brief.get("collection_reports")
+    if not reports:
+        print("Open your collection reports first. Try 'changes yesterday' on a saved planet.")
+        return
+    entry = next((row for index, row in enumerate(reports["entries"], reports["offset"] + 1)
+                  if str(index) == number and row.get("has_note")), None)
+    if not entry:
+        print("Use the number after 'changes note' on the current page of reports.")
+        return
+    role = brief["planet_progress"]["role"]
+    rows = list_collection_entries(role["uid"], role["server"], entry_id=entry["entry_id"])["entries"]
+    if len(rows) != 1 or any(rows[0][key] != entry[key] for key in ("name", "state", "category", "observed_at")):
+        print("That report has changed. Open your changes again to see the latest notes.")
+        return
+    print(f"{plain(entry['name'])} · {plain(rows[0]['note']) or 'No clue recorded'}")
+
+
 def session_changes(args: argparse.Namespace, query: str) -> None:
     """Keep the original cutoff and resolved planet when the player pages through reports."""
     uid, server = args.uid, args.server
     since = None
     offset = 0
+    if query == "note" or query.startswith("note "):
+        show_report_note(args.last_brief, query.removeprefix("note").strip())
+        return
     if query in {"previous", "next"}:
         last = args.last_brief
         reports = last and last.get("collection_reports")

@@ -46,6 +46,12 @@ class ReturningBrief(unittest.TestCase):
         self.assertIn("Discovered · Blue fin", play.display_changes(brief))
         self.assertEqual(list_collection_entries(**role, state="wanted", since=since)["entries"], [])
         self.assertEqual(list_collection_entries(**role, since=since)["entries"][0]["note"], "Private pier")
+        record_collection_entry(**role, entry_id="fish.1", name="Blue fin", state="discovered", category="creatures",
+                                note="New spot", observed_at=datetime.fromisoformat("2026-03-03T08:00:00Z"))
+        with redirect_stdout(StringIO()) as changed:
+            play.show_report_note(brief, "1")
+        self.assertIn("That report has changed", changed.getvalue())
+        self.assertNotIn("New spot", changed.getvalue())
 
     def test_terminal_dates_show_only_the_selected_planet_and_keep_roster_names_private(self):
         role = {"uid": "42", "server": "garden"}
@@ -69,6 +75,8 @@ class ReturningBrief(unittest.TestCase):
     def test_terminal_can_page_past_a_batch_with_one_timestamp(self):
         role = {"uid": "123", "server": "test"}
         self.book.remember({"role": role, "observed_at": "2026-03-01T10:00:00Z", "facts": {"profile": {"level": 1}}})
+        record_collection_entry(**role, entry_id="plant.25", name="Orchid 25", state="wanted",
+                                observed_at=datetime.fromisoformat("2026-03-01T11:00:00Z"), note="Behind the\nwindmill")
         record_collection_page(**role, category="plants", state="wanted", observed_at=datetime.fromisoformat("2026-03-02T10:00:00Z"),
                                entries={f"plant.{i:02}": f"Orchid {i:02}" for i in range(26)})
         args = ["changes", "--since", "2026-03-01T10:00:00Z"]
@@ -83,8 +91,11 @@ class ReturningBrief(unittest.TestCase):
         self.assertIn("--collection-offset 0", second.getvalue())
         self.assertNotIn("Orchid 24", second.getvalue())
 
+        self.assertNotIn("windmill", second.getvalue())
+        self.assertNotIn("changes note", second.getvalue())
         commands = ["changes next", "changes 2026-03-01T10:00Z", "changes bad-date", "5", "dates",
-                    "changes next", "changes previous", "changes", "changes next", ""]
+                    "changes next", "changes note 26", "changes previous", "changes note 26",
+                    "changes", "changes note 26", "changes next", ""]
         with patch("builtins.input", side_effect=commands), redirect_stdout(StringIO()) as visit:
             play.main(["--interactive", "--uid", "123", "--server", "test"])
         output = visit.getvalue()
@@ -95,6 +106,10 @@ class ReturningBrief(unittest.TestCase):
         self.assertIn("Latest saved readings for UID 123 | server test", output)
         self.assertIn("type 'changes next'", output)
         self.assertIn("type 'changes previous'", output)
+        self.assertIn("type 'changes note 26'", output)
+        self.assertEqual(output.count("Orchid 25 · Behind the windmill"), 1)
+        self.assertIn("on the current page of reports", output)
+        self.assertIn("Open your collection reports first", output)
         self.assertNotIn("--collection-offset", output)
 
     def test_interactive_date_uses_local_midnight_or_the_players_explicit_offset(self):

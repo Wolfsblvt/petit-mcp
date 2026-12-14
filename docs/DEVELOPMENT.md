@@ -374,6 +374,8 @@ In the **What changed?** card, **Crop bids** shows when the latest price period 
 
 To see named items, ask “Which catches did I report since Monday morning?” or run `uv run petit-plan changes --since 2026-03-02T08:00:00+01:00`. With a single matching planet, **Your collection reports** shows the latest report for each wanted or discovered item dated strictly after that time. A note edit can update the date. Earlier states and forgotten entries are unavailable. Omnidex totals alone never supply names.
 
+The summary leaves out note text. In an interactive visit, type the command printed next to an item, such as `changes note 26`, to read just its note. Numbers follow the report order across pages. Go back to the page that showed the command to use it again. In the **What changed?** card, choose **Read my note** on the item.
+
 **Next reports** and **Previous reports** page through that planet’s journal without including notes. In the terminal, keep the same date and planet and use the displayed `--collection-offset`. On either MCP server, pass `collection_reports.next_offset` as `collection_offset` to `get_returning_player_brief`. The separate `list_collection_entries` tool includes journal notes and accepts `since`, state and category filters. Pass `query` to match part of a name, category or clue before pagination.
 
 The extracted folder contains `read-me.txt` with the local MCP client configuration. The collector and server use the same adjacent `Player` folder, or an explicit `PETIT_STATE_DIR`. Keep that folder when replacing the software. The distribution build takes application sources from the checkout and never needs a player's directory. This is a local Windows route. ChatGPT web and mobile still require remote service access.
