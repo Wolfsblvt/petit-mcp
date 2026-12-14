@@ -172,9 +172,10 @@ public struct LocalPlanetSession: Sendable {
                       reserveVisit: Bool? = nil, since: String? = nil, source: String? = nil,
                       skipGoalIDs: [String]? = nil, visitEstimates: [String: Int]? = nil,
                       firstGoalID: String? = nil, reserveGoalIDs: [String]? = nil,
-                      goalQuery: String? = nil, travel: SaleTravel = .init()) async throws -> Reply {
+                      goalQuery: String? = nil, goalID: String? = nil, travel: SaleTravel = .init()) async throws -> Reply {
         var arguments: [String: Value] = [:]
         arguments["query"] = goalQuery.map(Value.string)
+        arguments["goal_id"] = goalID.map(Value.string)
         arguments["available_minutes"] = availableMinutes.map(Value.int)
         arguments["collection_focus"] = collectionFocus.map(Value.string)
         arguments["since"] = since.map(Value.string)

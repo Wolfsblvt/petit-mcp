@@ -1396,6 +1396,18 @@ final class JournalNavigationTests: XCTestCase {
         let latest = app.buttons["latest-bookmark"]
         XCTAssertTrue(latest.waitForExistence(timeout: 10))
         XCTAssertTrue(latest.label.contains("Start by the pond"), latest.label)
+        openJournalRow("Ask about “Water the pear trees”", in: app)
+        let offline = app.buttons["Check this goal offline"]
+        XCTAssertTrue(offline.waitForExistence(timeout: 10), app.debugDescription)
+        offline.tap()
+        let answer = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Water the pear trees", "Start by the pond")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Open “Water the pear trees”"].exists)
+        app.buttons["Close answer"].tap()
+        XCTAssertTrue(offline.waitForExistence(timeout: 10))
+        goBack(in: app)
+        XCTAssertTrue(latest.waitForExistence(timeout: 10))
         openJournalRow("Try “Water the pear trees” first in a new visit", in: app)
         XCTAssertTrue(app.buttons["First choice · Water the pear trees"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(app.buttons["finish-first-goal"].label, "Finish and plan for 10 min")

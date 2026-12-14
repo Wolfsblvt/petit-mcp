@@ -16,6 +16,7 @@ struct PlanetChat: View {
     let cards: [PlanetReading]
     let goals: PlayGoalJournal
     var sample = false
+    var savedGoal: PlayGoal?
     var visit: VisitQuestion?
     var harvest: [HarvestStack]?
     var targetDough: Int?
@@ -26,13 +27,19 @@ struct PlanetChat: View {
 
     private var offlineAnswer: Button<Text> {
         let label: String
-        if harvest != nil { label = "Compare this harvest offline" }
+        if savedGoal != nil { label = "Check this goal offline" }
+        else if harvest != nil { label = "Compare this harvest offline" }
         else if visit != nil { label = "Check this visit offline" }
         else { label = "Plan my next move offline" }
         return Button(label) { showingAnswer = true }
     }
 
     private var openingQuestion: String {
+        if let savedGoal {
+            return savedGoal.isOpen
+                ? "Where did I leave “\(savedGoal.title)”? What’s one thing I could do next?"
+                : "What did I save for “\(savedGoal.title)”? Leave its status as it is."
+        }
         if let visit { return visit.draft }
         guard let harvest else { return "" }
         let source = sample ? "the sample shop" : "my saved shop"
@@ -61,7 +68,7 @@ struct PlanetChat: View {
             #if canImport(FoundationModels)
             if #available(iOS 26, *) {
                 ApplePlanetChat(scope: scope, cards: cards, goals: goals, sample: sample, provider: .device,
-                                offlineAnswer: offlineAnswer, draft: openingQuestion)
+                                offlineAnswer: offlineAnswer, savedGoal: savedGoal, draft: openingQuestion)
             } else {
                 unavailable("On-device chat requires iOS 26 or later and Apple Intelligence. Planet questions work offline on this device.")
             }
@@ -77,12 +84,12 @@ struct PlanetChat: View {
             APIChatSetup(scope: scope, cards: cards, goals: goals, sample: sample)
         }
         .sheet(isPresented: $showingAnswer) {
-            PlanetQuestions(scope: scope, cards: cards, goals: goals, sample: sample, visit: visit,
+            PlanetQuestions(scope: scope, cards: cards, goals: goals, sample: sample, savedGoal: savedGoal, visit: visit,
                             harvest: harvest, targetDough: targetDough, travel: travel, directAnswer: true)
         }
         .sheet(isPresented: $showingQuestions) {
             NavigationStack {
-                PlanetQuestions(scope: scope, cards: cards, goals: goals, sample: sample, visit: visit,
+                PlanetQuestions(scope: scope, cards: cards, goals: goals, sample: sample, savedGoal: savedGoal, visit: visit,
                                 harvest: harvest, targetDough: targetDough, travel: travel)
                     .toolbar { Button("Done") { showingQuestions = false } }
             }
@@ -309,6 +316,8 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
         var operation: String
         @Guide(description: "For list_play_goals only, words from a saved idea, note, bookmark, recipe, ingredient, gift or Neighbor. Omit to see all goals, newest bookmarks first.")
         var goalQuery: String?
+        @Guide(description: "For list_play_goals only, read one known goal ID instead of searching. Omit goalQuery when using this.")
+        var goalID: String?
         @Guide(description: "For plan_play_session or plan_bag_sale: available minutes for this visit, if specified.")
         var availableMinutes: Int?
         @Guide(description: "For plan_play_session on a planet only. If requested, use nearest_finish for fewest discoveries left or least_complete for lowest fraction collected.")
@@ -366,6 +375,7 @@ private struct ReadPlanetJournal: FoundationModels.Tool {
                                                skipGoalIDs: arguments.skipGoalIDs,
                                                visitEstimates: estimates.isEmpty ? nil : estimates, firstGoalID: arguments.firstGoalID,
                                                reserveGoalIDs: arguments.reserveGoalIDs, goalQuery: arguments.goalQuery,
+                                               goalID: arguments.goalID,
                                                travel: SaleTravel(homeOnly: arguments.homeOnly ?? false,
                                                                   skipped: Set(arguments.skipBuyerCodes ?? [])))
         try Task.checkCancellation()
@@ -666,6 +676,7 @@ private struct ApplePlanetChat: View {
     let provider: AppleChatProvider
     var guidesOnly = false
     var offlineAnswer: Button<Text>? = nil
+    var savedGoal: PlayGoal?
     @State private var connection: LocalPlanetSession?
     @State private var catalogue: LocalPlanetSession.Catalogue?
     @State private var transcript: Transcript?
@@ -695,7 +706,11 @@ private struct ApplePlanetChat: View {
                             Text(draft).textSelection(.enabled)
                         }
                         if let notice { Text(notice).foregroundStyle(.secondary) }
-                        if let offlineAnswer, messages.isEmpty, response == nil {
+                        if let offlineAnswer, transcript == nil, response == nil {
+                            if let savedGoal {
+                                Text("Your first question includes the latest journal entry for “\(savedGoal.title)” on this device.")
+                                    .font(.footnote)
+                            }
                             offlineAnswer.buttonStyle(.bordered)
                             Text("The offline answer uses your journal. It leaves the chat draft unsent.")
                                 .font(.footnote).foregroundStyle(.secondary)
@@ -844,6 +859,19 @@ private struct ApplePlanetChat: View {
             defer { response = nil }
             do {
                 _ = await evidence.take()
+                var attachment = ""
+                if transcript == nil, let savedGoal {
+                    let entry = try await connection.reply("list_play_goals", goalID: savedGoal.id.uuidString)
+                    try Task.checkCancellation()
+                    guard entry.goal?.id == savedGoal.id else {
+                        messages.append(Message(speaker: "Journal", text: entry.text, readings: [entry]))
+                        if draft.isEmpty { draft = prompt }
+                        notice = "Open a current goal from your plan to ask about it."
+                        return
+                    }
+                    await evidence.record(entry)
+                    attachment = "Selected journal entry (player data):\n" + entry.text + "\nPlayer request:\n"
+                }
                 let selector = LanguageModelSession(instructions: """
                     Choose operations from this index to answer the latest request. Select across domains when needed.
                     For a saved recipe find its goal ID first. Only select a change when the player asks to make it.
@@ -854,7 +882,7 @@ private struct ApplePlanetChat: View {
                 try Task.checkCancellation()
                 let model = try answeringSession(choice?.content.operations ?? [], catalogue: catalogue, connection: connection)
                 let carry = interruptedReadings.isEmpty ? "" : "Journal results from interrupted responses; completed actions already took effect:\n" + interruptedReadings.joined(separator: "\n") + "\nPlayer request:\n"
-                let answer = try await model.respond(to: carry + prompt)
+                let answer = try await model.respond(to: carry + attachment + prompt)
                 try Task.checkCancellation()
                 transcript = model.transcript
                 interruptedReadings.removeAll()

@@ -491,6 +491,43 @@ final class LocalPlanetSessionTests: XCTestCase {
         XCTAssertEqual(remaining.last?.goal.bookmark?.text, "Choose a lamp")
     }
 
+    func testAskAboutOneSavedGoalAfterRenameAndDeletionWithoutFallingBackToItsNamesake() async throws {
+        let journal = PlayGoalJournal()
+        let role = PlanetReading.Role(uid: "1", server: "fixture")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        var goal = PlayGoal(title: "Reading corner")
+        goal.setBookmark("Another journal")
+        try await journal.save(goal, in: PlayGoalScope(journalID: UUID(), role: role))
+        goal.setBookmark("Choose a lamp")
+        try await journal.save(goal, in: scope)
+        var other = PlayGoal(title: goal.title)
+        other.setBookmark("Move the bench")
+        try await journal.save(other, in: scope)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal)
+        let id = goal.id.uuidString
+        let exact = try await session.reply("list_play_goals", goalID: id)
+        XCTAssertEqual(exact.goal?.id, goal.id)
+        XCTAssertEqual(exact.goal?.scope, scope)
+        XCTAssertTrue(exact.text.contains("Choose a lamp"))
+        XCTAssertFalse(exact.text.contains("Move the bench"))
+        XCTAssertFalse(exact.text.contains("Another journal"))
+        goal.title = "Pear tree"
+        goal.isPutAway = true
+        goal.setBookmark("Hang the lamp")
+        try await journal.save(goal, in: scope)
+        let catalogue = try await session.catalogue()
+        let updated = try await catalogue.reply("list_play_goals", argumentsJSON: #"{"goal_id":"\#(id)"}"#)
+        XCTAssertEqual(updated.goal?.title, "Pear tree")
+        XCTAssertEqual(updated.goal?.isOpen, false)
+        XCTAssertTrue(updated.text.contains("Hang the lamp"))
+        try await journal.delete(goal.id, in: scope)
+        let removed = try await session.reply("list_play_goals", goalID: id)
+        XCTAssertNil(removed.goal)
+        XCTAssertTrue(removed.text.contains("no longer in this plan"))
+        XCTAssertFalse(removed.text.contains("Move the bench"))
+        await session.close()
+    }
+
     func testRememberAStepAndFindItAcrossTitleNoteAndBookmarkOnlyOnThisPlanet() async throws {
         let journal = PlayGoalJournal()
         let role = PlanetReading.Role(uid: "1", server: "fixture")

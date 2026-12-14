@@ -935,6 +935,7 @@ struct PlanetQuestions: View {
     let cards: [PlanetReading]
     let goals: PlayGoalJournal
     let sample: Bool
+    var savedGoal: PlayGoal?
     var visit: VisitQuestion?
     var harvest: [HarvestStack]?
     var targetDough: Int?
@@ -944,6 +945,7 @@ struct PlanetQuestions: View {
     private struct Selection: Identifiable {
         let question: LocalPlanetSession.Question
         let harvest: [HarvestStack]?
+        var goalID: UUID?
         var visit: VisitQuestion?
         var id: String { question.id }
     }
@@ -954,9 +956,21 @@ struct PlanetQuestions: View {
     @State private var failure: String?
     @State private var attempt = 0
 
+    private var directOperation: String {
+        if savedGoal != nil { return "list_play_goals" }
+        return harvest == nil ? "plan_play_session" : "get_home_crop_bids"
+    }
+
     private var questions: some View {
         List {
             if session == nil && failure == nil { ProgressView("Opening planet questions…") }
+            if let savedGoal, let list = choices.first(where: { $0.id == "list_play_goals" }) {
+                Section("From your play plan") {
+                    Button("Check “\(savedGoal.title)”") {
+                        selected = Selection(question: list, harvest: nil, goalID: savedGoal.id)
+                    }
+                }
+            }
             if let visit, let plan = choices.first(where: { $0.id == "plan_play_session" }) {
                 Section("From First move") {
                     Button("Check original visit") { selected = Selection(question: plan, harvest: nil, visit: visit) }
@@ -990,7 +1004,7 @@ struct PlanetQuestions: View {
         .sheet(item: $selected) { choice in
             if let session {
                 JournalAnswer(question: choice.question, session: session, scope: scope, cards: cards,
-                              goals: goals, sample: sample, visit: choice.visit, harvest: choice.harvest,
+                              goals: goals, sample: sample, goalID: choice.goalID, visit: choice.visit, harvest: choice.harvest,
                               targetDough: choice.harvest == nil ? nil : targetDough,
                               travel: choice.harvest == nil ? .init() : travel)
             }
@@ -1000,10 +1014,10 @@ struct PlanetQuestions: View {
     var body: some View {
         ZStack {
             if directAnswer, let session,
-               let question = choices.first(where: { $0.id == (harvest == nil ? "plan_play_session" : "get_home_crop_bids") }) {
+               let question = choices.first(where: { $0.id == directOperation }) {
                 JournalAnswer(question: question, session: session, scope: scope, cards: cards,
-                              goals: goals, sample: sample, visit: visit, harvest: harvest, targetDough: targetDough,
-                              travel: travel)
+                              goals: goals, sample: sample, goalID: savedGoal?.id, visit: visit, harvest: harvest,
+                              targetDough: targetDough, travel: travel)
             } else if directAnswer {
                 NavigationStack {
                     questions.toolbar { Button("Done") { dismiss() } }
@@ -1044,6 +1058,7 @@ private struct JournalAnswer: View {
     let cards: [PlanetReading]
     let goals: PlayGoalJournal
     let sample: Bool
+    let goalID: UUID?
     let visit: VisitQuestion?
     let harvest: [HarvestStack]?
     let targetDough: Int?
@@ -1093,6 +1108,7 @@ private struct JournalAnswer: View {
     }
 
     private func readAnswer() async throws -> LocalPlanetSession.Reply {
+        if let goalID { return try await session.reply("list_play_goals", goalID: goalID.uuidString) }
         if isTimeline {
             return try await session.progressTimeline(source: options.source, since: options.useDate ? options.date : nil,
                                                       offset: options.reportOffset)
@@ -1118,7 +1134,11 @@ private struct JournalAnswer: View {
         NavigationStack {
             List {
                 Section {
-                    Text(harvest == nil ? question.title : "Where should I sell this harvest?").font(.headline)
+                    if goalID != nil {
+                        Text("Where did I leave this goal?").font(.headline)
+                    } else {
+                        Text(harvest == nil ? question.title : "Where should I sell this harvest?").font(.headline)
+                    }
                     switch question.id {
                     case _ where visit != nil:
                         if let visit { Text(visit.draft) }
@@ -1135,7 +1155,7 @@ private struct JournalAnswer: View {
                         }
                         Text("Leave minutes blank for your usual budget. Changes apply only to this answer.")
                             .font(.footnote).foregroundStyle(.secondary)
-                    case "list_play_goals":
+                    case "list_play_goals" where goalID == nil:
                         TextField("Goal, ingredient, note or bookmark", text: $options.goalQuery)
                             .focused($editingAnswer)
                             .submitLabel(.done)
