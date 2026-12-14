@@ -25,7 +25,9 @@ public struct RecipePacking: Sendable {
     public let covered: Bool
     public let report: String
     public let nextAction: String
-    public let marketReserves: [String: Int]
+    /// Keep the chosen uses together so the sale and its explanation always add up.
+    fileprivate let marketUses: [String: [String: Int]]
+    public var marketReserves: [String: Int] { marketUses.mapValues { $0.values.reduce(0, +) } }
     public private(set) var smallerBatches: [SmallerBatch] = []
     fileprivate var unresolvedMarketItems: [String] = []
     var gaps: [Gap] = []
@@ -48,7 +50,7 @@ public struct RecipePacking: Sendable {
         if !unresolvedMarketItems.isEmpty {
             return MarketAdvice(report + "\nConfirm the market grade before pricing the surplus: " + unresolvedMarketItems.joined(separator: ", "))
         }
-        let surplus = plan.priceSurplus(using: shop, keep: keep, packed: marketReserves, at: now, targetDough: targetDough, travel: travel)
+        let surplus = plan.priceSurplus(using: shop, keep: keep, packed: marketUses, at: now, targetDough: targetDough, travel: travel)
         return MarketAdvice(report: report + "\n\n" + surplus.text, including: surplus)
     }
 }
@@ -186,7 +188,7 @@ extension PlayGoals {
 
 extension RecipePacking {
     fileprivate static func unavailable(_ message: String) -> Self {
-        .init(covered: false, report: message, nextAction: message, marketReserves: [:])
+        .init(covered: false, report: message, nextAction: message, marketUses: [:])
     }
 
     fileprivate static func pack(_ orders: [(goalID: UUID?, recipe: SavedRecipe, crafts: Int)], gifts: [SavedGiftVisit] = [],
@@ -196,24 +198,24 @@ extension RecipePacking {
         }
         var requirements: [RecipeRequirement] = []
         var needed: [Int?] = []
-        var labels: [String] = []
+        var groupIndices: [Int] = []
         var counts: [String: BagCrop] = [:]
         var marketIDs: [String: String] = [:]
-        var groups: [(label: String, units: Int, slots: [RecipeRequirement], grades: [String: String]?)] = []
+        var groups: [(label: String, purpose: String, units: Int, slots: [RecipeRequirement], grades: [String: String]?)] = []
         for gift in gifts {
             let item = RecipeRequirement(label: gift.giftName, quantity: 1, choices: [gift.item], partial: false)
-            groups.append(("1 × \(gift.giftName) for \(gift.neighborName)", 1, [item], gift.marketIDs))
+            groups.append(("1 × \(gift.giftName) for \(gift.neighborName)", "\(gift.neighborName)’s gift", 1, [item], gift.marketIDs))
         }
         for (_, recipe, crafts) in orders {
             guard let slots = recipe.requirements, !slots.isEmpty else {
                 return .unavailable("\(recipe.title) has no ingredient IDs. Open the Recipe guide and save the detailed recipe again to check its requirements.")
             }
-            groups.append(("\(crafts) × \(recipe.title)", crafts, slots, recipe.marketIDs))
+            groups.append(("\(crafts) × \(recipe.title)", recipe.title, crafts, slots, recipe.marketIDs))
         }
-        for group in groups {
+        for (index, group) in groups.enumerated() {
             for slot in group.slots {
                 requirements.append(slot)
-                labels.append(group.label)
+                groupIndices.append(index)
                 let total = (slot.quantity ?? 0).multipliedReportingOverflow(by: group.units)
                 needed.append(total.overflow || total.partialValue <= 0 ? nil : total.partialValue)
                 for item in slot.choices {
@@ -239,11 +241,12 @@ extension RecipePacking {
         var firstCheck: String?
         var oldestCount: Date?
         var recheck = Set<String>()
-        var keep: [String: Int] = [:]
+        var uses: [String: [String: Int]] = [:]
         var unresolved = Set<String>()
         for (index, slot) in requirements.enumerated() {
-            if groups.count > 1 && (index == 0 || labels[index] != labels[index - 1]) {
-                lines.append("\n" + labels[index])
+            let group = groups[groupIndices[index]]
+            if groups.count > 1 && (index == 0 || groupIndices[index] != groupIndices[index - 1]) {
+                lines.append("\n" + group.label)
             }
             guard let target = needed[index], !slot.choices.isEmpty else {
                 if firstCheck == nil { firstCheck = "Check the \(slot.label) requirement in the in-game recipe." }
@@ -259,7 +262,7 @@ extension RecipePacking {
                     oldestCount = min(oldestCount ?? row.observedAt, row.observedAt)
                     lines.append("  Keep \(amount) × \(item.name) [\(item.id)] · \(row.quantity) counted \(row.observedAt.ISO8601Format()) · \(row.sourceLabel)")
                     if let id = marketIDs[item.id], plan.cropBag.contains(where: { $0.itemID == id }) {
-                        keep[id, default: 0] += amount
+                        uses[id, default: [:]][group.purpose, default: 0] += amount
                     } else if (item.id.hasPrefix("forage.") || item.id.hasPrefix("crop.")),
                               let suffix = item.id.split(separator: ".").last,
                               plan.cropBag.contains(where: { $0.itemID == String(suffix) }) {
@@ -268,10 +271,10 @@ extension RecipePacking {
                 }
             }
             if remaining > 0 {
-                gaps.append(Gap(goal: labels[index], slot: slot, remaining: remaining))
+                gaps.append(Gap(goal: group.label, slot: slot, remaining: remaining))
                 if firstCheck == nil {
                     let options = slot.choices.prefix(2).map(\.name).joined(separator: " or ")
-                    var step = "Check your bag for \(slot.label). The recorded counts leave \(remaining) unfilled for \(labels[index])."
+                    var step = "Check your bag for \(slot.label). The recorded counts leave \(remaining) unfilled for \(group.label)."
                     if options != slot.label { step += " Eligible items include \(options)." }
                     firstCheck = step
                 }
@@ -281,7 +284,7 @@ extension RecipePacking {
         }
         let covered = firstCheck == nil
         let bundle = gifts.isEmpty ? "these \(orders.count) recipes together" : "all \(groups.count) goals together"
-        let target = groups.count == 1 ? labels[0] : bundle
+        let target = groups.count == 1 ? groups[0].label : bundle
         let station = orders.count == 1 ? orders[0].recipe.station : nil
         let check = orders.isEmpty ? "Check your bag for \(target) before setting out."
             : "Check the ingredients for \(target) before selling."
@@ -318,7 +321,7 @@ extension RecipePacking {
             }
         }
         return .init(covered: covered, report: ([headline] + lines).joined(separator: "\n"),
-                     nextAction: reminder ?? nextAction, marketReserves: keep,
+                     nextAction: reminder ?? nextAction, marketUses: uses,
                      smallerBatches: alternatives,
                      unresolvedMarketItems: unresolved.sorted(), gaps: gaps)
     }

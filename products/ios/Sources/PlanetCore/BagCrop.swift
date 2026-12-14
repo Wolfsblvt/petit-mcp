@@ -87,7 +87,7 @@ extension PlayGoals {
                       at: now, targetDough: targetDough, travel: travel).text
     }
 
-    func priceSurplus(using shop: HomeShopReading?, keep: [String: Int], packed: [String: Int] = [:],
+    func priceSurplus(using shop: HomeShopReading?, keep: [String: Int], packed: [String: [String: Int]] = [:],
                       at now: Date, targetDough: Int? = nil, travel: SaleTravel = .init()) -> MarketAdvice {
         let bag = cropBag
         guard !bag.isEmpty else { return MarketAdvice(bagReport) }
@@ -99,14 +99,30 @@ extension PlayGoals {
         var recheck: [String] = []
         var lines: [String] = []
         for crop in bag {
-            let minimum = max(keep[crop.itemID] ?? 0, packed[crop.itemID] ?? 0)
-            let reserve = min(crop.quantity, minimum)
+            let uses = packed[crop.itemID] ?? [:]
+            let allocated = uses.values.reduce(0, +)
+            let minimum = keep[crop.itemID] ?? 0
+            let reserve = min(crop.quantity, max(minimum, allocated))
             let surplus = crop.quantity - reserve
             if surplus > 0 {
                 stacks.append(HarvestStack(crop: crop.itemID, quantity: surplus))
                 if needsRecount(crop) { recheck.append(crop.label) }
             }
             lines.append("\(crop.label) [\(crop.itemID)] · \(crop.quantity) counted · keep \(reserve) · \(surplus) available · \(crop.observedAt.ISO8601Format())")
+            var reasons = uses.sorted { $0.key < $1.key }.map { "\($0.value) for \($0.key)" }
+            if minimum > crop.quantity {
+                if reserve > allocated && allocated > 0 { reasons.append("\(reserve - allocated) extra kept") }
+                reasons.append("\(minimum - reserve) short of your minimum of \(minimum)")
+            } else if minimum > 0 {
+                if allocated == 0 {
+                    reasons.append("Your minimum of \(minimum)")
+                } else if allocated < minimum {
+                    reasons.append("\(reserve - allocated) extra to reach your minimum of \(minimum)")
+                } else {
+                    reasons.append("Already covers your minimum of \(minimum)")
+                }
+            }
+            if !reasons.isEmpty { lines.append("  " + reasons.joined(separator: " · ")) }
         }
         let advice: MarketAdvice
         if stacks.isEmpty { advice = MarketAdvice("No recorded surplus to sell.") }
