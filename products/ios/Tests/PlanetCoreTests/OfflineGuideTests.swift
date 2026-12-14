@@ -13,7 +13,7 @@ private final class OfflineCatalogue: URLProtocol, @unchecked Sendable {
 }
 
 final class OfflineGuideTests: XCTestCase {
-    private func reader(policy: String = "public, max-age=60") throws -> CatalogueReader {
+    private func reader(policy: String = "public, max-age=60", includeIslets: Bool = true) throws -> CatalogueReader {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [OfflineCatalogue.self]
         let cache = URLCache(memoryCapacity: 1_000_000, diskCapacity: 0, directory: nil)
@@ -26,7 +26,47 @@ final class OfflineGuideTests: XCTestCase {
             cache.storeCachedResponse(CachedURLResponse(response: response, data: try Data(contentsOf: file)),
                                       for: URLRequest(url: url))
         }
+        let file = try XCTUnwrap(Bundle.module.url(forResource: "sample-outing", withExtension: "json", subdirectory: "Fixtures"))
+        let outing = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        for (url, key) in [(CreatureGuide.creatureSource, "creatures"), (CreatureGuide.isletSource, "islets")] {
+            if key == "islets" && !includeIslets { continue }
+            var dated = headers
+            if key == "islets" { dated["Date"] = "Tue, 03 Mar 2026 10:00:00 GMT" }
+            let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: dated))
+            let data = try JSONSerialization.data(withJSONObject: XCTUnwrap(outing[key]))
+            cache.storeCachedResponse(CachedURLResponse(response: response, data: data), for: URLRequest(url: url))
+        }
         return CatalogueReader(session: URLSession(configuration: config))
+    }
+
+    func testOfflineSightingAndOutingKeepSeparateReferenceDates() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "7", server: "fixture"))
+        let journal = PlayGoalJournal()
+        try await journal.recordCollection("Blue fin", category: .creatures, state: .wanted, replacing: nil, in: scope)
+        for routes in [true, false] {
+            let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal,
+                                                            gradeReader: reader(includeIslets: routes))
+            let tools = try await session.catalogue()
+            let hint = try await tools.perform("narrow_creature_sighting", argumentsJSON:
+                #"{"habitat":"InlandRiver","shadow_size":"Small","planet_hour":12,"biome":"planetoid.hexia"}"#)
+            let stamp = "Creatures · Saved reference from 2026-03-02T10:00:00Z"
+            XCTAssertTrue(hint.contains(stamp), hint)
+            XCTAssertFalse(hint.contains("Blue fin"))
+            XCTAssertFalse(hint.contains("Islets ·"))
+            let trip = try await tools.perform("plan_creature_outing", argumentsJSON:
+                #"{"planet_hour":22,"season":"summer","weather":"rain"}"#)
+            XCTAssertTrue(trip.contains(stamp), trip)
+            XCTAssertTrue(trip.contains("Blue fin"), trip)
+            XCTAssertEqual(trip.contains("Islets · Saved reference from 2026-03-03T10:00:00Z"), routes)
+            XCTAssertEqual(trip.contains("Sample Bend"), routes)
+            XCTAssertEqual(trip.contains("Islet routes unavailable"), !routes)
+            XCTAssertFalse(trip.contains("No matching stops listed"))
+            let inland = try await tools.perform("plan_creature_outing", argumentsJSON:
+                #"{"planet_hour":12,"biome":"planetoid.hexia"}"#)
+            XCTAssertTrue(inland.contains("Fits your report · Blue fin"), inland)
+            XCTAssertFalse(inland.contains("Islet routes unavailable"))
+            await session.close()
+        }
     }
 
     func testAddGuideCountersToAHandwrittenListWithoutResettingCheckmarks() async throws {
@@ -84,6 +124,12 @@ final class OfflineGuideTests: XCTestCase {
 
     func testTableRequiringRevalidationRemainsUnavailableOffline() async throws {
         let reader = try reader(policy: "public, max-age=0, must-revalidate")
+        do {
+            _ = try await CreatureGuide.loadDirectory(using: reader)
+            XCTFail("Could not verify creature clues while offline.")
+        } catch let error as URLError {
+            XCTAssertEqual(error.code, .notConnectedToInternet)
+        }
         do {
             _ = try await DailyGuide.load(using: reader)
             XCTFail("Could not verify this table while offline.")

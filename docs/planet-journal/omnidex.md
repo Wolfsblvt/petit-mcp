@@ -60,6 +60,8 @@ Try **My collection notes → Plan a creature outing → What did I see?** on th
 
 In chat, ask “I saw a small shadow in the river. Give me a hint first.” The local tool is `narrow_creature_sighting`. It works in public guide chat, too. The **Check clues** link opens the same filters with names hidden. The phone matches clues against the [Miracle Parade directory](https://api.miracleparade.com/v1/critter?langs=eng) or the bundled sample. A match can’t confirm a catch.
 
+If you’re offline or the catalogue asks you to wait, the phone can use public guide responses still in its cache when their policy permits it. **Saved reference** gives the response date. Creature and islet lists can have different dates. If the islet list is unavailable, you can still check creature clues and mainland conditions. Try **Retry islet routes** when you reconnect. Saved goals and your own notes remain available even if neither list is cached.
+
 ## Plan a creature outing
 
 Choose **My collection notes → Plan a creature outing** to search English names and add a creature. **Listed here** shows where it can appear. Choose the season, weather and hour you see in the game. Stops with more catches that fit your report appear first. **Check conditions** marks catches with missing rules or an exact changeover hour. These break ties between stops with the same number of matches.

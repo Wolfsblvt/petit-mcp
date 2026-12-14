@@ -38,9 +38,10 @@ struct CreatureOutingView: View {
             if let guide, let plan {
                 let wanted = plan.wantedCreatures(matching: wantedQuery)
                 let outing = guide.outing(for: wanted, conditions: conditions)
+                if let notice = guide.directory.offlineNotice { Text(notice).font(.footnote) }
                 Section {
                     NavigationLink("What did I see?") {
-                        CreatureSightingView(journal: journal, scope: scope, sample: sample, directory: guide.creatures,
+                        CreatureSightingView(journal: journal, scope: scope, sample: sample, directory: guide.directory,
                                              initial: .init(habitat: "", conditions: conditions)) { name, report in
                             query = name
                             conditions = report
@@ -86,7 +87,13 @@ struct CreatureOutingView: View {
                 if !outing.targets.isEmpty {
                     CreatureConditionsView(conditions: $conditions)
                     Section {
-                        if outing.stops.isEmpty { Text("No matching stops listed. Check the habitats below.") }
+                        if conditions.includesIslets, let notice = guide.isletNotice {
+                            Text(notice).font(.footnote)
+                            if guide.missingIslets { Button("Retry islet routes") { attempt += 1 } }
+                        }
+                        if outing.stops.isEmpty && !(conditions.includesIslets && guide.missingIslets) {
+                            Text("No matching stops listed. Check the habitats below.")
+                        }
                         ForEach(outing.stops) { stop in
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(stop.title).font(.headline)
@@ -224,7 +231,7 @@ struct CreatureSightingView: View {
     let sample: Bool
     let choose: ((String, CreatureGuide.Conditions) -> Void)?
     @Environment(\.dismiss) private var dismiss
-    @State private var directory: [CreatureGuide.Creature]?
+    @State private var directory: CreatureGuide.Directory?
     @State private var sighting: CreatureGuide.Sighting
     @State private var revealed: CreatureGuide.Sighting?
     @State private var draft: PlayGoal?
@@ -232,7 +239,7 @@ struct CreatureSightingView: View {
     @State private var failure: String?
     @State private var attempt = 0
 
-    init(journal: PlayGoalJournal?, scope: PlayGoalScope, sample: Bool = false, directory: [CreatureGuide.Creature]? = nil,
+    init(journal: PlayGoalJournal?, scope: PlayGoalScope, sample: Bool = false, directory: CreatureGuide.Directory? = nil,
          initial: CreatureGuide.Sighting = .init(habitat: ""),
          choose: ((String, CreatureGuide.Conditions) -> Void)? = nil) {
         self.journal = journal
@@ -246,12 +253,13 @@ struct CreatureSightingView: View {
     var body: some View {
         List {
             if let directory {
-                let habitats = Set(directory.compactMap(\.habitat))
+                let habitats = Set(directory.creatures.compactMap(\.habitat))
+                if let notice = directory.offlineNotice { Text(notice).font(.footnote) }
                 Section {
                     Picker("Habitat", selection: $sighting.habitat) {
                         Text("Choose a place").tag("")
                         if !sighting.habitat.isEmpty && !habitats.contains(sighting.habitat) {
-                            Text(CreatureGuide.habitatTitle(sighting.habitat) + " · No longer listed").tag(sighting.habitat)
+                            Text(CreatureGuide.habitatTitle(sighting.habitat) + " · Not in this list").tag(sighting.habitat)
                         }
                         ForEach(habitats.sorted(), id: \.self) { Text(CreatureGuide.habitatTitle($0)).tag($0) }
                     }
@@ -268,7 +276,7 @@ struct CreatureSightingView: View {
                     Text("Use only what you noticed in the game. Names stay hidden until you ask.")
                 }
                 if !sighting.habitat.isEmpty {
-                    let leads = sighting.candidates(in: directory)
+                    let leads = sighting.candidates(in: directory.creatures)
                     let showingNames = revealed == sighting
                     Section {
                         Text(sighting.hint(for: leads))
@@ -335,8 +343,8 @@ struct CreatureSightingView: View {
             guard directory == nil else { return }
             failure = nil
             do {
-                if sample { directory = try CreatureGuide.sample().creatures }
-                else { directory = try await CreatureGuide.directory() }
+                if sample { directory = try CreatureGuide.sample().directory }
+                else { directory = try await CreatureGuide.loadDirectory() }
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }
             }

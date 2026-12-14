@@ -98,16 +98,17 @@ enum CreatureOutingTool {
               case .int(let offset) = args["offset"] ?? .int(0), offset >= 0 else {
             throw MCPError.invalidParams("Use true or false for reveal_names and a nonnegative offset.")
         }
-        let directory: [CreatureGuide.Creature]
-        if sample { directory = try CreatureGuide.sample().creatures }
-        else { directory = try await CreatureGuide.directory(using: reader) }
-        guard directory.contains(where: { $0.habitat == sighting.habitat }) else {
-            let habitats = Set(directory.compactMap(\.habitat)).sorted()
+        let directory: CreatureGuide.Directory
+        if sample { directory = try CreatureGuide.sample().directory }
+        else { directory = try await CreatureGuide.loadDirectory(using: reader) }
+        guard directory.creatures.contains(where: { $0.habitat == sighting.habitat }) else {
+            let habitats = Set(directory.creatures.compactMap(\.habitat)).sorted()
             throw MCPError.invalidParams("Choose a listed habitat: " + habitats.joined(separator: ", "))
         }
-        let leads = sighting.candidates(in: directory)
+        let leads = sighting.candidates(in: directory.creatures)
         var lines = [CreatureGuide.habitatTitle(sighting.habitat), sighting.hint(for: leads),
                      "Missing traits are omitted. Locations can overlap. Check the possibilities in game."]
+        if let notice = directory.offlineNotice { lines.append(notice) }
         if reveal {
             let page = leads.dropFirst(offset).prefix(10)
             for lead in page {
@@ -132,7 +133,11 @@ enum CreatureOutingTool {
         let outing = guide.outing(for: wanted, conditions: conditions)
         let title = conditions.biome?.title ?? "Possible islet stops"
         var lines = [title + " · Check unlocks, weather and sightings in game."]
-        if outing.stops.isEmpty { lines.append("No matching stops listed for these conditions.") }
+        if let notice = guide.directory.offlineNotice { lines.append(notice) }
+        if conditions.includesIslets, let notice = guide.isletNotice { lines.append(notice) }
+        if outing.stops.isEmpty && !(conditions.includesIslets && guide.missingIslets) {
+            lines.append("No matching stops listed for these conditions.")
+        }
         for stop in outing.stops {
             let access = conditions.includesIslets ? " · " + (stop.unlock ?? "Check access") : ""
             lines.append(stop.title + access + "\n" + stop.summary(for: conditions))

@@ -271,16 +271,34 @@ public struct CreatureGuide: Decodable, Sendable {
         public let later: LaterStop?
     }
 
+    /// A sighting needs the creature directory alone. Islet routes have a separate source and date.
+    public struct Directory: Sendable {
+        public let creatures: [Creature]
+        public let offlineNotice: String?
+    }
+
+    public static let creatureSource = URL(string: "https://api.miracleparade.com/v1/critter?langs=eng")!
+    public static let isletSource = URL(string: "https://api.miracleparade.com/v1/islet?langs=eng")!
     public let creatures: [Creature]
     private let islets: [Islet]
+    private var creatureNotice: String?
+    public private(set) var isletNotice: String?
+    public private(set) var missingIslets = false
+    private enum CodingKeys: CodingKey { case creatures, islets }
 
-    private init(creatures: [Creature], islets: [Islet]) {
-        self.creatures = creatures
+    public var directory: Directory { Directory(creatures: creatures, offlineNotice: creatureNotice) }
+
+    private init(directory: Directory, islets: [Islet]) {
+        self.creatures = directory.creatures
+        self.creatureNotice = directory.offlineNotice
         self.islets = islets
     }
 
-    public static func directory(using reader: CatalogueReader = .shared) async throws -> [Creature] {
-        try await reader.read([Creature].self, path: "critter", route: "critter", params: [])
+    public static func loadDirectory(using reader: CatalogueReader = .shared) async throws -> Directory {
+        let (rows, date) = try await reader.guide([Creature].self, from: creatureSource, route: "critter")
+        return Directory(creatures: rows, offlineNotice: date.map {
+            "Creatures · Saved reference from \($0.ISO8601Format()). Check sightings in game."
+        })
     }
 
     public static func sample() throws -> Self {
@@ -291,9 +309,19 @@ public struct CreatureGuide: Decodable, Sendable {
     }
 
     public static func load(using reader: CatalogueReader = .shared) async throws -> Self {
-        let creatures = try await directory(using: reader)
-        let islets = try await reader.read([Islet].self, path: "islet", route: "islet", params: [])
-        return Self(creatures: creatures, islets: islets)
+        let directory = try await loadDirectory(using: reader)
+        do {
+            let (islets, date) = try await reader.guide([Islet].self, from: isletSource, route: "islet")
+            var guide = Self(directory: directory, islets: islets)
+            guide.isletNotice = date.map { "Islets · Saved reference from \($0.ISO8601Format()). Check access in game." }
+            return guide
+        } catch {
+            try Task.checkCancellation()
+            var guide = Self(directory: directory, islets: [])
+            guide.missingIslets = true
+            guide.isletNotice = "Islet routes unavailable. " + error.localizedDescription
+            return guide
+        }
     }
 
     /// Only unique English matches can join a route. Keep uncertain windows and unmatched names visible.

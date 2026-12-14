@@ -34,10 +34,10 @@ public actor CatalogueReader {
     }
 
     /// Only fixed public guides can fall back to an older response. Never replay a search or a player reading.
-    func guide<T: Decodable & Sendable>(_ type: T.Type, from address: URL) async throws -> (T, Date?) {
+    func guide<T: Decodable & Sendable>(_ type: T.Type, from address: URL, route: String = "datasets") async throws -> (T, Date?) {
         let request = Self.request(address)
         do {
-            let data = try await guideData(request, address: address)
+            let data = try await guideData(request, address: address, route: route)
             try Task.checkCancellation()
             return (try JSONDecoder().decode(type, from: data), nil)
         } catch {
@@ -63,9 +63,9 @@ public actor CatalogueReader {
         }
     }
 
-    private func guideData(_ request: URLRequest, address: URL) async throws -> Data {
+    private func guideData(_ request: URLRequest, address: URL, route: String) async throws -> Data {
         if let pending = pendingGuides[address] { return try await pending.value }
-        let task = Task { try await fetch(request, route: "datasets") }
+        let task = Task { try await fetch(request, route: route) }
         pendingGuides[address] = task
         defer { pendingGuides[address] = nil }
         return try await task.value
