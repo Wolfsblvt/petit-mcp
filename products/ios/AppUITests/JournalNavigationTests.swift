@@ -511,6 +511,14 @@ final class JournalNavigationTests: XCTestCase {
         checkBothRecipes(check, in: app)
     }
 
+    private func returnToJournalAnswer(in app: XCUIApplication) {
+        // The screen underneath this sheet can expose its own BackButton.
+        let back = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@",
+                                                    "BackButton", "Journal answer")).firstMatch
+        guard back.waitForExistence(timeout: 10), back.isHittable else { return XCTFail(app.debugDescription) }
+        back.tap()
+    }
+
     func testOpenTheSharedBagFromAnOfflineAnswer() {
         executionTimeAllowance = 300
         let app = returnToPlanetWithTwoRecipes()
@@ -529,14 +537,18 @@ final class JournalNavigationTests: XCTestCase {
         checkBothRecipes(check, in: app)
 
         // A new count should become a selectable grade back in the same journal answer.
-        openJournalRow("ingredient-crop.1", in: app)
+        // The first collection view can be Planet questions behind the recipe sheet.
+        let wheat = app.buttons["ingredient-crop.1"]
+        guard wheat.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        if !wheat.isHittable { app.swipeUp() }
+        wheat.tap()
         let units = app.textFields["Units counted"]
         guard units.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         units.tap()
         units.typeText("10")
         app.buttons["Save"].tap()
         XCTAssertTrue(units.waitForNonExistence(timeout: 5))
-        goBack(in: app)
+        returnToJournalAnswer(in: app)
         let picker = app.buttons["goal-grade-picker"]
         for _ in 0..<4 where !picker.isHittable { app.swipeDown() }
         guard picker.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
@@ -1694,11 +1706,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertEqual(note.value as? String, "Start by the pond")
         app.buttons["Cancel"].tap()
         XCTAssertTrue(app.navigationBars["Play plan"].waitForExistence(timeout: 10))
-        // The chat underneath this sheet exposes a different BackButton for First move.
-        let backToAnswer = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@",
-                                                            "BackButton", "Journal answer")).firstMatch
-        guard backToAnswer.waitForExistence(timeout: 10), backToAnswer.isHittable else { return XCTFail(app.debugDescription) }
-        backToAnswer.tap()
+        returnToJournalAnswer(in: app)
         guard link.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         app.buttons["Close answer"].tap()
         app.buttons["Done"].tap()
