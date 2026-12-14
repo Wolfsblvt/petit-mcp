@@ -379,7 +379,8 @@ async def planet_bag_sale(records: list[dict], role: dict, shop: dict, board: di
         for item, amount in gifts.items():
             reserves[item] = max(reserves.get(item, 0), amount)
     if crafts_by_recipe:
-        crafting = await recipes.plan_session(crafts_by_recipe, language, role["uid"], role["server"], records, set_aside=gifts)
+        crafting = await recipes.plan_session(crafts_by_recipe, language, role["uid"], role["server"], records,
+                                               set_aside=gifts, reports=visits.GiftReports(gift_times))
         stock = crafting.get("stock_comparison", {})
         if stock.get("status") != "covered_by_recorded_counts":
             return {**context, "status": "check_recipe_before_sale", "crafting_plan": crafting,
@@ -387,6 +388,8 @@ async def planet_bag_sale(records: list[dict], role: dict, shop: dict, board: di
         ingredients = stock["allocated_counts"]
         context["recipe_reserve"] = {"crafts_by_recipe": crafts_by_recipe, "quantities": ingredients,
                                      "source": crafting["source"], "records_used": stock["records_used"]}
+        if checks := stock.get("recount_before_cooking"):
+            context["recipe_reserve"]["recount_before_cooking"] = checks
         for item, amount in ingredients.items():
             reserves[item] = max(reserves.get(item, 0), gifts.get(item, 0) + amount)
     result = await recorded_sale(records, shop, board, reserves, language, limit, target_dough=target_dough, travel=travel)

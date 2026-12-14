@@ -16,6 +16,37 @@ def slot(label, count, *items, partial=False):
 
 
 class IngredientPlans(unittest.IsolatedAsyncioTestCase):
+    async def test_gift_after_count_follows_the_recipe_and_only_its_planet(self):
+        role = {"uid": "42", "server": "garden"}
+        counted = datetime.fromisoformat("2026-03-01T10:00:00Z")
+        gifted = datetime.fromisoformat("2026-03-01T11:15:00+01:00")
+        checked = datetime.fromisoformat("2026-03-01T10:20:00Z")
+        recipe = {"status": "ok", "name": "Buns", "requirements": [
+            {"label": "Grain", "quantity": 2, "alternatives": [{"id": "crop.1", "name": "Wheat"}]}]}
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}), \
+                patch("petit_mcp.recipes.plan", return_value=recipe):
+            server.record_bag_counts(**role, counts={"crop.1": 4}, observed_at=counted)
+            server.record_neighbor_visit("42", "hill", "Rose", gifted, gift="Wheat")
+            server.record_neighbor_visit(**role, name="Vale", visited_at=counted, gift="crop.1")
+            first = await server.plan_recipe_from_journal(**role, slug="buns")
+            self.assertNotIn("recount_before_cooking", first["stock_comparison"])
+            server.record_neighbor_visit(**role, name="Rose", visited_at=gifted, gift="wHEat", note="private note")
+            one = await server.plan_recipe_from_journal(**role, slug="buns")
+            many = await server.plan_crafting_session(**role, crafts_by_recipe={"buns": 1})
+            sale = await server.plan_recorded_harvest_sale(**role, crafts_by_recipe={"buns": 1})
+            for result in (one["stock_comparison"], many["stock_comparison"], sale["recipe_reserve"]):
+                check, = result["recount_before_cooking"]
+                self.assertIn("Recount Wheat [crop.1]", check["action"])
+                self.assertEqual(datetime.fromisoformat(check["gifted_at"]), gifted)
+                self.assertNotIn("private note", str(result))
+                self.assertNotIn("Rose", str(result))
+            self.assertEqual(one["stock_comparison"]["batch_capacity"]["crafts_from_counted_stacks"], 2)
+            self.assertEqual(many["stock_comparison"]["allocated_counts"], {"crop.1": 2})
+            server.record_bag_counts(**role, counts={"crop.1": 1}, observed_at=checked)
+            revised = await server.plan_crafting_session(**role, crafts_by_recipe={"buns": 1})
+            self.assertNotIn("recount_before_cooking", revised["stock_comparison"])
+            self.assertEqual(revised["stock_comparison"]["status"], "need_more_ingredients")
+
     async def test_craft_capacity_shares_stacks_across_slots_and_keeps_unchecked_options_unknown(self):
         red, blue, green = "fruit.red", "fruit.blue", "fruit.green"
         def recipe(slug, crafts, language):

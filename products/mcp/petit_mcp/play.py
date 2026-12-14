@@ -286,8 +286,9 @@ def plot_lines(plan: dict) -> list[str]:
 
 def crafting_lines(cooking: dict, *, details: bool = False) -> list[str]:
     """Summarize shared shortages and optionally show how the bag fills each slot."""
-    lines = []
-    records = {row["item_id"]: row for row in cooking.get("stock_comparison", {}).get("records_used", [])}
+    stock = cooking.get("stock_comparison", {})
+    lines = [plain(row["action"]) for row in stock.get("recount_before_cooking", [])]
+    records = {row["item_id"]: row for row in stock.get("records_used", [])}
     if cooking.get("failed_recipe"):
         lines.append(f"   Could not read {plain(cooking['failed_recipe'])}: {plain(cooking['status'])}")
     for dish in cooking.get("recipes", []):
@@ -466,6 +467,8 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
             for gift in gifts:
                 lines.append(f"   {gift['pack_quantity']} x {plain(gift.get('name') or gift['id'])} [{plain(gift['id'])}]")
         if reserve := bag.get("recipe_reserve"):
+            for check in reserve.get("recount_before_cooking", []):
+                lines.append(plain(check["action"]))
             lines.append("Set aside for cooking:")
             names = {row["item_id"]: row.get("name") for row in reserve["records_used"]}
             for item, amount in reserve["quantities"].items():
@@ -814,6 +817,8 @@ async def recipe_from_bag(dish: str, role: dict, language: str = "eng", *, find_
         raise ValueError(f"Recipe lookup: {plain(result['status'])}. Check the name or catalogue slug and try again.")
     print(plain(result.get("name") or dish))
     comparison = result["stock_comparison"]
+    for row in comparison.get("recount_before_cooking", []):
+        print(plain(row["action"]))
     capacity = comparison["batch_capacity"]
     if capacity is None:
         print("The catalogue has incomplete ingredient requirements. Check the recipe in game.")
@@ -1526,6 +1531,7 @@ def show_dishes(page: dict, *, discoveries: bool = False) -> None:
             print("No matching dishes on this page. Try 'dishes' without filters.")
         return
     labels = {"covered_by_recorded_counts": "Counted stacks cover one craft",
+              "check_recent_gifts": "Recount after gifting",
               "check_ingredient_grades": "Check grades", "check_unrecorded_counts": "Check uncounted stacks",
               "need_more_ingredients": "Short of ingredients", "incomplete_recipe": "Incomplete recipe",
               "recipe_unavailable": "Recipe unavailable"}
@@ -1545,6 +1551,8 @@ def show_dishes(page: dict, *, discoveries: bool = False) -> None:
         if not discoveries:
             details += " | " + labels[dish["stock_status"]]
         print(details + " | " + dish.get("journal_state", "unrecorded"))
+        for check in dish.get("recount_before_cooking", []):
+            print("     " + plain(check["action"]))
         show_shortages(dish.get("slots", []))
         for check in dish.get("check_grades_for", []):
             print(f"     {plain(check['ingredient'] or 'Ingredient')} grade: {plain(str(check['grade']))}")
@@ -1737,7 +1745,7 @@ async def check_saved_recipes(role: dict, *, find_stops: bool) -> None:
     if result["status"] != "ok":
         return
     stock = result["stock_comparison"]
-    if stock["status"] == "covered_by_recorded_counts":
+    if stock["status"] == "covered_by_recorded_counts" and not stock.get("recount_before_cooking"):
         print("Your counted stacks cover these batches. Check grades and unlocks in game.")
     else:
         print(plain(stock["coverage"]))

@@ -1100,7 +1100,8 @@ def application(settings: CommunitySettings, keys=None):
         player = player_subject()
         states = await journal.recipe_collection_states(player, uid, server)
         records = await journal.ingredient_counts(player, uid, server)
-        return await recipes.dish_page(states, records, uid, server, chef_level, cookware, language, limit, offset, ingredient_id)
+        return await recipes.dish_page(states, records, uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
+                                       reports=visits.GiftReports(await journal.gift_times(player, uid, server)))
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | None = None,
@@ -1182,7 +1183,8 @@ def application(settings: CommunitySettings, keys=None):
         recipe = await recipes.plan(slug, crafts, language)
         if recipe["status"] != "ok":
             return recipe
-        plan = plan_from_records(recipe, uid, server, await journal.ingredient_counts(player, uid, server), batch_size=crafts)
+        plan = plan_from_records(recipe, uid, server, await journal.ingredient_counts(player, uid, server), batch_size=crafts,
+                                 reports=visits.GiftReports(await journal.gift_times(player, uid, server)))
         if find_stops:
             await gathering.include_recipe_stops(plan, language)
         return plan
@@ -1191,8 +1193,10 @@ def application(settings: CommunitySettings, keys=None):
     async def plan_crafting_session(uid: PlanetUid, server: Region, crafts_by_recipe: recipes.CraftingList,
                                     language: Language = "eng", find_stops: bool = False) -> dict[str, Any]:
         """Allocate one bag across recipe slugs and craft counts. Use find_stops for places covering multiple gaps."""
-        records = await journal.ingredient_counts(player_subject(), uid, server)
-        plan = await recipes.plan_session(crafts_by_recipe, language, uid, server, records)
+        player = player_subject()
+        records = await journal.ingredient_counts(player, uid, server)
+        plan = await recipes.plan_session(crafts_by_recipe, language, uid, server, records,
+                                          reports=visits.GiftReports(await journal.gift_times(player, uid, server)))
         if find_stops:
             await gathering.include_recipe_stops(plan, language)
         return plan
@@ -1799,7 +1803,8 @@ def application(settings: CommunitySettings, keys=None):
                 uid, server = reward["role"]["uid"], reward["role"]["server"]
                 states = await journal.recipe_collection_states(player, uid, server)
                 counts = await journal.ingredient_counts(player, uid, server)
-                dish = await recipes.reward_dish(states, language, counts, uid, server)
+                dish = await recipes.reward_dish(states, language, counts, uid, server,
+                                                 reports=visits.GiftReports(await journal.gift_times(player, uid, server)))
             reward_info = omnidex_rewards.prioritize(suggestions, reward, dish=dish)
         suggestions[:0] = birthday_visits
         plot_plan = await farming.include(suggestions, plot, language) if plot is not None else None

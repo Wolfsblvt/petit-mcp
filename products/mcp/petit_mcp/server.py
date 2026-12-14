@@ -413,7 +413,8 @@ async def find_dishes_from_my_bag(uid: PlanetUid, server: Region, chef_level: re
     A listed alternative can fit a slot even if another stack was used in the estimate."""
     book = journal()
     return await recipes.dish_page(book.recipe_collection_states(uid, server), book.ingredient_counts(uid, server),
-                                   uid, server, chef_level, cookware, language, limit, offset, ingredient_id)
+                                   uid, server, chef_level, cookware, language, limit, offset, ingredient_id,
+                                   reports=visits.GiftReports(book.gift_times(uid, server)))
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -492,7 +493,9 @@ async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
     recipe = await recipes.plan(slug, crafts, language)
     if recipe["status"] != "ok":
         return recipe
-    plan = plan_from_records(recipe, uid, server, journal().ingredient_counts(uid, server), batch_size=crafts)
+    book = journal()
+    plan = plan_from_records(recipe, uid, server, book.ingredient_counts(uid, server), batch_size=crafts,
+                             reports=visits.GiftReports(book.gift_times(uid, server)))
     if find_stops:
         await gathering.include_recipe_stops(plan, language)
     return plan
@@ -502,7 +505,9 @@ async def plan_recipe_from_journal(uid: PlanetUid, server: Region, slug: str,
 async def plan_crafting_session(uid: PlanetUid, server: Region, crafts_by_recipe: recipes.CraftingList,
                                 language: Language = "eng", find_stops: bool = False) -> dict[str, Any]:
     """Allocate one bag across recipe slugs and craft counts. Use find_stops for places covering multiple gaps."""
-    plan = await recipes.plan_session(crafts_by_recipe, language, uid, server, journal().ingredient_counts(uid, server))
+    book = journal()
+    plan = await recipes.plan_session(crafts_by_recipe, language, uid, server, book.ingredient_counts(uid, server),
+                                      reports=visits.GiftReports(book.gift_times(uid, server)))
     if find_stops:
         await gathering.include_recipe_stops(plan, language)
     return plan
@@ -977,7 +982,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
             role = reward["role"]
             states = book.recipe_collection_states(role["uid"], role["server"])
             records = book.ingredient_counts(role["uid"], role["server"])
-            dish = await recipes.reward_dish(states, language, records, role["uid"], role["server"])
+            dish = await recipes.reward_dish(states, language, records, role["uid"], role["server"],
+                                             reports=visits.GiftReports(book.gift_times(role["uid"], role["server"])))
         reward_info = omnidex_rewards.prioritize(suggestions, reward, dish=dish)
     suggestions[:0] = birthday_visits
     plot_plan = await farming.include(suggestions, plot, language) if plot is not None else None

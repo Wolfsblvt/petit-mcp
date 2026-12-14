@@ -13,6 +13,7 @@
     <script>
     const stockLabels = {
       covered_by_recorded_counts: "Counted stacks cover this",
+      check_recent_gifts: "Recount after gifting",
       check_ingredient_grades: "Check ingredient grades",
       check_unrecorded_counts: "Check uncounted stacks",
       need_more_ingredients: "Short on ingredients",
@@ -33,6 +34,13 @@
         }
         receive(data);
       });
+    }
+
+    function showComparison(output, stock) {
+      const label = stock.recount_before_cooking && stock.status === "covered_by_recorded_counts"
+        ? "check_recent_gifts" : stock.status;
+      output.replaceChildren(element("h2", stockLabels[label] ?? "Check ingredients"));
+      for (const check of stock.recount_before_cooking ?? []) output.append(element("p", check.action));
     }
 
     function appendSlots(output, stock, requirements) {
@@ -92,7 +100,7 @@
           output.textContent = "Couldn’t confirm the whole list for this planet. Check the dishes and try again.";
           return;
         }
-        output.replaceChildren(element("h2", stockLabels[stock.status] ?? "Check ingredients"));
+        showComparison(output, stock);
         for (const dish of dishes) {
           output.append(element("strong", dish.crafts + " × " + (dish.name || dish.slug)));
           appendSlots(output, stock, dish.requirements);
@@ -187,7 +195,7 @@
             output.textContent = "Couldn’t confirm the recipe and counts. Check this dish in game.";
             return;
           }
-          output.replaceChildren(element("h2", stockLabels[stock.status] ?? "Check ingredients"));
+          showComparison(output, stock);
           if (menu.ingredient_id) {
             const listed = result.requirements.some(row => row.alternatives.some(item => item.id === menu.ingredient_id));
             lead.textContent = listed ? "Recipe lists this ingredient as an option." : "Check this ingredient in game.";
@@ -211,6 +219,7 @@
         title.append(element("span", [state, dish.chef_level && "Chef Lv. " + dish.chef_level, dish.cookware].filter(Boolean).join(" · ")));
         if (dish.stock_status) title.append(element("span", "One craft · " + (stockLabels[dish.stock_status] ?? "Check ingredients")));
         row.append(title);
+        for (const check of dish.recount_before_cooking ?? []) row.append(element("p", check.action));
         if (dish.unconfirmed_conditions?.length) row.append(element("p", "Some conditions need checking in game."));
         const lead = element("p", leadLabels[dish.ingredient_match] ?? "Check this ingredient in game.");
         if (menu.ingredient_id) row.append(lead);

@@ -1332,6 +1332,19 @@ async def browser_specimen():
                         assert "4 × Wheat" in await result.inner_text()
                         assert "Counted stacks cover this" in await result.inner_text()
                         assert await page.evaluate("requests.length") == 2
+                        gift = {**planets[0], "name": "Dawn", "visited_at": datetime.now(UTC).isoformat()}
+                        report = await client.call_tool("record_neighbor_visit", {**gift, "gift": "crop.1"})
+                        assert not report.isError
+                        await ingredients.click()
+                        await page.wait_for_function("requests.length === 3")
+                        recheck = await page.evaluate("requests[2]")
+                        warned = await plan_crafting_session(**recheck["params"]["arguments"])
+                        await deliver(id=recheck["id"], result={"structuredContent": warned})
+                        await result.get_by_text("Recount after gifting", exact=True).wait_for()
+                        assert "Recount crop.1 before cooking" in await result.inner_text()
+                        assert "Counted stacks cover this" not in await result.inner_text()
+                        removed = await client.call_tool("forget_neighbor_visit", gift)
+                        assert not removed.isError
                         await page.evaluate("window.requests=[]")
                         await pack.click()
                         await page.wait_for_function("requests.length === 1")

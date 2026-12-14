@@ -2,9 +2,12 @@
 
 from collections import defaultdict, deque
 from datetime import UTC, datetime
-from typing import Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, Field
+
+if TYPE_CHECKING:
+    from .visits import GiftReports
 
 ItemId = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]+\.[a-zA-Z0-9_.-]+$", max_length=160)]
 ItemCount = Annotated[int, Field(ge=0, le=2**63 - 1, strict=True)]
@@ -50,7 +53,8 @@ def bag_receipt(counts: dict[str, int], recorded: set[str], stamp: str, *, same_
 
 
 def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict], *,
-                      set_aside: dict[str, int] | None = None, batch_size: int | None = None) -> dict:
+                      set_aside: dict[str, int] | None = None, batch_size: int | None = None,
+                      reports: "GiftReports | None" = None) -> dict:
     """Include just the dated records used by this recipe in the player's answer."""
     slots = recipe["requirements"]
     relevant = {}
@@ -67,8 +71,23 @@ def plan_from_records(recipe: dict, uid: str, server: str, records: list[dict], 
     for item, amount in (set_aside or {}).items():
         if item in counts:
             counts[item] = max(0, counts[item] - amount)
+    comparison = compare_stock(slots, counts, batch_size=batch_size)
+    if reports and reports.latest:
+        # A single-dish capacity can use alternatives outside the first batch's allocation.
+        used = {item for slot in comparison["slots"] for item in slot["use"]}
+        checks = []
+        for row in selected:
+            item = row["item_id"]
+            if not counts[item] or (item not in used and not comparison.get("batch_capacity")):
+                continue
+            if gifted := reports.after_count(item, row.get("name"), row["observed_at"]):
+                label = f"{row['name']} [{item}]" if row.get("name") else item
+                checks.append({"item_id": item, "gifted_at": gifted, "counted_at": row["observed_at"],
+                               "action": f"Recount {label} before cooking. A later gift may have used this stack."})
+        if checks:
+            comparison["recount_before_cooking"] = checks
     return {**recipe, "stock_comparison": {"source": "player-recorded counts", "role": {"uid": uid, "server": server},
-            "records_used": selected, **compare_stock(slots, counts, batch_size=batch_size)}}
+            "records_used": selected, **comparison}}
 
 
 def compare_stock(requirements: list[dict], counts: dict[str, int], *,

@@ -1026,8 +1026,16 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     gift = {**bag, "name": "Vale", "visited_at": pair["board_observed_at"]}
                     await answer(other, "record_neighbor_visit", {**gift, "gift": "Wheat"})
                     self.assertNotIn("recount_before_sale", await answer(reader, "plan_recorded_harvest_sale", options))
+                    cook = {**bag, "crafts_by_recipe": {"bread": 2}}
+                    before = await answer(reader, "plan_crafting_session", cook)
+                    self.assertNotIn("recount_before_cooking", before["stock_comparison"])
                     await answer(writer, "record_neighbor_visit", {**gift, "gift": "Wheat"})
                     after = await answer(reader, "what_should_i_do_next", order)
+                    batch = await answer(reader, "plan_crafting_session", cook)
+                    recipe = await answer(reader, "plan_recipe_from_journal", {**bag, "slug": "bread", "crafts": 2})
+                    for result in (batch["stock_comparison"], recipe["stock_comparison"], after["recorded_harvest"]["recipe_reserve"]):
+                        check, = result["recount_before_cooking"]
+                        self.assertEqual(check["item_id"], "crop.8")
                     self.assertEqual(after["recommendations"][0]["gift_matches"][0]["item_id"], "crop.8")
                     self.assertTrue(after["recommendations"][1]["seed_shopping"])
                     for token in (writer, other):

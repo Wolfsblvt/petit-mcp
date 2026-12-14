@@ -827,6 +827,9 @@
         list.append(li);
       }
       const plan = bag.crafting_plan;
+      for (const check of cooking?.recount_before_cooking ?? plan?.stock_comparison?.recount_before_cooking ?? []) {
+        choices.push(element("p", check.action));
+      }
       if (plan?.failed_recipe) list.append(element("li", "Check the recipe for " + plan.failed_recipe + " in game."));
       for (const dish of plan?.recipes ?? []) {
         const title = dish.name || dish.slug;

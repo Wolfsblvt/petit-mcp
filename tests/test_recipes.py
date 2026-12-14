@@ -1,9 +1,10 @@
 """Verify scaled shopping lists with alternative ingredients or partially named materials."""
 
+from datetime import datetime
 import unittest
 from unittest.mock import patch
 
-from petit_mcp import recipes
+from petit_mcp import recipes, visits
 
 
 class RecipePlans(unittest.IsolatedAsyncioTestCase):
@@ -58,6 +59,11 @@ class RecipePlans(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(choice["counts_used"], [{**counts[1], "name": "Apple"}])
             self.assertEqual((choice["dishes_compared"], choice["eligible_dishes"]), (2, 3))
             self.assertEqual([call.args[0] for call in lookup.await_args_list], ["dish-2", "dish-3"])
+            reports = visits.GiftReports({"Apple": datetime.fromisoformat("2026-03-02T11:00:00Z")})
+            later = await recipes.reward_dish(states, "eng", counts, "42", "test", reports=reports)
+            self.assertEqual(later["dishes_compared"], 3)
+            self.assertEqual(later["stock_status"], "check_recent_gifts")
+            self.assertIn("Recount Apple [crop.2]", later["check"])
             first_visit = await recipes.reward_dish(states, "eng", [], "42", "test")
             self.assertEqual((first_visit["name"], first_visit["stock_status"]), ("Berry Pie", "check_unrecorded_counts"))
             self.assertEqual(first_visit["counts_used"], [])
