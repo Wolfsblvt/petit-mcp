@@ -352,6 +352,8 @@ Use `changes --source "HoYoLAB Planet Card"` or `changes --source "HoYoLAB Battl
 
 Looking for a collection to revisit? **What changed?** and the terminal show unfinished Omnidex categories with the same collected count and total at both ends of a comparison from one source. The least complete comes first. The same list appears as `unchanged_unfinished` in `get_observed_changes` and under `planet_progress` in the returning player brief. Matching counts say nothing about play time or which items you found between readings.
 
+In **What changed?**, choose a planet and open **What should I do first?**. Enter your available minutes. The preview can show the latest open bookmark even if it doesn’t fit. Give it a shorter estimate to **Resume this visit**, or use **Choose a first goal** to compare another idea. **Use usual goal order** restores the order while keeping this preview’s estimates and skips. The comparison and saved plan stay intact.
+
 In the **What changed?** card, **Crop bids** shows when the latest price period ends. The label changes to **Bid period ended** when it closes. Historical prices stay visible. Open **Home price history** to see a grade’s earlier quotes, each with its own observation time and period end when available.
 
 To see named items, ask “Which catches did I report since Monday morning?” or run `uv run petit-plan changes --since 2026-03-02T08:00:00+01:00`. With a single matching planet, **Your collection reports** shows the latest report for each wanted or discovered item dated strictly after that time. A note edit can update the date. Earlier states and forgotten entries are unavailable. Omnidex totals alone never supply names.

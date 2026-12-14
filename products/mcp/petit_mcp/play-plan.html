@@ -1140,41 +1140,6 @@
       details.append(element("p", "Check progress and seasonal rewards in game. Tasks have no time estimate.", "source"));
       return [details];
     }
-    function showBookmarkOffer(area, plan) {
-      const offer = plan.bookmark_offer;
-      if (!offer) return;
-      area.append(element("strong", "Resume “" + offer.title + "”?"),
-        element("p", offer.bookmark), element("p", "Bookmarked · " + seenAt(offer.bookmarked_at), "source"),
-        element("p", offer.preview));
-      if (!hostCapabilities.serverTools || !toolArguments) return;
-      const form = element("form", "", "options");
-      const input = document.createElement("input");
-      if (offer.needs_time) {
-        input.type = "number";
-        input.inputMode = "numeric";
-        input.min = "1";
-        input.max = String(plan.session_plan.available_minutes);
-        input.placeholder = "1–" + input.max;
-        input.required = true;
-        input.className = "goal-choice";
-        input.setAttribute("aria-label", "Minutes to resume " + offer.title);
-        form.append(input);
-      }
-      form.append(element("button", "Resume this visit", "goal-choice"));
-      form.onsubmit = event => {
-        event.preventDefault();
-        const args = {first_goal_id: offer.goal_id};
-        if (offer.needs_time) args.visit_estimates = {...plan.visit_estimates, [offer.goal_id]: input.valueAsNumber};
-        choose("this visit", args);
-      };
-      area.append(form, element("p", "Try this goal first. Saved times and priorities stay the same.", "source"));
-    }
-
-    function openGoals(plan, rows) {
-      const budget = plan.session_plan;
-      return [...rows.filter(row => row.goal_id), ...(budget?.goals_that_did_not_fit ?? []),
-        ...(budget?.goals_without_estimates ?? []), ...(plan.other_open_goals ?? [])];
-    }
     function savedIngredientSearch(area, saved, cards, list, planet) {
       const form = element("form", "", "options");
       const input = element("input", "", "goal-choice");
@@ -1343,60 +1308,6 @@
       }
       area.append(element("p", "Only linked batches count toward this visit’s packing list. Packing checks public recipes and prices the recorded bag. Saved goals stay the same.", "source"));
     }
-    function showFirstChoice(plan, rows) {
-      const area = byId("first-choice");
-      area.replaceChildren();
-      const choice = plan.first_choice;
-      if (choice && choice.status !== "scheduled") {
-        const reason = {
-          skipped: "is skipped. Bring it back to try it first.",
-          needs_estimate: "needs a time estimate for this visit.",
-          outside_budget: "needs more time than this visit allows.",
-          not_open: "is no longer open."
-        }[choice.status];
-        area.append(element("p", (choice.title || "Your first choice") + " " + reason));
-      }
-      if (plan.first_choice_effect) area.append(element("p", plan.first_choice_effect.summary));
-      showBookmarkOffer(area, plan);
-      if (!hostCapabilities.serverTools || !toolArguments) return;
-      const goals = openGoals(plan, rows);
-      if (goals.length > 1) {
-        const change = element("details", "");
-        const field = element("fieldset", "", "goal-choice");
-        const picker = document.createElement("select");
-        picker.setAttribute("aria-label", "First goal for this visit");
-        for (const goal of goals) {
-          const time = goal.estimated_minutes ? " · " + goal.estimated_minutes + " min" : " · no estimate";
-          picker.add(new Option((goal.title ?? goal.action) + time, goal.goal_id));
-        }
-        const preferred = goals.find(goal => goal.goal_id === choice?.goal_id);
-        picker.value = (preferred || goals[1]).goal_id;
-        const preview = element("p", "");
-        preview.setAttribute("role", "status");
-        const showPreview = () => {
-          const message = plan.first_goal_previews?.[picker.value];
-          preview.textContent = typeof message === "string" ? message : "";
-          preview.hidden = !preview.textContent;
-        };
-        picker.addEventListener("change", showPreview);
-        showPreview();
-        const actions = element("div", "", "options");
-        const tryFirst = element("button", "Try this goal first");
-        tryFirst.onclick = () => choose("this visit", {first_goal_id: picker.value});
-        actions.append(tryFirst);
-        field.append(picker, preview, actions, element("p", "Replan with your assistant. Your time limit and skips still apply. Saved priorities stay the same.", "source"));
-        change.append(element("summary", "Choose a first goal"), field);
-        area.append(change);
-      }
-      if (choice) {
-        const actions = element("div", "", "options");
-        const reset = element("button", "Use usual goal order", "goal-choice");
-        reset.onclick = () => choose("this visit", {first_goal_id: null});
-        actions.append(reset);
-        area.append(actions);
-      }
-    }
-
     function goalChoice(label, ids, packing = {}) {
       const button = element("button", label, "goal-choice");
       button.type = "button";
@@ -1808,10 +1719,7 @@
         }
         block.append(checks);
       }
-      if (row.bookmark) {
-        block.append(element("div", "Where you left it · " + local(row.bookmarked_at), "source"),
-          element("p", row.bookmark));
-      }
+      showGoalBookmark(block, row);
       if (row.note) block.append(element("p", row.note));
       if (row.visit_code) block.append(visitCode(row.visit_code));
       if (row.watch) appendWatchAlternatives(block, row.watch);
@@ -2015,7 +1923,7 @@
         byId("time").textContent = budget.planned_minutes + " of " + budget.available_minutes +
           " min allocated to goals · " + budget.remaining_minutes + " min unallocated";
       }
-      showFirstChoice(plan, rows);
+      showFirstChoice(plan, rows, args => choose("this visit", args), "Replan with your assistant.");
       showGoalTimes(plan, rows, "Your assistant receives the new time for this visit. Saved goals stay the same.",
         estimates => choose("this visit", {visit_estimates: estimates}));
       checkPrices();

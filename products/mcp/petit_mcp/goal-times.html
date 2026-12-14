@@ -4,6 +4,101 @@
         <div id="estimates"></div>
       </details>
     <script>
+    function showGoalBookmark(block, row) {
+      if (!row.bookmark) return;
+      block.append(element("div", "Where you left it · " + seenAt(row.bookmarked_at), "source"),
+        element("p", row.bookmark));
+    }
+
+    function showBookmarkOffer(area, plan, apply) {
+      const offer = plan.bookmark_offer;
+      if (!offer) return;
+      area.append(element("strong", "Resume “" + offer.title + "”?"),
+        element("p", offer.bookmark), element("p", "Bookmarked · " + seenAt(offer.bookmarked_at), "source"),
+        element("p", offer.preview));
+      if (!hostCapabilities.serverTools || !toolArguments) return;
+      const form = element("form", "", "options");
+      const input = document.createElement("input");
+      if (offer.needs_time) {
+        input.type = "number";
+        input.inputMode = "numeric";
+        input.min = "1";
+        input.max = String(plan.session_plan.available_minutes);
+        input.placeholder = "1–" + input.max;
+        input.required = true;
+        input.className = "goal-choice";
+        input.setAttribute("aria-label", "Minutes to resume " + offer.title);
+        form.append(input);
+      }
+      form.append(element("button", "Resume this visit", "goal-choice"));
+      form.onsubmit = event => {
+        event.preventDefault();
+        const args = {first_goal_id: offer.goal_id};
+        if (offer.needs_time) args.visit_estimates = {...plan.visit_estimates, [offer.goal_id]: input.valueAsNumber};
+        apply(args);
+      };
+      area.append(form, element("p", "Try this goal first. Saved times and priorities stay the same.", "source"));
+    }
+
+    function openGoals(plan, rows) {
+      const budget = plan.session_plan;
+      return [...rows.filter(row => row.goal_id), ...(budget?.goals_that_did_not_fit ?? []),
+        ...(budget?.goals_without_estimates ?? []), ...(plan.other_open_goals ?? [])];
+    }
+    function showFirstChoice(plan, rows, apply, hint) {
+      const area = byId("first-choice");
+      area.replaceChildren();
+      const choice = plan.first_choice;
+      if (choice && choice.status !== "scheduled") {
+        const reason = {
+          skipped: "is skipped. Bring it back to try it first.",
+          needs_estimate: "needs a time estimate for this visit.",
+          outside_budget: "needs more time than this visit allows.",
+          not_open: "is no longer open."
+        }[choice.status];
+        area.append(element("p", (choice.title || "Your first choice") + " " + reason));
+      }
+      if (plan.first_choice_effect) area.append(element("p", plan.first_choice_effect.summary));
+      showBookmarkOffer(area, plan, apply);
+      if (!hostCapabilities.serverTools || !toolArguments) return;
+      const goals = openGoals(plan, rows);
+      if (goals.length > 1) {
+        const change = element("details", "");
+        const field = element("fieldset", "", "goal-choice");
+        const picker = document.createElement("select");
+        picker.setAttribute("aria-label", "First goal for this visit");
+        for (const goal of goals) {
+          const time = goal.estimated_minutes ? " · " + goal.estimated_minutes + " min" : " · no estimate";
+          picker.add(new Option((goal.title ?? goal.action) + time, goal.goal_id));
+        }
+        const preferred = goals.find(goal => goal.goal_id === choice?.goal_id);
+        picker.value = (preferred || goals[1]).goal_id;
+        const preview = element("p", "");
+        preview.setAttribute("role", "status");
+        const showPreview = () => {
+          const message = plan.first_goal_previews?.[picker.value];
+          preview.textContent = typeof message === "string" ? message : "";
+          preview.hidden = !preview.textContent;
+        };
+        picker.addEventListener("change", showPreview);
+        showPreview();
+        const actions = element("div", "", "options");
+        const tryFirst = element("button", "Try this goal first");
+        tryFirst.onclick = () => apply({first_goal_id: picker.value});
+        actions.append(tryFirst);
+        field.append(picker, preview, actions, element("p", hint + " Your time limit and skips still apply. Saved priorities stay the same.", "source"));
+        change.append(element("summary", "Choose a first goal"), field);
+        area.append(change);
+      }
+      if (choice) {
+        const actions = element("div", "", "options");
+        const reset = element("button", "Use usual goal order", "goal-choice");
+        reset.onclick = () => apply({first_goal_id: null});
+        actions.append(reset);
+        area.append(actions);
+      }
+    }
+
     function quantityEditor({title, picker, choices, current, action, hint, apply, selected, min = 0, max = Number.MAX_SAFE_INTEGER}) {
       const field = document.createElement("fieldset");
       const item = document.createElement("select");

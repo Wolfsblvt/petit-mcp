@@ -2668,11 +2668,13 @@ async def browser_specimen():
                     await preview.get_by_text("With 3 more minutes, your first scheduled goal would be “Bake a snack”.").wait_for()
                     await page.evaluate("window.requests=[]")
 
-                    async def try_move(label, duration, skip=None, estimates=None):
+                    async def try_move(label, duration, skip=None, estimates=None, preferred=None):
                         await preview.get_by_role("button", name=label, exact=True).click()
                         await page.wait_for_function("requests.length === 1")
                         request = await page.evaluate("requests.shift()")
                         args = {**planets[0], "minutes": duration}
+                        if preferred:
+                            args["first_goal_id"] = preferred
                         if skip:
                             args["skip_goal_ids"] = skip
                         if estimates:
@@ -2681,6 +2683,46 @@ async def browser_specimen():
                         plan = await client.call_tool(**request["params"])
                         assert not plan.isError
                         await deliver(id=request["id"], result={"structuredContent": plan.structuredContent})
+
+                    # Resume a bookmark in the private preview, keeping the comparison and saved order intact.
+                    offer = preview.locator("#first-choice")
+                    await offer.get_by_text("Pears by the gate.").wait_for()
+                    resume_time = offer.get_by_role("spinbutton", name="Minutes to resume Plant fruit")
+                    await resume_time.fill("6")
+                    await offer.get_by_role("button", name="Resume this visit").click()
+                    assert await page.evaluate("requests.length") == 0
+                    await resume_time.fill("3")
+                    await offer.get_by_role("button", name="Resume this visit").click()
+                    await page.wait_for_function("requests.length === 1")
+                    stale = await page.evaluate("requests.shift()")
+                    trial = {"plant": 3}
+                    regular = {**planets[0], "minutes": 5, "visit_estimates": trial}
+                    assert stale["params"]["arguments"] == {**regular, "first_goal_id": "plant"}
+                    wrong = await client.call_tool("what_should_i_do_next", regular)
+                    await deliver(id=stale["id"], result={"structuredContent": wrong.structuredContent})
+                    await preview.get_by_text("Couldn’t plan this visit.", exact=False).wait_for()
+                    await try_move("Resume this visit", 5, estimates=trial, preferred="plant")
+                    await preview.get_by_role("heading", name="Plant fruit").wait_for()
+                    await preview.locator("#visit-move").get_by_text("Pears by the gate.").wait_for()
+                    await minutes.fill("6")
+                    assert await offer.inner_text() == ""
+                    await try_move("Find first move", 6, estimates=trial, preferred="plant")
+                    await try_move("Use usual goal order", 6, estimates=trial)
+                    await offer.get_by_text("Choose a first goal").click()
+                    await offer.get_by_label("First goal for this visit").select_option("water")
+                    await try_move("Try this goal first", 6, estimates=trial, preferred="water")
+                    await preview.get_by_role("heading", name="Water seedlings").wait_for()
+                    await try_move("Use usual goal order", 6, estimates=trial)
+                    await preview.locator("#deferred summary").click()
+                    await try_move("Use saved estimates", 6)
+                    await preview.get_by_role("heading", name="Water seedlings").wait_for()
+                    await preview.locator("#deferred summary").click()
+                    await minutes.fill("5")
+                    await try_move("Find first move", 5)
+                    await preview.get_by_role("heading", name="Water seedlings").wait_for()
+                    assert await history.locator("li").first.is_visible()
+                    assert await frame.get_by_text("Discovered · River fish 26", exact=True).is_visible()
+                    assert await page.evaluate("requests.length") == 0
 
                     # Trying a shorter step preserves the history, report page and saved goal.
                     times = preview.locator("#deferred")
