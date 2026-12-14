@@ -80,7 +80,7 @@ struct PlanetJournalView: View {
                     .accessibilityHint("Try it offline without signing in.")
                 }
                 NavigationLink("Home crop bids") { HomeShopView() }.disabled(clearingSignIn)
-                NavigationLink("Find saved goals") {
+                NavigationLink("Find goals and clues") {
                     SavedGoalSearch(files: journal, cards: cardJournal, planets: planets)
                 }
                 .disabled(loading || importing)
@@ -370,6 +370,7 @@ private struct SavedGoalSearch: View {
     @State private var query: String
     @State private var sources: [PlayGoalScope: FirstMoveView.Planet] = [:]
     @State private var matches: [SavedGoalMatch]?
+    @State private var clues: [SavedClueMatch] = []
     @State private var failed = false
 
     init(files: DeviceJournal, cards: DeviceJournal, planets: [FirstMoveView.Planet], query: String = "") {
@@ -382,7 +383,7 @@ private struct SavedGoalSearch: View {
     @ViewBuilder private func destination(for match: SavedGoalMatch, action: SavedGoalAction) -> some View {
         if let planet = sources[match.scope] {
             SavedPlanetView(role: planet.role, journal: planet.origin == .planetCard ? cards : files,
-                            requestedGoal: match, goalAction: action)
+                            request: .goal(match, action))
         } else if match.scope == .personal {
             action.destination(for: match, readings: [])
         }
@@ -393,11 +394,25 @@ private struct SavedGoalSearch: View {
             if failed {
                 Text("Couldn’t read your saved plans. Go back and open the search again.")
             } else if let matches {
-                if matches.isEmpty {
+                if matches.isEmpty && clues.isEmpty {
                     if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        Text("No saved goals yet. Add one in My play plan or on a saved planet.")
+                        Text("No saved goals yet. Search for a collection clue or add a goal in your play plan.")
                     } else {
-                        Text("No matching goals on this device. Try fewer words.")
+                        Text("No matching goals or collection notes. Try fewer words.")
+                    }
+                }
+                if !clues.isEmpty {
+                    Section("Collection notes") {
+                        ForEach(clues) { match in
+                            if let planet = sources[match.scope] {
+                                NavigationLink {
+                                    SavedPlanetView(role: planet.role, journal: planet.origin == .planetCard ? cards : files,
+                                                    request: .notes(match))
+                                } label: {
+                                    clueLabel(match, planet: planet)
+                                }
+                            }
+                        }
                     }
                 }
                 let bags = query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -445,9 +460,9 @@ private struct SavedGoalSearch: View {
                 ProgressView("Opening saved plans…")
             }
         }
-        .navigationTitle("Saved goals")
+        .navigationTitle("Goals and clues")
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
-                    prompt: "Goal, ingredient, note or bookmark")
+                    prompt: "Goal, ingredient, bookmark or clue")
         .task(id: query) {
             do {
                 var plans: [PlayGoalScope: FirstMoveView.Planet] = [:]
@@ -459,32 +474,54 @@ private struct SavedGoalSearch: View {
                     }
                 }
                 let results = try await PlayGoalJournal.device.findGoals(query, in: Set(plans.keys).union([.personal]))
+                let notes = try await PlayGoalJournal.device.findClues(query, in: Set(plans.keys))
                 guard !Task.isCancelled else { return }
                 sources = plans
                 matches = results
+                clues = notes
                 failed = false
             } catch {
                 if !Task.isCancelled { failed = true }
             }
         }
     }
+
+    private func clueLabel(_ match: SavedClueMatch, planet: FirstMoveView.Planet) -> some View {
+        let note = match.latest
+        return VStack(alignment: .leading, spacing: 5) {
+            Text(planet.title).font(.subheadline).foregroundStyle(.secondary)
+            Text(note.name).font(.headline)
+            if !note.note.isEmpty { Text(note.note).lineLimit(3) }
+            Text("\(note.state.rawValue.capitalized) · \(note.category.rawValue.capitalized) · \(note.reportedAt.formatted())")
+                .font(.footnote).foregroundStyle(.secondary)
+            if match.count > 1 { Text("See all \(match.count) matches").font(.subheadline) }
+        }
+    }
 }
 
 private struct SavedPlanetView: View {
+    enum Request {
+        case goal(SavedGoalMatch, SavedGoalAction)
+        case notes(SavedClueMatch)
+    }
+
     let role: PlanetReading.Role
     let journal: DeviceJournal
-    var requestedGoal: SavedGoalMatch?
-    var goalAction: SavedGoalAction = .edit
+    var request: Request?
     @State private var saved: (id: UUID, cards: [PlanetReading])?
     @State private var failed = false
 
     var body: some View {
         Group {
             if let saved {
-                if let requestedGoal {
-                    if requestedGoal.scope == PlayGoalScope(journalID: saved.id, role: role), !saved.cards.isEmpty {
-                        goalAction.destination(for: requestedGoal, readings: saved.cards)
-                    } else {
+                if let request {
+                    let scope = PlayGoalScope(journalID: saved.id, role: role)
+                    switch request {
+                    case let .goal(match, action) where match.scope == scope && !saved.cards.isEmpty:
+                        action.destination(for: match, readings: saved.cards)
+                    case let .notes(match) where match.scope == scope && !saved.cards.isEmpty:
+                        CollectionNotesView(journal: .device, scope: scope, search: match.search)
+                    default:
                         Text("This planet is no longer saved here.")
                     }
                 } else {

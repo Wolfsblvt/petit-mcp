@@ -52,7 +52,9 @@ Finish the first goal directly from its recommendation. With a time budget, the 
 
 ### Pick up where you left off
 
-Forgot which planet you were working on? Tap **Find saved goals** on the journal home screen. Search for a few words such as “corner lamp” across your device plan and every saved planet. Recent bookmarks come first. You can also find completed goals and ones you put away. Check the planet, region and **Files** or **Planet Card** label before you tap a result. It opens the goal in that plan, even when another plan has a copy. Search works offline and leaves your first-move selection alone.
+Forgot which planet you were working on? Tap **Find goals and clues** on the journal home screen. Search for a few words such as “corner lamp” across your device plan and every saved planet. Goals with recent bookmarks come first among the goal results. You can also find completed goals and ones you put away. Check the planet, region and **Files** or **Planet Card** label before you tap a result. It opens the goal in that plan, even when another plan has a copy. Search works offline and leaves your first-move selection alone.
+
+To find a collection note across planets, enter a name, category or phrase like “old bridge”. The newest matching note on each planet appears under **Collection notes**. Tap it to open that planet’s [matching notes](omnidex.md#keep-a-wanted-list). An empty search shows goals only.
 
 In **Shortcuts**, choose **Planet Journal → Find Saved Goals**. Leave **Words to find** empty to pick up a recent bookmark, or enter a clue like `Wheat`. You can edit the search when the journal opens. If you’re in the middle of an edit, finish it and return to the journal home screen to see the results. Only the latest shortcut or reminder waits there.
 
@@ -64,11 +66,11 @@ Open **Edit this plan → Add goal** and give your idea a title like “Reading 
 
 When you come back, the plan shows the latest open bookmark at the top, together with a preview of your note. **First move** also shows that note when it offers to resume the goal. Tap the bookmark row in **Play plan** to update your stopping point, or search for words like “corner lamp” to find older goals, including completed ones. A bookmark keeps the existing note, recipe or gift intact. It doesn’t change your priority, time budget or progress in the game. Clear the bookmark field and save to remove it.
 
-In **Find saved goals**, tap **Ask about this goal** under the result for the plan you want. You can ask about a completed or put-away idea without reopening it. Under the latest bookmark or a single match in **Play plan**, tap **Ask about “Reading corner under the pear tree”**.
+In **Find goals and clues**, tap **Ask about this goal** under the result for the plan you want. You can ask about a completed or put-away idea without reopening it. Under the latest bookmark or a single match in **Play plan**, tap **Ask about “Reading corner under the pear tree”**.
 
 Choose **Check this goal offline** to read the current bookmark, notes and any packing advice for that goal. If you have on-device chat, you can edit the question before sending it. The first message includes the current entry for that saved goal, even if you renamed it. Opening the chat sends nothing.
 
-For an open recipe or gift on a saved planet, tap **Check ingredients** or **Check the gift** beside the goal in **Find saved goals** or in a journal answer. The bag opens on that planet with the latest counts. You can rename the goal and still follow the link. If you swapped the recipe or gift, finished the goal or put it away, open the current plan to see what’s changed.
+For an open recipe or gift on a saved planet, tap **Check ingredients** or **Check the gift** beside the goal in **Find goals and clues** or in a journal answer. The bag opens on that planet with the latest counts. You can rename the goal and still follow the link. If you swapped the recipe or gift, finished the goal or put it away, open the current plan to see what’s changed.
 
 If that bookmark has a saved recipe or gift on this planet, you can check your bag directly under **Where I left it**. The first comparison uses just this goal, even if it doesn’t fit today’s visit. Correct a count and go back to see the updated advice beside your bookmark.
 
@@ -76,9 +78,9 @@ Forgot why you were keeping something? In **Play plan** or **Which goals have I 
 
 For an exact crop grade, open **Which goals have I saved?** on that planet and choose a counted stack under **Search by**. You’ll see its dated count and the open recipes and gifts with a saved link to that market ID. If the bag covers those goals, the answer shows which ones actually use the stack and how much is left in that comparison. A recipe might use another ingredient instead. Recount after finishing a recipe or gift to see the new remainder. Missing links can leave out a use, so check before selling. Switch back to **Words or catalogue ID** to return to your search.
 
-The plan, **Find saved goals** and the latest bookmark show the saved recipe or the gift and its recipient alongside your own title. For example, “Reading corner” can show “Recipe · Garden Bench” so you can see why a search for reeds found it.
+The plan, **Find goals and clues** and the latest bookmark show the saved recipe or the gift and its recipient alongside your own title. For example, “Reading corner” can show “Recipe · Garden Bench” so you can see why a search for reeds found it.
 
-If searching for Wheat turns up a loaf and crackers, choose **Check these goals together** in **Find saved goals**, the planet’s play plan or an answer from the journal. Try **Which goals have I saved?** and enter `Wheat`. You can also follow the link when chat searches your saved goals. Check the titles beside the link. Each planet and each source has its own bag, even if you imported a copy of the same plan.
+If searching for Wheat turns up a loaf and crackers, choose **Check these goals together** in **Find goals and clues**, the planet’s play plan or an answer from the journal. Try **Which goals have I saved?** and enter `Wheat`. You can also follow the link when chat searches your saved goals. Check the titles beside the link. Each planet and each source has its own bag, even if you imported a copy of the same plan.
 
 The journal shares current counts across those open goals, starting with one craft per recipe and one item per gift. Change the quantities to try a different mix. Your schedule stays the same. If a goal has closed, disappeared or switched recipes or gifts since the search, search again to see what’s still open.
 

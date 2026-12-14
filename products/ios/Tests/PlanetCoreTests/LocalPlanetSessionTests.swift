@@ -536,6 +536,41 @@ final class LocalPlanetSessionTests: XCTestCase {
         await session.close()
     }
 
+    func testFindCollectionCluesAcrossSavedPlanetsAndReopenTheSameFilter() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let role = PlanetReading.Role(uid: "1", server: "fixture")
+        let files = PlayGoalScope(journalID: UUID(), role: role)
+        let card = PlayGoalScope(journalID: UUID(), role: role)
+        let removed = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal(file: file)
+        for scope in [files, card, removed] {
+            _ = try await journal.recordCollection("Moth", category: .creatures, state: .wanted,
+                                                   note: "By the old bridge", replacing: nil, in: scope)
+        }
+        _ = try await journal.recordCollection("Bridge fern", category: .plants, state: .discovered,
+                                               replacing: nil, in: files)
+        _ = try await journal.recordCollection("Pear", category: .plants, state: .wanted, replacing: nil, in: files)
+
+        let reopened = PlayGoalJournal(file: file)
+        let scopes: Set<PlayGoalScope> = [files, card, .personal]
+        let empty = try await reopened.findClues("  ", in: scopes)
+        XCTAssertTrue(empty.isEmpty)
+        let results = try await reopened.findClues("  BRIDGE ", in: scopes)
+        XCTAssertEqual(Set(results.map(\.scope)), [files, card])
+        let match = try XCTUnwrap(results.first { $0.scope == files })
+        XCTAssertEqual(match.count, 2)
+        let plan = try await reopened.read(match.scope)
+        let notes = match.search.matches(in: plan.collectionNotes)
+        XCTAssertEqual(Set(notes.map(\.name)), ["Bridge fern", "Moth"])
+        XCTAssertEqual(match.latest.reportedAt, notes.map(\.reportedAt).max())
+        let other = try XCTUnwrap(results.first { $0.scope == card })
+        XCTAssertEqual(other.count, 1)
+        XCTAssertEqual(other.latest.note, "By the old bridge")
+        let filtered = try await reopened.findClues("old bridge", in: [card])
+        XCTAssertEqual(filtered.map(\.scope), [card])
+    }
+
     func testFindBookmarksAfterRelaunchAndEditOnlyTheSelectedCopy() async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: file) }

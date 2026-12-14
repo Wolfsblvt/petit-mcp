@@ -343,6 +343,14 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertEqual(app.staticTexts["plan-file-feedback"].label, "Play plan restored.")
         goBack(in: app)
         XCTAssertTrue(orchard.waitForExistence(timeout: 5))
+        openJournalRow("My collection notes", in: app)
+        app.buttons["Add entry"].tap()
+        let moth = app.textFields["Entry name"]
+        moth.tap()
+        moth.typeText("Bridge moth")
+        app.buttons["Save"].tap()
+        let wanted = app.buttons["collection-wanted-creatures/bridge moth"]
+        XCTAssertTrue(wanted.waitForExistence(timeout: 8), app.debugDescription)
         app.terminate()
         app.launch()
         XCTAssertTrue(saved.waitForExistence(timeout: 10), app.debugDescription)
@@ -390,6 +398,17 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(title.value as? String, "Visit the test orchard")
 
+        app.terminate()
+        app.launchEnvironment["JOURNAL_TEST_FIND_GOALS"] = "bridge"
+        app.launch()
+        app.launchEnvironment.removeValue(forKey: "JOURNAL_TEST_FIND_GOALS")
+        let clue = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+            "Planet 1 · fixture · Files", "Bridge moth")).firstMatch
+        XCTAssertTrue(clue.waitForExistence(timeout: 10), app.debugDescription)
+        clue.tap()
+        XCTAssertTrue(wanted.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.buttons["Plan an outing with this clue"].exists)
+
         // This launch uses a disposable imported journal. Check cancellation before deleting the fixture.
         app.terminate()
         app.launch()
@@ -417,11 +436,11 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.staticTexts["No readings saved on this device."].waitForExistence(timeout: 10))
         XCTAssertFalse(planet.exists)
-        openJournalRow("Find saved goals", in: app)
+        openJournalRow("Find goals and clues", in: app)
         let field = searchField()
         field.tap()
         field.typeText("orchard visit\n")
-        XCTAssertTrue(app.staticTexts["No matching goals on this device. Try fewer words."].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["No matching goals or collection notes. Try fewer words."].waitForExistence(timeout: 10))
         XCTAssertFalse(result.exists)
     }
 

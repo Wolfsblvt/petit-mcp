@@ -70,7 +70,7 @@ struct PlanFirstMoveIntent: AppIntent {
 
 struct FindSavedGoalsIntent: AppIntent {
     static var title: LocalizedStringResource = "Find Saved Goals"
-    static var description = IntentDescription("Search your plans on this device. Leave the search empty to see recent bookmarks first.")
+    static var description = IntentDescription("Search goals and collection clues on this device. Leave the search empty to see recent bookmarks first.")
     static var openAppWhenRun: Bool { true }
     @available(iOS 26.0, *)
     static var supportedModes: IntentModes { .foreground(.immediate) }

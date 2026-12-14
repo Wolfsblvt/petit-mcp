@@ -378,6 +378,15 @@ public struct SavedGoalMatch: Identifiable, Sendable {
     public var id: ID { ID(scope: scope, goalID: goal.id) }
 }
 
+/// A preview of one planet's matching collection notes, with the original filter for opening the list.
+public struct SavedClueMatch: Identifiable, Sendable {
+    public let scope: PlayGoalScope
+    public let search: CollectionSearch
+    public let latest: CollectionNote
+    public let count: Int
+    public var id: PlayGoalScope { scope }
+}
+
 /// All windows in the app use one writer. A sample or test can supply an in-memory journal.
 public actor PlayGoalJournal {
     public static let device = PlayGoalJournal(file: URL.applicationSupportDirectory
@@ -415,6 +424,21 @@ public actor PlayGoalJournal {
         return matches.sorted {
             ($0.goal.bookmark?.savedAt ?? .distantPast) > ($1.goal.bookmark?.savedAt ?? .distantPast)
         }
+    }
+
+    /// Keep a blank home search focused on goals. A phrase opens the same matches as My collection notes.
+    public func findClues(_ query: String, in scopes: Set<PlayGoalScope>) throws -> [SavedClueMatch] {
+        let phrase = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !phrase.isEmpty else { return [] }
+        let search = CollectionSearch(query: phrase)
+        var matches: [SavedClueMatch] = []
+        for entry in try load() where entry.scope.role != nil && scopes.contains(entry.scope) {
+            let notes = search.matches(in: entry.plan.collectionNotes)
+            if let latest = notes.max(by: { $0.reportedAt < $1.reportedAt }) {
+                matches.append(SavedClueMatch(scope: entry.scope, search: search, latest: latest, count: notes.count))
+            }
+        }
+        return matches.sorted { $0.latest.reportedAt > $1.latest.reportedAt }
     }
 
     /// A checkmark must still refer to the same selection if another window replaced the board.
