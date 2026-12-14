@@ -821,6 +821,40 @@ async def browser_specimen():
                     assert not await hints.text_content()
                     assert await page.evaluate("requests.length") == 7
 
+                    # Check a bookmarked sighting without replacing the outing draft or sending the private title.
+                    async def check_saved_clues(container, creatures):
+                        await container.get_by_role("button", name="Check saved clues").click()
+                        await page.wait_for_function("requests.length === 1")
+                        check = await page.evaluate("requests.shift()")
+                        filters = {"habitat": "InlandRiver", "shadow_size": "Small", "planet_hour": 0,
+                                   "language": "eng", "offset": 0}
+                        assert check["params"] == {"name": "narrow_creature_sighting", "arguments": filters}
+                        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": creatures}):
+                            data = await narrow_creature_sighting(**filters)
+                        await deliver(id=check["id"], result={"structuredContent": data})
+                        await container.get_by_text("Fits your clues · 10 / Unconfirmed · 1").wait_for()
+                        assert "Fin 0" not in await frame.locator("body").inner_text()
+                        assert await page.evaluate("requests.length") == 0
+
+                    clue_rows = rows
+                    saved = await client.call_tool("save_goal", {"id": "clue", "title": "Look near the bridge",
+                                                                 "bookmark": "hint river small 0"})
+                    assert not saved.isError
+                    await page.evaluate("window.requests=[]")
+                    for args in ({"minutes": 5}, {"minutes": 5, "first_goal_id": "clue", "visit_estimates": {"clue": 4}}):
+                        lookup = await client.call_tool("what_should_i_do_next", args)
+                        assert not lookup.isError
+                        await deliver(method="ui/notifications/tool-input", params={"arguments": args})
+                        await deliver(method="ui/notifications/tool-result", params={"structuredContent": lookup.structuredContent})
+                        await outing.get_by_text("What did I see?").click()
+                        await outing.get_by_label("Weather").select_option("snow")
+                        await outing.get_by_label("Habitat").select_option("Trees")
+                        assert await page.evaluate("requests.length") == 0
+                        await check_saved_clues(frame, clue_rows)
+                        assert await outing.get_by_label("Weather").input_value() == "snow"
+                        assert await outing.get_by_label("Habitat").input_value() == "Trees"
+                    assert not (await client.call_tool("delete_goal", {"id": "clue"})).isError
+
                     saved = await client.call_tool("record_collection_entry", {
                         **planets[0], "entry_id": "local.pond", "name": "Pond fish", "state": "wanted", "category": "creatures"})
                     assert not saved.isError
@@ -2650,6 +2684,8 @@ async def browser_specimen():
                     await page.evaluate("window.requests=[]")
 
                     # Plan on the selected planet without losing either comparison or sending the preview to the model.
+                    saved = await client.call_tool("edit_goal", {"id": "plant", "changes": {"bookmark": "hint river small 0"}})
+                    assert not saved.isError
                     await frame.get_by_text("What should I do first?", exact=True).click()
                     preview = frame.locator("#visit-preview")
                     minutes = preview.get_by_role("spinbutton", name="Minutes for this visit")
@@ -2686,7 +2722,8 @@ async def browser_specimen():
 
                     # Resume a bookmark in the private preview, keeping the comparison and saved order intact.
                     offer = preview.locator("#first-choice")
-                    await offer.get_by_text("Pears by the gate.").wait_for()
+                    await offer.get_by_text("hint river small 0").wait_for()
+                    await check_saved_clues(offer, clue_rows)
                     resume_time = offer.get_by_role("spinbutton", name="Minutes to resume Plant fruit")
                     await resume_time.fill("6")
                     await offer.get_by_role("button", name="Resume this visit").click()
@@ -2703,7 +2740,9 @@ async def browser_specimen():
                     await preview.get_by_text("Couldn’t plan this visit.", exact=False).wait_for()
                     await try_move("Resume this visit", 5, estimates=trial, preferred="plant")
                     await preview.get_by_role("heading", name="Plant fruit").wait_for()
-                    await preview.locator("#visit-move").get_by_text("Pears by the gate.").wait_for()
+                    await preview.locator("#visit-move").get_by_text("hint river small 0").wait_for()
+                    await check_saved_clues(preview.locator("#visit-move"), clue_rows)
+                    assert await history.locator("li").first.is_visible()
                     await minutes.fill("6")
                     assert await offer.inner_text() == ""
                     await try_move("Find first move", 6, estimates=trial, preferred="plant")

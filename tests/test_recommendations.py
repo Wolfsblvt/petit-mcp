@@ -313,6 +313,25 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(trial["first_goal_previews"]["visit"], "Same goals, in a different order.")
         self.assertEqual(book.list_goals(), before)
 
+    async def test_saved_clues_offer_only_valid_conditions_without_fetching_names(self):
+        book = Journal(self.root / "companion.sqlite3")
+        command = "hint river small rain 0 summer hexia"
+        book.save_goal("bridge", "Under the bridge", 3, 10, False, bookmark=command)
+        expected = {"habitat": "InlandRiver", "shadow_size": "Small", "weather": "rain",
+                    "planet_hour": 0, "season": "summer", "biome": "planetoid.hexia"}
+        with patch("petit_mcp.catalogue.fetch") as fetch:
+            short = await what_should_i_do_next(minutes=5)
+            self.assertEqual(short["bookmark_offer"]["sighting"], expected)
+            visit = await what_should_i_do_next(minutes=10, first_goal_id="bridge")
+            self.assertEqual(visit["recommendations"][0]["sighting"], expected)
+            for note in ("hint river 25", "hint river near my house", "hint river rain snow"):
+                book.save_goal("bridge", "Under the bridge", 3, 10, False, bookmark=note)
+                plan = await what_should_i_do_next(minutes=10, first_goal_id="bridge")
+                move = plan["recommendations"][0]
+                self.assertEqual(move["bookmark"], note)
+                self.assertNotIn("sighting", move)
+            fetch.assert_not_called()
+
     async def test_latest_bookmark_is_an_option_until_the_player_chooses(self):
         book = Journal(self.root / "companion.sqlite3")
         book.save_goal("garden", "Garden", 5, 10, False)

@@ -20,6 +20,8 @@ Open a dish, enter how many times you want to make it and choose **Check my bag*
 
 ## Read a play plan
 
+With write access, ask “Save a goal called Look near the bridge with the bookmark `hint river small rain 22`.” When the goal comes up in your plan or the card offers to resume it, choose **Check saved clues** to see how many creatures could fit. You can also do this in the visit preview in **What changed?**. The check needs tool access and leaves your journal alone. Choose **Show possible names** when you want them.
+
 Open **Goals outside this plan** to estimate an untimed goal or try a shorter step. For example, with three minutes left, select a four-minute watering goal, enter `3` and choose **Try estimate**. The card sends your estimate to the assistant and replans the visit. When everything fits, the section is called **Goal times**. You can try new times under **Goal times** even without a visit budget. When you have several temporary estimates, choose **Use saved time** beside one goal to restore just that one. **Restore all saved times** clears them together. With a single change, choose **Use saved estimates**. Your journal keeps its original times. In chat, ask to try a time for this visit only. The planner accepts `visit_estimates` in minutes by open goal ID.
 
 If the first goal can wait, choose **Skip goal for now**. The card tries the other open goals against the same time budget. **Bring back** puts a skipped goal back in contention. For example, skipping a twelve-minute planting goal can make room for a four-minute watering goal. Your assistant receives the skipped IDs for this visit. A fresh plan includes the goals again unless you ask to skip them. This leaves your journal unchanged.

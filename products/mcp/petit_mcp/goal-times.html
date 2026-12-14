@@ -4,10 +4,85 @@
         <div id="estimates"></div>
       </details>
     <script>
+    function savedClues(area, goal) {
+      if (!goal.sighting?.habitat || !hostCapabilities.serverTools || !toolArguments) return;
+      const button = element("button", "Check saved clues", "goal-choice");
+      button.type = "button";
+      const result = element("div", "");
+      result.setAttribute("role", "status");
+      button.onclick = () => checkClues(result, goal.sighting);
+      area.append(button, result);
+    }
+
+    function checkClues(sightingResult, filters, reveal = false, offset = 0) {
+      const args = {habitat: filters.habitat, language: toolArguments.language ?? "eng", offset};
+      for (const key of ["shadow_size", "weather", "season", "biome", "planet_hour"]) {
+        if (filters[key] != null) args[key] = filters[key];
+      }
+      if (reveal) args.reveal_names = true;
+      sightingResult.textContent = "Checking the creature directory…";
+      readCardTool("narrow_creature_sighting", args, page => {
+        const report = page?.report;
+        if (page?.status !== "ok" || page.habitat !== args.habitat || !matchesOuting(report, args) ||
+            report.shadow_size !== (args.shadow_size ?? null) || report.language !== args.language ||
+            report.reveal_names !== reveal || ![page.matching, page.unconfirmed].every(n => Number.isInteger(n) && n >= 0) ||
+            (reveal && (!Array.isArray(page.candidates) || page.candidates.some(row => !Array.isArray(row?.unconfirmed_clues))))) {
+          sightingResult.textContent = "Couldn’t confirm these clues. Try again.";
+          return;
+        }
+        showSighting(sightingResult, filters, page, reveal);
+      });
+    }
+    const missingTraits = {shadow_size: "shadow size", spawn_conditions: "spawn conditions"};
+    function showSighting(sightingResult, filters, page, reveal) {
+      const total = page.matching + page.unconfirmed;
+      if (!total) {
+        sightingResult.textContent = "No listed possibilities. Try leaving one condition blank.";
+        return;
+      }
+      sightingResult.replaceChildren(element("p", "Fits your clues · " + page.matching + " / Unconfirmed · " + page.unconfirmed, "label"));
+      function traits(title, counts, label = key => key) {
+        const parts = Object.entries(counts ?? {}).map(([key, n]) => label(key) + " (" + n + ")");
+        if (parts.length) sightingResult.append(element("p", title + " · " + parts.join(", ")));
+      }
+      traits("Shadow", page.shadow_sizes);
+      traits("Catch difficulty", page.catch_difficulties);
+      const regions = {"planetoid.starsea": "Starsea islets", "planetoid.hexia": "Hexia", "planetoid.tafa": "Tafa"};
+      traits("Listed in", page.listed_regions, key => regions[key] ?? key);
+      traits("Uncertain", page.unconfirmed_clues, key => missingTraits[key]);
+      sightingResult.append(element("p", "Catalogue possibilities only. Counts include uncertain entries and can overlap.", "source"));
+      const controls = element("div", "", "options");
+      function action(label, click) {
+        const button = element("button", label, "goal-choice");
+        button.type = "button";
+        button.onclick = click;
+        controls.append(button);
+      }
+      if (reveal) {
+        const names = element("ol", "");
+        names.start = page.report.offset + 1;
+        for (const row of page.candidates) {
+          const unknown = row.unconfirmed_clues.map(key => missingTraits[key]);
+          const fit = unknown.length ? "Unconfirmed · " + unknown.join(", ") : "Fits your clues";
+          const entry = element("li", row.name || row.slug || row.id);
+          entry.append(element("p", fit, "source"));
+          names.append(entry);
+        }
+        sightingResult.append(names);
+        action("Hide names", () => showSighting(sightingResult, filters, page, false));
+        if (page.report.offset) action("Previous names", () => checkClues(sightingResult, filters, true, Math.max(0, page.report.offset - 10)));
+        if (page.next_offset != null) action("Next names", () => checkClues(sightingResult, filters, true, page.next_offset));
+      } else {
+        action("Show possible names", () => checkClues(sightingResult, filters, true));
+      }
+      sightingResult.append(controls);
+    }
+
     function showGoalBookmark(block, row) {
       if (!row.bookmark) return;
       block.append(element("div", "Where you left it · " + seenAt(row.bookmarked_at), "source"),
         element("p", row.bookmark));
+      savedClues(block, row);
     }
 
     function showBookmarkOffer(area, plan, apply) {
@@ -16,6 +91,7 @@
       area.append(element("strong", "Resume “" + offer.title + "”?"),
         element("p", offer.bookmark), element("p", "Bookmarked · " + seenAt(offer.bookmarked_at), "source"),
         element("p", offer.preview));
+      savedClues(area, offer);
       if (!hostCapabilities.serverTools || !toolArguments) return;
       const form = element("form", "", "options");
       const input = document.createElement("input");

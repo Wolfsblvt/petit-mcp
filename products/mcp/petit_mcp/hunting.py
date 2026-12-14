@@ -4,7 +4,7 @@ import re
 from collections import Counter
 from typing import Annotated, Literal, get_args
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from . import catalogue
 from .collection import Name
@@ -33,6 +33,47 @@ class Outing(BaseModel):
     biome: ItemId | None = None
     query: Name | None = None
     offset: Annotated[int, Field(ge=0, strict=True)] = 0
+
+
+def outing_conditions(words: list[str], phrase: str | None = None) -> Outing:
+    """Parse visit conditions, optionally limiting a wanted outing to a journal clue."""
+    fields = {}
+    for word in words:
+        if word in get_args(Weather):
+            key, value = "weather", word
+        elif word in ("starsea", "tafa", "hexia"):
+            key, value = "biome", "planetoid." + word
+        elif word.isdecimal() and len(word) <= 2:
+            key, value = "planet_hour", int(word)
+        else:
+            key, value = "season", word
+        if key in fields:
+            raise ValueError("Give just one value per condition.")
+        fields[key] = value
+    try:
+        return Outing(**fields, query=phrase)
+    except ValidationError as error:
+        raise ValueError("Use rain, snow or dry, hour 0 to 23, spring, summer, autumn or winter, and starsea, tafa or hexia.") from error
+
+
+def sighting_filters(query: str) -> dict:
+    """Parse a clue into public conditions only. Free text never becomes a lookup argument."""
+    words = query.split()
+    habitats = {key.lower(): key for key in get_args(Habitat)}
+    habitats.update(river="InlandRiver", intertidal="IntertidalZone")
+    if not words or words[0] not in habitats:
+        raise ValueError("Try 'hint river small rain 22'. Choose a habitat first: " + ", ".join(habitats))
+    habitat = habitats[words.pop(0)]
+    sizes = [word for word in words if word.title() in get_args(Shadow)]
+    if len(sizes) > 1:
+        raise ValueError("Give just one shadow size: small, medium or large.")
+    conditions = outing_conditions([word for word in words if word not in sizes])
+    size = sizes[0].title() if sizes else None
+    lookup = conditions.model_dump(include={"season", "weather", "biome", "planet_hour"}, exclude_none=True)
+    lookup["habitat"] = habitat
+    if size:
+        lookup["shadow_size"] = size
+    return lookup
 
 
 def hour_matches(ranges, hour: int) -> bool | None:

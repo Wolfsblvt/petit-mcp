@@ -1511,34 +1511,12 @@ def session_outing(args: argparse.Namespace, query: str) -> bool:
             print("Give a name or clue of 1 to 300 characters after 'for', for example 'outing rain 22 for bridge'.")
             return False
         words = words[:split]
-    conditions = outing_conditions(words, phrase)
-    if conditions is None:
-        return False
-    args.creature_outing = conditions
-    return True
-
-
-def outing_conditions(words: list[str], phrase: str | None = None) -> hunting.Outing | None:
-    """Parse visit conditions, optionally limiting a wanted outing to a journal clue."""
-    fields = {}
-    for word in words:
-        if word in get_args(hunting.Weather):
-            key, value = "weather", word
-        elif word in ("starsea", "tafa", "hexia"):
-            key, value = "biome", "planetoid." + word
-        elif word.isdecimal() and len(word) <= 2:
-            key, value = "planet_hour", int(word)
-        else:
-            key, value = "season", word
-        if key in fields:
-            print("Give just one value per condition.")
-            return None
-        fields[key] = value
     try:
-        return hunting.Outing(**fields, query=phrase)
-    except ValidationError:
-        print("Use rain, snow or dry, hour 0 to 23, spring, summer, autumn or winter, and starsea, tafa or hexia.")
-        return None
+        args.creature_outing = hunting.outing_conditions(words, phrase)
+    except ValueError as error:
+        print(error)
+        return False
+    return True
 
 
 def keep_sighting(query: str) -> bool:
@@ -1579,23 +1557,11 @@ def session_hint(query: str) -> bool:
         if not selection:
             return False
         query = selection
-    words = query.split()
-    habitats = {key.lower(): key for key in get_args(hunting.Habitat)}
-    habitats.update(river="InlandRiver", intertidal="IntertidalZone")
-    if not words or words[0] not in habitats:
-        print("Try 'hint river small rain 22'. Choose a habitat first: " + ", ".join(habitats))
+    try:
+        lookup = hunting.sighting_filters(query)
+    except ValueError as error:
+        print(error)
         return False
-    habitat = habitats[words.pop(0)]
-    sizes = [word for word in words if word.title() in get_args(hunting.Shadow)]
-    if len(sizes) > 1:
-        print("Give just one shadow size: small, medium or large.")
-        return False
-    conditions = outing_conditions([word for word in words if word not in sizes])
-    if conditions is None:
-        return False
-    size = sizes[0].title() if sizes else None
-    lookup = conditions.model_dump(include={"season", "weather", "biome", "planet_hour"}, exclude_none=True)
-    lookup.update(habitat=habitat, shadow_size=size)
     hint = asyncio.run(narrow_creature_sighting(**lookup))
     if hint["status"] != "ok":
         print("Couldn’t open Miracle Parade’s creature list. Try again later.")

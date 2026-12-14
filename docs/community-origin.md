@@ -112,6 +112,8 @@ You can keep a collection journal even before sharing a Planet Card. Tell the as
 
 For a hint about an unidentified creature, try “I saw a shadow in the river. What should I look for?” A read-only connection can use [`narrow_creature_sighting`](source-coverage.md) without a planet or a wanted list. In a play-plan card with tool access, open **What did I see?**, pick a habitat and choose **Give me a hint**. Choose **Show possible names** only when you want to see them. The lookup leaves your collection unchanged.
 
+Want to try again later? With write access, ask “Save a goal called Look near the bridge with the bookmark `hint river small rain 22`.” When a play plan or a visit preview in **What changed?** suggests that goal or offers to resume it, choose **Check saved clues**. This read-only check keeps your other outing settings and hides possible names until you ask.
+
 When planning a creature outing, supply the in-game season, clock hour, biome or weather (`rain`, `snow` or `dry`) to compare your wanted creatures with their listed spawn conditions. A page of saved catalogue selections sends only public creature IDs and the language to the creature lookup. For personal entries the companion requests the public creature directory by language and compares names locally. Your planet identity and personal notes stay in the workspace and its response to your assistant.
 
 Tell the assistant how much time you have. It fits your recorded goals into one budget in priority order, gives you the sequence and the minutes left, and identifies goals that still need an estimate. Additional collection suggestions draw on the Planet Cards you have shared.

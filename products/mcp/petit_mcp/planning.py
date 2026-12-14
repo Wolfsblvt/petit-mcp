@@ -7,6 +7,7 @@ from typing import Annotated, Any, Literal, NotRequired, TypedDict
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, with_config
 
 from .catalogue import name_key
+from .hunting import sighting_filters
 from .progress import CollectionFocus
 
 MAX_MINUTES = 1440
@@ -112,6 +113,19 @@ class BookmarkOffer(TypedDict):
     bookmarked_at: str
     preview: str
     needs_time: bool
+    sighting: NotRequired[dict]
+
+
+def bookmark_fields(goal: dict) -> dict:
+    """A plain note stays readable even when its text resembles an incomplete clue."""
+    fields = {"bookmark": goal["bookmark"], "bookmarked_at": goal["bookmarked_at"]}
+    command, _, query = goal["bookmark"].lower().partition(" ")
+    if command == "hint":
+        try:
+            fields["sighting"] = sighting_filters(query)
+        except ValueError:
+            return fields
+    return fields
 
 
 class GoalPlan(TypedDict):
@@ -315,8 +329,7 @@ def plan_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str]
         goal = next(g for g in eligible if g["id"] == key)
         preview = (details.get("first_goal_previews") or {}).get(key) or _preview_first(goal, usual, picked, minutes)
         details["bookmark_offer"] = {
-            "goal_id": key, "title": goal["title"], "bookmark": goal["bookmark"],
-            "bookmarked_at": goal["bookmarked_at"], "preview": preview,
+            "goal_id": key, "title": goal["title"], **bookmark_fields(goal), "preview": preview,
             "needs_time": minutes is not None and (goal["minutes"] is None or goal["minutes"] > minutes),
         }
 
@@ -354,7 +367,7 @@ def plan_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str]
         if goal.get("note"):
             move["note"] = goal["note"]
         if goal.get("bookmark"):
-            move.update(bookmark=goal["bookmark"], bookmarked_at=goal["bookmarked_at"])
+            move.update(bookmark_fields(goal))
         selected.append(move)
     if first_goal_id is not None:
         # A requested goal goes to the front of its group, even when it did not fit.
