@@ -334,6 +334,35 @@ class TerminalPlan(unittest.TestCase):
         self.assertNotIn("pear-pie", self.run_plan("goal", "list"))
         self.assertIn("By the pond", self.run_plan("goal", "list"))
 
+    def test_check_saved_uses_one_bag_without_a_sale_or_visit_links(self):
+        role = ["--uid", "42", "--server", "fixture"]
+        self.run_plan(*role, "bag", "record", "--id", "crop.1", "3")
+        self.run_plan("goal", "set", "picnic", "Picnic by the pond", "--craft", "pie", "1", "--craft", "jam", "2")
+        pear = {"id": "crop.1", "name": "Pear"}
+
+        def recipe(slug, crafts, language):
+            return {"status": "ok", "name": slug.title(), "crafts": crafts, "requirements": [
+                {"label": "Pear", "quantity": crafts * 2, "alternatives": [pear]}]}
+
+        fruit = {**pear, "extra": [{"label": "Picked from", "value": "Pear tree"}]}
+        commands = ["kitchen", "check saved", "1", "stops saved", "1", "", ""]
+        with patch("builtins.input", side_effect=commands), patch("petit_mcp.recipes.plan", side_effect=recipe), \
+                patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": [fruit]}) as places:
+            output = self.run_plan(*role, "--interactive")
+        places.assert_awaited_once()
+        self.assertEqual(output.count("Your Petit Planet play plan"), 1)
+        self.assertNotIn("Recorded bag:", output)
+        self.assertEqual(output.count("Picnic by the pond | Full recorded bag"), 2)
+        self.assertIn("2 x Jam", output)
+        self.assertIn("1 x Pie", output)
+        self.assertIn("4 x Pear", output)
+        self.assertIn("| counted ", output)
+        gaps = [int(line.split("Pear: ")[1].split()[0]) for line in output.splitlines()
+                if "Pear: " in line and "still unfilled" in line]
+        self.assertEqual(sum(gaps), 6)  # Three pears short on each of the two independent checks.
+        self.assertEqual(output.count("Picked from Pear tree"), 1)
+        self.assertIn("crop.1 | 3", self.run_plan(*role, "bag", "list"))
+
     def test_cooking_link_follows_the_visit_and_pauses_pricing_after_finishing(self):
         role = ["--uid", "42", "--server", "fixture"]
         self.run_plan(*role, "bag", "record", "--id", "crop.1", "4")

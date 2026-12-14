@@ -22,7 +22,8 @@ from .server import (GoalId, add_collection_names, edit_goal, find_dishes_from_m
                      forget_crop_watch, forget_ingredient_count, forget_neighbor_visit,
                      get_crop_price_history, get_market_observation, get_reading_coverage, get_returning_player_brief, get_web_check_in,
                      journal, list_crop_watches, list_goals, list_ingredient_counts,
-                     list_neighbor_visits, plan_creature_outing, plan_dish_discoveries, plan_harvest_sale, plan_neighbor_round,
+                     list_neighbor_visits, plan_crafting_session, plan_creature_outing,
+                     plan_dish_discoveries, plan_harvest_sale, plan_neighbor_round,
                      plan_recipe_from_journal, plan_resident_birthdays, plan_seed_shopping, plan_snowfall_keepsake,
                      record_bag_counts, record_named_bag_counts, record_neighbor_visit,
                      record_collection_entry, record_collection_page, save_goal, set_collection_state,
@@ -283,6 +284,35 @@ def plot_lines(plan: dict) -> list[str]:
     return lines
 
 
+def crafting_lines(cooking: dict, *, details: bool = False) -> list[str]:
+    """Summarize shared shortages and optionally show how the bag fills each slot."""
+    lines = []
+    records = {row["item_id"]: row for row in cooking.get("stock_comparison", {}).get("records_used", [])}
+    if cooking.get("failed_recipe"):
+        lines.append(f"   Could not read {plain(cooking['failed_recipe'])}: {plain(cooking['status'])}")
+    for dish in cooking.get("recipes", []):
+        lines.append(f"   {dish['crafts']} x {plain(dish.get('name') or dish['slug'])}")
+        if not dish["requirements"]:
+            lines.append("      Check the ingredients in game. The catalogue supplied no slots.")
+        for slot in dish["requirements"]:
+            missing = slot["stock"]["unfilled"]
+            label = plain(slot.get("label") or "Ingredient")
+            if details and slot["stock"]["needed"] is not None:
+                grade = " | " + plain(str(slot["grade"])) if slot.get("grade") else ""
+                lines.append(f"      {slot['stock']['needed']} x {label}{grade}")
+                for item, amount in slot["stock"]["use"].items():
+                    record = records[item]
+                    name = plain(record.get("name") or item)
+                    lines.append(f"         Use {amount} x {name} | counted {observation_time(record['observed_at'])}")
+            if missing is None or not slot.get("alternatives"):
+                lines.append(f"      {label}: check the required quantity and options in game.")
+            elif missing:
+                lines.append(f"      {label}: {missing} still unfilled from recorded counts.")
+                if swap := slot["stock"].get("swap_to_check"):
+                    lines.append("      " + plain(swap["instruction"]))
+    return lines
+
+
 def display(plan: dict, *, available_planets: list[dict] | None = None, interactive: bool = False,
             checklist: daily_tasks.Checklist | None = None) -> str:
     """Render the recommended actions with their evidence and any player-estimated budget."""
@@ -441,21 +471,7 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
             for item, amount in reserve["quantities"].items():
                 lines.append(f"   {amount} x {plain(names.get(item) or item)} [{plain(item)}]")
         if cooking := bag.get("crafting_plan"):
-            if cooking.get("failed_recipe"):
-                lines.append(f"   Could not read {plain(cooking['failed_recipe'])}: {plain(cooking['status'])}")
-            for dish in cooking.get("recipes", []):
-                lines.append(f"   {dish['crafts']} x {plain(dish.get('name') or dish['slug'])}")
-                if not dish["requirements"]:
-                    lines.append("      Check the ingredients in game. The catalogue supplied no slots.")
-                for slot in dish["requirements"]:
-                    missing = slot["stock"]["unfilled"]
-                    label = plain(slot.get("label") or "Ingredient")
-                    if missing is None or not slot.get("alternatives"):
-                        lines.append(f"      {label}: check the required quantity and options in game.")
-                    elif missing:
-                        lines.append(f"      {label}: {missing} still unfilled from recorded counts.")
-                        if swap := slot["stock"].get("swap_to_check"):
-                            lines.append("      " + plain(swap["instruction"]))
+            lines.extend(crafting_lines(cooking))
         for row in bag.get("stacks", []):
             lines.append(f"   {plain(row['item_id'])}: {row['quantity']} recorded, keep {row['keep_quantity']}, "
                          f"{row['available_to_sell']} available | {plain(row['status'])} | {observation_time(row['observed_at'])}")
@@ -1681,6 +1697,28 @@ def remember_recipes(args: argparse.Namespace, *, clear: bool) -> bool:
     return True
 
 
+async def check_saved_recipes(role: dict, *, find_stops: bool) -> None:
+    """Compare just one goal with the full bag, independently of visit reservations."""
+    goal = choose_open_goal("check")
+    if goal is None:
+        return
+    if not goal.get("crafts"):
+        print("This goal has no saved recipes. Try 'recipe NAME' to check a single dish.")
+        return
+    result = await plan_crafting_session(**role, crafts_by_recipe=goal["crafts"], find_stops=find_stops)
+    print(f"{plain(goal['title'])} | Full recorded bag for this goal alone | Miracle Parade")
+    print("\n".join(crafting_lines(result, details=True)))
+    if result["status"] != "ok":
+        return
+    stock = result["stock_comparison"]
+    if stock["status"] == "covered_by_recorded_counts":
+        print("Your counted stacks cover these batches. Check grades and unlocks in game.")
+    else:
+        print(plain(stock["coverage"]))
+    if guide := result.get("gathering"):
+        show_stops(guide, {dish["slug"]: dish.get("name") for dish in result["recipes"]})
+
+
 def session_kitchen(args: argparse.Namespace) -> bool:
     """Replan the same visit after a count or packing choice changes."""
     roles = matching_roles(args)
@@ -1694,6 +1732,7 @@ def session_kitchen(args: argparse.Namespace) -> bool:
     print("Type 'discover' to find dishes not yet marked discovered. No bag counts needed.")
     print("Try 'discover with Egg' or 'dishes with Wheat' to look up an ingredient.")
     print("Use 'gather NAME' or 'gather 1' to find ingredients for one more craft.")
+    print("Use 'check saved' for one goal’s recipes or 'stops saved' for gathering places too. Both use Miracle Parade.")
     if args.harvest:
         print("Pricing a harvest. Use 'harvest off' at the main prompt to switch to your recorded bag.")
     else:
@@ -1718,6 +1757,8 @@ def session_kitchen(args: argparse.Namespace) -> bool:
         try:
             if command == "bag":
                 show_bag(role)
+            elif command in {"check", "stops"} and value.lower() == "saved":
+                asyncio.run(check_saved_recipes(role, find_stops=command == "stops"))
             elif line.lower() in {"remember recipes", "clear recipes"}:
                 if remember_recipes(args, clear=command == "clear"):
                     changed = True
@@ -1768,7 +1809,7 @@ def session_kitchen(args: argparse.Namespace) -> bool:
                 dish = menu_dish(page, value) if command == "gather" and value.isdecimal() else value
                 asyncio.run(recipe_from_bag(dish, role, find_stops=command == "gather"))
             else:
-                print("Choose bag, count, id, forget, dishes, discover, next, want, found, recipe, gather, pack, link, keep or sell. Enter returns to the visit.")
+                print("Choose bag, count, id, forget, dishes, discover, next, want, found, recipe, gather, check saved, stops saved, pack, link, keep or sell. Enter returns to the visit.")
         except ValidationError as error:
             print("Check your kitchen entry. " + plain(error.errors(include_input=False)[0]["msg"]))
         except ValueError as error:

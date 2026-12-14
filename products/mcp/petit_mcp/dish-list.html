@@ -73,6 +73,35 @@
       }
     }
 
+    function compareRecipes(role, language, batches, output, menu = null, findStops = false) {
+      const args = {...role, language, crafts_by_recipe: batches};
+      if (findStops) args.find_stops = true;
+      output.textContent = findStops ? "Finding gathering stops…" : "Checking your recorded bag…";
+      readCardTool("plan_crafting_session", args, result => {
+        const stock = result?.stock_comparison;
+        const dishes = result?.recipes ?? [];
+        const remaining = new Map(Object.entries(batches));
+        const count = remaining.size;
+        for (const dish of dishes) {
+          if (!remaining.has(dish.slug) || remaining.get(dish.slug) !== dish.crafts ||
+              (menu && menu.get(dish.slug)?.recipe_id !== dish.recipe_id)) break;
+          remaining.delete(dish.slug);
+        }
+        if (result?.status !== "ok" || !samePlanet(stock?.role, role) ||
+            dishes.length !== count || remaining.size) {
+          output.textContent = "Couldn’t confirm the whole list for this planet. Check the dishes and try again.";
+          return;
+        }
+        output.replaceChildren(element("h2", stockLabels[stock.status] ?? "Check ingredients"));
+        for (const dish of dishes) {
+          output.append(element("strong", dish.crafts + " × " + (dish.name || dish.slug)));
+          appendSlots(output, stock, dish.requirements);
+        }
+        finishComparison(output, result.gathering, dishes,
+          stops => compareRecipes(role, language, batches, output, menu, stops));
+      });
+    }
+
     // The list lives only in this tool result. Paging the menu keeps the same list.
     function cookingList(role, language) {
       const recipes = new Map();
@@ -84,7 +113,7 @@
       const actions = element("div", "", "options");
       const check = element("button", "Check one bag for all", "goal-choice");
       check.type = "button";
-      check.onclick = () => compare(false);
+      check.onclick = () => compareRecipes(role, language, quantities(), output, recipes);
       actions.append(check);
       const output = element("div", "");
       output.setAttribute("role", "status");
@@ -119,32 +148,6 @@
         return Object.fromEntries([...recipes].map(([slug, dish]) => [slug, dish.crafts]));
       }
 
-      function compare(findStops) {
-        const args = {...role, language, crafts_by_recipe: quantities()};
-        if (findStops) args.find_stops = true;
-        output.textContent = findStops ? "Finding gathering stops…" : "Sharing your stacks between dishes…";
-        readCardTool("plan_crafting_session", args, result => {
-          const stock = result?.stock_comparison;
-          const dishes = result?.recipes ?? [];
-          const remaining = new Map(recipes);
-          for (const dish of dishes) {
-            const pick = remaining.get(dish.slug);
-            if (!pick || pick.recipe_id !== dish.recipe_id || pick.crafts !== dish.crafts) break;
-            remaining.delete(dish.slug);
-          }
-          if (result?.status !== "ok" || !samePlanet(stock?.role, role) ||
-              dishes.length !== recipes.size || remaining.size) {
-            output.textContent = "Couldn’t confirm the whole list for this planet. Check the dishes and try again.";
-            return;
-          }
-          output.replaceChildren(element("h2", stockLabels[stock.status] ?? "Check ingredients"));
-          for (const dish of dishes) {
-            output.append(element("strong", dish.name || dish.slug));
-            appendSlots(output, stock, dish.requirements);
-          }
-          finishComparison(output, result.gathering, dishes, compare);
-        });
-      }
       return {panel, actions, update, quantities};
     }
 

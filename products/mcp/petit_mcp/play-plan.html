@@ -1047,12 +1047,24 @@
       const goals = [...openGoals(plan, rows), ...(plan.skipped_goals ?? [])];
       const entries = Object.entries(plan.saved_goal_crafts);
       area.append(element("h2", "Recipes on open goals"));
+      if (planet) area.append(element("p", "Check one goal against the full recorded bag. This looks up public recipes on Miracle Parade and leaves your visit unchanged.", "source"));
       for (const [id, batches] of entries) {
         const goal = goals.find(item => item.goal_id === id);
         const title = goal?.title ?? goal?.action ?? id;
         const list = Object.entries(batches).map(([slug, n]) => n + " × " + slug).join(", ");
         area.append(element("p", title + " · " + list));
-        if (!planet || toolArguments.crop || toolArguments.harvest) continue;
+        if (!planet) continue;
+        const controls = element("div", "", "options");
+        const output = element("div", "");
+        output.setAttribute("role", "status");
+        const check = element("button", "Check ingredients", "goal-choice");
+        check.type = "button";
+        check.setAttribute("aria-label", "Check ingredients · " + title);
+        const role = {uid: planet.uid, server: planet.server};
+        check.onclick = () => compareRecipes(role, toolArguments.language ?? "eng", batches, output);
+        controls.append(check);
+        area.append(controls, output);
+        if (toolArguments.crop || toolArguments.harvest) continue;
         const linked = Object.hasOwn(toolArguments.crafts_by_goal ?? {}, id);
         if (linked && !sameCounts(batches, toolArguments.crafts_by_goal[id])) {
           area.append(element("p", "This visit uses different batches. Check the packing list below.", "source"));
@@ -1064,8 +1076,7 @@
           const byGoal = {...toolArguments.crafts_by_goal};
           if (linked) delete byGoal[id];
           else byGoal[id] = batches;
-          const args = {uid: planet.uid, server: planet.server,
-            crafts_by_goal: Object.keys(byGoal).length ? byGoal : null};
+          const args = {...role, crafts_by_goal: Object.keys(byGoal).length ? byGoal : null};
           if (linked) {
             if (toolArguments.reserve_goal_ids?.includes(id)) {
               args.reserve_goal_ids = toolArguments.reserve_goal_ids.filter(key => key !== id);
@@ -1075,9 +1086,7 @@
           }
           choose("your saved recipes", args);
         };
-        const controls = element("div", "", "options");
         controls.append(button);
-        area.append(controls);
       }
       area.append(element("p", "Only linked batches count toward this visit’s packing list. Packing checks public recipes and prices the recorded bag. Saved goals stay the same.", "source"));
     }

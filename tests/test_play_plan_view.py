@@ -16,7 +16,7 @@ from petit_mcp import daily_tasks, farming, hunting, omnidex_rewards, price_hist
 from petit_mcp.harvest import HarvestStack
 from petit_mcp.journal import Journal
 from petit_mcp.market import include_price_watches
-from petit_mcp.server import plan_creature_outing, plan_snowfall_keepsake, what_should_i_do_next
+from petit_mcp.server import plan_crafting_session, plan_creature_outing, plan_snowfall_keepsake, what_should_i_do_next
 
 
 def save_visits(state):
@@ -1291,6 +1291,27 @@ async def browser_specimen():
                         await deliver(method="ui/notifications/tool-input", params={"arguments": unlinked})
                         await deliver(method="ui/notifications/tool-result", params={"structuredContent": initial.structuredContent})
                         pack = frame.get_by_role("button", name="Pack when scheduled · Bake a snack")
+                        ingredients = frame.get_by_role("button", name="Check ingredients · Bake a snack")
+                        result = frame.locator("#saved-crafts").get_by_role("status")
+                        await ingredients.click()
+                        await page.wait_for_function("requests.length === 1")
+                        request = await page.evaluate("requests[0]")
+                        args = {**planets[0], "language": "eng", "crafts_by_recipe": {"buns": 2}}
+                        assert request["params"] == {"name": "plan_crafting_session", "arguments": args}
+                        wrong = await plan_crafting_session(**{**args, "crafts_by_recipe": {"buns": 1}})
+                        await deliver(id=request["id"], result={"structuredContent": wrong})
+                        await result.get_by_text("Couldn’t confirm the whole list", exact=False).wait_for()
+                        await ingredients.click()
+                        await page.wait_for_function("requests.length === 2")
+                        retry = await page.evaluate("requests[1]")
+                        assert retry["params"] == request["params"]
+                        checked = await plan_crafting_session(**args)
+                        await deliver(id=retry["id"], result={"structuredContent": checked})
+                        await result.get_by_text("2 × Buns").wait_for()
+                        assert "4 × Wheat" in await result.inner_text()
+                        assert "Counted stacks cover this" in await result.inner_text()
+                        assert await page.evaluate("requests.length") == 2
+                        await page.evaluate("window.requests=[]")
                         await pack.click()
                         await page.wait_for_function("requests.length === 1")
                         saved_request = await page.evaluate("requests[0]")
