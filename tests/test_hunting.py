@@ -5,6 +5,45 @@ from unittest.mock import patch
 from petit_mcp import hunting, server
 
 
+class CreatureSighting(unittest.IsolatedAsyncioTestCase):
+    async def test_hint_keeps_names_hidden_and_reveal_preserves_unknowns(self):
+        night = {"biomes": [{"id": "planetoid.hexia"}], "hours": [[18, 6]]}
+        base = {"kind": "critter", "habitat": "InlandRiver", "name": {"eng": "Secret fin", "deu": "Geheim"},
+                "spawn": [night], "slug": "secret-fin", "extra": [{"label": "Shadow size", "value": "Small"}]}
+        rows = [{**base, "id": "critter.1", "extra": []}, {**base, "id": "critter.2"},
+                {**base, "id": "critter.3", "spawn": [{"hours": [[6, 18]]}]},
+                {**base, "id": "critter.4", "habitat": "Sea"},
+                {**base, "id": "critter.5", "extra": [{"label": "Shadow size", "value": "Large"}]}]
+        conditions = dict(habitat="InlandRiver", planet_hour=22, shadow_size="Small", language="deu")
+        with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": rows}) as fetch:
+            hint = await server.narrow_creature_sighting(**conditions)
+            fetch.assert_awaited_once_with("/critter", langs="deu,eng")
+            self.assertEqual((hint["matching"], hint["unconfirmed"]), (1, 1))
+            self.assertEqual(hint["shadow_sizes"], {"Small": 1})
+            self.assertEqual(hint["listed_regions"], {"planetoid.hexia": 2})
+            self.assertEqual(hint["unconfirmed_clues"], {"shadow_size": 1})
+            for spoiler in ("critter.", "Secret", "Geheim", "secret-fin", "candidates"):
+                self.assertNotIn(spoiler, str(hint))
+            reveal = await server.narrow_creature_sighting(**conditions, reveal_names=True)
+            self.assertEqual([(row["id"], row["name"], row["fit"]) for row in reveal["candidates"]],
+                             [("critter.2", "Geheim", "matches"), ("critter.1", "Geheim", "unconfirmed")])
+            boundary = await server.narrow_creature_sighting("InlandRiver", planet_hour=18)
+            self.assertEqual((boundary["matching"], boundary["unconfirmed"]), (0, 4))
+            night_edge = await server.narrow_creature_sighting(**{**conditions, "planet_hour": 18}, reveal_names=True)
+            self.assertEqual(night_edge["unconfirmed_clues"], {"shadow_size": 1, "spawn_conditions": 3})
+            self.assertEqual(night_edge["candidates"][-1]["id"], "critter.1")
+            self.assertEqual(night_edge["candidates"][0]["unconfirmed_clues"], ["spawn_conditions"])
+
+    async def test_reveal_pages_include_creatures_without_listed_windows(self):
+        rows = [{"kind": "critter", "habitat": "Air", "id": f"critter.{n:02}", "name": f"Wing {n}"} for n in range(11)]
+        with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": rows}):
+            first = await server.narrow_creature_sighting("Air", reveal_names=True)
+            self.assertEqual((first["matching"], first["next_offset"]), (11, 10))
+            last = await server.narrow_creature_sighting("Air", reveal_names=True, offset=first["next_offset"])
+            self.assertEqual([row["name"] for row in last["candidates"]], ["Wing 10"])
+            self.assertIsNone(last["next_offset"])
+
+
 class CreatureOuting(unittest.IsolatedAsyncioTestCase):
     def test_hours_cross_midnight_and_boundaries_remain_unknown(self):
         for hour in (23, 1, 0):

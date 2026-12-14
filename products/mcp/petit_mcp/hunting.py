@@ -1,6 +1,7 @@
 """Compare a player's wanted creatures with the catalogue's listed spawn conditions."""
 
 import re
+from collections import Counter
 from typing import Annotated, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -11,6 +12,10 @@ from .ingredients import ItemId
 
 Season = Literal["spring", "summer", "autumn", "winter"]
 Weather = Literal["rain", "snow", "dry"]
+Habitat = Literal["InlandRiver", "Sea", "IntertidalZone", "Highlake", "Lowlake", "Falldown",
+                  "Air", "Trees", "Meadow", "Flowers", "Bushland", "Ore", "Crop", "Cliff"]
+Shadow = Literal["Small", "Medium", "Large"]
+Biome = Literal["planetoid.hexia", "planetoid.tafa", "planetoid.starsea"]
 Hour = Annotated[int, Field(ge=0, le=23, strict=True)]
 PUBLIC_ID = re.compile(r"critter\.[0-9]{1,20}")
 STARSEA_ISLETS = "planetoid.starsea"
@@ -117,6 +122,77 @@ def catch_clues(ref: dict, language: str) -> dict:
         if key and isinstance(value, str) and value.strip():
             clues[key] = value
     return clues
+
+
+async def sighting(habitat: Habitat, shadow_size: Shadow | None, biome: Biome | None, season: Season | None,
+                   hour: int | None, weather: Weather | None, language: str, reveal_names: bool, offset: int) -> dict:
+    """Narrow a sighting locally. Only an explicit reveal includes any creature names or identifiers."""
+    source = await catalogue.fetch("/critter", langs="eng" if language == "eng" else f"{language},eng")
+    if source["status"] != "ok":
+        return source
+    rows = source.pop("data")
+    if not isinstance(rows, list):
+        return {**source, "status": "source_schema_changed"}
+
+    check_window = any(value is not None for value in (biome, season, hour, weather))
+    candidates = []
+    uncertain = Counter()
+    sizes, difficulty, regions = Counter(), Counter(), Counter()
+    for row in rows:
+        if not isinstance(row, dict) or row.get("kind") != "critter" or row.get("habitat") != habitat:
+            continue
+        key = row.get("id")
+        if not isinstance(key, str) or not PUBLIC_ID.fullmatch(key):
+            continue
+        rules = row["spawn"] if isinstance(row.get("spawn"), list) else []
+        unknown = []
+        if check_window:
+            fit = condition_fit(rules, biome, season, hour, weather)
+            if fit == "outside":
+                continue
+            if fit == "unconfirmed":
+                unknown.append("spawn_conditions")
+        clues = catch_clues(row, "eng")
+        size = clues.get("shadow_size")
+        if shadow_size is not None:
+            if size not in get_args(Shadow):
+                unknown.append("shadow_size")
+            elif size != shadow_size:
+                continue
+        # Limit the hint to observable traits. Catalogue descriptions can contain the answer.
+        if size in get_args(Shadow):
+            sizes[size] += 1
+        level = clues.get("catch_difficulty")
+        if level in ("Easy", "Normal", "Hard"):
+            difficulty[level] += 1
+        if biome is None:
+            for region in get_args(Biome):
+                if condition_fit(rules, region, None, None, None) == "matches":
+                    regions[region] += 1
+        candidates.append((unknown, row))
+        uncertain.update(unknown)
+
+    matching = sum(not unknown for unknown, _ in candidates)
+    result = {**source, "habitat": habitat, "matching": matching, "unconfirmed": len(candidates) - matching,
+              "unconfirmed_clues": dict(uncertain),
+              "shadow_sizes": dict(sizes), "catch_difficulties": dict(difficulty),
+              "listed_regions": dict(regions),
+              "coverage": "Possible catalogue entries, not an identification. Trait counts include uncertain entries "
+                          "and omit missing traits. Regions and unconfirmed clues can overlap. Regions are shown before filtering by biome. "
+                          "Missing rules and changeover hours stay unconfirmed."}
+    if reveal_names:
+        # A visible shadow is stronger evidence than a missing size when neither window is certain.
+        candidates.sort(key=lambda pair: (len(pair[0]), "shadow_size" in pair[0], pair[1]["id"]))
+        page = candidates[offset:offset + 10]
+        result["candidates"] = [
+            {"id": row["id"], "name": catalogue.localized(row.get("name"), language), "slug": row.get("slug"),
+             "fit": "unconfirmed" if unknown else "matches", "unconfirmed_clues": unknown,
+             "clues": catch_clues(row, language)}
+            for unknown, row in page
+        ]
+        end = offset + len(page)
+        result["next_offset"] = end if end < len(candidates) else None
+    return result
 
 
 def earliest_check(targets: list[dict]) -> dict | None:

@@ -418,6 +418,17 @@ async def find_dishes_from_my_bag(uid: PlanetUid, server: Region, chef_level: re
 
 
 @mcp.tool(annotations=READ_SOURCE)
+async def narrow_creature_sighting(habitat: hunting.Habitat, shadow_size: hunting.Shadow | None = None,
+                                   biome: hunting.Biome | None = None, season: hunting.Season | None = None,
+                                   planet_hour: hunting.Hour | None = None, weather: hunting.Weather | None = None,
+                                   reveal_names: Annotated[bool, Field(strict=True)] = False,
+                                   language: Language = "eng", offset: Annotated[int, Field(ge=0)] = 0) -> dict[str, Any]:
+    """Give a hint about an unknown creature. Ask for the habitat if unclear, then one distinguishing trait.
+    Use in-game time. Only set reveal_names when asked for names. These are possibilities, never proof of a catch."""
+    return await hunting.sighting(habitat, shadow_size, biome, season, planet_hour, weather, language, reveal_names, offset)
+
+
+@mcp.tool(annotations=READ_SOURCE)
 async def plan_creature_outing(uid: PlanetUid, server: Region, biome: ItemId | None = None,
                               season: hunting.Season | None = None, planet_hour: hunting.Hour | None = None,
                               language: Language = "eng", offset: Annotated[int, Field(ge=0)] = 0,

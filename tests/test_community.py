@@ -673,7 +673,12 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertIsNone((await answer(bob, "what_should_i_do_next"))["session_plan"])
                 self.assertEqual((await answer(reader, "what_should_i_do_next", {"minutes": 5}))["session_settings"]["minutes_source"], "session")
                 self.assertEqual(next(row["note"] for row in plan["recommendations"] if "entry_id" in row), "Try my pond")
-                pond = {"id": "critter.8", "name": "Pond fish", "kind": "critter", "spawn": [{"hours": [[6, 18]]}]}
+                pond = {"id": "critter.8", "name": "Pond fish", "kind": "critter", "habitat": "Lowlake",
+                        "spawn": [{"hours": [[6, 18]]}]}
+                with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": [pond]}):
+                    hint = await answer(reader, "narrow_creature_sighting", {"habitat": "Lowlake", "planet_hour": 14})
+                    self.assertEqual(hint["matching"], 1)
+                    self.assertNotIn("Pond fish", str(hint))
                 with patch("petit_mcp.catalogue.fetch", side_effect=[{"status": "ok", "data": [pond]},
                                                                     {"status": "ok", "data": []}]) as public_lookup:
                     result = await self.call(reader, "plan_creature_outing", {**role, "planet_hour": 14, "query": "my pond"})
