@@ -389,6 +389,23 @@
       const button = byId("plan-visit");
       input.onkeydown = event => { if (event.key === "Enter") button.click(); };
       button.onclick = () => planVisit(excluded);
+      function refreshGoals(receipt, changes) {
+        if (changes) {
+          estimates = changes.visit_estimates;
+          firstGoal = changes.first_goal_id;
+          if (changes.minutes === 0) {
+            input.value = "";
+            move.replaceChildren(visitReceipt(receipt), "Visit complete. Enter more minutes to keep playing.");
+            ordering.replaceChildren();
+            skipped.replaceChildren();
+            times.hidden = true;
+            move.querySelector("button").focus();
+            return;
+          }
+          input.value = changes.minutes;
+        }
+        planVisit(excluded, estimates, firstGoal, receipt);
+      }
       function planVisit(skipIds, trial = estimates, preferred = firstGoal, receipt = "") {
         if (preview.hidden || pending || !input.reportValidity()) return;
         const minutes = input.valueAsNumber;
@@ -398,7 +415,7 @@
         if (Object.keys(trial).length) args.visit_estimates = trial;
         if (shop) args.shop_label = shop;
         const id = nextId++;
-        const prefix = receipt ? receipt + " " : "";
+        const prefix = receipt ? (receipt.text ?? receipt) + " " : "";
         move.textContent = prefix + "Checking what fits…";
         setPending({id, onResult(plan) {
           const first = plan?.recommendations?.[0] ?? {action: plan?.action};
@@ -408,7 +425,7 @@
               !sameCounts(plan.visit_estimates ?? {}, trial) || !Array.isArray(omitted) || omitted.some(goal => !skipIds.includes(goal.goal_id)) ||
               plan.recommendations?.some(row => skipIds.includes(row.goal_id)) ||
               plan.session_plan?.available_minutes !== minutes || (plan.shop_label ?? null) !== shop) {
-            move.textContent = prefix + "Couldn’t plan this visit. Try again or ask your assistant.";
+            move.replaceChildren(visitReceipt(receipt), " Couldn’t plan this visit. Try again or ask your assistant.");
             if (receipt) {
               ordering.replaceChildren();
               skipped.replaceChildren();
@@ -422,7 +439,7 @@
           firstGoal = preferred;
           showFirstChoice(plan, plan.recommendations ?? [], change => {
             planVisit(excluded, change.visit_estimates ?? estimates, change.first_goal_id);
-          }, "Try a different order in this preview.", saved => planVisit(excluded, estimates, firstGoal, saved));
+          }, "Try a different order in this preview.", refreshGoals);
           showGoalTimes(plan, plan.recommendations ?? [], "Try a different time in this preview. Saved goals stay the same.",
             updated => planVisit(excluded, updated));
           skipped.replaceChildren();
@@ -440,7 +457,7 @@
             input.value = total;
             button.click();
           }));
-          if (receipt) move.prepend(element("p", receipt, "source"));
+          if (receipt) move.prepend(typeof receipt === "string" ? element("p", receipt, "source") : visitReceipt(receipt));
           const rows = plan.recommendations?.length ? plan.recommendations : [first];
           appendVisitTiming(move, rows, minutes, (lead, live) => {
             answer.replaceChildren();

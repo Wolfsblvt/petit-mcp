@@ -256,14 +256,110 @@
       return panel;
     }
 
-    function firstGoalEditor(row, refresh) {
+    // Completing a goal tells us nothing about what the player actually consumed.
+    // Move its reservation into extra batches, adding to any already packed.
+    function keepBatches(id, links, extras, reserved) {
+      const remaining = {...links};
+      delete remaining[id];
+      const batches = {...extras};
+      for (const [slug, n] of Object.entries(links[id])) {
+        batches[slug] = (batches[slug] ?? 0) + n;
+      }
+      return {
+        crafts_by_goal: Object.keys(remaining).length ? remaining : null,
+        reserve_goal_ids: (reserved ?? []).filter(key => key !== id),
+        crafts_before_sale: batches
+      };
+    }
+
+    function finishChoice(plan, row, goal, refresh) {
+      const id = goal.id;
+      const before = {
+        first_goal_id: plan.first_choice?.goal_id ?? null,
+        visit_estimates: plan.visit_estimates ?? {}
+      };
+      const after = {...before, visit_estimates: {...before.visit_estimates}};
+      delete after.visit_estimates[id];
+      if (after.first_goal_id === id) after.first_goal_id = null;
+      const form = element("form", "");
+      const field = element("fieldset", "", "goal-choice");
+      field.append(element("legend", "Finish “" + goal.title + "”?"));
+      form.append(field);
+      const left = element("input", "");
+      if (plan.session_plan) {
+        before.minutes = plan.session_plan.available_minutes;
+        const label = element("label", "Minutes left after this goal");
+        Object.assign(left, {type: "number", min: 0, max: 1440, required: true,
+          inputMode: "numeric", value: before.minutes - row.estimated_minutes});
+        label.append(left);
+        field.append(label, element("p", "Based on your estimate. Change it or enter 0 to end the visit.", "source"));
+      }
+
+      const playCard = toolName === "what_should_i_do_next";
+      if (playCard && Object.hasOwn(toolArguments.crafts_by_goal ?? {}, id)) {
+        before.crafts_by_goal = toolArguments.crafts_by_goal;
+        before.crafts_before_sale = toolArguments.crafts_before_sale ?? null;
+        before.reserve_goal_ids = toolArguments.reserve_goal_ids ?? [];
+        Object.assign(after, keepBatches(id, before.crafts_by_goal, before.crafts_before_sale, before.reserve_goal_ids));
+        field.append(element("p", "Ingredients stay set aside as extra batches this visit. Check your counts before selling."));
+      }
+      const actions = element("div", "", "options");
+      const cancel = element("button", "Cancel");
+      cancel.type = "button";
+      cancel.onclick = () => {
+        const controls = firstGoalEditor(plan, row, refresh);
+        form.replaceWith(controls);
+        controls.querySelector("button").focus();
+      };
+      actions.append(element("button", "Mark finished"), cancel);
+      field.append(actions);
+      const feedback = element("p", "", "source");
+      feedback.setAttribute("role", "status");
+      field.append(feedback);
+      form.onsubmit = event => {
+        event.preventDefault();
+        if (plan.session_plan) after.minutes = left.valueAsNumber;
+        feedback.textContent = "Updating your journal…";
+        callCardTool("edit_goal", {id, changes: {done: true}}, result => {
+          if (result?.id !== id || result.status !== "updated") {
+            feedback.textContent = "Couldn’t confirm the finish. Check your saved goals before trying again.";
+            return;
+          }
+          // A planet switch restores the original packing. Never restore a closed link.
+          const original = [originalGoalCrafts, originalCrafts, originalReservedGoals];
+          if (playCard && Object.hasOwn(originalGoalCrafts ?? {}, id)) {
+            const kept = keepBatches(id, ...original);
+            originalGoalCrafts = kept.crafts_by_goal;
+            originalCrafts = kept.crafts_before_sale;
+            originalReservedGoals = kept.reserve_goal_ids;
+          }
+          const undo = feedback => callCardTool("edit_goal", {id, changes: {done: false}}, reopened => {
+            if (reopened?.id !== id || reopened.status !== "updated") {
+              feedback.textContent = "Couldn’t confirm undo. Check your saved goals before continuing.";
+              return;
+            }
+            [originalGoalCrafts, originalCrafts, originalReservedGoals] = original;
+            refresh({text: "Reopened “" + goal.title + "”.", goal: {id, done: false}}, before);
+          });
+          refresh({text: "Finished “" + goal.title + "”.", goal: {id, done: true}, undo}, after);
+        });
+      };
+      return form;
+    }
+
+    function firstGoalEditor(plan, row, refresh) {
       const controls = element("div", "", "options");
       const open = element("button", "Note or bookmark · " + row.action, "goal-choice");
       open.type = "button";
       const feedback = element("span", "", "source");
       feedback.setAttribute("aria-live", "polite");
-      controls.append(open, feedback);
-      open.onclick = () => {
+      const finish = element("button", "Finish goal", "goal-choice");
+      finish.type = "button";
+      finish.setAttribute("aria-label", "Finish goal · " + row.action);
+      controls.append(open, finish, feedback);
+      open.onclick = () => readGoal(false);
+      finish.onclick = () => readGoal(true);
+      function readGoal(completing) {
         feedback.textContent = "Reading your journal…";
         // A card can outlive a rename, a new sighting or deletion of the original goal.
         callCardTool("list_goals", {goal_id: row.goal_id}, result => {
@@ -278,6 +374,16 @@
             return;
           }
           const goal = matches[0];
+          if (completing) {
+            if (goal.done || goal.paused) {
+              feedback.textContent = "This goal is no longer open. Recheck your plan.";
+              return;
+            }
+            const form = finishChoice(plan, row, goal, refresh);
+            controls.replaceWith(form);
+            form.querySelector("input, button").focus();
+            return;
+          }
           const editor = ideaEditor(refresh, goal);
           const summary = editor.querySelector("summary");
           summary.append(" · " + goal.title);
@@ -286,7 +392,7 @@
           controls.replaceWith(editor);
           summary.focus();
         });
-      };
+      }
       return controls;
     }
 
@@ -374,7 +480,7 @@
       if (!hostCapabilities.serverTools || !toolArguments) return;
       // Keep the draft mounted outside the live move when a bid takes first place.
       const first = rows.find(row => row.goal_id && row.source === "player goal");
-      if (first && plan.write_allowed === true) area.prepend(firstGoalEditor(first, refresh));
+      if (first && plan.write_allowed === true) area.prepend(firstGoalEditor(plan, first, refresh));
       const goals = openGoals(plan, rows);
       if (goals.length > 1) {
         const change = element("details", "");

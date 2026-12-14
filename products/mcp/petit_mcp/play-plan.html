@@ -1877,6 +1877,28 @@
       first.append(ended, drafts);
     }
 
+    function refreshGoals(receipt, changes = {}) {
+      if (changes.minutes !== 0) {
+        choose("your saved goals", changes, null, receipt);
+        return;
+      }
+      // Zero is a finished visit, not an untimed request or a new saved preference.
+      status("");
+      const label = element("label", "Visit complete. More minutes to play?");
+      const input = element("input", "", "goal-choice");
+      Object.assign(input, {type: "number", min: 1, max: 1440, inputMode: "numeric", required: true});
+      label.append(input);
+      const more = element("button", "Continue visit", "goal-choice");
+      more.type = "button";
+      more.onclick = () => {
+        if (input.reportValidity()) refreshGoals(receipt, {...changes, minutes: input.valueAsNumber});
+      };
+      const controls = element("span", "", "options");
+      controls.append(label, more);
+      byId("status").append(visitReceipt(receipt), controls);
+      byId("status").querySelector("button").focus();
+    }
+
     function render(result, selected) {
       const plan = result?.structuredContent;
       if (result?.isError || !Array.isArray(plan?.recommendations)) {
@@ -1944,8 +1966,7 @@
         byId("time").textContent = budget.planned_minutes + " of " + budget.available_minutes +
           " min allocated to goals · " + budget.remaining_minutes + " min unallocated";
       }
-      showFirstChoice(plan, rows, args => choose("this visit", args), "Replan with your assistant.",
-        receipt => choose("your saved goals", {}, null, receipt));
+      showFirstChoice(plan, rows, args => choose("this visit", args), "Replan with your assistant.", refreshGoals);
       showGoalTimes(plan, rows, "Your assistant receives the new time for this visit. Saved goals stay the same.",
         estimates => choose("this visit", {visit_estimates: estimates}));
       checkPrices();

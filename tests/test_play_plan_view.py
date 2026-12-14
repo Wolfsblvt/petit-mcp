@@ -101,6 +101,15 @@ async def browser_specimen():
                     iframe = page.locator("iframe")
                     async def deliver(**message):
                         await iframe.evaluate("(f,m)=>f.contentWindow.postMessage(m,'*')", {"jsonrpc": "2.0", **message})
+
+                    async def answer_tool(name, arguments):
+                        await page.wait_for_function("requests.length === 1")
+                        request = await page.evaluate("requests.shift()")
+                        assert request["params"] == {"name": name, "arguments": arguments}, request
+                        response = await client.call_tool(name, arguments)
+                        assert not response.isError, response.content
+                        await deliver(id=request["id"], result={"structuredContent": response.structuredContent})
+
                     await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
                     await page.wait_for_function("window.ready")
                     frame = page.frame_locator("iframe")
@@ -1519,6 +1528,37 @@ async def browser_specimen():
                         temporary = {**linked, "crafts_by_goal": {"plant": {"buns": 1}, "bake": {"buns": 1}},
                                      "reserve_goal_ids": ["plant", "bake"]}
                         crowded = {**temporary, "crafts_by_goal": {"plant": {"buns": 1}, "bake": {"buns": 2}}}
+                        # Finishing keeps both batches off the sale list, even when the goal link disappears.
+                        held = {**temporary, "minutes": 10, "crafts_before_sale": {"buns": 1}, "first_goal_id": "bake"}
+                        await deliver(method="ui/notifications/tool-input", params={"arguments": held})
+                        cooking = await what_should_i_do_next(**held)
+                        await deliver(method="ui/notifications/tool-result", params={"structuredContent": cooking})
+                        await frame.get_by_role("button", name="Finish goal · Bake a snack").click()
+                        await answer_tool("list_goals", {"goal_id": "bake"})
+                        await frame.get_by_text("Ingredients stay set aside", exact=False).wait_for()
+                        await frame.get_by_role("button", name="Mark finished").click()
+                        await answer_tool("edit_goal", {"id": "bake", "changes": {"done": True}})
+                        await page.wait_for_function("requests.length === 1")
+                        update = await page.evaluate("requests.shift()")
+                        kept = {**held, "minutes": 2, "first_goal_id": None, "visit_estimates": {},
+                                "crafts_by_goal": {"plant": {"buns": 1}}, "reserve_goal_ids": ["plant"],
+                                "crafts_before_sale": {"buns": 2}}
+                        assert update["params"]["arguments"] == kept, update
+                        packed = await what_should_i_do_next(**kept)
+                        assert packed["recorded_harvest"]["goal_crafts"][0]["included"]
+                        await deliver(id=update["id"], result={"structuredContent": packed})
+                        await page.wait_for_function("requests.length === 1")
+                        await page.evaluate("requests.shift()")
+                        await bag.locator("summary").click()
+                        assert "2 × Wheat still unfilled" in await bag.inner_text()
+                        await frame.get_by_role("button", name="Undo finish").click()
+                        await answer_tool("edit_goal", {"id": "bake", "changes": {"done": False}})
+                        await page.wait_for_function("requests.length === 1")
+                        undo = await page.evaluate("requests.shift()")
+                        assert undo["params"]["arguments"] == {**held, "visit_estimates": {}}
+                        await deliver(id=undo["id"], result={"structuredContent": cooking})
+                        await page.wait_for_function("requests.length === 1")
+                        await page.evaluate("requests.shift()")
                         await deliver(method="ui/notifications/tool-input", params={"arguments": crowded})
                         shortage = await what_should_i_do_next(**crowded)
                         await deliver(method="ui/notifications/tool-result", params={"structuredContent": shortage})
@@ -2910,6 +2950,18 @@ async def browser_specimen():
                     await deliver(id=refresh["id"], result={"structuredContent": plan.structuredContent})
                     await preview.get_by_text("Check beside the reeds", exact=True).wait_for()
                     await preview.get_by_text("Inland river · Small shadow · 00:00", exact=True).wait_for()
+                    await offer.get_by_role("button", name="Finish goal · Plant fruit").click()
+                    await answer_tool("list_goals", {"goal_id": "plant"})
+                    assert await offer.get_by_label("Minutes left after this goal").input_value() == "2"
+                    await offer.get_by_role("button", name="Mark finished").click()
+                    await answer_tool("edit_goal", {"id": "plant", "changes": {"done": True}})
+                    await answer_tool("what_should_i_do_next", {**planets[0], "minutes": 2})
+                    assert await minutes.input_value() == "2"
+                    await preview.get_by_role("button", name="Undo finish").click()
+                    await answer_tool("edit_goal", {"id": "plant", "changes": {"done": False}})
+                    await answer_tool("what_should_i_do_next", {**regular, "first_goal_id": "plant"})
+                    await preview.get_by_text("Check beside the reeds", exact=True).wait_for()
+                    assert await minutes.input_value() == "5"
                     assert await history.locator("li").first.is_visible()
                     await minutes.fill("6")
                     assert await offer.inner_text() == ""
@@ -3673,6 +3725,81 @@ async def browser_specimen():
                         await frame.locator("#first").get_by_text(text, exact=True).wait_for()
                     match = await client.call_tool("list_goals", {"goal_id": key})
                     assert match.structuredContent["goals"][0]["minutes"] == 7
+
+                    # The time spent is a suggestion. The finish writes once even if replanning fails.
+                    await page.wait_for_function("requests.length === 6")
+                    await page.evaluate("window.requests=[]")
+                    finish = frame.get_by_role("button", name="Finish goal · Orchard nook")
+                    await finish.click()
+                    request_id, args = await dish_request(1, "list_goals")
+                    assert args == {"goal_id": key}
+                    await deliver(id=request_id, result={"structuredContent": match.structuredContent})
+                    remaining = frame.get_by_label("Minutes left after this goal")
+                    assert await remaining.input_value() == "14"
+                    await remaining.fill("9")
+                    await frame.get_by_role("button", name="Mark finished").click()
+                    request_id, args = await dish_request(2, "edit_goal")
+                    assert args == {"id": key, "changes": {"done": True}}
+                    done = await client.call_tool("edit_goal", args)
+                    await deliver(id=request_id, result={"structuredContent": done.structuredContent})
+                    request_id, args = await dish_request(3, "what_should_i_do_next")
+                    assert args == {**options, "first_goal_id": None, "visit_estimates": {}, "minutes": 9}
+                    await deliver(id=request_id, result={"isError": True})
+                    await frame.get_by_text("Couldn’t refresh the plan.", exact=False).wait_for()
+                    assert await frame.locator("#card").is_hidden()
+                    await frame.get_by_role("button", name="Recheck plan").click()
+                    request_id, retry = await dish_request(4, "what_should_i_do_next")
+                    assert retry == args
+                    next_visit = await client.call_tool("what_should_i_do_next", retry)
+                    assert all(row.get("goal_id") != key for row in next_visit.structuredContent["recommendations"])
+                    await deliver(id=request_id, result={"structuredContent": next_visit.structuredContent})
+                    await page.wait_for_function("requests.length === 5")
+                    assert await page.evaluate("requests[4].params.structuredContent.goal_update") == {"id": key, "done": True}
+                    await frame.get_by_role("button", name="Undo finish").click()
+                    request_id, args = await dish_request(6, "edit_goal")
+                    assert args == {"id": key, "changes": {"done": False}}
+                    reopened = await client.call_tool("edit_goal", args)
+                    await deliver(id=request_id, result={"structuredContent": reopened.structuredContent})
+                    request_id, args = await dish_request(7, "what_should_i_do_next")
+                    assert args == short
+                    restored = await client.call_tool("what_should_i_do_next", args)
+                    await deliver(id=request_id, result={"structuredContent": restored.structuredContent})
+                    await frame.get_by_text("Reopened “Orchard nook”.", exact=True).wait_for()
+                    await frame.locator("#first").get_by_text("Find a rug", exact=True).wait_for()
+                    assert (await client.call_tool("list_goals", {"goal_id": key})).structuredContent == match.structuredContent
+
+                    # Ending a visit must not fall through to an untimed plan.
+                    await page.wait_for_function("requests.length === 8")
+                    assert await page.evaluate("requests[7].params.structuredContent.goal_update") == {"id": key, "done": False}
+                    await page.evaluate("window.requests=[]")
+                    await finish.click()
+                    request_id, args = await dish_request(1, "list_goals")
+                    await deliver(id=request_id, result={"structuredContent": match.structuredContent})
+                    await remaining.fill("0")
+                    await frame.get_by_role("button", name="Mark finished").click()
+                    request_id, args = await dish_request(2, "edit_goal")
+                    done = await client.call_tool("edit_goal", args)
+                    await deliver(id=request_id, result={"structuredContent": done.structuredContent})
+                    more = frame.get_by_label("Visit complete. More minutes to play?")
+                    await more.fill("6")
+                    assert await frame.locator("#card").is_hidden()
+                    assert await page.evaluate("requests.length") == 2
+                    await frame.get_by_role("button", name="Continue visit").click()
+                    request_id, args = await dish_request(3, "what_should_i_do_next")
+                    assert args == {**retry, "minutes": 6}
+                    continued = await client.call_tool("what_should_i_do_next", args)
+                    await deliver(id=request_id, result={"structuredContent": continued.structuredContent})
+                    await frame.locator("#card").wait_for()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    await frame.get_by_role("button", name="Undo finish").click()
+                    request_id, args = await dish_request(5, "edit_goal")
+                    assert args == {"id": key, "changes": {"done": False}}
+                    reopened = await client.call_tool("edit_goal", args)
+                    await deliver(id=request_id, result={"structuredContent": reopened.structuredContent})
+                    request_id, args = await dish_request(6, "what_should_i_do_next")
+                    assert args == short
+                    await deliver(id=request_id, result={"structuredContent": restored.structuredContent})
+                    await frame.get_by_text("Reopened “Orchard nook”.", exact=True).wait_for()
                 finally:
                     await context.close()
 
