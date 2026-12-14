@@ -3642,6 +3642,62 @@ async def browser_specimen():
                     assert "Orchard" not in await selected.inner_text()
                     assert "Counted stacks cover this" not in await selected.inner_text()
                     assert await page.evaluate("requests.length") == 15
+
+                    # Check one extra toast against the same picnic from the standalone dish guide and the play card.
+                    saved = {"picnic": {"pear-tart": 2, "toast": 1}}
+                    picnic_book = Journal(Path(state) / "picnic" / "companion.sqlite3")
+                    picnic_book.save_goal("picnic", "Breakfast by the pond", 3, None, False, crafts=saved["picnic"])
+                    picnic_book.record_ingredient(**role, item_id=pear["id"], quantity=4, observed_at=datetime.now(UTC))
+
+                    def picnic_recipe(slug, crafts, language):
+                        item = {"pear-tart": dish, "toast": toast}[slug]
+                        return {**item, "status": "ok", "requirements": [
+                            {"label": "Fruit", "quantity": crafts, "alternatives": [pear], "options_partial": False}]}
+
+                    async def picnic_call(operation, arguments):
+                        with patch.dict(os.environ, {"PETIT_STATE_DIR": str(picnic_book.path.parent)}), \
+                                patch("petit_mcp.recipes.plan", side_effect=picnic_recipe):
+                            return await operation(**arguments)
+
+                    await selected.get_by_role("button", name="Include saved goals").click()
+                    request_id, args = await dish_request(16, "list_goals")
+                    assert not args
+                    await deliver(id=request_id, result={"isError": True})
+                    await selected.get_by_text("Couldn’t read saved recipes", exact=False).wait_for()
+                    await selected.get_by_role("button", name="Include saved goals").click()
+                    request_id, _ = await dish_request(17, "list_goals")
+                    entry = picnic_book.list_goals()[0]
+                    opened = {"source": "player journal", "query": None, "goals": [
+                        entry, {**entry, "id": "finished", "done": True}, {**entry, "id": "later", "paused": True}]}
+                    await deliver(id=request_id, result={"structuredContent": opened})
+                    picnic = selected.get_by_role("checkbox", name="Breakfast by the pond")
+                    await picnic.check()
+                    await shared.click()
+                    request_id, args = await dish_request(18, "plan_crafting_session")
+                    assert args == {**role, "language": "eng", "goal_ids": ["picnic"], "crafts_by_recipe": {"toast": 1}}
+                    toast_check = await picnic_call(plan_crafting_session, args)
+                    await deliver(id=request_id, result={"structuredContent": toast_check})
+                    await selected.get_by_text("1 saved · 1 extra", exact=True).wait_for()
+                    await selected.get_by_text("Counted stacks cover this", exact=True).wait_for()
+                    assert not await selected.get_by_text("Keep list and goals before selling").count()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    refresh = selected.get_by_role("button", name="Refresh saved goals")
+                    await refresh.click()
+                    request_id, _ = await dish_request(19, "list_goals")
+                    await deliver(id=request_id, result={"structuredContent": opened})
+                    await selected.get_by_text("Counted stacks cover this").wait_for(state="hidden")
+                    assert await picnic.is_checked()
+                    await refresh.click()
+                    request_id, _ = await dish_request(20, "list_goals")
+                    changed = {**opened, "goals": [{**entry, "crafts": {"toast": 4}}]}
+                    await deliver(id=request_id, result={"structuredContent": changed})
+                    await selected.get_by_text("A goal changed or closed.", exact=False).wait_for()
+                    assert not await picnic.is_checked()
+                    await shared.click()
+                    request_id, args = await dish_request(21, "plan_crafting_session")
+                    assert args == {**role, "language": "eng", "crafts_by_recipe": {"toast": 1}}
+                    await deliver(id=request_id, result={"structuredContent": await picnic_call(plan_crafting_session, args)})
+                    await selected.get_by_text("Counted stacks cover this", exact=True).wait_for()
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": ideas})
                     await frame.get_by_text("Discover a dish", exact=True).wait_for()
                     assert await selected.is_hidden()
@@ -3718,7 +3774,6 @@ async def browser_specimen():
 
                     # The temporary cooking list adds to saved batches, even when both use the same recipe.
                     await page.evaluate("window.requests=[]")
-                    saved = {"picnic": {"pear-tart": 2, "toast": 1}}
                     meal = {**proposed, "saved_goal_crafts": saved,
                             "other_open_goals": [{"goal_id": "picnic", "title": "Breakfast by the pond"}],
                             "recommendations": [milestone]}
@@ -3743,20 +3798,6 @@ async def browser_specimen():
                     await shared.click()
                     request_id, args = await dish_request(1, "plan_crafting_session")
                     assert args == {**role, "language": "eng", "goal_ids": ["picnic"], "crafts_by_recipe": extra}
-                    picnic_book = Journal(Path(state) / "picnic" / "companion.sqlite3")
-                    picnic_book.save_goal("picnic", "Breakfast by the pond", 3, None, False, crafts=saved["picnic"])
-                    picnic_book.record_ingredient(**role, item_id=pear["id"], quantity=4, observed_at=datetime.now(UTC))
-
-                    def picnic_recipe(slug, crafts, language):
-                        item = {"pear-tart": dish, "toast": toast}[slug]
-                        return {**item, "status": "ok", "requirements": [
-                            {"label": "Fruit", "quantity": crafts, "alternatives": [pear], "options_partial": False}]}
-
-                    async def picnic_call(operation, arguments):
-                        with patch.dict(os.environ, {"PETIT_STATE_DIR": str(picnic_book.path.parent)}), \
-                                patch("petit_mcp.recipes.plan", side_effect=picnic_recipe):
-                            return await operation(**arguments)
-
                     trial = await picnic_call(plan_crafting_session, args)
                     await deliver(id=request_id, result={"structuredContent": {**trial, "crafts_by_goal": {}}})
                     await selected.get_by_text("Couldn’t confirm the saved batches", exact=False).wait_for()

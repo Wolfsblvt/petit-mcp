@@ -296,7 +296,9 @@ If the whole list comes up short, choose **Try 1 × Pear Tart** or another sugge
 
 ### Check a cooking list with saved goals
 
-Choose **Browse dish ideas** on a Dishes suggestion. When your plan suggests other activities instead, look under **Recipes on open goals**. Add the extra dishes you’re considering to your cooking list.
+Start in the dish guide or choose **Browse dish ideas** on a Dishes suggestion in your play plan. When your plan suggests other activities instead, look under **Recipes on open goals**. Add the extra dishes you’re considering to your cooking list.
+
+In the dish guide, **Include saved goals** reads your journal when you tap it. Only open goals with recipes appear. **Refresh saved goals** keeps selections with the same recipes and quantities. If an order changed, select it again to include the new amounts. Refreshing clears the estimate and keeps your temporary list. To set ingredients aside before a sale, use the play plan.
 
 In **Cook together**, open **Include saved goals**, select a goal and choose **Check one bag for all**. Suppose you saved two pear tarts for a picnic and put two more on your list. The card checks four tarts against the same bag, along with any other dishes in the picnic or on your list.
 

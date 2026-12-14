@@ -1647,30 +1647,18 @@
       const picker = element("details", "", "cooking-goals");
       const original = note.textContent;
       const summary = element("summary", "Include saved goals");
-      const choices = element("fieldset", "", "goal-choice");
+      const entries = saved.map(([id, crafts]) => {
+        const goal = goals.find(row => row.goal_id === id);
+        return {id, crafts, title: goal?.title ?? goal?.action ?? id};
+      });
+      const choices = cookingGoalChoices(cooking, entries, count => {
+        summary.textContent = count ? "Saved goals included · " + count : "Include saved goals";
+        // With saved goals, offer packing only after confirming the batches in the current journal.
+        reserve.hidden = count > 0;
+        note.textContent = count ? "Your list is extra. Checking won’t change your visit." : original;
+      });
       picker.append(summary, choices);
       cooking.actions.before(picker);
-      choices.append(element("legend", "Add your list to these batches"));
-      for (const [id, batches] of saved) {
-        const goal = goals.find(row => row.goal_id === id);
-        const label = element("label", "");
-        const box = document.createElement("input");
-        box.type = "checkbox";
-        const name = element("span", goal?.title ?? goal?.action ?? id);
-        name.append(element("span", Object.entries(batches).map(([slug, n]) => n + " × " + slug).join(", "), "source"));
-        label.append(box, name);
-        choices.append(label);
-        box.onchange = () => {
-          if (box.checked) cooking.selectedGoals.set(id, batches);
-          else cooking.selectedGoals.delete(id);
-          const count = cooking.selectedGoals.size;
-          summary.textContent = count ? "Saved goals included · " + count : "Include saved goals";
-          cooking.output.replaceChildren();
-          // With saved goals, offer packing only after confirming the batches in the current journal.
-          reserve.hidden = count > 0;
-          note.textContent = count ? "Your list is extra. Checking won’t change your visit." : original;
-        };
-      }
     }
 
     function offerCookingReserve(cooking, role, plan) {

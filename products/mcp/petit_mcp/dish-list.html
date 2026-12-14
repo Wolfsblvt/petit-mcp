@@ -92,6 +92,28 @@
       return {panel, actions, update, quantities, selectedGoals, output};
     }
 
+    function cookingGoalChoices(cooking, goals, onChange) {
+      const choices = element("fieldset", "", "goal-choice");
+      choices.append(element("legend", "Add your list to these batches"));
+      for (const {id, title, crafts} of goals) {
+        const label = element("label", "");
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.checked = cooking.selectedGoals.has(id);
+        const name = element("span", title);
+        name.append(element("span", Object.entries(crafts).map(([slug, n]) => n + " × " + slug).join(", "), "source"));
+        label.append(box, name);
+        choices.append(label);
+        box.onchange = () => {
+          if (box.checked) cooking.selectedGoals.set(id, crafts);
+          else cooking.selectedGoals.delete(id);
+          cooking.output.replaceChildren();
+          onChange(cooking.selectedGoals.size);
+        };
+      }
+      return choices;
+    }
+
     function batchView(dish, role, menu, lead, cooking) {
       const form = element("form", "");
       const field = element("fieldset", "", "options goal-choice");

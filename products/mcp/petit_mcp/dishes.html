@@ -75,13 +75,56 @@
       });
     }
 
+    function offerSavedGoals(cooking) {
+      const picker = element("div", "", "cooking-goals");
+      const note = element("p", "", "source");
+      note.setAttribute("role", "status");
+      const load = element("button", "Include saved goals", "goal-choice");
+      load.type = "button";
+      cooking.actions.before(picker, note);
+      cooking.actions.append(load);
+      load.onclick = () => {
+        note.textContent = "Reading saved recipes…";
+        callCardTool("list_goals", {}, result => {
+          if (result?.source !== "player journal" || result.query != null || !Array.isArray(result.goals) ||
+              result.goals.some(goal => !goal?.title || !goal.id || ![0, 1, true, false].includes(goal.done))) {
+            note.textContent = "Couldn’t read saved recipes. Your list is unchanged. Try again.";
+            return;
+          }
+          const goals = result.goals.filter(goal => !goal.done && !goal.paused && goal.crafts);
+          const selected = cooking.selectedGoals;
+          const before = selected.size;
+          // A refresh must not silently accept a changed order or replace a missing goal by title.
+          for (const [id, batches] of selected) {
+            if (!sameCounts(goals.find(goal => goal.id === id)?.crafts, batches)) selected.delete(id);
+          }
+          cooking.output.replaceChildren();
+          picker.replaceChildren();
+          load.textContent = "Refresh saved goals";
+          if (!goals.length) {
+            note.textContent = "No open goals with recipes. You can still check your list on its own.";
+            return;
+          }
+          const explain = count => {
+            note.textContent = count ? "Your list is extra. This check won’t change your goals or bag." : "";
+          };
+          picker.append(cookingGoalChoices(cooking, goals, explain));
+          explain(selected.size);
+          if (before !== selected.size) note.textContent = "A goal changed or closed. Check your choices again.";
+        });
+      };
+    }
+
     function render(result, cooking) {
       const data = result?.structuredContent;
       if (result?.isError || !data?.menu || !data.role) return status("Couldn’t open the dish guide. Ask again later.");
       const {role, menu} = data;
       if (toolArguments && !samePlanet(role, toolArguments)) return status("Check the selected planet and ask again.");
       const editable = Boolean(hostCapabilities.serverTools && toolArguments);
-      if (editable && !cooking) cooking = cookingList(role, menu.language);
+      if (editable && !cooking) {
+        cooking = cookingList(role, menu.language);
+        offerSavedGoals(cooking);
+      }
       byId("cooking").replaceChildren(...(cooking ? [cooking.panel] : []));
       const bag = menu.compare_bag;
       const dishes = data.dishes ?? [];

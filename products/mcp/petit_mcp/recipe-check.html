@@ -80,7 +80,7 @@
       callCardTool("plan_crafting_session", args, result => {
         if (saved && (Object.keys(result?.crafts_by_goal ?? {}).length !== args.goal_ids.length ||
             args.goal_ids.some(id => !sameCounts(result.crafts_by_goal[id], goals[id])))) {
-          output.textContent = "Couldn’t confirm the saved batches. Refresh your plan and check the matching goals again.";
+          output.textContent = "Couldn’t confirm the saved batches. Refresh your saved goals and check the quantities again.";
           return;
         }
         const stock = result?.stock_comparison;
@@ -139,7 +139,7 @@
         }
         finishComparison(output, result.gathering, dishes,
           stops => compareRecipes(role, language, batches, output, {menu, goals, findStops: stops, original}));
-        if (saved && batches === original && toolName === "what_should_i_do_next") {
+        if (saved && batches === original && typeof offerPacking === "function") {
           offerPacking(output, role, goals, mixed ? batches : null);
         }
       });
