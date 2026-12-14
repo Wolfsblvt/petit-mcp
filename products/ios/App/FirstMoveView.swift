@@ -194,7 +194,7 @@ private struct FirstMoveDetails<Controls: View>: View {
         .disabled(updating)
     }
 
-    @ViewBuilder private func firstChoice(in visit: PlayGoals, agenda: PlayAgenda) -> some View {
+    @ViewBuilder private func firstChoice(in visit: PlayGoals, agenda: PlayAgenda, scope: PlayGoalScope) -> some View {
         let open = visit.goals.filter { $0.isOpen }
         let preferred = open.first { $0.id == firstGoalID }
         if unavailableChoice && firstGoalID == nil {
@@ -231,10 +231,11 @@ private struct FirstMoveDetails<Controls: View>: View {
                     .accessibilityHint("Reorders goals for this visit only. Your saved priorities stay the same.")
             }
             .disabled(updating)
-            if let notice = agenda.firstChoiceNotice(firstGoalID) {
-                Text(notice).font(.footnote)
-                if let preferred, !skipped.contains(preferred.id), agenda.selected.first?.id != preferred.id {
-                    tryEstimate(preferred)
+            if let choice = LocalPlanetSession.firstChoiceAdvice(firstGoalID, in: agenda, interactive: true) {
+                Text(choice.text).font(.footnote).textSelection(.enabled)
+                if let goal = choice.deferred {
+                    savedClue(for: goal, scope: scope)
+                    tryEstimate(goal)
                 }
             }
         }
@@ -330,7 +331,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                         Text("Water the pear trees in 5 minutes, then pick fruit in 10. Try changing the order or the time.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
-                    firstChoice(in: visit, agenda: agenda)
+                    firstChoice(in: visit, agenda: agenda, scope: saved.scope)
                     if !choosingFirst { resumeBookmark(in: visit, agenda: agenda, scope: saved.scope) }
                     let lead = shop?.watchLead(at: now, minutes: Int(visitMinutes) ?? saved.plan.minutes, agenda: agenda)
                     if let lead { priceTargets(saved, at: now, lead: lead) }

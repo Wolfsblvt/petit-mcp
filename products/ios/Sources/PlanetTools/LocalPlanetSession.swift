@@ -928,7 +928,10 @@ public struct LocalPlanetSession: Sendable {
                 collection = progress?.unfinished(focus).first
                 wantedCategory = plan.nextWanted(for: collection)?.category
                 var moves = Self.firstMoves(plan: plan, agenda: agenda, visit: collection, focus: focus, rosterCard: rosterCard)
-                if let notice = agenda.firstChoiceNotice(first) { moves.append(notice) }
+                if let choice = Self.firstChoiceAdvice(first, in: agenda) {
+                    moves.append(choice.text)
+                    if let goal = choice.deferred { linkedGoals = [goal] }
+                }
                 let offer = plan.bookmarkOffer(in: agenda, preferring: first)
                 if let offer, !agenda.selected.contains(where: { $0.id == offer.goal.id }) {
                     moves.append("Resume “\(offer.goal.title)”? " + offer.preview + PlayGoalTools.playerNotes(offer.goal))
@@ -1042,6 +1045,15 @@ public struct LocalPlanetSession: Sendable {
 
     private static func describe(_ visit: CollectionVisit) -> String {
         "Open \(visit.category.capitalized) in your Omnidex. You have \(visit.collected) of \(visit.total) discoveries. Source: \(visit.source), \(visit.observedAt.ISO8601Format())."
+    }
+
+    /// Keep a time-blocked goal's clues with its explanation. Scheduled goals already show them in the plan.
+    public static func firstChoiceAdvice(_ id: UUID?, in agenda: PlayAgenda, interactive: Bool = false)
+        -> (text: String, deferred: PlayGoal?)? {
+        guard let id, let notice = agenda.firstChoiceNotice(id) else { return nil }
+        let deferred = agenda.needsEstimate.first { $0.id == id } ?? agenda.outsideBudget.first { $0.id == id }
+        let notes = deferred.map { PlayGoalTools.playerNotes($0, interactive: interactive) } ?? ""
+        return (notice + notes, deferred)
     }
 
     /// Ordered advice for this visit. The caller presents deferred goals as text or editable rows.

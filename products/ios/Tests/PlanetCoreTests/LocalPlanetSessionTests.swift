@@ -691,13 +691,28 @@ final class LocalPlanetSessionTests: XCTestCase {
         XCTAssertEqual(short.goal, link)
         XCTAssertTrue(short.text.contains("Resume “Reading corner”?"), short.text)
         XCTAssertTrue(short.text.contains("Seat placed. Choose the light."), short.text)
-        let skip = try await session.reply("plan_play_session", availableMinutes: 3, skipGoalIDs: [link.id.uuidString])
-        XCTAssertNil(skip.goal)
-        XCTAssertFalse(skip.text.contains("Seat placed."))
+        let chosen = try await session.reply("plan_play_session", availableMinutes: 3, firstGoalID: link.id.uuidString)
+        XCTAssertEqual(chosen.goal, link)
+        XCTAssertTrue(chosen.text.contains("needs a time estimate"), chosen.text)
+        XCTAssertTrue(chosen.text.contains("Your note: Under the pear tree."), chosen.text)
+        XCTAssertTrue(chosen.text.contains("Seat placed. Choose the light."), chosen.text)
+        XCTAssertFalse(chosen.text.contains("Private clue"))
+        let over = try await session.reply("plan_play_session", availableMinutes: 3,
+                                           visitEstimates: [link.id.uuidString: 5], firstGoalID: link.id.uuidString)
+        XCTAssertEqual(over.goal, link)
+        XCTAssertTrue(over.text.contains("needs more time"), over.text)
+        XCTAssertTrue(over.text.contains("Seat placed. Choose the light."), over.text)
+        for first in [nil, link.id.uuidString] {
+            let skip = try await session.reply("plan_play_session", availableMinutes: 3,
+                                               skipGoalIDs: [link.id.uuidString], firstGoalID: first)
+            XCTAssertNil(skip.goal)
+            XCTAssertFalse(skip.text.contains("Seat placed."))
+        }
         let resumed = try await session.reply("plan_play_session", availableMinutes: 3,
                                               visitEstimates: [link.id.uuidString: 2], firstGoalID: link.id.uuidString)
         XCTAssertTrue(resumed.text.hasPrefix("1. Reading corner"), resumed.text)
         XCTAssertFalse(resumed.text.contains("Resume “Reading corner”?"))
+        XCTAssertEqual(resumed.text.components(separatedBy: "Seat placed.").count, 2)
         let changed = try await session.changeGoal(action: "save", title: "Reading corner", priority: 5, minutes: 2)
         XCTAssertTrue(changed.contains("Seat placed. Choose the light."))
         let next = try await session.answer("plan_play_session", availableMinutes: 2)

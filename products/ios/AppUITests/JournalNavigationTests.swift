@@ -1563,6 +1563,14 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Try “Water the pear trees” first in a new visit", in: app)
         XCTAssertTrue(app.buttons["First choice · Water the pear trees"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertEqual(app.buttons["finish-first-goal"].label, "Finish and plan for 10 min")
+        budget.tap()
+        budget.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2))
+        budget.typeText("4")
+        app.buttons["Done"].tap()
+        let deferred = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@ AND label CONTAINS %@",
+            "needs more time", "Start by the pond", "For the orchard picnic")).firstMatch
+        XCTAssertTrue(deferred.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(resume.exists)
         goBack(in: app)
         XCTAssertTrue(latest.waitForExistence(timeout: 10))
         latest.tap()

@@ -60,7 +60,7 @@ In **Shortcuts**, choose **Planet Journal → Find Saved Goals**. Leave **Words 
 
 Ready to pick it up? Tap **Try first in a new visit** under an open result. You can also start a visit from the latest bookmark, a single open match in your play plan or a journal answer that links to an open goal. The visit starts from the saved plan. A previous visit’s skips and temporary times stay with that visit.
 
-If the goal needs an estimate or won’t fit, tap **Try a different time** beside the explanation. To undo the choice, tap **First choice** and then **Use usual goal order**. Trying the goal leaves its saved priority and estimate alone.
+If the goal needs an estimate or won’t fit, **First move** and the offline answer keep your bookmark and note beside the explanation. For a saved sighting, tap **Check saved clues** in **First move**. If one step fits, tap **Try a different time** and enter the minutes you want to spend on it. To undo the choice, tap **First choice** and then **Use usual goal order**. Trying the goal leaves its saved priority and estimate alone.
 
 Open **Edit this plan → Add goal** and give your idea a title like “Reading corner under the pear tree.” A title alone is enough. In **Where I left it**, try “Seat placed. Pick a lamp next time.” Tap **Save**. You can also tap **Leave a bookmark** on the first goal of a visit.
 
