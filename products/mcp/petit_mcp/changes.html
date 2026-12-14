@@ -453,6 +453,7 @@
             answer.append(element("h2", lead.action));
             if (lead.reason) answer.append(element("p", lead.watch_summary ?? lead.reason));
             showGoalBookmark(answer, lead);
+            if (lead.source === "player goal" && lead.note) answer.append(element("p", lead.note));
             appendMoveFacts(answer, lead);
             if (!Number.isInteger(lead.estimated_minutes)) {
               answer.append(element("p", "No time estimate for this suggestion.", "source"));

@@ -452,6 +452,8 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
         lines.append(f"\nResume {plain(offer['title'])}? " + plain(offer["preview"]))
         if not any(row.get("goal_id") == offer["goal_id"] for row in plan["recommendations"]):
             lines.append("   " + bookmark_line(offer))
+            if offer.get("note"):
+                lines.append("   " + plain(offer["note"]))
         if interactive:
             lines.append("   Type 'resume' to try this goal first for this visit.")
     if sale := plan.get("harvest_comparison"):

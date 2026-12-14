@@ -1321,6 +1321,8 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("No matching goals", self.run_plan("goal", "list", "seat"))
         ordered = self.run_plan()
         self.assertLess(ordered.index("Clear the pond"), ordered.index("Choose a lamp"))
+        self.assertEqual(ordered.count("Under the pear tree"), 1)
+        self.assertIn("Under the pear tree", self.run_plan("--minutes", "10"))
         self.run_plan("goal", "finish", "pear")
         self.assertIn("pear | done", self.run_plan("goal", "list", "lamp"))
         self.run_plan("goal", "edit", "pear", "--clear-bookmark")

@@ -114,6 +114,7 @@ class BookmarkOffer(TypedDict):
     title: str
     bookmark: str
     bookmarked_at: str
+    note: NotRequired[str]
     preview: str
     needs_time: bool
     sighting: NotRequired[dict]
@@ -338,6 +339,8 @@ def plan_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str]
             "goal_id": key, "title": goal["title"], **bookmark_fields(goal), "preview": preview,
             "needs_time": minutes is not None and (goal["minutes"] is None or goal["minutes"] > minutes),
         }
+        if goal.get("note"):
+            details["bookmark_offer"]["note"] = goal["note"]
 
     if minutes is None and len(ranked) > len(picked):
         details["other_open_goals"] = [

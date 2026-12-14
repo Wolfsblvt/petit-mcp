@@ -657,6 +657,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(plan["write_allowed"])
                 self.assertTrue((await answer(alice, "what_should_i_do_next", role))["write_allowed"])
                 self.assertEqual(plan["bookmark_offer"]["bookmark"], "Choose a lamp")
+                self.assertEqual(plan["bookmark_offer"]["note"], "Near the mill")
                 self.assertTrue(plan["bookmark_offer"]["needs_time"])
                 self.assertIsNone((await answer(bob, "what_should_i_do_next")).get("bookmark_offer"))
                 timed = await answer(reader, "what_should_i_do_next", {"visit_estimates": {"garden": 7}})

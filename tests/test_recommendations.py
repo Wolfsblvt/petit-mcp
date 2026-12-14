@@ -360,7 +360,7 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
     async def test_latest_bookmark_is_an_option_until_the_player_chooses(self):
         book = Journal(self.root / "companion.sqlite3")
         book.save_goal("garden", "Garden", 5, 10, False)
-        book.save_goal("lamp", "Reading corner", 3, 12, False, bookmark="Choose a lamp")
+        book.save_goal("lamp", "Reading corner", 3, 12, False, note="Warm light", bookmark="Choose a lamp")
         book.save_goal("done", "Finished", 5, 3, True, bookmark="Already placed")
         original = book.list_goals()
         short = await what_should_i_do_next(minutes=10)
@@ -368,6 +368,7 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         offer = short["bookmark_offer"]
         self.assertEqual(offer["goal_id"], "lamp")
         self.assertEqual(offer["bookmark"], "Choose a lamp")
+        self.assertEqual(offer["note"], "Warm light")
         self.assertTrue(offer["needs_time"])
         options = {"minutes": 10, "visit_estimates": {"lamp": 7}}
         trial = await what_should_i_do_next(**options)

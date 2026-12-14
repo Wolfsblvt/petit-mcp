@@ -130,7 +130,9 @@ Try “Remember where I left the reading corner. The seat is in place, next I ne
 
 In **Find saved goals** on the play card or the visit preview in **What changed?**, choose **Ask about this goal**. Edit the draft, then choose **Send to chat** if your assistant offers it. Otherwise copy the question into chat. The draft includes the goal ID so the assistant can use `list_goals(goal_id="garden")` with the selected ID to read its current notes and bookmark. The question leaves your visit order alone.
 
-With write access, open **Keep an idea** on either card. Give it a title and optionally jot down **Where I left it**. **Save idea** creates an open goal across your planets, even without a time estimate. Later, search for a word like “lamp” in **Find saved goals** and choose **Leave a bookmark** or **Update bookmark**. Only the stopping point changes. Saved creature clues occupy that space, so their entries omit the bookmark editor.
+With write access, open **Keep an idea** on either card. A title alone creates an open goal across your planets. Use **My note** for what matters to you (“warm light for reading”) and **Where I left it** for the next step (“choose a lamp”). Choose **Save idea**. When the card offers to resume the goal, you’ll see both together.
+
+Later, search for “lamp” in **Find saved goals** and choose **Edit note and bookmark**. Only changed fields are saved. Clear a field and choose **Save changes** to remove its text. For saved creature clues, choose **Edit note**. The clues stay in the bookmark.
 
 When the latest bookmarked goal is open but isn’t first, the play card can offer **Resume this visit**. The preview explains which goals would move. If the goal needs a time estimate or takes longer than the whole visit, enter the minutes you have for a smaller step. Skipping that goal or choosing another first hides the offer. An assistant can read `bookmark_offer` from `what_should_i_do_next` and, on request, pass its `goal_id` as `first_goal_id`. When `needs_time` is true, add the player’s estimate to the current `visit_estimates`. This replans the visit without editing saved goals.
 

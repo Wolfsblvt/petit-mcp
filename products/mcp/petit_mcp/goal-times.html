@@ -99,8 +99,9 @@
     function showBookmarkOffer(area, plan, apply) {
       const offer = plan.bookmark_offer;
       if (!offer) return;
-      area.append(element("strong", "Resume “" + offer.title + "”?"),
-        element("p", offer.sighting_label ?? offer.bookmark), element("p", "Bookmarked · " + seenAt(offer.bookmarked_at), "source"),
+      area.append(element("strong", "Resume “" + offer.title + "”?"));
+      if (offer.note) area.append(element("p", offer.note));
+      area.append(element("p", offer.sighting_label ?? offer.bookmark), element("p", "Bookmarked · " + seenAt(offer.bookmarked_at), "source"),
         element("p", offer.preview));
       savedClues(area, offer);
       if (!hostCapabilities.serverTools || !toolArguments) return;
@@ -187,7 +188,6 @@
       const form = element("form", "");
       const field = element("fieldset", "", "goal-choice");
       const title = element("input", "");
-      const bookmark = element("textarea", "");
       const feedback = element("p", "", "source");
       feedback.setAttribute("role", "status");
       const id = goal?.id ?? newGoalID();
@@ -199,30 +199,46 @@
         label.append(title);
         field.append(label);
       }
-      const label = element("label", goal ? "Where I left it" : "Where I left it (optional)");
-      bookmark.rows = 3;
-      bookmark.maxLength = 1500;
-      bookmark.value = goal?.bookmark ?? "";
-      bookmark.placeholder = "Seat placed. Pick a lamp next time.";
-      bookmark.required = Boolean(goal);
-      label.append(bookmark);
+      function textArea(key, caption, example) {
+        const label = element("label", caption + (goal ? "" : " (optional)"));
+        const input = element("textarea", "");
+        input.name = key;
+        input.rows = 2;
+        input.maxLength = 1500;
+        input.value = goal?.[key] ?? "";
+        input.placeholder = example;
+        label.append(input);
+        field.append(label);
+      }
+      textArea("note", "My note", "A cozy spot to read at night.");
+      // Creature clues live in the bookmark itself. Keep that field out of the edit.
+      if (!goal?.sighting) textArea("bookmark", "Where I left it", "Seat placed. Pick a lamp next time.");
       const controls = element("div", "", "options");
-      controls.append(element("button", goal ? "Save bookmark" : "Save idea"));
-      field.append(label, element("p", goal ? "Only this stopping point changes. Your note and plans stay saved."
+      controls.append(element("button", goal ? "Save changes" : "Save idea"));
+      field.append(element("p", goal ? "Only changed fields are saved. Clear a field to remove its text."
         : "Save across your planets as an open goal. Give it a time later if you like.", "source"), controls);
       form.append(field);
-      panel.append(element("summary", goal ? (goal.bookmark ? "Update bookmark" : "Leave a bookmark") : "Keep an idea"),
-        form, feedback);
+      const editLabel = goal?.sighting ? "Edit note" : "Edit note and bookmark";
+      panel.append(element("summary", goal ? editLabel : "Keep an idea"), form, feedback);
       form.onsubmit = event => {
         event.preventDefault();
-        const mark = bookmark.value.trim();
         const name = goal?.title ?? title.value.trim();
-        if (!name || (goal && !mark)) {
-          feedback.textContent = goal ? "Enter a stopping point first." : "Give your idea a title first.";
+        if (!name) {
+          feedback.textContent = "Give your idea a title first.";
           return;
         }
-        const args = goal ? {id, changes: {bookmark: mark}} : {id, title: name};
-        if (!goal && mark) args.bookmark = mark;
+        const changes = {};
+        for (const [key, raw] of new FormData(form)) {
+          const value = raw.trim();
+          // A textarea normalizes Windows newlines even when untouched. Keep the bookmark date.
+          const previous = (goal?.[key] ?? "").replace(/\r\n?/g, "\n");
+          if (value !== previous) changes[key] = value || null;
+        }
+        if (goal && !Object.keys(changes).length) {
+          feedback.textContent = "No changes to save.";
+          return;
+        }
+        const args = goal ? {id, changes} : {id, title: name, ...changes};
         feedback.textContent = "Saving…";
         callCardTool(goal ? "edit_goal" : "save_goal", args, result => {
           if (result?.id !== id || result.status !== (goal ? "updated" : "saved")) {
@@ -231,7 +247,7 @@
               : "Couldn’t confirm the save. Check your goals before trying again.";
             return;
           }
-          const receipt = (goal ? "Saved a bookmark for “" : "Saved “") + name + "”.";
+          const receipt = (goal ? "Updated “" : "Saved “") + name + "”.";
           form.hidden = true;
           feedback.textContent = receipt;
           refresh(receipt);
@@ -288,8 +304,7 @@
                   needs_time: limit != null && (!minutes || minutes > limit)}, "Try first this visit");
               }
             }
-            // A saved sighting uses the bookmark itself to retain its searchable clues.
-            if (plan.write_allowed === true && !goal.sighting) item.append(ideaEditor(refresh, goal));
+            if (plan.write_allowed === true) item.append(ideaEditor(refresh, goal));
             item.append(goalQuestion(goal));
             list.append(item);
           }
