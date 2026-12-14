@@ -20,7 +20,17 @@ jobs:
       - name: Test the Planet Card reader with synthetic provider data
         run: node --test Tests/Browser/planet-card.test.mjs
       - name: Test native game operations on macOS
-        run: swift test
+        id: core
+        shell: bash
+        run: |
+          set -o pipefail
+          swift test 2>&1 | tee "$RUNNER_TEMP/planet-swift.log"
+      - name: Keep Swift failures available while the simulator runs
+        if: ${{ failure() && steps.core.outcome == 'failure' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: swift-test-failure
+          path: ${{ runner.temp }}/planet-swift.log
       - name: Exercise the journal, local tools and chat availability on iPhone
         id: simulator
         if: ${{ !cancelled() }}

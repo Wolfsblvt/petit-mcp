@@ -1249,12 +1249,10 @@ final class JournalNavigationTests: XCTestCase {
     }
 
     func testAPIChatStartsWithOnlyGuidesOnEachProvider() {
+        // A slow simulator reached the final journal switch check at 180 seconds.
+        executionTimeAllowance = 300
         let app = XCUIApplication()
-        app.launch()
-        openJournalRow("Explore a sample planet", in: app)
-        let chat = app.buttons["Chat on this device"]
-        if !chat.isHittable { app.swipeUp() }
-        chat.tap()
+        openSampleGuide("Chat on this device", in: app)
         let api = app.buttons["API chat"]
         guard api.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         api.tap()
@@ -1277,11 +1275,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testOpenOnDeviceChatAndSeeItsAvailability() {
         let app = XCUIApplication()
-        app.launch()
-        openJournalRow("Explore a sample planet", in: app)
-        let chat = app.buttons["Chat on this device"]
-        if !chat.isHittable { app.swipeUp() }
-        chat.tap()
+        openSampleGuide("Chat on this device", in: app)
         XCTAssertTrue(app.navigationBars["Planet chat"].waitForExistence(timeout: 10))
         let available = app.staticTexts["Apple Intelligence · On this device"]
         let unavailable = app.buttons["Check availability again"]
