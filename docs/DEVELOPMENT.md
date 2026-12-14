@@ -28,6 +28,8 @@ In the interactive terminal, type `first` to preview a different order. The numb
 
 Both Python servers accept an open goal ID as `first_goal_id` on `what_should_i_do_next`. The response’s `first_choice` explains whether that goal was scheduled, skipped, too long, missing an estimate or no longer open. The choice applies to player goals. Urgent checks such as a price target about to expire can still appear above them.
 
+When the choice needs an estimate or exceeds the visit, `first_choice` includes the goal’s note and bookmark if present. Ask how much time the player wants to spend on a step. Keep the same first goal and add those minutes to `visit_estimates` under its ID. In the interactive terminal, type `resume` and enter the minutes. Once the goal fits, its context appears on the move. The saved estimate stays unchanged.
+
 To pick a collection activity, the planner looks for your newest wanted entry in the suggested Omnidex category. If none matches, it shows your latest other wish. Only your reports supply item names. The dated card supplies category counts.
 
 When two approaches suggest different categories, open **More in this plan** if needed and choose **Try least explored** or **Try closest to finishing**. The first uses the lowest share collected and the second uses the fewest discoveries left. In the interactive terminal, use `focus explore`, `focus finish` or `focus off` to restore your usual choice. An assistant can pass `collection_focus` as `least_complete` or `nearest_finish`. These choices apply only to this visit.

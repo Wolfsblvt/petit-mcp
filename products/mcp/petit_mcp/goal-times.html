@@ -378,9 +378,8 @@
       open.type = "button";
       const feedback = element("span", "", "source");
       feedback.setAttribute("aria-live", "polite");
-      const finish = element("button", "Finish goal", "goal-choice");
+      const finish = element("button", "Finish goal · " + row.action, "goal-choice");
       finish.type = "button";
-      finish.setAttribute("aria-label", "Finish goal · " + row.action);
       controls.append(open, finish, feedback);
       open.onclick = () => readGoal(false);
       finish.onclick = () => readGoal(true);
@@ -573,6 +572,7 @@
       const area = byId("first-choice");
       area.replaceChildren();
       const choice = plan.first_choice;
+      const needsTime = choice?.status === "needs_estimate" || choice?.status === "outside_budget";
       if (choice && choice.status !== "scheduled") {
         const reason = {
           skipped: "is skipped. Bring it back to try it first.",
@@ -581,13 +581,25 @@
           not_open: "is no longer open."
         }[choice.status];
         area.append(element("p", (choice.title || "Your first choice") + " " + reason));
+        if (needsTime) {
+          showGoalBookmark(area, choice);
+          if (choice.note) area.append(element("p", choice.note));
+          if (plan.session_plan && hostCapabilities.serverTools && toolArguments) {
+            area.append(element("p", "How long could you spend on one step? Your saved estimate stays the same.", "source"));
+            resumeGoal(area, plan, apply, {...choice, needs_time: true}, "Use for this visit");
+          }
+        }
       }
       if (plan.first_choice_effect) area.append(element("p", plan.first_choice_effect.summary));
       showBookmarkOffer(area, plan, apply);
       if (!hostCapabilities.serverTools || !toolArguments) return;
       // Keep the draft mounted outside the live move when a bid takes first place.
       const first = rows.find(row => row.goal_id && row.source === "player goal");
-      if (first && plan.write_allowed === true) area.prepend(firstGoalEditor(plan, first, refresh));
+      if (first && plan.write_allowed === true) {
+        const editor = firstGoalEditor(plan, first, refresh);
+        if (needsTime) area.append(editor);
+        else area.prepend(editor);
+      }
       const goals = openGoals(plan, rows);
       if (goals.length > 1) {
         const change = element("details", "");

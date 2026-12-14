@@ -665,7 +665,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(timed["session_plan"]["ordered_goal_ids"], ["garden"])
                 self.assertEqual(timed["session_plan"]["remaining_minutes"], 13)
                 chosen = await answer(reader, "what_should_i_do_next", {"first_goal_id": "garden"})
-                self.assertEqual(chosen["first_choice"], {"goal_id": "garden", "title": "My garden", "status": "needs_estimate"})
+                self.assertEqual(chosen["first_choice"], {"goal_id": "garden", "title": "My garden", "status": "needs_estimate",
+                    "note": "Near the mill", "bookmark": "Choose a lamp", "bookmarked_at": plan["bookmark_offer"]["bookmarked_at"]})
                 other_choice = await answer(bob, "what_should_i_do_next", {"first_goal_id": "garden"})
                 self.assertEqual(other_choice["first_choice"], {"goal_id": "garden", "title": "Other garden", "status": "scheduled"})
                 restored = await answer(reader, "what_should_i_do_next", {})

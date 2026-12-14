@@ -370,6 +370,15 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(offer["bookmark"], "Choose a lamp")
         self.assertEqual(offer["note"], "Warm light")
         self.assertTrue(offer["needs_time"])
+        preferred = await what_should_i_do_next(minutes=10, first_goal_id="lamp")
+        self.assertEqual(preferred["session_plan"]["ordered_goal_ids"], ["garden"])
+        self.assertEqual(preferred["first_choice"]["status"], "outside_budget")
+        for field in ("note", "bookmark", "bookmarked_at"):
+            self.assertEqual(preferred["first_choice"][field], offer[field])
+        self.assertNotIn("bookmark_offer", preferred)
+        skipped = await what_should_i_do_next(minutes=10, first_goal_id="lamp", skip_goal_ids=["lamp"])
+        self.assertNotIn("bookmark", skipped["first_choice"])
+        self.assertNotIn("note", skipped["first_choice"])
         options = {"minutes": 10, "visit_estimates": {"lamp": 7}}
         trial = await what_should_i_do_next(**options)
         self.assertFalse(trial["bookmark_offer"]["needs_time"])
@@ -377,6 +386,8 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         resumed = await what_should_i_do_next(**options, first_goal_id=offer["goal_id"])
         self.assertEqual(resumed["session_plan"]["ordered_goal_ids"], ["lamp"])
         self.assertEqual(resumed["session_plan"]["remaining_minutes"], 3)
+        self.assertNotIn("bookmark", resumed["first_choice"])
+        self.assertEqual(resumed["recommendations"][0]["bookmark"], "Choose a lamp")
         self.assertNotIn("bookmark_offer", resumed)
         for choice in ({"skip_goal_ids": ["lamp"]}, {"first_goal_id": "garden"}, {"skip_goal_ids": ["garden"]}):
             plan = await what_should_i_do_next(**options, **choice)

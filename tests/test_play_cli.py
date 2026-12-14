@@ -1302,6 +1302,13 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("Enter a whole number from 1 to 5", output)
         self.assertIn("Your first choice for this visit.", output)
         self.assertIn("Unallocated: 2 minutes", output)
+        with patch("builtins.input", side_effect=["resume", "3", ""]):
+            chosen = self.run_plan("--minutes", "5", "--interactive", "--first-goal", "pear")
+        before, after = chosen.split("Your first choice for this visit.", 1)
+        self.assertIn("Reading corner needs more time", before)
+        self.assertIn("Pick a lamp", before)
+        self.assertIn("Type 'resume'", before)
+        self.assertIn("Pick a lamp", after)
         self.assertEqual(self.run_plan("goal", "list"), original)
         with patch("builtins.input", side_effect=["resume", ""]):
             output = self.run_plan("--interactive")

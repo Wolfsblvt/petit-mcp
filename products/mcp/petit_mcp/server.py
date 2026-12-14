@@ -874,6 +874,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     Use skip_goal_ids to leave open goals out of this visit without completing or editing them.
     Pass visit_estimates by open goal ID to try player-supplied minutes without changing saved estimates.
     Use first_goal_id to try an open goal first this visit. Skips and the time budget still apply.
+    If first_choice needs time, show its note or bookmark. Ask how many minutes to try before changing visit_estimates.
     When there are alternatives, first_goal_previews compares each choice by goal ID with this plan.
     bookmark_offer is optional. To resume, use its goal_id as first_goal_id and ask for visit_estimates if needs_time.
     For a deferred goal, session_plan.minutes_to_include gives the shortest total time by ID that keeps scheduled goals.

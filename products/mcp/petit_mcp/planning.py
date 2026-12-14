@@ -83,11 +83,16 @@ class SessionSettings(TypedDict):
 
 
 class FirstChoice(TypedDict):
-    """How the player's preferred first goal fits this visit."""
+    """Keep the chosen goal's context here only when timing keeps it out of the moves."""
 
     goal_id: str
     title: NotRequired[str]
     status: Literal["scheduled", "skipped", "needs_estimate", "outside_budget", "not_open"]
+    note: NotRequired[str]
+    bookmark: NotRequired[str]
+    bookmarked_at: NotRequired[str]
+    sighting: NotRequired[dict]
+    sighting_label: NotRequired[str]
 
 
 class FirstChoiceEffect(TypedDict):
@@ -300,6 +305,14 @@ def _preview_first(goal: dict, usual: list[dict], picked: list[dict], minutes: i
     return _first_choice_effect(trial, picked, minutes, preview=True)["summary"]
 
 
+def _goal_notes(goal: dict) -> dict:
+    """Carry the player's own words when a goal moves into or out of today's budget."""
+    fields = bookmark_fields(goal) if goal.get("bookmark") else {}
+    if goal.get("note"):
+        fields["note"] = goal["note"]
+    return fields
+
+
 def plan_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str] | None = None,
                visit_estimates: dict[str, int] | None = None, first_goal_id: str | None = None
                ) -> tuple[list[dict], GoalPlan]:
@@ -336,11 +349,9 @@ def plan_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str]
         goal = next(g for g in eligible if g["id"] == key)
         preview = (details.get("first_goal_previews") or {}).get(key) or _preview_first(goal, usual, picked, minutes)
         details["bookmark_offer"] = {
-            "goal_id": key, "title": goal["title"], **bookmark_fields(goal), "preview": preview,
+            "goal_id": key, "title": goal["title"], **_goal_notes(goal), "preview": preview,
             "needs_time": minutes is not None and (goal["minutes"] is None or goal["minutes"] > minutes),
         }
-        if goal.get("note"):
-            details["bookmark_offer"]["note"] = goal["note"]
 
     if minutes is None and len(ranked) > len(picked):
         details["other_open_goals"] = [
@@ -373,22 +384,18 @@ def plan_goals(active: list[dict], minutes: int | None, skip_goal_ids: list[str]
             move["reason"] = "Your first choice for this visit. " + move["reason"]
         if goal["id"] in estimates:
             move["reason"] += " Using your estimate for this visit."
-        if goal.get("note"):
-            move["note"] = goal["note"]
-        if goal.get("bookmark"):
-            move.update(bookmark_fields(goal))
+        move.update(_goal_notes(goal))
         selected.append(move)
     if first_goal_id is not None:
         # A requested goal goes to the front of its group, even when it did not fit.
         choice: FirstChoice = {"goal_id": first_goal_id, "status": "not_open"}
         if selected and selected[0]["goal_id"] == first_goal_id:
             choice.update(title=selected[0]["action"], status="scheduled")
-        elif outside_budget and outside_budget[0]["goal_id"] == first_goal_id:
-            choice.update(title=outside_budget[0]["title"], status="outside_budget")
-        elif unknown and unknown[0]["goal_id"] == first_goal_id:
-            choice.update(title=unknown[0]["title"], status="needs_estimate")
-        elif preferred := next((g for g in skipped if g["goal_id"] == first_goal_id), None):
-            choice.update(title=preferred["title"], status="skipped")
+        elif preferred:
+            choice.update(title=preferred["title"], **_goal_notes(preferred))
+            choice["status"] = "needs_estimate" if preferred["minutes"] is None else "outside_budget"
+        elif omitted := next((g for g in skipped if g["goal_id"] == first_goal_id), None):
+            choice.update(title=omitted["title"], status="skipped")
         details["first_choice"] = choice
     if minutes is None:
         return selected, details

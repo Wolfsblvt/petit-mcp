@@ -331,6 +331,12 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
         reason = {"not_open": "is no longer open.", "skipped": "is skipped for this visit.",
                   "needs_estimate": "needs a time estimate.", "outside_budget": "needs more time than this visit allows."}
         lines.append(f"First choice: {plain(choice.get('title', choice['goal_id']))} {reason[choice['status']]}")
+        if choice.get("bookmark"):
+            lines.append("   " + bookmark_line(choice))
+        if choice.get("note"):
+            lines.append("   " + plain(choice["note"]))
+        if interactive and choice["status"] in {"needs_estimate", "outside_budget"}:
+            lines.append("   Type 'resume' to try a time for just this visit.")
     if effect := plan.get("first_choice_effect"):
         lines.append(plain(effect["summary"]))
     budget = plan["session_plan"]
@@ -2829,6 +2835,9 @@ def session_choice(args, first, remaining, reopen, plan: dict) -> str:
                 return "refresh"
             if choice == "resume":
                 offer = plan.get("bookmark_offer")
+                preferred = plan.get("first_choice")
+                if preferred and preferred["status"] in {"needs_estimate", "outside_budget"}:
+                    offer = {**preferred, "needs_time": True}
                 if not offer:
                     print("No other bookmark suggested. Type 'first' to choose an open goal.")
                     continue

@@ -187,6 +187,29 @@ async def browser_specimen():
                     # The bookmark doesn't fit. Reuse this visit's other edits and keep the saved times.
                     await page.evaluate("window.beforeResume=requests; window.requests=[]")
                     brief = {**options, "minutes": 5, "visit_estimates": {"water": 3}}
+                    # The player chose a goal before noticing it would take longer than this visit.
+                    preferred = {**brief, "first_goal_id": "plant"}
+                    deferred = await client.call_tool("what_should_i_do_next", preferred)
+                    assert not deferred.isError
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": preferred})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": deferred.structuredContent})
+                    choice = frame.locator("#first-choice")
+                    await choice.get_by_text("Pears by the gate.", exact=True).wait_for()
+                    await frame.get_by_role("heading", name="Water seedlings").wait_for()
+                    await choice.get_by_text("Finish goal · Water seedlings", exact=True).wait_for()
+                    assert not await choice.get_by_role("button", name="Resume this visit").count()
+                    step = choice.get_by_label("Minutes to resume Plant fruit")
+                    await step.fill("6")
+                    await choice.get_by_role("button", name="Use for this visit").click()
+                    assert await page.evaluate("requests.length") == 0
+                    await step.fill("4")
+                    await choice.get_by_role("button", name="Use for this visit").click()
+                    await answer_tool("what_should_i_do_next", {**preferred, "visit_estimates": {"water": 3, "plant": 4}})
+                    await frame.get_by_role("heading", name="Plant fruit").wait_for()
+                    await frame.locator("#first").get_by_text("Pears by the gate.", exact=True).wait_for()
+                    assert not await step.count()
+                    await page.wait_for_function("requests.length === 1")
+                    assert await page.evaluate("requests.shift().params.structuredContent.first_goal_status") == "scheduled"
                     short = await client.call_tool("what_should_i_do_next", brief)
                     await deliver(method="ui/notifications/tool-input", params={"arguments": brief})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": short.structuredContent})
