@@ -1485,6 +1485,32 @@ async def browser_specimen():
                         await deliver(id=reset["id"], result={"structuredContent": full_sale})
                         await frame.get_by_text("Visit code: Hill", exact=True).wait_for()
                         await page.wait_for_function("requests.length === 4")
+                        choices = frame.locator("#sale-travel")
+                        await choices.get_by_role("button", name="Skip Hill").click()
+                        await page.wait_for_function("requests.length === 5")
+                        away = await page.evaluate("requests[4]")
+                        assert away["params"]["arguments"] == {**direct, "target_dough": None, "skip_buyer_codes": ["Hill"]}
+                        alternate = await what_should_i_do_next(**planets[0], harvest=priced_stacks, skip_buyer_codes=["Hill"])
+                        await deliver(id=away["id"], result={"structuredContent": alternate})
+                        await choices.get_by_text("Skipping Hill", exact=True).wait_for()
+                        await page.wait_for_function("requests.length === 6")
+                        await choices.get_by_role("button", name="Stay home this time").click()
+                        await page.wait_for_function("requests.length === 7")
+                        at_home = await page.evaluate("requests[6]")
+                        assert at_home["params"]["arguments"] == {**away["params"]["arguments"], "home_only": True}
+                        home_result = await what_should_i_do_next(**planets[0], harvest=priced_stacks,
+                                                                  skip_buyer_codes=["Hill"], home_only=True)
+                        await deliver(id=at_home["id"], result={"structuredContent": home_result})
+                        await choices.get_by_text("Home bids only this visit").wait_for()
+                        assert not home_result["harvest_comparison"]["complete_trips"]
+                        await page.wait_for_function("requests.length === 8")
+                        await choices.get_by_role("button", name="Compare all buyers").click()
+                        await page.wait_for_function("requests.length === 9")
+                        restored = await page.evaluate("requests[8]")
+                        assert restored["params"]["arguments"] == {**direct, "target_dough": None, "home_only": False, "skip_buyer_codes": []}
+                        await deliver(id=restored["id"], result={"structuredContent": full_sale})
+                        await choices.get_by_role("button", name="Skip Hill").wait_for()
+                        await page.wait_for_function("requests.length === 10")
                         # Price a fresh harvest, then disambiguate Wheat without retyping the Corn.
                         await page.evaluate("window.requests=[]")
                         await deliver(method="ui/notifications/tool-input", params={"arguments": planets[0]})

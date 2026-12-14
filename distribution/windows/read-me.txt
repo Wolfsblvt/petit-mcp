@@ -100,6 +100,11 @@ can keep. Repeat harvest with the new list to replace all stacks. Type
 raise off to compare the whole harvest again. Type harvest off to clear
 the stacks and target. These commands leave your recorded bag alone.
 
+Type stay home to compare only home bids for this visit. A current home
+shop works even without a paired board. If one buyer is unavailable, type
+skip buyer CODE using the exact Star Code. Repeat for another buyer.
+Type buyers to include everyone again. Your saved watches stay unchanged.
+
 On one saved planet, type kitchen and then discover to see recipes you
 haven't marked discovered. Try discover 2 Cooking Pot to filter by Chef
 Level and cookware. These lists also work before you count your bag.

@@ -1,6 +1,7 @@
 """Read the market facts shown in the official Starmigo page."""
 
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 import json
 from pathlib import Path
@@ -18,7 +19,23 @@ def unit_bid(row: dict) -> int | None:
     return value if type(value) is int and value >= 0 else None
 
 
-def crop_quotes(shop: dict, board: dict, crop: str) -> dict:
+@dataclass(frozen=True)
+class SaleTravel:
+    """Buyer choices for this comparison only, shared by sales and watch suggestions."""
+
+    home_only: bool = False
+    skipped: frozenset[str] = frozenset()
+
+    def allows(self, row: dict) -> bool:
+        code = row.get("visit_code")
+        return not self.home_only and not (isinstance(code, str) and code.strip() in self.skipped)
+
+    def choices(self) -> dict:
+        return {**({"home_only": True} if self.home_only else {}),
+                **({"skip_buyer_codes": sorted(self.skipped)} if self.skipped else {})}
+
+
+def crop_quotes(shop: dict, board: dict, crop: str, travel: SaleTravel = SaleTravel()) -> dict:
     """Resolve the requested item before comparing home and same-visit board quotes."""
     home = shop.get("facts", {}).get("crops") or []
     joint = bool(shop.get("visit")) and shop["visit"] == board.get("visit")
@@ -46,7 +63,8 @@ def crop_quotes(shop: dict, board: dict, crop: str) -> dict:
     item_id, name = next(iter(identities.items()))
     home_prices = {unit_bid(r) for r in home if r.get("id") is not None and str(r["id"]) == item_id}
     home_price = next(iter(home_prices)) if len(home_prices) == 1 else None
-    matching = [r for r in active if r.get("id") is not None and str(r["id"]) == item_id]
+    # A skipped buyer must not silently resolve an ambiguous name to a different grade.
+    matching = [r for r in active if r.get("id") is not None and str(r["id"]) == item_id and travel.allows(r)]
     bids = sorted((r for r in matching if unit_bid(r) is not None),
                   key=lambda r: r["unit_price"], reverse=True)
     known_home = home_prices - {None}
@@ -64,16 +82,16 @@ def crop_quotes(shop: dict, board: dict, crop: str) -> dict:
         status = "needs_bid_confirmation"
     return {"status": status, "crop": name or item_id, "item_id": item_id, "home_unit_bid": home_price,
             "board_bids": comparable, "visit_prices": visit_prices, "matching_listings": len(matching),
-            "conflicting_visit_bids": conflicts, "board_compared": joint,
+            "conflicting_visit_bids": conflicts, "board_compared": joint and not travel.home_only,
             "conflicting_home_bids": sorted(known_home) if len(home_prices) > 1 else []}
 
 
-def watch_result(watch: dict, shop: dict, board: dict) -> dict:
+def watch_result(watch: dict, shop: dict, board: dict, travel: SaleTravel = SaleTravel()) -> dict:
     """Evaluate the home bid independently when a matching board is unavailable."""
     result = dict(watch)
     if shop.get("crop_period_expired") is not False:
         return {**result, "status": "needs_fresh_prices"}
-    quotes = crop_quotes(shop, board, watch["crop"])
+    quotes = crop_quotes(shop, board, watch["crop"], travel)
     if "board_bids" not in quotes:
         return {**result, **quotes}
     bids, joint, price = quotes["board_bids"], quotes["board_compared"], quotes["home_unit_bid"]

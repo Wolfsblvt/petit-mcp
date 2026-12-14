@@ -287,6 +287,10 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
             checklist: daily_tasks.Checklist | None = None) -> str:
     """Render the recommended actions with their evidence and any player-estimated budget."""
     lines = ["Your Petit Planet play plan"]
+    if plan.get("home_only"):
+        lines.append("Home bids only this visit.")
+    elif plan.get("skip_buyer_codes"):
+        lines.append("Skipping buyers this visit: " + ", ".join(plain(code) for code in plan["skip_buyer_codes"]))
     if (choice := plan.get("first_choice")) and choice["status"] != "scheduled":
         reason = {"not_open": "is no longer open.", "skipped": "is skipped for this visit.",
                   "needs_estimate": "needs a time estimate.", "outside_budget": "needs more time than this visit allows."}
@@ -1888,7 +1892,8 @@ def session_seeds(args: argparse.Namespace, query: str, sale: dict | None) -> No
     # The displayed full-harvest route can omit the best buyer for just the seed money.
     # Reuse the visit's post-packing quantities and check the same dated market.
     stacks = [HarvestStack(crop=row["crop"], quantity=row["quantity"]) for row in sale["home"]["lines"]]
-    comparison = plan_harvest_sale(stacks, limit=1, target_dough=short)
+    comparison = plan_harvest_sale(stacks, limit=1, target_dough=short,
+                                   home_only=args.home_only, skip_buyer_codes=args.skip_buyer_codes)
     if comparison["status"] != "compared" or any(
             comparison[key] != sale[key] for key in ("home_observed_at", "board_observed_at", "period_ends_unix")):
         print("Market readings changed. Replan this visit before comparing a sale.")
@@ -2253,6 +2258,7 @@ def session_help() -> None:
     print("Use 'first' to preview and choose a first goal or 'first off' to use the usual order.")
     print("Use 'focus finish' for the closest category, 'focus explore' for least explored or 'focus off' to reset.")
     print("Use 'harvest Wheat 2, Turnip 8' to set or replace stacks, 'harvest off' to clear the sale.")
+    print("Type 'stay home', 'skip buyer CODE' or 'buyers' to compare all buyers again. Only for this visit.")
     print("With a harvest or bag sale, use 'raise 50' for the fewest units or 'raise off' for all priced stacks.")
     print("Type 'tasks shared' to compare boards, 'tasks shared wheel' to narrow the list or 'tasks wheel' to search all tasks.")
     print("Type 'tasks add' to enter a task by name. 'tasks manual' skips guide lookups while planning. 'tasks guide' restores them.")
@@ -2310,8 +2316,23 @@ def session_choice(args, first, remaining, reopen, plan: dict) -> str:
         if reopen:
             print(f"Type 'undo' to reopen {plain(reopen['action'])}.")
         try:
-            choice = input("> ").strip().lower()
+            entered = input("> ").strip()
+            choice = entered.lower()
             command, _, query = choice.partition(" ")
+            if choice in {"stay home", "buyers"}:
+                args.home_only = choice == "stay home"
+                if not args.home_only:
+                    args.skip_buyer_codes.clear()
+                return "refresh"
+            if choice == "skip buyer" or choice.startswith("skip buyer "):
+                code = entered[len("skip buyer"):].strip()
+                if not code:
+                    print("Type 'skip buyer CODE' using the exact Star Code.")
+                    continue
+                args.home_only = False
+                if code not in args.skip_buyer_codes:
+                    args.skip_buyer_codes.append(code)
+                return "refresh"
             if choice in {"?", "help"}:
                 session_help()
                 continue
@@ -2515,7 +2536,8 @@ def play_session(args, keep, cooking) -> None:
                          subgroup_counts=args.subgroup, checklist=args.checklist, plot=args.plot,
                          creature_outing=args.creature_outing, harvest=args.harvest, birthdays_on=args.birthdays_on,
                          visits_since=args.visits_since, skip_goal_ids=args.skip_goal_ids, visit_estimates=args.visit_estimates,
-                         first_goal_id=args.first_goal_id, collection_focus=args.collection_focus)
+                         first_goal_id=args.first_goal_id, collection_focus=args.collection_focus,
+                         home_only=args.home_only, skip_buyer_codes=args.skip_buyer_codes)
             selling = args.harvest or pricing_bag(args)
             try:
                 result = asyncio.run(what_should_i_do_next(**visit, keep_in_bag=args.keep_in_bag,
@@ -2601,6 +2623,9 @@ def main(argv=None):
     parser.add_argument("--sell", nargs=2, metavar=("CROP", "QUANTITY"), action="append",
                         help="Value a harvest stack using your saved shop and board. Repeat for more crops.")
     parser.add_argument("--sell-from-bag", action="store_true", help="Compare the sale of recorded crops on one planet")
+    parser.add_argument("--home-only", action="store_true", help="Only use home bids this visit")
+    parser.add_argument("--skip-buyer", action="append", dest="skip_buyer_codes", default=[], metavar="CODE",
+                        type=str.strip, help="Omit this exact Star Code for the visit. Repeat to skip another buyer.")
     parser.add_argument("--target-dough", type=int, help="Raise this amount from the fewest priced units")
     parser.add_argument("--cook-before-selling", nargs=2, metavar=("DISH", "CRAFTS"), action="append",
                         help="Set aside ingredients before pricing the surplus. Use an English recipe name or catalogue slug. Repeat for several dishes.")
@@ -2697,6 +2722,8 @@ def main(argv=None):
     if args.pack_round_gifts and not args.visits_since:
         parser.error("--pack-round-gifts requires --visits-since with a time zone.")
     bag_sale = args.keep or args.sell_from_bag or args.cook_before_selling or args.pack_round_gifts
+    if "" in args.skip_buyer_codes:
+        parser.error("--skip-buyer needs a Star Code.")
     if args.target_dough is not None and (args.target_dough <= 0 or args.command or not (args.sell or bag_sale)):
         parser.error("--target-dough needs a positive amount and a harvest or recorded bag sale.")
     if bag_sale and (args.sell or args.command):

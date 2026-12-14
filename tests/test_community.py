@@ -958,6 +958,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 trip, = (await answer(reader, "plan_harvest_sale", search))["complete_trips"]
                 self.assertEqual((trip["visit_code"], trip["total_proceeds"], trip["gain_over_home"]), ("alice-fixture", 27, 12))
                 self.assertEqual((await answer(other, "plan_harvest_sale", search))["complete_trips"], [])
+                for choice in ({"home_only": True}, {"skip_buyer_codes": ["alice-fixture"]}):
+                    local = await answer(reader, "plan_harvest_sale", {**search, **choice, "target_dough": 9})
+                    self.assertEqual(local["complete_trips"], [])
+                    self.assertEqual(local["target_sale"]["units"], 2)
                 target = {**search, "target_dough": 9}
                 for who, units in ((reader, 1), (other, 2)):
                     proposed = (await answer(who, "plan_harvest_sale", target))["target_sale"]
@@ -977,6 +981,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     surplus = await answer(reader, "plan_recorded_harvest_sale", options)
                     self.assertEqual(surplus["sale"]["complete_trips"][0]["total_proceeds"], 27)
                     self.assertEqual(surplus["sale"]["home"]["total_proceeds"], 15)
+                    at_home = await answer(reader, "what_should_i_do_next", {**bag, "shop_label": "garden",
+                                           "keep_in_bag": {"crop.8": 2}, "home_only": True, "target_dough": 30})
+                    self.assertTrue(at_home["home_only"])
+                    self.assertEqual(at_home["recorded_harvest"]["sale"]["target_sale"]["short_by_dough"], 15)
                     limited = await answer(reader, "plan_recorded_harvest_sale", {**options, "target_dough": 30})
                     self.assertEqual(limited["sale"]["target_sale"]["short_by_dough"], 3)
                     home = limited["sale"]["target_sale"]["home_alternative"]

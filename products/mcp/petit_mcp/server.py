@@ -21,12 +21,12 @@ from . import account, catalogue, checkin, crop_prices, farming, gathering, hunt
 from .journal import Journal
 from . import arbor, bag_names, daily_tasks, memos, seed_shopping, snowfall, wallet
 from .connection_status import connection_status, saved_check_in
-from .harvest import (ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
+from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
                       include_recorded_harvest, planet_bag_sale, prioritize_target, check_sale_target, visit_crafts)
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, recent_reports, target_suggestion)
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, compare_stock, observation_time, plan_from_records
-from .market import crop_quotes, include_price_watches, latest_market, saved_market, stock_matches, unix_seconds, watch_result
+from .market import SaleTravel, crop_quotes, include_price_watches, latest_market, saved_market, stock_matches, unix_seconds, watch_result
 from .planning import GoalEdits, Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, find_goals, plan_goals, session_settings
 from .progress import CollectionFocus, ReadingSource, collection_progress, collection_suggestion
 from .sample import sample_active
@@ -714,18 +714,22 @@ def find_crop_buyers(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
 
 @mcp.tool(annotations=READ_LOCAL)
 def plan_harvest_sale(harvest: Harvest, limit: Annotated[int, Field(ge=1, le=20)] = 5,
-                      target_dough: DoughTarget | None = None) -> dict:
-    """Compare home with one trip. Give target_dough for the fewest units, with home and backup bids when useful."""
-    return harvest_sale(get_market_observation("shop"), get_market_observation("crop_list"), harvest, limit, target_dough=target_dough)
+                      target_dough: DoughTarget | None = None,
+                      home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None) -> dict:
+    """Compare home with one trip. Give target_dough for the fewest units. Use home_only or skip_buyer_codes for this sale only."""
+    return harvest_sale(get_market_observation("shop"), get_market_observation("crop_list"), harvest, limit,
+                        target_dough=target_dough, travel=SaleTravel(home_only, frozenset(skip_buyer_codes or ())))
 
 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, keep: BagCounts | None = None,
                                      language: Language = "eng", limit: Annotated[int, Field(ge=1, le=20)] = 5,
                                      crafts_by_recipe: recipes.CraftingList | None = None,
-                                     target_dough: DoughTarget | None = None) -> dict:
+                                     target_dough: DoughTarget | None = None,
+                                     home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None) -> dict:
     """Price this planet's surplus for a single buyer trip. Optionally reserve ingredients for recipe slugs and craft counts.
 
+    Use home_only or skip_buyer_codes for this sale only.
     Supply target_dough to find the fewest units of surplus needed. Explicit keep quantities include the recipe reserve.
     If the recorded bag cannot cover a recipe, return the ingredient checks before suggesting any sale.
     """
@@ -733,7 +737,8 @@ async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, keep: BagCo
     book = journal()
     return await planet_bag_sale(book.ingredient_counts(**role), role, get_market_observation("shop"),
                                   get_market_observation("crop_list"), keep, crafts_by_recipe, language, limit,
-                                  gift_times=book.gift_times(**role), target_dough=target_dough)
+                                  gift_times=book.gift_times(**role), target_dough=target_dough,
+                                  travel=SaleTravel(home_only, frozenset(skip_buyer_codes or ())))
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -814,7 +819,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                seed_order: seed_shopping.Order | None = None,
                                target_dough: DoughTarget | None = None, find_stops: bool = False,
                                reserve_goal_ids: list[GoalId] | None = None,
-                               pack_round_gifts: bool = False) -> PrivatePlayPlan:
+                               pack_round_gifts: bool = False,
+                               home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None) -> PrivatePlayPlan:
     """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, reward priority or
     seasonal invitation target. Give birthdays_on for the in-game birthday date.
     To price this planet's recorded crops, pass keep_in_bag
@@ -831,6 +837,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     Add linked IDs to reserve_goal_ids to keep their ingredients even if skipped or out of time, without scheduling them.
     Give seed_order with crops and optional available_dough to compare seed costs with a harvest or recorded surplus.
     Give target_dough with a harvest or recorded surplus for the fewest units to sell. Omit it for seed orders.
+    Use home_only or skip_buyer_codes (exact Star Codes) for this visit’s sales and price watches only.
     For a single stack to fund seeds, crop and quantity work like a one-item harvest.
     Use crafts_before_sale for batches to reserve regardless of which goals fit. Counts add together.
     Set find_stops to look up gathering places for recipe shortages before selling.
@@ -843,9 +850,10 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     pricing_bag = pack_round_gifts or keep_in_bag is not None or crafts_before_sale is not None or bool(crafts_by_goal)
     if pricing_bag and (crop is not None or harvest is not None):
         raise ConflictingHarvest("Choose either recorded bag surplus or explicitly supplied harvest quantities.")
-    if (seed_order is not None or target_dough is not None) and crop is not None:
+    if (seed_order is not None or target_dough is not None or home_only or skip_buyer_codes) and crop is not None:
         harvest = [HarvestStack(crop=crop, quantity=quantity)]
         crop = None
+    travel = SaleTravel(home_only, frozenset(skip_buyer_codes or ()))
     check_sale_target(target_dough, selling=pricing_bag or harvest is not None, buying_seeds=seed_order is not None)
     book = journal()
     settings = session_settings(book.play_preferences() if use_saved_preferences else {}, minutes, collection_focus,
@@ -860,7 +868,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     board = get_market_observation("crop_list") if watches or harvest is not None or pricing_bag else {}
     roles = [role for role in book.planning_roles() if (uid is None or uid == role["uid"]) and
              (server is None or server == role["server"])]
-    include_price_watches(suggestions, (watch_result(watch, shop, board) for watch in watches), minutes)
+    include_price_watches(suggestions, (watch_result(watch, shop, board, travel) for watch in watches), minutes)
     daily = await daily_tasks.include(suggestions, checklist, language) if checklist is not None else None
     comparison = find_crop_buyers(crop, quantity, 1) if crop else {}
     offers = comparison.get("alternatives") or []
@@ -882,7 +890,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                             available_dough=seed_order.available_dough, records=records)
     target = target_dough or seed_shopping.funding_gap(shopping)
     if harvest is not None:
-        sale = harvest_sale(shop, board, harvest, 1, target_dough=target)
+        sale = harvest_sale(shop, board, harvest, 1, target_dough=target, travel=travel)
         suggestions = include_harvest(suggestions, sale)
     elif pricing_bag:
         if len(roles) == 1:
@@ -890,7 +898,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
             bag_sale = await planet_bag_sale(records, role, shop, board, keep_in_bag, batches, language, 1,
                                               gift_times=gift_times,
                                               gift_plan=neighbor_round if pack_round_gifts else birthday_plan,
-                                              target_dough=target)
+                                              target_dough=target, travel=travel)
             suggestions = include_recorded_harvest(suggestions, bag_sale)
         else:
             bag_sale = {"status": "choose_role" if roles else "no_matching_bag", "matching_planets": roles}
@@ -987,6 +995,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                             "reason": "No recorded goal fits the supplied time." if active else "Your journal has no open goals yet."})
     return {"recommendations": suggestions, **goals, "session_settings": settings, "market_status": shop["status"],
             "suggest_task_search": suggest_tasks,
+            **travel.choices(),
             **({"target_dough": target_dough} if target_dough is not None else {}),
             **({"crafts_before_sale": crafts_before_sale} if crafts_before_sale else {}),
             **({"seed_plan": shopping} if shopping is not None else {}),

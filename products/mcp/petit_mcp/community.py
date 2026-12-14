@@ -31,9 +31,9 @@ from .community_setup import setup_page
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, recent_reports, target_suggestion)
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetUid, Region, bag_receipt, observation_time, plan_from_records
-from .harvest import (ConflictingHarvest, DoughTarget, Harvest, harvest_sale, include_gift_check, include_harvest,
+from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, harvest_sale, include_gift_check, include_harvest,
                       include_recorded_harvest, planet_bag_sale, prioritize_target, check_sale_target, visit_crafts)
-from .market import include_price_watches
+from .market import SaleTravel, include_price_watches
 from .submitted import RefreshFailure, Role, ShopLabel, SubmittedBoard, SubmittedCard, SubmittedRoster, SubmittedSeedBoard, SubmittedShop, workspace_market_inputs, workspace_watch_results
 from .progress import (CollectionFocus, ReadingSource, check_comparison_dates, collection_progress, collection_suggestion,
                        compare_readings, progress_timeline, reading_coverage)
@@ -571,7 +571,7 @@ class CommunityJournal:
                                         (self.settings.issuer, player, label, crop.casefold()))
             return {"label": label, "crop": crop, "deleted": bool(result.rowcount)}
 
-    async def watch_results(self, player: str, label: str | None) -> list[dict]:
+    async def watch_results(self, player: str, label: str | None, travel: SaleTravel = SaleTravel()) -> list[dict]:
         async with self.connect() as conn:
             rows = await conn.execute("""WITH watched AS (
                 SELECT issuer,player,label,jsonb_agg(jsonb_build_object('crop',crop,'minimum_unit_bid',minimum_unit_bid)
@@ -586,7 +586,7 @@ class CommunityJournal:
             results = []
             for row in await rows.fetchall():
                 pair = SubmittedBoard.model_validate(row["reading"]) if row["reading"] else None
-                results.extend(workspace_watch_results(row["label"], row["targets"], row["observed_at"], row["facts"], pair))
+                results.extend(workspace_watch_results(row["label"], row["targets"], row["observed_at"], row["facts"], pair, travel))
             return results
 
     async def board_labels(self, player: str, kind: BoardKind = "crop") -> list:
@@ -1329,43 +1329,61 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_LOCAL)
     async def plan_harvest_sale(label: ShopLabel, harvest: Harvest, limit: Annotated[int, Field(ge=1, le=20)] = 5,
-                                target_dough: DoughTarget | None = None) -> dict:
-        """Compare home with one trip. Give target_dough for the fewest units, with home and backup bids when useful."""
-        board = await journal.board(player_subject(), label)
-        if board is None:
-            return {"status": "no_shared_board", "label": label, "action": "Share a paired visit with petit-share --crop-board LABEL."}
-        shop, listings = board.sale_inputs()
-        return {**harvest_sale(shop, listings, harvest, limit, target_dough=target_dough), "label": label, "source": "player-shared Starmigo Greenmarket"}
+                                target_dough: DoughTarget | None = None,
+                                home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None) -> dict:
+        """Compare home with one trip. Give target_dough for the fewest units. Use home_only or skip_buyer_codes for this sale only."""
+        if home_only:
+            shop, listings, issue = await sale_readings(player_subject(), label, True)
+            if issue:
+                return issue
+        else:
+            board = await journal.board(player_subject(), label)
+            if board is None:
+                return {"status": "no_shared_board", "label": label, "action": "Share a paired visit with petit-share --crop-board LABEL."}
+            shop, listings = board.sale_inputs()
+        sale = harvest_sale(shop, listings, harvest, limit, target_dough=target_dough,
+                            travel=SaleTravel(home_only, frozenset(skip_buyer_codes or ())))
+        return {**sale, "label": label, "source": "player-shared Starmigo Greenmarket"}
+
+    async def sale_readings(player, label, home_only):
+        """Use the newest shop. Compare a board only with its own home bids."""
+        pair, at, facts = await latest_crop_inputs(player, label)
+        shop, board = workspace_market_inputs(at, facts, pair)
+        if pair and at == pair.home_observed_at:
+            if facts.get("crop_refresh_end_unix") != pair.crop_refresh_end_unix:
+                return {}, {}, {"status": "needs_bid_confirmation", "label": label,
+                                "action": "Refresh the shop and board. Their shared crop deadlines disagree for the same reading."}
+            # Only IDs explicitly in the paired display can support a combined home-and-visit sale.
+            paired_rows = shop["facts"]["crops"] or []
+            paired_ids = {str(r["id"]) for r in paired_rows if r.get("id") is not None}
+            shop["facts"]["crops"] = [*paired_rows, *(r for r in (facts.get("crops") or [])
+                                                      if r.get("id") is not None and (home_only or str(r["id"]) in paired_ids))]
+        return shop, board, None
 
     @app.tool(annotations=READ_SOURCE)
     async def plan_recorded_harvest_sale(uid: PlanetUid, server: Region, label: ShopLabel, keep: BagCounts | None = None,
                                          language: Language = "eng", limit: Annotated[int, Field(ge=1, le=20)] = 5,
                                          crafts_by_recipe: recipes.CraftingList | None = None,
-                                         target_dough: DoughTarget | None = None) -> dict:
+                                         target_dough: DoughTarget | None = None,
+                                         home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None) -> dict:
         """Value this planet's surplus at a shared shop. Supply recipe slugs and craft counts to set aside ingredients.
+        Use home_only or skip_buyer_codes for this sale only.
         Optional keep quantities are total minimums by catalogue ID. Give target_dough for the fewest units needed."""
         player = player_subject()
         records = await journal.ingredient_counts(player, uid, server)
         return await price_bag(player, {"uid": uid, "server": server}, records, label, keep, crafts_by_recipe, language, limit,
-                               gift_times=await journal.gift_times(player, uid, server), target_dough=target_dough)
+                               gift_times=await journal.gift_times(player, uid, server), target_dough=target_dough,
+                               travel=SaleTravel(home_only, frozenset(skip_buyer_codes or ())))
 
     async def price_bag(player, role, records, label, keep, crafts_by_recipe, language, limit, *,
-                        gift_times, gift_plan=None, target_dough=None):
+                        gift_times, gift_plan=None, target_dough=None, travel=SaleTravel()):
         """Value the same stack counts that supplied any gift and crafting reservations."""
-        pair, at, facts = await latest_crop_inputs(player, label)
-        shop, board = workspace_market_inputs(at, facts, pair)
-        if pair and at == pair.home_observed_at:
-            if facts.get("crop_refresh_end_unix") != pair.crop_refresh_end_unix:
-                return {"status": "needs_bid_confirmation", "label": label,
-                        "action": "Refresh the shop and board. Their shared crop deadlines disagree for the same reading."}
-            # Only IDs explicitly in the paired display can support a combined home-and-visit sale.
-            paired_rows = shop["facts"]["crops"] or []
-            paired_ids = {str(r["id"]) for r in paired_rows if r.get("id") is not None}
-            shop["facts"]["crops"] = [*paired_rows, *(r for r in (facts.get("crops") or [])
-                                                      if r.get("id") is not None and str(r["id"]) in paired_ids)]
+        shop, board, issue = await sale_readings(player, label, travel.home_only)
+        if issue:
+            return issue
         result = await planet_bag_sale(records, role, shop, board, keep, crafts_by_recipe, language, limit,
                                        gift_times=gift_times,
-                                       gift_plan=gift_plan, target_dough=target_dough)
+                                       gift_plan=gift_plan, target_dough=target_dough, travel=travel)
         if result["status"] != "check_recipe_before_sale":
             result["source"] = "player-recorded bag and player-shared Starmigo market"
         return {**result, "label": label}
@@ -1607,7 +1625,8 @@ def application(settings: CommunitySettings, keys=None):
                                     seed_order: seed_shopping.Order | None = None,
                                     target_dough: DoughTarget | None = None, find_stops: bool = False,
                                     reserve_goal_ids: list[GoalId] | None = None,
-                                    pack_round_gifts: bool = False) -> WorkspacePlayPlan:
+                                    pack_round_gifts: bool = False,
+                                    home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None) -> WorkspacePlayPlan:
         """Choose a first move from goals, time and shared readings. Include a checklist, harvest, reward or invitation.
         Use skip_goal_ids to leave open goals out of this visit without completing or editing them.
         Pass visit_estimates by open goal ID to try player-supplied minutes without changing saved estimates.
@@ -1618,6 +1637,7 @@ def application(settings: CommunitySettings, keys=None):
         Add linked IDs to reserve_goal_ids to keep their ingredients even if skipped or out of time, without scheduling them.
         Give seed_order with crops and optional available_dough to compare seed costs with a harvest or recorded surplus.
         Give target_dough with a harvest or recorded surplus for the fewest units to sell. Omit it for seed orders.
+        Use home_only or skip_buyer_codes (exact Star Codes) for this visit’s sales and price watches only.
         Use crafts_before_sale for batches to reserve regardless of which goals fit. Counts add together.
         Set find_stops to look up gathering places for recipe shortages before selling.
         To sell recorded surplus, select a shop label and give keep_in_bag ({} for everything) or crafts_before_sale.
@@ -1632,6 +1652,7 @@ def application(settings: CommunitySettings, keys=None):
         pricing_bag = pack_round_gifts or keep_in_bag is not None or crafts_before_sale is not None or bool(crafts_by_goal)
         if pricing_bag and harvest is not None:
             raise ConflictingHarvest("Choose either recorded bag surplus or explicitly supplied harvest quantities.")
+        travel = SaleTravel(home_only, frozenset(skip_buyer_codes or ()))
         check_sale_target(target_dough, selling=pricing_bag or harvest is not None, buying_seeds=seed_order is not None)
         priority = omnidex_rewards.session_priority(prioritize_reward, subgroup_counts)
         saved = await journal.preferences(player) if use_saved_preferences else {}
@@ -1642,7 +1663,7 @@ def application(settings: CommunitySettings, keys=None):
         suggestions, goals = plan_goals(active, minutes, skip_goal_ids, visit_estimates, first_goal_id)
         batches, goal_crafts = visit_crafts(active, suggestions, crafts_before_sale, crafts_by_goal, reserve_goal_ids)
         if shop_label is not None or (uid is None and server is None):
-            include_price_watches(suggestions, await journal.watch_results(player, shop_label), minutes)
+            include_price_watches(suggestions, await journal.watch_results(player, shop_label, travel), minutes)
         daily = await daily_tasks.include(suggestions, checklist, language) if checklist is not None else None
         roles = [role for role in await journal.planning_roles(player) if (uid is None or uid == role["uid"])
                  and (server is None or server == role["server"])]
@@ -1684,7 +1705,15 @@ def application(settings: CommunitySettings, keys=None):
         if harvest is not None:
             if shop_label is None:
                 boards = await journal.board_labels(player)
-                if len(boards) == 1 and uid is None and server is None:
+                if home_only:
+                    names = {row["label"] for row in boards} | {row["label"] for row in await journal.shops(player)}
+                    if len(names) == 1 and uid is None and server is None:
+                        shop_label = names.pop()
+                    elif names:
+                        sale = {"status": "choose_shop_label", "labels": sorted(names), "action": "Choose a shared home shop."}
+                    else:
+                        sale = {"status": "no_shared_shop", "action": "Share a home shop to check its bids."}
+                elif len(boards) == 1 and uid is None and server is None:
                     shop_label = boards[0]["label"]
                 elif boards:
                     sale = {"status": "choose_shop_label", "boards": boards,
@@ -1701,7 +1730,8 @@ def application(settings: CommunitySettings, keys=None):
         target = target_dough or seed_shopping.funding_gap(shopping)
         if harvest is not None:
             if shop_label is not None:
-                sale = await plan_harvest_sale(shop_label, harvest, 1, target_dough=target)
+                sale = await plan_harvest_sale(shop_label, harvest, 1, target_dough=target,
+                                               home_only=home_only, skip_buyer_codes=skip_buyer_codes)
             suggestions = include_harvest(suggestions, sale)
         elif pricing_bag:
             if len(roles) != 1:
@@ -1718,7 +1748,7 @@ def application(settings: CommunitySettings, keys=None):
                 bag_sale = await price_bag(player, role, records, shop_label, keep_in_bag, batches, language, 1,
                                             gift_times=gift_times,
                                             gift_plan=neighbor_round if pack_round_gifts else birthday_plan,
-                                            target_dough=target)
+                                            target_dough=target, travel=travel)
             if action := bag_sale.get("action"):
                 suggestions.append({"action": action, "source": "player workspace", "reason": "Needed for this bag sale."})
             else:
@@ -1774,6 +1804,7 @@ def application(settings: CommunitySettings, keys=None):
         return {"recommendations": suggestions, **goals, "session_settings": settings,
                 "suggest_task_search": suggest_tasks,
                 **({"shop_label": shop_label} if shop_label is not None else {}),
+                **travel.choices(),
                 **({"target_dough": target_dough} if target_dough is not None else {}),
                 **({"crafts_before_sale": crafts_before_sale} if crafts_before_sale else {}),
                 **({"seed_plan": shopping} if shopping is not None else {}),

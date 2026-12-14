@@ -13,6 +13,7 @@
       <p id="planet-status" class="source" role="status" hidden></p>
       <div id="skipped"></div>
       <div id="bag"></div>
+      <div id="sale-travel" class="options" hidden></div>
       <div id="harvest" class="comparison" hidden></div>
       <div id="longer-visit"></div>
       <fieldset id="duration" hidden>
@@ -1131,6 +1132,29 @@
       return area;
     }
 
+    function showSaleTravel(plan, sale) {
+      const area = byId("sale-travel");
+      area.replaceChildren();
+      const skipped = plan.skip_buyer_codes ?? [];
+      if (plan.home_only) area.append(element("span", "Home bids only this visit"));
+      else if (skipped.length) area.append(element("span", "Skipping " + skipped.join(", ")));
+      function option(label, changes) {
+        const button = element("button", label);
+        button.type = "button";
+        button.onclick = () => choose("this sale", changes);
+        area.append(button);
+      }
+      if (hostCapabilities.serverTools && toolArguments !== null) {
+        if (!plan.home_only && sale && ["compared", "needs_joint_refresh", "no_shared_board"].includes(sale.status)) {
+          option("Stay home this time", {home_only: true});
+          const trip = sale.target_sale ?? sale.complete_trips?.[0] ?? sale.partial_trips?.[0];
+          if (trip?.visit_code) option("Skip " + trip.visit_code, {skip_buyer_codes: [...skipped, trip.visit_code]});
+        }
+        if (plan.home_only || skipped.length) option("Compare all buyers", {home_only: false, skip_buyer_codes: []});
+      }
+      area.hidden = !area.childElementCount;
+    }
+
     function saleTargetEditor(target) {
       const details = element("details", "", "comparison");
       const field = element("fieldset", "");
@@ -1611,11 +1635,12 @@
       const listed = [...(daily?.activities ?? []).flatMap(a => a.tasks), ...(daily?.reported_done ?? [])];
       presentTaskSearch(listed, editable, checklist => choose("your updated boards", {checklist}));
       if (editable && plan.suggest_task_search) byId("task-search").open = true;
-      const labels = plan.recorded_harvest?.labels ?? plan.harvest_comparison?.boards?.map(b => b.label) ?? [];
+      const labels = plan.recorded_harvest?.labels ?? plan.harvest_comparison?.labels ?? plan.harvest_comparison?.boards?.map(b => b.label) ?? [];
       showPickers(roles, selected ?? (roles.length === 1 ? roles[0] : null), labels, plan.shop_label);
       byId("bag").replaceChildren(...bagPacking(plan.recorded_harvest,
         editable && roles.length === 1 ? roles[0] : null, plan.crafts_before_sale));
       showHarvest(plan.harvest_comparison, editable && !plan.recorded_harvest);
+      showSaleTravel(plan, sale);
       const budget = plan.session_plan;
       byId("longer-visit").replaceChildren(...longerVisit(budget, minutes => choose(minutes + " min", {minutes})));
       byId("duration").hidden = !hostCapabilities.serverTools || toolArguments === null;

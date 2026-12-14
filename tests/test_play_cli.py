@@ -1134,6 +1134,13 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("Alternative: sell all priced stacks instead", limited)
         board.append({**board[0], "visit_code": "Hill", "unit_price": 8})
         (state / "crop_list.json").write_text(json.dumps({**common, "kind": "crop_list", "facts": {"entries": board}}))
+        with patch("builtins.input", side_effect=["skip buyer Garden", "stay home", "buyers", ""]):
+            trial = self.run_plan(*stacks, "--interactive", "--target-dough", "50")
+        self.assertIn("Skipping buyers this visit: Garden", trial)
+        self.assertIn("2 x Turnip: Hill at 8 = 16 Dough", trial)
+        self.assertIn("Home bids only this visit.", trial)
+        self.assertIn("Still needed: 16 Dough", trial)
+        self.assertEqual(trial.count("From this sale: 58 Dough"), 2)
         backup = self.run_plan(*stacks, "--target-dough", "50")
         self.assertIn("If Garden is unavailable: 2 x Wheat at home + 2 x Turnip at Hill = 50 Dough.", backup)
         with patch("builtins.input", side_effect=["raise 50", "raise 150", "raise off", ""]):

@@ -5,7 +5,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from .market import crop_quotes, unix_seconds
+from .market import SaleTravel, crop_quotes, unix_seconds
 from . import catalogue, crop_prices, recipes, visits
 
 
@@ -17,6 +17,7 @@ class HarvestStack(BaseModel):
     quantity: Annotated[int, Field(gt=0)]
 
 
+BuyerCodes = list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]]
 DoughTarget = Annotated[int, Field(gt=0, strict=True)]
 Harvest = Annotated[list[HarvestStack], Field(min_length=1, max_length=100)]
 
@@ -61,7 +62,7 @@ def harvest_suggestion(comparison: dict) -> dict:
                    "choose_crop_id": "Choose the crop variety you harvested."}
         return {"action": comparison.get("action") or actions.get(status, "Check the market reading before selling."),
                 "source": source, "reason": "A complete sale comparison needs this information.", "market_status": status}
-    evidence = {"source": source, "observed_at": comparison["board_observed_at"],
+    evidence = {"source": source, "observed_at": comparison["board_observed_at"] or comparison["home_observed_at"],
                 "expires_unix": comparison["period_ends_unix"], "market_status": status}
     if comparison["complete_trips"]:
         trip = comparison["complete_trips"][0]
@@ -73,8 +74,9 @@ def harvest_suggestion(comparison: dict) -> dict:
     home = comparison["home"]
     total = home["total_proceeds"]
     if total is not None:
+        why = "You chose to stay home." if comparison.get("home_only") else "No eligible buyer improves that total."
         return {**evidence, "action": "Check the home bid for your harvest.",
-                "reason": f"Home would pay {total} Dough. No confirmed buyer on this board improves that total."}
+                "reason": f"Home would pay {total} Dough. {why}"}
     partial = comparison["partial_trips"][0] if comparison["partial_trips"] else home
     missing = [line["crop"] for line in partial["lines"] if line["proceeds"] is None]
     if len(missing) == len(partial["lines"]):
@@ -276,17 +278,19 @@ def target_sale(home: dict, trips: list[dict], target: int) -> dict:
     return best
 
 
-def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: int, *, target_dough: int | None = None) -> dict:
-    """Price a supplied harvest using only one fresh shop and its matching board visit."""
-    if not shop.get("visit") or shop["visit"] != board.get("visit"):
+def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: int, *, target_dough: int | None = None,
+                 travel: SaleTravel = SaleTravel()) -> dict:
+    """A buyer trip needs a paired board. Staying home only requires a fresh shop."""
+    if not travel.home_only and (not shop.get("visit") or shop["visit"] != board.get("visit")):
         return {"status": "needs_joint_refresh", "action": "Refresh the shop and crop board in one connector session."}
     if shop.get("crop_period_expired") is not False:
-        return {"status": "needs_fresh_prices", "observed_at": shop.get("observed_at")}
+        return {"status": "needs_fresh_prices", "observed_at": shop.get("observed_at"),
+                **({"action": "Refresh your home shop before selling."} if travel.home_only else {})}
     stacks = []
     destinations = {}
     seen = set()
     for stack in harvest:
-        quote = crop_quotes(shop, board, stack.crop)
+        quote = crop_quotes(shop, board, stack.crop, travel)
         if quote["status"] == "choose_crop_id":
             return {**quote, "crop": stack.crop}
         item_id = quote.get("item_id")
@@ -317,13 +321,15 @@ def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: in
     complete.sort(key=lambda o: (-o["total_proceeds"], o["visit_code"]))
     partial.sort(key=lambda o: (o["unpriced_stacks"], -o["known_proceeds"], o["visit_code"]))
     target = target_sale(home, [*complete, *partial], target_dough) if target_dough else None
-    return {"status": "compared", **({"target_sale": target} if target else {}),
+    return {"status": "compared", **travel.choices(), **({"target_sale": target} if target else {}),
             "home": home, "complete_trips": complete[:limit], "partial_trips": partial[:limit],
             "complete_trip_count": len(complete), "partial_trip_count": len(partial),
-            "source": "Starmigo Greenmarket", "home_observed_at": shop["observed_at"], "board_observed_at": board["observed_at"],
+            "source": "Starmigo Greenmarket", "home_observed_at": shop["observed_at"],
+            "board_observed_at": None if travel.home_only else board["observed_at"],
             "period_ends_unix": unix_seconds(shop["facts"]["crop_refresh_end_unix"]),
-            "board_rows_seen": len(board["facts"]["entries"]),
-            "coverage": "Sell at home and visit at most one listed buyer. Only the displayed board is covered. "
+            "board_rows_seen": 0 if travel.home_only else len(board["facts"]["entries"]),
+            "coverage": "Only home bids for this comparison." if travel.home_only else
+                        "Sell at home and visit at most one eligible buyer. Only the displayed board is covered. "
                         "A partial trip leaves crops unpriced. Confirm the visit code and bids before selling."}
 
 
@@ -361,7 +367,8 @@ def include_gift_check(suggestions: list[dict], bag_sale: dict | None, shopping:
 
 async def planet_bag_sale(records: list[dict], role: dict, shop: dict, board: dict, keep: dict | None,
                           crafts_by_recipe: recipes.CraftingList | None, language: str, limit: int, *,
-                          gift_times: dict[str, datetime], gift_plan: dict | None = None, target_dough: int | None = None) -> dict:
+                          gift_times: dict[str, datetime], gift_plan: dict | None = None, target_dough: int | None = None,
+                          travel: SaleTravel = SaleTravel()) -> dict:
     """Reserve from the same bag snapshot used to price this planet’s remaining stacks."""
     context = {"role": role}
     reserves = dict(keep or {})
@@ -382,14 +389,14 @@ async def planet_bag_sale(records: list[dict], role: dict, shop: dict, board: di
                                      "source": crafting["source"], "records_used": stock["records_used"]}
         for item, amount in ingredients.items():
             reserves[item] = max(reserves.get(item, 0), gifts.get(item, 0) + amount)
-    result = await recorded_sale(records, shop, board, reserves, language, limit, target_dough=target_dough)
+    result = await recorded_sale(records, shop, board, reserves, language, limit, target_dough=target_dough, travel=travel)
     if result.get("sale") and (check := gift_recount(result["stacks"], gift_times)):
         context["recount_before_sale"] = check
     return {**result, **context}
 
 
 async def recorded_sale(records: list[dict], shop: dict, board: dict, keep: dict, language: str, limit: int, *,
-                        target_dough: int | None = None) -> dict:
+                        target_dough: int | None = None, travel: SaleTravel = SaleTravel()) -> dict:
     """Match recorded quantities to the exact published harvest grade before pricing the surplus."""
     candidates = [r for r in records if r["item_id"].startswith(("crop.", "forage.")) and r["quantity"] > 0]
     result = {"source": "player-recorded bag and Starmigo Greenmarket", "stacks": [], "currency": "Dough",
@@ -428,7 +435,7 @@ async def recorded_sale(records: list[dict], shop: dict, board: dict, keep: dict
         if quantity == 0:
             row["status"] = "reserved"
             continue
-        quote = crop_quotes(shop, board, item_id)
+        quote = crop_quotes(shop, board, item_id, travel)
         home = quote.get("home_unit_bid")
         row.update(home_unit_bid=home, home_proceeds=home * quantity if home is not None else None,
                    conflicting_home_bids=quote.get("conflicting_home_bids", []))
@@ -439,4 +446,5 @@ async def recorded_sale(records: list[dict], shop: dict, board: dict, keep: dict
         offered.append(HarvestStack(crop=item_id, quantity=quantity))
     if not offered:
         return {**result, "status": "no_priced_surplus"}
-    return {**result, "status": "priced_surplus", "sale": harvest_sale(shop, board, offered, limit, target_dough=target_dough)}
+    return {**result, "status": "priced_surplus",
+            "sale": harvest_sale(shop, board, offered, limit, target_dough=target_dough, travel=travel)}

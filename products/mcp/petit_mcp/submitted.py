@@ -8,7 +8,7 @@ from pydantic import AwareDatetime, BaseModel, Field, PastDatetime, StrictBool, 
 from .progress import CATEGORY_NAMES, ReadingSource
 from .collection import Name
 from .ingredients import PlanetRole as Role
-from .market import crop_quotes, watch_result
+from .market import SaleTravel, crop_quotes, watch_result
 
 Count = Annotated[int, Field(ge=0)]
 ShopLabel = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")]
@@ -90,7 +90,7 @@ def workspace_market_inputs(home_at: datetime | None, home_facts: dict | None, p
 
 
 def workspace_watch_results(label: str, targets: list[dict], home_at: datetime | None, home_facts: dict | None,
-                            pair: SubmittedBoard | None) -> list[dict]:
+                            pair: SubmittedBoard | None, travel: SaleTravel = SaleTravel()) -> list[dict]:
     """Use the newest home observation. Only its explicitly paired board can supply visiting bids."""
     shop, board = workspace_market_inputs(home_at, home_facts, pair)
     same_visit_time = bool(pair and home_at == pair.home_observed_at)
@@ -107,7 +107,7 @@ def workspace_watch_results(label: str, targets: list[dict], home_at: datetime |
                 results.append({**evidence, **target, "status": "needs_bid_confirmation",
                                 "reason": "The shared home and paired readings disagree at the same time."})
                 continue
-        results.append({**evidence, **watch_result(target, shop, board)})
+        results.append({**evidence, **watch_result(target, shop, board, travel)})
     return results
 
 

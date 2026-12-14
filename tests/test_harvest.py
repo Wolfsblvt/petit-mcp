@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from petit_mcp import play, server
 from petit_mcp.harvest import HarvestStack, harvest_sale, recorded_sale
-from petit_mcp.market import watch_result
+from petit_mcp.market import SaleTravel, watch_result
 
 
 class HarvestSales(unittest.TestCase):
@@ -29,6 +29,27 @@ class HarvestSales(unittest.TestCase):
 
     def plan(self, *stacks):
         return harvest_sale(self.shop, self.board, [HarvestStack(crop=k, quantity=v) for k, v in stacks], 5)
+
+    def test_home_and_skipped_buyers_apply_to_sales_and_watches_without_changing_the_board(self):
+        stacks = [HarvestStack(crop="Wheat", quantity=6)]
+        watch = {"crop": "Wheat", "minimum_unit_bid": 6}
+        skipped = SaleTravel(skipped=frozenset({"Garden"}))
+        # Uncoded listings are only useful to price watches. Exercise the reachable buyers here.
+        self.board["facts"]["entries"] = [row for row in self.board["facts"]["entries"] if row["visit_code"]]
+        result = harvest_sale(self.shop, self.board, stacks, 1, target_dough=16, travel=skipped)
+        self.assertEqual(result["target_sale"]["visit_code"], "Hill")
+        self.assertEqual(watch_result(watch, self.shop, self.board, skipped)["visit_code"], "Hill")
+        self.assertEqual(watch_result(watch, self.shop, self.board)["visit_code"], "Garden")
+        home = SaleTravel(home_only=True)
+        self.assertNotEqual(watch_result(watch, self.shop, self.board, home)["status"], "target_met")
+        alone = harvest_sale(self.shop, {}, stacks, 1, target_dough=16, travel=home)
+        self.assertEqual(alone["target_sale"]["units"], 4)
+        self.assertIsNone(alone["board_observed_at"])
+        self.assertEqual(alone["complete_trips"], [])
+        self.offer("Garden", 3, 10, name="Wheat")
+        self.assertEqual(harvest_sale(self.shop, self.board, stacks, 1, travel=skipped)["status"], "choose_crop_id")
+        self.shop["crop_period_expired"] = True
+        self.assertEqual(harvest_sale(self.shop, {}, stacks, 1, travel=home)["status"], "needs_fresh_prices")
 
     def test_compare_one_real_destination_at_a_time_and_sell_remainder_at_home(self):
         plan = self.plan(("Wheat", 2), ("Corn", 3))

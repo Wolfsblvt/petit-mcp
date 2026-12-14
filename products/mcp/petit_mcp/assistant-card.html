@@ -578,6 +578,8 @@
         const reserved = new Set(args.reserve_goal_ids);
         const crafts = data?.crafts_before_sale ?? {};
         const confirmed = data?.recorded_harvest?.goal_crafts?.filter(goal => goal.reserve_for_later) ?? [];
+        const skippedBuyers = new Set(args.skip_buyer_codes ?? []);
+        const returnedBuyers = data?.skip_buyer_codes ?? [];
         if (message.error || message.result?.isError || !data ||
             Object.keys(crafts).length !== Object.keys(args.crafts_before_sale ?? {}).length ||
             Object.entries(crafts).some(([slug, n]) => args.crafts_before_sale?.[slug] !== n) ||
@@ -590,6 +592,9 @@
             (args.collection_focus && data.session_settings?.collection_focus !== args.collection_focus) ||
             (toolName === "what_should_i_do_next" && (data.first_choice?.goal_id ?? null) !== (args.first_goal_id ?? null)) ||
             (toolName === "what_should_i_do_next" && (data.target_dough ?? null) !== (args.target_dough ?? null)) ||
+            Boolean(data.home_only) !== Boolean(args.home_only) ||
+            !Array.isArray(returnedBuyers) || returnedBuyers.length !== skippedBuyers.size ||
+            returnedBuyers.some(code => !skippedBuyers.has(code)) ||
             (args.visit_estimates && (!data.visit_estimates || !matchesEstimates(data, args.visit_estimates))) ||
             (args.skip_goal_ids && (!Array.isArray(data.skipped_goals) ||
               data.skipped_goals.some(goal => !args.skip_goal_ids.includes(goal.goal_id)) ||
@@ -653,6 +658,12 @@
         if (Object.hasOwn(args, "target_dough")) {
           selection.target_dough = args.target_dough;
           labels.push(args.target_dough ? "raise " + args.target_dough + " Dough" : "compare the full harvest");
+        }
+        if (Object.hasOwn(args, "home_only") || args.skip_buyer_codes) {
+          selection.home_only = Boolean(args.home_only);
+          selection.skip_buyer_codes = returnedBuyers;
+          if (args.home_only) labels.push("home bids only this visit");
+          else labels.push(returnedBuyers.length ? "skip buyers " + returnedBuyers.join(", ") : "compare all buyers");
         }
         if (Object.hasOwn(args, "first_goal_id")) {
           selection.first_goal_id = args.first_goal_id;

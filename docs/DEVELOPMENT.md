@@ -73,6 +73,8 @@ With a saved Starmigo shop and crop board from the same visit, add the stacks yo
 
 During an interactive visit, enter `harvest Wheat 2, Turnip 8` to set or replace the entire list. A replacement keeps your Dough target. Use `harvest off` to clear both before pricing your recorded bag. To switch from a bag sale to explicit stacks, use `sell off` in the kitchen first. That clears this visit’s packing list and target. Neither action changes saved counts.
 
+For one visit, type `stay home` to use only current home bids, or `skip buyer Sample Hill` to leave out that exact Star Code. Repeat with another code if needed. Type `buyers` to consider everyone again. From the command line, use `--home-only` or repeat `--skip-buyer CODE`. These choices apply to harvest estimates, pricing surplus after packing and price watch suggestions. They leave the saved watches and counts unchanged.
+
 If you only need 50 Dough, add `--target-dough 50` to a harvest or recorded bag sale. In an interactive plan, type `raise 50` to change the amount or `raise off` to return to the full harvest. The planner uses the fewest priced units it can, preferring home on a tie. If the target is out of reach, it shows the shortfall.
 
 On the interactive play card, choose **Compare a harvest** or **Edit harvest stacks**. Enter the crops you want to sell and their quantities. Select the market ID if two grades share a name. Set units to zero to leave a stack out. Removing every stack clears the sale and its target. The card sends your changes to the assistant when you choose **Price harvest**. A recorded bag sale uses its own packing controls instead.
