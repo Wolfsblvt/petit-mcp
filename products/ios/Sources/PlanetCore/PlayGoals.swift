@@ -48,6 +48,16 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
 
     public var marketIDs: [String: String]? { giftVisit?.marketIDs ?? recipe?.marketIDs }
 
+    /// Keep a saved recipe or gift recognizable even after the player renames the goal.
+    public var savedPlanDetail: String? {
+        if let gift = giftVisit {
+            let item = gift.giftName == gift.giftID ? gift.giftID : "\(gift.giftName) [\(gift.giftID)]"
+            return "Gift for \(gift.neighborName) · " + item
+        }
+        guard let recipe, title != recipe.defaultGoalTitle, title != recipe.title else { return nil }
+        return "Recipe · " + recipe.title
+    }
+
     /// Show why a recipe surfaced without claiming the player needs this particular substitute.
     public func ingredientMatch(_ query: String) -> String? {
         let words = query.split(whereSeparator: \.isWhitespace).map(String.init)

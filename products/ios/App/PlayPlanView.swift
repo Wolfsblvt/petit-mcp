@@ -57,6 +57,9 @@ struct PlayPlanView: View {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(recent.title).font(.headline)
                                 Text(bookmark.text)
+                                if let detail = recent.savedPlanDetail {
+                                    Text(detail).font(.footnote).foregroundStyle(.secondary)
+                                }
                                 if scope.role != nil, let step = plan.packingStep(for: recent.id) {
                                     Text("For this goal alone: " + step).font(.callout)
                                 }
@@ -177,6 +180,9 @@ struct GoalSummary: View {
     var body: some View {
         VStack(alignment: .leading) {
             Text(goal.title)
+            if let detail = goal.savedPlanDetail {
+                Text(detail).font(.footnote).foregroundStyle(.secondary)
+            }
             if let match = goal.ingredientMatch(search) {
                 Text(match).font(.footnote).foregroundStyle(.secondary)
             }

@@ -783,10 +783,8 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.textFields["Units of Turnip"].exists, app.debugDescription)
         XCTAssertTrue(save.isHittable, app.debugDescription)
         save.tap()
-        let record = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
-                                                       "12 units", "confirmed screenshot")).firstMatch
-        XCTAssertTrue(record.waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "sample-turnip")).firstMatch.exists)
+        assertSampleWheatCount(in: app)
+        XCTAssertFalse(app.buttons["bag-crop-sample-turnip"].exists)
     }
 
     func testConfirmScreenshotCountForChosenGrade() {
@@ -801,9 +799,15 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Choose from shop"].tap()
         app.buttons["shop-grade-sample-wheat"].tap()
         readSampleStack(in: app)
-        let record = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
-                                                       "12 units", "confirmed screenshot")).firstMatch
-        XCTAssertTrue(record.waitForExistence(timeout: 5))
+        assertSampleWheatCount(in: app)
+    }
+
+    private func assertSampleWheatCount(in app: XCUIApplication) {
+        let record = app.buttons["bag-crop-sample-wheat"]
+        guard record.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        let label = record.label
+        XCTAssertTrue(label.contains("12 units"), label)
+        XCTAssertTrue(label.contains("confirmed screenshot"), label)
     }
 
     private func readSampleStack(in app: XCUIApplication) {
@@ -818,6 +822,7 @@ final class JournalNavigationTests: XCTestCase {
         use.tap()
         XCTAssertEqual(app.textFields["Units counted"].value as? String, "12")
         app.buttons["Save"].tap()
+        XCTAssertTrue(app.textFields["Units counted"].waitForNonExistence(timeout: 10), app.debugDescription)
     }
 
     func testCompareSampleHomeBidsWithoutBuyerListings() {
@@ -1249,12 +1254,22 @@ final class JournalNavigationTests: XCTestCase {
         mark.tap()
         mark.typeText("Find the lamp")
         app.buttons["Save"].tap()
+        XCTAssertTrue(title.waitForNonExistence(timeout: 10), app.debugDescription)
         let latest = app.buttons["latest-bookmark"]
         XCTAssertTrue(latest.waitForExistence(timeout: 10))
+        XCTAssertTrue(latest.label.contains("Find the lamp"), latest.label)
         latest.tap()
-        let pause = app.buttons["Put away"]
-        XCTAssertTrue(pause.waitForExistence(timeout: 10))
-        pause.tap()
+
+        func toggleSavedGoal(_ action: String) {
+            XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertEqual(title.value as? String, "Reading corner")
+            XCTAssertEqual(mark.value as? String, "Find the lamp")
+            let button = app.buttons[action]
+            for _ in 0..<2 where !button.isHittable { app.swipeUp() }
+            XCTAssertTrue(button.isHittable, app.debugDescription)
+            button.tap()
+        }
+        toggleSavedGoal("Put away")
         XCTAssertTrue(app.buttons["Bring back"].waitForExistence(timeout: 5))
         app.buttons["Save"].tap()
         XCTAssertTrue(title.waitForNonExistence(timeout: 10))
@@ -1262,11 +1277,10 @@ final class JournalNavigationTests: XCTestCase {
         let saved = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Reading corner")).firstMatch
         XCTAssertTrue(saved.waitForExistence(timeout: 10))
         saved.tap()
-        let resume = app.buttons["Bring back"]
-        XCTAssertTrue(resume.waitForExistence(timeout: 10))
-        resume.tap()
-        XCTAssertTrue(pause.waitForExistence(timeout: 5))
+        toggleSavedGoal("Bring back")
+        XCTAssertTrue(app.buttons["Put away"].waitForExistence(timeout: 5))
         app.buttons["Save"].tap()
+        XCTAssertTrue(title.waitForNonExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(latest.waitForExistence(timeout: 10))
         XCTAssertTrue(latest.label.contains("Find the lamp"), latest.label)
     }
@@ -1300,6 +1314,7 @@ final class JournalNavigationTests: XCTestCase {
         let latest = app.buttons["latest-bookmark"]
         XCTAssertTrue(latest.waitForExistence(timeout: 10))
         XCTAssertTrue(latest.label.contains("Bake by the pond"), latest.label)
+        XCTAssertTrue(latest.label.contains("Recipe · Sample Garden Loaf"), latest.label)
         XCTAssertTrue(latest.label.contains("Check your bag for Wheat"), latest.label)
         let shortcut = app.buttons["bookmark-bag"]
         XCTAssertTrue(shortcut.waitForExistence(timeout: 10))

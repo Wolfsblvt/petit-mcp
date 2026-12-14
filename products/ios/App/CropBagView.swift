@@ -53,6 +53,7 @@ struct CropBagView: View {
                                 Text("\(crop.itemID) · \(crop.sourceLabel) · \(crop.observedAt.formatted())").font(.caption).foregroundStyle(.secondary)
                             }
                         }
+                        .accessibilityIdentifier("bag-crop-\(crop.itemID)")
                     }
                 } header: { Text("Counts you reported") } footer: {
                     if let role = scope.role { Text("Planet \(role.uid) · \(role.server)") }

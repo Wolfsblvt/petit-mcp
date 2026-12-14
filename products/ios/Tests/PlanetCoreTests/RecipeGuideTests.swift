@@ -431,6 +431,10 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(both.nextAction.contains("1 unfilled"), both.report)
         let shared = try await session.reply("list_play_goals", goalQuery: "crop.001")
         XCTAssertNil(shared.goal)
+        XCTAssertNil(food.savedPlanDetail)
+        var renamed = gift
+        renamed.title = "Tea at dawn"
+        XCTAssertEqual(renamed.savedPlanDetail, "Gift for Orchard Friend · Prize Pear [crop.001]")
         XCTAssertTrue(shared.text.contains("One bag for 2 matching goals"), shared.text)
         XCTAssertTrue(shared.text.contains("1 unfilled"), shared.text)
         XCTAssertTrue(shared.text.contains("Pear [crop.001] as an option for 2 × Fruit"), shared.text)
@@ -780,7 +784,9 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertEqual(plan.goals.count, 1)
         var saved = try XCTUnwrap(plan.latestOpenBookmark)
         XCTAssertEqual(saved.recipe?.title, "Garden Bench")
+        XCTAssertEqual(plan.findGoals("pond seat bench").first?.savedPlanDetail, "Recipe · Garden Bench")
         saved.recipe = nil
+        XCTAssertNil(saved.savedPlanDetail)
         XCTAssertEqual(saved, idea)
         let offline = try await LocalPlanetSession.open(in: scope, readings: [], goals: reopened)
         let hit = try await offline.reply("list_play_goals", goalQuery: "pond seat bench")
