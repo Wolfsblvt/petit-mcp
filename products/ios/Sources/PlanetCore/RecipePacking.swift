@@ -113,7 +113,7 @@ extension PlayAgenda {
 extension PlayGoals {
     /// Share one bag across a search result without changing which goals are scheduled.
     public func packingForMatches(_ matches: [PlayGoal]) -> (goals: [PlayGoal], step: String)? {
-        let open = matches.filter { !$0.completed && ($0.recipe != nil || $0.giftVisit != nil) }
+        let open = matches.filter { $0.isOpen && ($0.recipe != nil || $0.giftVisit != nil) }
         guard open.count > 1 else { return nil }
         let orders = open.filter { $0.recipe != nil }.map { ($0.id, 1) }
         let gifts = open.filter { $0.giftVisit != nil }.map(\.id)
@@ -123,7 +123,7 @@ extension PlayGoals {
 
     /// What to check for one open goal, independent of the order or budget of a visit.
     public func packingStep(for goalID: UUID) -> String? {
-        guard let goal = goals.first(where: { $0.id == goalID && !$0.completed }) else { return nil }
+        guard let goal = goals.first(where: { $0.id == goalID && $0.isOpen }) else { return nil }
         if goal.giftVisit != nil { return packRecipes([], giftGoals: [goalID]).nextAction }
         guard goal.recipe != nil else { return nil }
         return packRecipes([(goalID, 1)]).nextAction
@@ -175,7 +175,7 @@ extension PlayGoals {
         }
         var gifts: [SavedGiftVisit] = []
         for id in giftGoals {
-            guard seen.insert(id).inserted, let gift = goals.first(where: { $0.id == id && !$0.completed })?.giftVisit else {
+            guard seen.insert(id).inserted, let gift = goals.first(where: { $0.id == id && $0.isOpen })?.giftVisit else {
                 return .unavailable("Choose each open gift visit once from this planet’s plan.")
             }
             gifts.append(gift)

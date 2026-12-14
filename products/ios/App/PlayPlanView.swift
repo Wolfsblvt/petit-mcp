@@ -36,7 +36,7 @@ struct PlayPlanView: View {
                         Text("One craft per recipe and one item per gift. Your visit stays the same.")
                     }
                 }
-                let open = matches.filter { !$0.completed }
+                let open = matches.filter { $0.isOpen }
                 goalSection("Open", open)
                 if open.count == 1, let goal = open.first, scope.role != nil,
                    let step = plan.packingStep(for: goal.id) {
@@ -47,6 +47,7 @@ struct PlayPlanView: View {
                             .accessibilityIdentifier("search-goal-bag")
                     }
                 }
+                goalSection("Put away", matches.filter(\.isPutAway))
                 goalSection("Completed", matches.filter(\.completed))
             } else if let plan {
                 let agenda = plan.agenda()
@@ -100,8 +101,9 @@ struct PlayPlanView: View {
                 goalSection("Outside this budget", agenda.outsideBudget)
                 if plan.minutes == nil {
                     let chosen = Set(agenda.selected.map(\.id))
-                    goalSection("Other open goals", plan.goals.filter { !$0.completed && !chosen.contains($0.id) })
+                    goalSection("Other open goals", plan.goals.filter { $0.isOpen && !chosen.contains($0.id) })
                 }
+                goalSection("Put away", plan.goals.filter(\.isPutAway))
                 goalSection("Completed", plan.goals.filter(\.completed))
                 if scope.role == nil && !openedFromAnswer {
                     NavigationLink("Chat about this plan") { PlanetChat(scope: scope, cards: [], goals: journal) }
@@ -169,10 +171,12 @@ struct PlayPlanView: View {
                         .contentShape(Rectangle())
                     }.buttonStyle(.plain)
                     .swipeActions {
-                        Button(goal.completed ? "Reopen" : "Finish") {
-                            Task {
-                                do { plan = try await journal.setCompleted(!goal.completed, id: goal.id, in: scope) }
-                                catch { self.error = "Couldn’t change this goal. Reopen the plan and try again." }
+                        if !goal.isPutAway {
+                            Button(goal.completed ? "Reopen" : "Finish") {
+                                Task {
+                                    do { plan = try await journal.setCompleted(!goal.completed, id: goal.id, in: scope) }
+                                    catch { self.error = "Couldn’t change this goal. Reopen the plan and try again." }
+                                }
                             }
                         }
                     }
@@ -250,7 +254,9 @@ private struct PlayPlanFiles: View {
                     }
                     if !preview.incoming.goals.isEmpty {
                         DisclosureGroup("Goals in this file") {
-                            ForEach(preview.incoming.goals) { goal in Text(goal.title) }
+                            ForEach(preview.incoming.goals) { goal in
+                                Text(goal.isPutAway ? goal.title + " · Put away" : goal.title)
+                            }
                         }
                     }
                     Text("Restoring replaces this plan with the saved version, including its time budget and collection focus.")
@@ -375,6 +381,7 @@ struct PlayGoalEditor: View {
     @State private var note: String
     @State private var bookmark: String
     @State private var choosingRecipe = false
+    private let originallyPutAway: Bool
     private let originalRecipe: SavedRecipe?
     private let countsChanged: ((PlayGoals) -> Void)?
     @State private var saving = false
@@ -392,6 +399,7 @@ struct PlayGoalEditor: View {
          countsChanged: ((PlayGoals) -> Void)? = nil,
          save: @escaping (PlayGoal) async throws -> Void, delete: @escaping () async throws -> Void) {
         _goal = State(initialValue: goal)
+        originallyPutAway = goal.isPutAway
         originalRecipe = goal.recipe
         self.countsChanged = countsChanged
         _note = State(initialValue: goal.note ?? "")
@@ -415,7 +423,26 @@ struct PlayGoalEditor: View {
                 TextField("Estimated minutes (optional)", text: $estimate).keyboardType(.numberPad)
                 TextField("Note for this goal", text: $note, axis: .vertical)
                     .accessibilityIdentifier("play-goal-note")
-                Toggle("Completed", isOn: $goal.completed)
+                if !goal.isPutAway {
+                    Toggle("Completed", isOn: $goal.completed)
+                }
+                if existing && !goal.completed {
+                    Section {
+                        Button(goal.isPutAway ? "Bring back" : "Put away") { goal.isPutAway.toggle() }
+                    } footer: {
+                        if goal.isPutAway {
+                            if goal.recipe != nil || goal.giftVisit != nil {
+                                Text("Save to stop planning and packing for this goal. Its supplies may appear as surplus to sell. Bag counts stay the same.")
+                            } else {
+                                Text("Save to leave this goal out of visits. You can still find it in your plan and search.")
+                            }
+                        } else if originallyPutAway {
+                            Text("Save to include this goal in visits and packing again.")
+                        } else {
+                            Text("Put this goal away until you want it again. To skip just one visit, use First move.")
+                        }
+                    }
+                }
                 if let sighting = goal.sighting {
                     Section("Saved sighting") {
                         Text(sighting.clues)
@@ -433,7 +460,7 @@ struct PlayGoalEditor: View {
                         LabeledContent("Bring", value: visit.giftName)
                         LabeledContent("Catalogue reaction", value: visit.reaction.rawValue)
                         Text("Saved " + visit.savedAt.formatted()).font(.footnote).foregroundStyle(.secondary)
-                        if scope.role != nil && !goal.completed {
+                        if scope.role != nil && goal.isOpen && !originallyPutAway {
                             GoalBagLink(goal: goal, journal: journal, scope: scope, sample: sample, countsChanged: countsChanged)
                         }
                         if let source = visit.source { Link("View on Miracle Parade", destination: source) }
@@ -443,7 +470,7 @@ struct PlayGoalEditor: View {
                 if let recipe = goal.recipe {
                     Section(originalRecipe == recipe ? "Saved recipe" : "Recipe for this goal") {
                         Text(recipe.title).font(.headline)
-                        if originalRecipe == recipe, scope.role != nil {
+                        if originalRecipe == recipe, scope.role != nil, !goal.isPutAway, !originallyPutAway {
                             GoalBagLink(goal: goal, journal: journal, scope: scope, sample: sample, countsChanged: countsChanged)
                                 .accessibilityIdentifier("editor-recipe-bag")
                         }

@@ -3,6 +3,38 @@ import PlanetCore
 import XCTest
 
 final class PlayGoalTests: XCTestCase {
+    func testPutAwaySurvivesTransferWithoutFinishingOrPromotingTheIdea() async throws {
+        let journal = PlayGoalJournal()
+        let idea = try await journal.change(.save, title: "Pear tree", priority: 5, minutes: 8,
+                                            note: "Reading corner", bookmark: "Look for a lamp", in: .personal)
+        let other = try await journal.change(.save, title: "Fish", minutes: 2, in: .personal)
+        let paused = try await journal.change(.pause, title: idea.title, in: .personal)
+        XCTAssertTrue(paused.isPutAway)
+        XCTAssertFalse(paused.completed)
+        let bytes = try await journal.exportPlan(in: .personal)
+        let destination = PlayGoalJournal()
+        let preview = try await destination.previewPlan(bytes, in: .personal)
+        _ = try await destination.restore(preview)
+        let plan = try await destination.read(.personal)
+        XCTAssertEqual(plan.findGoals("pear corner lamp"), [paused])
+        XCTAssertNil(plan.latestOpenBookmark)
+        let visit = plan.forVisit(estimates: [idea.id: 1])
+        XCTAssertEqual(visit.goals, plan.goals)
+        XCTAssertEqual(visit.agenda(firstGoalID: idea.id).selected, [other])
+        XCTAssertTrue(visit.agenda(skipping: [idea.id]).skipped.isEmpty)
+        XCTAssertNil(visit.bookmarkOffer(in: visit.agenda()))
+        let restored = try await destination.change(.reopen, title: idea.title, in: .personal)
+        XCTAssertEqual(restored, idea)
+        let reopened = try await destination.read(.personal)
+        XCTAssertEqual(reopened.agenda().selected, [idea, other])
+        let conflict = String(decoding: bytes, as: UTF8.self)
+            .replacingOccurrences(of: #""completed":false"#, with: #""completed":true"#)
+        do {
+            _ = try await destination.previewPlan(Data(conflict.utf8), in: .personal)
+            XCTFail("A transfer cannot both complete and put away the same goal")
+        } catch PlayPlanFileError.unreadable {}
+    }
+
     func testSavedSightingSurvivesTransferAndChangingTheBookmark() async throws {
         let report = CreatureGuide.Sighting(habitat: "InlandRiver", shadow: .small,
             conditions: .init(season: .spring, weather: .rain, hour: 0, biome: .hexia))

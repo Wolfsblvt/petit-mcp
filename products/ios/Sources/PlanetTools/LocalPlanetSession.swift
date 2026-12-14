@@ -361,7 +361,7 @@ public struct LocalPlanetSession: Sendable {
     static func firstGoal(_ value: Value?, in plan: PlayGoals) throws -> UUID? {
         guard let value else { return nil }
         guard case .string(let key) = value, let id = UUID(uuidString: key),
-              plan.goals.contains(where: { $0.id == id && !$0.completed }) else {
+              plan.goals.contains(where: { $0.id == id && $0.isOpen }) else {
             throw MCPError.invalidParams("Choose an open first goal from list_play_goals.")
         }
         return id
@@ -382,7 +382,7 @@ public struct LocalPlanetSession: Sendable {
         guard case .object(let values) = estimates else {
             throw MCPError.invalidParams("Supply minutes by open goal ID.")
         }
-        let open = Set(plan.goals.filter { !$0.completed }.map(\.id))
+        let open = Set(plan.goals.filter { $0.isOpen }.map(\.id))
         var durations: [UUID: Int] = [:]
         for (key, value) in values {
             guard let id = UUID(uuidString: key), open.contains(id), durations[id] == nil,
@@ -397,7 +397,7 @@ public struct LocalPlanetSession: Sendable {
     static func openGoalIDs(_ value: Value?, in plan: PlayGoals) throws -> Set<UUID> {
         guard let value else { return [] }
         guard case .array(let values) = value else { throw MCPError.invalidParams("Supply a list of goal IDs.") }
-        let open = Set(plan.goals.filter { !$0.completed }.map(\.id))
+        let open = Set(plan.goals.filter { $0.isOpen }.map(\.id))
         return try Set(values.map { value -> UUID in
             guard case .string(let text) = value, let id = UUID(uuidString: text), open.contains(id) else {
                 throw MCPError.invalidParams("Use open goal IDs from list_play_goals for this visit.")

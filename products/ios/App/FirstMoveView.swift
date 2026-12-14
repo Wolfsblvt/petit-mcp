@@ -16,7 +16,7 @@ struct VisitQuestion {
          firstGoalID: UUID?, collectionFocus: CollectionFocus?, reserving reserved: Set<UUID>) {
         self.minutes = minutes ?? plan.minutes
         self.collectionFocus = collectionFocus
-        let open = plan.goals.filter { !$0.completed }
+        let open = plan.goals.filter { $0.isOpen }
         let deferred = open.filter { ids.contains($0.id) }
         skipped = deferred.map { $0.id.uuidString }
         let held = plan.openPackingGoals.filter { reserved.contains($0.id) }
@@ -190,7 +190,7 @@ private struct FirstMoveDetails<Controls: View>: View {
     }
 
     @ViewBuilder private func firstChoice(in visit: PlayGoals, agenda: PlayAgenda) -> some View {
-        let open = visit.goals.filter { !$0.completed }
+        let open = visit.goals.filter { $0.isOpen }
         let preferred = open.first { $0.id == firstGoalID }
         if open.count > 1 || preferred != nil {
             DisclosureGroup(isExpanded: $choosingFirst) {
@@ -366,7 +366,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                         .disabled(updating)
                     }
                     collectionChoice(in: saved)
-                    if saved.plan.checklist == nil && saved.plan.goals.allSatisfy(\.completed) {
+                    if saved.plan.checklist == nil && !saved.plan.goals.contains(where: \.isOpen) {
                         NavigationLink("Match daily tasks") {
                             DailyGuideView(journal: goals, scope: saved.scope, sample: sample, sharedOnly: true)
                         }
@@ -491,6 +491,14 @@ private struct FirstMoveDetails<Controls: View>: View {
             List {
                 controls()
                 suggestions(at: context.date, visit: visit, agenda: agenda)
+            }
+        }
+        .onChange(of: saved?.plan.goals.filter(\.isPutAway).map(\.id)) { paused in
+            guard let paused else { return }
+            skipped.subtract(paused)
+            for id in paused {
+                estimates[id] = nil
+                if firstGoalID == id { firstGoalID = nil }
             }
         }
         .onChange(of: saved?.plan.openPackingGoals.map(\.id)) { open in

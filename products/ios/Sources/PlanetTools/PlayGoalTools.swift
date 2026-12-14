@@ -21,15 +21,15 @@ enum PlayGoalTools {
                               annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false))
 
     static let list = Tool(name: "list_play_goals", title: "Which goals have I saved?",
-                           description: "Recall where the player left off. Find open and completed goals in this plan with IDs, notes and estimates, newest bookmarks first. Use plan_play_session for visit order.",
+                           description: "Recall where the player left off. Find open, put-away and completed goals in this plan with IDs, notes and estimates, newest bookmarks first. Use plan_play_session for visit order.",
                            inputSchema: ["type": "object", "additionalProperties": false, "properties": [
                                "query": ["type": "string", "description": "Words from a title, bookmark, sighting, note, recipe, ingredient, gift or Neighbor, or an exact catalogue item ID. Omit to list all goals."]
                            ]],
                            annotations: .init(readOnlyHint: true, openWorldHint: false))
     static let change = Tool(name: "change_play_goal", title: "Change a play goal",
-                             description: "Save, finish or reopen a goal in the current plan when the player asks. A unique title identifies an existing goal. For a rename or duplicate titles, specify its ID from list_play_goals. Omitted estimates and priorities are preserved.",
+                             description: "Save, pause, finish or reopen a goal when requested. Pause puts an open goal away until reopened, removing it from visits and packing. For just this visit use plan_play_session. A unique title identifies an existing goal. For a rename or duplicate titles, specify its ID from list_play_goals. Omitted estimates and priorities are preserved.",
                              inputSchema: ["type": "object", "additionalProperties": false, "required": ["action", "title"], "properties": [
-                                "action": ["type": "string", "enum": ["save", "finish", "reopen"]],
+                                "action": ["type": "string", "enum": ["save", "pause", "finish", "reopen"]],
                                 "title": ["type": "string", "minLength": 1],
                                 "goal_id": ["type": "string", "format": "uuid"],
                                 "note": ["type": "string", "description": "On save, set the player's note. Omit to keep the existing note. An empty string clears it."],
@@ -91,7 +91,7 @@ enum PlayGoalTools {
         var text = matches.map { goal in
             describe(goal) + (goal.ingredientMatch(query).map { "\n" + $0 } ?? "")
         }.joined(separator: "\n")
-        let open = matches.filter { !$0.completed }
+        let open = matches.filter { $0.isOpen }
         if onPlanet, open.count == 1, let goal = open.first, let step = plan.packingStep(for: goal.id) {
             text += (single == nil ? "\nOnly open match · “\(goal.title)”\n" : "\nFor this goal alone: ") + step
         } else if onPlanet, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -114,7 +114,7 @@ enum PlayGoalTools {
 
     static func describe(_ goal: PlayGoal) -> String {
         let estimate = goal.minutes.map { "\($0) min" } ?? "no estimate"
-        let status = goal.completed ? "completed" : "open"
+        let status = goal.isPutAway ? "put away · excluded from visits and packing" : (goal.completed ? "completed" : "open")
         let dish = goal.recipe.map { " · saved recipe: " + $0.title } ?? ""
         let gift = goal.giftVisit.map { "\n\($0.packingNote) Gift item ID \($0.giftID). Saved \($0.savedAt.ISO8601Format()) from \($0.source?.absoluteString ?? "Sample planet")" } ?? ""
         return "\(goal.title) · \(status) · priority \(goal.priority)/5 · \(estimate) · ID \(goal.id.uuidString)" + dish + gift + playerNotes(goal)
@@ -125,7 +125,7 @@ enum PlayGoalTools {
         guard arguments.keys.allSatisfy(fields.contains),
               case .string(let verb) = arguments["action"], let action = PlayGoalChange(rawValue: verb),
               case .string(let title) = arguments["title"] else {
-            throw MCPError.invalidParams("Supply a goal title and a save, finish or reopen action.")
+            throw MCPError.invalidParams("Supply a goal title and a save, pause, finish or reopen action.")
         }
         var id: UUID?
         if let value = arguments["goal_id"] {
@@ -161,7 +161,7 @@ enum PlayGoalTools {
         } catch PlayGoalJournal.InputError.missingGoal {
             throw MCPError.invalidParams("This plan has no matching goal. List its goals to choose one.")
         } catch PlayGoalJournal.InputError.invalidGoal {
-            throw MCPError.invalidParams("Save needs a title, optional priority 1–5 and optional estimate 1–1440. Finish and reopen only need the matching goal.")
+            throw MCPError.invalidParams("Save needs a title, optional priority 1–5 and optional estimate 1–1440. Pause an unfinished goal to put it away. Pause, finish and reopen only need the matching goal.")
         }
     }
 }

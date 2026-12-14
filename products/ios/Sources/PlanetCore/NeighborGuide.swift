@@ -202,7 +202,7 @@ public struct NeighborGuide: Sendable {
                     let neighbor = Neighbor(id: row.id, slug: row.slug, name: row.name)
                     // A display name and its catalogue alias can point at the same birthday.
                     guard !occasions.contains(where: { $0.id == neighbor.id }) else { continue }
-                    let gifts = plan.goals.filter { !$0.completed && $0.giftVisit?.neighborSlug == row.slug }
+                    let gifts = plan.goals.filter { $0.isOpen && $0.giftVisit?.neighborSlug == row.slug }
                     if gifts.count > 1 {
                         gaps.append(name + " · several open gift plans. Choose one before packing.")
                     }

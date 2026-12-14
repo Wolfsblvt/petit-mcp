@@ -18,9 +18,18 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     public private(set) var bookmark: Bookmark?
     public var priority: Int
     public var minutes: Int?
+    // Absent in older plans. A put-away goal stays searchable without using time or supplies.
+    private var paused: Bool?
+    public var isPutAway: Bool {
+        get { paused == true }
+        set { paused = newValue && !completed ? true : nil }
+    }
+    public var isOpen: Bool { !completed && !isPutAway }
+
     public var completed: Bool {
         didSet {
             if oldValue != completed {
+                paused = nil
                 packingFinishedAt = completed && (recipe != nil || giftVisit != nil) ? .now : nil
             }
         }
@@ -87,7 +96,7 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-public enum PlayGoalChange: String, Sendable { case save, finish, reopen }
+public enum PlayGoalChange: String, Sendable { case save, pause, finish, reopen }
 
 public struct PlayAgenda: Sendable {
     public let selected: [PlayGoal]
@@ -204,13 +213,13 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     }
 
     public var latestOpenBookmark: PlayGoal? {
-        findGoals().first { $0.bookmark != nil && !$0.completed }
+        findGoals().first { $0.bookmark != nil && $0.isOpen }
     }
 
     /// Offer a return to the newest open bookmark without overriding the player's visit choices.
     public func bookmarkOffer(in agenda: PlayAgenda, preferring first: UUID? = nil)
         -> (goal: PlayGoal, bookmark: PlayGoal.Bookmark, preview: String, needsTime: Bool)? {
-        guard !goals.contains(where: { $0.id == first && !$0.completed }),
+        guard !goals.contains(where: { $0.id == first && $0.isOpen }),
               let goal = latestOpenBookmark, let bookmark = goal.bookmark,
               agenda.selected.first?.id != goal.id,
               !agenda.skipped.contains(where: { $0.id == goal.id }),
@@ -223,7 +232,7 @@ public struct PlayGoals: Codable, Equatable, Sendable {
     public func forVisit(estimates: [UUID: Int]) -> Self {
         guard !estimates.isEmpty else { return self }
         var visit = self
-        for index in goals.indices where !goals[index].completed {
+        for index in goals.indices where goals[index].isOpen {
             if let value = estimates[goals[index].id], (1...1440).contains(value) {
                 visit.goals[index].minutes = value
             }
@@ -257,7 +266,7 @@ public struct PlayGoals: Codable, Equatable, Sendable {
 
     private func schedule(budget: Int?, skipping ids: Set<UUID>, firstGoalID: UUID?,
                           includeExtensions: Bool = true) -> PlayAgenda {
-        let open = goals.filter { !$0.completed }
+        let open = goals.filter { $0.isOpen }
         let skipped = open.filter { ids.contains($0.id) }
         let ranked = open.filter { !ids.contains($0.id) }.sorted {
             if $0.id != $1.id && ($0.id == firstGoalID || $1.id == firstGoalID) { return $0.id == firstGoalID }
@@ -553,9 +562,11 @@ public actor PlayGoalJournal {
             if let note { goal.setNote(note) }
             if let bookmark { goal.setBookmark(bookmark) }
             if let recipe { goal.recipe = recipe.updating(goal.recipe) }
-        case .finish, .reopen:
+        case .finish, .pause, .reopen:
             guard priority == nil, minutes == nil, recipe == nil, note == nil, bookmark == nil else { throw InputError.invalidGoal }
+            if action == .pause && goal.completed { throw InputError.invalidGoal }
             goal.completed = action == .finish
+            goal.isPutAway = action == .pause
         }
         if goal != matches.first { try save(goal, in: scope) }
         return goal
@@ -589,6 +600,7 @@ public actor PlayGoalJournal {
     public func setCompleted(_ completed: Bool, id: UUID, in scope: PlayGoalScope) throws -> PlayGoals {
         try update(scope) { plan in
             guard let index = plan.goals.firstIndex(where: { $0.id == id }) else { throw InputError.missingGoal }
+            guard !plan.goals[index].isPutAway else { throw InputError.invalidGoal }
             plan.goals[index].completed = completed
         }
     }

@@ -72,6 +72,10 @@ With this journal included in chat, try “Where did I leave the reading corner?
 
 Open **Edit this plan** or **My play plan** to save goals with priorities from 1 to 5 and optional time estimates, then set **Time available**. Higher-priority goals get the first chance to fit. At the same priority, shorter estimates go first. A 10-minute goal in a 15-minute session leaves five minutes free. The plan shows goals that exceed the remaining time or need an estimate. Tap a goal to edit, finish, reopen or delete it. Your goals and saved budget survive restarting the app.
 
+If you’ve lost interest in an idea, tap the goal, choose **Put away**, then **Save**. It stays searchable with its notes, bookmark, recipe or gift. It drops out of visit suggestions and automatic packing until you open it under **Put away** and choose **Bring back → Save**. Its supplies can appear as surplus to sell. Bag counts stay unchanged. For a single visit, use **Skip goal for now** instead.
+
+Try asking “Put my reading corner away” and later “What was I doing under the pear tree?” The local assistant can use `change_play_goal` with `pause` or `reopen`. Search with `list_play_goals` still finds put-away goals. Plan transfers preserve this choice between versions that support it. Older versions can treat a put-away goal as open.
+
 For goals specific to a saved planet, open it and choose **Plan this planet visit**. **What should I do next?** uses those goals and can suggest a separate collection visit from a dated reading. In on-device chat, asking “What fits in ten minutes?” can use a one-visit budget while keeping the saved one. **Chat about this plan** on the home plan uses the device goals. Sample-planet edits last for that sample visit.
 
 ### Try a different order or time

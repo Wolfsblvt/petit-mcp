@@ -95,6 +95,7 @@ private extension PlayGoals {
             guard !goal.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   goal.bookmark?.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != true,
                   goal.sighting?.valid != false,
+                  !(goal.completed && goal.isPutAway),
                   (1...5).contains(goal.priority), goal.minutes.map({ (1...1440).contains($0) }) != false,
                   goal.recipe == nil || goal.giftVisit == nil else { return false }
             if let grades = goal.marketIDs, Set(grades.values).count != grades.count { return false }

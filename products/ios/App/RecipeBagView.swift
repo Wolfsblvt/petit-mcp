@@ -54,9 +54,9 @@ struct RecipeBagView: View {
         List {
             if let plan, let primary {
                 let recipe = primary.recipe
-                let others = plan.goals.filter { $0.id != goalID && $0.recipe != nil && !$0.completed }
+                let others = plan.goals.filter { $0.id != goalID && $0.recipe != nil && $0.isOpen }
                 let selected = others.filter { extras[$0.id]?.isEmpty == false }
-                let gifts = plan.goals.filter { $0.id != goalID && $0.giftVisit != nil && !$0.completed }
+                let gifts = plan.goals.filter { $0.id != goalID && $0.giftVisit != nil && $0.isOpen }
                 // A shared stack goes to the first stop. Put manually added visits after the round.
                 let bringing = gifts.filter { extras[$0.id] != nil }.sorted {
                     (include.firstIndex(of: $0.id) ?? include.count) < (include.firstIndex(of: $1.id) ?? include.count)

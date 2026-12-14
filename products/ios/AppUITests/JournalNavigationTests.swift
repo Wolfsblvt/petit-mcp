@@ -1206,6 +1206,46 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(remaining.exists)
     }
 
+    func testPutAnIdeaAwayAndBringBackItsBookmark() {
+        executionTimeAllowance = 240
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        openSamplePlanet(in: app)
+        openJournalRow("Plan this planet visit", in: app)
+        let add = app.buttons["Add goal"]
+        XCTAssertTrue(add.waitForExistence(timeout: 10))
+        add.tap()
+        let title = app.textFields["Goal title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        title.tap()
+        title.typeText("Reading corner\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10))
+        let mark = app.descendants(matching: .any)["goal-bookmark"]
+        mark.tap()
+        mark.typeText("Find the lamp")
+        app.buttons["Save"].tap()
+        let latest = app.buttons["latest-bookmark"]
+        XCTAssertTrue(latest.waitForExistence(timeout: 10))
+        latest.tap()
+        let pause = app.buttons["Put away"]
+        XCTAssertTrue(pause.waitForExistence(timeout: 10))
+        pause.tap()
+        XCTAssertTrue(app.buttons["Bring back"].waitForExistence(timeout: 5))
+        app.buttons["Save"].tap()
+        XCTAssertTrue(title.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(latest.waitForNonExistence(timeout: 5))
+        let saved = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Reading corner")).firstMatch
+        XCTAssertTrue(saved.waitForExistence(timeout: 10))
+        saved.tap()
+        let resume = app.buttons["Bring back"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 10))
+        resume.tap()
+        XCTAssertTrue(pause.waitForExistence(timeout: 5))
+        app.buttons["Save"].tap()
+        XCTAssertTrue(latest.waitForExistence(timeout: 10))
+        XCTAssertTrue(latest.label.contains("Find the lamp"), latest.label)
+    }
+
     func testAttachRecipeToABookmarkedIdeaAndCheckItsBag() {
         executionTimeAllowance = 300
         continueAfterFailure = false

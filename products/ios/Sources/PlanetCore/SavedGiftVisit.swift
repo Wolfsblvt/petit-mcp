@@ -28,7 +28,7 @@ extension PlayGoalJournal {
     public func planGiftVisit(_ visit: NeighborGuide.Visit, giftID: String, in scope: PlayGoalScope) throws -> PlayGoal {
         guard let gift = visit.gifts.first(where: { $0.id == giftID }) else { throw InputError.invalidGoal }
         let open = try read(scope).goals.filter {
-            !$0.completed && $0.giftVisit?.isFor(visit) == true
+            $0.isOpen && $0.giftVisit?.isFor(visit) == true
         }
         guard open.count <= 1 else { throw InputError.ambiguousGoal }
         var goal = open.first ?? PlayGoal(title: "Visit " + visit.neighbor.title)

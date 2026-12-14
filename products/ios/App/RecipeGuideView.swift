@@ -148,6 +148,7 @@ private struct RecipeDetailView: View {
                                 let saved = SavedRecipe(recipe)
                                 let goal = try await journal.change(.save, title: saved.defaultGoalTitle, recipe: saved, in: scope)
                                 if goal.completed { goalNotice = "Already completed in this plan." }
+                                else if goal.isPutAway { goalNotice = "Recipe saved. Bring the goal back in your play plan to pack for it." }
                                 else if full == nil { goalNotice = "Saved the available recipe details in this plan." }
                                 else { goalNotice = "Recipe saved in this plan for offline use." }
                             } catch PlayGoalJournal.InputError.ambiguousGoal {

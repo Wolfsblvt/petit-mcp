@@ -529,11 +529,11 @@ private struct LookUpRecipe: FoundationModels.Tool {
 @available(iOS 26, *)
 private struct ChangePlayGoal: FoundationModels.Tool {
     let name = "change_play_goal"
-    let description = "Save, finish or reopen a goal when requested by the player. Preserve existing priorities and estimates unless the player changes them. Use a known goal ID when renaming or when titles match several goals."
+    let description = "Save, pause, finish or reopen a goal when requested. Pause puts an open goal away until reopened, excluding it from visits and packing. For a single visit use plan_play_session. Preserve existing priorities and estimates unless the player changes them. Use a known goal ID when renaming or when titles match several goals."
     let session: LocalPlanetSession
     let evidence: JournalEvidence
 
-    @Generable enum Action: String { case save, finish, reopen }
+    @Generable enum Action: String { case save, pause, finish, reopen }
     @Generable struct Arguments {
         var action: Action
         var title: String

@@ -35,7 +35,7 @@ extension PlayGoals {
     }
 
     public var openPackingGoals: [PlayGoal] {
-        goals.filter { !$0.completed && ($0.recipe != nil || $0.giftVisit != nil) }
+        goals.filter { $0.isOpen && ($0.recipe != nil || $0.giftVisit != nil) }
     }
 
     /// Protect selected later goals without changing the visit or packing a scheduled goal twice.

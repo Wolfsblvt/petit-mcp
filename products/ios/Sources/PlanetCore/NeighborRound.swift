@@ -72,7 +72,7 @@ public struct NeighborRound: Sendable {
     static func orderedStops(_ roster: ResidentRoster, reports: [ReportedVisit], goals: [PlayGoal] = [],
                              now: Date, calendar: Calendar) -> [Stop] {
         var gifts: [String: [PlayGoal]] = [:]
-        for goal in goals where !goal.completed {
+        for goal in goals where goal.isOpen {
             guard let gift = goal.giftVisit else { continue }
             gifts[ReportedVisit.nameKey(gift.neighborName), default: []].append(goal)
         }
