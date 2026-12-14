@@ -380,13 +380,17 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(planet.exists)
     }
 
-    func testReviewPackingScreenshotBeforeUpdatingRecipeBatch() {
-        let app = XCUIApplication()
-        openSamplePlanet(in: app)
-        openJournalRow("Recipe guide for this planet", in: app)
-        let sample = app.buttons["Try a sample cooking goal"]
+    private func openCookingSample(_ name: String, in app: XCUIApplication) {
+        continueAfterFailure = false
+        openSampleGuide("Recipe guide for this planet", in: app)
+        let sample = app.buttons[name]
         guard sample.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         sample.tap()
+    }
+
+    func testReviewPackingScreenshotBeforeUpdatingRecipeBatch() {
+        let app = XCUIApplication()
+        openCookingSample("Try a sample cooking goal", in: app)
         openJournalRow("Review counts from one screenshot", in: app)
         let photo = app.buttons["Try the sample bag screenshot"]
         guard photo.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
@@ -411,12 +415,7 @@ final class JournalNavigationTests: XCTestCase {
     func testCompareSavedDishesWithOneStackOffline() {
         executionTimeAllowance = 300
         let app = XCUIApplication()
-        app.launch()
-        app.buttons["Explore a sample planet"].tap()
-        let guide = app.buttons["Recipe guide for this planet"]
-        for _ in 0..<4 where !guide.isHittable { app.swipeUp() }
-        guide.tap()
-        app.buttons["Try two recipes together"].tap()
+        openCookingSample("Try two recipes together", in: app)
         let wheat = app.buttons["ingredient-crop.1"]
         XCTAssertTrue(wheat.waitForExistence(timeout: 10))
         if !wheat.isHittable { app.swipeUp() }
@@ -455,12 +454,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testReserveWheatForBothRecipesBeforePricing() {
         let app = XCUIApplication()
-        app.launch()
-        app.buttons["Explore a sample planet"].tap()
-        let guide = app.buttons["Recipe guide for this planet"]
-        for _ in 0..<4 where !guide.isHittable { app.swipeUp() }
-        guide.tap()
-        app.buttons["Try two recipes together"].tap()
+        openCookingSample("Try two recipes together", in: app)
         let wheat = app.buttons["ingredient-crop.1"]
         XCTAssertTrue(wheat.waitForExistence(timeout: 10))
         if !wheat.isHittable { app.swipeUp() }
@@ -526,12 +520,7 @@ final class JournalNavigationTests: XCTestCase {
 
     func testSaveIngredientCountAndPriceSurplusForCookingGoal() {
         let app = XCUIApplication()
-        app.launch()
-        openJournalRow("Explore a sample planet", in: app)
-        let guide = app.buttons["Recipe guide for this planet"]
-        for _ in 0..<4 where !guide.isHittable { app.swipeUp() }
-        guide.tap()
-        app.buttons["Try a sample cooking goal"].tap()
+        openCookingSample("Try a sample cooking goal", in: app)
         let gather = app.buttons["Find gathering stops"]
         if !gather.isHittable { app.swipeUp() }
         XCTAssertTrue(gather.waitForExistence(timeout: 5))
