@@ -110,6 +110,8 @@ For a harvest recommendation, expand **What to sell where**. Each stack shows th
 
 Open **What to keep before selling** to see cooking ingredients, birthday gifts and counted quantities. Choose a bag item, enter a **Minimum to keep** and select **Update estimate**. A minimum of three includes any gifts or ingredients already set aside. If those need five, the plan keeps five. Switching planets restores the quantities from the original question. This comparison never updates your counts. If the recorded bag cannot cover a recipe, **What to check before selling** lists the missing or unconfirmed ingredients. Under **Crafts before selling**, choose a recipe from your question and try a smaller batch with **Recheck ingredients**. Zero skips that recipe. You can put it back by entering a positive count.
 
+If the count itself is wrong, open **What to keep before selling** on the play card for one planet. With write access, pick the exact stack under **Stack to correct**. Enter the full amount you see in the game under **Current bag count**, including what you plan to keep. Enter 0 for an empty stack. **Save count and replan** records just that stack. If the plan fails to reload, **Recheck plan** reads it again without saving twice. You can check dated counts even when prices have expired. The card waits for fresh prices before suggesting a buyer.
+
 ## Catch up after a break
 
 Ask “What changed since I last played?” for the last two readings of each kind. Give a date, time and time zone to compare with the last reading at or before that point. The **What changed?** card shows when each comparison starts and ends.

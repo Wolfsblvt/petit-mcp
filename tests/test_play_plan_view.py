@@ -3392,6 +3392,17 @@ async def browser_specimen():
                     initial = {"crop.1": 9, "crop.2": 4}
                     saved = await client.call_tool("record_bag_counts", {**role, "counts": initial})
                     assert not saved.isError
+                    no_shop = {**role, "minutes": 17, "keep_in_bag": {}}
+                    preview = await client.call_tool("what_should_i_do_next", no_shop)
+                    unpriced = preview.structuredContent["recorded_harvest"]
+                    assert unpriced["status"] == "needs_fresh_prices" and "sale" not in unpriced
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": no_shop})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": preview.structuredContent})
+                    await bag.get_by_text("What to keep before selling").click()
+                    assert "crop.1 · 9 counted · No confirmed price" in await bag.inner_text()
+                    assert await bag.locator("li p").filter(has_text="Counted ").count() == 2
+                    await bag.get_by_label("Stack to correct").select_option("crop.2")
+                    assert await bag.get_by_role("spinbutton", name="Current bag count").is_editable()
                     options = {**role, "minutes": 17, "keep_in_bag": initial, "home_only": True}
                     visit = await client.call_tool("what_should_i_do_next", options)
                     assert visit.structuredContent["write_allowed"]

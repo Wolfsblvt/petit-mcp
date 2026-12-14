@@ -480,42 +480,46 @@ async def planet_bag_sale(records: list[dict], role: dict, shop: dict, board: di
 async def recorded_sale(records: list[dict], shop: dict, board: dict, keep: dict, language: str, limit: int, *,
                         target_dough: int | None = None, travel: SaleTravel = SaleTravel()) -> dict:
     """Match recorded quantities to the exact published harvest grade before pricing the surplus."""
-    candidates = [r for r in records if r["item_id"].startswith(("crop.", "forage.")) and r["quantity"] > 0]
+    candidates = []
+    for record in records:
+        if not record["item_id"].startswith(("crop.", "forage.")) or record["quantity"] <= 0:
+            continue
+        reserved = min(keep.get(record["item_id"], 0), record["quantity"])
+        surplus = record["quantity"] - reserved
+        candidates.append({**record, "keep_quantity": reserved, "available_to_sell": surplus,
+                           "status": "unpriced" if surplus else "reserved"})
     result = {"source": "player-recorded bag and Starmigo Greenmarket", "stacks": [], "currency": "Dough",
               "unmatched_crop_ids": [],
               "coverage": "Only recorded stacks above your keep quantity are considered. "
                           "Check the dated counts before selling. The journal is unchanged."}
     if not candidates:
         return {**result, "status": "no_positive_crop_or_forage_counts"}
-    if all(keep.get(r["item_id"], 0) >= r["quantity"] for r in candidates):
-        return {**result, "status": "all_reserved", "stacks": [
-            {**r, "keep_quantity": r["quantity"], "available_to_sell": 0, "status": "reserved"} for r in candidates]}
+    if not any(row["available_to_sell"] for row in candidates):
+        return {**result, "status": "all_reserved", "stacks": candidates}
     if shop.get("crop_period_expired") is not False:
-        return {**result, "status": "needs_fresh_prices", "shop_observed_at": shop.get("observed_at")}
+        return {**result, "status": "needs_fresh_prices", "stacks": candidates, "shop_observed_at": shop.get("observed_at")}
     reference = await catalogue.fetch("/datasets/crop-grades", langs=language)
     grades = crop_prices.grade_index(reference.pop("data", None), language)
     result.update(catalogue=reference, shop_observed_at=shop["observed_at"])
     if reference["status"] != "ok" or not grades:
-        return {**result, "status": reference["status"] if reference["status"] != "ok" else "source_schema_changed"}
+        status = reference["status"] if reference["status"] != "ok" else "source_schema_changed"
+        return {**result, "status": status, "stacks": candidates}
     offered = []
-    for record in candidates:
-        identity = record["item_id"]
+    for row in candidates:
+        identity = row["item_id"]
+        quantity = row["available_to_sell"]
         item_id = identity.split(".", 1)[1]
         variants = grades.get(item_id, [])
         if not any(v["catalogue_id"] == identity for v in variants):
-            if identity.startswith("crop.") and keep.get(identity, 0) < record["quantity"]:
+            if identity.startswith("crop.") and quantity:
                 result["unmatched_crop_ids"].append(identity)
             continue
-        reserved = min(keep.get(identity, 0), record["quantity"])
-        quantity = record["quantity"] - reserved
-        row = {**record, "keep_quantity": reserved, "available_to_sell": quantity}
         result["stacks"].append(row)
         if len(variants) != 1:
             row["status"] = "ambiguous_market_id"
             continue
         row.update(name=variants[0]["name"], grade=variants[0]["grade"])
         if quantity == 0:
-            row["status"] = "reserved"
             continue
         quote = crop_quotes(shop, board, item_id, travel)
         home = quote.get("home_unit_bid")

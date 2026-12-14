@@ -254,6 +254,22 @@ class RecordedHarvest(unittest.IsolatedAsyncioTestCase):
     async def test_no_bag_or_expired_market_skips_public_lookup(self):
         with patch("petit_mcp.catalogue.fetch") as fetch:
             self.assertEqual((await recorded_sale([], {}, {}, {}, "eng", 5))["status"], "no_positive_crop_or_forage_counts")
-            answer = await recorded_sale([{"item_id": "crop.1", "quantity": 3}], {"crop_period_expired": True}, {}, {}, "eng", 5)
+            row = {"item_id": "crop.1", "quantity": 3, "observed_at": "2026-03-01T10:00:00Z"}
+            answer = await recorded_sale([row], {"crop_period_expired": True}, {}, {}, "eng", 5)
             self.assertEqual(answer["status"], "needs_fresh_prices")
+            self.assertEqual(answer["stacks"], [{**row, "keep_quantity": 0, "available_to_sell": 3, "status": "unpriced"}])
+            self.assertNotIn("sale", answer)
             fetch.assert_not_called()
+
+    async def test_unavailable_grades_preserve_dated_counts_and_reservations_without_a_quote(self):
+        shop = {"crop_period_expired": False, "observed_at": "2026-03-01T11:00:00Z"}
+        records = [{"item_id": key, "quantity": 5, "observed_at": "2026-03-01T10:00:00Z"}
+                   for key in ("crop.1", "forage.1", "item.1")]
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": {}}):
+            answer = await recorded_sale(records, shop, {}, {"crop.1": 2, "forage.1": 7}, "eng", 5)
+        self.assertEqual(answer["status"], "source_schema_changed")
+        self.assertNotIn("sale", answer)
+        self.assertEqual(answer["stacks"], [
+            {**records[0], "keep_quantity": 2, "available_to_sell": 3, "status": "unpriced"},
+            {**records[1], "keep_quantity": 5, "available_to_sell": 0, "status": "reserved"},
+        ])

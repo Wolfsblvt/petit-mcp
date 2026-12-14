@@ -947,7 +947,7 @@
       const recipeNames = new Map((bag.crafting_plan?.recipes ?? []).map(dish => [dish.slug, dish.name]));
       const editorStacks = new Map(stacks);
       const ids = new Set([...Object.keys(cooking?.quantities ?? {}), ...gifts.keys(), ...Object.keys(bag.keep_breakdown ?? {}),
-        ...[...stacks.values()].filter(stack => stack.keep_quantity > 0).map(stack => stack.item_id)]);
+        ...[...stacks.values()].filter(stack => stack.keep_quantity > 0 || stack.status === "unpriced").map(stack => stack.item_id)]);
       for (const id of ids) {
         const stack = stacks.get(id);
         const record = counted.get(id);
@@ -961,8 +961,11 @@
         const parts = [];
         if (cooking?.quantities[id]) parts.push(cooking.quantities[id] + " for cooking");
         if (gift) parts.push(gift.pack_quantity + (bag.round_reserve ? " for this round" : " for birthday visits"));
-        if (stack) parts.push("keep " + stack.keep_quantity + " of " + stack.quantity + " counted");
-        else if (detail) parts.push("keep " + detail.keep_quantity + " of " + (detail.keep_quantity + detail.unallocated) + " counted");
+        if (stack) {
+          const keep = stack.keep_quantity ? "keep " + stack.keep_quantity + " of " : "";
+          parts.push(keep + stack.quantity + " counted");
+          if (stack.status === "unpriced") parts.push("No confirmed price");
+        } else if (detail) parts.push("keep " + detail.keep_quantity + " of " + (detail.keep_quantity + detail.unallocated) + " counted");
         const li = element("li", (name || id) + " · " + parts.join(" · "));
         if (detail?.summary) li.append(element("p", detail.summary));
         if (detail?.unallocated > 0) li.append(element("p", detail.unallocated + " left after packing.", "source"));
