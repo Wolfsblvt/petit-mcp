@@ -160,6 +160,11 @@ list comes up short, type gather at the main prompt to look up stops for
 the whole list. These lookups send public item and place IDs to Miracle
 Parade. Check actual availability and your bag before travelling.
 
+Saw a shadow but want to guess first? Try hint river small rain 22.
+Only the habitat is required. Type hint to list the choices. Press
+Enter to keep playing, or type names to see possible matches and more
+for another page. This uses the public directory without saving a catch.
+
 To find a creature, type want koi and choose a result by number. Try
 outing rain 22 if it is raining at 22:00 in game. The plan can suggest
 a later time and an islet. Type caught koi to record a discovery or

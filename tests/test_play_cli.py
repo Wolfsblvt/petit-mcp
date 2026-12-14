@@ -629,6 +629,28 @@ class TerminalPlan(unittest.TestCase):
         self.assertEqual({row["name"]: row["note"] for row in entries["entries"]}, {"Snail": "my private clue", "Rain Koi": ""})
         self.assertNotIn("Outing:", self.run_plan("--uid", "42", "--server", "one"))
 
+    def test_hint_without_a_planet_reveals_names_only_on_request(self):
+        river = {"kind": "critter", "habitat": "InlandRiver", "spawn": [{"hours": [[18, 6]]}]}
+        rows = [{**river, "id": f"critter.{n}", "name": f"Night fin {n}",
+                 "extra": [{"label": "Shadow size", "value": "Small"}]} for n in range(10)]
+        rows.append({**river, "id": "critter.10", "name": "Pebble dace"})
+        commands = ["hint", "hint river small large", "hint trees 24", "hint river 0 small", "", ""]
+        with patch("builtins.input", side_effect=commands), patch("petit_mcp.catalogue.fetch",
+                return_value={"status": "ok", "data": rows}) as fetch:
+            output = self.run_plan("--interactive")
+            fetch.assert_awaited_once_with("/critter", langs="eng")
+        self.assertIn("Choose a habitat", output)
+        self.assertIn("one shadow size", output)
+        self.assertIn("hour 0 to 23", output)
+        self.assertIn("Fits your clues: 10 | Unconfirmed: 1", output)
+        self.assertNotIn("Night fin", output)
+        self.assertNotIn("Pebble dace", output)
+        with patch("builtins.input", side_effect=["hint inlandriver small 0", "names", "more", ""]), patch(
+                "petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": rows}):
+            output = self.run_plan("--interactive")
+        self.assertIn("Night fin 0 | Fits your clues", output)
+        self.assertIn("Pebble dace | Unconfirmed: shadow size", output)
+
     def test_outing_needs_one_planet_and_a_number_before_saving(self):
         with patch("builtins.input", side_effect=["want koi", "outing rain", ""]), patch("petit_mcp.catalogue.fetch") as lookup:
             output = self.run_plan("--interactive")

@@ -22,7 +22,7 @@ from .server import (GoalId, add_collection_names, edit_goal, find_dishes_from_m
                      forget_crop_watch, forget_ingredient_count, forget_neighbor_visit,
                      get_crop_price_history, get_market_observation, get_reading_coverage, get_returning_player_brief, get_web_check_in,
                      journal, list_crop_watches, list_goals, list_ingredient_counts,
-                     list_neighbor_visits, plan_crafting_session, plan_creature_outing,
+                     list_neighbor_visits, narrow_creature_sighting, plan_crafting_session, plan_creature_outing,
                      plan_dish_discoveries, plan_harvest_sale, plan_neighbor_round,
                      plan_recipe_from_journal, plan_resident_birthdays, plan_seed_shopping, plan_snowfall_keepsake,
                      record_bag_counts, record_named_bag_counts, record_neighbor_visit,
@@ -1462,18 +1462,27 @@ def session_outing(args: argparse.Namespace, query: str) -> bool:
             return False
         args.creature_outing = args.creature_outing.model_copy(update={"offset": args.next_outing})
         return True
-    fields = {}
     words = query.split()
+    phrase = None
     if "for" in words:
         split = words.index("for")
         phrase = " ".join(words[split + 1:])
         if not phrase or len(phrase) > 300:
             print("Give a name or clue of 1 to 300 characters after 'for', for example 'outing rain 22 for bridge'.")
             return False
-        fields["query"] = phrase
         words = words[:split]
+    conditions = outing_conditions(words, phrase)
+    if conditions is None:
+        return False
+    args.creature_outing = conditions
+    return True
+
+
+def outing_conditions(words: list[str], phrase: str | None = None) -> hunting.Outing | None:
+    """Parse visit conditions, optionally limiting a wanted outing to a journal clue."""
+    fields = {}
     for word in words:
-        if word in ("rain", "snow", "dry"):
+        if word in get_args(hunting.Weather):
             key, value = "weather", word
         elif word in ("starsea", "tafa", "hexia"):
             key, value = "biome", "planetoid." + word
@@ -1483,14 +1492,64 @@ def session_outing(args: argparse.Namespace, query: str) -> bool:
             key, value = "season", word
         if key in fields:
             print("Give just one value per condition.")
-            return False
+            return None
         fields[key] = value
     try:
-        args.creature_outing = hunting.Outing(**fields)
+        return hunting.Outing(**fields, query=phrase)
     except ValidationError:
         print("Use rain, snow or dry, hour 0 to 23, spring, summer, autumn or winter, and starsea, tafa or hexia.")
-        return False
-    return True
+        return None
+
+
+def session_hint(query: str) -> None:
+    """Check observable clues without a planet or a journal change. Names require an explicit choice."""
+    words = query.split()
+    habitats = {key.lower(): key for key in get_args(hunting.Habitat)}
+    habitats.update(river="InlandRiver", intertidal="IntertidalZone")
+    if not words or words[0] not in habitats:
+        print("Try 'hint river small rain 22'. Choose a habitat first: " + ", ".join(habitats))
+        return
+    habitat = habitats[words.pop(0)]
+    sizes = [word for word in words if word.title() in get_args(hunting.Shadow)]
+    if len(sizes) > 1:
+        print("Give just one shadow size: small, medium or large.")
+        return
+    conditions = outing_conditions([word for word in words if word not in sizes])
+    if conditions is None:
+        return
+    size = sizes[0].title() if sizes else None
+    lookup = conditions.model_dump(include={"season", "weather", "biome", "planet_hour"}, exclude_none=True)
+    lookup.update(habitat=habitat, shadow_size=size)
+    hint = asyncio.run(narrow_creature_sighting(**lookup))
+    if hint["status"] != "ok":
+        print("Couldn’t open Miracle Parade’s creature list. Try again later.")
+        return
+    if not hint["matching"] and not hint["unconfirmed"]:
+        print("No listed possibilities. Try leaving one condition out.")
+        return
+    print(f"Fits your clues: {hint['matching']} | Unconfirmed: {hint['unconfirmed']}")
+    labels = {"spawn_conditions": "spawn conditions", "shadow_size": "shadow size"}
+    for field, title in (("shadow_sizes", "Shadow"), ("catch_difficulties", "Catch difficulty"),
+                         ("listed_regions", "Listed in"), ("unconfirmed_clues", "Uncertain")):
+        if hint[field]:
+            traits = [f"{labels.get(key, key.removeprefix('planetoid.'))} ({n})" for key, n in hint[field].items()]
+            print(title + ": " + ", ".join(traits))
+    print("Catalogue possibilities only. Counts include uncertain entries and can overlap.")
+    if input("Type 'names' to see possible matches or press Enter to go back: ").strip().lower() != "names":
+        return
+    offset = 0
+    while True:
+        page = asyncio.run(narrow_creature_sighting(**lookup, reveal_names=True, offset=offset))
+        if not page.get("candidates"):
+            print("Couldn’t confirm the names. Try checking your clues again.")
+            return
+        for row in page["candidates"]:
+            name = plain(next(value for value in (row["name"], row["slug"], row["id"]) if isinstance(value, str) and value))
+            missing = ", ".join(labels[key] for key in row["unconfirmed_clues"])
+            print(name + (" | Unconfirmed: " + missing if missing else " | Fits your clues"))
+        offset = page["next_offset"]
+        if offset is None or input("Type 'more' for more names or press Enter to go back: ").strip().lower() != "more":
+            return
 
 
 def kitchen_ingredient(value: str) -> str:
@@ -2460,6 +2519,7 @@ def session_help() -> None:
     print("Type 'round gifts' to check listed favorites against one bag for the remaining stops.")
     print("Use 'round pack' to set aside gifts before cooking and selling, or 'round unpack' to stop.")
     print("Use 'want koi', 'wanted' or 'caught' for creatures. Try 'outing rain 22', 'outing for bridge' or 'outing off'.")
+    print("Try 'hint river small rain 22' for an unknown creature. Type 'hint' to list habitats.")
     print("Type 'collect' for one entry, 'collect list' for several or 'collection' to read your notes.")
     print("Try 'collection pond' to search names, categories and clues.")
     print("For any collection, type 'found mint' to mark a discovery or 'rewant mint' to put it back.")
@@ -2628,6 +2688,9 @@ def session_choice(args, first, remaining, reopen, plan: dict) -> str:
                     if args.creature_outing:
                         args.creature_outing = args.creature_outing.model_copy(update={"offset": 0})
                     return "refresh"
+                continue
+            if command == "hint":
+                session_hint(query)
                 continue
             if command == "outing":
                 if session_outing(args, query.strip()):

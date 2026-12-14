@@ -16,7 +16,7 @@ from petit_mcp import daily_tasks, farming, hunting, omnidex_rewards, price_hist
 from petit_mcp.harvest import HarvestStack
 from petit_mcp.journal import Journal
 from petit_mcp.market import include_price_watches
-from petit_mcp.server import (find_goals_by_ingredient, plan_crafting_session, plan_creature_outing,
+from petit_mcp.server import (find_goals_by_ingredient, narrow_creature_sighting, plan_crafting_session, plan_creature_outing,
                               plan_snowfall_keepsake, what_should_i_do_next)
 
 
@@ -768,6 +768,58 @@ async def browser_specimen():
                     await frame.get_by_role("button", name="42 · hill").click()
                     await page.wait_for_function("requests.length === 13")
                     assert await page.evaluate("requests[12].params.arguments") == {**planets[1], "plot": None}
+
+                    # A hint is public even without a planet. The player chooses when to see names.
+                    await page.evaluate("window.requests=[]")
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": {"minutes": 10}})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": start.structuredContent})
+                    outing = frame.locator("#outing")
+                    await outing.get_by_text("What did I see?").click()
+                    assert not await outing.get_by_label("Wanted creature or clue").is_visible()
+                    await outing.get_by_label("Habitat").select_option("InlandRiver")
+                    await outing.get_by_label("Shadow size").select_option("Small")
+                    await outing.get_by_label("In-game hour").fill("0")
+                    hints = outing.locator("#sighting-result")
+                    secret = {"kind": "critter", "habitat": "InlandRiver", "spawn": [{"hours": [[18, 6]]}]}
+                    rows = [{**secret, "name": f"Fin {n}", "id": f"critter.{n:02}",
+                             "extra": [{"label": "Shadow size", "value": "Small"}]} for n in range(10)]
+                    rows.append({**secret, "name": "Pebble dace", "id": "critter.10"})
+
+                    async def sighting(click, count, offset=0, wrong=False):
+                        await outing.get_by_role("button", name=click).click()
+                        await page.wait_for_function(f"requests.length === {count}")
+                        event = await page.evaluate("requests.at(-1)")
+                        args = {"habitat": "InlandRiver", "planet_hour": 0, "shadow_size": "Small",
+                                "language": "eng", "offset": offset}
+                        if click != "Give me a hint":
+                            args["reveal_names"] = True
+                        assert event["params"] == {"name": "narrow_creature_sighting", "arguments": args}
+                        with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": rows}):
+                            data = await narrow_creature_sighting(**args)
+                        if wrong:
+                            data["report"]["planet_hour"] = 1
+                        await deliver(id=event["id"], result={"structuredContent": data})
+
+                    await sighting("Give me a hint", 1)
+                    await hints.get_by_text("Fits your clues · 10 / Unconfirmed · 1").wait_for()
+                    assert "Fin 0" not in await hints.text_content()
+                    await sighting("Show possible names", 2)
+                    await hints.get_by_text("Fin 0").wait_for()
+                    await sighting("Next names", 3, 10)
+                    await hints.get_by_text("Pebble dace").wait_for()
+                    await hints.get_by_text("Unconfirmed · shadow size").wait_for()
+                    await sighting("Previous names", 4)
+                    await hints.get_by_text("Fin 0").wait_for()
+                    await hints.get_by_role("button", name="Hide names").click()
+                    assert "Fin 0" not in await hints.text_content()
+                    await sighting("Show possible names", 5, wrong=True)
+                    await hints.get_by_text("Couldn’t confirm these clues. Try again.").wait_for()
+                    await sighting("Give me a hint", 6)
+                    await sighting("Show possible names", 7)
+                    await hints.get_by_text("Fin 0").wait_for()
+                    await outing.get_by_label("Weather").select_option("rain")
+                    assert not await hints.text_content()
+                    assert await page.evaluate("requests.length") == 7
 
                     saved = await client.call_tool("record_collection_entry", {
                         **planets[0], "entry_id": "local.pond", "name": "Pond fish", "state": "wanted", "category": "creatures"})

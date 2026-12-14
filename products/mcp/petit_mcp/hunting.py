@@ -173,7 +173,9 @@ async def sighting(habitat: Habitat, shadow_size: Shadow | None, biome: Biome | 
         uncertain.update(unknown)
 
     matching = sum(not unknown for unknown, _ in candidates)
-    result = {**source, "habitat": habitat, "matching": matching, "unconfirmed": len(candidates) - matching,
+    report = {"planet_hour": hour, "weather": weather, "season": season, "biome": biome,
+              "shadow_size": shadow_size, "reveal_names": reveal_names, "offset": offset, "language": language}
+    result = {**source, "habitat": habitat, "report": report, "matching": matching, "unconfirmed": len(candidates) - matching,
               "unconfirmed_clues": dict(uncertain),
               "shadow_sizes": dict(sizes), "catch_difficulties": dict(difficulty),
               "listed_regions": dict(regions),
