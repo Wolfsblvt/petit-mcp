@@ -645,11 +645,25 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("Fits your clues: 10 | Unconfirmed: 1", output)
         self.assertNotIn("Night fin", output)
         self.assertNotIn("Pebble dace", output)
-        with patch("builtins.input", side_effect=["hint inlandriver small 0", "names", "more", ""]), patch(
+        self.assertEqual(play.list_goals()["goals"], [])
+        with patch("builtins.input", side_effect=["hint inlandriver small 0", "names", "more", "keep", "Bridge", ""]), patch(
                 "petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": rows}):
             output = self.run_plan("--interactive")
         self.assertIn("Night fin 0 | Fits your clues", output)
         self.assertIn("Pebble dace | Unconfirmed: shadow size", output)
+        self.assertEqual(play.list_goals()["goals"][0]["bookmark"], "hint inlandriver small 0")
+
+    def test_keep_a_repeatable_clue_even_if_the_directory_is_offline(self):
+        inputs = ["hint river small 0", "keep", "", "hint river small 0", "keep", "Look near the Bridge", ""]
+        with patch("builtins.input", side_effect=inputs), patch("petit_mcp.catalogue.fetch",
+                return_value={"status": "unavailable"}):
+            output = self.run_plan("--interactive")
+        self.assertIn("Saved Look near the Bridge", output)
+        goals = play.list_goals()["goals"]
+        self.assertEqual(len(goals), 1)
+        self.assertEqual(goals[0]["bookmark"], "hint river small 0")
+        with patch("builtins.input", side_effect=["find bridge", ""]):
+            self.assertIn("hint river small 0", self.run_plan("--interactive"))
 
     def test_outing_needs_one_planet_and_a_number_before_saving(self):
         with patch("builtins.input", side_effect=["want koi", "outing rain", ""]), patch("petit_mcp.catalogue.fetch") as lookup:

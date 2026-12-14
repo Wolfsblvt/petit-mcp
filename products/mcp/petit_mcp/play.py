@@ -1501,32 +1501,55 @@ def outing_conditions(words: list[str], phrase: str | None = None) -> hunting.Ou
         return None
 
 
-def session_hint(query: str) -> None:
-    """Check observable clues without a planet or a journal change. Names require an explicit choice."""
+def keep_sighting(query: str) -> bool:
+    """Keep the repeatable lookup in a shared goal without guessing a collection identity."""
+    bookmark = "hint " + " ".join(query.split())
+    print("New goal across your planets. Bookmark: " + plain(bookmark))
+    title = input("Give this clue a title to save it (Enter to cancel): ").strip()
+    if not title:
+        return False
+    try:
+        validate_call(save_goal)(id=uuid4().hex, title=title, bookmark=bookmark)
+    except ValidationError as error:
+        print("Goal not saved. " + error.errors(include_input=False)[0]["msg"])
+        return False
+    print(f"Saved {plain(title)}. Type 'find {plain(title)}' to return to the clue.")
+    return True
+
+
+def session_hint(query: str) -> bool:
+    """Check observable clues without a planet. Reveal and saving are independent choices."""
     words = query.split()
     habitats = {key.lower(): key for key in get_args(hunting.Habitat)}
     habitats.update(river="InlandRiver", intertidal="IntertidalZone")
     if not words or words[0] not in habitats:
         print("Try 'hint river small rain 22'. Choose a habitat first: " + ", ".join(habitats))
-        return
+        return False
     habitat = habitats[words.pop(0)]
     sizes = [word for word in words if word.title() in get_args(hunting.Shadow)]
     if len(sizes) > 1:
         print("Give just one shadow size: small, medium or large.")
-        return
+        return False
     conditions = outing_conditions([word for word in words if word not in sizes])
     if conditions is None:
-        return
+        return False
     size = sizes[0].title() if sizes else None
     lookup = conditions.model_dump(include={"season", "weather", "biome", "planet_hour"}, exclude_none=True)
     lookup.update(habitat=habitat, shadow_size=size)
     hint = asyncio.run(narrow_creature_sighting(**lookup))
     if hint["status"] != "ok":
         print("Couldn’t open Miracle Parade’s creature list. Try again later.")
-        return
-    if not hint["matching"] and not hint["unconfirmed"]:
+    elif not hint["matching"] and not hint["unconfirmed"]:
         print("No listed possibilities. Try leaving one condition out.")
-        return
+    else:
+        return show_sighting(query, lookup, hint)
+    if input("Type 'keep' to bookmark your clues anyway or Enter to go back: ").strip().lower() == "keep":
+        return keep_sighting(query)
+    return False
+
+
+def show_sighting(query: str, lookup: dict, hint: dict) -> bool:
+    """Present anonymous traits first, then page through names only when requested."""
     print(f"Fits your clues: {hint['matching']} | Unconfirmed: {hint['unconfirmed']}")
     labels = {"spawn_conditions": "spawn conditions", "shadow_size": "shadow size"}
     for field, title in (("shadow_sizes", "Shadow"), ("catch_difficulties", "Catch difficulty"),
@@ -1535,21 +1558,25 @@ def session_hint(query: str) -> None:
             traits = [f"{labels.get(key, key.removeprefix('planetoid.'))} ({n})" for key, n in hint[field].items()]
             print(title + ": " + ", ".join(traits))
     print("Catalogue possibilities only. Counts include uncertain entries and can overlap.")
-    if input("Type 'names' to see possible matches or press Enter to go back: ").strip().lower() != "names":
-        return
     offset = 0
     while True:
+        option = "more" if offset else "names"
+        prompt = f"'{option}' for possible matches, " if offset is not None else ""
+        choice = input("Type " + prompt + "'keep' to bookmark this clue or Enter to go back: ").strip().lower()
+        if choice == "keep":
+            return keep_sighting(query)
+        if offset is None or choice != option:
+            return False
         page = asyncio.run(narrow_creature_sighting(**lookup, reveal_names=True, offset=offset))
         if not page.get("candidates"):
             print("Couldn’t confirm the names. Try checking your clues again.")
-            return
+            offset = None
+            continue
         for row in page["candidates"]:
             name = plain(next(value for value in (row["name"], row["slug"], row["id"]) if isinstance(value, str) and value))
             missing = ", ".join(labels[key] for key in row["unconfirmed_clues"])
             print(name + (" | Unconfirmed: " + missing if missing else " | Fits your clues"))
         offset = page["next_offset"]
-        if offset is None or input("Type 'more' for more names or press Enter to go back: ").strip().lower() != "more":
-            return
 
 
 def kitchen_ingredient(value: str) -> str:
@@ -2690,7 +2717,8 @@ def session_choice(args, first, remaining, reopen, plan: dict) -> str:
                     return "refresh"
                 continue
             if command == "hint":
-                session_hint(query)
+                if session_hint(query):
+                    return "refresh"
                 continue
             if command == "outing":
                 if session_outing(args, query.strip()):
