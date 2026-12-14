@@ -589,7 +589,9 @@
         if (message.error || message.result?.isError || !data ||
             Object.keys(crafts).length !== Object.keys(args.crafts_before_sale ?? {}).length ||
             Object.entries(crafts).some(([slug, n]) => args.crafts_before_sale?.[slug] !== n) ||
-            confirmed.length !== reserved.size || confirmed.some(goal => !reserved.has(goal.goal_id)) ||
+            confirmed.length !== reserved.size || confirmed.some(goal => !reserved.has(goal.goal_id) || !goal.included ||
+              (args.skip_goal_ids?.includes(goal.goal_id) && (goal.in_visit ||
+                !data.skipped_goals?.some(item => item.goal_id === goal.goal_id)))) ||
             (args.crafts_by_goal !== toolArguments.crafts_by_goal &&
               (linked.length !== Object.keys(args.crafts_by_goal ?? {}).length ||
                linked.some(goal => !sameCounts(goal.crafts, args.crafts_by_goal?.[goal.goal_id])))) ||

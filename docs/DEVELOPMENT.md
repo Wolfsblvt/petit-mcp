@@ -77,6 +77,8 @@ To see what’s missing for the picnic, open `kitchen`, type `check saved` and c
 
 In the interactive planner, open `kitchen`, type `link saved` and choose the goal. The planner uses its batches when the goal fits this visit. To keep them even when you skip it, type `reserve`. After adjusting your links, type `remember recipes` to replace one goal’s saved list with its current batches. Use `clear recipes` to forget that goal’s list or `link off` to clear the visit links without changing your saved recipes.
 
+To skip the first goal and protect its ingredients in the same step, use `skip keep` at the main prompt. The planner uses the current visit’s linked batches if you set them, otherwise the goal’s saved recipes. Choose one planet and end any explicit harvest comparison with `harvest off` first. Use `release` in the kitchen to go back to packing only when the goal fits.
+
 With a saved Starmigo shop and crop board from the same visit, add the stacks you want to sell. For example, `uv run --locked petit-plan --sell Wheat 2 --sell Turnip 8` shows which stacks to sell at home, which to take to one listed buyer, and their proceeds in Dough. If several grades share a name, rerun with the item ID shown. A missing bid leaves that crop unpriced and the plan shows the subtotal for the other stacks.
 
 During an interactive visit, enter `harvest Wheat 2, Turnip 8` to set or replace the entire list. A replacement keeps your Dough target. Use `harvest off` to clear both before pricing your recorded bag. To switch from a bag sale to explicit stacks, use `sell off` in the kitchen first. That clears this visit’s packing list and target. Neither action changes saved counts.

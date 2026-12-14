@@ -1144,11 +1144,33 @@
       }
     }
 
-    function goalChoice(label, ids) {
+    function goalChoice(label, ids, packing = {}) {
       const button = element("button", label, "goal-choice");
       button.type = "button";
-      button.onclick = () => choose("this visit", {skip_goal_ids: ids});
+      button.onclick = () => choose("this visit", {skip_goal_ids: ids, ...packing});
       return button;
+    }
+
+    function skipOptions(plan, id, skipped) {
+      const options = element("div", "", "options");
+      const ids = [...skipped, id];
+      options.append(goalChoice("Skip goal for now", ids));
+      const planet = collectionPlanet(plan);
+      if (!planet || toolArguments.crop || toolArguments.harvest) return options;
+      const links = toolArguments.crafts_by_goal ?? {};
+      const linked = Object.hasOwn(links, id);
+      if (!linked && !Object.hasOwn(plan.saved_goal_crafts ?? {}, id)) return options;
+      const held = toolArguments.reserve_goal_ids ?? [];
+      if (held.includes(id)) {
+        options.append(element("span", "Skipping still keeps these ingredients this visit.", "source"));
+        return options;
+      }
+      const batches = linked ? links[id] : plan.saved_goal_crafts[id];
+      const packing = {...planet, crafts_by_goal: {...links, [id]: batches}, reserve_goal_ids: [...held, id]};
+      options.append(goalChoice("Skip and keep ingredients", ids, packing));
+      const list = Object.entries(batches).map(([slug, n]) => n + " × " + slug).join(", ");
+      options.append(element("span", "Keep " + list + " in this visit’s packing list and price only the surplus. Uses public recipes.", "source"));
+      return options;
     }
 
     function appendTargetSale(area, target, forSeeds) {
@@ -1564,9 +1586,7 @@
         block.append(controls, element("p", "Changes this visit only.", "source"));
       }
       if (row.goal_id && hostCapabilities.serverTools && toolArguments !== null) {
-        const options = element("div", "", "options");
-        options.append(goalChoice("Skip goal for now", [...skipped, row.goal_id]));
-        block.append(options);
+        block.append(skipOptions(plan, row.goal_id, skipped));
       }
       const seeds = row.seed_shopping && plan.seed_plan?.status === "planned" ? plan.seed_plan : null;
       if (seeds?.to_cover_gap || seeds?.whole_harvest_alternative) {
@@ -1693,6 +1713,9 @@
         for (const goal of plan.skipped_goals) {
           const row = element("div", "", "options");
           row.append(element("span", goal.title));
+          if (plan.recorded_harvest?.goal_crafts?.some(item => item.goal_id === goal.goal_id && item.reserve_for_later)) {
+            row.append(element("span", "Ingredients on the packing list", "source"));
+          }
           if (hostCapabilities.serverTools && toolArguments !== null) {
             row.append(goalChoice("Bring back", skipped.filter(id => id !== goal.goal_id)));
           }

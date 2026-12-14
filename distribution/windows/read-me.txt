@@ -142,6 +142,11 @@ the goal. Type stops saved to include gathering places and shop estimates.
 Both use Miracle Parade and compare one goal with the full recorded bag.
 They ignore other reservations and leave your visit and counts alone.
 
+At the main prompt, skip keep leaves the first goal for later and
+reserves its ingredients before pricing the surplus. It uses this visit's
+linked quantities first, then falls back to the saved recipes. Type
+release in the kitchen to pack only when that goal fits again.
+
 To cook several dishes, type pack 1 2 in the kitchen for two batches of
 dish 1. Pack other dishes the same way, then press Enter. If the combined
 list comes up short, type gather at the main prompt to look up stops for

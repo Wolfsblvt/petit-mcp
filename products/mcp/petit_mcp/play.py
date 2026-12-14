@@ -2366,6 +2366,10 @@ def session_choice(args, first, remaining, reopen, plan: dict) -> str:
     sale = plan.get("harvest_comparison") or plan.get("recorded_harvest", {}).get("sale")
     cooking = plan.get("recorded_harvest", {}).get("crafting_plan")
     birthdays = plan.get("birthday_plan")
+    batches = None
+    if first and not args.harvest and len(plan["matching_planets"]) == 1:
+        goal_id = first["goal_id"]
+        batches = args.crafts_by_goal.get(goal_id) or (plan.get("saved_goal_crafts") or {}).get(goal_id)
     while True:
         print("\nEnter minutes to replan, 'changes' to catch up, or press Enter to close.")
         print("Type 'add' or 'goals' for plans, 'bookmark' to remember a step, 'find' to recall it, or 'help' for more.")
@@ -2390,6 +2394,12 @@ def session_choice(args, first, remaining, reopen, plan: dict) -> str:
         if first:
             suffix = f" and allow {minutes_text(remaining)} for the rest" if remaining is not None else ""
             print(f"Type 'finish' to complete {plain(first['action'])}{suffix}, or 'skip' to leave it open for later.")
+            if batches:
+                amounts = ", ".join(f"{count} x {plain(slug)}" for slug, count in batches.items())
+                if goal_id in args.reserve_goal_ids:
+                    print(f"Skipping still keeps {amounts} on the packing list for this visit.")
+                else:
+                    print(f"Type 'skip keep' to skip but keep {amounts} and price only the surplus using public recipes.")
         if skipped:
             print("Type 'back' and the number beside a skipped goal to bring it back.")
         if args.visit_estimates:
@@ -2582,7 +2592,10 @@ def session_choice(args, first, remaining, reopen, plan: dict) -> str:
                 continue
         except EOFError:
             return ""
-        if choice == "skip" and first:
+        if first and (choice == "skip" or (choice == "skip keep" and batches)):
+            if choice == "skip keep":
+                args.crafts_by_goal[goal_id] = dict(batches)
+                args.reserve_goal_ids.add(goal_id)
             args.skip_goal_ids.append(first["goal_id"])
             return "refresh"
         if command == "back" and skipped:

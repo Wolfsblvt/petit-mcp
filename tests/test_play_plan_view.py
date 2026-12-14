@@ -1337,6 +1337,29 @@ async def browser_specimen():
                         assert await page.evaluate("requests[1].params.structuredContent.included_cooking_goals") == []
                         await pack.wait_for()
                         await page.evaluate("window.requests=[]")
+                        # Skip an unlinked, saved recipe without briefly pricing the reserved wheat.
+                        protect = frame.get_by_role("button", name="Skip and keep ingredients")
+                        await protect.click()
+                        await page.wait_for_function("requests.length === 1")
+                        skip_keep = await page.evaluate("requests[0]")
+                        protected_args = {**linked, "skip_goal_ids": ["bake"], "reserve_goal_ids": ["bake"], "keep_in_bag": {}}
+                        assert skip_keep["params"]["arguments"] == protected_args, skip_keep
+                        protected = await what_should_i_do_next(**protected_args)
+                        await deliver(id=skip_keep["id"], result={"structuredContent": {**protected, "skipped_goals": []}})
+                        await frame.get_by_text("Couldn’t open that", exact=False).wait_for()
+                        await protect.click()
+                        await page.wait_for_function("requests.length === 2")
+                        retry = await page.evaluate("requests[1]")
+                        assert retry["params"] == skip_keep["params"]
+                        await deliver(id=retry["id"], result={"structuredContent": protected})
+                        await frame.locator("#skipped").get_by_text("Ingredients on the packing list").wait_for()
+                        await page.wait_for_function("requests.length === 3")
+                        selection = await page.evaluate("requests[2].params.structuredContent")
+                        assert selection["skip_goal_ids"] == selection["reserve_goal_ids"] == selection["included_cooking_goals"] == ["bake"]
+                        assert selection["crafts_by_goal"] == {"bake": {"buns": 2}}
+                        await bag.locator("summary").click()
+                        assert "keep 4 of 4 counted" in await bag.inner_text()
+                        await page.evaluate("window.requests=[]")
                         await deliver(method="ui/notifications/tool-input", params={"arguments": linked})
                         plan = await what_should_i_do_next(**linked)
                         await deliver(method="ui/notifications/tool-result", params={"structuredContent": plan})
