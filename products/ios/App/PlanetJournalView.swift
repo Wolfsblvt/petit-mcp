@@ -452,6 +452,11 @@ private struct PlanetTimeline: View {
                             }
                         }.navigationTitle("Resident roster")
                     }
+                    if let plan, !roster.names.isEmpty {
+                        NeighborVisitMove(card: card, plan: plan, journal: goals, scope: .init(journalID: journalID, role: role)) {
+                            self.plan = $0
+                        }
+                    }
                 }
                 NavigationLink("Ask about this planet") {
                     PlanetQuestions(scope: .init(journalID: journalID, role: role), cards: cards, goals: goals, sample: sample)
@@ -665,7 +670,48 @@ private struct ReadingComparisonView: View {
     }
 }
 
-/// Both the birthday calendar and the ordinary round change the same device-day report.
+/// Keep the latest correction beside the suggestion, even after the last stop disappears.
+struct NeighborVisitMove: View {
+    let card: PlanetReading
+    let plan: PlayGoals
+    let journal: PlayGoalJournal
+    let scope: PlayGoalScope
+    let changed: (PlayGoals) -> Void
+    @State private var marked: String?
+    @State private var saving = false
+
+    var body: some View {
+        TimelineView(.everyMinute) { clock in
+            if let round = NeighborRound(card: card, reports: plan.visits, goals: plan.goals, now: clock.date) {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let marked, let previous = round.stops.first(where: { $0.name == marked && $0.visitedToday }) {
+                        Text("Visited today · " + previous.name).font(.subheadline)
+                        NeighborVisitButton(stop: previous, journal: journal, scope: scope, saving: $saving) { plan in
+                            self.marked = nil
+                            changed(plan)
+                        }
+                    }
+                    if let next = round.additionalStop {
+                        Text("Visit " + next.name).font(.headline)
+                        Text(next.lastReport.map { "Last reported visit: \($0.formatted())" } ?? "No visit recorded")
+                        Text("\(card.source) · \(card.observedAt.formatted()) · Time needed unknown")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        NeighborVisitButton(stop: next, journal: journal, scope: scope, saving: $saving) { plan in
+                            marked = next.name
+                            changed(plan)
+                        }
+                    } else if round.next == nil {
+                        Text(round.advice).font(.subheadline)
+                    } else {
+                        Text("Only planned gift visits remain. Check your play plan.").font(.subheadline)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The birthday calendar, suggestions and ordinary round change the same device-day report.
 struct NeighborVisitButton: View {
     let stop: NeighborRound.Stop
     let journal: PlayGoalJournal

@@ -789,6 +789,18 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["3 more check-ins · Claim 4 · 3 × Sample pear"].waitForExistence(timeout: 5))
     }
 
+    func testVisitASuggestedNeighborAndUndoWithoutOpeningTheRoster() {
+        let app = XCUIApplication()
+        openSamplePlanet(in: app)
+        openJournalRow("Mark Cove Friend visited today", in: app)
+        let undo = app.buttons["Undo today’s visit to Cove Friend"]
+        guard undo.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        XCTAssertTrue(app.buttons["Mark Orchard Friend visited today"].waitForExistence(timeout: 5))
+        undo.tap()
+        XCTAssertTrue(app.buttons["Mark Cove Friend visited today"].waitForExistence(timeout: 5))
+        XCTAssertFalse(undo.exists)
+    }
+
     func testPlayerCanFindNeighborGuideBeforeSigningIn() {
         let app = XCUIApplication()
         app.launch()

@@ -279,6 +279,12 @@ private struct FirstMoveDetails<Controls: View>: View {
                     if let suggestion {
                         CollectionVisitLink(categoryName: suggestion.category, journal: .device, scope: saved.scope, sample: false)
                     }
+                    if let card = saved.rosterCard, card.roster?.names.isEmpty == false {
+                        NeighborVisitMove(card: card, plan: saved.plan, journal: .device, scope: saved.scope) {
+                            self.saved?.plan = $0
+                        }
+                        .disabled(updating)
+                    }
                     collectionChoice(in: saved)
                     if saved.plan.checklist == nil && saved.plan.goals.allSatisfy(\.completed) {
                         NavigationLink("Match daily tasks") {

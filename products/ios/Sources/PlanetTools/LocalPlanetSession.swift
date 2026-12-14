@@ -928,9 +928,15 @@ public struct LocalPlanetSession: Sendable {
     public static func firstMoves(plan: PlayGoals, agenda: PlayAgenda, visit: CollectionVisit?,
                                   focus: CollectionFocus, rosterCard: PlanetReading?, interactiveRows: Bool = false) -> [String] {
         let firstPackingID = agenda.packingGoals.first?.id
+        let round = NeighborRound(card: rosterCard, reports: plan.visits, goals: plan.goals)
         var lines = agenda.selected.enumerated().map { index, goal in
             let estimate = goal.minutes.map { ", \($0) min" } ?? ""
-            let gift = goal.giftVisit.map { "\n" + $0.packingNote + " Check your bag before setting out." } ?? ""
+            let gift = goal.giftVisit.map { gift in
+                let reminder = round?.visitedToday(forGiftGoal: goal.id) == true
+                    ? " You recorded a visit today. The gift is still open."
+                    : " Check your bag before setting out."
+                return "\n" + gift.packingNote + reminder
+            } ?? ""
             let note = goal.note.map { "\nYour note: " + $0 } ?? ""
             let title = "\(index + 1). \(goal.title) (your priority \(goal.priority)/5\(estimate))" + note
             if goal.id == firstPackingID {
@@ -948,11 +954,10 @@ public struct LocalPlanetSession: Sendable {
         if let visit {
             lines.append(Self.describe(visit) + " Time needed is unknown. Focus: " + focus.title + ".")
         }
-        if let round = NeighborRound(card: rosterCard, reports: plan.visits, goals: plan.goals),
-           let suggestion = round.additionalVisit {
+        if !interactiveRows, let suggestion = round?.additionalVisit {
             lines.append(suggestion + " Time needed is unknown.")
         }
-        if lines.isEmpty && task == nil && wanted == nil {
+        if lines.isEmpty && task == nil && wanted == nil && round?.additionalStop == nil {
             if let goal = agenda.needsEstimate.first {
                 lines.append("Estimate how long “\(goal.title)” will take to see if it fits.")
             } else if agenda.outsideBudget.isEmpty {

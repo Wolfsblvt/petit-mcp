@@ -45,9 +45,15 @@ public struct NeighborRound: Sendable {
     }
 
     /// Gift visits already follow the plan’s time budget and skips. Don’t suggest them again as extras.
-    public var additionalVisit: String? {
-        guard let stop = stops.first(where: { !$0.visitedToday && $0.gifts.isEmpty }) else { return nil }
-        return advice(for: stop)
+    public var additionalStop: Stop? {
+        stops.first { !$0.visitedToday && $0.gifts.isEmpty }
+    }
+
+    public var additionalVisit: String? { additionalStop.map { advice(for: $0) } }
+
+    /// Only tie a report to the goal when one open gift matches the displayed name.
+    public func visitedToday(forGiftGoal id: UUID) -> Bool {
+        stops.contains { $0.visitedToday && $0.giftGoal?.id == id }
     }
 
     private func advice(for next: Stop) -> String {

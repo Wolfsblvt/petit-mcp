@@ -48,7 +48,7 @@ On a saved planet, open **Resident roster** to see who appeared on its most rece
 
 When two dated cards for that planet include rosters, the roster also shows newly listed names, names no longer listed, and how many entries had no name on each card. Ask **Who changed on my resident list?** for the same comparison. In chat, give a date and time zone to compare with the last roster saved by that point. A card without a roster says nothing about who was there.
 
-Open **Plan Neighbor visits** from the roster or the first-move screen to record whom you visited. The round suggests a listed Neighbor with no recorded visit first, then the least recently visited. A Neighbor you mark today leaves today’s suggestions. Undoing that mark restores any earlier visit history. Today follows the device calendar. Visit marks stay on this planet in this journal. On-device chat can read the round and record or correct a visit when you ask.
+On your planet or in **What should I do first?**, tap **Mark visited today** beside a suggested Neighbor. You can undo that visit right there, even after the last stop. To correct another visit, open **Plan Neighbor visits** from the roster or the first-move screen. The round suggests a listed Neighbor with no recorded visit first, then the least recently visited. A Neighbor you mark today leaves today’s suggestions. Undoing that mark restores any earlier visit history. Today follows the device calendar. Visit marks stay on this planet in this journal. On-device chat can read the round and record or correct a visit when you ask.
 
 Open **Resident birthdays** from **First move** or **Resident roster** and choose the in-game date. A birthday on that date offers a visit stop. Marking or undoing it updates the same device-day report as **Plan Neighbor visits**. A visit leaves any gift goal open until you finish it. The next seven days include that date. The phone matches the dated names locally against the English Miracle Parade calendar. Missing birthdays and uncertain names appear separately. Tap a birthday on your own planet to choose a gift. An open gift plan appears beside the birthday, so you can check your bag before setting out. The local assistant can use **plan_resident_birthdays** with the same starting date.
 
@@ -56,7 +56,7 @@ Open **Resident birthdays** from **First move** or **Resident roster** and choos
 
 In **Plan Neighbor visits**, tap **Check gifts for this round** to compare the remaining stops with one bag. If two Neighbors need the same gift and you counted only one, the first stop gets it in the preview. You can update your counts there. Marking a visit takes it out of the round without deducting an item or finishing the gift goal. Undo brings it back.
 
-The round matches a displayed name to one open gift goal, ignoring letter case. If several goals match, it flags the stop and leaves those gifts out of the check. **What should I do first?** keeps gift visits in your timed plan so a skipped visit or one that won’t fit can’t come back as an extra suggestion.
+The round matches a displayed name to one open gift goal, ignoring letter case. If several goals match, it flags the stop and leaves those gifts out of the check. **What should I do first?** keeps gift visits in your timed plan so a skipped visit or one that won’t fit can’t come back as an extra suggestion. If you’ve already reported a visit today, the scheduled gift still appears with a reminder that it’s open.
 
 ### Choose a gift
 
