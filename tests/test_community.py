@@ -1240,7 +1240,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await answer(bob, "list_ingredient_counts", role))["counts"][0]["quantity"], 8)
                 batch = {**role, "counts": {"material.wood": 1, "forage.1": 0}, "observed_at": "2025-03-01T10:00:00Z"}
                 self.assertTrue((await self.call(reader, "record_bag_counts", batch))["isError"])
-                receipt = await answer(bob, "record_bag_counts", batch)
+                response = await self.call(bob, "record_bag_counts", batch)
+                self.assertFalse(response["isError"], response["content"])
+                receipt = response["structuredContent"]
+                self.assertEqual(receipt, json.loads(response["content"][0]["text"]))
                 self.assertEqual((receipt["recorded"], receipt["newer_counts_preserved"]), (["forage.1"], ["material.wood"]))
                 self.assertEqual((await answer(reader, "list_ingredient_counts", role))["counts"], [])
                 with patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **kw: {"status": "ok", "data": []}):

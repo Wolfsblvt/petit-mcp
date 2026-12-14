@@ -803,7 +803,7 @@
       }
       return details;
     }
-    function bagEditors(stacks, role, recipeNames) {
+    function bagEditors(stacks, role, recipeNames, writeAllowed) {
       const planet = {uid: role.uid, server: role.server};
       const fields = [];
       const crafts = toolArguments.crafts_before_sale ?? {};
@@ -839,6 +839,24 @@
           hint: "Includes gifts and cooking. A change here applies to this plan until you switch planets. Your counts stay the same.",
           apply(id, amount) { choose("your bag", {...planet, keep_in_bag: {...keep, [id]: amount}}); }
         }));
+        if (writeAllowed) {
+          const location = role.uid + " · " + role.server;
+          fields.push(quantityEditor({
+            title: "Current bag count", picker: "Stack to correct", choices, action: "Save count and replan",
+            hint: "Check planet " + location + " now. Save the total you see, including any you’re keeping. Enter 0 for an empty stack.",
+            apply(id, amount) {
+              callCardTool("record_bag_counts", {...planet, counts: {[id]: amount}}, result => {
+                let receipt = "Couldn’t confirm the count for " + id + ". Check your journal before saving again.";
+                if (result?.recorded?.length === 1 && result.recorded[0] === id) {
+                  receipt = "Saved " + amount + " × " + id + " on planet " + location + ".";
+                } else if (result?.newer_counts_preserved?.includes(id) || result?.same_time_counts_preserved?.includes(id)) {
+                  receipt = "Kept the existing count for " + id + ". Check its date before selling.";
+                }
+                choose("your updated bag", planet, null, receipt);
+              });
+            }
+          }));
+        }
       }
       return fields;
     }
@@ -880,7 +898,7 @@
       return [element("p", "Try one smaller batch and reprice this visit. Saved goals stay the same."), controls];
     }
 
-    function bagPacking(bag, role, crafts) {
+    function bagPacking(bag, role, crafts, writeAllowed) {
       if (!bag) return [];
       const details = document.createElement("details");
       const list = document.createElement("ul");
@@ -977,7 +995,7 @@
           }
         }
       }
-      const editors = selected ? bagEditors(editorStacks, selected, recipeNames) : [];
+      const editors = selected ? bagEditors(editorStacks, selected, recipeNames, writeAllowed) : [];
       if (!list.childElementCount && !editors.length) return choices;
       details.append(element("summary", plan ? "What to check before selling" : "What to keep before selling"));
       if (list.childElementCount) details.append(list);
@@ -1908,7 +1926,7 @@
       showPickers(roles, selected ?? (roles.length === 1 ? roles[0] : null), labels, plan.shop_label);
       showGoalRecipes(plan, rows, editable && roles.length === 1 ? roles[0] : null);
       byId("bag").replaceChildren(...bagPacking(plan.recorded_harvest,
-        editable && roles.length === 1 ? roles[0] : null, plan.crafts_before_sale));
+        editable && roles.length === 1 ? roles[0] : null, plan.crafts_before_sale, planet && plan.write_allowed === true));
       showHarvest(plan.harvest_comparison, editable && !plan.recorded_harvest);
       showSaleTravel(plan, sale);
       const budget = plan.session_plan;

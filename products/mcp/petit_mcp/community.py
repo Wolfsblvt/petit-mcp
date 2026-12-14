@@ -1138,7 +1138,7 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))
     async def record_bag_counts(uid: PlanetUid, server: Region, counts: BagCounts, observed_at: AwareDatetime | None = None,
-                                source: BagSource = "player_report") -> dict:
+                                source: BagSource = "player_report") -> dict[str, Any]:
         """Record absolute counts. For a screenshot, supply its capture time and only clearly identified stacks and quantities.
         Omitted or unreadable stacks keep their prior state. A player report can correct a screenshot at the same time."""
         return await journal.record_bag_counts(player_subject(write=True), uid, server, counts, observation_time(source, observed_at), source)

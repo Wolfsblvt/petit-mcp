@@ -266,7 +266,7 @@
       amount.max = String(max);
       amount.required = true;
       amount.setAttribute("aria-label", title);
-      const loadAmount = () => { amount.value = current[item.value] ?? (min === 0 ? 0 : ""); };
+      const loadAmount = () => { amount.value = current ? current[item.value] ?? (min === 0 ? 0 : "") : ""; };
       item.addEventListener("change", loadAmount);
       loadAmount();
       const update = element("button", action);

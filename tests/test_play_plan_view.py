@@ -3386,6 +3386,59 @@ async def browser_specimen():
                         **visit, "matching_planets": planets}})
                     await frame.get_by_text("Look for Pear Tart.", exact=True).wait_for()
                     assert not await browse.count()
+
+                    # A recount replaces one stack. If the read fails, never offer the old sale or repeat the write.
+                    role = {"uid": "82", "server": "garden"}
+                    initial = {"crop.1": 9, "crop.2": 4}
+                    saved = await client.call_tool("record_bag_counts", {**role, "counts": initial})
+                    assert not saved.isError
+                    options = {**role, "minutes": 17, "keep_in_bag": initial, "home_only": True}
+                    visit = await client.call_tool("what_should_i_do_next", options)
+                    assert visit.structuredContent["write_allowed"]
+                    await page.evaluate("window.requests=[]")
+                    count = bag.get_by_role("spinbutton", name="Current bag count")
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": {**options, "server": "other"}})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": visit.structuredContent})
+                    await bag.get_by_text("What to keep before selling").click()
+                    assert not await count.count()
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": options})
+                    for writable in (False, True):
+                        await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                            **visit.structuredContent, "write_allowed": writable}})
+                        await bag.get_by_text("What to keep before selling").click()
+                        assert await count.count() == int(writable)
+                    picker = bag.get_by_label("Stack to correct")
+                    await picker.select_option("crop.1")
+                    await count.fill("6")
+                    await picker.select_option("crop.2")
+                    assert await count.input_value() == ""
+                    await count.fill("0")
+                    await bag.get_by_role("button", name="Save count and replan").click()
+                    request_id, args = await dish_request(1, "record_bag_counts")
+                    assert args == {**role, "counts": {"crop.2": 0}}
+                    assert await count.is_disabled()
+                    result = await client.call_tool("record_bag_counts", args)
+                    assert result.structuredContent["recorded"] == ["crop.2"]
+                    assert json.loads(result.content[0].text) == result.structuredContent
+                    await deliver(id=request_id, result={"structuredContent": result.structuredContent})
+                    request_id, args = await dish_request(2, "what_should_i_do_next")
+                    assert args == options
+                    assert not await frame.locator("#card").is_visible()
+                    await deliver(id=request_id, error={"code": -32603, "message": "Fixture unavailable"})
+                    await frame.get_by_text("Saved 0 × crop.2 on planet 82 · garden.", exact=False).wait_for()
+                    await frame.get_by_role("button", name="Recheck plan").click()
+                    request_id, args = await dish_request(3, "what_should_i_do_next")
+                    assert args == options
+                    updated = await client.call_tool("what_should_i_do_next", args)
+                    await deliver(id=request_id, result={"structuredContent": updated.structuredContent})
+                    await frame.get_by_text("Saved 0 × crop.2 on planet 82 · garden.", exact=True).wait_for()
+                    await bag.get_by_text("What to keep before selling").click()
+                    assert "4 short of your minimum of 4" in await bag.inner_text()
+                    assert "keep 9 of 9 counted" in await bag.inner_text()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
+                    counts = await client.call_tool("list_ingredient_counts", role)
+                    rows = json.loads(counts.content[0].text)["counts"]
+                    assert {r["item_id"]: r["quantity"] for r in rows} == {"crop.1": 9, "crop.2": 0}
                 finally:
                     await context.close()
 
