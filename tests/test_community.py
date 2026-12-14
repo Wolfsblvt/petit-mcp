@@ -1018,13 +1018,19 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     return {"status": "ok", "requirements": [{"label": "Wheat", "quantity": crafts,
                             "alternatives": [{"id": "crop.8", "name": "Wheat"}]}]}
                 await answer(other, "record_bag_counts", {**bag, "counts": {"crop.8": 1}})
-                session = {**bag, "shop_label": "garden", "crafts_before_sale": {"bread": 2}}
+                session = {**bag, "shop_label": "garden", "crafts_before_sale": {"bread": 2},
+                           "keep_in_bag": options["keep"]}
                 headers = {"Authorization": "Bearer " + reader}
                 with patch("petit_mcp.recipes.plan", side_effect=bread), patch("petit_mcp.catalogue.fetch", side_effect=grade_lookup):
                     meal = await answer(reader, "plan_recorded_harvest_sale", {**options, "crafts_by_recipe": {"bread": 2}})
                     plan = await answer(reader, "what_should_i_do_next", session)
                     self.assertEqual(plan["crafts_before_sale"], {"bread": 2})
                     self.assertEqual(plan["recorded_harvest"], meal)
+                    recipe_only = await answer(reader, "what_should_i_do_next", {**session, "keep_in_bag": {}})
+                    self.assertEqual(recipe_only["recorded_harvest"]["sale"], meal["sale"])
+                    self.assertEqual(recipe_only["recorded_harvest"]["keep_breakdown"]["crop.8"]["minimum"], 0)
+                    self.assertEqual(meal["keep_breakdown"]["crop.8"]["minimum"], 2)
+                    self.assertEqual(meal["keep_breakdown"]["crop.8"]["extra_for_minimum"], 0)
                     too_many = {**session, "crafts_before_sale": {"bread": 7}}
                     smaller = await answer(reader, "what_should_i_do_next", too_many)
                     choice, = smaller["recorded_harvest"]["batch_changes"]
