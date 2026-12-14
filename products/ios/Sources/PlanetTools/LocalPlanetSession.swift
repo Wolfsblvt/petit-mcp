@@ -7,6 +7,8 @@ public struct LocalPlanetSession: Sendable {
     public let client: Client
     /// The offline answer steps backward by the same number of comparisons as the tool.
     public static let timelinePageSize = 5
+    /// Chat opens with the same page of player reports as the offline answer.
+    public static let collectionPageSize = 5
     private let server: Server
     private let scope: PlayGoalScope
     // The local client and server share this immutable, sorted selection for the life of the connection.
@@ -242,6 +244,12 @@ public struct LocalPlanetSession: Sendable {
         arguments["source"] = source.map(Value.string)
         arguments["since"] = since.map { .string($0.ISO8601Format()) }
         return try await callForReply(ReadingReport.timeline.name, arguments: arguments)
+    }
+
+    /// Read current notes for the selected planet, even when the search started on the journal home screen.
+    public func collectionReports(matching search: CollectionSearch, offset: Int = 0) async throws -> Reply {
+        try await collectionReports(query: search.query, state: search.state, category: search.category,
+                                    after: search.after, offset: offset, limit: Self.collectionPageSize)
     }
 
     /// Search this planet's latest reports before slicing the result for the offline answer.

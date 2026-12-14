@@ -405,6 +405,20 @@ final class JournalNavigationTests: XCTestCase {
         let clue = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
             "Planet 1 · fixture · Files", "Bridge moth")).firstMatch
         XCTAssertTrue(clue.waitForExistence(timeout: 10), app.debugDescription)
+        openJournalRow("Ask about this clue", in: app)
+        let checkClue = app.buttons["Check this clue offline"]
+        guard checkClue.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        checkClue.tap()
+        let filter = app.textFields["Name or clue"]
+        guard filter.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        XCTAssertEqual(filter.value as? String, "bridge")
+        let report = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@",
+            "Bridge moth · Creatures · wanted")).firstMatch
+        XCTAssertTrue(report.waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Close answer"].tap()
+        XCTAssertTrue(checkClue.waitForExistence(timeout: 10))
+        goBack(in: app)
+        XCTAssertTrue(clue.waitForExistence(timeout: 10), app.debugDescription)
         clue.tap()
         XCTAssertTrue(wanted.waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(app.buttons["Plan an outing with this clue"].exists)

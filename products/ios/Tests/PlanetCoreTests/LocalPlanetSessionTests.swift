@@ -569,6 +569,20 @@ final class LocalPlanetSessionTests: XCTestCase {
         XCTAssertEqual(other.latest.note, "By the old bridge")
         let filtered = try await reopened.findClues("old bridge", in: [card])
         XCTAssertEqual(filtered.map(\.scope), [card])
+
+        // The link carries the filter, not the contents of the preview.
+        let session = try await LocalPlanetSession.open(in: other.scope, readings: [], goals: reopened)
+        let wanted = try await session.collectionReports(matching: other.search)
+        XCTAssertEqual(wanted.outing?.query, "BRIDGE")
+        XCTAssertFalse(wanted.text.contains("Bridge fern"))
+        _ = try await reopened.recordCollection("Moth", category: .creatures, state: .discovered,
+                                                 note: "Under the bridge", replacing: other.latest, in: card)
+        let current = try await session.collectionReports(matching: other.search)
+        XCTAssertTrue(current.text.contains("Moth · Creatures · discovered"), current.text)
+        XCTAssertTrue(current.text.contains("Under the bridge"))
+        XCTAssertFalse(current.text.contains("By the old bridge"))
+        XCTAssertNil(current.outing)
+        await session.close()
     }
 
     func testFindBookmarksAfterRelaunchAndEditOnlyTheSelectedCopy() async throws {

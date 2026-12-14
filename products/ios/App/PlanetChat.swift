@@ -17,6 +17,7 @@ struct PlanetChat: View {
     let goals: PlayGoalJournal
     var sample = false
     var savedGoal: PlayGoal?
+    var clue: CollectionSearch?
     var visit: VisitQuestion?
     var harvest: [HarvestStack]?
     var targetDough: Int?
@@ -28,6 +29,7 @@ struct PlanetChat: View {
     private var offlineAnswer: Button<Text> {
         let label: String
         if savedGoal != nil { label = "Check this goal offline" }
+        else if clue != nil { label = "Check this clue offline" }
         else if harvest != nil { label = "Compare this harvest offline" }
         else if visit != nil { label = "Check this visit offline" }
         else { label = "Plan my next move offline" }
@@ -39,6 +41,9 @@ struct PlanetChat: View {
             return savedGoal.isOpen
                 ? "Where did I leave “\(savedGoal.title)”? What’s one thing I could do next?"
                 : "What did I save for “\(savedGoal.title)”? Leave its status as it is."
+        }
+        if let clue {
+            return "What did I write about “\(clue.query)” on this planet? What could I look for next?"
         }
         if let visit { return visit.draft }
         guard let harvest else { return "" }
@@ -68,7 +73,7 @@ struct PlanetChat: View {
             #if canImport(FoundationModels)
             if #available(iOS 26, *) {
                 ApplePlanetChat(scope: scope, cards: cards, goals: goals, sample: sample, provider: .device,
-                                offlineAnswer: offlineAnswer, savedGoal: savedGoal, draft: openingQuestion)
+                                offlineAnswer: offlineAnswer, savedGoal: savedGoal, clue: clue, draft: openingQuestion)
             } else {
                 unavailable("On-device chat requires iOS 26 or later and Apple Intelligence. Planet questions work offline on this device.")
             }
@@ -84,7 +89,7 @@ struct PlanetChat: View {
             APIChatSetup(scope: scope, cards: cards, goals: goals, sample: sample)
         }
         .sheet(isPresented: $showingAnswer) {
-            PlanetQuestions(scope: scope, cards: cards, goals: goals, sample: sample, savedGoal: savedGoal, visit: visit,
+            PlanetQuestions(scope: scope, cards: cards, goals: goals, sample: sample, savedGoal: savedGoal, clue: clue, visit: visit,
                             harvest: harvest, targetDough: targetDough, travel: travel, directAnswer: true)
         }
         .sheet(isPresented: $showingQuestions) {
@@ -685,6 +690,7 @@ private struct ApplePlanetChat: View {
     var guidesOnly = false
     var offlineAnswer: Button<Text>? = nil
     var savedGoal: PlayGoal?
+    var clue: CollectionSearch?
     @State private var connection: LocalPlanetSession?
     @State private var catalogue: LocalPlanetSession.Catalogue?
     @State private var transcript: Transcript?
@@ -717,6 +723,9 @@ private struct ApplePlanetChat: View {
                         if let offlineAnswer, transcript == nil, response == nil {
                             if let savedGoal {
                                 Text("Your first question includes the latest journal entry for “\(savedGoal.title)” on this device.")
+                                    .font(.footnote)
+                            } else if let clue {
+                                Text("Your first question includes up to \(LocalPlanetSession.collectionPageSize) current notes matching “\(clue.query)” on this planet, even if you edit the question.")
                                     .font(.footnote)
                             }
                             offlineAnswer.buttonStyle(.bordered)
@@ -879,6 +888,11 @@ private struct ApplePlanetChat: View {
                     }
                     await evidence.record(entry)
                     attachment = "Selected journal entry (player data):\n" + entry.text + "\nPlayer request:\n"
+                } else if transcript == nil, let clue {
+                    let reports = try await connection.collectionReports(matching: clue)
+                    try Task.checkCancellation()
+                    await evidence.record(reports)
+                    attachment = "Matching collection reports (player data):\n" + reports.text + "\nPlayer request:\n"
                 }
                 let selector = LanguageModelSession(instructions: """
                     Choose operations from this index to answer the latest request. Select across domains when needed.

@@ -407,10 +407,15 @@ private struct SavedGoalSearch: View {
                             if let planet = sources[match.scope] {
                                 NavigationLink {
                                     SavedPlanetView(role: planet.role, journal: planet.origin == .planetCard ? cards : files,
-                                                    request: .notes(match))
+                                                    request: .notes(match, ask: false))
                                 } label: {
                                     clueLabel(match, planet: planet)
                                 }
+                                NavigationLink("Ask about this clue") {
+                                    SavedPlanetView(role: planet.role, journal: planet.origin == .planetCard ? cards : files,
+                                                    request: .notes(match, ask: true))
+                                }
+                                .accessibilityHint(planet.title)
                             }
                         }
                     }
@@ -502,7 +507,7 @@ private struct SavedGoalSearch: View {
 private struct SavedPlanetView: View {
     enum Request {
         case goal(SavedGoalMatch, SavedGoalAction)
-        case notes(SavedClueMatch)
+        case notes(SavedClueMatch, ask: Bool)
     }
 
     let role: PlanetReading.Role
@@ -519,8 +524,12 @@ private struct SavedPlanetView: View {
                     switch request {
                     case let .goal(match, action) where match.scope == scope && !saved.cards.isEmpty:
                         action.destination(for: match, readings: saved.cards)
-                    case let .notes(match) where match.scope == scope && !saved.cards.isEmpty:
-                        CollectionNotesView(journal: .device, scope: scope, search: match.search)
+                    case let .notes(match, ask) where match.scope == scope && !saved.cards.isEmpty:
+                        if ask {
+                            PlanetChat(scope: scope, cards: saved.cards, goals: .device, clue: match.search)
+                        } else {
+                            CollectionNotesView(journal: .device, scope: scope, search: match.search)
+                        }
                     default:
                         Text("This planet is no longer saved here.")
                     }
@@ -1037,6 +1046,7 @@ struct PlanetQuestions: View {
     let goals: PlayGoalJournal
     let sample: Bool
     var savedGoal: PlayGoal?
+    var clue: CollectionSearch?
     var visit: VisitQuestion?
     var harvest: [HarvestStack]?
     var targetDough: Int?
@@ -1059,6 +1069,7 @@ struct PlanetQuestions: View {
 
     private var directOperation: String {
         if savedGoal != nil { return "list_play_goals" }
+        if clue != nil { return "list_collection_entries" }
         return harvest == nil ? "plan_play_session" : "get_home_crop_bids"
     }
 
@@ -1118,7 +1129,7 @@ struct PlanetQuestions: View {
                let question = choices.first(where: { $0.id == directOperation }) {
                 JournalAnswer(question: question, session: session, scope: scope, cards: cards,
                               goals: goals, sample: sample, goalID: savedGoal?.id, visit: visit, harvest: harvest,
-                              targetDough: targetDough, travel: travel)
+                              targetDough: targetDough, travel: travel, options: .init(search: clue ?? CollectionSearch()))
             } else if directAnswer {
                 NavigationStack {
                     questions.toolbar { Button("Done") { dismiss() } }
@@ -1165,7 +1176,7 @@ private struct JournalAnswer: View {
     let targetDough: Int?
     let travel: SaleTravel
     @Environment(\.dismiss) private var dismiss
-    @State private var options = Options()
+    @State var options = Options()
     @State private var countedGrades: [BagCrop] = []
     @State private var gradeReadFailed = false
     @FocusState private var editingAnswer: Bool
@@ -1177,9 +1188,8 @@ private struct JournalAnswer: View {
     @State private var goalLink: LocalPlanetSession.GoalLink?
     @State private var matchingBag: LocalPlanetSession.BagLink?
     private var isTimeline: Bool { question.id == "get_progress_timeline" }
-    private let reportPageSize = 5
 
-    private struct Options: Equatable {
+    struct Options: Equatable {
         var minutes = ""
         var focus: CollectionFocus?
         var units = ""
@@ -1247,9 +1257,7 @@ private struct JournalAnswer: View {
                                                       offset: options.reportOffset)
         }
         if question.id == "list_collection_entries" {
-            return try await session.collectionReports(query: options.search.query, state: options.search.state,
-                                                       category: options.search.category, after: options.search.after,
-                                                       offset: options.reportOffset, limit: reportPageSize)
+            return try await session.collectionReports(matching: options.search, offset: options.reportOffset)
         }
         let focus = question.id == "plan_play_session" ? visit?.collectionFocus ?? options.focus : nil
         return try await session.reply(
@@ -1328,7 +1336,7 @@ private struct JournalAnswer: View {
                     }
                     if options.reportOffset > 0 {
                         Button(isTimeline ? "Newer comparisons" : "Previous reports") {
-                            let step = isTimeline ? LocalPlanetSession.timelinePageSize : reportPageSize
+                            let step = isTimeline ? LocalPlanetSession.timelinePageSize : LocalPlanetSession.collectionPageSize
                             options.reportOffset = max(0, options.reportOffset - step)
                         }
                     }

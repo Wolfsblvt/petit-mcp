@@ -20,6 +20,8 @@ On **First move**, a different suggestion appears only when the two approaches l
 
 Forgot the planet? Open **Find goals and clues** on the journal home screen. Type a name, category or part of a clue like “bridge”. The journal looks for that phrase in both wanted and discovered entries. Check the planet, region and source, then tap a result to open the matching notes. Choose **Plan an outing with this clue** to look for wanted creatures on that planet.
 
+To ask about a match, choose **Ask about this clue** under the planet you want. **Check this clue offline** opens the latest matching notes on that planet with your search already filled in. You can change the filters or turn the page without sending a chat message. If on-device chat is available, you can edit the question before sending. Your first message includes up to five current reports matching the original clue on that planet, even if you edit the question.
+
 Remember the spot but forgot the name? Search **My collection notes** for a word like “bridge” or ask “What was I looking for by the bridge?” The local assistant can use `list_collection_entries` with `query` set to “bridge” and `state` set to “wanted”. It checks names, categories and clues for that phrase on this planet. You can combine the search with a category or report date.
 
 Choose **My collection notes** from a planet’s play plan or Omnidex progress. Add a name and category, mark it **Wanted** and keep a clue about where to look. Mark it **Discovered** after finding it. You can reopen or remove an entry. The list travels with that planet’s plan. Restoring a plan replaces its notes, including when a file contains none.
