@@ -503,7 +503,7 @@
       form.hidden = false;
       keepSighting.hidden = false;
       feedback.textContent = "";
-      const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, "0")).join("");
+      const id = newGoalID();
       form.onsubmit = event => {
         event.preventDefault();
         const title = byId("clue-title").value.trim();
@@ -1944,7 +1944,8 @@
         byId("time").textContent = budget.planned_minutes + " of " + budget.available_minutes +
           " min allocated to goals · " + budget.remaining_minutes + " min unallocated";
       }
-      showFirstChoice(plan, rows, args => choose("this visit", args), "Replan with your assistant.");
+      showFirstChoice(plan, rows, args => choose("this visit", args), "Replan with your assistant.",
+        receipt => choose("your saved goals", {}, null, receipt));
       showGoalTimes(plan, rows, "Your assistant receives the new time for this visit. Saved goals stay the same.",
         estimates => choose("this visit", {visit_estimates: estimates}));
       checkPrices();

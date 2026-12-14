@@ -37,7 +37,8 @@
     #price-history input, #bag input, #counts input, #checklist input, #progress input, .seed-fields input, #estimates input { min-height: 44px; text-align: right; }
     #counts .options { margin-top: .8rem; }
     #task-query, #saved-crafts input, #saved-goal-search input[type="search"] { flex: 1 1 9rem; min-width: 0; min-height: 44px; }
-    #saved-goal-search textarea { display: block; width: 100%; margin-block: .6rem; padding: .5rem; box-sizing: border-box;
+    #saved-goal-search textarea, #first-choice .idea-editor textarea, #first-choice .idea-editor input {
+      display: block; width: 100%; margin-block: .6rem; padding: .5rem; box-sizing: border-box;
       font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: .5rem; }
     #task-matches label, #task-entry .guide-choice { display: flex; align-items: center; gap: .75rem; min-height: 44px; padding: .45rem 0; }
     #task-matches input, #task-entry .guide-choice input { width: 1.15rem; height: 1.15rem; min-height: 0; margin: 0; flex-shrink: 0; accent-color: var(--leaf); }
@@ -499,7 +500,7 @@
             !toolArguments.crafts_by_goal) args.keep_in_bag = {};
       }
       setPending({id, args: {...toolArguments, ...args}, minutes: args.minutes, reveal, receipt});
-      // A changed stack can invalidate every price and packing suggestion on the old card.
+      // Hide advice based on the old journal until the refreshed plan arrives.
       if (receipt) status(receipt + " Rechecking your plan…");
       else planetStatus("Opening the " + viewName + " for " + label + "…");
       send({id, method: "tools/call", params: {name: toolName, arguments: pending.args}});
@@ -637,7 +638,7 @@
           if (receipt) {
             status(receipt + " Couldn’t refresh the plan. ");
             const retry = element("button", "Recheck plan");
-            retry.onclick = () => choose("your bag", args, null, receipt);
+            retry.onclick = () => choose("your plan", args, null, receipt);
             byId("status").append(retry);
           } else planetStatus("Couldn’t open that " + viewName + ". Choose again or ask your assistant.");
           return;

@@ -896,6 +896,7 @@ async def browser_specimen():
                     await find_saved("bridge 00:00")
                     await search.get_by_text("Look near the bridge", exact=True).wait_for()
                     await search.get_by_text("Inland river · Small shadow · 00:00").wait_for()
+                    assert not await search.locator(".idea-editor").count()
                     await search.get_by_text("Ask about this goal").click()
                     draft = search.get_by_label("Question for your assistant")
                     text = await draft.input_value()
@@ -2882,6 +2883,24 @@ async def browser_specimen():
                     assert not await search.get_by_role("button", name="Send to chat").count()
                     await try_move("Try first this visit", 6, estimates=trial, preferred="water")
                     await preview.get_by_role("heading", name="Water seedlings").wait_for()
+                    await offer.get_by_text("Keep an idea").click()
+                    await offer.get_by_label("Idea title").fill("Blue tiles")
+                    await offer.get_by_role("button", name="Save idea").click()
+                    await page.wait_for_function("requests.length === 1")
+                    write = await page.evaluate("requests.shift()")
+                    tile_id = write["params"]["arguments"]["id"]
+                    assert write["params"] == {"name": "save_goal", "arguments": {"id": tile_id, "title": "Blue tiles"}}
+                    saved = await client.call_tool(**write["params"])
+                    await deliver(id=write["id"], result={"structuredContent": saved.structuredContent})
+                    await page.wait_for_function("requests.length === 1")
+                    refresh = await page.evaluate("requests.shift()")
+                    assert refresh["params"] == {"name": "what_should_i_do_next", "arguments": {
+                        **planets[0], "minutes": 6, "visit_estimates": trial, "first_goal_id": "water"}}
+                    plan = await client.call_tool(**refresh["params"])
+                    await deliver(id=refresh["id"], result={"structuredContent": plan.structuredContent})
+                    await preview.get_by_text("Saved “Blue tiles”.", exact=True).wait_for()
+                    await preview.get_by_role("heading", name="Water seedlings").wait_for()
+                    assert not (await client.call_tool("delete_goal", {"id": tile_id})).isError
                     assert await history.locator("li").first.is_visible()
                     await try_move("Use usual goal order", 6, estimates=trial)
                     await offer.get_by_text("Choose a first goal").click()
@@ -3480,6 +3499,63 @@ async def browser_specimen():
                     counts = await client.call_tool("list_ingredient_counts", role)
                     rows = json.loads(counts.content[0].text)["counts"]
                     assert {r["item_id"]: r["quantity"] for r in rows} == {"crop.1": 9, "crop.2": 0}
+
+                    # Save a loose idea now and change only its stopping point on a later visit.
+                    await page.evaluate("window.requests=[]")
+                    idea = frame.get_by_text("Keep an idea", exact=True)
+                    for writable in (False, True):
+                        await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                            **updated.structuredContent, "write_allowed": writable}})
+                        assert await idea.count() == int(writable)
+                    await idea.click()
+                    await frame.get_by_label("Idea title").fill(" Reading corner ")
+                    await frame.get_by_label("Where I left it (optional)").fill("Choose a lamp")
+                    submit = frame.get_by_role("button", name="Save idea")
+                    await submit.click()
+                    request_id, args = await dish_request(1, "save_goal")
+                    key = args["id"]
+                    assert len(key) == 32 and args == {"id": key, "title": "Reading corner", "bookmark": "Choose a lamp"}
+                    assert await submit.is_disabled()
+                    await deliver(id=request_id, result={"structuredContent": {"id": "other", "status": "saved"}})
+                    await frame.get_by_text("Couldn’t confirm the save.", exact=False).wait_for()
+                    await submit.click()
+                    request_id, retry = await dish_request(2, "save_goal")
+                    assert retry == args
+                    saved = await client.call_tool("save_goal", retry)
+                    await deliver(id=request_id, result={"structuredContent": saved.structuredContent})
+                    request_id, args = await dish_request(3, "what_should_i_do_next")
+                    assert args == options
+                    visit = await client.call_tool("what_should_i_do_next", args)
+                    await deliver(id=request_id, result={"structuredContent": visit.structuredContent})
+                    await frame.get_by_text("Saved “Reading corner”.", exact=True).wait_for()
+                    await page.wait_for_function("requests.length === 4")
+                    await page.evaluate("window.requests=[]")
+                    extra = {"note": "Under the pear tree", "minutes": 7, "priority": 5}
+                    assert not (await client.call_tool("edit_goal", {"id": key, "changes": extra})).isError
+                    search = await find_saved("lamp")
+                    await search.get_by_text("Update bookmark").click()
+                    mark = search.get_by_label("Where I left it", exact=True)
+                    assert await mark.input_value() == "Choose a lamp"
+                    await mark.fill("Lamp placed. Find a cushion.")
+                    await search.get_by_role("button", name="Save bookmark").click()
+                    request_id, args = await dish_request(1, "edit_goal")
+                    assert args == {"id": key, "changes": {"bookmark": "Lamp placed. Find a cushion."}}
+                    edited = await client.call_tool("edit_goal", args)
+                    await deliver(id=request_id, result={"structuredContent": edited.structuredContent})
+                    request_id, args = await dish_request(2, "what_should_i_do_next")
+                    assert args == options
+                    await deliver(id=request_id, error={"code": -32603, "message": "Fixture unavailable"})
+                    await frame.locator("#status").filter(has_text="Saved a bookmark for “Reading corner”. Couldn’t refresh").wait_for()
+                    await frame.get_by_role("button", name="Recheck plan").click()
+                    request_id, args = await dish_request(3, "what_should_i_do_next")
+                    assert args == options
+                    visit = await client.call_tool("what_should_i_do_next", args)
+                    await deliver(id=request_id, result={"structuredContent": visit.structuredContent})
+                    await frame.get_by_text("Saved a bookmark for “Reading corner”.", exact=True).wait_for()
+                    match = await client.call_tool("list_goals", {"goal_id": key})
+                    entry, = match.structuredContent["goals"]
+                    assert entry["bookmark"] == "Lamp placed. Find a cushion."
+                    assert all(entry[field] == value for field, value in extra.items())
                 finally:
                     await context.close()
 

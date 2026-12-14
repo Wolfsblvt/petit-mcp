@@ -178,7 +178,69 @@
       return panel;
     }
 
-    function savedGoalSearch(plan, apply) {
+    function newGoalID() {
+      return Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, "0")).join("");
+    }
+
+    function ideaEditor(refresh, goal = null) {
+      const panel = element("details", "", "idea-editor");
+      const form = element("form", "");
+      const field = element("fieldset", "", "goal-choice");
+      const title = element("input", "");
+      const bookmark = element("textarea", "");
+      const feedback = element("p", "", "source");
+      feedback.setAttribute("role", "status");
+      const id = goal?.id ?? newGoalID();
+      if (!goal) {
+        const label = element("label", "Idea title");
+        title.maxLength = 300;
+        title.placeholder = "Reading corner under the pear tree";
+        title.required = true;
+        label.append(title);
+        field.append(label);
+      }
+      const label = element("label", goal ? "Where I left it" : "Where I left it (optional)");
+      bookmark.rows = 3;
+      bookmark.maxLength = 1500;
+      bookmark.value = goal?.bookmark ?? "";
+      bookmark.placeholder = "Seat placed. Pick a lamp next time.";
+      bookmark.required = Boolean(goal);
+      label.append(bookmark);
+      const controls = element("div", "", "options");
+      controls.append(element("button", goal ? "Save bookmark" : "Save idea"));
+      field.append(label, element("p", goal ? "Only this stopping point changes. Your note and plans stay saved."
+        : "Save across your planets as an open goal. Give it a time later if you like.", "source"), controls);
+      form.append(field);
+      panel.append(element("summary", goal ? (goal.bookmark ? "Update bookmark" : "Leave a bookmark") : "Keep an idea"),
+        form, feedback);
+      form.onsubmit = event => {
+        event.preventDefault();
+        const mark = bookmark.value.trim();
+        const name = goal?.title ?? title.value.trim();
+        if (!name || (goal && !mark)) {
+          feedback.textContent = goal ? "Enter a stopping point first." : "Give your idea a title first.";
+          return;
+        }
+        const args = goal ? {id, changes: {bookmark: mark}} : {id, title: name};
+        if (!goal && mark) args.bookmark = mark;
+        feedback.textContent = "Saving…";
+        callCardTool(goal ? "edit_goal" : "save_goal", args, result => {
+          if (result?.id !== id || result.status !== (goal ? "updated" : "saved")) {
+            feedback.textContent = result?.id === id && result.status === "not_found"
+              ? "That goal is gone. Check your saved goals."
+              : "Couldn’t confirm the save. Check your goals before trying again.";
+            return;
+          }
+          const receipt = (goal ? "Saved a bookmark for “" : "Saved “") + name + "”.";
+          form.hidden = true;
+          feedback.textContent = receipt;
+          refresh(receipt);
+        });
+      };
+      return panel;
+    }
+
+    function savedGoalSearch(plan, apply, refresh) {
       const panel = element("details", "");
       panel.id = "saved-goal-search";
       const form = element("form", "", "options");
@@ -226,6 +288,8 @@
                   needs_time: limit != null && (!minutes || minutes > limit)}, "Try first this visit");
               }
             }
+            // A saved sighting uses the bookmark itself to retain its searchable clues.
+            if (plan.write_allowed === true && !goal.sighting) item.append(ideaEditor(refresh, goal));
             item.append(goalQuestion(goal));
             list.append(item);
           }
@@ -243,7 +307,7 @@
       return [...rows.filter(row => row.goal_id), ...(budget?.goals_that_did_not_fit ?? []),
         ...(budget?.goals_without_estimates ?? []), ...(plan.other_open_goals ?? [])];
     }
-    function showFirstChoice(plan, rows, apply, hint) {
+    function showFirstChoice(plan, rows, apply, hint, refresh) {
       const area = byId("first-choice");
       area.replaceChildren();
       const choice = plan.first_choice;
@@ -295,7 +359,8 @@
         actions.append(reset);
         area.append(actions);
       }
-      area.append(savedGoalSearch(plan, apply));
+      if (plan.write_allowed === true) area.append(ideaEditor(refresh));
+      area.append(savedGoalSearch(plan, apply, refresh));
     }
 
     function quantityEditor({title, picker, choices, current, action, hint, apply, selected, min = 0, max = Number.MAX_SAFE_INTEGER}) {
