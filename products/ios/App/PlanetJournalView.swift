@@ -18,7 +18,6 @@ struct PlanetJournalView: View {
     @State private var managingData = false
     @State private var confirmingSignOut = false
     private enum WebsiteReset { case idle, clearing, cleared }
-    @State private var reviewingBids = false
     @State private var websiteReset = WebsiteReset.idle
     private var clearingSignIn: Bool { websiteReset == .clearing }
     @State private var roles: [PlanetReading.Role] = []
@@ -26,14 +25,14 @@ struct PlanetJournalView: View {
     @State private var importing = false
     @State private var choosingFile = false
     @State private var errorMessage: String?
-    @ObservedObject private var shortcut = FirstMoveRequest.shared
+    @ObservedObject private var requests = JournalRequest.shared
     @State private var atHome = false
-    @State private var shortcutMinutes: String?
+    @State private var destination: JournalRequest.Destination?
 
-    private var readyRequest: String? {
+    private var readyRequest: JournalRequest.Destination? {
         guard atHome, !loading, !choosingFile, !importing, !showingCard, !managingData, !confirmingSignOut,
-              !clearingSignIn, errorMessage == nil, shortcutMinutes == nil else { return nil }
-        return shortcut.pending
+              !clearingSignIn, errorMessage == nil, destination == nil else { return nil }
+        return requests.pending
     }
 
     var body: some View {
@@ -142,11 +141,17 @@ struct PlanetJournalView: View {
             }
             .navigationTitle("Planet journal")
             .onAppear { atHome = true }
-            .navigationDestination(isPresented: Binding(get: { shortcutMinutes != nil }, set: {
-                if !$0 { shortcutMinutes = nil }
+            .navigationDestination(isPresented: Binding(get: { destination != nil }, set: {
+                if !$0 { destination = nil }
             })) {
-                FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial,
-                              minutes: shortcutMinutes ?? "")
+                switch destination {
+                case .firstMove(let minutes):
+                    FirstMoveView(files: journal, cards: cardJournal, planets: planets, initial: initial, minutes: minutes)
+                case .shop(let end):
+                    HomeShopView(reminderEnd: end)
+                case nil:
+                    EmptyView()
+                }
             }
             .safeAreaInset(edge: .bottom) {
                 if clearingSignIn {
@@ -159,7 +164,7 @@ struct PlanetJournalView: View {
                         HStack {
                             Button("Review home crop bids") {
                                 websiteReset = .idle
-                                reviewingBids = true
+                                destination = .shop(reminderEnd: nil)
                             }
                             Spacer()
                             Button("Done") { websiteReset = .idle }
@@ -169,7 +174,6 @@ struct PlanetJournalView: View {
                     .background(.regularMaterial)
                 }
             }
-            .navigationDestination(isPresented: $reviewingBids) { HomeShopView() }
             .onDisappear {
                 atHome = false
                 if websiteReset == .cleared { websiteReset = .idle }
@@ -211,6 +215,10 @@ struct PlanetJournalView: View {
                         intent.minutes = Int(time)
                         _ = try await intent.perform()
                     }
+                    if loading, let end = ProcessInfo.processInfo.environment["JOURNAL_TEST_SHOP_REMINDER"],
+                       let seconds = Double(end) {
+                        requests.openShopReminder(periodEnd: seconds)
+                    }
                     #endif
                     savedCards = try await cardJournal.roles()
                     roles = try await journal.roles()
@@ -222,10 +230,10 @@ struct PlanetJournalView: View {
                 Button("OK") { errorMessage = nil }
             } message: { Text(errorMessage ?? "") }
         }
-        .onChange(of: readyRequest) { minutes in
-            guard let minutes else { return }
-            shortcut.pending = nil
-            shortcutMinutes = minutes
+        .onChange(of: readyRequest) { request in
+            guard let request else { return }
+            requests.pending = nil
+            destination = request
         }
     }
 

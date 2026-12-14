@@ -158,9 +158,36 @@ struct HomeShopView: View {
     @State private var sample: HomeShopReading?
     @State private var practice = PlayGoalJournal()
     @State private var clearingHistory = false
+    @ObservedObject private var requests = JournalRequest.shared
+    @State private var reminderEnd: Date?
+    @State private var loadingDisplay = true
+
+    init(reminderEnd: Date? = nil) {
+        _reminderEnd = State(initialValue: reminderEnd)
+    }
+
+    private func receiveReminder() {
+        guard case .shop(let end?) = requests.pending else { return }
+        requests.pending = nil
+        reminderEnd = end
+    }
 
     var body: some View {
         List {
+            if let reminderEnd, !loadingDisplay {
+                Section("Your price reminder") {
+                    TimelineView(.explicit([Date.now, reminderEnd].sorted())) { context in
+                        Text((context.date < reminderEnd ? "Saved period ends " : "Saved period ended ") + reminderEnd.formatted())
+                    }
+                    if let reading {
+                        if reading.endsAt != reminderEnd {
+                            Text("The saved display below doesn’t match the reminder’s deadline.")
+                        }
+                    } else {
+                        Text("No matching display is open. Check the bids in the game.")
+                    }
+                }
+            }
             if let reading = reading ?? sample {
                 let boardOnly = reading.boardOnlyCrops
                 Section(sample == nil ? "Starmigo home shop" : "Sample shop · synthetic bids") {
@@ -257,6 +284,8 @@ struct HomeShopView: View {
             }
         }
         .navigationTitle("Home crop bids")
+        .onAppear(perform: receiveReminder)
+        .onChange(of: requests.pending) { _ in receiveReminder() }
         .sheet(isPresented: $connecting) {
             StarmigoShopSheet { display in
                 reading = try await journal.save(display)
@@ -266,6 +295,7 @@ struct HomeShopView: View {
             }
         }
         .task {
+            defer { loadingDisplay = false }
             do {
 #if targetEnvironment(simulator)
                 // Exercise current deadlines without importing a live player's shop into the simulator.

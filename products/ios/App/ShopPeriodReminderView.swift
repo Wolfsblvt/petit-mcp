@@ -21,7 +21,7 @@ struct ShopPeriodReminderView: View {
     @State private var busy = false
     @State private var needsSettings = false
 
-    private static let identifier = "home-shop-period"
+    nonisolated static let identifier = "home-shop-period"
 
     static func cancelReminder() {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifier])

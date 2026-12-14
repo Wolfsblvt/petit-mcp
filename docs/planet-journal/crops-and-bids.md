@@ -54,6 +54,8 @@ If your own shop reading includes a future price deadline, choose **Remind me be
 
 You can have one shop reminder at a time. After a change, **Scheduled for** shows the time iOS has on file. If the previous reminder is still there, you’ll see its time and a note if it belongs to a different price period. Tap **Retry** with your chosen time while it’s still in the future. If notifications are off, open notification settings first.
 
+Tap a shop reminder to open **Home crop bids**. If you’re editing elsewhere, finish and return to the journal home screen first. **Your price reminder** shows the original deadline, even if it passed while you were away. Check the date on the display below it. A more recent reading can cover a different period. Opening the alert leaves your saved data alone.
+
 Open **Home crop bids → Price watches** to choose an exact crop grade and the minimum Dough per unit. As you type, compare past home prices with the selected shop and its paired buyers. **Preview · not saved** lets you try a different target while your saved one stays in **Your targets**. Tap **Watch this price** or **Update target** to keep the new minimum.
 
 Try 20 for wheat in the sample shop. Neither of the two home prices reached 20. Sample Garden offered 21, and home offered 17. Try 18 instead and you can also copy Sample Brook’s Star Code. A second buyer must meet your target and beat any confirmed home bid. Sample targets stay separate. Personal targets travel with the device plan and appear on **What should I do first? → My device plan** when a confirmed price meets them. The shop has no planet ID.

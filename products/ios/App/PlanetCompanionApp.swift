@@ -1,20 +1,49 @@
 import AppIntents
 import SwiftUI
+import UserNotifications
 import PlanetCore
 
 @main
 struct PlanetCompanionApp: App {
+    init() {
+        UNUserNotificationCenter.current().delegate = JournalRequest.shared
+    }
+
     var body: some Scene {
         WindowGroup { PlanetJournalView() }
     }
 }
 
-/// A shortcut can arrive before SwiftUI has opened either journal or while a player is editing.
-/// Only the latest request survives until home is ready. Nothing is written to the saved plan.
+/// Keep the latest shortcut or reminder tap until the journal can open it without losing an edit.
 @MainActor
-final class FirstMoveRequest: ObservableObject {
-    static let shared = FirstMoveRequest()
-    @Published var pending: String?
+final class JournalRequest: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
+    enum Destination: Equatable {
+        case firstMove(String)
+        case shop(reminderEnd: Date?)
+    }
+
+    static let shared = JournalRequest()
+    @Published var pending: Destination?
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        notification.request.identifier == ShopPeriodReminderView.identifier ? [.banner, .sound] : []
+    }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
+    ) async {
+        let request = response.notification.request
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+              request.identifier == ShopPeriodReminderView.identifier,
+              let seconds = request.content.userInfo["periodEnd"] as? Double else { return }
+        await openShopReminder(periodEnd: seconds)
+    }
+
+    func openShopReminder(periodEnd: Double) {
+        pending = .shop(reminderEnd: Date(timeIntervalSince1970: periodEnd))
+    }
 }
 
 struct PlanFirstMoveIntent: AppIntent {
@@ -33,7 +62,7 @@ struct PlanFirstMoveIntent: AppIntent {
         guard validMinutes(time) else {
             throw $minutes.needsValueError("Enter 1 to 1440 minutes for this visit.")
         }
-        FirstMoveRequest.shared.pending = time
+        JournalRequest.shared.pending = .firstMove(time)
         return .result()
     }
 }

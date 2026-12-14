@@ -965,6 +965,29 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(app.buttons["Find Neighbor"].isEnabled)
     }
 
+    func testOpeningAnOlderReminderKeepsTheCurrentShopAndDoesNotReopenOnBack() throws {
+        let app = XCUIApplication()
+        let now = Date()
+        let past = now.addingTimeInterval(-3600)
+        let reading: [String: Any] = [
+            "observedAt": now.addingTimeInterval(-60).timeIntervalSinceReferenceDate,
+            "endsAt": now.addingTimeInterval(7200).timeIntervalSinceReferenceDate.rounded(.down),
+            "bids": []
+        ]
+        let data = try JSONSerialization.data(withJSONObject: reading)
+        app.launchEnvironment["JOURNAL_TEST_HOME_SHOP"] = String(decoding: data, as: UTF8.self)
+        app.launchEnvironment["JOURNAL_TEST_SHOP_REMINDER"] = String(past.timeIntervalSince1970)
+        app.launch()
+        let expired = app.staticTexts["Saved period ended " + past.formatted()]
+        guard expired.waitForExistence(timeout: 12) else { return XCTFail(app.debugDescription) }
+        XCTAssertTrue(app.staticTexts["The saved display below doesn’t match the reminder’s deadline."].exists)
+        XCTAssertTrue(app.staticTexts["Within recorded price period"].exists, app.debugDescription)
+        goBack(in: app)
+        openJournalRow("Home crop bids", in: app)
+        XCTAssertTrue(app.staticTexts["Within recorded price period"].waitForExistence(timeout: 8))
+        XCTAssertFalse(expired.exists)
+    }
+
     func testScheduleChangeAndCancelHomeBidReminder() throws {
         let app = XCUIApplication()
         let now = Date()
