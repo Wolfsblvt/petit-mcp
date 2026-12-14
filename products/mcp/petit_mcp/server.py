@@ -541,11 +541,12 @@ def save_goal(id: GoalId, title: Annotated[str, Field(min_length=1, max_length=3
 
 
 @mcp.tool(annotations=READ_LOCAL)
-def list_goals(query: str | None = None) -> dict[str, Any]:
+def list_goals(query: str | None = None, goal_id: GoalId | None = None) -> dict[str, Any]:
     """Recall where you left off. Find words in titles, notes, bookmarks or recipe slugs, newest bookmarks first.
+    Pass goal_id alone to read one current entry by exact ID. An empty result means no match. Never substitute a similar title.
     Includes finished and put-away goals. A paused goal is searchable but excluded from visits and packing.
     To recheck a saved clue, pass its sighting fields to narrow_creature_sighting. Reveal names only on request."""
-    return {"source": "player journal", "query": query, "goals": find_goals(journal().list_goals(), query)}
+    return {"source": "player journal", "query": query, "goals": find_goals(journal().list_goals(), query, goal_id)}
 
 
 @mcp.tool(annotations=READ_SOURCE)

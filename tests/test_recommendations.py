@@ -33,6 +33,19 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
                 {"id": 30, "unit_price": 90, "stale_period": False}]
         save(self.root / "crop_list.json", {**common, "visit": visit, "kind": "crop_list", "facts": {"entries": rows}})
 
+    def test_exact_goal_follows_renames_without_substituting_a_namesake(self):
+        server.save_goal("garden", "Reading corner", 5, 6, bookmark="Choose a lamp")
+        server.save_goal("orchard", "Reading corner", 1, 2, bookmark="Move a bench")
+        row, = server.list_goals(goal_id="garden")["goals"]
+        self.assertEqual(row["bookmark"], "Choose a lamp")
+        server.edit_goal("garden", {"title": "Pear tree", "paused": True})
+        updated, = server.list_goals(goal_id="garden")["goals"]
+        self.assertEqual(updated["title"], "Pear tree")
+        self.assertTrue(updated["paused"])
+        self.assertEqual(server.list_goals("bench", goal_id="garden")["goals"], [])
+        server.delete_goal("garden")
+        self.assertEqual(server.list_goals(goal_id="garden")["goals"], [])
+
     async def test_put_away_excludes_an_idea_from_visits_and_saved_recipe_lookups_until_reopened(self):
         server.save_goal("garden", "Reading corner", 5, 6, bookmark="Choose a lamp", crafts={"bench": 1})
         server.save_goal("walk", "Walk", 2, 4)

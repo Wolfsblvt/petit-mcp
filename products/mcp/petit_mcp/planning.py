@@ -19,8 +19,10 @@ def is_open_goal(goal: dict) -> bool:
     return not goal["done"] and not goal.get("paused")
 
 
-def find_goals(goals: list[dict], query: str | None) -> list[dict]:
+def find_goals(goals: list[dict], query: str | None, goal_id: str | None = None) -> list[dict]:
     """Recall recent stopping points without changing the order used to plan a visit."""
+    if goal_id is not None:
+        goals = [goal for goal in goals if goal["id"] == goal_id]
     words = name_key(query or "").split()
     goals = [{**goal, **bookmark_fields(goal)} if goal.get("bookmark") else goal for goal in goals]
     if words:

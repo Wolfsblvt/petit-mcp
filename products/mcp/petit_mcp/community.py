@@ -1247,11 +1247,12 @@ def application(settings: CommunitySettings, keys=None):
         return await checkin.overview(None, 0, days_claimed)
 
     @app.tool(annotations=READ_LOCAL)
-    async def list_goals(query: str | None = None) -> dict[str, Any]:
+    async def list_goals(query: str | None = None, goal_id: GoalId | None = None) -> dict[str, Any]:
         """Recall where you left off. Find words in titles, notes, bookmarks or recipe slugs, newest bookmarks first.
+        Pass goal_id alone to read one current entry by exact ID. An empty result means no match. Never substitute a similar title.
         Includes finished and put-away goals. A paused goal is searchable but excluded from visits and packing.
         To recheck a saved clue, pass its sighting fields to narrow_creature_sighting. Reveal names only on request."""
-        return {"source": "player journal", "query": query, "goals": find_goals(await journal.list(player_subject()), query)}
+        return {"source": "player journal", "query": query, "goals": find_goals(await journal.list(player_subject()), query, goal_id)}
 
     @app.tool(annotations=READ_SOURCE)
     async def find_goals_by_ingredient(ingredient: recipes.IngredientQuery, language: Language = "eng",

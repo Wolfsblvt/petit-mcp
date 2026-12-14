@@ -17,7 +17,7 @@
     .source, #time { font-size: .85rem; color: var(--muted); }
     #time, details { border-top: 1px solid var(--rule); margin-top: 1rem; padding-top: .75rem; }
     details summary { cursor: pointer; color: var(--leaf); font-weight: 650; }
-    summary:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+    summary:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
     .options { display: flex; flex-wrap: wrap; gap: .5rem; }
     .visit-code { align-items: center; margin-block: .4rem; }
     .visit-code p { margin: 0; min-width: 0; flex: 1 1 9rem; }
@@ -37,6 +37,8 @@
     #price-history input, #bag input, #counts input, #checklist input, #progress input, .seed-fields input, #estimates input { min-height: 44px; text-align: right; }
     #counts .options { margin-top: .8rem; }
     #task-query, #saved-crafts input, #saved-goal-search input[type="search"] { flex: 1 1 9rem; min-width: 0; min-height: 44px; }
+    #saved-goal-search textarea { display: block; width: 100%; margin-block: .6rem; padding: .5rem; box-sizing: border-box;
+      font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: .5rem; }
     #task-matches label, #task-entry .guide-choice { display: flex; align-items: center; gap: .75rem; min-height: 44px; padding: .45rem 0; }
     #task-matches input, #task-entry .guide-choice input { width: 1.15rem; height: 1.15rem; min-height: 0; margin: 0; flex-shrink: 0; accent-color: var(--leaf); }
     #task-matches small { display: block; color: var(--muted); }
@@ -574,8 +576,12 @@
         shops = [];
         render(message.params);
       } else if (ready && pending && message.id === pending.id && !message.method) {
-        const {args, minutes, onResult, reveal, receipt} = pending;
+        const {args, minutes, onResult, onMessage, reveal, receipt} = pending;
         setPending(null);
+        if (onMessage) {
+          onMessage(!message.error && message.result && !message.result.isError);
+          return;
+        }
         const data = message.result?.structuredContent;
         if (onResult) {
           onResult(message.error || message.result?.isError ? null : data);

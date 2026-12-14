@@ -1531,6 +1531,8 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 found, = (await answer(alice, "list_goals", {"query": "LAMP gate"}))["goals"]
                 self.assertEqual(found["bookmark"], "Lamp placed")
                 self.assertEqual(found["crafts"], {"garden-bench": 1})
+                self.assertEqual((await answer(alice, "list_goals", {"goal_id": "garden"}))["goals"], [found])
+                self.assertNotIn("bookmark", (await answer(bob, "list_goals", {"goal_id": "garden"}))["goals"][0])
                 self.assertEqual((await answer(bob, "list_goals", {"query": "bench"}))["goals"], [])
                 bench = {"status": "ok", "name": "Bench", "requirements": [
                     {"label": "Wood", "quantity": 3, "alternatives": [{"id": "item.7", "name": "Wood"}]}]}

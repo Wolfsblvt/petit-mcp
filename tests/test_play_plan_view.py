@@ -92,11 +92,11 @@ async def browser_specimen():
                     page = await context.new_page()
                     await page.clock.install()
                     await page.set_content("""<style>body{margin:0}iframe{width:100%;height:100vh;border:0}</style>
-                        <script>window.requests=[]; window.capabilities={serverTools:{},updateModelContext:{structuredContent:{}}};
+                        <script>window.requests=[]; window.capabilities={serverTools:{},message:{text:{}},updateModelContext:{structuredContent:{}}};
                         onmessage=e=>{const m=e.data;if(m.method==='ui/initialize')e.source.postMessage({
                           jsonrpc:'2.0',id:m.id,result:{hostCapabilities:capabilities}},'*');
                           else if(m.method==='ui/notifications/initialized')window.ready=true;
-                          else if(m.method==='tools/call'||m.method==='ui/update-model-context')requests.push(m)}
+                          else if(['tools/call','ui/update-model-context','ui/message'].includes(m.method))requests.push(m)}
                         </script><iframe></iframe>""")
                     iframe = page.locator("iframe")
                     async def deliver(**message):
@@ -896,6 +896,32 @@ async def browser_specimen():
                     await find_saved("bridge 00:00")
                     await search.get_by_text("Look near the bridge", exact=True).wait_for()
                     await search.get_by_text("Inland river · Small shadow · 00:00").wait_for()
+                    await search.get_by_text("Ask about this goal").click()
+                    draft = search.get_by_label("Question for your assistant")
+                    text = await draft.input_value()
+                    assert f"goal ID “{clue_id}”" in text and "Inland river" not in text
+                    assert await page.evaluate("requests.length") == 0
+                    send = search.get_by_role("button", name="Send to chat")
+                    await draft.fill("   ")
+                    await send.click()
+                    await search.get_by_text("Enter a question first.").wait_for()
+                    assert await page.evaluate("requests.length") == 0
+                    question = text + " Keep names hidden."
+                    await draft.fill(question)
+                    for rejected in (True, False):
+                        await send.click()
+                        await page.wait_for_function("requests.length === 1")
+                        request = await page.evaluate("requests.shift()")
+                        assert request["method"] == "ui/message"
+                        assert request["params"] == {"role": "user", "content": [{"type": "text", "text": question}]}
+                        assert await send.is_disabled()
+                        await deliver(id=request["id"], result={"isError": True} if rejected else {})
+                        if rejected:
+                            await search.get_by_text("Couldn’t confirm delivery.", exact=False).wait_for()
+                            assert await draft.input_value() == question
+                    await search.get_by_text("Your chat accepted the question.").wait_for()
+                    assert not await send.count()
+                    assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                     await check_saved_clues(search, clue_rows)
                     assert await search.get_by_role("button", name="Try first this visit").is_visible()
                     assert await outing.get_by_label("Weather").input_value() == "rain"
@@ -2496,7 +2522,7 @@ async def browser_specimen():
                         "observed_at": "2026-03-02T08:00:00Z"})
                     assert not saved.isError
                     source = (await client.read_resource("ui://petit-planet/changes-v1.html")).contents[0].text
-                    await page.evaluate("window.ready=false; window.requests=[]")
+                    await page.evaluate("window.ready=false; window.requests=[]; delete capabilities.message")
                     await iframe.evaluate("(f,html)=>f.srcdoc=html", source)
                     await page.wait_for_function("window.ready")
                     # The totals return to their starting value across a history page boundary.
@@ -2850,6 +2876,10 @@ async def browser_specimen():
                     await try_move("Use usual goal order", 6, estimates=trial)
                     search = await find_saved("water")
                     await search.get_by_text("Water seedlings", exact=True).wait_for()
+                    await search.get_by_text("Ask about this goal").click()
+                    await search.get_by_text("Copy this question into your chat.").wait_for()
+                    assert "goal ID “water”" in await search.get_by_label("Question for your assistant").input_value()
+                    assert not await search.get_by_role("button", name="Send to chat").count()
                     await try_move("Try first this visit", 6, estimates=trial, preferred="water")
                     await preview.get_by_role("heading", name="Water seedlings").wait_for()
                     assert await history.locator("li").first.is_visible()

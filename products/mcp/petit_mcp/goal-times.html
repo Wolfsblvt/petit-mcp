@@ -133,6 +133,51 @@
       area.append(form);
     }
 
+    function goalQuestion(goal) {
+      const panel = element("details", "");
+      const draft = element("textarea", "", "goal-choice");
+      draft.rows = 5;
+      draft.setAttribute("aria-label", "Question for your assistant");
+      const question = goal.done || goal.paused
+        ? "What did I save for this goal? Leave its status alone."
+        : "Where did I leave this goal? Suggest one thing I could do next.";
+      draft.value = question + " Check my journal for the exact goal ID “" + goal.id + "”.";
+      const status = element("p", "", "source");
+      status.setAttribute("role", "status");
+      panel.append(element("summary", "Ask about this goal"), draft, status);
+      if (!hostCapabilities.message?.text) {
+        status.textContent = "Copy this question into your chat.";
+        return panel;
+      }
+      status.textContent = "Edit before sending. Your assistant can read this goal’s notes and bookmark.";
+      const button = element("button", "Send to chat", "goal-choice");
+      button.type = "button";
+      button.onclick = () => {
+        const text = draft.value.trim();
+        if (!text) {
+          status.textContent = "Enter a question first.";
+          draft.focus();
+          return;
+        }
+        const id = nextId++;
+        status.textContent = "Sending to chat…";
+        setPending({id, onMessage(accepted) {
+          if (accepted) {
+            button.remove();
+            draft.readOnly = true;
+            status.textContent = "Your chat accepted the question.";
+          } else {
+            status.textContent = "Couldn’t confirm delivery. Check your chat before trying again.";
+          }
+        }});
+        send({id, method: "ui/message", params: {role: "user", content: [{type: "text", text}]}});
+      };
+      const controls = element("div", "", "options");
+      controls.append(button);
+      panel.append(controls);
+      return panel;
+    }
+
     function savedGoalSearch(plan, apply) {
       const panel = element("details", "");
       panel.id = "saved-goal-search";
@@ -181,6 +226,7 @@
                   needs_time: limit != null && (!minutes || minutes > limit)}, "Try first this visit");
               }
             }
+            item.append(goalQuestion(goal));
             list.append(item);
           }
         });
