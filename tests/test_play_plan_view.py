@@ -2799,6 +2799,10 @@ async def browser_specimen():
 
                     save_visits(state)
                     catches = {f"fish.{i:02}": f"River fish {i:02}" for i in range(27)}
+                    noted = await client.call_tool("record_collection_entry", {
+                        **planets[0], "entry_id": "fish.00", "name": catches["fish.00"], "state": "wanted",
+                        "category": "creatures", "note": "Downstream from the old bridge", "observed_at": "2026-03-01T10:00:00Z"})
+                    assert not noted.isError
                     saved = await client.call_tool("record_collection_page", {
                         **planets[0], "state": "discovered", "category": "creatures", "entries": catches,
                         "observed_at": "2026-03-02T08:00:00Z"})
@@ -3072,6 +3076,26 @@ async def browser_specimen():
 
                     # Paging the collection must not close history or silently accept a mismatched page.
                     await frame.get_by_text("Discovered · River fish 00", exact=True).wait_for()
+                    read_note = frame.get_by_role("button", name="Read my note for River fish 00")
+                    note_text = frame.get_by_text("Downstream from the old bridge", exact=True)
+                    assert not await note_text.count()
+                    assert not await frame.get_by_role("button", name="Read my note for River fish 01").count()
+                    note_args = {**planets[0], "entry_id": "fish.00"}
+                    await read_note.click()
+                    await page.wait_for_function("requests.length === 1")
+                    ask = await page.evaluate("requests.shift()")
+                    assert ask["params"] == {"name": "list_collection_entries", "arguments": note_args}
+                    changed = (await client.call_tool(**ask["params"])).structuredContent
+                    changed["entries"][0]["observed_at"] = "2026-03-04T10:00:00Z"
+                    await deliver(id=ask["id"], result={"structuredContent": changed})
+                    await frame.get_by_text("Couldn’t confirm the note for this report.", exact=False).wait_for()
+                    assert not await note_text.count()
+                    await read_note.click()
+                    await answer_tool("list_collection_entries", note_args)
+                    await note_text.wait_for()
+                    await frame.get_by_role("button", name="Hide note for River fish 00").click()
+                    assert not await note_text.count()
+                    assert await page.evaluate("requests.length") == 0
                     await frame.get_by_role("button", name="Next reports").click()
                     await page.wait_for_function("requests.length === 1")
                     next_page = await page.evaluate("requests[0]")

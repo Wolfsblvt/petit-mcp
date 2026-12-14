@@ -370,7 +370,8 @@ class Journal:
 
     def collection_entries(self, uid: str | None, server: str | None, state: str | None, category: str | None,
                            limit: int, offset: int, *, creatures_only: bool = False, since: datetime | None = None,
-                           prefer_category: str | None = None, query: str | None = None) -> dict:
+                           prefer_category: str | None = None, query: str | None = None,
+                           entry_id: str | None = None) -> dict:
         role = collection_search_role(uid, server, query)
         cutoff = since.astimezone(UTC).isoformat(timespec="microseconds") if since else None
         term = query.lower() if query else None
@@ -380,11 +381,12 @@ class Journal:
             rows = db.execute("""SELECT uid,server,entry_id,name,state,category,note,observed_at FROM collection_entries
                 WHERE (? OR (uid=? AND server=?)) AND (? IS NULL OR state=?) AND (? IS NULL OR category=?)
                 AND (?=0 OR category='creatures' OR entry_id LIKE 'critter.%')
+                AND (? IS NULL OR entry_id=?)
                 AND (? IS NULL OR observed_at>?)
                 AND (? IS NULL OR instr(text_lower(name),?) OR instr(text_lower(note),?) OR instr(category,?))
                 ORDER BY CASE WHEN category=? THEN 0 ELSE 1 END,observed_at DESC,entry_id,uid,server LIMIT ? OFFSET ?""",
-                (role is None, uid, server, state, state, category, category, creatures_only, cutoff, cutoff,
-                 term, term, term, term, prefer_category, limit + 1, offset)).fetchall()
+                (role is None, uid, server, state, state, category, category, creatures_only, entry_id, entry_id,
+                 cutoff, cutoff, term, term, term, term, prefer_category, limit + 1, offset)).fetchall()
         return collection_results(rows, role, limit, offset)
 
     def recipe_collection_states(self, uid: str, server: str) -> dict[str, str]:

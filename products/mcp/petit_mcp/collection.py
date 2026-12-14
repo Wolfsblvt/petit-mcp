@@ -119,7 +119,8 @@ def recent_reports(page: dict, offset: int) -> dict:
     fields = ("entry_id", "name", "state", "category", "observed_at")
     return {"source": page["source"], "offset": offset, "next_offset": page["next_offset"],
             "previous_offset": max(0, offset - REPORT_PAGE_SIZE) if offset else None,
-            "entries": [{field: row[field] for field in fields} for row in page["entries"]],
+            "entries": [{**{field: row[field] for field in fields}, "has_note": bool(row.get("note"))}
+                        for row in page["entries"]],
             "coverage": "Latest player report per item after the requested time. A report can be a correction "
                         "or a note edit. It does not establish a first discovery."}
 

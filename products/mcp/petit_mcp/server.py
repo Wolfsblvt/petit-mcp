@@ -387,11 +387,14 @@ def add_collection_names(uid: PlanetUid, server: Region, category: Category, sta
 def list_collection_entries(uid: PlanetUid | None = None, server: Region | None = None,
                             state: EntryState | None = None, category: Category | None = None,
                             limit: Annotated[int, Field(ge=1, le=200)] = 50, offset: Annotated[int, Field(ge=0)] = 0,
-                            since: AwareDatetime | None = None, query: Name | None = None) -> dict[str, Any]:
+                            since: AwareDatetime | None = None, query: Name | None = None,
+                            entry_id: ItemId | None = None) -> dict[str, Any]:
     """Find latest player reports by part of a name, category or clue. Filter by state, category or reports strictly after since.
-    For one planet give uid and server. If the planet is unknown, give query and omit both. Each match then has
+    Give uid, server and entry_id for one exact note from a report. For a planet list give uid and server.
+    If the planet is unknown, give query and omit both. Each match then has
     its own role. Follow next_offset. Use the matching role for an outing or edit, and ask which if ambiguous."""
-    page = journal().collection_entries(uid, server, state, category, limit, offset, since=since, query=query)
+    page = journal().collection_entries(uid, server, state, category, limit, offset,
+                                        since=since, query=query, entry_id=entry_id)
     if query:
         page["query"] = query
     return {**page, "category": category, "state": state, "offset": offset}

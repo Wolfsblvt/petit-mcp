@@ -1385,6 +1385,12 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 entries = named["collection_reports"]["entries"]
                 self.assertEqual([(row["name"], row["state"]) for row in entries], [("Blue fin", "discovered")])
                 self.assertNotIn("note", entries[0])
+                self.assertTrue(entries[0]["has_note"])
+                self.assertNotIn("Try my pier", str(named))
+                note = await answer(reader, "list_collection_entries", {**role, "entry_id": entries[0]["entry_id"]})
+                self.assertEqual([(row["name"], row["note"]) for row in note["entries"]], [("Blue fin", "Try my pier")])
+                missing = await answer(reader, "list_collection_entries", {**role, "entry_id": "fish.10"})
+                self.assertEqual(missing["entries"], [])
                 exact = {**role, "since": "2026-03-02T11:00:00+01:00"}
                 self.assertEqual((await answer(reader, "list_collection_entries", exact))["entries"], [])
                 result = await compare("2026-03-01T14:00:00+02:00")

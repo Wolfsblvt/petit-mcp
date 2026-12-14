@@ -491,6 +491,43 @@
         send({id, method: "tools/call", params: {name: "what_should_i_do_next", arguments: args}});
       }
     }
+    function reportNote(entry, role) {
+      const actions = element("div", "", "options");
+      const button = element("button", "Read my note");
+      button.type = "button";
+      const note = element("p", "");
+      note.setAttribute("role", "status");
+      function show(open) {
+        button.textContent = open ? "Hide note" : "Read my note";
+        button.setAttribute("aria-label", button.textContent + " for " + entry.name);
+        button.setAttribute("aria-expanded", String(open));
+      }
+      show(false);
+      button.onclick = () => {
+        if (button.getAttribute("aria-expanded") === "true") {
+          note.textContent = "";
+          show(false);
+          return;
+        }
+        note.textContent = "Reading this note…";
+        const args = {uid: role.uid, server: role.server, entry_id: entry.entry_id};
+        callCardTool("list_collection_entries", args, page => {
+          const current = page?.entries?.[0];
+          if (!samePlanet(page?.role, role) || !Array.isArray(page.entries) || page.entries.length !== 1 ||
+              page.next_offset != null || current?.entry_id !== entry.entry_id ||
+              current.observed_at !== entry.observed_at || current.name !== entry.name || current.state !== entry.state ||
+              current.category !== entry.category || typeof current.note !== "string" || !current.note) {
+            note.textContent = "Couldn’t confirm the note for this report. Refresh your summary and try again.";
+            return;
+          }
+          note.textContent = current.note;
+          show(true);
+        });
+      };
+      actions.append(button, note);
+      return actions;
+    }
+
     function collectionReports(reports, role, since) {
       const section = element("section", "", "comparison");
       const title = element("h2", "Your collection reports");
@@ -503,7 +540,9 @@
         const label = entry.state === "wanted" ? "Wanted" : "Discovered";
         const row = element("p", label + " · " + entry.name);
         const facts = element("p", entry.entry_id + " · " + when(entry.observed_at), "source");
-        (index < 3 ? section : more).append(row, facts);
+        const group = index < 3 ? section : more;
+        group.append(row, facts);
+        if (entry.has_note && hostCapabilities.serverTools && toolArguments !== null) group.append(reportNote(entry, role));
       }
       if (entries.length > 3) section.append(more);
       if (reports.previous_offset == null && reports.next_offset == null) return section;

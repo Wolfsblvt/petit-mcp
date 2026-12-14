@@ -313,7 +313,7 @@ class CommunityJournal:
         return page.receipt(recorded)
 
     async def collection_entries(self, player, uid, server, state, category, limit, offset, *,
-                                 creatures_only=False, since=None, prefer_category=None, query=None):
+                                 creatures_only=False, since=None, prefer_category=None, query=None, entry_id=None):
         role = collection_search_role(uid, server, query)
         term = query.lower() if query else None
         async with self.connect() as conn:
@@ -321,11 +321,12 @@ class CommunityJournal:
                 WHERE issuer=%s AND player=%s AND (%s OR (uid=%s AND server=%s))
                 AND (%s::text IS NULL OR state=%s) AND (%s::text IS NULL OR category=%s)
                 AND (NOT %s OR category='creatures' OR entry_id LIKE 'critter.%%')
+                AND (%s::text IS NULL OR entry_id=%s)
                 AND (%s::timestamptz IS NULL OR observed_at>%s)
                 AND (%s::text IS NULL OR strpos(lower(name),%s)>0 OR strpos(lower(note),%s)>0 OR strpos(category,%s)>0)
                 ORDER BY CASE WHEN category=%s THEN 0 ELSE 1 END,observed_at DESC,entry_id,uid,server LIMIT %s OFFSET %s""",
                 (self.settings.issuer, player, role is None, uid, server, state, state, category, category, creatures_only,
-                 since, since, term, term, term, term, prefer_category, limit + 1, offset))
+                 entry_id, entry_id, since, since, term, term, term, term, prefer_category, limit + 1, offset))
             rows = await result.fetchall()
             return collection_results(rows, role, limit, offset)
 
@@ -1083,12 +1084,14 @@ def application(settings: CommunitySettings, keys=None):
     async def list_collection_entries(uid: PlanetUid | None = None, server: Region | None = None,
                                       state: EntryState | None = None, category: Category | None = None,
                                       limit: Annotated[int, Field(ge=1, le=200)] = 50, offset: Annotated[int, Field(ge=0)] = 0,
-                                      since: AwareDatetime | None = None, query: Name | None = None) -> dict[str, Any]:
+                                      since: AwareDatetime | None = None, query: Name | None = None,
+                                      entry_id: ItemId | None = None) -> dict[str, Any]:
         """Find latest player reports by part of a name, category or clue. Filter by state, category or reports strictly after since.
-        For one planet give uid and server. If the planet is unknown, give query and omit both. Each match then has
+        Give uid, server and entry_id for one exact note from a report. For a planet list give uid and server.
+        If the planet is unknown, give query and omit both. Each match then has
         its own role. Follow next_offset. Use the matching role for an outing or edit, and ask which if ambiguous."""
         page = await journal.collection_entries(player_subject(), uid, server, state, category, limit, offset,
-                                                since=since, query=query)
+                                                since=since, query=query, entry_id=entry_id)
         if query:
             page["query"] = query
         return {**page, "category": category, "state": state, "offset": offset}

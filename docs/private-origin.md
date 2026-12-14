@@ -144,6 +144,8 @@ If the count itself is wrong, open **What to keep before selling** on the play c
 
 Ask “What changed since I last played?” for the last two readings of each kind. Give a date, time and time zone to compare with the last reading at or before that point. The **What changed?** card shows when each comparison starts and ends.
 
+Choose a start date and a planet on **What changed?** to see your collection reports since then. The summary shows which items have notes and leaves the text out. Choose **Read my note** to fetch that item’s note through your assistant. **Hide note** removes it from the card. If the report has changed, refresh the summary. In chat, the assistant can use `list_collection_entries` with the report’s `uid`, `server` and `entry_id`.
+
 Open **Change start date** and choose **Today**, **Yesterday** or a calendar day and **Use date**. Each section compares its latest reading with the last one at or before local midnight on that day. Collection reports start on the first page again. Your visit preview stays open for the same planet and shop. Choose **Latest two readings** to remove the start date.
 
 Under **Planet progress**, choose **How fresh are my readings?** to see the last saved date for each section of this planet. A new profile can arrive without a Neighbor list. The list keeps its own date. This check uses all saved sources and leaves your comparison dates and filters alone. To ask in chat, use `get_reading_coverage` with the UID and server.

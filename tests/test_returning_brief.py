@@ -37,7 +37,12 @@ class ReturningBrief(unittest.TestCase):
         entries = brief["collection_reports"]["entries"]
         self.assertEqual([(e["name"], e["state"]) for e in entries], [("Blue fin", "discovered")])
         self.assertNotIn("note", entries[0])
+        self.assertTrue(entries[0]["has_note"])
         self.assertNotIn("Private pier", str(brief))
+        note = list_collection_entries(**role, entry_id=entries[0]["entry_id"])
+        self.assertEqual([row["note"] for row in note["entries"]], ["Private pier"])
+        self.assertEqual(list_collection_entries(**role, entry_id="fish.10")["entries"], [])
+        self.assertEqual(list_collection_entries(**role, entry_id="fish.1", state="wanted")["entries"], [])
         self.assertIn("Discovered · Blue fin", play.display_changes(brief))
         self.assertEqual(list_collection_entries(**role, state="wanted", since=since)["entries"], [])
         self.assertEqual(list_collection_entries(**role, since=since)["entries"][0]["note"], "Private pier")
