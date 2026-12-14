@@ -1320,8 +1320,12 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertEqual(note.value as? String, "Start by the pond")
         app.buttons["Cancel"].tap()
         XCTAssertTrue(app.navigationBars["Play plan"].waitForExistence(timeout: 10))
-        goBack(in: app)
-        XCTAssertTrue(link.waitForExistence(timeout: 10))
+        // The chat underneath this sheet exposes a different BackButton for First move.
+        let backToAnswer = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@",
+                                                            "BackButton", "Journal answer")).firstMatch
+        guard backToAnswer.waitForExistence(timeout: 10), backToAnswer.isHittable else { return XCTFail(app.debugDescription) }
+        backToAnswer.tap()
+        guard link.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         app.buttons["Close answer"].tap()
         app.buttons["Done"].tap()
         app.navigationBars["Planet chat"].buttons.element(boundBy: 0).tap()
