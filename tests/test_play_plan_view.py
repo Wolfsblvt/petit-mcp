@@ -1793,6 +1793,7 @@ async def browser_specimen():
                         await result.get_by_text("Couldn’t confirm the whole list", exact=False).wait_for()
                         await ingredient.fill("Pear")
                         assert await summary.count() == 0
+                        assert "Bake a snack · 2 × buns" in await goals.inner_text()
                         await ingredients.click()
                         await page.wait_for_function("requests.length === 2")
                         retry = await page.evaluate("requests[1]")
@@ -1832,6 +1833,30 @@ async def browser_specimen():
                         await page.wait_for_function("requests.length === 2")
                         assert await page.evaluate("requests[1].params.structuredContent.included_cooking_goals") == ["bake"]
                         await page.evaluate("window.requests=[]")
+
+                        # Query this exact stack without applying a half-entered minimum or matching Plump Wheat.
+                        await bag.get_by_text("What to keep before selling").click()
+                        minimum = bag.get_by_role("spinbutton", name="Minimum to keep")
+                        await minimum.fill("3")
+                        find = bag.get_by_role("button", name="Find recipe goals")
+                        await find.click()
+                        await page.wait_for_function("requests.length === 1")
+                        lookup = await page.evaluate("requests.shift()")
+                        assert lookup["params"] == {"name": "find_goals_by_ingredient",
+                                                    "arguments": {"ingredient": "crop.1", "language": "eng", "offset": 0}}
+                        assert await ingredient.input_value() == "crop.1"
+                        assert await goals.locator("h2").first.evaluate("e => e.ownerDocument.activeElement === e")
+                        with patch("petit_mcp.recipes.plan", return_value=wheat):
+                            exact = await find_goals_by_ingredient(**lookup["params"]["arguments"])
+                        await deliver(id=lookup["id"], result={"structuredContent": exact})
+                        await goals.get_by_text("Bake a snack · 2 × Buns · 4 × Wheat as an option", exact=True).wait_for()
+                        assert "Plump Wheat" not in await goals.inner_text()
+                        assert "Bake a snack · 2 × buns" not in await goals.inner_text()
+                        await goals.get_by_role("button", name="Back to your bag").click()
+                        assert await bag.get_by_label("Bag item").evaluate("e => e.ownerDocument.activeElement === e")
+                        assert await minimum.input_value() == "3"
+                        assert await page.evaluate("requests.length") == 0
+                        assert await frame.locator("html").evaluate("e => e.scrollWidth <= innerWidth")
                         await frame.get_by_role("button", name="Unlink for this visit · Bake a snack").click()
                         await page.wait_for_function("requests.length === 1")
                         remove = await page.evaluate("requests[0]")

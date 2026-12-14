@@ -804,7 +804,7 @@
       }
       return details;
     }
-    function bagEditors(stacks, role, recipeNames, writeAllowed) {
+    function bagEditors(stacks, role, recipeNames, writeAllowed, findGoals) {
       const planet = {uid: role.uid, server: role.server};
       const fields = [];
       const crafts = toolArguments.crafts_before_sale ?? {};
@@ -835,11 +835,22 @@
           const label = row?.name ? row.name + " · " + id : id;
           return [id, row ? label + " · " + row.quantity + " counted" : label];
         });
-        fields.push(quantityEditor({
+        const minimum = quantityEditor({
           title: "Minimum to keep", picker: "Bag item", choices, current: keep, action: "Update estimate",
           hint: "Includes gifts and cooking. A change here applies to this plan until you switch planets. Your counts stay the same.",
           apply(id, amount) { choose("your bag", {...planet, keep_in_bag: {...keep, [id]: amount}}); }
-        }));
+        });
+        if (findGoals && stacks.size) {
+          const item = minimum.querySelector("select");
+          const find = element("button", "Find recipe goals", "bag-lookup");
+          find.type = "button";
+          const showForStack = () => { find.hidden = !stacks.has(item.value); };
+          item.addEventListener("change", showForStack);
+          showForStack();
+          find.onclick = () => findGoals(item, stacks.get(item.value)?.name);
+          minimum.querySelector(".options").append(find);
+        }
+        fields.push(minimum);
         if (writeAllowed) {
           const location = role.uid + " · " + role.server;
           fields.push(quantityEditor({
@@ -899,7 +910,7 @@
       return [element("p", "Try one smaller batch and reprice this visit. Saved goals stay the same."), controls];
     }
 
-    function bagPacking(bag, role, crafts, writeAllowed) {
+    function bagPacking(bag, role, crafts, writeAllowed, findGoals) {
       if (!bag) return [];
       const details = document.createElement("details");
       const list = document.createElement("ul");
@@ -999,7 +1010,7 @@
           }
         }
       }
-      const editors = selected ? bagEditors(editorStacks, selected, recipeNames, writeAllowed) : [];
+      const editors = selected ? bagEditors(editorStacks, selected, recipeNames, writeAllowed, findGoals) : [];
       if (!list.childElementCount && !editors.length) return choices;
       details.append(element("summary", plan ? "What to check before selling" : "What to keep before selling"));
       if (list.childElementCount) details.append(list);
@@ -1179,8 +1190,9 @@
         output.replaceChildren();
         together.replaceChildren();
         matching.clear();
-        for (const {card, uses} of cards.values()) {
+        for (const {card, uses, order} of cards.values()) {
           uses.replaceChildren();
+          order.hidden = false;
           list.append(card);
         }
       }
@@ -1201,7 +1213,9 @@
           if (firstResults) status.textContent = "Matching goals first · Each quantity covers all saved batches of that recipe.";
           else status.remove();
           for (const hit of page.matches) {
-            const {card, uses} = cards.get(hit.goal_id);
+            const {card, uses, order} = cards.get(hit.goal_id);
+            // A match already identifies a single-dish order. Keep other dishes visible.
+            order.hidden = Object.keys(saved[hit.goal_id]).length === 1;
             matching.add(hit.goal_id);
             if (!uses.childElementCount) results.append(card);
             if (hit.items.length === 1) {
@@ -1241,6 +1255,26 @@
       };
       form.append(input, element("button", "Find uses", "goal-choice"));
       area.append(form, element("p", "Search saved recipes via Miracle Parade. A match doesn’t reserve anything in your bag.", "source"), output, together, results);
+      return (item, name) => {
+        reset();
+        const id = item.value;
+        input.value = id;
+        const controls = element("div", "", "options");
+        const back = element("button", "Back to your bag", "goal-choice");
+        back.type = "button";
+        back.onclick = () => {
+          item.closest("details").open = true;
+          item.focus({preventScroll: true});
+          item.scrollIntoView({block: "center"});
+        };
+        controls.append(back);
+        output.append(element("p", "Saved recipes that can use " + (name || id), "label"), controls);
+        const heading = area.querySelector("h2");
+        heading.tabIndex = -1;
+        heading.focus({preventScroll: true});
+        heading.scrollIntoView({block: "start"});
+        search(id, 0);
+      };
     }
 
     // A replacement goal may use the same ingredients. Compare the two real allocations.
@@ -1341,7 +1375,8 @@
       if (planet) area.append(element("p", "Check ingredients compares every recipe on one goal with your full bag. It leaves this visit unchanged.", "source"));
       const cards = new Map();
       const list = element("div", "");
-      if (Object.keys(saved).length && hostCapabilities.serverTools && toolArguments) savedIngredientSearch(area, saved, cards, list, planet);
+      const findGoals = Object.keys(saved).length && hostCapabilities.serverTools && toolArguments
+        ? savedIngredientSearch(area, saved, cards, list, planet) : null;
       area.append(list);
       for (const [id, batches] of entries) {
         const goal = goals.find(item => item.goal_id === id);
@@ -1350,8 +1385,9 @@
         const scope = Object.hasOwn(saved, id) ? "" : " · This visit only";
         const card = element("div", "", "comparison");
         const uses = element("div", "");
-        cards.set(id, {card, uses});
-        card.append(uses, element("p", title + " · " + recipes + scope));
+        const order = element("p", title + " · " + recipes + scope);
+        cards.set(id, {card, uses, order});
+        card.append(uses, order);
         list.append(card);
         if (!planet) continue;
         const controls = element("div", "", "options");
@@ -1390,6 +1426,7 @@
         controls.append(button);
       }
       area.append(element("p", "Only linked batches count toward this visit’s packing list. Packing checks public recipes and prices the recorded bag. Saved goals stay the same.", "source"));
+      return findGoals;
     }
     function goalChoice(label, ids, packing = {}) {
       const button = element("button", label, "goal-choice");
@@ -2005,9 +2042,10 @@
       if (editable && plan.suggest_task_search) byId("task-search").open = true;
       const labels = plan.recorded_harvest?.labels ?? plan.harvest_comparison?.labels ?? plan.harvest_comparison?.boards?.map(b => b.label) ?? [];
       showPickers(roles, selected ?? (roles.length === 1 ? roles[0] : null), labels, plan.shop_label);
-      showGoalRecipes(plan, rows, editable && roles.length === 1 ? roles[0] : null);
+      const findGoals = showGoalRecipes(plan, rows, editable && roles.length === 1 ? roles[0] : null);
       byId("bag").replaceChildren(...bagPacking(plan.recorded_harvest,
-        editable && roles.length === 1 ? roles[0] : null, plan.crafts_before_sale, planet && plan.write_allowed === true));
+        editable && roles.length === 1 ? roles[0] : null, plan.crafts_before_sale, planet && plan.write_allowed === true,
+        planet && findGoals));
       showHarvest(plan.harvest_comparison, editable && !plan.recorded_harvest);
       showSaleTravel(plan, sale);
       const budget = plan.session_plan;
