@@ -1050,7 +1050,8 @@ def _assistant_card(filename: str) -> str:
     """Insert a bundled view into the shared MCP Apps host. Player data arrives only through tool results."""
     shell = Path(__file__).with_name("assistant-card.html").read_text(encoding="utf-8")
     card = Path(__file__).with_name(filename).read_text(encoding="utf-8")
-    for label, partial in (("task search", "task-search.html"), ("dish list", "dish-list.html"),
+    for label, partial in (("task search", "task-search.html"), ("recipe check", "recipe-check.html"),
+                           ("dish list", "dish-list.html"),
                            ("goal times", "goal-times.html")):
         marker = f"<!-- {label} -->"
         if marker in card:

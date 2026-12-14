@@ -1602,6 +1602,35 @@ async def browser_specimen():
                         assert not second.isError
                         shared = await client.call_tool("what_should_i_do_next", unlinked)
                         await deliver(method="ui/notifications/tool-input", params={"arguments": unlinked})
+                        # The same four wheat cannot cover both orders. Search leaves the visit untouched.
+                        await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                            **shared.structuredContent, "write_allowed": False}})
+                        search = await find_saved("buns")
+                        await search.get_by_role("button", name="Check ingredients for “Bake a snack”").click()
+                        await page.wait_for_function("requests.length === 1")
+                        one = await page.evaluate("requests.shift()")
+                        assert one["params"] == {"name": "plan_crafting_session", "arguments": {
+                            **planets[0], "language": "eng", "goal_ids": ["bake"]}}
+                        one_goal = await plan_crafting_session(**one["params"]["arguments"])
+                        await deliver(id=one["id"], result={"structuredContent": one_goal})
+                        await search.get_by_text("Counted stacks cover this", exact=True).wait_for()
+                        await search.get_by_role("button", name="Check 2 matching goals together").click()
+                        await page.wait_for_function("requests.length === 1")
+                        pair = await page.evaluate("requests.shift()")
+                        assert sorted(pair["params"]["arguments"]["goal_ids"]) == ["bake", "plant"]
+                        both = await plan_crafting_session(**pair["params"]["arguments"])
+                        await deliver(id=pair["id"], result={"structuredContent": both})
+                        await search.get_by_text("3 × Buns", exact=True).wait_for()
+                        await search.get_by_text("Short on ingredients", exact=True).wait_for()
+                        await search.get_by_role("button", name="Check ingredients for “Bake a snack”").click()
+                        await page.wait_for_function("requests.length === 1")
+                        stale = await page.evaluate("requests.shift()")
+                        await deliver(id=stale["id"], result={"structuredContent": both})
+                        await search.get_by_text("Couldn’t confirm the saved batches.", exact=False).wait_for()
+                        await search.get_by_label("Words from a saved goal").fill("other")
+                        assert not await search.get_by_text("3 × Buns", exact=True).count()
+                        assert not await search.get_by_role("button", name="Check 2 matching goals together").count()
+                        assert await page.evaluate("requests.length") == 0
                         await deliver(method="ui/notifications/tool-result", params={"structuredContent": shared.structuredContent})
                         await frame.get_by_label("Ingredient in saved recipes").fill("Wheat")
                         await goals.get_by_role("button", name="Find uses", exact=True).click()
@@ -2963,6 +2992,19 @@ async def browser_specimen():
                     await preview.get_by_text("Check beside the reeds", exact=True).wait_for()
                     assert await minutes.input_value() == "5"
                     assert await history.locator("li").first.is_visible()
+                    search = await find_saved("Bake a snack")
+                    await search.get_by_role("button", name="Check ingredients for “Bake a snack”").click()
+                    await page.wait_for_function("requests.length === 1")
+                    bag_request = await page.evaluate("requests.shift()")
+                    assert bag_request["params"] == {"name": "plan_crafting_session", "arguments": {
+                        **planets[0], "language": "eng", "goal_ids": ["bake"]}}
+                    with patch.dict(os.environ, {"PETIT_STATE_DIR": state}), patch("petit_mcp.recipes.plan", side_effect=buns):
+                        saved_dish = await plan_crafting_session(**bag_request["params"]["arguments"])
+                    await deliver(id=bag_request["id"], result={"structuredContent": saved_dish})
+                    await search.get_by_text("2 × Buns", exact=True).wait_for()
+                    assert await history.locator("li").first.is_visible()
+                    assert await minutes.input_value() == "5"
+                    assert await page.evaluate("requests.length") == 0
                     await minutes.fill("6")
                     assert await offer.inner_text() == ""
                     await try_move("Find first move", 6, estimates=trial, preferred="plant")

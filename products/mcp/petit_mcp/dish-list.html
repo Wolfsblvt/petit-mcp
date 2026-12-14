@@ -11,15 +11,6 @@
       .cooking-list fieldset span { flex: 1 1 8rem; }
     </style>
     <script>
-    const stockLabels = {
-      covered_by_recorded_counts: "Counted stacks cover this",
-      check_recent_gifts: "Recount after gifting",
-      check_ingredient_grades: "Check ingredient grades",
-      check_unrecorded_counts: "Check uncounted stacks",
-      need_more_ingredients: "Short on ingredients",
-      incomplete_recipe: "Incomplete recipe",
-      recipe_unavailable: "Recipe unavailable"
-    };
     const leadLabels = {recipe_link: "Cooking link", ingredient_label: "Ingredient label only",
       listed_alternative: "Listed ingredient option", unconfirmed: "Check the ingredient in game"};
 
@@ -33,110 +24,6 @@
           return;
         }
         receive(data);
-      });
-    }
-
-    function showComparison(output, stock) {
-      const label = stock.recount_before_cooking && stock.status === "covered_by_recorded_counts"
-        ? "check_recent_gifts" : stock.status;
-      output.replaceChildren(element("h2", stockLabels[label] ?? "Check ingredients"));
-      for (const check of stock.recount_before_cooking ?? []) output.append(element("p", check.action));
-    }
-
-    function appendSlots(output, stock, requirements) {
-      const records = new Map(stock.records_used.map(item => [item.item_id, item]));
-      const list = element("ul", "");
-      for (const requirement of requirements) {
-        const slot = requirement.stock;
-        const label = ingredientLabel(requirement);
-        const line = element("li", (slot.needed ?? "?") + " × " + label + (requirement?.grade ? " · " + requirement.grade : ""));
-        for (const [id, quantity] of Object.entries(slot.use)) {
-          const item = records.get(id);
-          line.append(element("p", "Use " + quantity + " × " + (item?.name || id) + " · " + seenAt(item?.observed_at), "source"));
-        }
-        if (slot.unfilled == null) line.append(element("p", "Check quantity in game."));
-        else if (slot.unfilled) {
-          let note = " unaccounted for · Check your bag";
-          if (slot.minimum_short_from_recorded_counts === slot.unfilled) note = " more needed";
-          else if (slot.minimum_short_from_recorded_counts != null) note = " still needed in this split";
-          line.append(element("p", slot.unfilled + note));
-          if (slot.swap_to_check) line.append(element("p", slot.swap_to_check.instruction));
-        }
-        list.append(line);
-      }
-      if (list.childElementCount) output.append(list);
-      else output.append(element("p", "Check the ingredient list in game."));
-    }
-
-    function finishComparison(output, guide, dishes, compare) {
-      output.append(element("p", "Check grades and unlocks in game. Your saved counts haven’t changed.", "source"));
-      if (guide) appendGatheringStops(output, guide, dishes.length > 1 ? dishes : []);
-      if (!guide && dishes.some(dish => dish.requirements.some(row => row.stock.unfilled > 0 && row.alternatives.length))) {
-        const controls = element("div", "", "options");
-        const find = element("button", "Find gathering stops", "goal-choice");
-        find.type = "button";
-        find.onclick = () => compare(true);
-        controls.append(find);
-        output.append(controls, element("p", "Look up missing ingredients by public item ID on Miracle Parade.", "source"));
-      }
-    }
-
-    function compareRecipes(role, language, batches, output, options = {}) {
-      const {menu, goals, findStops, original = batches} = options;
-      const saved = goals && batches === original;
-      const args = saved ? {...role, language, goal_ids: Object.keys(goals)} : {...role, language, crafts_by_recipe: batches};
-      if (findStops) args.find_stops = true;
-      output.textContent = findStops ? "Finding gathering stops…" : "Checking your recorded bag…";
-      callCardTool("plan_crafting_session", args, result => {
-        if (saved && (Object.keys(result?.crafts_by_goal ?? {}).length !== args.goal_ids.length ||
-            args.goal_ids.some(id => !sameCounts(result.crafts_by_goal[id], goals[id])))) {
-          output.textContent = "Couldn’t confirm the saved batches. Refresh your plan and check the matching goals again.";
-          return;
-        }
-        const stock = result?.stock_comparison;
-        const dishes = result?.recipes ?? [];
-        const remaining = new Map(Object.entries(batches));
-        const count = remaining.size;
-        for (const dish of dishes) {
-          if (!remaining.has(dish.slug) || remaining.get(dish.slug) !== dish.crafts ||
-              (menu && menu.recipes.get(dish.slug)?.recipe_id !== dish.recipe_id)) break;
-          remaining.delete(dish.slug);
-        }
-        if (result?.status !== "ok" || !samePlanet(stock?.role, role) ||
-            dishes.length !== count || remaining.size) {
-          output.textContent = "Couldn’t confirm the whole list for this planet. Check the dishes and try again.";
-          return;
-        }
-        showComparison(output, stock);
-        if (batches !== original) {
-          const back = element("button", "Check original quantities", "goal-choice");
-          back.type = "button";
-          back.onclick = () => compareRecipes(role, language, original, output, {menu, goals});
-          output.append(element("p", "Preview only · Your list and saved goals are unchanged."));
-          if (menu) {
-            const use = element("button", "Use preview in cooking list", "goal-choice");
-            use.type = "button";
-            use.onclick = () => menu.apply(batches);
-            output.append(use);
-          }
-          output.append(back);
-        }
-        if (stock.smaller_batches?.length) output.append(element("p", "Try changing one quantity. The rest stay the same."));
-        for (const option of stock.smaller_batches ?? []) {
-          const dish = dishes.find(row => row.slug === option.slug);
-          if (!dish || !Number.isSafeInteger(option.crafts) || option.crafts < 1 || option.crafts >= dish.crafts) continue;
-          const preview = element("button", "Try " + option.crafts + " × " + (dish.name || dish.slug), "goal-choice");
-          preview.type = "button";
-          preview.onclick = () => compareRecipes(role, language, {...batches, [dish.slug]: option.crafts},
-            output, {menu, goals, original});
-          output.append(preview);
-        }
-        for (const dish of dishes) {
-          output.append(element("strong", dish.crafts + " × " + (dish.name || dish.slug)));
-          appendSlots(output, stock, dish.requirements);
-        }
-        finishComparison(output, result.gathering, dishes,
-          stops => compareRecipes(role, language, batches, output, {menu, goals, findStops: stops, original}));
       });
     }
 

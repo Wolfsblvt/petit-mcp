@@ -396,6 +396,37 @@
       return controls;
     }
 
+    function collectionPlanet(plan) {
+      if (plan.matching_planets?.length !== 1) return;
+      const {uid, server} = plan.matching_planets[0];
+      if ((toolArguments?.uid && uid !== toolArguments.uid) || (toolArguments?.server && server !== toolArguments.server)) return;
+      return {uid, server};
+    }
+
+    function savedBagCheck(planet, goals, title) {
+      const count = Object.keys(goals).length;
+      const totals = Object.create(null);
+      for (const batches of Object.values(goals)) {
+        for (const [slug, n] of Object.entries(batches)) totals[slug] = (totals[slug] ?? 0) + n;
+      }
+      if (Object.keys(totals).length > 20) {
+        return element("p", "Narrow your search to check up to 20 different recipes together.", "source");
+      }
+      const controls = element("div", "", "options");
+      const label = count === 1 ? "Check ingredients" : "Check " + count + " matching goals together";
+      const check = element("button", label, "goal-choice");
+      check.type = "button";
+      if (title) check.setAttribute("aria-label", label + " for “" + title + "”");
+      const comparison = element("div", "");
+      comparison.setAttribute("role", "status");
+      const role = {uid: planet.uid, server: planet.server};
+      check.onclick = () => compareRecipes(role, toolArguments.language ?? "eng", totals, comparison, {goals});
+      const hint = count === 1 ? "This goal alone" : "One bag for these open recipe goals";
+      controls.append(check, element("p", hint + " · Planet " + role.uid + " · " + role.server +
+        " · Public recipes from Miracle Parade. Your visit stays the same.", "source"), comparison);
+      return controls;
+    }
+
     function savedGoalSearch(plan, apply, refresh) {
       const panel = element("details", "");
       panel.id = "saved-goal-search";
@@ -407,14 +438,18 @@
       const status = element("p", "", "source");
       status.setAttribute("role", "status");
       const list = element("ul", "", "collection-entries");
+      const together = element("div", "");
+      const planet = collectionPlanet(plan);
       input.oninput = () => {
         status.textContent = "";
+        together.replaceChildren();
         list.replaceChildren();
       };
       form.onsubmit = event => {
         event.preventDefault();
         const query = input.value.trim();
         status.textContent = "Reading your journal…";
+        together.replaceChildren();
         list.replaceChildren();
         callCardTool("list_goals", {query}, result => {
           if (result?.source !== "player journal" || result.query !== query || !Array.isArray(result.goals) ||
@@ -424,6 +459,7 @@
           }
           status.textContent = result.goals.length ? "Saved goals · " + result.goals.length
             : query ? "No matching goals. Try fewer words." : "No saved goals yet.";
+          const recipes = Object.create(null);
           for (const goal of result.goals) {
             const item = element("li", "");
             const state = goal.done ? "Finished" : goal.paused ? "Put away" : "Open";
@@ -434,6 +470,10 @@
             if (goal.crafts) item.append(element("p", Object.entries(goal.crafts)
               .map(([slug, count]) => count + " × " + slug).join(", ")));
             if (!goal.done && !goal.paused) {
+              if (goal.crafts && planet) {
+                recipes[goal.id] = goal.crafts;
+                item.append(savedBagCheck(planet, {[goal.id]: goal.crafts}, goal.title));
+              }
               if (plan.skipped_goals?.some(row => row.goal_id === goal.id)) {
                 item.append(element("p", "Skipped for this visit. Choose Bring back to include it.", "source"));
               } else {
@@ -448,12 +488,13 @@
             item.append(goalQuestion(goal));
             list.append(item);
           }
+          if (Object.keys(recipes).length > 1) together.append(savedBagCheck(planet, recipes));
         });
       };
       form.append(input, element("button", "Show goals", "goal-choice"));
       panel.append(element("summary", "Find saved goals"),
         element("p", "Across your planets, including finished and put-away goals. Leave blank to see all.", "source"),
-        form, status, list);
+        form, status, together, list);
       return panel;
     }
 

@@ -7,6 +7,7 @@
       <div id="plot-result"></div>
       <div id="checklist"></div>
       <!-- task search -->
+      <!-- recipe check -->
       <!-- dish list -->
       <fieldset id="planet-picker" hidden><legend>Plan for a planet</legend><div class="options" id="planet-options"></div></fieldset>
       <fieldset id="shop-picker" hidden><legend>Choose a shop</legend><div class="options" id="shop-options"></div></fieldset>
@@ -1183,22 +1184,6 @@
           list.append(card);
         }
       }
-      function offerSharedBag(language) {
-        together.replaceChildren();
-        if (!planet || matching.size < 2) return;
-        const goals = Object.fromEntries([...matching].map(id => [id, saved[id]]));
-        const totals = Object.create(null);
-        for (const batches of Object.values(goals)) {
-          for (const [slug, n] of Object.entries(batches)) totals[slug] = (totals[slug] ?? 0) + n;
-        }
-        const controls = element("div", "", "options");
-        const check = element("button", "Check " + matching.size + " matching goals together", "goal-choice");
-        const comparison = element("div", "");
-        comparison.setAttribute("role", "status");
-        check.onclick = () => compareRecipes({uid: planet.uid, server: planet.server}, language, totals, comparison, {goals});
-        controls.append(check);
-        together.append(controls, element("p", "One bag for all saved recipes on the matching goals shown.", "source"), comparison);
-      }
       function search(ingredient, offset) {
         const language = toolArguments.language ?? "eng";
         const status = element("p", "Checking saved recipes…", "source");
@@ -1229,7 +1214,11 @@
             details.append(element("summary", hit.summary), choices);
             uses.append(details);
           }
-          offerSharedBag(language);
+          together.replaceChildren();
+          if (planet && matching.size > 1) {
+            const goals = Object.fromEntries([...matching].map(id => [id, saved[id]]));
+            together.append(savedBagCheck(planet, goals));
+          }
           if (!page.matches.length) output.append(element("p", "No matches on this page of saved recipes."));
           if (page.incomplete_recipes.length) {
             output.append(element("p", "Couldn’t check fully · " + page.incomplete_recipes.join(", "), "source"));
@@ -1551,13 +1540,6 @@
       };
       cooking.actions.append(reserve);
       cooking.actions.after(note);
-    }
-
-    function collectionPlanet(plan) {
-      if (plan.matching_planets?.length !== 1) return;
-      const {uid, server} = plan.matching_planets[0];
-      if ((toolArguments?.uid && uid !== toolArguments.uid) || (toolArguments?.server && server !== toolArguments.server)) return;
-      return {uid, server};
     }
 
     const noteCategories = ["creatures", "plants", "dishes", "furniture", "clothing", "miscellaneous"];
