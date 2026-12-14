@@ -32,24 +32,25 @@ struct RecipeBagPreview: View {
     @State private var failed = false
     @State private var crafts = 1
     @State private var includeVisit = false
+    @State private var extraIDs: Set<UUID> = []
 
     var body: some View {
         List {
             if let plan {
-                let agenda = plan.agenda()
-                let others = agenda.packingGoals.filter { $0.id != replacing }
-                let include = includeVisit && !others.isEmpty
-                let orders = include ? agenda.recipeOrders.filter { $0.goalID != replacing } : []
-                let gifts = include ? agenda.giftGoals.filter { $0 != replacing } : []
-                let packing = plan.packRecipes(orders, giftGoals: gifts, preview: (recipe, crafts))
+                let preview = plan.previewRecipe(recipe, crafts: crafts, replacing: replacing,
+                                                 includeVisit: includeVisit, extraIDs: extraIDs)
+                let packing = preview.packing
                 Section {
                     Stepper("Crafts · \(crafts)", value: $crafts, in: 1...Int.max)
-                    if !others.isEmpty {
+                    if preview.hasVisit {
                         Toggle("Also pack for my usual visit", isOn: $includeVisit)
-                        if include {
-                            Text("One each, including supplies kept for later · " + others.map(\.title).joined(separator: ", "))
-                                .font(.footnote)
-                        }
+                    }
+                    if !preview.choices.isEmpty {
+                        ExtraPackingGoals(goals: preview.choices, selection: $extraIDs,
+                                          explanation: "Choose goals for this check. Temporary choices on other screens stay there.")
+                    }
+                    if !preview.included.isEmpty {
+                        Text("One each · " + preview.included.map(\.title).joined(separator: ", ")).font(.footnote)
                     }
                 } header: {
                     Text(recipe.title)
@@ -59,8 +60,8 @@ struct RecipeBagPreview: View {
                 Section("Your bag") {
                     Text(packing.report).textSelection(.enabled)
                     if let batch = packing.smallerPreview {
-                        Button("Try \(batch) and keep the rest of the visit") { crafts = batch }
-                    } else if !include, let batch = recipe.largestCountedBatch(in: plan), batch > 0, batch != crafts {
+                        Button("Try \(batch) and keep the other goals") { crafts = batch }
+                    } else if preview.included.isEmpty, let batch = recipe.largestCountedBatch(in: plan), batch > 0, batch != crafts {
                         Button("Try largest counted batch (\(batch))") { crafts = batch }
                     }
                     if packing.canLookUpStops {

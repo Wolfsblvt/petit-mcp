@@ -513,6 +513,27 @@ private struct ScreenshotGradePicker: View {
     }
 }
 
+/// Pick individual goals outside the group already included in a bag comparison.
+struct ExtraPackingGoals: View {
+    let goals: [PlayGoal]
+    @Binding var selection: Set<UUID>
+    let explanation: String
+
+    var body: some View {
+        DisclosureGroup("Keep ingredients or gifts for later") {
+            ForEach(goals) { goal in
+                Toggle(goal.title, isOn: Binding(
+                    get: { selection.contains(goal.id) },
+                    set: { keep in
+                        if keep { selection.insert(goal.id) }
+                        else { selection.remove(goal.id) }
+                    }))
+            }
+            Text(explanation).font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+}
+
 struct BagSaleView: View {
     @Binding var savedPlan: PlayGoals
     let journal: PlayGoalJournal
@@ -555,18 +576,8 @@ struct BagSaleView: View {
             }
             if !otherGoals.isEmpty {
                 Section {
-                    DisclosureGroup("Keep ingredients or gifts for later") {
-                        ForEach(otherGoals) { goal in
-                            Toggle(goal.title, isOn: Binding(
-                                get: { reserveGoalIDs.contains(goal.id) },
-                                set: { keep in
-                                    if keep { reserveGoalIDs.insert(goal.id) }
-                                    else { reserveGoalIDs.remove(goal.id) }
-                                }))
-                        }
-                        Text("Pack once for each selected goal before pricing. This won’t change your schedule or counts.")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
+                    ExtraPackingGoals(goals: otherGoals, selection: $reserveGoalIDs,
+                                      explanation: "Pack once for each selected goal before pricing. This won’t change your schedule or counts.")
                 }
             }
             Section {

@@ -153,10 +153,22 @@ extension PlayGoals {
         return (open, packOneEach(open).nextAction)
     }
 
-    private func packOneEach(_ open: [PlayGoal]) -> RecipePacking {
+    /// Compare a draft with the usual visit or individual goals, omitting the recipe being replaced.
+    public func previewRecipe(_ recipe: SavedRecipe, crafts: Int, replacing: UUID? = nil,
+                              includeVisit: Bool = false, extraIDs: Set<UUID> = [])
+        -> (packing: RecipePacking, included: [PlayGoal], choices: [PlayGoal], hasVisit: Bool) {
+        let usual = agenda().packingGoals.filter { $0.id != replacing }
+        let scheduled = includeVisit ? usual : []
+        let includedIDs = Set(scheduled.map(\.id))
+        let choices = openPackingGoals.filter { $0.id != replacing && !includedIDs.contains($0.id) }
+        let included = scheduled + choices.filter { extraIDs.contains($0.id) }
+        return (packOneEach(included, preview: (recipe, crafts)), included, choices, !usual.isEmpty)
+    }
+
+    private func packOneEach(_ open: [PlayGoal], preview: (recipe: SavedRecipe, crafts: Int)? = nil) -> RecipePacking {
         let orders = open.filter { $0.recipe != nil }.map { ($0.id, 1) }
         let gifts = open.filter { $0.giftVisit != nil }.map(\.id)
-        return packRecipes(orders, giftGoals: gifts)
+        return packRecipes(orders, giftGoals: gifts, preview: preview)
     }
 
     /// Compare only open uses of this grade. A possible ingredient may be covered by another stack.
