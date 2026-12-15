@@ -241,6 +241,10 @@ struct JournalMessageRow: View {
                     .disabled(busy)
                 }
                 if !guidesOnly {
+                    let ids = message.readings.flatMap(\.pageIDs)
+                    if !sample && !ids.isEmpty {
+                        RecalledPages(scope: scope, ids: ids).disabled(busy)
+                    }
                     JournalAnswerLinks(operations: message.readings.map(\.operation), scope: scope,
                                        cards: cards, goals: goals, sample: sample,
                                        collections: Set(message.readings.flatMap(\.collections)),

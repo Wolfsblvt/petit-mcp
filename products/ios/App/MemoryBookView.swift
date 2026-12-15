@@ -379,6 +379,51 @@ struct WriteMemoryPage: View {
     }
 }
 
+/// Use only links issued by journal search. A model's answer cannot supply a page ID.
+struct RecalledPages: View {
+    let scope: PlayGoalScope
+    let ids: [UUID]
+    @State private var pages: [MemoryPage] = []
+    @State private var selected: MemoryPage?
+    @State private var failure = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(pages) { page in
+                Button {
+                    Task { await load(open: page.id) }
+                } label: {
+                    VStack(alignment: .leading) {
+                        Text("Open journal page · " + page.date.formatted(date: .abbreviated, time: .shortened))
+                        Text([page.title, page.playerText, page.agentNote].first { !$0.isEmpty }
+                             ?? "\(page.pictures.count) pictures").lineLimit(1).font(.footnote)
+                    }
+                }
+            }
+        }
+        .task(id: ids) { await load() }
+        .sheet(item: $selected, onDismiss: { Task { await load() } }) { page in
+            NavigationStack { ReviewMemoryPage(scope: scope, page: page) }
+        }
+        if failure {
+            Button("Page unavailable. Check links again") { Task { await load() } }
+        }
+    }
+
+    private func load(open id: UUID? = nil) async {
+        do {
+            let current = try await MemoryBook.device.recall("", in: scope)
+            let matches = Set(ids)
+            pages = current.filter { matches.contains($0.id) }
+            selected = pages.first { $0.id == id }
+            failure = id != nil && selected == nil
+        } catch {
+            pages = []
+            failure = true
+        }
+    }
+}
+
 struct ReviewMemoryPage: View {
     let scope: PlayGoalScope
     let page: MemoryPage

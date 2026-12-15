@@ -20,6 +20,7 @@ public struct LocalPlanetSession: Sendable {
     private static let nextOffsetKey = "planet-journal/next-offset"
     private static let outingQueryKey = "planet-journal/outing-query"
     private static let goalKey = "planet-journal/goal"
+    private static let pageKey = "planet-journal/pages"
     private static let priceChangeKey = "planet-journal/price-change-unix"
 
     private static func replyMetadata(_ category: String? = nil, wanted: CollectionNote.Category? = nil,
@@ -111,6 +112,7 @@ public struct LocalPlanetSession: Sendable {
         public let observations: [ReadingEvidence]
         public let goal: GoalLink?
         public let matchingBag: BagLink?
+        public let pageIDs: [UUID]
 
         /// A named want may fall outside the category suggested by the Planet Card.
         public var collections: Set<CollectionNote.Category> {
@@ -346,6 +348,7 @@ public struct LocalPlanetSession: Sendable {
         var nextPriceChange: Date?
         var goal: GoalLink?
         var matchingBag: BagLink?
+        var pageIDs: [UUID] = []
         var observations: [ReadingEvidence] = []
         if name == "latest_planet_reading", let latest = readings.first {
             observations.append(ReadingEvidence(earlier: nil, latest: latest))
@@ -355,6 +358,11 @@ public struct LocalPlanetSession: Sendable {
         }
         for case .text(let text, _, let metadata) in result.content {
             lines.append(text)
+            if name == "search_journal_pages", case .array(let ids) = metadata?[Self.pageKey] {
+                for case .string(let value) in ids {
+                    if let id = UUID(uuidString: value) { pageIDs.append(id) }
+                }
+            }
             if let value = metadata?[Self.goalKey] {
                 if case .array(let entries) = value {
                     let links = entries.compactMap { GoalLink($0, scope: scope) }
@@ -403,7 +411,7 @@ public struct LocalPlanetSession: Sendable {
         return Reply(operation: name, text: lines.joined(separator: "\n"), collection: collection,
                      wantedCategory: wantedCategory, search: search, nextOffset: nextOffset,
                      outing: outing, sighting: sighting, priceCheck: check, observations: observations,
-                     goal: goal, matchingBag: matchingBag)
+                     goal: goal, matchingBag: matchingBag, pageIDs: pageIDs)
     }
 
     public static func open(for role: PlanetReading.Role, readings: [PlanetReading],
@@ -662,7 +670,8 @@ public struct LocalPlanetSession: Sendable {
                     if let correction = page.correction { lines.append("Player correction takes precedence: \(correction)") }
                 }
                 if offset + matches.count < pages.count { lines.append("More at offset \(offset + matches.count).") }
-                return .init(content: [.text(text: lines.joined(separator: "\n"), annotations: nil, _meta: nil)])
+                let metadata = Metadata(additionalFields: [Self.pageKey: .array(matches.map { .string($0.id.uuidString) })])
+                return .init(content: [.text(text: lines.joined(separator: "\n"), annotations: nil, _meta: metadata)])
             }
             if request.name == "get_saved_web_check_in", let checkIn {
                 guard request.arguments?.isEmpty != false else { throw MCPError.invalidParams("No arguments needed.") }
@@ -1275,6 +1284,6 @@ extension LocalPlanetSession.Reply {
     /// Native shortcuts with a plain text result have no navigation or price metadata.
     public init(operation: String, text: String) {
         self.init(operation: operation, text: text, collection: nil, wantedCategory: nil, search: nil,
-                  nextOffset: nil, outing: nil, sighting: nil, priceCheck: nil, observations: [], goal: nil, matchingBag: nil)
+                  nextOffset: nil, outing: nil, sighting: nil, priceCheck: nil, observations: [], goal: nil, matchingBag: nil, pageIDs: [])
     }
 }
