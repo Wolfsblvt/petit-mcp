@@ -49,6 +49,19 @@ private final class GiftCatalogue: URLProtocol, @unchecked Sendable {
 }
 
 final class NeighborGuideTests: XCTestCase {
+    func testCommunityHintsStayOutOfIndividualReactionsAndSampleVisits() throws {
+        var visit = NeighborGuide.Visit(neighbor: .init(id: "neighbor.1019", slug: "heyu", name: nil),
+                                        birthday: nil, gifts: [], namesUnavailable: false, marketIDs: nil)
+        let hints = try XCTUnwrap(visit.hints)
+        XCTAssertTrue(hints.report.contains("white"))
+        XCTAssertTrue(visit.report.contains("Food advice varies"))
+        XCTAssertTrue(visit.report.contains("https://petitplanetwiki.net/neighbors/heyu/"))
+        XCTAssertFalse(hints.report.contains("May dislike"))
+        XCTAssertTrue(visit.gifts.isEmpty)
+        visit.syntheticExample = true
+        XCTAssertNil(visit.hints)
+    }
+
     func testPracticeGiftsShareTheSampleCropBagWithoutClaimingACatalogueSource() async throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "sample-birthdays", withExtension: "json", subdirectory: "Fixtures"))
         let data = try Data(contentsOf: url)

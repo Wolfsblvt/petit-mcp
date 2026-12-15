@@ -13,7 +13,7 @@ let package = Package(
         .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", revision: "a0ae212ebf6eab5f754c3129608bc5557637e605")
     ],
     targets: [
-        .target(name: "PlanetCore"),
+        .target(name: "PlanetCore", resources: [.copy("gift-hints.json")]),
         .target(name: "PlanetTools", dependencies: ["PlanetCore", .product(name: "MCP", package: "swift-sdk")]),
         .testTarget(name: "PlanetCoreTests", dependencies: ["PlanetCore", "PlanetTools"], resources: [.copy("Fixtures")])
     ]

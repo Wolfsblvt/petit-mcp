@@ -67,6 +67,12 @@ Say “Remember that I usually have 20 minutes and want to work on my least-comp
 
 Your next plan uses those preferences. Say “I have ten minutes today” or “Skip reward hunting this time” to override one for a single session. You can ask what the companion remembers or ask it to forget a choice. The collection focus also applies when you ask for progress directly.
 
+## Gift categories
+
+Ask “What kinds of gifts does Heyu like, and which dishes are actually listed?” Both `plan_neighbor_visit` and `plan_neighbor_gift_from_journal` return `category_hints` for ten Neighbors. The hints include the comparison date and links to [PetitPlanet.tools](https://petitplanet.tools/neighbors) and the corresponding [wiki profile](https://petitplanetwiki.net/neighbors/heyu/). They summarize overlap in the English guides. The guides can change independently of the bundled notes.
+
+A missing profile or empty list means unknown. For Heyu, versions of the wiki differed about food, so the hints flag that uncertainty. Only individual item records from Miracle Parade enter the gift ranking and packing list. Neither community source confirms a player's own experience.
+
 ## Cooking and crafting
 
 Ask “What dish could I try discovering with my Cooking Pot at Chef Level 2?” `plan_dish_discoveries` compares the catalogue’s cooking table with the recipe IDs you have marked wanted or discovered on this planet. It lists wanted dishes first among confirmed matches and shows uncertain requirements separately on each suggestion. Unrecorded dishes can already be known in-game. Use the returned slug to check a dish’s ingredient slots against your bag with `plan_recipe_from_journal`. [Miracle Parade cooking data](https://api.miracleparade.com/v1/datasets/cooking?langs=eng)

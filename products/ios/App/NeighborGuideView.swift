@@ -266,7 +266,14 @@ private struct NeighborGiftView: View {
                              "Saving another gift changes what you’ll bring on the open visit.")
                     }
                 }
-                if visit.gifts.isEmpty { Text("No gift preferences are listed for this Neighbor.") }
+                if visit.gifts.isEmpty { Text("No individual gifts are listed for this Neighbor.") }
+                if let hints = visit.hints {
+                    Section("Gift clues") {
+                        ForEach(hints.lines, id: \.self) { line in Text(line) }
+                        Link("PetitPlanet.tools", destination: hints.guide)
+                        Link("Petit Planet Wiki", destination: hints.wiki)
+                    }
+                }
                 ForEach(NeighborGuide.Reaction.allCases, id: \.self) { reaction in
                     let gifts = visit.gifts.filter { $0.reaction == reaction }
                     if !gifts.isEmpty {

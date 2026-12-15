@@ -2,12 +2,28 @@
 
 from collections import Counter
 from datetime import date, datetime
+import json
+from pathlib import Path
 
 from . import catalogue, sample, visits
 from .harvest import ConflictingHarvest
 from .ingredients import compare_stock
 
 PREFERENCES = {"loved": "lovedGifts", "liked": "likedGifts", "disliked": "dislikedGifts"}
+
+
+def category_hints(slug: str) -> dict | None:
+    """Use the same dated community notes as Planet Journal, never for packing."""
+    path = Path(__file__).with_name("gift-hints.json")
+    if not path.exists():  # Editable installs read the Swift package resource directly.
+        path = path.parents[2] / "ios/Sources/PlanetCore/gift-hints.json"
+    if not path.is_file():
+        return None
+    notes = json.loads(path.read_text(encoding="utf-8"))
+    if row := notes["neighbors"].get(slug):
+        return {**row, "checked": notes["checked"], "sources": [notes["guide"], notes["wiki"] + slug + "/"],
+                "coverage": "Partial overlap between community guides. Empty means unknown. Never infer an individual item's reaction from a category."}
+    return None
 
 
 def preferences_for(entry):
@@ -57,6 +73,7 @@ async def visit(slug: str, language: str, candidates: list[str] | None) -> dict:
         ranked[preference].append(info)
     best = ranked["loved"] or ranked["liked"]
     return {**result, "neighbor": catalogue.item_summary(entry, language),
+            "category_hints": None if practice else category_hints(entry.get("slug", slug)),
             "birthday": (entry.get("birthday") or {}).get("value"), "gifts": ranked,
             "suggestion": best[0] if best else None,
             "selection": "player-supplied candidates" if candidates is not None else "catalogue-listed gifts",
@@ -97,6 +114,7 @@ async def gift_from_records(slug: str, language: str, records: list[dict], gift_
     available.sort(key=lambda gift: "recount" in gift)
     return {"status": "ok", "source": plan["source"], "observed_at": plan["observed_at"],
             "neighbor": plan["neighbor"], "birthday": plan["birthday"], "stock_source": "player-recorded bag counts",
+            "category_hints": plan["category_hints"],
             "suggestion": available[0] if available else None, "recorded_choices": available,
             "check_bag_for": unchecked, "recorded_zero": counted_zero,
             "coverage": "Positive stock is from the last count. Confirm it before visiting. Daily gift availability and Bond are unknown."}

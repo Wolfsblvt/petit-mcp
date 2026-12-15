@@ -9,6 +9,23 @@ from petit_mcp.journal import Journal
 
 
 class VisitPlanning(unittest.IsolatedAsyncioTestCase):
+    async def test_category_advice_cannot_promote_an_unlisted_gift(self):
+        entry = {"id": "neighbor.1019", "kind": "neighbor", "slug": "heyu", "name": {"eng": "Heyu"},
+                 "lovedGifts": [{"id": "sample.tea"}], "likedGifts": [], "dislikedGifts": []}
+        with patch("petit_mcp.catalogue.detail", side_effect=lambda *a: {
+                "status": "ok", "source": "fixture", "observed_at": "2026-03-01T10:00:00Z", "data": entry
+        }), patch("petit_mcp.catalogue.describe_items", return_value={}):
+            visit = await server.plan_neighbor_visit("heyu", ["sample.white"])
+            self.assertEqual(visit["category_hints"]["likes"], ["white"])
+            self.assertIn("Food advice varies", visit["category_hints"]["caution"])
+            self.assertEqual(visit["gifts"]["unlisted"], [{"id": "sample.white"}])
+            self.assertIsNone(visit["suggestion"])
+            journal = await neighbors.gift_from_records("heyu", "eng", [{"item_id": "sample.white", "quantity": 3}], {})
+            self.assertEqual(journal["category_hints"], visit["category_hints"])
+            self.assertIsNone(journal["suggestion"])
+            self.assertEqual(journal["check_bag_for"], [{"id": "sample.tea", "reaction": "loved"}])
+        self.assertIsNone(neighbors.category_hints("unknown"))
+
     def test_dated_favor_in_round_and_comparison_requires_two_known_levels(self):
         role = {"uid": "42", "server": "test"}
         with TemporaryDirectory() as temp, patch.dict("os.environ", {"PETIT_STATE_DIR": temp}):

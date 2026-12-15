@@ -45,6 +45,29 @@ public struct NeighborGuide: Sendable {
         }
     }
 
+    /// Dated guide overlap has no item IDs and cannot take part in packing.
+    public struct Hints: Sendable {
+        public let lines: [String]
+        public let guide, wiki: URL
+        public var report: String { (lines + [guide.absoluteString, wiki.absoluteString]).joined(separator: "\n") }
+    }
+
+    private struct Notes: Decodable, Sendable {
+        struct Row: Decodable, Sendable {
+            let likes, avoids: [String]
+            let caution: String?
+        }
+        let checked: String
+        let guide, wiki: URL
+        let neighbors: [String: Row]
+
+        static let bundled: Notes? = {
+            guard let url = Bundle.module.url(forResource: "gift-hints", withExtension: "json"),
+                  let data = try? Data(contentsOf: url) else { return nil }
+            return try? JSONDecoder().decode(Notes.self, from: data)
+        }()
+    }
+
     public struct Visit: Sendable {
         public let neighbor: Neighbor
         public let birthday: String?
@@ -52,6 +75,14 @@ public struct NeighborGuide: Sendable {
         public let namesUnavailable: Bool
         let marketIDs: [String: String]?
         var syntheticExample = false
+        public var hints: Hints? {
+            guard !syntheticExample, let notes = Notes.bundled, let row = notes.neighbors[neighbor.slug] else { return nil }
+            var lines = ["May like · " + row.likes.joined(separator: ", ")]
+            if !row.avoids.isEmpty { lines.append("May dislike · " + row.avoids.joined(separator: ", ")) }
+            if let caution = row.caution { lines.append(caution) }
+            lines.append("Community guides compared \(notes.checked). These clues don’t confirm individual gifts.")
+            return Hints(lines: lines, guide: notes.guide, wiki: notes.wiki.appendingPathComponent(neighbor.slug, isDirectory: true))
+        }
         public var source: URL? {
             syntheticExample ? nil : URL(string: "https://miracleparade.com/neighbors/")!.appendingPathComponent(neighbor.slug)
         }
@@ -84,9 +115,10 @@ public struct NeighborGuide: Sendable {
                 }
                 if !choices.isEmpty { lines.append(reaction.rawValue + ": " + choices.joined(separator: ", ")) }
             }
-            if gifts.isEmpty { lines.append("No gift preferences are listed for this Neighbor.") }
+            if gifts.isEmpty { lines.append("No gift preferences are listed for individual items.") }
             if namesUnavailable { lines.append("Some gift names are unavailable. Their catalogue IDs are shown.") }
             lines.append("Source: " + (source?.absoluteString ?? "Sample planet"))
+            if let hints { lines.append(hints.report) }
             lines.append("An unlisted gift has an unknown reaction. Check your bag and today's gift availability.")
             return lines.joined(separator: "\n")
         }

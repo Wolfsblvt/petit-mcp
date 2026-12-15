@@ -1,0 +1,17 @@
+{
+  "checked": "2026-12-15",
+  "guide": "https://petitplanet.tools/neighbors",
+  "wiki": "https://petitplanetwiki.net/neighbors/",
+  "neighbors": {
+    "dorjelang": {"likes": ["headwear", "red", "orange", "natural fibers", "grilled food"], "avoids": ["metal", "beetles"]},
+    "harpeno": {"likes": ["glasses", "multicolored items", "wood", "stews"], "avoids": ["glass", "laptops"]},
+    "heyu": {"likes": ["white"], "avoids": [], "caution": "Food advice varies between guide versions. Check individual dishes before cooking."},
+    "isaki": {"likes": ["sporty styles", "wood", "yellow", "beetles"], "avoids": ["classic styles", "fish"]},
+    "manna": {"likes": ["slippers", "fruit dishes", "white", "black"], "avoids": ["chili peppers"]},
+    "medowlyn": {"likes": ["flowers", "plush toys", "white", "blue"], "avoids": ["shore creatures", "metal"]},
+    "msafiri": {"likes": ["grilled food", "natural fibers", "brown"], "avoids": ["drinks", "bathtubs"]},
+    "rebella": {"likes": ["meat dishes", "stone", "teal", "green"], "avoids": ["classic styles", "plastic", "vegetable dishes"]},
+    "tika": {"likes": ["fruit dishes", "farm decorations", "wood", "green"], "avoids": ["study supplies", "wildgrass"]},
+    "yunguo": {"likes": ["fertilizer", "bamboo", "farm decorations", "red", "green"], "avoids": ["plastic", "black"]}
+  }
+}

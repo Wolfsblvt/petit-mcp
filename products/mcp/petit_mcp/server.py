@@ -285,7 +285,8 @@ async def find_item_uses(item_id: ItemId, language: Language = "eng", relation: 
 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None, language: Language = "eng") -> dict:
-    """Look up a Neighbor's birthday and gift preferences. Supply candidate item IDs to choose among gifts you have."""
+    """Look up birthday, listed gifts and community gift category hints. Supply candidate IDs to compare individual reactions.
+    Keep category hints separate from exact gifts and mention any caution when discussing them."""
     return await neighbors.visit(slug, language, candidates)
 
 

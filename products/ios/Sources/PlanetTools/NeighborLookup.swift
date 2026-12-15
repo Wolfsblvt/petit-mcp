@@ -65,6 +65,7 @@ enum NeighborLookup {
         for choice in favorites {
             lines.append("\(choice.gift.title) [\(choice.id)] · \(choice.gift.reaction.rawValue) · \(choice.detail())")
         }
+        if let hints = visit.hints { lines.append(hints.report) }
         lines.append("Allow one per other open gift visit and one craft per open recipe with known ingredients. Check grades and larger batches in game. No counts changed.")
         return lines.joined(separator: "\n")
     }
@@ -115,7 +116,7 @@ enum NeighborLookup {
     }
 
     static let tool = Tool(name: "lookup_neighbor_gifts", title: "What should I bring a Neighbor?",
-        description: "Search the public Miracle Parade catalogue by Neighbor name. Use a returned slug for loved, liked and disliked gifts and the listed birthday.",
+        description: "Search Miracle Parade by Neighbor name. Use a returned slug for birthday, listed gifts and separate community category hints. Mention conflicting guidance when relevant.",
         inputSchema: ["type": "object", "additionalProperties": false,
                       "oneOf": [["required": ["query"]], ["required": ["slug"]]],
                       "properties": ["query": ["type": "string", "minLength": 1], "slug": ["type": "string", "minLength": 1]]],
