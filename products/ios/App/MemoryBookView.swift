@@ -303,6 +303,7 @@ struct WriteMemoryPage: View {
     @State private var backdate = false
     @State private var date = Date()
     @State private var selection: [PhotosPickerItem] = []
+    @State private var loadedSelection: [PhotosPickerItem] = []
     @State private var pictures: [Data] = []
     @State private var reading = false
     @State private var saving = false
@@ -343,7 +344,7 @@ struct WriteMemoryPage: View {
                     } footer: { Text("Private pages stay in your book and are excluded from future assistant searches.") }
                     if let problem { Text(problem) }
                     Button(saving ? "Saving…" : "Save page") { save() }
-                        .disabled(reading || pictures.count != selection.count ||
+                        .disabled(reading || loadedSelection != selection || pictures.count != selection.count ||
                                   (words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pictures.isEmpty && agentNote.isEmpty))
                 }
                 .navigationTitle("New page")
@@ -357,6 +358,7 @@ struct WriteMemoryPage: View {
 
     private func loadPhotos() async {
         let picked = selection
+        loadedSelection = []
         pictures = []
         reading = true
         problem = nil
@@ -367,7 +369,10 @@ struct WriteMemoryPage: View {
                 try Task.checkCancellation()
                 loaded.append(data)
             }
-            if !Task.isCancelled { pictures = loaded }
+            if !Task.isCancelled && selection == picked {
+                pictures = loaded
+                loadedSelection = picked
+            }
         } catch {
             if !Task.isCancelled { problem = "A picture couldn’t be opened. Choose it again or remove the pictures." }
         }
@@ -375,6 +380,7 @@ struct WriteMemoryPage: View {
     }
 
     private func save() {
+        guard !reading, loadedSelection == selection, pictures.count == selection.count else { return }
         saving = true
         Task {
             defer { saving = false }
