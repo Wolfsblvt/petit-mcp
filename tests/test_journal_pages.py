@@ -2,6 +2,8 @@
 
 import base64
 from contextlib import redirect_stdout
+from datetime import datetime
+from hashlib import sha256
 from io import StringIO
 import json
 import sys
@@ -15,12 +17,47 @@ from mcp.client.stdio import stdio_client
 
 from petit_mcp import pages, transfer
 from petit_mcp.journal import Journal
+from petit_mcp.ingredients import PlanetRole
 
 
 PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
 
 
 class JournalPages(unittest.IsolatedAsyncioTestCase):
+    def test_export_one_selected_page_for_the_phone(self):
+        with TemporaryDirectory() as state:
+            root = Path(state)
+            book = Journal(root / "companion.sqlite3")
+            role = PlanetRole(uid="42", server="fixture")
+            entry = uuid4()
+            event = datetime.fromisoformat("2001-01-01T01:01:00+01:00")
+            pages.save(book, role, entry, "Lumière", "The bench", "A lamp", event, PNG)
+            pages.correct(book, role, entry, "A lantern")
+            pages.set_recall(book, role, entry, False)
+            pages.save(book, None, entry, "Other", "Other book", "", None, None)
+            pages.save(book, role, uuid4(), "Other", "Other page", "", None, None)
+            destination = root / "one.json"
+            with redirect_stdout(StringIO()):
+                pages.main(["--state-dir", state, "--entry-id", str(entry), "--uid", role.uid,
+                            "--server", role.server, "--export-page", str(destination)])
+            packet = json.loads(destination.read_bytes())
+            self.assertEqual(packet["format"], "petit-journal-v1")
+            index = base64.b64decode(packet["index"])
+            self.assertEqual(sha256(index).hexdigest(), packet["indexSHA256"])
+            parsed = json.loads(index)
+            self.assertEqual(parsed["role"], role.model_dump())
+            page, = parsed["pages"]
+            self.assertEqual(page["happenedAt"], 60)
+            self.assertEqual(page["id"], str(entry).upper())
+            self.assertEqual((page["title"], page["playerText"], page["agentNote"], page["correction"]),
+                             ("Lumière", "The bench", "A lamp", "A lantern"))
+            self.assertFalse(page["allowsRecall"])
+            digest, = page["pictures"]
+            self.assertEqual(packet["pictures"], {digest: PNG})
+            with self.assertRaises(FileExistsError):
+                pages.export_phone_page(book, None, entry, destination)
+            self.assertEqual(json.loads(destination.read_bytes()), packet)
+
     def test_only_local_player_can_reopen_excluded_page_after_restore(self):
         with TemporaryDirectory() as state:
             root = Path(state)

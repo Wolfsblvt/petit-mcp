@@ -15,6 +15,7 @@ from pydantic import AwareDatetime, BaseModel, StrictBool
 
 from .ingredients import PlanetRole
 from .journal import Journal
+from .private_files import write_private
 
 Voice = Literal["all", "player", "agent"]
 
@@ -204,6 +205,37 @@ def restore_pages(db: sqlite3.Connection, records: list[dict]) -> None:
               page.corrected_at.isoformat() if page.corrected_at else None, page.recall))
 
 
+def export_phone_page(book: Journal, planet: PlanetRole | None, entry_id: UUID, destination: Path) -> dict:
+    """Copy one local page into the phone's restore preview, without signing in or sharing a whole book."""
+    with book.open() as db:
+        row = db.execute("SELECT * FROM journal_pages WHERE scope=? AND id=?",
+                         (scope(planet), str(entry_id))).fetchone()
+    if not row:
+        raise ValueError("No such page in this journal.")
+    pictures = {}
+    if row["image"]:
+        digest = sha256(row["image"]).hexdigest()
+        if digest != row["image_sha256"]:
+            raise ValueError("Picture differs from its original bytes.")
+        pictures[digest] = base64.b64encode(row["image"]).decode("ascii")
+
+    def apple_date(stamp: str) -> float:
+        # Swift Codable's deferred Date uses seconds since 2001-01-01 UTC.
+        return (datetime.fromisoformat(stamp) - datetime(2001, 1, 1, tzinfo=UTC)).total_seconds()
+
+    page = {"id": str(entry_id).upper(), "title": row["title"], "playerText": row["player_text"],
+            "agentNote": row["agent_note"], "agentName": "MCP assistant" if row["agent_note"] else None,
+            "correction": row["correction"], "pictures": list(pictures), "allowsRecall": bool(row["recall"]),
+            "recordedAt": apple_date(row["recorded_at"]),
+            "happenedAt": apple_date(row["happened_at"]) if row["happened_at"] else None}
+    index = json.dumps({"role": planet.model_dump() if planet else None, "pages": [page]},
+                       ensure_ascii=False).encode("utf-8")
+    packet = {"format": "petit-journal-v1", "index": base64.b64encode(index).decode("ascii"),
+              "indexSHA256": sha256(index).hexdigest(), "pictures": pictures}
+    write_private(destination, json.dumps(packet).encode("utf-8"))
+    return {"status": "exported", "entry_id": str(entry_id), "pictures": len(pictures), "recall": bool(row["recall"])}
+
+
 def main(argv: list[str] | None = None) -> None:
     """Local player capture for clients without an image attachment transport."""
     parser = argparse.ArgumentParser(description="Save a page for your private companion to recall.")
@@ -220,14 +252,16 @@ def main(argv: list[str] | None = None) -> None:
     mode.add_argument("--set-recall", choices=["on", "off"], help="Change assistant recall for --entry-id")
     mode.add_argument("--browse", action="store_true", help="Show local entries including private pages")
     mode.add_argument("--copy-picture", type=Path, help="Copy the original for --entry-id into a new file")
+    mode.add_argument("--export-page", type=Path, help="Write one private page for the phone's restore preview")
     mode.add_argument("--delete", action="store_true", help="Permanently remove --entry-id and its picture")
     parser.add_argument("--offset", type=int, default=0, help="Skip this many entries when browsing")
     args = parser.parse_args(argv)
     if args.offset < 0 or (args.offset and not args.browse):
         parser.error("Use a nonnegative --offset with --browse.")
-    if (args.set_recall or args.copy_picture or args.delete) and not args.entry_id:
+    needs_id = args.set_recall or args.copy_picture or args.export_page or args.delete
+    if needs_id and not args.entry_id:
         parser.error("Specify the page with --entry-id.")
-    if (args.browse or args.set_recall or args.copy_picture or args.delete) and (
+    if (args.browse or needs_id) and (
         args.text or args.title or args.happened_at or args.image
     ):
         parser.error("Save a new page separately.")
@@ -244,10 +278,11 @@ def main(argv: list[str] | None = None) -> None:
             receipt = set_recall(book, role, args.entry_id, args.set_recall == "on")
         elif args.delete:
             receipt = forget(book, role, args.entry_id, local_player=True)
+        elif args.export_page:
+            receipt = export_phone_page(book, role, args.entry_id, args.export_page)
         elif args.copy_picture:
             original = open_picture(book, role, args.entry_id, local_player=True).to_image_content()
-            with args.copy_picture.open("xb") as target:
-                target.write(base64.b64decode(original.data))
+            write_private(args.copy_picture, base64.b64decode(original.data))
             receipt = {"status": "copied", "entry_id": str(args.entry_id), "type": original.mimeType}
         else:
             image = base64.b64encode(args.image.read_bytes()).decode() if args.image else None

@@ -3,7 +3,6 @@
 import argparse
 from datetime import UTC, datetime
 import json
-import os
 from pathlib import Path
 import sqlite3
 import sys
@@ -15,6 +14,7 @@ from .account import now
 from . import checkin, pages, price_history, shop_stock
 from .connect import save
 from .journal import Journal, utc_instant
+from .private_files import write_private
 from .collection import CollectionEntry, Note
 from .ingredients import RecordedIngredient
 from .market import latest_market, newer_market
@@ -161,15 +161,7 @@ def export_player(directory: Path, destination: Path, *, readings_only: bool = F
     """Create the private file exclusively so a failed retry preserves an earlier export."""
     backup, result = player_packet(directory, readings_only=readings_only, role=role)
     content = json.dumps(backup, ensure_ascii=False, indent=2).encode("utf-8")
-    fd = os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    try:
-        with os.fdopen(fd, "wb") as stream:
-            stream.write(content)
-            stream.flush()
-            os.fsync(stream.fileno())
-    except BaseException:
-        destination.unlink(missing_ok=True)
-        raise
+    write_private(destination, content)
     return result
 
 

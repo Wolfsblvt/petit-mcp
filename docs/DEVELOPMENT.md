@@ -38,6 +38,14 @@ Ask the assistant to “remember this” for a direct save. The `remember_journa
 
 Use `correct_journal_page` to replace the current correction while retaining the original words. Use `forget_journal_page` to remove that page and its image from the active journal. This cannot recall copies already sent to clients or saved in backups. A full `petit-data export` with pages uses `petit-player-v16` and includes pictures and corrections. Restore into a fresh directory. Readings-only exports exclude the pages.
 
+### Move a single page to Planet Journal
+
+Run the command below on the machine with your single-player journal. Replace the ID with one from the local browse list and use a new filename. For planet pages, add the same UID and server you used when saving.
+
+`uv run python -m petit_mcp.pages --state-dir PATH --entry-id UUID --export-page bench.json`
+
+The unencrypted file contains only the selected page, both voices, the current correction, its recall setting and the original picture if present. Transfer it privately to Files. In the phone’s matching journal, [preview and add the page](planet-journal/README.md#take-your-pages-to-another-device). An existing copy with a changed correction or privacy setting is skipped. The phone and server copies evolve independently.
+
 ## Private player data
 
 ### Your first play plan
