@@ -130,13 +130,7 @@ public actor MemoryBook {
         let words = playerText.trimmingCharacters(in: .whitespacesAndNewlines)
         let note = agentNote.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty || !note.isEmpty || !pictures.isEmpty else { throw Problem.empty }
-        var originals: [String: Data] = [:]
-        let identifiers = try pictures.map { bytes in
-            try Self.validateImage(bytes)
-            let key = Self.digest(bytes)
-            originals[key] = bytes
-            return key
-        }
+        let (identifiers, originals) = try Self.preparePictures(pictures)
         let store = try open()
         var pages = try store.read(scope)
         let existing = pages.first { $0.id == id }
@@ -151,6 +145,60 @@ public actor MemoryBook {
         pages.insert(page, at: 0)
         pages.sort { $0.date > $1.date }
         try store.write(pages, in: scope, adding: originals)
+        return page
+    }
+
+    /// Drafts use a separate index, never searched by an assistant or included in a backup.
+    public func drafts(in scope: PlayGoalScope) throws -> [MemoryPage] {
+        try open().read(scope, item: "drafts")
+    }
+
+    /// Pass nil for unchanged pictures. Editing words needn't decode or rewrite the originals.
+    public func keepDraft(id: UUID, replacing prior: MemoryPage?, in scope: PlayGoalScope,
+                          title: String = "", playerText: String = "", agentNote: String = "",
+                          agentName: String = "Sprout", pictures: [Data]? = nil,
+                          happenedAt: Date? = nil, allowsRecall: Bool = true) throws -> MemoryPage {
+        var drafts = try self.drafts(in: scope)
+        guard drafts.first(where: { $0.id == id }) == prior,
+              try !pages(in: scope).contains(where: { $0.id == id }) else { throw Problem.changed }
+        let (keys, originals) = try pictures.map(Self.preparePictures) ?? (prior?.pictures ?? [], [:])
+        let draft = MemoryPage(id: id, recordedAt: Date(), happenedAt: happenedAt, title: title,
+                               playerText: playerText, agentNote: agentNote, agentName: agentNote.isEmpty ? nil : agentName,
+                               pictures: keys, correction: nil, allowsRecall: allowsRecall)
+        drafts.removeAll { $0.id == id }
+        drafts.insert(draft, at: 0)
+        let removed = pictures == nil ? Set<String>() : Set(prior?.pictures ?? [])
+        try open().write(nil, in: scope, adding: originals, removing: removed, drafts: drafts)
+        return draft
+    }
+
+    public func draftPictures(_ draft: MemoryPage, in scope: PlayGoalScope) throws -> [Data] {
+        guard try drafts(in: scope).contains(draft) else { throw Problem.changed }
+        return try draft.pictures.map { try original($0, in: scope) }
+    }
+
+    public func discardDraft(_ draft: MemoryPage, in scope: PlayGoalScope) throws {
+        var current = try drafts(in: scope)
+        guard let index = current.firstIndex(of: draft) else { throw Problem.changed }
+        current.remove(at: index)
+        try open().write(nil, in: scope, removing: Set(draft.pictures), drafts: current)
+    }
+
+    /// Publish the page and retire the exact draft in one transaction, even if the app closes.
+    public func finishDraft(_ draft: MemoryPage, in scope: PlayGoalScope) throws -> MemoryPage {
+        var unfinished = try drafts(in: scope)
+        var current = try pages(in: scope)
+        guard unfinished.contains(draft), !current.contains(where: { $0.id == draft.id }) else { throw Problem.changed }
+        let words = draft.playerText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty || !draft.agentNote.isEmpty || !draft.pictures.isEmpty else { throw Problem.empty }
+        for key in Set(draft.pictures) { _ = try original(key, in: scope) }
+        let page = MemoryPage(id: draft.id, recordedAt: Date(), happenedAt: draft.happenedAt, title: draft.title,
+                              playerText: words, agentNote: draft.agentNote, agentName: draft.agentName,
+                              pictures: draft.pictures, correction: nil, allowsRecall: draft.allowsRecall)
+        current.append(page)
+        current.sort { $0.date > $1.date }
+        unfinished.removeAll { $0.id == draft.id }
+        try open().write(current, in: scope, drafts: unfinished)
         return page
     }
 
@@ -214,10 +262,21 @@ public actor MemoryBook {
         revisions[scope, default: 0] += 1
     }
 
-    public func clear(_ scope: PlayGoalScope, matching reviewed: [MemoryPage]) throws {
-        guard try pages(in: scope) == reviewed else { throw Problem.changed }
-        try open().write([], in: scope, removing: Set(reviewed.flatMap(\.pictures)), clearSettings: true)
+    public func clear(_ scope: PlayGoalScope, matching reviewed: [MemoryPage], drafts reviewedDrafts: [MemoryPage] = []) throws {
+        guard try pages(in: scope) == reviewed, try drafts(in: scope) == reviewedDrafts else { throw Problem.changed }
+        try open().write([], in: scope, removing: Set((reviewed + reviewedDrafts).flatMap(\.pictures)), drafts: [], clearSettings: true)
         revisions[scope, default: 0] += 1
+    }
+
+    private static func preparePictures(_ pictures: [Data]) throws -> ([String], [String: Data]) {
+        var originals: [String: Data] = [:]
+        let keys = try pictures.map { bytes in
+            try validateImage(bytes)
+            let key = digest(bytes)
+            originals[key] = bytes
+            return key
+        }
+        return (keys, originals)
     }
 
     private static func validateImage(_ bytes: Data) throws {
@@ -293,12 +352,14 @@ public actor MemoryBook {
             }
         }
 
-        func read(_ scope: PlayGoalScope) throws -> [MemoryPage] {
-            try context.performAndWait {
-                guard let index = try row(scope, "pages") else { return [] }
-                guard let bytes = index.value(forKey: "payload") as? Data else { throw Problem.damaged }
-                return try JSONDecoder().decode([MemoryPage].self, from: bytes)
-            }
+        func read(_ scope: PlayGoalScope, item: String = "pages") throws -> [MemoryPage] {
+            try context.performAndWait { try readIndex(scope, item) }
+        }
+
+        private func readIndex(_ scope: PlayGoalScope, _ item: String) throws -> [MemoryPage] {
+            guard let index = try row(scope, item) else { return [] }
+            guard let bytes = index.value(forKey: "payload") as? Data else { throw Problem.damaged }
+            return try JSONDecoder().decode([MemoryPage].self, from: bytes)
         }
 
         func picture(_ key: String, in scope: PlayGoalScope) throws -> Data {
@@ -308,21 +369,28 @@ public actor MemoryBook {
             }
         }
 
-        func write(_ pages: [MemoryPage], in scope: PlayGoalScope, adding: [String: Data] = [:],
-                   removing: Set<String> = [], clearSettings: Bool = false) throws {
+        func write(_ pages: [MemoryPage]?, in scope: PlayGoalScope, adding: [String: Data] = [:],
+                   removing: Set<String> = [], drafts: [MemoryPage]? = nil, clearSettings: Bool = false) throws {
             try context.performAndWait {
                 defer { context.reset() }
                 if clearSettings, let quiet = try row(scope, "quiet") { context.delete(quiet) }
                 for (key, bytes) in adding {
                     try row(scope, key, create: true)?.setValue(bytes, forKey: "payload")
                 }
-                for key in removing.subtracting(pages.flatMap(\.pictures)) {
-                    if let image = try row(scope, key) { context.delete(image) }
+                if !removing.isEmpty {
+                    let saved = try pages ?? readIndex(scope, "pages")
+                    let unfinished = try drafts ?? readIndex(scope, "drafts")
+                    for key in removing.subtracting((saved + unfinished).flatMap(\.pictures)) {
+                        if let image = try row(scope, key) { context.delete(image) }
+                    }
                 }
-                if pages.isEmpty {
-                    if let index = try row(scope, "pages") { context.delete(index) }
-                } else {
-                    try row(scope, "pages", create: true)?.setValue(JSONEncoder().encode(pages), forKey: "payload")
+                for (item, entries) in [("pages", pages), ("drafts", drafts)] {
+                    guard let entries else { continue }
+                    if entries.isEmpty {
+                        if let index = try row(scope, item) { context.delete(index) }
+                    } else {
+                        try row(scope, item, create: true)?.setValue(JSONEncoder().encode(entries), forKey: "payload")
+                    }
                 }
                 try context.save()
             }

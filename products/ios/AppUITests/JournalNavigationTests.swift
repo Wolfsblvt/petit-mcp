@@ -2,6 +2,30 @@ import UIKit
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    func testResumeUnfinishedJournalPageAfterRelaunch() {
+        let app = XCUIApplication()
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        app.buttons["Write a page"].tap()
+        let input = app.descendants(matching: .any)["memory-words"].firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 8))
+        input.tap()
+        let words = "Draft bench " + String(UUID().uuidString.prefix(6))
+        input.typeText(words)
+        XCTAssertTrue(app.staticTexts["memory-draft-saved"].waitForExistence(timeout: 8), app.debugDescription)
+        app.terminate()
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 8), app.debugDescription)
+        app.buttons["Resume"].firstMatch.tap()
+        XCTAssertTrue(input.waitForExistence(timeout: 8))
+        XCTAssertEqual(input.value as? String, words)
+        let save = app.buttons["Save page"]
+        for _ in 0..<3 where !save.isHittable { app.swipeUp() }
+        save.tap()
+        XCTAssertTrue(app.buttons["Save changes"].waitForExistence(timeout: 8), app.debugDescription)
+    }
+
     func testQuietJournalStaysQuietAfterRelaunch() throws {
         guard #available(iOS 27, *) else { throw XCTSkip("Picture chat requires iOS 27") }
         let app = XCUIApplication()

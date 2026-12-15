@@ -4,6 +4,59 @@ import XCTest
 import PlanetTools
 
 final class MemoryBookTests: XCTestCase {
+    @MainActor
+    func testInterruptedDraftKeepsPhotosOutsideSearchAndBackupUntilFinished() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "garden"))
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let book = MemoryBook(directory: directory)
+        let older = try await book.save(id: UUID(), in: scope, playerText: "Earlier page")
+        let draft = try await book.keepDraft(id: UUID(), replacing: nil, in: scope, title: "Bench", pictures: [png])
+        let edited = try await book.keepDraft(id: draft.id, replacing: draft, in: scope, title: "Bench",
+            playerText: "Sunset", agentNote: "Lamp", pictures: nil, happenedAt: older.date, allowsRecall: false)
+        let restarted = MemoryBook(directory: directory)
+        let recovered = try await restarted.drafts(in: scope)
+        XCTAssertEqual(recovered, [edited])
+        let images = try await restarted.draftPictures(edited, in: scope)
+        XCTAssertEqual(images, [png])
+        let personal = try await restarted.drafts(in: .personal)
+        XCTAssertTrue(personal.isEmpty)
+        let visible = try await restarted.recall("", in: scope)
+        XCTAssertEqual(visible, [older])
+        let export = try await restarted.backup(in: scope, matching: [older])
+        let packet = try XCTUnwrap(JSONSerialization.jsonObject(with: export) as? [String: Any])
+        XCTAssertEqual((packet["pictures"] as? [String: String])?.count, 0)
+        do {
+            try await restarted.clear(scope, matching: [older], drafts: [draft])
+            XCTFail("Deleted newer draft")
+        } catch MemoryBook.Problem.changed {}
+        do {
+            try await restarted.discardDraft(draft, in: scope)
+            XCTFail("Discarded a newer edit")
+        } catch MemoryBook.Problem.changed {}
+        let saved = try await restarted.finishDraft(edited, in: scope)
+        XCTAssertEqual(saved.id, draft.id)
+        XCTAssertEqual(saved.happenedAt, older.date)
+        XCTAssertFalse(saved.allowsRecall)
+        XCTAssertEqual(saved.playerText, "Sunset")
+        XCTAssertEqual(saved.agentNote, "Lamp")
+        let final = MemoryBook(directory: directory)
+        let remaining = try await final.drafts(in: scope)
+        XCTAssertTrue(remaining.isEmpty)
+        let extra = try await final.keepDraft(id: UUID(), replacing: nil, in: scope, pictures: [png])
+        try await final.discardDraft(extra, in: scope)
+        let original = try await final.picture(saved.pictures[0], on: saved, in: scope, forAssistant: false)
+        XCTAssertEqual(original, png)
+        let last = try await final.keepDraft(id: UUID(), replacing: nil, in: scope, pictures: [png])
+        try await final.forget(saved, in: scope)
+        let stillThere = try await final.draftPictures(last, in: scope)
+        XCTAssertEqual(stillThere, [png])
+        try await final.clear(scope, matching: [older], drafts: [last])
+        let cleared = try await final.drafts(in: scope)
+        XCTAssertTrue(cleared.isEmpty)
+    }
+
     func testDirectMemoryRequestDoesNotTreatRecallOrRefusalAsAnInstructionToSave() {
         for caption in ["Remember this", " Please  remember this: the sunset", "Remember this. I moved it across the river.",
                         "Merk dir das! Meine erste Brücke", "Bitte merk dir das — mein Garten"] {

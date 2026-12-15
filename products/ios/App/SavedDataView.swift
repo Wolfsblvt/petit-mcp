@@ -18,14 +18,15 @@ struct SavedDataView: View {
         let readings: [PlanetReading]
         let plan: PlayGoals
         let pages: [MemoryPage]
+        let drafts: [MemoryPage]
         let title: String
 
         var details: String {
             let stacks = plan.cropBag.count + plan.ingredientBag.count
             let counts = "\(plan.goals.count) goals, \(plan.checklist?.entries.count ?? 0) tasks, \(stacks) counted stacks, \(plan.visits.count) visit reports and \(plan.collectionNotes.count) collection notes"
             if scope.role != nil {
-                let pictures = Set(pages.flatMap(\.pictures)).count
-                let diary = pages.isEmpty ? "" : " This also deletes \(pages.count) journal pages and \(pictures) pictures, including private pages. Plan and readings exports don’t include them."
+                let pictures = Set((pages + drafts).flatMap(\.pictures)).count
+                let diary = pages.isEmpty && drafts.isEmpty ? "" : " This also deletes \(pages.count) journal pages, \(drafts.count) drafts and \(pictures) pictures, including private pages. Plan and readings exports don’t include them."
                 return "Delete \(readings.count) readings including rosters and this planet’s plan with \(counts) and preferences?" + diary + " Other planets, the device plan and exports stay."
             }
             return "Clear \(counts), \(plan.watches.count) price watches and device preferences? Personal journal pages, saved planets, shop displays, reminders and exports stay."
@@ -90,7 +91,8 @@ struct SavedDataView: View {
                 }
                 let plan = try await PlayGoalJournal.device.read(scope)
                 let pages: [MemoryPage] = scope.role == nil ? [] : try await MemoryBook.device.pages(in: scope)
-                review = Review(journal: planet?.0, scope: scope, readings: readings, plan: plan, pages: pages, title: title)
+                let drafts: [MemoryPage] = scope.role == nil ? [] : try await MemoryBook.device.drafts(in: scope)
+                review = Review(journal: planet?.0, scope: scope, readings: readings, plan: plan, pages: pages, drafts: drafts, title: title)
             } catch { message = "Couldn’t open the saved data for review. Try again." }
         }
     }
@@ -103,7 +105,7 @@ struct SavedDataView: View {
             do { try await PlayGoalJournal.device.clear(item.scope, matching: item.plan) }
             catch { message = "Couldn’t clear this plan. Review the current data and try again."; return }
             if let journal = item.journal, let role = item.scope.role {
-                do { try await MemoryBook.device.clear(item.scope, matching: item.pages) }
+                do { try await MemoryBook.device.clear(item.scope, matching: item.pages, drafts: item.drafts) }
                 catch {
                     message = "Plan cleared. Journal pages and readings remain. Review the current pages and try again."
                     return

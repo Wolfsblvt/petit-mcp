@@ -59,6 +59,9 @@ struct DatedPages: View {
     @State private var query = ""
     @State private var voice = MemoryPage.Voice.all
     @State private var composing = false
+    @State private var drafts: [MemoryPage] = []
+    @State private var resuming: MemoryPage?
+    @State private var discarding: MemoryPage?
     @State private var writing: Bool?
     @State private var editing: MemoryPage?
     @State private var failure = false
@@ -71,6 +74,21 @@ struct DatedPages: View {
             }
             .pickerStyle(.segmented)
             Button("Write a page") { composing = true }
+            if !drafts.isEmpty {
+                Section("Unfinished · Only on this device") {
+                    ForEach(drafts) { draft in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text([draft.title, draft.playerText, draft.agentNote].first { !$0.isEmpty }
+                                 ?? "Untitled page").lineLimit(2)
+                            Text("\(draft.recordedAt.formatted()) · \(draft.pictures.count) pictures").font(.caption)
+                            HStack(spacing: 24) {
+                                Button("Resume") { resuming = draft }
+                                Button("Discard", role: .destructive) { discarding = draft }
+                            }.buttonStyle(.borderless)
+                        }
+                    }
+                }
+            }
             #if canImport(FoundationModels) && compiler(>=6.4)
             if #available(iOS 27, *) {
                 WriteAlongSwitch(scope: scope, writing: $writing)
@@ -94,7 +112,24 @@ struct DatedPages: View {
             }
         }
         .searchable(text: $query, prompt: "Search the words on these pages")
+        .confirmationDialog("Discard this unfinished page and its pictures?", isPresented: Binding(
+            get: { discarding != nil }, set: { if !$0 { discarding = nil } }
+        ), titleVisibility: .visible, presenting: discarding) { draft in
+            Button("Discard draft", role: .destructive) {
+                Task {
+                    do { try await MemoryBook.device.discardDraft(draft, in: scope); await reload() }
+                    catch { failure = true }
+                }
+            }
+        }
         .task { await reload() }
+        .sheet(item: $resuming, onDismiss: { Task { await reload() } }) { draft in
+            WriteMemoryPage(scope: scope, name: name, agentNote: draft.agentNote,
+                            agentName: draft.agentName ?? "Sprout", resume: draft) { _ in
+                query = ""
+                voice = .all
+            }
+        }
         .sheet(isPresented: $composing, onDismiss: { Task { await reload() } }) {
             WriteMemoryPage(scope: scope, name: name) { saved in
                 query = ""
@@ -110,6 +145,7 @@ struct DatedPages: View {
     private func reload() async {
         do {
             pages = try await MemoryBook.device.pages(in: scope)
+            drafts = try await MemoryBook.device.drafts(in: scope)
             failure = false
         } catch { failure = true }
     }
@@ -294,8 +330,17 @@ struct WriteMemoryPage: View {
     let name: String
     var agentNote = ""
     var agentName = "Sprout"
+    var resume: MemoryPage?
     var onSave: (MemoryPage) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
+    @State private var ready = false
+    @State private var checkpoint: MemoryPage?
+    @State private var storedEdits: Edits?
+    @State private var photoChange = 0
+    @State private var persistedPhotos = 0
+    @State private var pending: Task<Void, Never>?
+    @State private var draftFailure = false
     @State private var id = UUID()
     @State private var title = ""
     @State var words = ""
@@ -314,6 +359,9 @@ struct WriteMemoryPage: View {
         NavigationStack {
             if let saved {
                 ReviewMemoryPage(scope: scope, page: saved)
+            } else if !ready, let problem {
+                Text(problem).padding()
+                Button("Close") { dismiss() }
             } else {
                 Form {
                     Section(name) {
@@ -337,29 +385,56 @@ struct WriteMemoryPage: View {
                                 Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Selected picture \(index + 1)")
                             }
                         }
-                        if !selection.isEmpty { Button("Remove pictures") { selection = [] } }
+                        if !pictures.isEmpty || !selection.isEmpty {
+                            Button("Remove pictures") {
+                                selection = []
+                                loadedSelection = []
+                                pictures = []
+                                photoChange += 1
+                                problem = nil
+                            }
+                        }
                     } footer: { Text("The journal keeps its own copy of each selected picture on this device.") }
                     Section {
                         Toggle("Keep just for me", isOn: $privatePage)
                     } footer: { Text("Private pages stay in your book and are excluded from future assistant searches.") }
                     if let problem { Text(problem) }
+                    if draftFailure {
+                        Text("Couldn’t update the draft. Keep this page open and check available space or changes in another window.")
+                        Button("Close without the latest changes", role: .destructive) { dismiss() }
+                    } else if checkpoint != nil && storedEdits == changes && !saving && loadedSelection == selection {
+                        Text("Draft on this device · Excluded from Sprout and journal exports").font(.footnote)
+                            .accessibilityIdentifier("memory-draft-saved")
+                    }
                     Button(saving ? "Saving…" : "Save page") { save() }
-                        .disabled(reading || loadedSelection != selection || pictures.count != selection.count ||
+                        .disabled(reading || loadedSelection != selection ||
                                   (words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pictures.isEmpty && agentNote.isEmpty))
                 }
-                .navigationTitle("New page")
-                .toolbar { Button("Cancel") { dismiss() } }
-                .disabled(saving)
-                .interactiveDismissDisabled(saving || !words.isEmpty || !selection.isEmpty || !title.isEmpty)
-                .task(id: selection) { await loadPhotos() }
+                .navigationTitle(resume == nil ? "New page" : "Resume page")
+                .toolbar {
+                    Button(ready && hasContent ? "Keep draft" : "Close") {
+                        if ready && (hasContent || checkpoint != nil) { save(finish: false) }
+                        else { dismiss() }
+                    }.disabled(saving || reading || (ready && loadedSelection != selection))
+                }
+                .disabled(saving || !ready)
+                .interactiveDismissDisabled(saving || (ready && (hasContent || checkpoint != nil)))
+                .task { await prepare() }
+                .task(id: selection) { if !selection.isEmpty { await loadPhotos() } else { reading = false } }
+                .task(id: changes) {
+                    guard ready, !saving else { return }
+                    do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+                    if !saving && saved == nil { queueDraft() }
+                }
+                .onChange(of: phase) { phase in
+                    if phase != .active && ready && !saving && saved == nil { queueDraft() }
+                }
             }
         }
     }
 
     private func loadPhotos() async {
         let picked = selection
-        loadedSelection = []
-        pictures = []
         reading = true
         problem = nil
         do {
@@ -372,6 +447,7 @@ struct WriteMemoryPage: View {
             if !Task.isCancelled && selection == picked {
                 pictures = loaded
                 loadedSelection = picked
+                photoChange += 1
             }
         } catch {
             if !Task.isCancelled { problem = "A picture couldn’t be opened. Choose it again or remove the pictures." }
@@ -379,15 +455,78 @@ struct WriteMemoryPage: View {
         if !Task.isCancelled { reading = false }
     }
 
-    private func save() {
-        guard !reading, loadedSelection == selection, pictures.count == selection.count else { return }
+    private struct Edits: Equatable {
+        let title: String
+        let words: String
+        let date: Date?
+        let privatePage: Bool
+        let photos: Int
+    }
+
+    private var changes: Edits {
+        Edits(title: title, words: words, date: backdate ? date : nil, privatePage: privatePage, photos: photoChange)
+    }
+
+    private var hasContent: Bool {
+        !words.isEmpty || !title.isEmpty || !agentNote.isEmpty || !pictures.isEmpty
+    }
+
+    private func prepare() async {
+        guard !ready else { return }
+        if let resume {
+            do { pictures = try await MemoryBook.device.draftPictures(resume, in: scope) }
+            catch { problem = "Couldn’t open this draft. Close it and reopen the journal."; return }
+            id = resume.id
+            checkpoint = resume
+            words = resume.playerText
+            title = resume.title
+            privatePage = !resume.allowsRecall
+            backdate = resume.happenedAt != nil
+            date = resume.happenedAt ?? Date()
+            storedEdits = changes
+        }
+        ready = true
+        if resume == nil && hasContent { queueDraft() }
+    }
+
+    private func queueDraft() {
+        let previous = pending
+        pending = Task { @MainActor in
+            await previous?.value
+            guard saved == nil else { return }
+            do {
+                if hasContent {
+                    let edits = changes
+                    guard storedEdits != edits else { draftFailure = false; return }
+                    checkpoint = try await MemoryBook.device.keepDraft(id: id, replacing: checkpoint, in: scope,
+                        title: edits.title, playerText: edits.words, agentNote: agentNote, agentName: agentName,
+                        pictures: edits.photos == persistedPhotos ? nil : pictures,
+                        happenedAt: edits.date, allowsRecall: !edits.privatePage)
+                    persistedPhotos = edits.photos
+                    storedEdits = edits
+                } else if let checkpoint {
+                    try await MemoryBook.device.discardDraft(checkpoint, in: scope)
+                    self.checkpoint = nil
+                    storedEdits = nil
+                    persistedPhotos = 0
+                }
+                draftFailure = false
+            } catch { draftFailure = true }
+        }
+    }
+
+    private func save(finish: Bool = true) {
+        guard ready, !reading, loadedSelection == selection, !saving else { return }
         saving = true
+        queueDraft()
         Task {
             defer { saving = false }
+            await pending?.value
+            guard !draftFailure else { return }
+            if !finish { dismiss(); return }
+            guard let checkpoint else { return }
             do {
-                let result = try await MemoryBook.device.save(id: id, in: scope, title: title, playerText: words,
-                    agentNote: agentNote, agentName: agentName, pictures: pictures, happenedAt: backdate ? date : nil,
-                    allowsRecall: !privatePage)
+                let result = try await MemoryBook.device.finishDraft(checkpoint, in: scope)
                 saved = result
                 onSave(result)
             } catch { problem = "Couldn’t save this page. Check the pictures and free space, then try again." }

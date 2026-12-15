@@ -16,6 +16,8 @@ Game readings, player reports and goals remain separate evidence. A photograph o
 
 On 15 December 2026 Wolf chose “Write along by default, let me turn it off” for pictures sent to Sprout in chat. A player can share a milestone and have a dated page to return to without having to think of a save command. The phone offers a per-book switch, a one-time choice to look without saving and a receipt for undo. The earlier opt-in proposal is superseded. Selecting an image in Photos alone never creates a page.
 
+On 16 December 2026 Wolf chose automatic recovery of unfinished journal pages. Interruptions should leave the writer able to resume without publishing a half-written page to Sprout. Drafts belong to the selected journal on that device and stay outside journal exports. This choice applies to the page editor. An unsent chat picture remains temporary.
+
 ### Preserve source access for hosted modifications
 
 Wolf selected AGPL-3.0-or-later. Use it for original project code. Upstream game data, art and catalogue material keep their own terms. The native architecture update does not change this license decision; the concrete App Store distribution and dependency terms still need to be resolved for that release.

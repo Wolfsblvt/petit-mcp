@@ -10,6 +10,8 @@ Choose **Open my journal** on the home screen. Start in **Personal journal** eve
 
 Tap **Write a page**. Add a sentence, choose pictures or do both. The title is optional. Choose when it happened if you’re writing about an earlier day. Turn on **Keep just for me** to exclude the page from assistant recall. **Save page** opens the saved copy. To keep something from a personal chat, tap **Save to journal** under the message. An assistant’s reply keeps its own byline. You can add your words and pictures before saving.
 
+The editor automatically keeps unfinished pages on this device. **Draft on this device** appears once the current changes and selected pictures are stored. Tap **Keep draft** to leave, or reopen the same journal after an interruption. Under **Unfinished**, tap **Resume** or **Discard**. The latest keystrokes or pictures still loading may be missing after a sudden stop. Sprout and journal exports only see finished pages, subject to your privacy choices. Unsent chat pictures stay temporary. Deleting a planet also removes its unfinished pages.
+
 Search the words on the page, or switch between **All**, **Me** and **Agent**. **Open page** shows both voices. Add a correction there, change privacy or delete the page. A voice filter only changes the view. A private page still appears in your book.
 
 To take a picture off one page, tap **Remove picture** beneath it. You can change your mind with **Keep picture** until you tap **Save changes** and confirm. Both voices stay on the page, including any comments about the picture. Other pages and earlier backups keep their copies.
