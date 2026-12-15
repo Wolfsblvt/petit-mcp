@@ -213,6 +213,7 @@ struct HomeShopView: View {
                     if let board = reading.board {
                         LabeledContent("Crop board", value: "\(board.rowsSeen) listings")
                         LabeledContent("Board observed", value: board.observedAt.formatted())
+                        if let end = board.endsAt { LabeledContent("Board ends", value: end.formatted()) }
                         DisclosureGroup("Listed buyer codes") {
                             BuyerListings(board: board)
                         }
@@ -349,7 +350,7 @@ struct HomeShopView: View {
     @ViewBuilder
     private func comparison(for bid: HomeShopReading.Bid, in reading: HomeShopReading) -> some View {
         if let board = reading.board {
-            TimelineView(.explicit(([Date.now, reading.observedAt, board.observedAt] + [reading.endsAt].compactMap { $0 }).sorted())) { context in
+            TimelineView(.explicit(([Date.now] + reading.priceChanges()).sorted())) { context in
                 let asOf = sample == nil ? context.date : max(reading.observedAt, board.observedAt)
                 if let advice = reading.boardAdvice(for: bid, units: Int(quantity), at: asOf) {
                     MarketAdviceView(advice: advice).font(.subheadline)
@@ -457,12 +458,13 @@ private struct PriceWatchesView: View {
                      "Targets belong to the device plan. Open a new reading to check new prices. This screen doesn’t poll the market in the background.")
             }
             if let reading, preview != nil || !targets.isEmpty {
-                let boundaries = [Date.now, reading.observedAt, reading.endsAt, reading.board?.observedAt].compactMap { $0 }
+                let boundaries = [Date.now] + reading.priceChanges()
                 Section("Selected display") {
                     Text("Shop observed " + reading.observedAt.formatted())
                     if let board = reading.board { Text("Board observed " + board.observedAt.formatted()) }
                     else { Text("Home bids only. No buyer board saved with this display.") }
-                    if let end = reading.endsAt { Text("Period ends " + end.formatted()) }
+                    if let end = reading.endsAt { Text("Home period ends " + end.formatted()) }
+                    if let end = reading.board?.endsAt { Text("Board ends " + end.formatted()) }
                     TimelineView(.explicit(boundaries.sorted())) { context in
                         let time = sample ? max(reading.observedAt, reading.board?.observedAt ?? reading.observedAt) : context.date
                         if let preview {
@@ -626,7 +628,7 @@ private struct HarvestView: View {
             if !validTarget { Text("Enter a positive whole Dough target.") }
             else if entries.isEmpty { Text("Enter a quantity to compare home with one buyer visit.") }
             else {
-                let dates = [Date.now, reading.observedAt] + [reading.board?.observedAt, reading.endsAt].compactMap { $0 }
+                let dates = [Date.now] + reading.priceChanges()
                 TimelineView(.explicit(dates.sorted())) { context in
                     let at = sample ? max(reading.observedAt, reading.board?.observedAt ?? reading.observedAt) : context.date
                     MarketAdviceView(advice: reading.harvestAdvice(entries, at: at, targetDough: Int(target), travel: travel),

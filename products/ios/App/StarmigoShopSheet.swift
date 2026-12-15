@@ -130,6 +130,7 @@ struct StarmigoShopSheet: View {
                             } header: {
                                 Text("Buyer listings to save (\(board.offers.count))")
                             } footer: {
+                                if let end = board.endsAt { Text("Board ends " + end.formatted()) }
                                 Text("Observed \(board.observedAt.formatted()). Conflicting or incomplete bids stay in the display and are excluded from sale estimates.")
                             }
                         }

@@ -180,7 +180,7 @@ struct RecipeBagView: View {
                         }
                     }
                     if showSale {
-                        let dates = [Date.now] + [shop?.observedAt, shop?.board?.observedAt, shop?.endsAt].compactMap { $0 }
+                        let dates = [Date.now] + (shop?.priceChanges() ?? [])
                         TimelineView(.explicit(dates.sorted())) { context in
                             let at = sample ? (shop?.board?.observedAt ?? shop?.observedAt ?? context.date) : context.date
                             MarketAdviceView(advice: packing.saleAdvice(in: plan, using: shop, at: at))

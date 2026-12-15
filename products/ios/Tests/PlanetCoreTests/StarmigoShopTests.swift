@@ -93,10 +93,10 @@ final class StarmigoShopTests: XCTestCase {
     @MainActor func testLiveBoardCanBeSavedWithHomeAndUsedByPersonalMCP() async throws {
         let home = "{retcode:0,data:{crops:[{item_id:41,name:'Wheat',price:17}],crop_countdown:{refresh_end_time:4102444800}}}"
         let web = try await browser(reply: home, boardReply: """
-          {retcode:0, data:{entries:[
+          {retcode:0, data:{cur_refresh_end_time:'4102444200',entries:[
             {stale_period:false,visit_code:'Garden',player:{name:'unrequested-profile'},item:{item_id:41,price:21}},
             {stale_period:false,visit_code:'Brook',item:{item_id:41,price:18}},
-            {stale_period:false,visit_code:'Hill',item:{item_id:42,price:12}},
+            {stale_period:false,visit_code:'Hill',item:{item_id:42,price:12,name:'Turnip'}},
             {stale_period:false,visit_code:'Grove',item:{item_id:41,price:80}},
             {stale_period:false,visit_code:'Grove',item:{item_id:41,price:88}},
             {stale_period:false,visit_code:'Pond',item:{item_id:41}},
@@ -118,6 +118,8 @@ final class StarmigoShopTests: XCTestCase {
         XCTAssertFalse(contents.contains("stale-buyer"))
         let reopened = try await HomeShopJournal(file: file).read()
         XCTAssertEqual(reopened?.board?.offers, board.offers)
+        XCTAssertEqual(reopened?.comparisonEnd, Date(timeIntervalSince1970: 4102444200))
+        XCTAssertEqual(reopened?.boardOnlyCrops.first?.label, "Turnip")
         let plan = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), homeShop: reopened)
         let answer = try await plan.answer("get_home_crop_bids", cropUnits: 8)
         await plan.close()

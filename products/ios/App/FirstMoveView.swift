@@ -171,7 +171,8 @@ private struct FirstMoveDetails<Controls: View>: View {
                         Text(watch.label).font(.headline)
                         MarketAdviceView(advice: advice)
                     }
-                    Text("Period ends " + end.formatted()).font(.subheadline)
+                    let travel = hits.contains { $0.1.visitCode != nil }
+                    Text("Period ends " + (travel ? shop.comparisonEnd ?? end : end).formatted()).font(.subheadline)
                     Text("Shop observed " + shop.observedAt.formatted()).font(.footnote)
                     Text("Check the bid in game. This shop has no planet ID.").font(.footnote)
                 }
@@ -333,7 +334,8 @@ private struct FirstMoveDetails<Controls: View>: View {
                     }
                     firstChoice(in: visit, agenda: agenda, scope: saved.scope)
                     if !choosingFirst { resumeBookmark(in: visit, agenda: agenda, scope: saved.scope) }
-                    let lead = shop?.watchLead(at: now, minutes: Int(visitMinutes) ?? saved.plan.minutes, agenda: agenda)
+                    let lead = shop?.watchLead(at: now, minutes: Int(visitMinutes) ?? saved.plan.minutes,
+                                               agenda: agenda, watches: saved.plan.watches)
                     if let lead { priceTargets(saved, at: now, lead: lead) }
                     let focus = visitFocus ?? saved.plan.collectionFocus ?? .nearestFinish
                     let suggestion = saved.progress?.unfinished(focus).first

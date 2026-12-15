@@ -956,7 +956,8 @@ public struct LocalPlanetSession: Sendable {
                     priceChange = matches.isEmpty ? nextChange() : nextChange(minutes: minutes ?? plan.minutes, agenda: agenda)
                     if !matches.isEmpty {
                         let prefix = sampleDate == nil ? "" : "Sample prices\n"
-                        if let lead = homeShop.watchLead(at: priceTime, minutes: minutes ?? plan.minutes, agenda: agenda) {
+                        if let lead = homeShop.watchLead(at: priceTime, minutes: minutes ?? plan.minutes,
+                                                        agenda: agenda, watches: plan.watches) {
                             moves.insert(prefix + lead + "\n" + matches, at: 0)
                         } else {
                             moves.append(prefix + matches)

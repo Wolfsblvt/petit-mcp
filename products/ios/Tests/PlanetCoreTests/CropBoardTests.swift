@@ -8,7 +8,7 @@ final class CropBoardTests: XCTestCase {
     var end: Date { observed.addingTimeInterval(3600) }
 
     func packet(boardVisit: String = "joint", newerHome: Bool = false, deadline: Date? = nil,
-                meadowPrice: Int = 21) throws -> Data {
+                meadowPrice: Int = 21, boardEnd: Date? = nil) throws -> Data {
         let home: [String: Any] = [
             "source": "Starmigo", "kind": "shop", "visit": "joint", "observed_at": observed.ISO8601Format(),
             "facts": ["crop_refresh_end_unix": Int((deadline ?? end).timeIntervalSince1970),
@@ -20,14 +20,16 @@ final class CropBoardTests: XCTestCase {
             row["stale_period"] = stale
             return row
         }
-        let board: [String: Any] = [
-            "source": "Starmigo", "kind": "crop_list", "visit": boardVisit, "observed_at": observed.ISO8601Format(),
-            "facts": ["entries": [
+        var facts: [String: Any] = ["entries": [
                 offer("41", 21, "Garden"), offer("41", 80, "Gone", stale: true),
                 offer("41", 42, "Disputed"), offer("41", 29, "Disputed"), offer("41", 50, "Unclear", stale: nil),
                 offer("042", 100, "OtherGrade"), offer("41", 85, " "), offer("41", meadowPrice, "Meadow"),
                 offer("41", 38, "Missing"), offer("41", nil, "Missing")
-            ]]
+        ]]
+        if let boardEnd { facts["board_refresh_end_unix"] = String(Int(boardEnd.timeIntervalSince1970)) }
+        let board: [String: Any] = [
+            "source": "Starmigo", "kind": "crop_list", "visit": boardVisit, "observed_at": observed.ISO8601Format(),
+            "facts": facts
         ]
         var packet: [String: Any] = ["format": "petit-readings-v4", "markets": ["shop": home, "crop_list": board]]
         if newerHome {
@@ -36,6 +38,32 @@ final class CropBoardTests: XCTestCase {
             packet["home_price_history"] = [newer]
         }
         return try JSONSerialization.data(withJSONObject: packet)
+    }
+
+    func testEarlierBoardDeadlineEndsTripsWhileHomeTargetsAndSalesRemainAvailable() async throws {
+        let boardEnd = Date(timeIntervalSince1970: floor(observed.timeIntervalSince1970) + 900)
+        let display = try HomeShopJournal.latestDisplay(in: packet(boardEnd: boardEnd))
+        let shop = try JSONDecoder().decode(HomeShopReading.self, from: JSONEncoder().encode(display))
+        XCTAssertEqual(shop.comparisonEnd, boardEnd)
+        XCTAssertTrue(shop.priceChanges(minutes: 10).contains(boardEnd.addingTimeInterval(-600)))
+        let journal = PlayGoalJournal()
+        _ = try await journal.setWatch(itemID: "41", minimum: 20, display: shop)
+        let plan = try await journal.save(PlayGoal(title: "Water", minutes: 5), in: .personal)
+        let agenda = plan.agenda(availableMinutes: 10)
+        XCTAssertNotNil(shop.watchLead(at: boardEnd.addingTimeInterval(-600), minutes: 10,
+                                       agenda: agenda, watches: plan.watches))
+        let target = try XCTUnwrap(plan.watches.first)
+        XCTAssertEqual(target.evaluate(shop, at: boardEnd.addingTimeInterval(-1)).advice.visitCode, "Garden")
+        XCTAssertFalse(target.evaluate(shop, at: boardEnd).reached)
+        XCTAssertTrue(try XCTUnwrap(shop.priceWatch(itemID: "41", minimum: 17)).evaluate(shop, at: boardEnd).reached)
+        let bid = try XCTUnwrap(shop.bids.first)
+        XCTAssertNil(shop.boardAdvice(for: bid, units: 2, at: boardEnd)?.visitCode)
+        let stack = [HarvestStack(crop: "41", quantity: 2)]
+        XCTAssertEqual(shop.harvestAdvice(stack, at: observed).harvest?.endsAt, boardEnd)
+        XCTAssertNil(shop.harvestAdvice(stack, at: boardEnd).harvest)
+        XCTAssertEqual(shop.harvestAdvice(stack, at: boardEnd, travel: .init(homeOnly: true)).harvest?.endsAt, shop.endsAt)
+        let laterBoard = try HomeShopJournal.latestDisplay(in: packet(boardEnd: end.addingTimeInterval(60)))
+        XCTAssertEqual(laterBoard.comparisonEnd, laterBoard.endsAt)
     }
 
     func testWatchUsesOnlyTheChosenGradeAndAConfirmedBuyerDuringThePricePeriod() async throws {

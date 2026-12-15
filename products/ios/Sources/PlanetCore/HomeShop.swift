@@ -179,7 +179,10 @@ private struct ShelfPacket: Decodable {
 }
 
 private struct BoardPacket: Decodable {
-    struct Facts: Decodable { let entries: [Entry]? }
+    struct Facts: Decodable {
+        let entries: [Entry]?
+        let board_refresh_end_unix: Shop.Identifier?
+    }
     struct Entry: Decodable {
         let id: Shop.Identifier?
         let name: String?
@@ -203,7 +206,8 @@ private struct BoardPacket: Decodable {
             offers.append(.init(itemID: id, code: code, unitPrice: row.unit_price.flatMap { $0 >= 0 ? $0 : nil },
                                 name: row.name?.trimmingCharacters(in: .whitespacesAndNewlines)))
         }
-        return CropBoard(observedAt: observed, rowsSeen: entries.count, offers: offers)
+        return CropBoard(observedAt: observed, rowsSeen: entries.count, offers: offers,
+                         endsAt: facts.board_refresh_end_unix?.deadline)
     }
 }
 
@@ -217,6 +221,10 @@ private struct Shop: Decodable {
     struct Crop: Decodable { let id: Identifier?; let name: String?; let unit_price: Int? }
     struct Identifier: Decodable {
         let text: String
+        var deadline: Date? {
+            guard let seconds = Int(text), (1...253402300799).contains(seconds) else { return nil }
+            return Date(timeIntervalSince1970: Double(seconds))
+        }
         init(from decoder: Decoder) throws {
             let value = try decoder.singleValueContainer()
             if let number = try? value.decode(Int.self) { text = String(number) }
@@ -232,7 +240,7 @@ private struct Shop: Decodable {
     func display() throws -> HomeShopReading? {
         guard source == "Starmigo", kind == "shop", let crops = facts.crops else { return nil }
         guard let date = PlanetReading.instant(observed_at) else { throw HomeShopJournal.ImportError.unsupportedPacket }
-        let deadline = facts.crop_refresh_end_unix.flatMap { Int($0.text) }.flatMap { $0 > 0 ? Date(timeIntervalSince1970: Double($0)) : nil }
+        let deadline = facts.crop_refresh_end_unix?.deadline
         let bids = crops.map { crop in
             HomeShopReading.Bid(itemID: crop.id?.text, name: crop.name, unitPrice: crop.unit_price.flatMap { $0 >= 0 ? $0 : nil })
         }

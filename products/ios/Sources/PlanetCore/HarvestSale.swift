@@ -163,7 +163,8 @@ extension HomeShopReading {
         }
         let market = travel.homeOnly ? nil : board
         let evidence = [travel.note, source, market?.coverage].compactMap { $0 }.joined(separator: "\n")
-        guard let endsAt, now < endsAt, observedAt <= now, (market?.observedAt ?? observedAt) <= now else {
+        guard let endsAt = travel.homeOnly ? self.endsAt : comparisonEnd,
+              now < endsAt, observedAt <= now, (market?.observedAt ?? observedAt) <= now else {
             let refresh = travel.homeOnly ? "Refresh the shop before selling." : "Refresh the shop and board before choosing where to sell."
             return MarketAdvice("\(evidence)\n\(refresh)")
         }

@@ -19,7 +19,9 @@ public struct PriceWatch: Codable, Equatable, Identifiable, Sendable {
         }
         let homeRows = reading.bids.filter { $0.itemID == itemID }
         let home = homeRows.allSatisfy { $0.unitPrice == homeRows.first?.unitPrice } ? homeRows.first?.unitPrice : nil
-        let buyers = reading.board.flatMap { $0.observedAt <= now ? $0.rankedOffers(itemID: itemID).ranked : nil } ?? []
+        let buyers = reading.board.flatMap {
+            $0.observedAt <= now && now < ($0.endsAt ?? end) ? $0.rankedOffers(itemID: itemID).ranked : nil
+        } ?? []
         let price: Int
         let code: String?
         if let board = buyers.first, board.unitPrice > (home ?? -1) {
@@ -57,20 +59,24 @@ extension HomeShopReading {
 
     /// Times when a saved display can give different advice without a new reading.
     public func priceChanges(minutes: Int? = nil, agenda: PlayAgenda? = nil) -> [Date] {
-        let boundaries: [Date?] = [observedAt, board?.observedAt, endsAt, watchPriorityStart(minutes: minutes)]
-        let goals = agenda.map { watchCheckpoints(for: $0).map(\.start) } ?? []
-        return (boundaries.compactMap { $0 } + goals).sorted()
+        var dates = [observedAt, board?.observedAt].compactMap { $0 }
+        for deadline in Set([endsAt, comparisonEnd].compactMap { $0 }) {
+            dates.append(deadline)
+            if let start = watchPriorityStart(minutes: minutes, deadline: deadline) { dates.append(start) }
+            if let agenda { dates += watchCheckpoints(for: agenda, deadline: deadline).map(\.start) }
+        }
+        return dates.sorted()
     }
 
     /// Reconsider a bid as soon as its deadline moves inside the player's visit.
-    public func watchPriorityStart(minutes: Int?) -> Date? {
+    public func watchPriorityStart(minutes: Int?, deadline: Date? = nil) -> Date? {
         guard let minutes, minutes > 0 else { return nil }
-        return endsAt?.addingTimeInterval(-Double(minutes) * 60)
+        return (deadline ?? endsAt)?.addingTimeInterval(-Double(minutes) * 60)
     }
 
     /// In visit order, when would starting the plan put each estimated finish at the bid deadline?
-    public func watchCheckpoints(for agenda: PlayAgenda) -> [(start: Date, goal: PlayGoal)] {
-        guard var start = endsAt else { return [] }
+    public func watchCheckpoints(for agenda: PlayAgenda, deadline: Date? = nil) -> [(start: Date, goal: PlayGoal)] {
+        guard var start = deadline ?? endsAt else { return [] }
         var checkpoints: [(Date, PlayGoal)] = []
         for goal in agenda.selected {
             guard let minutes = goal.minutes else { break }
@@ -81,12 +87,13 @@ extension HomeShopReading {
     }
 
     /// The caller still checks each exact grade against the display before showing this advice.
-    public func watchLead(at now: Date, minutes: Int?, agenda: PlayAgenda) -> String? {
-        guard observedAt <= now, let endsAt, now < endsAt else { return nil }
-        if let crossing = watchCheckpoints(for: agenda).first(where: { now >= $0.start }) {
+    public func watchLead(at now: Date, minutes: Int?, agenda: PlayAgenda, watches: [PriceWatch] = []) -> String? {
+        let travel = watches.contains { $0.evaluate(self, at: now).advice.visitCode != nil }
+        guard observedAt <= now, let deadline = travel ? comparisonEnd : endsAt, now < deadline else { return nil }
+        if let crossing = watchCheckpoints(for: agenda, deadline: deadline).first(where: { now >= $0.start }) {
             return "Check the bid before “\(crossing.goal.title)”. Based on your estimates, it would expire by the time you finish that goal."
         }
-        if let start = watchPriorityStart(minutes: minutes), now >= start {
+        if let start = watchPriorityStart(minutes: minutes, deadline: deadline), now >= start {
             return "Check the bid first. This price period ends during your visit."
         }
         if agenda.selected.isEmpty { return "Check the bid first. A price target has been met." }

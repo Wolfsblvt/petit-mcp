@@ -34,13 +34,15 @@ public enum StarmigoShop {
                 name: typeof row?.name === "string" ? row.name : null,
                 unitPrice: price(row?.price)
             }));
-            const raw = envelope.data.crop_countdown?.refresh_end_time;
-            const deadline = typeof raw === "string" && /^[0-9]+$/.test(raw) ? Number(raw) : raw;
+            const deadline = raw => {
+                const seconds = typeof raw === "string" && /^[0-9]+$/.test(raw) ? Number(raw) : raw;
+                return Number.isSafeInteger(seconds) && seconds > 0 && seconds <= 253402300799 ? seconds : null;
+            };
             const shelf = rows => Array.isArray(rows) ? rows.map(row => ({
                 id: itemID(row?.item_id), name: typeof row?.name === "string" ? row.name : null
             })) : null;
             const display = {
-                bids, deadline: Number.isSafeInteger(deadline) && deadline > 0 ? deadline : null,
+                bids, deadline: deadline(envelope.data.crop_countdown?.refresh_end_time),
                 seeds: shelf(envelope.data.seeds), goods: shelf(envelope.data.goods)
             };
             if (includingBoard) {
@@ -57,10 +59,12 @@ public enum StarmigoShop {
                         const id = itemID(row?.item?.item_id);
                         const code = typeof row?.visit_code === "string" ? row.visit_code.trim() : "";
                         if (row?.stale_period === false && id && code) {
-                            offers.push({itemID: id, code, unitPrice: price(row.item.price)});
+                            offers.push({itemID: id, code, unitPrice: price(row.item.price),
+                                         name: typeof row.item.name === "string" ? row.item.name.trim() : null});
                         }
                     }
-                    display.board = {rowsSeen: listing.data.entries.length, offers};
+                    display.board = {rowsSeen: listing.data.entries.length, offers,
+                                     deadline: deadline(listing.data.cur_refresh_end_time)};
                 } catch { return "board_unavailable"; }
             }
             return JSON.stringify(display);
@@ -77,7 +81,7 @@ public enum StarmigoShop {
         case "unavailable": throw Failure.unavailable
         default:
             struct Display: Decodable {
-                struct Board: Decodable { let rowsSeen: Int; let offers: [CropBoard.Offer] }
+                struct Board: Decodable { let rowsSeen: Int; let offers: [CropBoard.Offer]; let deadline: Int? }
                 let bids: [HomeShopReading.Bid]
                 let seeds: [ShopShelf.Item]?
                 let goods: [ShopShelf.Item]?
@@ -87,7 +91,10 @@ public enum StarmigoShop {
             let display = try JSONDecoder().decode(Display.self, from: Data(value.utf8))
             let now = Date()
             var reading = HomeShopReading(observedAt: now, endsAt: display.deadline.map { Date(timeIntervalSince1970: Double($0)) },
-                                          bids: display.bids, board: display.board.map { CropBoard(observedAt: now, rowsSeen: $0.rowsSeen, offers: $0.offers) })
+                                          bids: display.bids, board: display.board.map { board in
+                CropBoard(observedAt: now, rowsSeen: board.rowsSeen, offers: board.offers,
+                          endsAt: board.deadline.map { Date(timeIntervalSince1970: Double($0)) })
+            })
             reading.shelves = try ShopShelf.merged(ShopShelf.readings(at: now, seeds: display.seeds, goods: display.goods))
             return reading
         }

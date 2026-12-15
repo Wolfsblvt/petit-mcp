@@ -13,9 +13,11 @@ public struct CropBoard: Codable, Equatable, Sendable {
     public let observedAt: Date
     public let rowsSeen: Int
     public let offers: [Offer]
+    public internal(set) var endsAt: Date?
 
     public var coverage: String {
         "Displayed crop board · \(rowsSeen) listings · " + observedAt.ISO8601Format()
+            + (endsAt.map { " · Board ends " + $0.ISO8601Format() } ?? "")
     }
 
     /// A target match and a travel suggestion must agree on conflicting prices and tied buyers.
@@ -33,6 +35,12 @@ public struct CropBoard: Codable, Equatable, Sendable {
 }
 
 extension HomeShopReading {
+    /// Old displays without a board timer retain the home price period as their limit.
+    public var comparisonEnd: Date? {
+        guard let endsAt else { return nil }
+        return min(endsAt, board?.endsAt ?? endsAt)
+    }
+
     /// Keep a listed crop available even when the home shop has no bid for its grade.
     public var boardOnlyCrops: [Bid] {
         guard let board else { return [] }
@@ -51,7 +59,7 @@ extension HomeShopReading {
 
     public func boardAdvice(for bid: Bid, units: Int?, at now: Date) -> MarketAdvice? {
         guard let board else { return nil }
-        guard observedAt <= now, board.observedAt <= now, let endsAt, now < endsAt else {
+        guard observedAt <= now, board.observedAt <= now, let comparisonEnd, now < comparisonEnd else {
             return MarketAdvice("Refresh the shop and board before choosing where to sell.")
         }
         guard let itemID = bid.itemID, !itemID.isEmpty else { return MarketAdvice("Crop ID unknown. Cannot match a buyer.") }
