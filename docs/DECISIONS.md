@@ -14,6 +14,8 @@ Wolf chose a shared journal with player and agent contributions in December 2026
 
 Game readings, player reports and goals remain separate evidence. A photograph of a plan cannot prove it happened. The [native design](ios-companion.md#remembering-a-planet) describes how this should work across devices and clients.
 
+On 15 December 2026 Wolf chose “Write along by default, let me turn it off” for pictures sent to Sprout in chat. A player can share a milestone and have a dated page to return to without having to think of a save command. The phone offers a per-book switch, a one-time choice to look without saving and a receipt for undo. The earlier opt-in proposal is superseded. Selecting an image in Photos alone never creates a page.
+
 ### Preserve source access for hosted modifications
 
 Wolf selected AGPL-3.0-or-later. Use it for original project code. Upstream game data, art and catalogue material keep their own terms. The native architecture update does not change this license decision; the concrete App Store distribution and dependency terms still need to be resolved for that release.

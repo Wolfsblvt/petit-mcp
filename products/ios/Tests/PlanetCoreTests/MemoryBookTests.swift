@@ -5,6 +5,67 @@ import PlanetTools
 
 final class MemoryBookTests: XCTestCase {
     @MainActor
+    func testReadSelectedPageProducedByThePythonCompanion() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "companion-page", withExtension: "json", subdirectory: "Fixtures"))
+        let book = MemoryBook(directory: directory)
+        let preview = try await book.preview(from: url, in: .personal)
+        XCTAssertEqual(preview.pictureCount, 1)
+        let page = try XCTUnwrap(preview.additions.first)
+        XCTAssertEqual(page.playerText, "For the sunset")
+        XCTAssertEqual(page.agentNote, "Lamp on the left")
+        XCTAssertEqual(page.correction, "Lamp on the right")
+        XCTAssertEqual(page.happenedAt?.ISO8601Format(), "2026-02-04T18:12:00Z")
+        XCTAssertFalse(page.allowsRecall)
+        try await book.restore(preview, in: .personal)
+        let visible = try await book.recall("", in: .personal)
+        XCTAssertTrue(visible.isEmpty)
+        let key = try XCTUnwrap(page.pictures.first)
+        let bytes = try await book.picture(key, on: page, in: .personal, forAssistant: false)
+        XCTAssertEqual(bytes.count, 68)
+    }
+
+    @MainActor
+    func testWriteAlongDefaultsOnAndRespectsCurrentBookAndLateRefusal() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let garden = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "garden"))
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let book = MemoryBook(directory: directory)
+        let initial = try await book.writesAlong(in: garden)
+        XCTAssertTrue(initial)
+        let revision = await book.revision(in: garden)
+        for refusal in ["Don't remember this", "Don’t save that", "Just look this up", "Bitte nicht merken"] {
+            let skipped = try await book.writeAlong(id: UUID(), in: garden, revision: revision, playerText: refusal,
+                                                    picture: png, observation: "Bench")
+            XCTAssertNil(skipped)
+        }
+        let saved = try await book.writeAlong(id: UUID(), in: garden, revision: revision, playerText: "First bridge!",
+                                              picture: png, observation: "Lamp by the bridge")
+        let page = try XCTUnwrap(saved)
+        XCTAssertEqual(page.agentName, "Sprout")
+        XCTAssertEqual(page.playerText, "First bridge!")
+        try await book.forget(page, in: garden)
+        let inFlight = await book.revision(in: garden)
+        try await book.setWriteAlong(false, in: garden)
+        let reopened = MemoryBook(directory: directory)
+        let enabled = try await reopened.writesAlong(in: garden)
+        let personal = try await reopened.writesAlong(in: .personal)
+        XCTAssertFalse(enabled)
+        XCTAssertTrue(personal)
+        let quiet = try await reopened.writeAlong(id: UUID(), in: garden, revision: 0, playerText: "New lamp",
+                                                  picture: png, observation: "Warm light")
+        XCTAssertNil(quiet)
+        try await book.setWriteAlong(true, in: garden)
+        let late = try await book.writeAlong(id: UUID(), in: garden, revision: inFlight, playerText: "New lamp",
+                                             picture: png, observation: "Warm light")
+        XCTAssertNil(late)
+        let pages = try await book.pages(in: garden)
+        XCTAssertTrue(pages.isEmpty)
+    }
+
+    @MainActor
     func testLateAgentNoteCannotUndoPrivacyOrRecreateADeletedPage() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

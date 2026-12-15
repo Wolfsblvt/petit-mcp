@@ -59,6 +59,7 @@ struct DatedPages: View {
     @State private var query = ""
     @State private var voice = MemoryPage.Voice.all
     @State private var composing = false
+    @State private var writing: Bool?
     @State private var editing: MemoryPage?
     @State private var failure = false
 
@@ -70,6 +71,11 @@ struct DatedPages: View {
             }
             .pickerStyle(.segmented)
             Button("Write a page") { composing = true }
+            #if canImport(FoundationModels) && compiler(>=6.4)
+            if #available(iOS 27, *) {
+                WriteAlongSwitch(scope: scope, writing: $writing)
+            }
+            #endif
             NavigationLink("Back up or restore pages") {
                 MemoryTransferView(scope: scope, name: name)
             }

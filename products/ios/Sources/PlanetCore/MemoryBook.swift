@@ -43,6 +43,36 @@ public actor MemoryBook {
     /// A live chat should discard context built from pages that have since been changed or removed.
     public func revision(in scope: PlayGoalScope) -> Int { revisions[scope, default: 0] }
 
+    /// This preference belongs to this installation and book, never to an imported page.
+    public func writesAlong(in scope: PlayGoalScope) throws -> Bool {
+        try open().writesAlong(scope)
+    }
+
+    public func setWriteAlong(_ enabled: Bool, in scope: PlayGoalScope) throws {
+        try open().setWriteAlong(enabled, in: scope)
+        revisions[scope, default: 0] += 1
+    }
+
+    /// A direct refusal in the caption wins even when an image looks like a milestone.
+    public static func declinesMemory(_ words: String) -> Bool {
+        let text = words.lowercased().replacingOccurrences(of: "’", with: "'")
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let refusals = ["don't remember", "dont remember", "do not remember", "don't save", "dont save",
+                        "do not save", "don't write", "do not write", "don't keep", "do not keep", "just look",
+                        "no journal", "not for the journal", "off the record", "keep this private", "no memory",
+                        "nicht merken", "nicht speichern", "nicht aufschreiben", "nur anschauen"]
+        return refusals.contains { text.contains($0) }
+    }
+
+    /// Recheck the current choice inside the same actor turn that commits the original and observation.
+    public func writeAlong(id: UUID, in scope: PlayGoalScope, revision: Int, playerText: String,
+                           picture: Data, observation: String) throws -> MemoryPage? {
+        guard revisions[scope, default: 0] == revision, !Self.declinesMemory(playerText),
+              !observation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              try writesAlong(in: scope) else { return nil }
+        return try save(id: id, in: scope, playerText: playerText, agentNote: observation, pictures: [picture])
+    }
+
     public init(directory: URL) { self.directory = directory }
 
     private func open() throws -> Storage {
@@ -140,10 +170,8 @@ public actor MemoryBook {
 
     public func clear(_ scope: PlayGoalScope, matching reviewed: [MemoryPage]) throws {
         guard try pages(in: scope) == reviewed else { throw Problem.changed }
-        if !reviewed.isEmpty {
-            try open().write([], in: scope, removing: Set(reviewed.flatMap(\.pictures)))
-            revisions[scope, default: 0] += 1
-        }
+        try open().write([], in: scope, removing: Set(reviewed.flatMap(\.pictures)), clearSettings: true)
+        revisions[scope, default: 0] += 1
     }
 
     private static func validateImage(_ bytes: Data) throws {
@@ -201,6 +229,22 @@ public actor MemoryBook {
             return record
         }
 
+        func writesAlong(_ scope: PlayGoalScope) throws -> Bool {
+            try context.performAndWait { try row(scope, "quiet") == nil }
+        }
+
+        func setWriteAlong(_ enabled: Bool, in scope: PlayGoalScope) throws {
+            try context.performAndWait {
+                defer { context.reset() }
+                if enabled {
+                    if let quiet = try row(scope, "quiet") { context.delete(quiet) }
+                } else {
+                    try row(scope, "quiet", create: true)?.setValue(Data([1]), forKey: "payload")
+                }
+                try context.save()
+            }
+        }
+
         func read(_ scope: PlayGoalScope) throws -> [MemoryPage] {
             try context.performAndWait {
                 guard let index = try row(scope, "pages") else { return [] }
@@ -217,9 +261,10 @@ public actor MemoryBook {
         }
 
         func write(_ pages: [MemoryPage], in scope: PlayGoalScope, adding: [String: Data] = [:],
-                   removing: Set<String> = []) throws {
+                   removing: Set<String> = [], clearSettings: Bool = false) throws {
             try context.performAndWait {
                 defer { context.reset() }
+                if clearSettings, let quiet = try row(scope, "quiet") { context.delete(quiet) }
                 for (key, bytes) in adding {
                     try row(scope, key, create: true)?.setValue(bytes, forKey: "payload")
                 }

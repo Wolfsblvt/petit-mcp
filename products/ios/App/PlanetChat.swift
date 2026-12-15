@@ -769,7 +769,10 @@ private struct ApplePlanetChat: View {
                     if let response { Button("Stop response") { response.cancel() } }
                     else if !guidesOnly && !sample && !provider.isCloud {
                         JournalChatCapture(scope: scope, words: $draft, busy: $captureBusy,
-                                           sendTitle: needsFreshQuestion ? "Send as new question" : "Send", send: send)
+                                           sendTitle: needsFreshQuestion ? "Send as new question" : "Send", send: send) { text, answer in
+                            messages.append(Message(speaker: "You", text: text.isEmpty ? "Picture" : text))
+                            messages.append(Message(speaker: "Sprout", text: answer))
+                        }
                     }
                     else {
                         Button(needsFreshQuestion ? "Send as new question" : "Send", action: send)
