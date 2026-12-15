@@ -1,5 +1,6 @@
 """Exercise the private ingress contract through the actual Streamable HTTP ASGI app."""
 
+import base64
 from datetime import UTC, datetime, timedelta
 import json
 import os
@@ -8,6 +9,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+from uuid import uuid4
 
 from cryptography.hazmat.primitives.asymmetric import rsa
 import httpx
@@ -21,6 +23,42 @@ from petit_mcp.transfer import export_player, ingest_readings
 
 
 class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
+    async def check_attached_memory(self, session, tools, role):
+        tool = tools["remember_journal_attachment"]
+        self.assertEqual(tool.meta["openai/fileParams"], ["picture"])
+        schema = tool.inputSchema
+        picture = schema["$defs"][schema["properties"]["picture"]["$ref"].split("/")[-1]]
+        self.assertEqual(set(picture["properties"]), {"file_name", "mime_type", "download_url", "file_id"})
+        self.assertEqual(set(picture["required"]), {"download_url", "file_id"})
+        png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        key = {"planet": role, "entry_id": str(uuid4())}
+        file = {"file_id": "file-fixture", "download_url": "https://files.oaiusercontent.com/bench?test=temporary"}
+        page = {**key, "picture": file, "player_text": "The trees frame the sunset."}
+        with patch("petit_mcp.remote.HTTPSConnection") as https:
+            bad = {**file, "download_url": "https://example.test/bench"}
+            self.assertTrue((await session.call_tool(tool.name, {**page, "picture": bad})).isError)
+            https.assert_not_called()
+            connection = https.return_value
+            response = connection.getresponse.return_value.__enter__.return_value
+            response.status = 302
+            failure = await session.call_tool(tool.name, page)
+            self.assertTrue(failure.isError)
+            self.assertNotIn("test=temporary", str(failure))
+            connection.request.assert_called_once_with("GET", "/bench?test=temporary")
+            empty = await session.call_tool("search_journal_pages", key)
+            self.assertEqual(empty.structuredContent["pages"], [])
+            response.status = 200
+            response.length = 0
+            response.read.return_value = base64.b64decode(png)
+            saved = await session.call_tool(tool.name, page)
+            self.assertFalse(saved.isError, saved.content)
+            self.assertTrue(saved.structuredContent["image_saved"])
+            self.assertNotIn("test=temporary", str(saved))
+            retry = await session.call_tool(tool.name, page)
+            self.assertEqual(retry.structuredContent["status"], "already_saved")
+        original = await session.call_tool("open_journal_picture", key)
+        self.assertEqual(original.content[0].data, png)
+
     async def test_admitted_player_can_return_to_a_dated_plan_over_http(self):
         settings = Settings("fixture-team", "fixture-app", "player@example.test", "https://planet.example.test/mcp")
         signing = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -75,6 +113,7 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
                 async with streamable_http_client(settings.public_url, http_client=client) as (read, write, _), ClientSession(read, write) as session:
                     await session.initialize()
                     tools = {tool.name: tool for tool in (await session.list_tools()).tools}
+                    await self.check_attached_memory(session, tools, role)
                     self.assertIn("Refresh now", tools["refresh_player_data"].description)
                     self.assertEqual(tools["what_should_i_do_next"].title, "Plan my next play session")
                     resources = {str(item.uri): item for item in (await session.list_resources()).resources}

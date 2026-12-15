@@ -4,6 +4,14 @@
 
 The private HTTP origin is a single-player MCP server for an operator who controls both the host and a Cloudflare Access application. This is a development deployment contract. The community service will need its own account linking, user isolation and support.
 
+## Remember an attached screenshot
+
+Attach one PNG or JPEG and ask “Remember this picture. I moved the bench to face the sunset.” Give the planet if the memory belongs there. Otherwise the assistant can use the personal journal. Check the saved page ID and the picture receipt. In a fresh conversation, ask why you moved the bench and request the original picture.
+
+The private HTTP server advertises `remember_journal_attachment` with the [ChatGPT file input contract](https://developers.openai.com/plugins/reference#file-apis). It reads the temporary HTTPS link directly from `files.oaiusercontent.com`, with no redirects. The server bounds each download to 20 MiB in memory. It keeps the original bytes, including any embedded metadata, with the selected words. It discards the temporary link and file ID. Use a cropped or redacted copy if needed.
+
+This route has been exercised with a simulated file service. A live client may supply a different host, omit the file or be unable to display the returned MCP image. If the link expires, attach the picture again with the same page ID. If the route is unsupported, use [local capture](DEVELOPMENT.md#recall-a-picture-in-a-fresh-conversation) on the machine with the journal. A caption alone cannot recover the original.
+
 ## Find a web reward
 
 Ask “How many web check-ins until I get more Stone?” The **Web check-in** card uses this month’s HoYoLAB sequence. It starts with the count in your question, then a live account count if available. Otherwise it can estimate from a saved browser count for the same month. Check the date beside the count. The estimate describes the sequence at that reading and leaves today’s status unknown. Ask for a web check-in refresh when you need current status.

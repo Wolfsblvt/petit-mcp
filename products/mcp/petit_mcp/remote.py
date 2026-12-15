@@ -1,17 +1,73 @@
 """Single-player Streamable HTTP origin behind Cloudflare Access Managed OAuth."""
 
 import asyncio
+import base64
 from dataclasses import dataclass
+from http.client import HTTPException, HTTPSConnection
 import os
 import re
+from typing import Any
 from urllib.parse import urlsplit
+from uuid import UUID
 
 import jwt
 from mcp.server.transport_security import TransportSecuritySettings
+from mcp.types import ToolAnnotations
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from starlette.responses import JSONResponse
 import uvicorn
 
-from .server import mcp
+from .ingredients import PlanetRole
+from .server import mcp, remember_journal_page
+
+
+class ChatAttachment(BaseModel):
+    """Top-level ChatGPT file parameter. Never retain the temporary URL."""
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    download_url: str = Field(repr=False)
+    file_id: str
+    mime_type: str = ""
+    file_name: str = ""
+
+
+MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
+
+
+def read_attachment(file: ChatAttachment) -> str:
+    """Read only from the file service, with no redirects, URL logging or forwarded credentials."""
+    host = "files.oaiusercontent.com"
+    if not file.file_id.strip() or not file.download_url.startswith(f"https://{host}/"):
+        raise ValueError("This attachment source is unsupported. No page was saved.")
+    if file.mime_type and file.mime_type not in {"image/png", "image/jpeg", "application/octet-stream"}:
+        raise ValueError("Attach a PNG or JPEG. No page was saved.")
+    connection = HTTPSConnection(host, timeout=15)
+    try:
+        connection.request("GET", file.download_url.removeprefix(f"https://{host}"))
+        with connection.getresponse() as response:
+            if response.status != 200:
+                raise OSError("Attachment unavailable")
+            data = response.read(MAX_ATTACHMENT_BYTES + 1)
+            if len(data) <= MAX_ATTACHMENT_BYTES and response.length:
+                raise OSError("Incomplete attachment")
+    except (HTTPException, OSError, UnicodeError, ValueError):
+        raise ValueError("Could not read the attachment. Reattach the picture and retry with the same page ID.") from None
+    finally:
+        connection.close()
+    if len(data) > MAX_ATTACHMENT_BYTES:
+        raise ValueError("Attach an image of at most 20 MiB. No page was saved.")
+    return base64.b64encode(data).decode("ascii")
+
+
+@mcp.tool(meta={"openai/fileParams": ["picture"]},
+          annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=True))
+def remember_journal_attachment(picture: ChatAttachment, entry_id: UUID, title: str = "", player_text: str = "",
+                                agent_note: str = "", happened_at: AwareDatetime | None = None,
+                                planet: PlanetRole | None = None) -> dict[str, Any]:
+    """When asked to remember an attached ChatGPT screenshot, save the original PNG or JPEG in this private journal.
+    Pass the actual file input. Use a new UUID per memory and reuse it for retries. Preserve exact player words
+    separately from your agent note. Omit unknown event time. Omit planet for the personal book.
+    If saving fails, say so. Never silently substitute a caption for a picture."""
+    return remember_journal_page(entry_id, title, player_text, agent_note, happened_at, read_attachment(picture), planet)
 
 
 @dataclass(frozen=True)
