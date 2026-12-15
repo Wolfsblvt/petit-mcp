@@ -7,7 +7,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -16,6 +16,10 @@ jobs:
         working-directory: products/ios
         run: |
           set -euo pipefail
+          xcodebuild -version
+          xcrun swiftc --version
+          # A successful older build silently omits on-device picture questions and Write along.
+          printf '%s\n' '#if !compiler(>=6.4)' '#error("Use the journal picture-capable toolchain")' '#endif' | xcrun swiftc -typecheck -
           xcodebuild build -quiet -project PlanetJournal.xcodeproj -scheme PlanetJournal \
             -configuration Release -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/planet-device" CODE_SIGNING_ALLOWED=NO \
@@ -26,6 +30,9 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = com.wolfsblvt.petitplanet.journal
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")" = "$GITHUB_RUN_NUMBER"
           test "$(/usr/libexec/PlistBuddy -c 'Print :DTPlatformName' "$app/Info.plist")" = iphoneos
+          sdk=$(/usr/libexec/PlistBuddy -c 'Print :DTSDKName' "$app/Info.plist")
+          [[ "$sdk" == iphoneos27.* ]]
+          echo "Device SDK $sdk" >> "$GITHUB_STEP_SUMMARY"
           mkdir -p "$RUNNER_TEMP/planet-ipa/Payload"
           ditto "$app" "$RUNNER_TEMP/planet-ipa/Payload/PlanetJournal.app"
           cd "$RUNNER_TEMP/planet-ipa"
