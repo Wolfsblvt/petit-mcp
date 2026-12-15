@@ -58,7 +58,9 @@ jobs:
           PETIT_TEST_RECOVERY_PHASE=restore PETIT_TEST_DATABASE_URL="$dbroot/petit_restored" \
             uv run --locked --extra community python -m unittest test_community.HostedPlayerJourney.test_workspace_recovery
       - name: Build the Linux server image
-        run: docker build --tag petit-planet:test .
+        run: |
+          docker build --tag petit-planet:test .
+          docker run --rm petit-planet:test python -c 'from petit_mcp.neighbors import category_hints; assert category_hints("heyu")["likes"]'
       - name: Play a session across two containers
         env:
           PETIT_TEST_IMAGE: petit-planet:test

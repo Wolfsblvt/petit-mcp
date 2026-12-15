@@ -5,6 +5,7 @@
 !LICENSE
 !README.md
 !products/
+!products/ios/Sources/PlanetCore/gift-hints.json
 !products/mcp/
 !products/mcp/petit_mcp/
 !products/mcp/petit_mcp/*.py
