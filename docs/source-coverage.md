@@ -4,7 +4,7 @@
 
 This table states what the companion can support from each source and where a player or assistant still has to supply information.
 
-If a later collection attempt failed, the private MCP can include `refresh_warnings` alongside a saved Planet Card, market reading, sale estimate or first move. Each warning names the source, the attempt time and the recovery step. A saved price can still be within its recorded period after a failed sign-in. Check the reading date before traveling. Use `get_connection_status` for the individual local and upstream attempts.
+If a later collection attempt failed, the private MCP can include `refresh_warnings` alongside a saved Planet Card, market reading, web check-in, sale estimate, first move or comparison since your last visit. Each warning names the source, the attempt time and the recovery step. A newer Battle Chronicle does not clear a Planet Card sign-in warning. A saved price can still be within its recorded period after a failed sign-in. Check the reading date before traveling. Use `get_connection_status` for the individual local and upstream attempts.
 
 | Question | Current evidence | Limit |
 | --- | --- | --- |

@@ -37,7 +37,7 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         self.market()
         book = Journal(self.root / "companion.sqlite3")
         role = {"uid": "42", "server": "test"}
-        book.remember({"role": role, "source": "card", "observed_at": "2026-01-02T00:00:00Z",
+        book.remember({"role": role, "source": "HoYoLAB Planet Card", "observed_at": "2026-01-02T00:00:00Z",
                        "facts": {"profile": {"level": 7}}})
         book.finish_refresh("market", "sign_in_required")
         book.finish_refresh("planet_card", "sign_in_required")
@@ -54,7 +54,7 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         book.finish_refresh("market", "refreshed")
         self.assertNotIn("refresh_warnings", server.get_market_observation())
         self.assertEqual(set((await what_should_i_do_next())["refresh_warnings"]), {"planet_card"})
-        book.remember({"role": role, "source": "card", "observed_at": "2099-01-02T00:00:00Z",
+        book.remember({"role": role, "source": "HoYoLAB Planet Card", "observed_at": "2099-01-02T00:00:00Z",
                        "facts": {"profile": {"level": 8}}})
         self.assertNotIn("refresh_warnings", server.get_saved_planet())
 

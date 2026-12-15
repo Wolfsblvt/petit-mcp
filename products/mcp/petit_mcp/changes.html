@@ -1,6 +1,7 @@
     <section id="card" hidden>
       <p class="label" id="interval"></p>
       <h1>What changed?</h1>
+      <div id="refresh-notices"></div>
       <details id="comparison-start" class="comparison" hidden>
         <summary>Change start date</summary>
         <fieldset>
@@ -291,7 +292,7 @@
             readings.get(id).names.push(row.empty ? label + " (empty)" : label);
           }
           const heading = data.origin === "player-shared readings" ? "Latest shared readings" : "Latest saved readings";
-          panel.replaceChildren(element("p", heading + " · All sources", "label"));
+          panel.replaceChildren(element("p", heading + " · All sources", "label"), ...refreshMessages(data));
           for (const row of [...readings.values()].sort((a, b) => Date.parse(b.date) - Date.parse(a.date))) {
             panel.append(element("p", row.names.join(" · ")),
               element("p", [row.source, when(row.date)].filter(Boolean).join(" · "), "source"));
@@ -789,6 +790,7 @@
         status("Couldn’t compare these readings. Ask your assistant to check again.");
         return;
       }
+      byId("refresh-notices").replaceChildren(...refreshMessages(brief));
       byId("interval").textContent = brief.requested_since
         ? "Requested since " + when(brief.requested_since) : "Latest two readings per section";
       const planet = byId("planet");

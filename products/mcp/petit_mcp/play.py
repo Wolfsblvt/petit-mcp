@@ -50,10 +50,20 @@ def observation_time(value: str, *, seconds: bool = False) -> str:
     return stamp.astimezone().strftime(pattern) if stamp.utcoffset() is not None else plain(value)
 
 
+def refresh_messages(report: dict) -> list[str]:
+    """Explain why dates in a plan or comparison can lag behind play."""
+    lines = []
+    for source, warning in (report.get("refresh_warnings") or {}).items():
+        label = "Market" if source == "market" else "Planet Card"
+        saved = " | Saved " + plain(warning["observed_at"]) if warning.get("observed_at") else ""
+        lines.append(f"{label} refresh failed{saved}. " + plain(warning["action"]))
+    return lines
+
+
 def display_changes(brief: dict, *, interactive: bool = False) -> str:
     """Display each comparison against its own dated source, including gaps in what can be compared."""
     plan = brief["planet_progress"]
-    lines = ["Changes in your saved readings"]
+    lines = ["Changes in your saved readings", *refresh_messages(brief)]
     if brief["requested_since"]:
         lines.append("Requested since " + observation_time(brief["requested_since"]))
     if role := plan.get("role"):
@@ -367,10 +377,7 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
         lines.append(f"   Skipped this visit: {plain(goal['title'])}{command}")
     if plan.get("reward_message"):
         lines.append(plain(plan["reward_message"]))
-    for source, warning in (plan.get("refresh_warnings") or {}).items():
-        label = "Market" if source == "market" else "Planet Card"
-        saved = " | Saved " + plain(warning["observed_at"]) if warning.get("observed_at") else ""
-        lines.append(f"{label} refresh failed{saved}. " + plain(warning["action"]))
+    lines.extend(refresh_messages(plan))
     for index, rec in enumerate(plan["recommendations"], 1):
         lines.extend(["", f"{index}. {plain(rec['action'])}", "   " + plain(rec["reason"])])
         if interactive and plan.get("suggest_task_search"):
@@ -2532,6 +2539,8 @@ def session_check_in(query: str) -> None:
 def show_reading_dates(role: dict) -> None:
     """Look up section dates without changing the open comparison or its paging cursor."""
     report = get_reading_coverage(**role)
+    for message in refresh_messages(report):
+        print(message)
     if report["status"] == "no_saved_observation":
         print("No saved planet readings here yet. Save a Planet Card to check its dates.")
         return

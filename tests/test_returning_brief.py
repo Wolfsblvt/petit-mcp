@@ -19,6 +19,26 @@ class ReturningBrief(unittest.TestCase):
         self.enterContext(patch("petit_mcp.server.private_dir", return_value=Path(state)))
         self.book = journal()
 
+    def test_chronicle_does_not_hide_failed_card_or_market_refreshes(self):
+        from petit_mcp.server import get_reading_coverage, get_saved_planet
+        role = {"uid": "123", "server": "test"}
+        card = {"role": role, "source": "HoYoLAB Planet Card", "observed_at": "2026-01-01T10:00:00Z",
+                "facts": {"profile": {"level": 3}}}
+        self.book.remember(card)
+        self.book.finish_refresh("planet_card", "sign_in_required")
+        self.book.finish_refresh("market", "sign_in_required")
+        self.book.remember({**card, "source": "HoYoLAB Battle Chronicle", "observed_at": "2099-01-01T10:00:00Z"})
+        brief = get_returning_player_brief(**role)
+        self.assertIn("Market refresh failed", play.display_changes(brief))
+        for report in (brief, get_saved_planet(**role), get_reading_coverage(**role)):
+            warning = report["refresh_warnings"]["planet_card"]
+            self.assertEqual(warning["observed_at"], card["observed_at"])
+            self.assertIn("HoYoLAB", warning["action"])
+        self.book.finish_refresh("market", "refreshed")
+        self.assertEqual(set(get_returning_player_brief(**role)["refresh_warnings"]), {"planet_card"})
+        self.book.remember({**card, "observed_at": "2099-01-01T11:00:00Z"})
+        self.assertEqual(get_returning_player_brief(**role)["refresh_warnings"], {})
+
     def test_collection_reports_use_their_own_dates_and_latest_state_without_notes(self):
         role = {"uid": "123", "server": "test"}
         since = datetime.fromisoformat("2026-03-01T10:00:00+02:00")

@@ -558,6 +558,14 @@ class Journal:
                              (uid, server)).fetchone()
         return json.loads(row[0]) if row else None
 
+    def last_planet_card_at(self, uid: str, server: str) -> str | None:
+        """A newer Battle Chronicle cannot clear a failed browser refresh."""
+        with self.open() as db:
+            row = db.execute("""SELECT at FROM observations WHERE uid=? AND server=?
+                              AND json_extract(payload, '$.source')='HoYoLAB Planet Card'
+                              ORDER BY utc_instant(at) DESC LIMIT 1""", (uid, server)).fetchone()
+        return row["at"] if row else None
+
     def tree_level(self, uid: str, server: str) -> dict:
         """Find the most recent valid tree level, including older observations with string counters."""
         with self.open() as db:

@@ -2081,11 +2081,7 @@
         }
       }
       showMoves(plan, rows, sale, skipped);
-      for (const [source, warning] of Object.entries(plan.refresh_warnings ?? {})) {
-        const label = source === "market" ? "Market" : "Planet Card";
-        const saved = warning.observed_at ? " · Saved " + warning.observed_at : "";
-        byId("first").append(element("p", label + " refresh failed" + saved + ". " + warning.action, "source"));
-      }
+      byId("first").append(...refreshMessages(plan));
       if (plan.reward_message) byId("first").append(element("p", plan.reward_message, "source"));
       if (plan.birthday_plan?.message) byId("first").append(element("p", plan.birthday_plan.message, "source"));
       const roles = plan.matching_planets ?? [];

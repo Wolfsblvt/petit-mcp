@@ -2851,9 +2851,16 @@ async def browser_specimen():
                     for day, level in enumerate((1, 2, 1, 3), start=1):
                         book.remember({"role": hill, "observed_at": f"2026-02-0{day}T08:00:00Z",
                                        "source": "HoYoLAB Planet Card", "facts": {"profile": {"level": level}}})
+                    book.finish_refresh("market", "sign_in_required")
                     summary = await client.call_tool("get_returning_player_brief", hill)
                     await deliver(method="ui/notifications/tool-input", params={"arguments": hill})
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": summary.structuredContent})
+                    await frame.locator("#refresh-notices").get_by_text("Market refresh failed").wait_for()
+                    book.finish_refresh("market", "refreshed")
+                    summary = await client.call_tool("get_returning_player_brief", hill)
+                    assert not summary.isError and summary.structuredContent["refresh_warnings"] == {}, summary.content
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": summary.structuredContent})
+                    await frame.locator("#refresh-notices p").wait_for(state="detached")
 
                     async def history_request(label, expected):
                         await frame.get_by_role("button", name=label, exact=True).click()

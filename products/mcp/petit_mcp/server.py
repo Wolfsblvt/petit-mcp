@@ -113,7 +113,9 @@ def get_saved_planet(uid: str | None = None, server: str | None = None) -> dict:
     if len(matches) != 1:
         return {"status": "choose_role" if matches else "role_unavailable", "roles": roles}
     saved = book.latest(matches[0]["uid"], matches[0]["server"])
-    return {**saved, "retrieval": "saved_observation", **refresh_warnings(book, planet_card=saved.get("observed_at"))}
+    card_at = (saved.get("observed_at") if saved.get("source") == "HoYoLAB Planet Card"
+               else book.last_planet_card_at(matches[0]["uid"], matches[0]["server"]))
+    return {**saved, "retrieval": "saved_observation", **refresh_warnings(book, planet_card=card_at)}
 
 
 @mcp.tool(title="Refresh now", annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True))
@@ -197,7 +199,8 @@ async def plan_luca_arbor(planet: PlanetRole | None = None, current_level: farmi
 @mcp.tool(annotations=READ_LOCAL)
 def get_reading_coverage(uid: PlanetUid, server: Region) -> dict[str, Any]:
     """Find the last saved date and source per planet section, including older Neighbor lists. No live check."""
-    return journal().coverage(uid, server)
+    book = journal()
+    return {**book.coverage(uid, server), **refresh_warnings(book, planet_card=book.last_planet_card_at(uid, server))}
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -673,6 +676,7 @@ class ReturningBrief(TypedDict):
     collection_reports: dict[str, Any] | None
     home_crop_bids: dict[str, Any]
     home_shelves: dict[str, dict[str, Any]]
+    refresh_warnings: dict[str, dict[str, Any]]
     coverage: str
 
 
@@ -701,7 +705,10 @@ def get_returning_player_brief(since: AwareDatetime | None = None, uid: PlanetUi
             cutoff = since.astimezone(UTC).isoformat(timespec="microseconds")
             bids.extend(price_history.saved(db, 1, cutoff, inclusive=True))
     readings = price_history.combine(bids, book.imported_market("shop"), latest_market(private_dir(), "shop", None))
+    warnings = dict(card.get("refresh_warnings", {}))
+    warnings.update(refresh_warnings(book, market=readings[-1]["observed_at"] if readings else None).get("refresh_warnings", {}))
     return {"requested_since": since.isoformat() if since else None, "planet_progress": progress, "neighbor_roster": roster,
+            "refresh_warnings": warnings,
             "collection_reports": reports,
             "home_crop_bids": price_history.bid_changes(readings, since),
             "home_shelves": {shelf: get_shop_stock_changes(shelf, since) for shelf in shop_stock.SHELVES},
@@ -1106,7 +1113,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                             "reason": "No recorded goal fits the supplied time." if active else "Your journal has no open goals yet."})
     observed = {"market": shop.get("observed_at")}
     if len(roles) == 1:
-        observed["planet_card"] = card.get("latest_card_at", card.get("observed_at"))
+        observed["planet_card"] = book.last_planet_card_at(**roles[0])
     return {"recommendations": suggestions, **goals, "session_settings": settings, "market_status": shop["status"],
             **refresh_warnings(book, **observed),
             "suggest_task_search": suggest_tasks, "write_allowed": True,
