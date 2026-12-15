@@ -103,6 +103,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual("edit_goal" in tools, writable)
                 self.assertEqual("finish_goal" in tools, writable)
                 self.assertEqual("clear_workspace_data" in tools, writable)
+                self.assertEqual("remember_journal_page" in tools, writable)
+                self.assertEqual("remember_journal_attachment" in tools, writable)
+                self.assertEqual("forget_journal_page" in tools, writable)
+                self.assertIn("open_journal_picture", tools)
                 self.assertEqual(tools["what_should_i_do_next"]["title"], "Plan my next play session")
                 self.assertIn("action", tools["what_should_i_do_next"]["outputSchema"]["required"])
                 designated = [tool for tool in tools.values() if tool.get("_meta", {}).get("openai/profile")]
@@ -119,6 +123,12 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                     self.assertTrue(all(tool["annotations"]["readOnlyHint"] for tool in tools.values()))
             result = await self.call(self.token("reader", READ), "save_goal", {"id": "garden", "title": "Plan a garden"})
             self.assertTrue(result["isError"])
+            with patch("petit_mcp.community_pages.read_attachment") as download:
+                denied = await self.call(self.token("reader", READ), "remember_journal_attachment", {
+                    "picture": {"file_id": "file-fixture", "download_url": "https://files.oaiusercontent.com/example"},
+                    "entry_id": str(uuid4())})
+                self.assertTrue(denied["isError"])
+                download.assert_not_called()
             self.assertIn("planet.write", result["content"][0]["text"])
             result = await self.call(self.token("reader", READ), "edit_goal", {"id": "garden", "changes": {"minutes": 5}})
             self.assertTrue(result["isError"])
@@ -221,6 +231,54 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
                 invalid = await self.http.patch("/mcp/v1/preferences", headers=writer, content=body)
                 self.assertEqual(invalid.status_code, 422)
                 self.assertEqual(invalid.json()["error"], "invalid_preferences")
+
+    @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
+    async def test_same_page_id_and_planet_are_independent_for_two_players(self):
+        await CommunityJournal(self.settings).prepare()
+        alice, bob = str(uuid4()), str(uuid4())
+        writer = self.token(alice, f"{READ} {WRITE}")
+        reader = self.token(alice, READ)
+        other = self.token(bob, f"{READ} {WRITE}")
+        png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        key = {"entry_id": str(uuid4()), "planet": {"uid": "42", "server": "fixture"}}
+        page = {**key, "player_text": "River bench", "agent_note": "Winter?", "image_base64": png}
+
+        async def answer(token, name, args=None):
+            result = await self.call(token, name, args)
+            self.assertFalse(result.get("isError"), result)
+            data = json.loads(result["content"][0]["text"])
+            if "journal" in name:
+                self.assertEqual(result["structuredContent"], data)
+            return data
+
+        async with self.running():
+            saved = await answer(writer, "remember_journal_page", page)
+            self.assertTrue(saved["image_saved"])
+            retry = await answer(writer, "remember_journal_page", page)
+            self.assertEqual(retry["status"], "already_saved")
+            self.assertTrue((await self.call(writer, "remember_journal_page", {**page, "title": "Changed"}))["isError"])
+            self.assertEqual((await answer(other, "search_journal_pages", key))["pages"], [])
+            self.assertTrue((await self.call(other, "open_journal_picture", key))["isError"])
+            self.assertTrue((await self.call(reader, "forget_journal_page", key))["isError"])
+            self.assertEqual((await answer(other, "forget_journal_page", key))["status"], "not_found")
+            await answer(other, "remember_journal_page", {**key, "player_text": "My orchard"})
+            picture = await self.call(reader, "open_journal_picture", key)
+            self.assertEqual(picture["content"][0]["data"], png)
+            prior = await answer(reader, "export_workspace_data")
+            self.assertEqual(prior["counts"]["journal_pages"], 1)
+            self.assertNotIn(png, json.dumps(prior))
+            await answer(writer, "correct_journal_page", {**key, "player_correction": "Sunset"})
+            match, = (await answer(reader, "search_journal_pages", {**key, "query": "sunset"}))["pages"]
+            self.assertEqual(match["correction"], "Sunset")
+            review = {"expected_workspace": prior["workspace_id"], "reviewed_revision": prior["revision"]}
+            self.assertEqual((await answer(writer, "clear_workspace_data", review))["status"], "workspace_changed")
+            review["reviewed_revision"] = (await answer(reader, "export_workspace_data"))["revision"]
+            cleared = await answer(writer, "clear_workspace_data", review)
+            self.assertEqual(cleared["removed"]["journal_pages"], 1)
+            self.assertTrue((await self.call(reader, "open_journal_picture", key))["isError"])
+            remaining, = (await answer(other, "search_journal_pages", key))["pages"]
+            self.assertEqual(remaining["player_text"], "My orchard")
+            self.assertEqual((await answer(other, "forget_journal_page", key))["status"], "removed")
 
     @unittest.skipUnless(os.environ.get("PETIT_TEST_DATABASE_URL"), "requires a disposable PostgreSQL database")
     async def test_native_overview_and_settings_follow_the_signed_in_player(self):

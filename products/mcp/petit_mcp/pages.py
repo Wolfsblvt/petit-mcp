@@ -81,8 +81,6 @@ def set_recall(book: Journal, planet: PlanetRole | None, entry_id: UUID, enabled
 def search(book: Journal, planet: PlanetRole | None, query: str, voice: Voice,
            entry_id: UUID | None, limit: int, offset: int, *, local_player: bool = False) -> dict:
     """Search only the visible contributions. A result points to a picture without sending it."""
-    matches = []
-    needle = query.strip().casefold()
     with book.open() as db:
         rows = db.execute("""
             SELECT id AS entry_id,title,recorded_at,happened_at,player_text,agent_note,
@@ -90,28 +88,35 @@ def search(book: Journal, planet: PlanetRole | None, query: str, voice: Voice,
             FROM journal_pages WHERE scope=? AND (recall=1 OR ?) AND (? IS NULL OR id=?)
             ORDER BY utc_instant(coalesce(happened_at,recorded_at)) DESC,recorded_at DESC,id
         """, (scope(planet), local_player, str(entry_id) if entry_id else None, str(entry_id)))
-        for row in rows:
-            page = dict(row)
-            page["recall"] = bool(page["recall"])
-            if voice == "agent":
-                if not page["agent_note"].strip():
-                    continue
-                page["has_player_correction"] = bool(page["correction"])
-                for field in ("player_text", "correction", "corrected_at"):
-                    page.pop(field)
-            elif voice == "player":
-                page.pop("agent_note")
-                if not (page["player_text"].strip() or page["correction"] or page["image_format"]):
-                    continue
-            fields = ("title", "player_text", "agent_note", "correction")
-            if needle and not any(needle in (page.get(key) or "").casefold() for key in fields):
+        return search_results(rows, planet, query, voice, limit, offset)
+
+
+def search_results(rows, planet: PlanetRole | None, query: str, voice: Voice, limit: int, offset: int) -> dict:
+    """Apply the same voice, correction, text match and paging rules to both stores."""
+    matches = []
+    needle = query.strip().casefold()
+    for row in rows:
+        page = dict(row)
+        page["recall"] = bool(page["recall"])
+        if voice == "agent":
+            if not page["agent_note"].strip():
                 continue
-            if offset:
-                offset -= 1
+            page["has_player_correction"] = bool(page["correction"])
+            for field in ("player_text", "correction", "corrected_at"):
+                page.pop(field)
+        elif voice == "player":
+            page.pop("agent_note")
+            if not (page["player_text"].strip() or page["correction"] or page["image_format"]):
                 continue
-            matches.append(page)
-            if len(matches) > limit:
-                break
+        fields = ("title", "player_text", "agent_note", "correction")
+        if needle and not any(needle in (page.get(key) or "").casefold() for key in fields):
+            continue
+        if offset:
+            offset -= 1
+            continue
+        matches.append(page)
+        if len(matches) > limit:
+            break
     return {"scope": scope(planet), "voice": voice, "pages": matches[:limit], "has_more": len(matches) > limit,
             "coverage": "Text and picture references only. Use open_journal_picture to inspect an original. "
                         "A player correction supersedes the earlier account. Memories do not verify game state."}

@@ -28,6 +28,7 @@ from starlette.routing import Route
 from . import arbor, bag_names, checkin, crop_prices, daily_tasks, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, seed_shopping, shop_stock, snowfall, visits, wallet
 from .collector_metadata import DOCUMENT_PATH, document
 from .community_setup import setup_page
+from . import community_pages
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, collection_results,
                          collection_search_role, recent_reports, target_suggestion)
@@ -190,6 +191,7 @@ class CommunityJournal:
 
     async def prepare(self):
         async with self.connect() as conn:
+            await conn.execute(community_pages.CREATE_PAGES)
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_play_preferences (
                 issuer text NOT NULL, player text NOT NULL, name text NOT NULL, value jsonb NOT NULL,
                 PRIMARY KEY (issuer,player,name))""")
@@ -939,6 +941,9 @@ class CommunityJournal:
                 WHERE issuer=%s AND player=%s ORDER BY label,crop_key""", owner)
             data["crop_watches"] = await watches.fetchall()
             data["play_preferences"] = await self.read_preferences(conn, player)
+            memories = await community_pages.records(conn, owner)
+            if memories:
+                data["journal_pages"] = memories
             for rows in (data["ingredient_counts"], data["shared_planet_observations"], data["home_shop_readings"], data["collection_entries"], data["neighbor_rosters"]):
                 for row in rows:
                     row["observed_at"] = row["observed_at"].astimezone(UTC).isoformat()
@@ -958,6 +963,7 @@ class CommunityJournal:
             await conn.execute("DELETE FROM petit_ingredient_counts WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_collection_entries WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_neighbor_visits WHERE issuer=%s AND player=%s", owner)
+            await conn.execute("DELETE FROM petit_journal_pages WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_neighbor_rosters WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_submitted_cards WHERE issuer=%s AND player=%s", owner)
             await conn.execute("DELETE FROM petit_home_shops WHERE issuer=%s AND player=%s", owner)
@@ -988,6 +994,7 @@ def application(settings: CommunitySettings, keys=None):
                  meta={"ui": {"resourceUri": SNOWFALL_VIEW}})
 
     register_cards(app, check_in_tool="get_web_check_in_calendar")
+    community_pages.register(app, journal, player_subject)
 
     @app.resource("petit://guide", name="Player workspace guide", mime_type="text/plain")
     def workspace_guide() -> str:
@@ -1258,7 +1265,8 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_LOCAL)
     async def export_workspace_data() -> dict:
-        """Export your workspace, including collection notes and visit codes on retained crop and seed boards."""
+        """Export workspace records, including journal text, picture references, notes and visit codes.
+        For original picture bytes use open_journal_picture before clearing the workspace."""
         return await journal.workspace_data(player_subject(), include_records=True)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=False))

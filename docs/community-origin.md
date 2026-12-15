@@ -4,6 +4,14 @@
 
 This development server lets two authenticated players maintain separate plans and Planet Card readings in one PostgreSQL database. Each player can save a goal, ask what fits a play session, look up a recipe and check the public monthly reward calendar. Public registration, direct game-account linking, and hosted background refresh are under development. The public project currently offers source code.
 
+## Remember a place together
+
+Ask “Remember this bench. I moved it for the sunset.” Choose the connected workspace and specify a planet, or keep it in the workspace’s personal book. A write connection can save a dated page, record a correction or forget a page. A client with read access to that workspace can search either voice or both and open the original picture. Other players have separate books, even when they use identical planet numbers.
+
+Saving here sends your selected text and original picture to the community host. Check the image for names, identifiers and location metadata first. Keep anything you want excluded from assistants in your local journal instead. This server supports one PNG or JPEG up to 20 MiB per page. The [ChatGPT file route](private-origin.md#remember-an-attached-screenshot) has the same client limitations as the private origin.
+
+Workspace export includes the words, corrections and picture references. Retrieve each original separately with `open_journal_picture` before clearing this workspace. Deleting a page removes the active hosted copy. Older conversations, exports and operator backups have their own lifetimes.
+
 ## Look up a web check-in reward
 
 Ask for this month’s HoYoLAB web rewards. In the card, choose **Find a reward** to see its first appearance. Enter the number you’ve claimed this month to find the next occurrence and how many more check-ins it takes. The workspace uses the public calendar. It can’t check your account or claim rewards. Edits inside the card stay there.

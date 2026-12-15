@@ -34,7 +34,7 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
         key = {"planet": role, "entry_id": str(uuid4())}
         file = {"file_id": "file-fixture", "download_url": "https://files.oaiusercontent.com/bench?test=temporary"}
         page = {**key, "picture": file, "player_text": "The trees frame the sunset."}
-        with patch("petit_mcp.remote.HTTPSConnection") as https:
+        with patch("petit_mcp.attachments.HTTPSConnection") as https:
             bad = {**file, "download_url": "https://example.test/bench"}
             self.assertTrue((await session.call_tool(tool.name, {**page, "picture": bad})).isError)
             https.assert_not_called()
