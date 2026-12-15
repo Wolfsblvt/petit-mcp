@@ -533,7 +533,9 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
         if hints:
             lines.append("Gifts checked before cooking and selling. Confirm eligibility in game.")
         for name in remaining:
-            lines.append("   " + plain(name) + (" (birthday)" if name in route["birthdays"] else ""))
+            level = route.get("favor_levels", {}).get(name)
+            favor = f" | Favor {level}" if level is not None else " | Favor unknown" if route.get("lowest_favor_first") else ""
+            lines.append("   " + plain(name) + (" (birthday)" if name in route["birthdays"] else "") + favor)
             if name in hints:
                 lines.append("      " + hints[name])
         if reported:
@@ -2450,7 +2452,7 @@ def session_round(args: argparse.Namespace, birthdays: dict | None, *, gifts: bo
         return False
     role = roles[0]
     since = args.visits_since or datetime.now().astimezone()
-    itinerary = plan_neighbor_round(**role, since=since, limit=100)
+    itinerary = plan_neighbor_round(**role, since=since, limit=100, lowest_favor_first=args.lowest_favor_first)
     if itinerary["status"] == "no_named_candidates":
         print("No names to visit yet. Save a Planet Card with residents or record a visit by name.")
         return False
@@ -2954,6 +2956,7 @@ def play_session(args, keep, cooking) -> None:
                          creature_outing=args.creature_outing, harvest=args.harvest, birthdays_on=args.birthdays_on,
                          visits_since=args.visits_since, skip_goal_ids=args.skip_goal_ids, visit_estimates=args.visit_estimates,
                          first_goal_id=args.first_goal_id, collection_focus=args.collection_focus,
+                         lowest_favor_first=args.lowest_favor_first,
                          home_only=args.home_only, skip_buyer_codes=args.skip_buyer_codes)
             selling = args.harvest or pricing_bag(args)
             try:
@@ -3035,6 +3038,8 @@ def main(argv=None):
                         help="Check resident birthdays for the date shown in game")
     parser.add_argument("--visits-since", type=datetime.fromisoformat, metavar="TIMESTAMP",
                         help="Skip Neighbors with a visit recorded since this time, including its UTC offset")
+    parser.add_argument("--lowest-favor-first", action="store_true",
+                        help="After birthdays, visit lower reported Card levels first and unknown levels last.")
     parser.add_argument("--pack-round-gifts", action="store_true",
                         help="Set aside gifts for the remaining visits before cooking and selling. Requires --visits-since.")
     parser.add_argument("--sell", nargs=2, metavar=("CROP", "QUANTITY"), action="append",

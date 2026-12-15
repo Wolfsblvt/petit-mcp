@@ -1585,6 +1585,15 @@ class TerminalPlan(unittest.TestCase):
             self.assertNotIn("Recorded bag:", retry)
         self.assertIn("crop.1 | 2 |", self.run_plan("bag", "list"))
 
+    def test_lowest_favor_first_keeps_plan_and_visit_picker_in_sync(self):
+        play.journal().remember({"role": {"uid": "42", "server": "garden"}, "source": "card",
+                                 "observed_at": "2026-03-01T10:00:00Z",
+                                 "facts": {"neighbors": {"entries": [{"name": "Cove"}, {"name": "Vale", "favor_level": 0}]}}})
+        with patch("builtins.input", side_effect=["round", "", ""]):
+            output = self.run_plan("--interactive", "--lowest-favor-first", "--visits-since", "2026-03-01T09:00:00Z")
+        self.assertLess(output.index("Vale | Favor 0"), output.index("Cove | Favor unknown"))
+        self.assertIn("1. Vale", output)
+
     def test_round_requires_one_planet_and_cancel_does_not_save_a_visit(self):
         for server in ("one", "two"):
             play.journal().remember({"role": {"uid": "42", "server": server}, "source": "card",

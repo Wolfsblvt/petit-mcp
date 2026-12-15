@@ -150,15 +150,18 @@ def round_names(itinerary: dict, birthdays: dict | None) -> tuple[list[str], lis
 
 
 def include(suggestions: list[dict], latest: list[dict], roster: dict, since: datetime | None,
-            birthdays: dict | None) -> dict | None:
+            birthdays: dict | None, *, lowest_favor_first: bool = False) -> dict | None:
     """Keep the one-stop default. An explicit round shows names without visit notes or gift history."""
-    itinerary = plan(latest, roster, None, since, None if since else 1)
+    itinerary = plan(latest, roster, None, since, None if since else 1, lowest_favor_first=lowest_favor_first)
     if not (birthdays or {}).get("suggestions") and (visit := first_visit(itinerary)):
         suggestions.append(visit)
     if since is None:
         return None
     remaining, birthday_names = round_names(itinerary, birthdays)
+    levels = {row["name"]: row["favor_level"] for row in itinerary["suggestions"] if "favor_level" in row}
     return {"since": itinerary["since"], "candidate_source": itinerary["candidate_source"],
+            **({"lowest_favor_first": True} if lowest_favor_first else {}),
+            **({"favor_levels": levels} if levels else {}),
             "roster_observed_at": itinerary["roster_observed_at"],
             "unnamed_rows": roster_names(roster)[1] if roster.get("status") == "observed" else 0,
             "birthdays": birthday_names, "remaining": remaining,

@@ -1692,7 +1692,8 @@ def application(settings: CommunitySettings, keys=None):
                                     target_dough: DoughTarget | None = None, find_stops: bool = False,
                                     reserve_goal_ids: list[GoalId] | None = None,
                                     pack_round_gifts: bool = False,
-                                    home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None) -> WorkspacePlayPlan:
+                                    home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None,
+                                    lowest_favor_first: bool = False) -> WorkspacePlayPlan:
         """Choose a first move from goals, time and shared readings. Include a checklist, harvest, reward or invitation.
         Use skip_goal_ids to leave open goals out of this visit without completing or editing them.
         Pass visit_estimates by open goal ID to try player-supplied minutes without changing saved estimates.
@@ -1713,6 +1714,7 @@ def application(settings: CommunitySettings, keys=None):
         Supply birthdays_on for the in-game date. Gifts for remaining birthdays are reserved before crafting and sale.
         recorded_harvest.keep_breakdown explains which gifts, recipes and minimums hold each stack.
         Give visits_since with a time zone to see the remaining Neighbor round and visits reported since that time.
+        Set lowest_favor_first to visit lower reported Card levels first, unknown last. Requested birthdays stay first.
         Set pack_round_gifts with visits_since to set aside gifts for all remaining stops before cooking and pricing the recorded bag.
         Pass reported subgroup_counts to prioritize nearby Omnidex rewards for this visit, even without a card.
         Give plot for one growing crop. Only report watering and pests actually checked this stage.
@@ -1750,7 +1752,8 @@ def application(settings: CommunitySettings, keys=None):
             roster = await journal.roster(player, roles[0]["uid"], roles[0]["server"])
             latest = await journal.latest_visits(player, roles[0]["uid"], roles[0]["server"])
         birthday_plan, neighbor_round, visit_moves = await neighbors.session_visits(
-            roles, birthdays_on, language, visits_since, records, roster, latest, gift_times, pack_round=pack_round_gifts)
+            roles, birthdays_on, language, visits_since, records, roster, latest, gift_times, pack_round=pack_round_gifts,
+            lowest_favor_first=lowest_favor_first)
         birthday_visits = neighbors.birthday_moves(birthday_plan) if birthday_plan else []
         if len(roles) == 1:
             card = await journal.latest_card(player, roles[0]["uid"], roles[0]["server"], prefer_categories=True)

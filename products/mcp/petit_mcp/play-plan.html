@@ -256,10 +256,23 @@
         summary.textContent += " · " + plan.remaining.length + " left · " + plan.reported.length + " reported";
         const list = element("ol", "");
         for (const name of plan.remaining) {
-          list.append(element("li", name + (plan.birthdays.includes(name) ? " · Birthday" : "")));
+          const level = plan.favor_levels?.[name];
+          const favor = Number.isInteger(level) ? " · Favor " + level : plan.lowest_favor_first ? " · Favor unknown" : "";
+          list.append(element("li", name + (plan.birthdays.includes(name) ? " · Birthday" : "") + favor));
         }
         if (list.childElementCount) stops.append(list);
         else stops.append(element("p", plan.reported.length ? "Every named stop has a visit report." : "No named stops yet."));
+        if (plan.lowest_favor_first) {
+          stops.append(element("p", (plan.birthdays.length ? "Birthdays first, then lowest favor." : "Lowest favor first.") +
+            " Unknown levels come last.", "source"));
+        }
+        if (editable && role && since && (plan.lowest_favor_first || (plan.favor_levels && plan.remaining.length > 1))) {
+          const order = element("button", plan.lowest_favor_first ? "Use visit history" : "Lowest favor first", "goal-choice");
+          order.type = "button";
+          order.onclick = () => choose("your Neighbor round", {...role, visits_since: since,
+            lowest_favor_first: !plan.lowest_favor_first}, byId("round"));
+          stops.append(order);
+        }
         if (plan.gift_stops) {
           panel.open = true;
           const hints = new Map(plan.gift_stops.map(stop => [stop.name, stop]));

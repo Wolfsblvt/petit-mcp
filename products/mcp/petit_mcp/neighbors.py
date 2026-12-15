@@ -249,7 +249,7 @@ class GiftGuideUnavailable(RuntimeError):
 
 async def session_visits(roles: list[dict], day: date | None, language: str, since: datetime | None,
                          records: list[dict], roster: dict, latest: list[dict], gift_times: dict[str, datetime],
-                         *, pack_round: bool) -> tuple[dict | None, dict | None, list[dict]]:
+                         *, pack_round: bool, lowest_favor_first: bool = False) -> tuple[dict | None, dict | None, list[dict]]:
     """Pack birthdays and remaining stops together before the same bag goes to recipes and sales."""
     if pack_round and since is None:
         raise ConflictingHarvest("Give visits_since to set aside gifts for this round.")
@@ -259,7 +259,8 @@ async def session_visits(roles: list[dict], day: date | None, language: str, sin
         birthday = await session_birthdays(roles, day, language, since, records, roster, latest, gift_times,
                                            calendar_only=index)
     moves = []
-    route = visits.include(moves, latest, roster, since, birthday) if len(roles) == 1 else None
+    route = visits.include(moves, latest, roster, since, birthday,
+                           lowest_favor_first=lowest_favor_first) if len(roles) == 1 else None
     if route is None or index is None:
         return birthday, route, moves
 

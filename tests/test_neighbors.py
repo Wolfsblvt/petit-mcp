@@ -55,7 +55,17 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
                 patch("petit_mcp.catalogue.fetch", side_effect=lambda *a, **k: {"status": "ok", "data": [vale, brook]}) as fetch, \
                 patch("petit_mcp.catalogue.describe_items", return_value={}):
             server.journal().remember({"role": role, "observed_at": since.isoformat(), "source": "fixture",
-                                       "facts": {"neighbors": {"entries": [{"name": "Brook"}, {"name": "Vale"}]}}})
+                                       "facts": {"neighbors": {"entries": [{"name": "Brook"}, {"name": "Vale", "favor_level": 0}]}}})
+            server.record_bag_counts(**role, counts={"crop.1": 1})
+            for prioritize, recipient in [(False, "Brook"), (True, "Vale")]:
+                play = await server.what_should_i_do_next(**role, visits_since=since, pack_round_gifts=True,
+                                                          lowest_favor_first=prioritize)
+                stops = play["neighbor_round"]
+                self.assertEqual(stops["remaining"][0], recipient)
+                self.assertEqual(stops["favor_levels"], {"Vale": 0})
+                self.assertEqual([s["name"] for s in stops["gift_stops"] if s.get("gift")], [recipient])
+                self.assertEqual(play["recorded_harvest"]["status"], "all_reserved")
+            fetch.reset_mock()
             server.record_bag_counts(**role, counts={"crop.1": 1, "crop.2": 1})
             result = await server.what_should_i_do_next(**choices)
             fetch.assert_awaited_once_with("/neighbor", langs="eng")

@@ -934,7 +934,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                target_dough: DoughTarget | None = None, find_stops: bool = False,
                                reserve_goal_ids: list[GoalId] | None = None,
                                pack_round_gifts: bool = False,
-                               home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None) -> PrivatePlayPlan:
+                               home_only: bool = False, skip_buyer_codes: BuyerCodes | None = None,
+                               lowest_favor_first: bool = False) -> PrivatePlayPlan:
     """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, reward priority or
     seasonal invitation target. Give birthdays_on for the in-game birthday date.
     To price this planet's recorded crops, pass keep_in_bag
@@ -942,6 +943,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     Packed birthday gifts are set aside before allocating ingredients and pricing the remainder.
     recorded_harvest.keep_breakdown explains which gifts, recipes and minimums hold each stack.
     Give visits_since with a time zone to see the remaining Neighbor round and visits reported since that time.
+    Set lowest_favor_first to visit lower reported Card levels first, unknown last. Requested birthdays stay first.
     Set pack_round_gifts with visits_since to set aside gifts for all remaining stops before cooking and pricing the recorded bag.
     Use skip_goal_ids to leave open goals out of this visit without completing or editing them.
     Pass visit_estimates by open goal ID to try player-supplied minutes without changing saved estimates.
@@ -1001,7 +1003,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     latest = book.latest_visits(**roles[0]) if len(roles) == 1 else []
     gift_times = book.gift_times(**roles[0]) if records and (pricing_bag or birthdays_on is not None) else {}
     birthday_plan, neighbor_round, visit_moves = await neighbors.session_visits(
-        roles, birthdays_on, language, visits_since, records, roster, latest, gift_times, pack_round=pack_round_gifts)
+        roles, birthdays_on, language, visits_since, records, roster, latest, gift_times, pack_round=pack_round_gifts,
+        lowest_favor_first=lowest_favor_first)
     shopping = None
     if seed_order is not None:
         shopping = await seed_shopping.plan(seed_order.crops, shop, get_market_observation("seed_list"), language,

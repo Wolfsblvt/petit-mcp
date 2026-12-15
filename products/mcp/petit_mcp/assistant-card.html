@@ -652,6 +652,8 @@
             (args.visits_since && (args.pack_round_gifts || data.matching_planets?.length === 1) &&
               Date.parse(data.neighbor_round?.since) !== Date.parse(args.visits_since)) ||
             (args.visits_since === null && data.neighbor_round) ||
+            (args.visits_since && data.neighbor_round &&
+              Boolean(args.lowest_favor_first) !== Boolean(data.neighbor_round.lowest_favor_first)) ||
             (args.pack_round_gifts && (!Array.isArray(data.neighbor_round?.gift_stops) ||
               data.neighbor_round.gift_stops.length !== data.neighbor_round.remaining?.length ||
               data.neighbor_round.gift_stops.some((stop, i) => stop.name !== data.neighbor_round.remaining[i]))) ||
@@ -826,6 +828,10 @@
         if (Object.hasOwn(args, "visits_since")) {
           selection.visits_since = args.visits_since;
           labels.push(args.visits_since ? "a visit round starting at " + args.visits_since : "all recorded visits");
+        }
+        if (Object.hasOwn(args, "lowest_favor_first")) {
+          selection.lowest_favor_first = args.lowest_favor_first;
+          labels.push(args.lowest_favor_first ? "lowest favor first after birthdays" : "visit history after birthdays");
         }
         if (Object.hasOwn(args, "pack_round_gifts")) {
           selection.pack_round_gifts = args.pack_round_gifts;

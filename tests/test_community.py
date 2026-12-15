@@ -457,6 +457,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             first = await answer(reader, "what_should_i_do_next", {})
             self.assertEqual(first["recommendations"][0]["neighbor"], "Vale")
             self.assertEqual(first["matching_planets"][0]["uid"], "42")
+            by_level = await answer(reader, "what_should_i_do_next", {
+                **role, "visits_since": "2026-03-01T00:00:00Z", "lowest_favor_first": True})
+            self.assertTrue(by_level["neighbor_round"]["lowest_favor_first"])
+            self.assertEqual(by_level["neighbor_round"]["favor_levels"], {"Vale": 0})
             native_plan = await self.http.post("/mcp/v1/play-plan", headers=headers, json={})
             self.assertEqual(native_plan.json()["recommendations"], first["recommendations"])
             self.assertEqual((await answer(other, "what_should_i_do_next", {}))["matching_planets"], [])

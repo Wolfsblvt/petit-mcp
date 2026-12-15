@@ -4251,6 +4251,29 @@ async def browser_specimen():
                     assert args == short
                     await deliver(id=request_id, result={"structuredContent": restored.structuredContent})
                     await frame.get_by_text("Reopened “Orchard nook”.", exact=True).wait_for()
+
+                    # The order switch must reach both the replanner and the chat.
+                    await page.evaluate("requests.length = 0")
+                    role = {"uid": "42", "server": "garden"}
+                    options = {**role, "visits_since": "2026-03-01T00:00:00Z"}
+                    route = {"since": options["visits_since"], "candidate_source": "sample roster",
+                             "birthdays": [], "remaining": ["Rue", "Vale"], "reported": [], "favor_levels": {"Vale": 0}}
+                    sample = {"matching_planets": [role], "recommendations": [{"action": "Visit Rue."}], "neighbor_round": route}
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": options})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": sample})
+                    panel = frame.locator("#round")
+                    await panel.locator("summary").click()
+                    await panel.get_by_role("button", name="Lowest favor first").click()
+                    await page.wait_for_function("requests.length === 1")
+                    request = await page.evaluate("requests[0]")
+                    assert request["params"]["arguments"] == {**options, "lowest_favor_first": True}
+                    await deliver(id=request["id"], result={"structuredContent": {
+                        **sample, "recommendations": [{"action": "Visit Vale."}],
+                        "neighbor_round": {**route, "remaining": ["Vale", "Rue"], "lowest_favor_first": True}}})
+                    await page.wait_for_function("requests.length === 2")
+                    assert await page.evaluate("requests[1].params.structuredContent.lowest_favor_first")
+                    await panel.get_by_role("button", name="Use visit history").wait_for()
+                    assert await panel.locator("li").all_text_contents() == ["Vale · Favor 0", "Rue · Favor unknown"]
                 finally:
                     await context.close()
 
