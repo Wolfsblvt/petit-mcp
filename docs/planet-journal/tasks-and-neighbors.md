@@ -44,6 +44,10 @@ The [official invitation conditions](https://planet.hoyoverse.com/en-us/news/168
 
 ## Plan a Neighbor visit
 
+In **Plan Neighbor visits**, turn on **Lowest favor first** to prioritize remaining stops by the levels on this card. Ties follow visit history. Unknown levels come last. This affects which planned gift gets a scarce item first in the round. It leaves your goals, counts and default visit order unchanged.
+
+Try it offline on a fresh sample planet. Cove Friend comes first by name. Orchard Friend has a recorded zero and Cove Friend has no reported level. Turn on the switch and Orchard Friend moves to the top. Mark that visit and Cove Friend comes next. Undo it to restore the round.
+
 **Gift clues** shows broad tastes for ten Neighbors, along with two community sources and the date they were compared. Try asking the assistant about Heyu’s favorite colors. A clue can give you an idea to try in game. Only individually listed favorites qualify for automatic bag suggestions. [How the guides are compared](../source-coverage.md#gift-categories)
 
 On a saved planet, open **Resident roster** to see who appeared on its most recent card with a Neighbor list. The source and date appear beneath the names.

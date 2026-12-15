@@ -325,19 +325,23 @@ def forget_neighbor_visit(uid: PlanetUid, server: Region, name: Name, visited_at
 @mcp.tool(annotations=READ_LOCAL)
 def plan_neighbor_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
                         since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] = 10,
-                        keep_order: bool = False) -> dict:
-    """Plan a round from named candidates, roster or visit reports. Give since to skip visits and keep_order to follow the supplied candidates in order."""
+                        keep_order: bool = False, lowest_favor_first: bool = False) -> dict:
+    """Plan a round from names, roster or reports. Give since to skip visits. Use keep_order for a supplied route
+    or lowest_favor_first for the lowest dated Card levels first, unknown last."""
     book = journal()
-    roster = book.observed_neighbors(uid, server) if candidates is None else {}
-    return visits.plan(book.latest_visits(uid, server), roster, candidates, since, limit, keep_order=keep_order)
+    roster = book.observed_neighbors(uid, server) if candidates is None or lowest_favor_first else {}
+    return visits.plan(book.latest_visits(uid, server), roster, candidates, since, limit,
+                       keep_order=keep_order, lowest_favor_first=lowest_favor_first)
 
 
 @mcp.tool(annotations=READ_SOURCE)
 async def plan_neighbor_gift_round(uid: PlanetUid, server: Region, candidates: visits.Candidates | None = None,
                                    since: AwareDatetime | None = None, limit: Annotated[int, Field(ge=1, le=100)] = 10,
-                                   language: Language = "eng", keep_order: bool = False) -> dict[str, Any]:
-    """Pack favorites from your dated bag. Give since to skip reported visits and keep_order to follow the supplied candidates in order."""
-    itinerary = plan_neighbor_round(uid, server, candidates, since, limit, keep_order)
+                                   language: Language = "eng", keep_order: bool = False,
+                                   lowest_favor_first: bool = False) -> dict[str, Any]:
+    """Pack favorites from your dated bag. Give since to skip visits. Use keep_order for a supplied route
+    or lowest_favor_first to prioritize low Card levels when gifts are scarce."""
+    itinerary = plan_neighbor_round(uid, server, candidates, since, limit, keep_order, lowest_favor_first)
     book = journal()
     return await neighbors.pack_round(itinerary, book.ingredient_counts(uid, server), language, book.gift_times(uid, server))
 

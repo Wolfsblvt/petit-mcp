@@ -69,6 +69,8 @@ Your next plan uses those preferences. Say “I have ten minutes today” or “
 
 ## Gift categories
 
+For a low-favor round, ask “Which Neighbors have the lowest reported favor, and what can I pack for the first three?” Use `lowest_favor_first: true` with `plan_neighbor_round` or `plan_neighbor_gift_round`. The tool checks displayed names against this planet’s dated roster, puts unknown levels after known levels, and uses ordinary visit order for ties. It applies the stop limit after sorting and allocates gifts in that order. Choose either this option or `keep_order`. On a community server the comparison uses only levels shared with the workspace. A Card level alone cannot confirm Bond or eligibility.
+
 Ask “What kinds of gifts does Heyu like, and which dishes are actually listed?” Both `plan_neighbor_visit` and `plan_neighbor_gift_from_journal` return `category_hints` for ten Neighbors. The hints include the comparison date and links to [PetitPlanet.tools](https://petitplanet.tools/neighbors) and the corresponding [wiki profile](https://petitplanetwiki.net/neighbors/heyu/). They summarize overlap in the English guides. The guides can change independently of the bundled notes.
 
 A missing profile or empty list means unknown. For Heyu, versions of the wiki differed about food, so the hints flag that uncertainty. Only individual item records from Miracle Parade enter the gift ranking and packing list. Neither community source confirms a player's own experience.

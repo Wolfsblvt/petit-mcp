@@ -531,8 +531,10 @@ public struct LocalPlanetSession: Sendable {
             CollectionTools.list, CollectionTools.record, CollectionTools.addNames, CreatureOutingTool.tool,
             NeighborLookup.birthdays, NeighborLookup.fromBag, NeighborLookup.count,
             Tool(name: "plan_neighbor_round", title: "Who should I visit next?",
-                 description: "Order listed Neighbors by recorded visits and check the remaining stops’ planned gifts against one bag. Today follows the device calendar. Visit marks do not confirm gifts.",
-                 inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
+                 description: "Order listed Neighbors by recorded visits or set lowest_favor_first for low Card levels first. Check remaining gifts against one bag. Today follows the device calendar. Visit marks do not confirm gifts.",
+                 inputSchema: ["type": "object", "additionalProperties": false,
+                               "properties": ["lowest_favor_first": ["type": "boolean"]]],
+                 annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "set_neighbor_visited", title: "Record or undo today's Neighbor visit",
                  description: "Set a listed Neighbor's visit for today on this planet when the player reports or corrects it. This records neither a gift nor an in-game action.",
                  inputSchema: ["type": "object", "additionalProperties": false, "required": ["name", "visited"],
@@ -849,7 +851,7 @@ public struct LocalPlanetSession: Sendable {
                 })
             }
             guard ["plan_play_session", "get_home_crop_bids", "find_seed_listings", "check_price_watches", "change_price_watch", "compare_neighbor_rosters",
-                   "set_neighbor_visited", PlayGoalTools.list.name, PlayGoalTools.addTask.name, PlayGoalTools.setTask.name, PlayGoalTools.change.name].contains(request.name) || request.arguments?.isEmpty != false else {
+                   "plan_neighbor_round", "set_neighbor_visited", PlayGoalTools.list.name, PlayGoalTools.addTask.name, PlayGoalTools.setTask.name, PlayGoalTools.change.name].contains(request.name) || request.arguments?.isEmpty != false else {
                 throw MCPError.invalidParams("This operation uses the selected planet and takes no arguments.")
             }
             let answer: String
@@ -1040,9 +1042,18 @@ public struct LocalPlanetSession: Sendable {
                 _ = try await goals.setVisited(visited, name: name, in: scope)
                 answer = visited ? "Visit recorded for \(name) today." : "Cleared today’s visit report for \(name)."
             case "plan_neighbor_round":
+                var lowestFirst = false
+                if let args = request.arguments, !args.isEmpty {
+                    guard args.count == 1, case .bool(let enabled) = args["lowest_favor_first"] else {
+                        throw MCPError.invalidParams("Use a boolean for lowest_favor_first.")
+                    }
+                    lowestFirst = enabled
+                }
                 let plan = try await goals.read(scope)
-                if let round = NeighborRound(card: rosterCard, reports: plan.visits, goals: plan.goals) {
+                if let round = NeighborRound(card: rosterCard, reports: plan.visits, goals: plan.goals,
+                                             lowestFavorFirst: lowestFirst) {
                     var lines = [round.advice]
+                    if lowestFirst { lines.append("Lowest recorded favor first. Unknown levels last. Ties follow visit history.") }
                     if round.next == nil { lines.append("\(round.card.source) · \(round.card.observedAt.ISO8601Format())") }
                     lines += round.stops.map { stop in
                         let last = stop.lastReport.map { $0.ISO8601Format() } ?? "no recorded visit"

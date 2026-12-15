@@ -78,7 +78,8 @@ final class NeighborRoundTests: XCTestCase {
         let scope = PlayGoalScope(journalID: UUID(), role: role)
         let journal = PlayGoalJournal()
         let card = PlanetReading(role: role, source: "Fixture", observedAt: .now, counters: [:],
-                                 roster: .init(names: ["Hill", "COVE", "Vale"], unnamedCount: 0))
+                                 roster: .init(names: ["Hill", "COVE", "Vale"], unnamedCount: 0,
+                                               favorLevels: ["hill": 0, "cove": 2]))
         func visit(_ name: String) -> PlayGoal {
             var goal = PlayGoal(title: "Visit " + name, minutes: 5)
             goal.giftVisit = SavedGiftVisit(neighborSlug: name.lowercased(), neighborName: name, giftID: "sample.1",
@@ -91,9 +92,20 @@ final class NeighborRoundTests: XCTestCase {
         let plan = try await journal.countIngredient(goalID: hill.id, itemID: "sample.1", quantity: 1, in: scope)
         let round = try XCTUnwrap(NeighborRound(card: card, reports: [], goals: plan.goals))
         XCTAssertEqual(round.remainingGiftIDs, [cove.id, hill.id])
+        let low = try XCTUnwrap(NeighborRound(card: card, reports: [], goals: plan.goals, lowestFavorFirst: true))
+        XCTAssertEqual(low.stops.map(\.name), ["Hill", "COVE", "Vale"])
+        XCTAssertEqual(low.remainingGiftIDs, [hill.id, cove.id])
+        let now = Date.now
+        let visited = try XCTUnwrap(NeighborRound(card: card, reports: [.init(name: "Hill", reportedAt: now)],
+                                                 goals: plan.goals, now: now, lowestFavorFirst: true))
+        XCTAssertEqual(visited.next?.name, "COVE")
+        XCTAssertEqual(visited.remainingGiftIDs, [cove.id])
         XCTAssertEqual(round.additionalStop?.name, "Vale")
         let session = try await LocalPlanetSession.open(in: scope, readings: [card], goals: journal)
         let report = try await session.answer("plan_neighbor_round")
+        let tools = try await session.catalogue()
+        let priority = try await tools.reply("plan_neighbor_round", argumentsJSON: #"{"lowest_favor_first":true}"#)
+        XCTAssertTrue(priority.text.contains("for Hill\nPear Lantern: 1 of 1 allocated."), priority.text)
         XCTAssertTrue(report.contains("Planned gift · Pear Lantern"), report)
         XCTAssertTrue(report.contains("for Cove\nPear Lantern: 1 of 1 allocated."), report)
         XCTAssertTrue(report.contains("for Hill\nPear Lantern: 0 of 1 allocated."), report)

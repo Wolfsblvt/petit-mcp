@@ -228,6 +228,20 @@ class VisitPlanning(unittest.IsolatedAsyncioTestCase):
             fetch.assert_awaited_once_with("/neighbor", langs="eng")
             self.assertNotIn("Private alias", str(names.await_args))
             self.assertEqual([r["quantity"] for r in server.journal().ingredient_counts("42", "one")], [1, 1, 9])
+            server.journal().remember({"role": {"uid": "42", "server": "one"}, "source": "HoYoLAB Planet Card",
+                                       "observed_at": at.isoformat(), "facts": {"neighbors": {"entries": [
+                                           {"name": "Aster", "favor_level": 3}, {"name": "Brook", "favor_level": 0},
+                                           {"name": "Cove", "favor_level": 0}, {"name": "Dawn"}]}}})
+            route = await server.plan_neighbor_gift_round("42", "one", ["Dawn", "Aster", "Brook", "Cove"],
+                                                         at, limit=1, lowest_favor_first=True)
+            self.assertEqual(route["suggestions"][0]["name"], "Brook")
+            self.assertEqual(route["suggestions"][0]["gift"]["id"], "forage.1")
+            self.assertEqual(route["already_visited_since"][0]["name"], "Cove")
+            self.assertEqual(route["roster_observed_at"], at.isoformat())
+            ordered = server.plan_neighbor_round("42", "one", ["Abc", "Aster", "brook"], lowest_favor_first=True)
+            self.assertEqual([s["name"] for s in ordered["suggestions"]], ["brook", "Aster", "Abc"])
+            with self.assertRaisesRegex(ValueError, "keep_order"):
+                server.plan_neighbor_round("42", "one", ["Aster"], keep_order=True, lowest_favor_first=True)
             # Aster can switch to the liked item so the second stop need not go empty.
             limited = await server.plan_neighbor_gift_round("42", "one", ["Aster", "Brook", "Cove"], keep_order=True)
             self.assertEqual(sum(r["pack_quantity"] for r in limited["packing_list"]), 2)

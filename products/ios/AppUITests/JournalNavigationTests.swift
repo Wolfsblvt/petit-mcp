@@ -2067,7 +2067,7 @@ final class JournalNavigationTests: XCTestCase {
         guard roster.waitForExistence(timeout: 5), roster.isHittable else { return XCTFail(app.debugDescription) }
         roster.tap()
         XCTAssertTrue(app.navigationBars["Synthetic Planet Card"].waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(app.staticTexts["Orchard Friend"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Orchard Friend · Favor 0"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["1 entry had no name."].exists)
     }
 
@@ -2215,7 +2215,7 @@ final class JournalNavigationTests: XCTestCase {
         if !roster.isHittable { app.swipeUp() }
         roster.tap()
         XCTAssertTrue(app.navigationBars["Resident roster"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Orchard Friend"].exists)
+        XCTAssertTrue(app.buttons["Orchard Friend · Favor 0"].exists)
         XCTAssertTrue(app.buttons["Cove Friend"].exists)
         XCTAssertTrue(app.staticTexts["1 entry had no name."].exists)
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Synthetic Planet Card")).firstMatch.exists)
@@ -2243,6 +2243,11 @@ final class JournalNavigationTests: XCTestCase {
         }
         guard visits.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         visits.tap()
+        XCTAssertTrue(app.staticTexts["Next visit: Cove Friend"].waitForExistence(timeout: 5))
+        let favor = app.switches["Lowest favor first"].firstMatch
+        favor.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+        XCTAssertTrue(app.staticTexts["Next visit: Orchard Friend"].waitForExistence(timeout: 5))
+        favor.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
         XCTAssertTrue(app.staticTexts["Next visit: Cove Friend"].waitForExistence(timeout: 5))
         app.buttons["Mark Cove Friend visited today"].tap()
         XCTAssertTrue(app.staticTexts["Next visit: Orchard Friend"].waitForExistence(timeout: 5))

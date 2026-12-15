@@ -464,6 +464,10 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             itinerary = await answer(reader, "plan_neighbor_round", role)
             self.assertEqual([entry["name"] for entry in itinerary["suggestions"]], ["Vale"])
             self.assertEqual(itinerary["suggestions"][0]["favor_level"], 0)
+            ordered = await answer(reader, "plan_neighbor_round", {
+                **role, "candidates": ["Aster", "Vale"], "lowest_favor_first": True})
+            self.assertEqual([stop["name"] for stop in ordered["suggestions"]], ["Vale", "Aster"])
+            self.assertNotIn("favor_level", ordered["suggestions"][1])
             stack = {**role, "readings": [{"name": "Wildgrass", "quantity": 1}]}
             index = [{"id": "forage.1", "name": "Wildgrass"}]
             with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": index}) as fetch:

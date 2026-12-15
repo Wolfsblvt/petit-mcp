@@ -974,6 +974,7 @@ struct NeighborVisitButton: View {
 }
 
 struct NeighborRoundView: View {
+    @State private var lowestFavorFirst = false
     let card: PlanetReading
     let journal: PlayGoalJournal
     let scope: PlayGoalScope
@@ -990,9 +991,17 @@ struct NeighborRoundView: View {
                     Text(failure)
                     Button("Reload visit journal") { Task { await load() } }
                 }
-                if let plan, let round = NeighborRound(card: card, reports: plan.visits, goals: plan.goals, now: clock.date) {
+                if let plan, let round = NeighborRound(card: card, reports: plan.visits, goals: plan.goals,
+                                                       now: clock.date, lowestFavorFirst: lowestFavorFirst) {
                     let gifts = round.remainingGiftIDs
                     Section {
+                        if let roster = card.roster, roster.names.contains(where: { roster.favorLevel(for: $0) != nil }) {
+                            Toggle("Lowest favor first", isOn: $lowestFavorFirst)
+                            if lowestFavorFirst {
+                                Text("Unknown levels come last. Ties follow visit history. Gift packing follows this order.")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
                         if let next = round.next {
                             Text("Next visit: \(next.name)").font(.headline)
                             NavigationLink("Gift guide for " + next.name) {

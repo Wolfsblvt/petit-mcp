@@ -64,14 +64,15 @@ public struct NeighborRound: Sendable {
     }
 
     public init?(card: PlanetReading?, reports: [ReportedVisit], goals: [PlayGoal] = [],
-                 now: Date = .now, calendar: Calendar = .current) {
+                 now: Date = .now, calendar: Calendar = .current, lowestFavorFirst: Bool = false) {
         guard let card, let roster = card.roster else { return nil }
         self.card = card
-        stops = Self.orderedStops(roster, reports: reports, goals: goals, now: now, calendar: calendar)
+        stops = Self.orderedStops(roster, reports: reports, goals: goals, now: now, calendar: calendar,
+                                  lowestFavorFirst: lowestFavorFirst)
     }
 
     static func orderedStops(_ roster: ResidentRoster, reports: [ReportedVisit], goals: [PlayGoal] = [],
-                             now: Date, calendar: Calendar) -> [Stop] {
+                             now: Date, calendar: Calendar, lowestFavorFirst: Bool = false) -> [Stop] {
         var gifts: [String: [PlayGoal]] = [:]
         for goal in goals where goal.isOpen {
             guard let gift = goal.giftVisit else { continue }
@@ -89,6 +90,14 @@ public struct NeighborRound: Sendable {
                         gifts: gifts[key] ?? [])
         }.sorted { lhs, rhs in
             if lhs.visitedToday != rhs.visitedToday { return !lhs.visitedToday }
+            if lowestFavorFirst && !lhs.visitedToday {
+                switch (roster.favorLevel(for: lhs.name), roster.favorLevel(for: rhs.name)) {
+                case let (.some(a), .some(b)) where a != b: return a < b
+                case (.some, nil): return true
+                case (nil, .some): return false
+                default: break
+                }
+            }
             if lhs.lastReport != rhs.lastReport { return (lhs.lastReport ?? .distantPast) < (rhs.lastReport ?? .distantPast) }
             return lhs.name.caseInsensitiveCompare(rhs.name) == .orderedAscending
         }
