@@ -13,6 +13,25 @@ from .market import period, saved_market
 
 REFRESH_SOCKET = "refresh.sock"
 
+LOGIN_ACTIONS = {"planet_card": CARD_LOGIN_ACTION, "market": MARKET_LOGIN_ACTION}
+
+
+def refresh_warnings(book: Journal, **observations: str | None) -> dict:
+    """Surface later failed reads alongside the saved data an answer actually uses."""
+    attempts = book.refresh_status(imported=None)
+    warnings = {}
+    for source, observed_at in observations.items():
+        latest = attempts.get(source)
+        if not latest or latest["status"] == "refreshed":
+            continue
+        if observed_at and datetime.fromisoformat(observed_at) >= datetime.fromisoformat(latest["finished_at"]):
+            continue
+        action = "Check get_connection_status before retrying. Treat saved readings as dated observations."
+        if latest["status"] == "sign_in_required":
+            action = LOGIN_ACTIONS[source]
+        warnings[source] = {**latest, "observed_at": observed_at, "action": action}
+    return {"refresh_warnings": warnings} if warnings else {}
+
 
 def saved_check_in(book: Journal) -> dict | None:
     if not book.path.is_file():
@@ -62,7 +81,7 @@ def connection_status(directory: Path) -> dict:
     upstream = book.refresh_status(imported=True)
     local = book.refresh_status()
     for attempts in (local, upstream):
-        for source, action in (("planet_card", CARD_LOGIN_ACTION), ("market", MARKET_LOGIN_ACTION)):
+        for source, action in LOGIN_ACTIONS.items():
             if attempts.get(source, {}).get("status") == "sign_in_required":
                 attempts[source]["action"] = action
     return {"status": "has_observations" if readings else "no_saved_observations",

@@ -33,6 +33,31 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
                 {"id": 30, "unit_price": 90, "stale_period": False}]
         save(self.root / "crop_list.json", {**common, "visit": visit, "kind": "crop_list", "facts": {"entries": rows}})
 
+    async def test_failed_refresh_follows_saved_answers_until_recovery(self):
+        self.market()
+        book = Journal(self.root / "companion.sqlite3")
+        role = {"uid": "42", "server": "test"}
+        book.remember({"role": role, "source": "card", "observed_at": "2026-01-02T00:00:00Z",
+                       "facts": {"profile": {"level": 7}}})
+        book.finish_refresh("market", "sign_in_required")
+        book.finish_refresh("planet_card", "sign_in_required")
+        saved = server.get_saved_planet()
+        self.assertEqual(saved["facts"]["profile"]["level"], 7)
+        self.assertIn("HoYoLAB", saved["refresh_warnings"]["planet_card"]["action"])
+        for result in (server.get_market_observation(), find_shop_stock("pepper"),
+                       find_crop_buyers("Test crop"), server.plan_harvest_sale([HarvestStack(crop="14", quantity=2)])):
+            warning = result["refresh_warnings"]["market"]
+            self.assertEqual(warning["status"], "sign_in_required")
+            self.assertIn("Starmigo", warning["action"])
+        visit = await what_should_i_do_next()
+        self.assertEqual(set(visit["refresh_warnings"]), {"planet_card", "market"})
+        book.finish_refresh("market", "refreshed")
+        self.assertNotIn("refresh_warnings", server.get_market_observation())
+        self.assertEqual(set((await what_should_i_do_next())["refresh_warnings"]), {"planet_card"})
+        book.remember({"role": role, "source": "card", "observed_at": "2099-01-02T00:00:00Z",
+                       "facts": {"profile": {"level": 8}}})
+        self.assertNotIn("refresh_warnings", server.get_saved_planet())
+
     def test_exact_goal_follows_renames_without_substituting_a_namesake(self):
         server.save_goal("garden", "Reading corner", 5, 6, bookmark="Choose a lamp")
         server.save_goal("orchard", "Reading corner", 1, 2, bookmark="Move a bench")

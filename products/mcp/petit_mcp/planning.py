@@ -180,6 +180,7 @@ class PlayPlan(GoalPlan):
 
 class PrivatePlayPlan(PlayPlan):
     market_status: str
+    refresh_warnings: NotRequired[dict[str, Any] | None]
     recorded_harvest: NotRequired[dict[str, Any] | None]
 
 

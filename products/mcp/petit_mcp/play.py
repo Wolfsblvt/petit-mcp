@@ -367,6 +367,10 @@ def display(plan: dict, *, available_planets: list[dict] | None = None, interact
         lines.append(f"   Skipped this visit: {plain(goal['title'])}{command}")
     if plan.get("reward_message"):
         lines.append(plain(plan["reward_message"]))
+    for source, warning in (plan.get("refresh_warnings") or {}).items():
+        label = "Market" if source == "market" else "Planet Card"
+        saved = " | Saved " + plain(warning["observed_at"]) if warning.get("observed_at") else ""
+        lines.append(f"{label} refresh failed{saved}. " + plain(warning["action"]))
     for index, rec in enumerate(plan["recommendations"], 1):
         lines.extend(["", f"{index}. {plain(rec['action'])}", "   " + plain(rec["reason"])])
         if interactive and plan.get("suggest_task_search"):

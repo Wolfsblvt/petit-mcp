@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from petit_mcp.journal import Journal
+from petit_mcp.connection_status import refresh_warnings
 from petit_mcp import checkin
 from petit_mcp.market import latest_market
 from petit_mcp.planning import PlayPreferences
@@ -191,6 +192,10 @@ class PlayerTransfer(unittest.TestCase):
             earlier["collector_refresh"]["planet_card"].update(status="refreshed", finished_at="2025-01-01T00:00:00Z")
             receive(json.dumps(earlier).encode())
             self.assertEqual(receiver.refresh_status(imported=True)["planet_card"], imported)
+            warnings = refresh_warnings(receiver, planet_card="2026-03-01T10:00:00Z")
+            self.assertEqual(warnings["refresh_warnings"]["planet_card"]["status"], "sign_in_required")
+            receiver.finish_refresh("planet_card", "refreshed")
+            self.assertEqual(refresh_warnings(receiver, planet_card="2026-03-01T10:00:00Z"), {})
 
     def test_restored_planet_uses_capture_instants_for_card_categories_and_roster(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -158,11 +158,16 @@ class Journal:
                        (source, status, finished, finished if status == "refreshed" else None))
             return dict(db.execute("SELECT * FROM collector_refresh WHERE source=?", (source,)).fetchone())
 
-    def refresh_status(self, *, imported: bool = False):
+    def refresh_status(self, *, imported: bool | None = False):
+        """Use imported=None for the newest completed attempt per source across both routes."""
         if not self.path.is_file():
             return {}
         with self.open() as db:
             query = "SELECT * FROM imported_refresh" if imported else "SELECT * FROM collector_refresh"
+            if imported is None:
+                query = """SELECT * FROM (
+                    SELECT * FROM imported_refresh UNION ALL SELECT * FROM collector_refresh
+                ) ORDER BY utc_instant(finished_at)"""
             return {r["source"]: dict(r) for r in db.execute(query)}
 
     def save_goal(self, key: str, title: str, priority: int, minutes: int | None, done: bool,

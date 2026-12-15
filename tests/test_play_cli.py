@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 from petit_mcp import play, snowfall
+from petit_mcp.journal import Journal
 from petit_mcp.server import record_collection_entry, record_neighbor_visit, watch_crop_price
 
 
@@ -24,6 +25,15 @@ class TerminalPlan(unittest.TestCase):
         with redirect_stdout(StringIO()) as output:
             play.main(args)
         return output.getvalue()
+
+    def test_failed_market_read_explains_reconnection_until_the_next_success(self):
+        book = Journal(Path(os.environ["PETIT_STATE_DIR"]) / "companion.sqlite3")
+        book.finish_refresh("market", "sign_in_required")
+        result = self.run_plan()
+        self.assertIn("Market refresh failed", result)
+        self.assertIn("Starmigo", result)
+        book.finish_refresh("market", "refreshed")
+        self.assertNotIn("Market refresh failed", self.run_plan())
 
     def test_sample_plan_plays_a_whole_visit_and_leaves_the_player_journal_alone(self):
         self.run_plan("goal", "set", "orchard", "Keep this real goal")

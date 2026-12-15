@@ -54,6 +54,7 @@ class PracticeServerTests(unittest.IsolatedAsyncioTestCase):
 
                 async def plan(**choices):
                     result = await client.call_tool("what_should_i_do_next", choices)
+                    self.assertFalse(result.isError, result.content)
                     return result.structuredContent["session_plan"]["ordered_goal_ids"]
 
                 self.assertEqual(await plan(), ["orchard"])
