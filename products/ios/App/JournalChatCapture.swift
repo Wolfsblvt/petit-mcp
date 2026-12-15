@@ -83,7 +83,7 @@ struct JournalChatCapture: View {
     @Binding var busy: Bool
     let sendTitle: String
     let send: () -> Void
-    let onPicture: (String, String) -> Void
+    let appendExchange: (String, String) -> Void
     @State private var writing: Bool?
     @State private var selected: PhotosPickerItem?
     @State private var loaded: PhotosPickerItem?
@@ -111,7 +111,7 @@ struct JournalChatCapture: View {
                 #if canImport(FoundationModels) && compiler(>=6.4)
                 if #available(iOS 27, *) {
                     WriteAlongSwitch(scope: scope, writing: $writing)
-                    if writing == true && !MemoryBook.declinesMemory(words) {
+                    if (writing == true || MemoryBook.requestsMemory(words)) && !MemoryBook.declinesMemory(words) {
                         Button("Just look this time") { sendPicture(once: true) }
                             .disabled(loading || selected != loaded || photo == nil)
                     }
@@ -158,7 +158,13 @@ struct JournalChatCapture: View {
 
     @ViewBuilder private var actions: some View {
         if selected == nil {
-            Button(sendTitle, action: send).disabled(empty)
+            Button(MemoryBook.requestsMemory(words) ? "Send and save" : sendTitle) {
+                if MemoryBook.requestsMemory(words) { remember(fromChat: true) }
+                else { send() }
+            }.disabled(empty)
+        } else if MemoryBook.requestsMemory(words) {
+            Button("Send and save picture") { remember(fromChat: true) }
+                .disabled(loading || selected != loaded || photo == nil)
         } else {
             #if canImport(FoundationModels) && compiler(>=6.4)
             if #available(iOS 27, *) {
@@ -168,8 +174,10 @@ struct JournalChatCapture: View {
             #endif
         }
         PhotosPicker("Picture", selection: $selected, matching: .images, preferredItemEncoding: .current)
-        Button(busy ? "Saving…" : "Remember this", action: remember)
-            .disabled(loading || selected != loaded || (empty && photo == nil) || MemoryBook.declinesMemory(words))
+        if !MemoryBook.requestsMemory(words) && !MemoryBook.declinesMemory(words) {
+            Button(busy ? "Saving…" : "Remember this") { remember() }
+                .disabled(loading || selected != loaded || (empty && photo == nil))
+        }
     }
 
     private func undo(_ page: MemoryPage) {
@@ -185,7 +193,8 @@ struct JournalChatCapture: View {
         }
     }
 
-    private func remember() {
+    private func remember(fromChat: Bool = false) {
+        guard !MemoryBook.declinesMemory(words) else { return }
         let text = words
         let picture = photo
         let id = entryID
@@ -203,6 +212,9 @@ struct JournalChatCapture: View {
                 photo = nil
                 busy = false
                 message = picture == nil ? "Words saved." : "Original picture saved."
+                if fromChat {
+                    appendExchange(text, picture == nil ? "I saved your words in this journal." : "I saved the original picture and your words in this journal.")
+                }
                 #if canImport(FoundationModels) && compiler(>=6.4)
                 if #available(iOS 27, *), let picture, !Task.isCancelled {
                     await writeObservation(page, picture: picture)
@@ -246,7 +258,7 @@ struct JournalChatCapture: View {
                     receipt = try await MemoryBook.device.writeAlong(id: id, in: scope, revision: revision,
                         playerText: text, picture: photo, observation: reply.observation)
                 }
-                onPicture(text, reply.answer)
+                appendExchange(text, reply.answer)
                 message = receipt == nil ? "No journal page saved." : "Sprout wrote a page · " + reply.observation
                 entryID = UUID()
                 words = ""

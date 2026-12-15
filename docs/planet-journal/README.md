@@ -14,7 +14,9 @@ Search the words on the page, or switch between **All**, **Me** and **Agent**. *
 
 **Write along** starts on in each book. In on-device chat on supported iOS 27 devices, **Send picture** lets Sprout answer and keep an occasional milestone, such as a newly named place. Picking a picture by itself saves nothing. Tap **Just look this time** to ask without adding a page, or switch off **Write along** in this journal. The switch leaves existing pages alone. The chat receipt lets you open a new page or undo it.
 
-In personal on-device chat, type your words, choose **Picture** if you want to keep a screenshot and tap **Remember this**. Open the saved page from the receipt. On supported iOS 27 devices, Sprout can add a separate visual observation after the original saves. If the observation fails or you leave the chat early, the saved picture remains. You can correct or delete the page from the receipt.
+In personal on-device chat, type your words, choose **Picture** if you want to keep a screenshot and tap **Remember this**. Or start your message with “Remember this. I moved the bench for the sunset.” The send button changes to **Send and save** or **Send and save picture**. This saves directly even with Write along off. “Remember this?” stays a question.
+
+Open the saved page from the receipt. On supported iOS 27 devices, Sprout can add a separate visual observation after the original saves. If the observation fails or you leave the chat early, the saved picture remains. You can correct or delete the page from the receipt.
 
 On-device Apple Intelligence can search saved words on the selected planet or in your personal journal. Try “Why did I move the bench?” Search supplies dates, words, corrections and picture counts. Cloud chats, sample planets and the public guide session don’t receive this search tool.
 

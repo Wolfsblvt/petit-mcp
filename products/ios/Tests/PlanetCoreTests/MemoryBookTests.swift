@@ -4,6 +4,17 @@ import XCTest
 import PlanetTools
 
 final class MemoryBookTests: XCTestCase {
+    func testDirectMemoryRequestDoesNotTreatRecallOrRefusalAsAnInstructionToSave() {
+        for caption in ["Remember this", " Please  remember this: the sunset", "Remember this. I moved it across the river.",
+                        "Merk dir das! Meine erste Brücke", "Bitte merk dir das — mein Garten"] {
+            XCTAssertTrue(MemoryBook.requestsMemory(caption), caption)
+        }
+        for caption in ["Remember this?", "Do you remember this?", "Remember this place?", "I remember this.",
+                        "Remember this. Actually, don’t save it.", "Remember this, just look this up", "Merk dir das nicht"] {
+            XCTAssertFalse(MemoryBook.requestsMemory(caption), caption)
+        }
+    }
+
     @MainActor
     func testReadSelectedPageProducedByThePythonCompanion() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -36,7 +47,8 @@ final class MemoryBookTests: XCTestCase {
         let initial = try await book.writesAlong(in: garden)
         XCTAssertTrue(initial)
         let revision = await book.revision(in: garden)
-        for refusal in ["Don't remember this", "Don’t save that", "Just look this up", "Bitte nicht merken"] {
+        for refusal in ["Don't remember this", "Don’t save that", "Just look this up", "Bitte nicht merken",
+                        "Remember this?", "Do you remember our bridge?", "Erinnerst du dich an die Brücke?"] {
             let skipped = try await book.writeAlong(id: UUID(), in: garden, revision: revision, playerText: refusal,
                                                     picture: png, observation: "Bench")
             XCTAssertNil(skipped)

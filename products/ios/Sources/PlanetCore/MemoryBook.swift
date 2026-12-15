@@ -53,21 +53,46 @@ public actor MemoryBook {
         revisions[scope, default: 0] += 1
     }
 
+    private static func normalizedCaption(_ words: String) -> String {
+        words.lowercased().replacingOccurrences(of: "’", with: "'")
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// Only a leading instruction counts. “Remember this?” is a question about a past moment.
+    public static func requestsMemory(_ words: String) -> Bool {
+        guard !declinesMemory(words) else { return false }
+        let text = normalizedCaption(words)
+        return ["remember this", "please remember this", "merk dir das", "bitte merk dir das"].contains { command in
+            guard text.hasPrefix(command) else { return false }
+            let rest = text.dropFirst(command.count).drop(while: \.isWhitespace)
+            guard let next = rest.first else { return true }
+            return ".!:,—–-".contains(next)
+        }
+    }
+
     /// A direct refusal in the caption wins even when an image looks like a milestone.
     public static func declinesMemory(_ words: String) -> Bool {
-        let text = words.lowercased().replacingOccurrences(of: "’", with: "'")
-            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let text = normalizedCaption(words)
         let refusals = ["don't remember", "dont remember", "do not remember", "don't save", "dont save",
                         "do not save", "don't write", "do not write", "don't keep", "do not keep", "just look",
                         "no journal", "not for the journal", "off the record", "keep this private", "no memory",
-                        "nicht merken", "nicht speichern", "nicht aufschreiben", "nur anschauen"]
+                        "nicht merken", "nicht speichern", "nicht aufschreiben", "nur anschauen",
+                        "merk dir das nicht", "speicher das nicht", "don't actually save", "don't log", "never save"]
         return refusals.contains { text.contains($0) }
+    }
+
+    /// A question about a previous picture should not create another copy of it.
+    public static func permitsAutomaticPage(_ words: String) -> Bool {
+        let text = normalizedCaption(words)
+        return !declinesMemory(words) && !["remember this?", "remember this ?", "do you remember", "erinnerst du dich"].contains {
+            text.hasPrefix($0)
+        }
     }
 
     /// Recheck the current choice inside the same actor turn that commits the original and observation.
     public func writeAlong(id: UUID, in scope: PlayGoalScope, revision: Int, playerText: String,
                            picture: Data, observation: String) throws -> MemoryPage? {
-        guard revisions[scope, default: 0] == revision, !Self.declinesMemory(playerText),
+        guard revisions[scope, default: 0] == revision, Self.permitsAutomaticPage(playerText),
               !observation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               try writesAlong(in: scope) else { return nil }
         return try save(id: id, in: scope, playerText: playerText, agentNote: observation, pictures: [picture])
