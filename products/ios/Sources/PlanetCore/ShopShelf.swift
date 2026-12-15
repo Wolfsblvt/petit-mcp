@@ -27,11 +27,13 @@ struct ShopShelf: Codable, Equatable, Sendable {
     let section: Section
     let observedAt: Date
     let items: [Item]
+    var endsAt: Date?
 
-    static func readings(at date: Date, seeds: [Item]?, goods: [Item]?) -> [Self] {
+    static func readings(at date: Date, seeds: [Item]?, goods: [Item]?,
+                         seedEnd: Date?, goodsEnd: Date?) -> [Self] {
         var shelves: [Self] = []
-        if let seeds { shelves.append(Self(section: .seeds, observedAt: date, items: seeds)) }
-        if let goods { shelves.append(Self(section: .goods, observedAt: date, items: goods)) }
+        if let seeds { shelves.append(Self(section: .seeds, observedAt: date, items: seeds, endsAt: seedEnd)) }
+        if let goods { shelves.append(Self(section: .goods, observedAt: date, items: goods, endsAt: goodsEnd)) }
         return shelves
     }
 
@@ -41,8 +43,11 @@ struct ShopShelf: Codable, Equatable, Sendable {
         for section in Section.allCases {
             var byDate: [Date: Self] = [:]
             for reading in readings where reading.section == section {
-                if let saved = byDate[reading.observedAt], saved != reading {
-                    throw HomeShopJournal.ImportError.conflictingReadings
+                // Stock history and the current shop can describe the same shelf. Only the shop carries timers.
+                if let saved = byDate[reading.observedAt] {
+                    guard saved.items == reading.items else { throw HomeShopJournal.ImportError.conflictingReadings }
+                    if reading.endsAt == nil { continue }
+                    if let end = saved.endsAt, end != reading.endsAt { throw HomeShopJournal.ImportError.conflictingReadings }
                 }
                 byDate[reading.observedAt] = reading
             }
@@ -56,6 +61,7 @@ struct ShopShelf: Codable, Equatable, Sendable {
 public struct ShopShelfComparison: Identifiable, Sendable {
     public let id: String
     public let observedAt: Date?
+    public let endsAt: Date?
     public let previousDate: Date?
     public let listed: [String]
     public let changes: [String]
@@ -65,6 +71,7 @@ public struct ShopShelfComparison: Identifiable, Sendable {
         let pair = readings.filter { $0.section == section }.suffix(2)
         let latest = pair.last
         observedAt = latest?.observedAt
+        endsAt = latest?.endsAt
         listed = latest?.items.map(\.label) ?? []
         guard pair.count == 2, let before = pair.first, let latest else {
             previousDate = nil
@@ -91,9 +98,18 @@ public struct ShopShelfComparison: Identifiable, Sendable {
         }
     }
 
-    public var report: String {
+    public func period(at now: Date) -> String {
+        guard let observedAt, observedAt <= now, let endsAt else { return "Shelf period unknown" }
+        return now < endsAt ? "Within recorded shelf period" : "Shelf period ended"
+    }
+
+    public func report(at now: Date) -> String {
         var lines = [id]
-        if let observedAt { lines.append("Latest display · " + observedAt.ISO8601Format()) }
+        if let observedAt {
+            lines.append("Latest display · " + observedAt.ISO8601Format())
+            lines.append(period(at: now))
+            if let endsAt { lines.append("Shelf refresh · " + endsAt.ISO8601Format()) }
+        }
         if let previousDate { lines.append("Compared with " + previousDate.ISO8601Format()) }
         lines += changes
         if observedAt != nil {

@@ -34,6 +34,7 @@ final class StarmigoShopTests: XCTestCase {
         let web = try await browser(reply: """
           {retcode:0, data:{player:{avatar_url:'fixture-private-profile'},visit_code:'fixture-private-code',
             seeds:[{item_id:42,name:'Rice Seeds',seller:'fixture-private-merchant'}],
+            seed_countdown:{refresh_end_time:'1797073200'},
             crops:[{item_id:41,name:'Wheat',price:17},{item_id:'42',name:'Pear',price:null}],
             crop_countdown:{refresh_end_time:'1797076800'}}}
           """)
@@ -41,6 +42,7 @@ final class StarmigoShopTests: XCTestCase {
         XCTAssertEqual(reading.bids.map(\.itemID), ["41", "42"])
         XCTAssertEqual(reading.bids.map(\.unitPrice), [17, nil])
         XCTAssertEqual(reading.endsAt?.timeIntervalSince1970, 1797076800)
+        XCTAssertEqual(reading.shopShelves.first?.endsAt?.timeIntervalSince1970, 1797073200)
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = folder.appendingPathComponent("home-shop.json")

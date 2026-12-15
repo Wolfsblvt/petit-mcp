@@ -43,6 +43,8 @@ public enum StarmigoShop {
             })) : null;
             const display = {
                 bids, deadline: deadline(envelope.data.crop_countdown?.refresh_end_time),
+                seedEnd: deadline(envelope.data.seed_countdown?.refresh_end_time),
+                goodsEnd: deadline(envelope.data.goods_countdown?.refresh_end_time),
                 seeds: shelf(envelope.data.seeds), goods: shelf(envelope.data.goods)
             };
             if (includingBoard) {
@@ -86,6 +88,7 @@ public enum StarmigoShop {
                 let seeds: [ShopShelf.Item]?
                 let goods: [ShopShelf.Item]?
                 let deadline: Int?
+                let seedEnd, goodsEnd: Int?
                 let board: Board?
             }
             let display = try JSONDecoder().decode(Display.self, from: Data(value.utf8))
@@ -95,7 +98,9 @@ public enum StarmigoShop {
                 CropBoard(observedAt: now, rowsSeen: board.rowsSeen, offers: board.offers,
                           endsAt: board.deadline.map { Date(timeIntervalSince1970: Double($0)) })
             })
-            reading.shelves = try ShopShelf.merged(ShopShelf.readings(at: now, seeds: display.seeds, goods: display.goods))
+            reading.shelves = try ShopShelf.merged(ShopShelf.readings(at: now, seeds: display.seeds, goods: display.goods,
+                seedEnd: display.seedEnd.map { Date(timeIntervalSince1970: Double($0)) },
+                goodsEnd: display.goodsEnd.map { Date(timeIntervalSince1970: Double($0)) }))
             return reading
         }
     }

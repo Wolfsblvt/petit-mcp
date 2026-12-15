@@ -590,7 +590,7 @@ public struct LocalPlanetSession: Sendable {
         ] : []
         let shopTools = scope == .personal && homeShop != nil ? [
             Tool(name: "get_shop_stock_changes", title: "Which seeds and goods changed?",
-                 description: "Read the two most recent saved displays of each home shelf. Compare listings by item ID, without assuming quantity or current availability.",
+                 description: "Read seed and goods shelf refresh times and compare the two most recent displays by item ID. Quantities and current availability are unknown.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "get_crop_price_history", title: "Compare saved home prices",
                  description: "Compare dated home bids by grade. Try minimum_unit_bid against confirmed periods on this page without saving a watch. Defaults to 14 displays, oldest first. Use the first timestamp as before for an earlier page.",
@@ -860,7 +860,11 @@ public struct LocalPlanetSession: Sendable {
             case "get_shop_stock_changes":
                 guard let homeShop else { throw MCPError.invalidParams("Open a home shop reading first.") }
                 let prefix = sampleDate == nil ? "" : "Sample shelves.\n"
-                answer = prefix + homeShop.shopShelves.map(\.report).joined(separator: "\n\n") + "\n" + HomeShopReading.stockCoverage
+                let shelves = homeShop.shopShelves
+                answer = prefix + shelves.map { $0.report(at: priceTime) }.joined(separator: "\n\n") + "\n" + HomeShopReading.stockCoverage
+                if sampleDate == nil {
+                    priceChange = shelves.flatMap { [$0.observedAt, $0.endsAt] }.compactMap { $0 }.filter { $0 > priceTime }.min()
+                }
             case "get_home_crop_bids":
                 guard let homeShop else { throw MCPError.invalidParams("Open a home shop reading first.") }
                 let arguments = request.arguments ?? [:]

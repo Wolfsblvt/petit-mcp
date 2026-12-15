@@ -81,6 +81,34 @@ final class HomeShopTests: XCTestCase {
         XCTAssertNil(forgotten)
     }
 
+    func testDuplicateStockHistoryKeepsIndependentShelfTimersAcrossReimport() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let journal = HomeShopJournal(file: directory.appendingPathComponent("shop.json"))
+        var current = shop(1, crops: [])
+        let items = [["id": "41", "name": "Wheat Seeds"]]
+        current["facts"] = ["crops": [], "crop_refresh_end_unix": 1797076800,
+                            "seeds": items, "goods": [], "seed_refresh_end_unix": "1797073200",
+                            "goods_refresh_end_unix": 1797080400] as [String: Any]
+        let history: [String: Any] = ["section": "seeds", "items": items, "observed_at": try XCTUnwrap(current["observed_at"])]
+        let data = try JSONSerialization.data(withJSONObject: [
+            "format": "petit-readings-v4", "markets": ["shop": current], "home_stock_history": [history]
+        ])
+        let imported = try await journal.importReading(data)
+        let repeated = try await journal.importReading(data)
+        XCTAssertEqual(imported, repeated)
+        let change = Date(timeIntervalSince1970: 1797073200)
+        let shelves = repeated.shopShelves
+        XCTAssertEqual(shelves.first?.endsAt, change)
+        XCTAssertEqual(shelves.first?.period(at: change), "Shelf period ended")
+        XCTAssertEqual(shelves.last?.period(at: change), "Within recorded shelf period")
+        XCTAssertEqual(shelves.last?.endsAt?.timeIntervalSince1970, 1797080400)
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), homeShop: repeated)
+        let answer = try await session.answer("get_shop_stock_changes")
+        XCTAssertTrue(answer.contains(change.ISO8601Format()), answer)
+        await session.close()
+    }
+
     func testShelfDatesAndPersonalChatAcrossImportAndClear() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

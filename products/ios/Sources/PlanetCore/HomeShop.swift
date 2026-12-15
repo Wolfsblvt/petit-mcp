@@ -141,7 +141,9 @@ public actor HomeShopJournal {
         var shelves = try (packet.home_stock_history ?? []).map { try $0.reading() }
         if let shop = packet.markets?.shop, shop.source == "Starmigo", shop.kind == "shop",
            let date = PlanetReading.instant(shop.observed_at) {
-            shelves += ShopShelf.readings(at: date, seeds: shop.facts.seeds, goods: shop.facts.goods)
+            shelves += ShopShelf.readings(at: date, seeds: shop.facts.seeds, goods: shop.facts.goods,
+                                          seedEnd: shop.facts.seed_refresh_end_unix?.deadline,
+                                          goodsEnd: shop.facts.goods_refresh_end_unix?.deadline)
         }
         latest.shelves = try ShopShelf.merged(shelves)
         return latest
@@ -217,6 +219,8 @@ private struct Shop: Decodable {
         let seeds: [ShopShelf.Item]?
         let goods: [ShopShelf.Item]?
         let crop_refresh_end_unix: Identifier?
+        let seed_refresh_end_unix: Identifier?
+        let goods_refresh_end_unix: Identifier?
     }
     struct Crop: Decodable { let id: Identifier?; let name: String?; let unit_price: Int? }
     struct Identifier: Decodable {

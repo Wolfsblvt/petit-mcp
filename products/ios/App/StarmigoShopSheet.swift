@@ -108,6 +108,7 @@ struct StarmigoShopSheet: View {
                         ForEach(reviewed.shopShelves) { shelf in
                             if shelf.observedAt != nil {
                                 DisclosureGroup("\(shelf.id) to save (\(shelf.listed.count))") {
+                                    if let end = shelf.endsAt { LabeledContent("Shelf refresh", value: end.formatted()) }
                                     ForEach(Array(shelf.listed.enumerated()), id: \.offset) { _, item in
                                         Text(item)
                                     }
