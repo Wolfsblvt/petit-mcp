@@ -12,9 +12,17 @@ Tap **Write a page**. Add a sentence, choose pictures or do both. The title is o
 
 Search the words on the page, or switch between **All**, **Me** and **Agent**. **Open page** shows both voices. Add a correction there, change privacy or delete the page. A voice filter only changes the view. A private page still appears in your book.
 
-On-device Apple Intelligence can search saved words on the selected planet or in your personal journal. Try “Why did I move the bench?” Search supplies dates, words, corrections and picture counts. Open the page to see the picture yourself. In this version the phone’s chat model can’t see those images. Cloud chats, sample planets and the public guide session don’t receive this search tool.
+On-device Apple Intelligence can search saved words on the selected planet or in your personal journal. Try “Why did I move the bench?” Search supplies dates, words, corrections and picture counts. Cloud chats, sample planets and the public guide session don’t receive this search tool.
 
-These pages and pictures stay on this device. Play plan and readings exports omit them. Clearing a device plan keeps personal pages. Deleting a saved planet also deletes its pages and pictures. Keep another copy of important pictures. Earlier chat messages remain separate.
+Open a page and choose **Look again or compare pictures** to see a saved view. Choose a second picture in the same journal to compare them together. On supported iOS 27 devices, **Ask Sprout on this device** sends the selected images and their page text to the local model. Try “Where did the lamp move?” Check its answer against the pictures. This is separate from text search in chat. You can compare private pictures by eye, with model access turned off.
+
+Clearing a device plan keeps personal pages. Deleting a saved planet also deletes its pages and pictures. Earlier chat messages remain separate.
+
+### Take your pages to another device
+
+Open **Back up or restore pages** in the book you want to keep. Check the page and picture counts and choose **Export this book to Files**. Keep the file somewhere private. It includes both voices, corrections, private pages and original pictures with their metadata. Anyone with the file can read it. Play plan and readings exports omit journal pages.
+
+On the other device, open the personal book or the same planet and region. If you have both a Planet Card and an imported copy, check which book you opened. Choose **Back up or restore pages → Choose a journal backup**. Review the list before choosing **Add new pages to this book**. Restore checks the archive and pictures, skips duplicates and keeps your current version of a changed page. A deleted page counts as new and may return with its old privacy setting. Keep the original until you’ve opened the restored pages and pictures.
 
 ## Try a first visit offline
 

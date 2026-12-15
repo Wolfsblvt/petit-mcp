@@ -223,7 +223,7 @@ struct GoalSummary: View {
     }
 }
 
-private struct PlayPlanDocument: FileDocument {
+struct JournalJSONDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.json] }
     let data: Data
     init(data: Data) { self.data = data }
@@ -250,7 +250,7 @@ private struct PlayPlanFiles: View {
     let scope: PlayGoalScope
     let readings: [PlanetReading]
     let didRestore: (PlayGoals) -> Void
-    @State private var document: PlayPlanDocument?
+    @State private var document: JournalJSONDocument?
     @State private var filename = ""
     @State private var exporting = false
     @State private var busy = false
@@ -383,7 +383,7 @@ private struct PlayPlanFiles: View {
 
     private func showExporter(_ data: Data, name: String, date: Date) {
         message = nil
-        document = PlayPlanDocument(data: data)
+        document = JournalJSONDocument(data: data)
         filename = name + " " + date.ISO8601Format().replacingOccurrences(of: ":", with: "-")
         exporting = true
     }

@@ -5,6 +5,59 @@ import PlanetTools
 
 final class MemoryBookTests: XCTestCase {
     @MainActor
+    func testPrivateBackupIntoAnotherInstallationKeepsCorrectionsAndNeverReplacesLocalEdits() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let role = PlanetReading.Role(uid: "42", server: "garden")
+        let source = PlayGoalScope(journalID: UUID(), role: role)
+        let target = PlayGoalScope(journalID: UUID(), role: role)
+        let book = MemoryBook(directory: directory)
+        let copy = MemoryBook(directory: directory.appendingPathComponent("second-installation"))
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let first = try await book.save(id: UUID(), in: source, agentNote: "Wait for winter", pictures: [png])
+        let second = try await book.save(id: UUID(), in: source, playerText: "My bridge", pictures: [png])
+        let privatePage = try await book.revise(second, in: source, correction: "My pier", allowsRecall: false)
+        let reviewed = try await book.pages(in: source)
+        let backup = try await book.backup(in: source, matching: reviewed)
+        do {
+            _ = try await copy.preview(backup, in: .personal)
+            XCTFail("Planet archive opened in personal book")
+        } catch MemoryBook.ArchiveProblem.wrongBook {}
+        var damaged = try XCTUnwrap(JSONSerialization.jsonObject(with: backup) as? [String: Any])
+        damaged["pictures"] = [String: String]()
+        let missing = try JSONSerialization.data(withJSONObject: damaged)
+        do {
+            _ = try await copy.preview(missing, in: target)
+            XCTFail("Missing picture was silently accepted")
+        } catch MemoryBook.ArchiveProblem.missingPicture {}
+        let preview = try await copy.preview(backup, in: target)
+        XCTAssertEqual(preview.additions, reviewed)
+        XCTAssertEqual(preview.pictureCount, 1)
+        let empty = try await copy.pages(in: target)
+        XCTAssertTrue(empty.isEmpty)
+        try await copy.restore(preview, in: target)
+        let duplicate = try await copy.preview(backup, in: target)
+        XCTAssertEqual(duplicate.duplicates, 2)
+        let visible = try await copy.recall("", in: target)
+        XCTAssertEqual(visible, [first])
+        let key = try XCTUnwrap(privatePage.pictures.first)
+        let picture = try await copy.picture(key, on: privatePage, in: target, forAssistant: false)
+        XCTAssertEqual(picture, png)
+        let changed = try await copy.revise(first, in: target, correction: "Done", allowsRecall: false)
+        do {
+            try await copy.restore(duplicate, in: target)
+            XCTFail("Accepted an outdated preview")
+        } catch MemoryBook.Problem.changed {}
+        let conflict = try await copy.preview(backup, in: target)
+        XCTAssertEqual(conflict.conflicts, [first])
+        try await copy.restore(conflict, in: target)
+        let final = try await copy.pages(in: target)
+        XCTAssertTrue(final.contains(changed))
+        let after = try await copy.recall("", in: target)
+        XCTAssertTrue(after.isEmpty)
+    }
+
+    @MainActor
     func testFreshAssistantReadsCurrentCorrectionAndLosesAccessImmediately() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

@@ -71,12 +71,7 @@ public actor MemoryBook {
         guard !words.isEmpty || !note.isEmpty || !pictures.isEmpty else { throw Problem.empty }
         var originals: [String: Data] = [:]
         let identifiers = try pictures.map { bytes in
-            guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
-                  CGImageSourceGetStatus(source) == .statusComplete,
-                  CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true,
-                    kCGImageSourceThumbnailMaxPixelSize: 64
-                  ] as CFDictionary) != nil else { throw Problem.unreadableImage }
+            try Self.validateImage(bytes)
             let key = Self.digest(bytes)
             originals[key] = bytes
             return key
@@ -135,6 +130,15 @@ public actor MemoryBook {
             try open().write([], in: scope, removing: Set(reviewed.flatMap(\.pictures)))
             revisions[scope, default: 0] += 1
         }
+    }
+
+    private static func validateImage(_ bytes: Data) throws {
+        guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
+              CGImageSourceGetStatus(source) == .statusComplete,
+              CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceThumbnailMaxPixelSize: 64
+              ] as CFDictionary) != nil else { throw Problem.unreadableImage }
     }
 
     private static func digest(_ data: Data) -> String {
@@ -216,5 +220,84 @@ public actor MemoryBook {
                 try context.save()
             }
         }
+    }
+}
+
+extension MemoryBook {
+    /// A private transfer keeps both voices, corrections, local-only choices and original image metadata.
+    private struct Archive: Codable {
+        let format: String
+        let index: Data
+        let indexSHA256: String
+        let pictures: [String: Data]
+    }
+
+    private struct Index: Codable {
+        let role: PlanetReading.Role?
+        let pages: [MemoryPage]
+    }
+
+    public enum ArchiveProblem: Error { case wrongBook, missingPicture, damagedArchive }
+
+    public struct RestorePreview: Sendable {
+        public let additions: [MemoryPage]
+        public let duplicates: Int
+        public let conflicts: [MemoryPage]
+        public var pictureCount: Int { originals.count }
+        fileprivate let scope: PlayGoalScope
+        fileprivate let reviewed: [MemoryPage]
+        fileprivate let originals: [String: Data]
+    }
+
+    /// Export the reviewed pages in this book. Do not copy the device's internal journal identifier.
+    public func backup(in scope: PlayGoalScope, matching reviewed: [MemoryPage]) throws -> Data {
+        guard !reviewed.isEmpty, try pages(in: scope) == reviewed else { throw Problem.changed }
+        let index = try JSONEncoder().encode(Index(role: scope.role, pages: reviewed))
+        var pictures: [String: Data] = [:]
+        for key in Set(reviewed.flatMap(\.pictures)) {
+            let bytes = try open().picture(key, in: scope)
+            guard Self.digest(bytes) == key else { throw Problem.damaged }
+            pictures[key] = bytes
+        }
+        let archive = Archive(format: "petit-journal-v1", index: index, indexSHA256: Self.digest(index), pictures: pictures)
+        return try JSONEncoder().encode(archive)
+    }
+
+    public func preview(from url: URL, in scope: PlayGoalScope) throws -> RestorePreview {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        return try preview(Data(contentsOf: url, options: .mappedIfSafe), in: scope)
+    }
+
+    /// No writes until the player accepts the exact destination and preview.
+    public func preview(_ data: Data, in scope: PlayGoalScope) throws -> RestorePreview {
+        let archive = try JSONDecoder().decode(Archive.self, from: data)
+        guard archive.format == "petit-journal-v1", archive.indexSHA256 == Self.digest(archive.index)
+        else { throw ArchiveProblem.damagedArchive }
+        let index = try JSONDecoder().decode(Index.self, from: archive.index)
+        guard index.role == scope.role else { throw ArchiveProblem.wrongBook }
+        guard !index.pages.isEmpty, Set(index.pages.map(\.id)).count == index.pages.count
+        else { throw ArchiveProblem.damagedArchive }
+        for key in Set(index.pages.flatMap(\.pictures)) {
+            guard let bytes = archive.pictures[key] else { throw ArchiveProblem.missingPicture }
+            guard Self.digest(bytes) == key else { throw ArchiveProblem.damagedArchive }
+            try Self.validateImage(bytes)
+        }
+        let reviewed = try pages(in: scope)
+        let current = Dictionary(uniqueKeysWithValues: reviewed.map { ($0.id, $0) })
+        let additions = index.pages.filter { current[$0.id] == nil }
+        let conflicts = index.pages.filter { current[$0.id] != nil && current[$0.id] != $0 }
+        let required = Set(additions.flatMap(\.pictures))
+        return RestorePreview(additions: additions, duplicates: index.pages.count - additions.count - conflicts.count,
+                              conflicts: conflicts, scope: scope, reviewed: reviewed,
+                              originals: archive.pictures.filter { required.contains($0.key) })
+    }
+
+    /// A second import is a no-op. A changed local copy always wins over an older archive.
+    public func restore(_ preview: RestorePreview, in scope: PlayGoalScope) throws {
+        guard preview.scope == scope, try pages(in: scope) == preview.reviewed else { throw Problem.changed }
+        guard !preview.additions.isEmpty else { return }
+        let merged = (preview.reviewed + preview.additions).sorted { $0.date > $1.date }
+        try open().write(merged, in: scope, adding: preview.originals)
     }
 }
