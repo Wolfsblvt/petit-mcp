@@ -390,6 +390,11 @@
       if (!route) return;
       // Each list uses one home reading and one board reading, which can be from different days.
       const first = plan.seeds[0];
+      for (const [label, reading] of [["Home seed shelf", first.home], ["Seed board", first.board]]) {
+        if (reading?.period_expired) area.append(element("p", label + " expired. Refresh the market to check again."));
+        else if (reading?.period_ends_unix) area.append(element("p", label + " refreshes · " +
+          seenAt(new Date(reading.period_ends_unix * 1000)), "source"));
+      }
       if (route.check_home.length) {
         area.append(element("p", "At home · " + route.check_home.join(", ")),
           element("p", "Seen at home · " + seenAt(first.home?.observed_at), "source"));

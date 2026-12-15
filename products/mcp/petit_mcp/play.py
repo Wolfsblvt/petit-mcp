@@ -2282,6 +2282,9 @@ def show_seed_trip(result: dict, planet: PlanetRole | None) -> None:
         print(f"  {mixed['estimated_total_dough']} Dough total | {mixed['estimated_remaining_dough']} left")
         print("Route for the original list")
     route = result["suggested_route"]
+    for key, title in (("home", "Home seed shelf"), ("board", "Seed board")):
+        if result["seeds"][0][key].get("period_expired"):
+            print(f"{title} expired. Refresh the market to check again.")
     if route["check_home"]:
         print("Check home first | " + ", ".join(map(plain, route["check_home"])))
     for number, stop in enumerate(route["visits"], 1):

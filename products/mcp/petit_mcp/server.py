@@ -26,7 +26,8 @@ from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, Harv
 from .collection import (REPORT_PAGE_SIZE, Category, CollectionEntry, CollectionPage, EntryNames, EntryState,
                          CollectionAdditions, Name, Note, PlayerNames, ReportOffset, recent_reports, target_suggestion)
 from .ingredients import BagCounts, BagSource, ItemCount, ItemId, PlanetRole, PlanetUid, Region, compare_stock, observation_time, plan_from_records
-from .market import SaleTravel, crop_quotes, include_price_watches, latest_market, saved_market, stock_matches, unix_seconds, watch_result
+from .market import (SaleTravel, comparison_deadline, crop_quotes, include_price_watches, latest_market,
+                     period, saved_market, stock_matches, unix_seconds, watch_result)
 from .goal_edits import GoalEdits
 from .planning import Minutes, PlayPreferences, PrivatePlayPlan, choose_planet_move, find_goals, is_open_goal, plan_goals, session_settings
 from .progress import CollectionFocus, ReadingSource, collection_progress, collection_suggestion
@@ -602,8 +603,16 @@ def delete_goal(id: GoalId) -> dict[str, Any]:
 
 @mcp.tool(annotations=READ_LOCAL)
 def get_market_observation(kind: Literal["shop", "crop_list", "seed_list"] = "shop") -> dict:
-    """Read a saved first-party Starmigo observation and its age. Use petit-connect to refresh."""
-    return saved_market(private_dir(), kind, journal().imported_market(kind))
+    """Read one dated Starmigo view. Check its own periods before using prices or visit codes.
+    A board is one displayed result set. Use refresh_player_data for current market answers."""
+    view = saved_market(private_dir(), kind, journal().imported_market(kind))
+    if kind == "shop":
+        periods = {key: data for key in ("crops", "seeds", "goods") if (data := period(view, key))}
+        if periods:
+            view["periods"] = periods
+    else:
+        view.update(period(view, "entries"))
+    return view
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -742,6 +751,10 @@ def find_crop_buyers(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
         return {"status": "needs_joint_refresh", "action": "Refresh the shop and crop board in one connector session."}
     if shop.get("crop_period_expired") is not False:
         return {"status": "needs_fresh_prices", "observed_at": shop["observed_at"]}
+    display = period(board, "entries")
+    if display.get("period_expired"):
+        return {"status": "needs_fresh_prices", "observed_at": board["observed_at"], "board_display": display,
+                "action": "Refresh the expired crop board and shop together."}
     quotes = crop_quotes(shop, board, crop)
     if "board_bids" not in quotes:
         return quotes
@@ -758,6 +771,7 @@ def find_crop_buyers(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
     return {"status": quotes["status"], "source": "Starmigo Greenmarket", "crop": quotes["crop"],
             "item_id": quotes["item_id"], "quantity": quantity,
             "board_compared": quotes["board_compared"],
+            **({"board_display": display} if display else {}),
             "home_unit_bid": home, "home_proceeds": home * quantity if home is not None else None,
             "alternatives": [offer(row) for row in best[:limit]],
             "best_with_visit_code": offer(reachable) if reachable else None,
@@ -765,6 +779,7 @@ def find_crop_buyers(crop: str, quantity: Annotated[int, Field(ge=1)] = 1,
             "conflicting_visit_bids": quotes["conflicting_visit_bids"], "observed_at": board["observed_at"],
             "conflicting_home_bids": quotes.get("conflicting_home_bids", []),
             "home_observed_at": shop["observed_at"], "home_period_ends_unix": unix_seconds(shop["facts"]["crop_refresh_end_unix"]),
+            "period_ends_unix": comparison_deadline(shop, board),
             "coverage": "Matching current listings. Conflicting or incomplete prices for one crop and buyer need confirmation. "
                         "Check availability before visiting."}
 
@@ -979,7 +994,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
         suggestions.insert(0, {"action": action,
                                "source": "Starmigo Greenmarket", "reason": reason,
                                "unit_bid": offer["unit_bid"], "visit_code": offer["visit_code"],
-                               "expires_unix": comparison["home_period_ends_unix"],
+                               "expires_unix": comparison["period_ends_unix"],
                                "observed_at": comparison["observed_at"], "rows_examined": comparison["board_rows_seen"]})
     elif comparison.get("conflicting_visit_bids"):
         suggestions.append({"action": f"Confirm the listed price for {comparison['crop']} before travelling.",
@@ -994,8 +1009,12 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
             "reason": reason, "source": "Starmigo Greenmarket", "sell_at": "home",
             "unit_bid": comparison["home_unit_bid"], "proceeds": comparison["home_proceeds"],
             "observed_at": comparison["home_observed_at"], "board_observed_at": comparison["observed_at"],
-            "expires_unix": comparison["home_period_ends_unix"], "rows_examined": comparison["board_rows_seen"],
+            "expires_unix": comparison["period_ends_unix"], "rows_examined": comparison["board_rows_seen"],
         })
+    elif comparison.get("board_display", {}).get("period_expired"):
+        suggestions.insert(0, {"action": comparison["action"], "source": "Starmigo Greenmarket",
+                               "reason": "The last board listings have expired. Home prices have a separate deadline.",
+                               "observed_at": comparison["observed_at"]})
     elif seed_order is None and shop.get("crop_period_expired") is False and shop["facts"].get("crops"):
         suggestions.append({"action": "Compare today's crop bids with the harvest you have.",
                             "source": "Starmigo shop", "reason": "The observed crop period is still open.",

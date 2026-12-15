@@ -145,7 +145,7 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
                                         saved.add("selected_roster")
                                     changed.set()
                         return
-                    record = observation(kind, await response.json())
+                    record = observation(kind, await response.json(), request_url=response.url)
                     if record is None:
                         return
                     record["visit"] = visit

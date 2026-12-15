@@ -35,7 +35,18 @@ class SeedListing(ShopItem):
     stale_period: StrictBool | None = None
 
 
-class SubmittedSeedBoard(BaseModel):
+class BoardDisplay(BaseModel):
+    """Timing and numeric filter metadata for this displayed result set."""
+
+    board_refresh_end_unix: Count | None = None
+    filter_item_id: Annotated[str, Field(pattern=r"^[0-9]+$")] | None = None
+    reported_page_size: Count | None = None
+
+    def display_facts(self) -> dict:
+        return self.model_dump(include=set(BoardDisplay.model_fields), exclude_none=True)
+
+
+class SubmittedSeedBoard(BoardDisplay):
     """Only the seed listings the player selected, including codes displayed on those listings."""
 
     label: ShopLabel
@@ -44,10 +55,10 @@ class SubmittedSeedBoard(BaseModel):
 
     def shopping_input(self) -> dict:
         return {"observed_at": self.board_observed_at.isoformat(),
-                "facts": {"entries": [row.model_dump(exclude_none=True) for row in self.listings]}}
+                "facts": {**self.display_facts(), "entries": [row.model_dump(exclude_none=True) for row in self.listings]}}
 
 
-class SubmittedBoard(BaseModel):
+class SubmittedBoard(BoardDisplay):
     """A player's paired home bids and displayed Greenmarket Board, under a private shop label."""
 
     label: ShopLabel
@@ -66,11 +77,13 @@ class SubmittedBoard(BaseModel):
                 "crop_period_expired": not current, "facts": {"crop_refresh_end_unix": self.crop_refresh_end_unix,
                 "crops": [row.model_dump() for row in self.home_bids] if self.home_bids is not None else None}}
         board = {"visit": self.label, "observed_at": self.board_observed_at.isoformat(),
-                 "facts": {"entries": [row.model_dump() for row in self.listings]}}
+                 "facts": {**self.display_facts(), "entries": [row.model_dump() for row in self.listings]}}
         return shop, board
 
 
 class ShopFacts(BaseModel):
+    seed_refresh_end_unix: Count | None = None
+    goods_refresh_end_unix: Count | None = None
     crops: list[CropBid] | None = Field(default=None, max_length=1000)
     seeds: list[ShopItem] | None = Field(default=None, max_length=1000)
     goods: list[ShopItem] | None = Field(default=None, max_length=1000)

@@ -228,7 +228,12 @@ class CollectorJourney(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ShareError):
             paired_board("garden", home, {**board, "visit": "other"})
 
+        board["facts"].update(board_refresh_end_unix=4102444800, reported_page_size=10, filter_item_id="13")
         selected = paired_board("garden", home, board)
+        _, listings = selected.sale_inputs()
+        self.assertEqual(listings["facts"]["filter_item_id"], "13")
+        self.assertEqual(listings["facts"]["board_refresh_end_unix"], 4102444800)
+        self.assertNotIn("owner", listings["facts"]["entries"][0])
         mine = {"workspace_id": "a" * 64, "write_allowed": True}
         login = CollectorLogin(self.database, RESOURCE, self.vault)
         login.approve_display(mine["workspace_id"], "garden")
@@ -251,7 +256,12 @@ class CollectorJourney(unittest.IsolatedAsyncioTestCase):
         display = {"source": "Starmigo", "kind": "seed_list", "observed_at": CARD["observed_at"],
                    "facts": {"entries": [{"name": "Wheat Seeds", "id": 13, "visit_code": "seed-fixture",
                                           "stale_period": False, "seller": "unshared", "unit_price": 88}]}}
+        display["facts"].update(board_refresh_end_unix=1, reported_page_size=10, filter_item_id="0")
         selected = seed_board("garden", display)
+        restored = selected.shopping_input()["facts"]
+        self.assertEqual(restored["board_refresh_end_unix"], 1)
+        self.assertEqual(restored["reported_page_size"], 10)
+        self.assertEqual(restored["filter_item_id"], "0")
         workspace = {"workspace_id": "a" * 64, "write_allowed": True}
         login = CollectorLogin(self.database, RESOURCE, self.vault)
         for key in ("garden", "board:garden"):

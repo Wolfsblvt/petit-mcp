@@ -20,7 +20,7 @@ from .connect import refresh_once
 from .market import latest_market
 from .collector_metadata import client_metadata, document
 from .share_auth import BrowserConsent, CollectorLogin, CollectorOAuth
-from .submitted import Role, SubmittedBoard, SubmittedCard, SubmittedRoster, SubmittedSeedBoard, SubmittedShop
+from .submitted import BoardDisplay, Role, SubmittedBoard, SubmittedCard, SubmittedRoster, SubmittedSeedBoard, SubmittedShop
 
 Reading = SubmittedCard | SubmittedRoster | SubmittedShop | SubmittedBoard | SubmittedSeedBoard
 
@@ -115,6 +115,7 @@ def paired_board(label: str, shop: dict | None, board: dict | None) -> Submitted
             or shop.get("kind") != "shop" or board.get("kind") != "crop_list"):
         raise RefreshError("selected_reading_unavailable")
     return SubmittedBoard(label=label, home_observed_at=shop["observed_at"], board_observed_at=board["observed_at"],
+                          **BoardDisplay.model_validate(board["facts"]).display_facts(),
                           crop_refresh_end_unix=shop["facts"].get("crop_refresh_end_unix"),
                           home_bids=shop["facts"].get("crops"), listings=board["facts"]["entries"])
 
@@ -122,7 +123,8 @@ def paired_board(label: str, shop: dict | None, board: dict | None) -> Submitted
 def seed_board(label: str, row: dict | None) -> SubmittedSeedBoard:
     if not row or row.get("source") != "Starmigo" or row.get("kind") != "seed_list" or not isinstance((row.get("facts") or {}).get("entries"), list):
         raise RefreshError("selected_reading_unavailable")
-    return SubmittedSeedBoard(label=label, board_observed_at=row["observed_at"], listings=row["facts"]["entries"])
+    return SubmittedSeedBoard(label=label, board_observed_at=row["observed_at"], listings=row["facts"]["entries"],
+                              **BoardDisplay.model_validate(row["facts"]).display_facts())
 
 
 async def fresh_reading(directory: Path, selected: Reading) -> Reading:

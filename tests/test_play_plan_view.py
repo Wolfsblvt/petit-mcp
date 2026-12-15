@@ -2614,6 +2614,14 @@ async def browser_specimen():
 
                     trip = {"crops": {"Wheat": 5, "Other": 2}, "shop_label": "orchard", "available_dough": 8}
                     await deliver(method="ui/notifications/tool-input", params={"arguments": trip})
+                    board["facts"]["board_refresh_end_unix"] = 1
+                    shelf["facts"]["seed_refresh_end_unix"] = 4102444800
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": await estimate(trip)})
+                    await frame.get_by_text("Seed board expired. Refresh the market to check again.").wait_for()
+                    await frame.get_by_text("Home seed shelf refreshes", exact=False).wait_for()
+                    assert "Garden" not in await frame.locator("#card").inner_text()
+                    board["facts"].pop("board_refresh_end_unix")
+                    shelf["facts"].pop("seed_refresh_end_unix")
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": await estimate(trip)})
                     await frame.get_by_text("At least 10 Dough · some prices unknown").wait_for()
                     card = frame.locator("#card")

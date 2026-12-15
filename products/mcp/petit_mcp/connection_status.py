@@ -9,7 +9,7 @@ import socket
 from . import checkin
 from .connect import CARD_LOGIN_ACTION
 from .journal import Journal
-from .market import saved_market
+from .market import period, saved_market
 
 REFRESH_SOCKET = "refresh.sock"
 
@@ -39,7 +39,11 @@ def connection_status(directory: Path) -> dict:
         if kind == "shop":
             market[kind]["crop_period_expired"] = view.get("crop_period_expired")
             shop_visit = view.get("visit")
+            for section in ("seeds", "goods"):
+                if timing := period(view, section):
+                    market[kind][section] = timing
         else:
+            market[kind].update(period(view, "entries"))
             market[kind]["same_visit_as_shop"] = bool(shop_visit) and shop_visit == view.get("visit")
     web = saved_check_in(book)
     readings = bool(cards) or web is not None or any(row["status"] == "saved_observation" for row in market.values())

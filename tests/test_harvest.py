@@ -30,6 +30,20 @@ class HarvestSales(unittest.TestCase):
     def plan(self, *stacks):
         return harvest_sale(self.shop, self.board, [HarvestStack(crop=k, quantity=v) for k, v in stacks], 5)
 
+    def test_board_expiry_keeps_home_available_and_outdated_buyers_out_of_alerts(self):
+        self.shop["facts"]["crop_refresh_end_unix"] = 4102444800
+        self.board["facts"].update(board_refresh_end_unix=4102444700, filter_item_id="1")
+        self.assertEqual(self.plan(("Wheat", 2))["period_ends_unix"], 4102444700)
+        self.board["facts"]["board_refresh_end_unix"] = 1
+        self.assertEqual(self.plan(("Wheat", 2))["status"], "needs_fresh_prices")
+        watch = watch_result({"crop": "Wheat", "minimum_unit_bid": 6}, self.shop, self.board)
+        self.assertEqual(watch["location"], "home")
+        self.assertFalse(watch["board_compared"])
+        with patch("petit_mcp.server.get_market_observation", side_effect=[self.shop, self.board]):
+            self.assertEqual(server.find_crop_buyers("Wheat")["status"], "needs_fresh_prices")
+        alone = harvest_sale(self.shop, self.board, [HarvestStack(crop="Wheat", quantity=2)], 1, travel=SaleTravel(home_only=True))
+        self.assertEqual(alone["home"]["total_proceeds"], 10)
+
     def test_home_and_skipped_buyers_apply_to_sales_and_watches_without_changing_the_board(self):
         stacks = [HarvestStack(crop="Wheat", quantity=6)]
         watch = {"crop": "Wheat", "minimum_unit_bid": 6}

@@ -9,6 +9,19 @@ from petit_mcp import play, seed_shopping
 
 
 class SeedShopping(unittest.IsolatedAsyncioTestCase):
+    async def test_expired_shelf_does_not_hide_a_current_board_or_send_a_player_to_an_old_code(self):
+        shelf = {"facts": {"seed_refresh_end_unix": 1, "seeds": [{"name": "Mint"}]}}
+        board = {"facts": {"board_refresh_end_unix": 4102444800, "entries": [
+            {"name": "Mint", "visit_code": "Hill", "stale_period": False}]}}
+        with patch("petit_mcp.catalogue.fetch", return_value={"status": "rate_limited"}):
+            plan = await seed_shopping.plan({"Mint": 1}, shelf, board, "eng")
+            self.assertEqual(plan["suggested_route"]["visits"][0]["visit_code"], "Hill")
+            self.assertEqual(plan["seeds"][0]["home"]["status"], "period_expired")
+            board["facts"]["board_refresh_end_unix"] = 1
+            plan = await seed_shopping.plan({"Mint": 1}, shelf, board, "eng")
+            self.assertEqual(plan["suggested_route"]["unlocated"], ["Mint"])
+            self.assertEqual(plan["listed_stops"], [])
+
     async def test_single_changes_keep_other_seeds_and_respect_their_limits(self):
         rows = [{"crop": {"eng": name}, "seed_price": price, "limit": limit} for name, price, limit in
                 [("Wheat", 2, 4), ("Rice", 3, 5), ("Mint", 0, 1)]]

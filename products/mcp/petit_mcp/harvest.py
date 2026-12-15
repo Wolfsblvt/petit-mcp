@@ -6,7 +6,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from .market import SaleTravel, crop_quotes, unix_seconds
+from .market import SaleTravel, comparison_deadline, crop_quotes, period
 from . import catalogue, crop_prices, recipes, visits
 
 
@@ -314,6 +314,10 @@ def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: in
     """A buyer trip needs a paired board. Staying home only requires a fresh shop."""
     if not travel.home_only and (not shop.get("visit") or shop["visit"] != board.get("visit")):
         return {"status": "needs_joint_refresh", "action": "Refresh the shop and crop board in one connector session."}
+    display = {} if travel.home_only else period(board, "entries")
+    if display.get("period_expired"):
+        return {"status": "needs_fresh_prices", "observed_at": board["observed_at"], "board_display": display,
+                "action": "Refresh the expired crop board and shop together or compare home only."}
     if shop.get("crop_period_expired") is not False:
         return {"status": "needs_fresh_prices", "observed_at": shop.get("observed_at"),
                 **({"action": "Refresh your home shop before selling."} if travel.home_only else {})}
@@ -357,7 +361,8 @@ def harvest_sale(shop: dict, board: dict, harvest: list[HarvestStack], limit: in
             "complete_trip_count": len(complete), "partial_trip_count": len(partial),
             "source": "Starmigo Greenmarket", "home_observed_at": shop["observed_at"],
             "board_observed_at": None if travel.home_only else board["observed_at"],
-            "period_ends_unix": unix_seconds(shop["facts"]["crop_refresh_end_unix"]),
+            "period_ends_unix": comparison_deadline(shop, {} if travel.home_only else board),
+            **({"board_display": display} if display else {}),
             "board_rows_seen": 0 if travel.home_only else len(board["facts"]["entries"]),
             "coverage": "Only home bids for this comparison." if travel.home_only else
                         "Sell at home and visit at most one eligible buyer. Only the displayed board is covered. "

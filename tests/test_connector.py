@@ -21,6 +21,24 @@ from petit_mcp import checkin
 
 
 class MarketTests(unittest.TestCase):
+    def test_display_filters_and_independent_shelf_deadlines(self):
+        from petit_mcp.market import stock_matches
+        url = f"https://{API_HOST}{API_PREFIX}/market/list?type=seed&filter_item_id=0&ignored=private"
+        row = {"item": {"name": "Mint", "item_id": 7}, "stale_period": False, "visit_code": "Old"}
+        board = observation("seed_list", {"retcode": 0, "data": {"entries": [row, row],
+            "cur_refresh_end_time": "1", "page_size": 1}}, request_url=url)
+        self.assertNotIn("private", json.dumps(board))
+        found = stock_matches(board, "entries", "mint", 5)
+        self.assertEqual((found["rows_seen"], found["reported_page_size"], found["filter_item_id"]), (2, 1, "0"))
+        self.assertEqual(found["status"], "period_expired")
+        self.assertEqual(found["matches"], [])
+        self.assertNotIn("Old", json.dumps(found))
+        self.assertEqual(found["previous_matches"][0]["id"], 7)
+        shop = observation("shop", {"retcode": 0, "data": {"seeds": [], "goods": [],
+            "seed_countdown": {"refresh_end_time": "4102444800"}, "goods_countdown": {"refresh_end_time": 1}}})
+        self.assertFalse(stock_matches(shop, "seeds", "mint", 5)["period_expired"])
+        self.assertTrue(stock_matches(shop, "goods", "mint", 5)["period_expired"])
+
     def test_missing_and_explicitly_empty_are_distinct(self):
         record = observation("shop", {"retcode": 0, "data": {"goods": []}})
         self.assertEqual(record["facts"]["goods"], [])
@@ -187,18 +205,19 @@ async def browser_specimen():
                 document.body.append(button);
             }}, 500));
             async function openBoard() {{
-                await fetch('{board_api}?type=crop');
+                await fetch('{board_api}?type=crop&filter_item_id=41');
                 await new Promise(resolve => setTimeout(resolve, 600));
-                await fetch('{board_api}?type=seed');
+                await fetch('{board_api}?type=seed&filter_item_id=0');
             }}
         </script>"""
         await page.route(MARKET_PAGE, lambda route: route.fulfill(body=html, content_type="text/html"))
         data = {"retcode": 0, "data": {"crops": [{"item_id": 41, "name": "Test crop", "price": 13}],
                 "seeds": [{"item_id": 72, "name": "Blue seed"}], "goods": [None], "visit_code": {"code": "private-fixture"}}}
         await page.route(api, lambda route: route.fulfill(json=data, headers={"access-control-allow-origin": "*"}))
-        for kind in ("crop", "seed"):
-            await page.route(f"{board_api}?type={kind}", lambda route: route.fulfill(
-                json={"retcode": 0, "data": {"entries": []}}, headers={"access-control-allow-origin": "*"}))
+        for kind, item_id in (("crop", 41), ("seed", 0)):
+            await page.route(f"{board_api}?type={kind}&filter_item_id={item_id}", lambda route: route.fulfill(
+                json={"retcode": 0, "data": {"entries": [], "page_size": 10, "cur_refresh_end_time": "4102444800"}},
+                headers={"access-control-allow-origin": "*"}))
 
     with tempfile.TemporaryDirectory() as root:
         path = Path(root)
@@ -222,6 +241,9 @@ async def browser_specimen():
         assert receipt["status"] == "refreshed" and receipt["last_success_at"] == receipt["finished_at"]
         fresh = {reading["kind"]: reading for reading in completed}
         assert set(fresh) == {"shop", "crop_list", "seed_list"}
+        assert fresh["crop_list"]["facts"]["filter_item_id"] == "41"
+        assert fresh["seed_list"]["facts"]["filter_item_id"] == "0"
+        assert fresh["crop_list"]["facts"]["board_refresh_end_unix"] == 4102444800
         assert fresh["shop"]["facts"]["crops"][0]["unit_price"] == 13
         content = (path / "shop.json").read_text(encoding="utf-8")
         assert "private-fixture" not in content

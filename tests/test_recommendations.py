@@ -498,6 +498,20 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(find_shop_stock("14")["seed_board"], result["seed_board"])
         self.assertEqual(find_shop_stock("honey")["home_seeds"]["matching_rows"], 0)
 
+    async def test_buyer_advice_uses_the_earlier_deadline_and_explains_expired_listings(self):
+        self.market()
+        board = {"source": "Starmigo", "observed_at": "2026-01-02T00:00:00+00:00", "visit": "single-read",
+                 "kind": "crop_list", "facts": {"board_refresh_end_unix": 4102444700, "entries": [
+                     {"id": 14, "name": "Test crop", "unit_price": 17, "stale_period": False, "visit_code": "Garden"}]}}
+        save(self.root / "crop_list.json", board)
+        planned = await what_should_i_do_next(crop="Test crop", quantity=3)
+        self.assertEqual(planned["recommendations"][0]["expires_unix"], 4102444700)
+        board["facts"]["board_refresh_end_unix"] = 1
+        save(self.root / "crop_list.json", board)
+        planned = await what_should_i_do_next(crop="Test crop", quantity=3)
+        self.assertIn("expired", planned["recommendations"][0]["action"])
+        self.assertNotIn("Garden", str(planned["recommendations"]))
+
     async def test_board_can_supply_the_only_bid_without_inventing_home_savings(self):
         self.market()
         board = {"source": "Starmigo", "observed_at": "2026-01-02T00:00:00+00:00", "visit": "single-read",

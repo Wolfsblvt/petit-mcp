@@ -38,7 +38,8 @@ class SaleTravel:
 def crop_quotes(shop: dict, board: dict, crop: str, travel: SaleTravel = SaleTravel()) -> dict:
     """Resolve the requested item before comparing home and same-visit board quotes."""
     home = shop.get("facts", {}).get("crops") or []
-    joint = bool(shop.get("visit")) and shop["visit"] == board.get("visit")
+    joint = (bool(shop.get("visit")) and shop["visit"] == board.get("visit")
+             and not period(board, "entries").get("period_expired"))
     listings = board.get("facts", {}).get("entries", []) if joint else []
     active = [r for r in listings if r.get("stale_period") is False]
     key = crop.strip().casefold()
@@ -112,6 +113,8 @@ def watch_result(watch: dict, shop: dict, board: dict, travel: SaleTravel = Sale
                       observed_at=board["observed_at"])
     result["unit_bid"] = price
     result["period_ends_unix"] = unix_seconds(shop["facts"]["crop_refresh_end_unix"])
+    if result["location"] == "board":
+        result["period_ends_unix"] = comparison_deadline(shop, board)
     if price >= watch["minimum_unit_bid"]:
         if result["location"] == "board":
             home = quotes["home_unit_bid"]
@@ -225,12 +228,35 @@ def unix_seconds(value: Any) -> int | None:
     return value if type(value) is int and value > 0 else None
 
 
+def period(record: dict, section: str) -> dict:
+    """Keep the deadline of each shelf and board independent. Older displays may lack one."""
+    facts = record.get("facts") or {}
+    source = {"entries": "board", "seeds": "seed", "goods": "goods", "crops": "crop"}[section]
+    deadline = unix_seconds(facts.get(f"{source}_refresh_end_unix"))
+    result = {}
+    if deadline:
+        result.update(period_ends_unix=deadline, period_expired=datetime.now(UTC).timestamp() >= deadline)
+    if section == "entries":
+        for field in ("filter_item_id", "reported_page_size"):
+            if facts.get(field) is not None:
+                result[field] = facts[field]
+    return result
+
+
+def comparison_deadline(shop: dict, board: dict) -> int | None:
+    """A comparison stops being current as soon as either of its prices turns over."""
+    home = unix_seconds(shop["facts"].get("crop_refresh_end_unix"))
+    away = unix_seconds(board.get("facts", {}).get("board_refresh_end_unix"))
+    return min(home, away) if home and away else home
+
+
 def stock_matches(record: dict, section: str, query: str, limit: int) -> dict:
     """Search one dated display section without borrowing freshness from crop prices."""
     rows = record.get("facts", {}).get(section)
     if not isinstance(rows, list):
         return {"status": record.get("status", "no_observation") if "facts" not in record else "section_unavailable",
                 "observed_at": record.get("observed_at")}
+    timing = period(record, section)
     matches = []
     stale = 0
     for row in rows:
@@ -242,10 +268,14 @@ def stock_matches(record: dict, section: str, query: str, limit: int) -> dict:
             stale += 1
             continue
         result = {"id": item_id, "name": name}
-        if section == "entries":
+        if section == "entries" and not timing.get("period_expired"):
             result.update(visit_code=row.get("visit_code"), stale_period=row.get("stale_period"))
         matches.append(result)
-    return {"status": "observed", "observed_at": record["observed_at"], "rows_seen": len(rows),
+    if timing.get("period_expired"):
+        return {**timing, "status": "period_expired", "observed_at": record["observed_at"],
+                "rows_seen": len(rows), "matches": [], "previous_matches": matches[:limit],
+                "action": "Refresh the market before checking this stock."}
+    return {**timing, "status": "observed", "observed_at": record["observed_at"], "rows_seen": len(rows),
             "matching_rows": len(matches), "stale_matches_excluded": stale, "matches": matches[:limit]}
 
 
@@ -269,7 +299,7 @@ def item(raw: dict, *, price: bool) -> dict:
     return result
 
 
-def observation(kind: str, envelope: Any) -> dict | None:
+def observation(kind: str, envelope: Any, *, request_url: str = "") -> dict | None:
     """Select display facts, including visit codes deliberately shared on board listings."""
     if not isinstance(envelope, dict) or envelope.get("retcode") != 0:
         return None
@@ -288,13 +318,25 @@ def observation(kind: str, envelope: Any) -> dict | None:
         countdown = data.get("crop_countdown") or {}
         facts["crop_refresh_end_unix"] = countdown.get("refresh_end_time") if isinstance(countdown, dict) else None
         facts["crop_price_from_muip"] = data.get("crop_price_from_muip")
+        for name in ("seed", "goods"):
+            timer = data.get(f"{name}_countdown")
+            if isinstance(timer, dict) and (end := unix_seconds(timer.get("refresh_end_time"))):
+                facts[f"{name}_refresh_end_unix"] = end
     elif kind in {"crop_list", "seed_list"} and isinstance(data.get("entries"), list):
         facts["entries"] = [
             {**item(row["item"], price=kind == "crop_list"), "stale_period": row.get("stale_period"),
              "visit_code": row.get("visit_code") or None}
             for row in data["entries"] if isinstance(row, dict) and isinstance(row.get("item"), dict)
         ]
-        facts["coverage"] = "One displayed result set for the selected filter."
+        if end := unix_seconds(data.get("cur_refresh_end_time")):
+            facts["board_refresh_end_unix"] = end
+        size = data.get("page_size")
+        if type(size) is int and size > 0:
+            facts["reported_page_size"] = size
+        filters = parse_qs(urlsplit(request_url).query, keep_blank_values=True).get("filter_item_id", [])
+        if len(filters) == 1 and filters[0].isascii() and filters[0].isdecimal():
+            facts["filter_item_id"] = filters[0]
+        facts["coverage"] = "One displayed result set. The reported page size is not a total listing count."
     else:
         return None
     return {"source": "Starmigo", "kind": kind, "observed_at": datetime.now(UTC).isoformat(), "facts": facts}

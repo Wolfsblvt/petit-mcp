@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from . import catalogue, farming, wallet
 from .harvest import target_move
 from .ingredients import ItemCount
+from .market import period
 
 SeedName = Annotated[str, StringConstraints(min_length=1, max_length=100)]
 ShoppingList = Annotated[dict[SeedName, Annotated[int, Field(gt=0, strict=True)]], Field(min_length=1, max_length=100)]
@@ -32,12 +33,16 @@ def sightings(record: dict, section: str, labels: set[str]) -> dict:
     if not isinstance(rows, list):
         return {"status": "section_unavailable" if "facts" in record else record.get("status", "no_observation"),
                 "observed_at": date}
+    timing = period(record, section)
+    if timing.get("period_expired"):
+        return {**timing, "status": "period_expired", "observed_at": date,
+                "action": "Refresh this market reading to locate seeds."}
     matching = [r for r in rows if isinstance(r, dict) and isinstance(r.get("name"), str)
                 and r["name"].strip().casefold() in labels]
     stale = sum(r.get("stale_period") is True for r in matching)
     current = [r for r in matching if r.get("stale_period") is not True]
     ids = sorted({str(r["id"]) for r in current if type(r.get("id")) in (str, int)})
-    result = {"observed_at": date, "matching_rows": len(current), "item_ids": ids}
+    result = {**timing, "observed_at": date, "matching_rows": len(current), "item_ids": ids}
     if len(ids) > 1:
         return {**result, "status": "ambiguous_item_ids"}
     if section == "seeds":
