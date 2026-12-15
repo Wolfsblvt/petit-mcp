@@ -39,7 +39,7 @@ If a different source supplied the latest reading, you can also compare with the
 | What you want to do | Where to go | What changes |
 | --- | --- | --- |
 | Sign in again | **Connection → Clear game website sign-ins → Clear sign-in** | Clears the app’s website data for both HoYoLAB and Starmigo. Saved readings, plans and shop history stay. |
-| Forget a previous account’s shop history | **Home crop bids → Clear shop history → Forget all displays and buyer listings** | Removes the displays, shelves and buyer list and cancels the shop reminder. Price targets and bag counts stay. |
+| Forget a previous account’s shop history | **Home crop bids → Clear shop history → Forget all displays and visit codes** | Removes the displays, shelves, buyer list and seed board and cancels the shop reminder. Price targets and bag counts stay. |
 | Remove one price target | **Home crop bids → Price watches → Stop watching** | Removes only the selected grade’s target. You can still review and remove targets without a shop display, including after restoring a plan. |
 | Remove one saved planet | **Connection → Manage saved data → Planet Cards** or **Imported planets** | Check the source, UID, server and counts before choosing **Delete this planet**. It removes the readings, rosters and plan for that planet in that journal. A copy under the other source stays. |
 | Reset the device plan | **Connection → Manage saved data → My device plan → Clear device plan** | Clears device goals, the device checklist, preferences and price watches. Planet plans, shop history and reminders stay. |

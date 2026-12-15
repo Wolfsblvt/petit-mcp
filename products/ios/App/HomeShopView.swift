@@ -107,6 +107,7 @@ struct MarketAdviceView: View {
 
 private struct ShopShelvesView: View {
     let reading: HomeShopReading
+    @State private var query = ""
 
     var body: some View {
         List {
@@ -136,6 +137,14 @@ private struct ShopShelvesView: View {
                             }
                         }
                     }
+                }
+            }
+            Section("Seed board") {
+                if let board = reading.seedBoard {
+                    TextField("Seed name or item ID", text: $query)
+                    SeedListings(board: board, query: query)
+                } else {
+                    Text("To save visit codes, open Starmigo and turn on Include seed board and listed visit codes.")
                 }
             }
             Text(HomeShopReading.stockCoverage).font(.footnote).foregroundStyle(.secondary)
@@ -267,7 +276,7 @@ struct HomeShopView: View {
                             if saved.hasOtherPrices || saved.hasOtherShelves {
                                 Button("Keep only the selected display", role: .destructive) { clear(saved, keepSelected: true) }
                             }
-                            Button("Forget all displays and buyer listings", role: .destructive) { clear(saved, keepSelected: false) }
+                            Button("Forget all displays and visit codes", role: .destructive) { clear(saved, keepSelected: false) }
                         } message: {
                             Text("Forgetting all displays also cancels the shop reminder. Your price targets and crop counts stay saved.")
                         }
@@ -285,7 +294,7 @@ struct HomeShopView: View {
                 if opening { ProgressView("Opening reading…") }
                 if let failure { Text(failure).foregroundStyle(.secondary) }
             } footer: {
-                Text("Save a display or import a readings file to keep dated home bids, seeds and goods on this device. Only the selected display keeps its buyer list. The shop has no planet ID. Clear history when switching accounts. Check availability before traveling.")
+                Text("Save a display or import a readings file to keep dated home bids, seeds and goods on this device. Only the selected display keeps buyer and seed visit codes. The shop has no planet ID. Clear history when switching accounts. Check availability before traveling.")
             }
         }
         .navigationTitle("Home crop bids")

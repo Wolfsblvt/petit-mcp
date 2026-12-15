@@ -5,7 +5,8 @@ import WebKit
 import XCTest
 
 final class StarmigoShopTests: XCTestCase {
-    @MainActor private func browser(reply: String, boardReply: String = "null", on page: URL = StarmigoShop.page) async throws -> WKWebView {
+    @MainActor private func browser(reply: String, boardReply: String = "null", seedReply: String = "null",
+                                    on page: URL = StarmigoShop.page) async throws -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         let provider = """
@@ -16,6 +17,8 @@ final class StarmigoShopTests: XCTestCase {
                     return {ok:true, status:200, json: async () => (\(reply))};
                 if (target === 'https://sg-act-public-api.hoyoverse.com/event/hyg_wet_market/market/list?type=Crop&filter_item_id=0&game_biz=hyg_global&lang=en-us')
                     return {ok:true, status:200, json: async () => (\(boardReply))};
+                if (target === 'https://sg-act-public-api.hoyoverse.com/event/hyg_wet_market/market/list?type=Seed&filter_item_id=0&game_biz=hyg_global&lang=en-us')
+                    return {ok:true, status:200, json: async () => (\(seedReply))};
                 throw new Error('Unexpected URL');
             };
             """
@@ -90,6 +93,47 @@ final class StarmigoShopTests: XCTestCase {
         let outside = try await browser(reply: "{retcode:0,data:{crops:[]}}", on: URL(string: "https://example.test/shop")!)
         do { _ = try await StarmigoShop.read(from: outside); XCTFail("Expected official event page") }
         catch StarmigoShop.Failure.wrongPage { }
+    }
+
+    @MainActor func testSeedBoardOptInReopensInPersonalChatAndExpiresIndependently() async throws {
+        let home = "{retcode:0,data:{crops:[],seeds:[{item_id:17,name:'Rice Seeds'}]}}"
+        let web = try await browser(reply: home, seedReply: """
+          {retcode:0,data:{cur_refresh_end_time:'4102444200',entries:[
+            {stale_period:false,visit_code:'Orchard',player:{name:'private-name'},item:{item_id:42,name:'Pear Seeds',price:98765}},
+            {stale_period:true,visit_code:'Old',item:{item_id:42}},
+            {visit_code:'Uncertain',item:{item_id:42}},
+            {stale_period:false,visit_code:'  ',item:{item_id:42}}
+          ]}}
+          """)
+        let plain = try await StarmigoShop.read(from: web)
+        XCTAssertNil(plain.seedBoard)
+        let display = try await StarmigoShop.read(from: web, includingSeeds: true)
+        XCTAssertNil(display.board)
+        XCTAssertEqual(display.seedBoard?.rowsSeen, 4)
+        XCTAssertEqual(display.seedBoard?.offers.map(\.code), ["Orchard"])
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("shop.json")
+        let journal = HomeShopJournal(file: file)
+        try await journal.save(display)
+        let contents = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertFalse(contents.contains("private-name"))
+        XCTAssertFalse(contents.contains("unitPrice"))
+        let reopened = try await journal.read()
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), homeShop: reopened)
+        let catalogue = try await session.catalogue()
+        let result = try await catalogue.perform("find_seed_listings", argumentsJSON: #"{"query":"pear"}"#)
+        XCTAssertTrue(result.contains("Pear Seeds [42] · listed code Orchard"), result)
+        XCTAssertTrue(result.contains("No match on this shelf."), result)
+        XCTAssertFalse(result.contains("Rice Seeds"))
+        let all = try await session.answer("find_seed_listings")
+        XCTAssertTrue(all.contains("Rice Seeds [17]"), all)
+        await session.close()
+        let expired = display.seedReport(query: "42", at: Date(timeIntervalSince1970: 4102444200))
+        XCTAssertTrue(expired.contains("Pear Seeds"))
+        XCTAssertFalse(expired.contains("Orchard"))
+        try await journal.save(plain)
+        XCTAssertFalse(try String(contentsOf: file, encoding: .utf8).contains("Orchard"))
     }
 
     @MainActor func testLiveBoardCanBeSavedWithHomeAndUsedByPersonalMCP() async throws {

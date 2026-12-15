@@ -2,11 +2,11 @@ import Foundation
 import WebKit
 
 /// Read a home crop display within the official event's current web session.
-/// A player can include the crop board's listed buyer codes in the same visit.
+/// A player can include each board's listed codes independently during the visit.
 public enum StarmigoShop {
     public static let page = URL(string: "https://act.hoyoverse.com/planet/event/e20261204market-r3pqf8/index.html?game_biz=hyg_global&lang=en-us")!
 
-    public enum Failure: Error { case wrongPage, signIn, unavailable, boardUnavailable }
+    public enum Failure: Error { case wrongPage, signIn, unavailable, boardUnavailable, seedBoardUnavailable }
 
     public static func isShopPage(_ url: URL?) -> Bool {
         guard let url else { return false }
@@ -14,7 +14,8 @@ public enum StarmigoShop {
             url.user == nil && url.password == nil && (url.port == nil || url.port == 443)
     }
 
-    @MainActor public static func read(from browser: WKWebView, includingBoard: Bool = false) async throws -> HomeShopReading {
+    @MainActor public static func read(from browser: WKWebView, includingBoard: Bool = false,
+                                       includingSeeds: Bool = false) async throws -> HomeShopReading {
         guard !browser.isLoading, isShopPage(browser.url) else { throw Failure.wrongPage }
         let script = """
             if (location.origin !== expectedOrigin || location.pathname !== expectedPath) return "wrong_page";
@@ -47,32 +48,37 @@ public enum StarmigoShop {
                 goodsEnd: deadline(envelope.data.goods_countdown?.refresh_end_time),
                 seeds: shelf(envelope.data.seeds), goods: shelf(envelope.data.goods)
             };
-            if (includingBoard) {
+            for (const type of ["Crop", "Seed"]) {
+                const seed = type === "Seed";
+                if (!(seed ? includingSeeds : includingBoard)) continue;
+                const unavailable = seed ? "seed_board_unavailable" : "board_unavailable";
                 if (location.origin !== expectedOrigin || location.pathname !== expectedPath) return "wrong_page";
                 try {
-                    const board = await fetch("https://sg-act-public-api.hoyoverse.com/event/hyg_wet_market/market/list?type=Crop&filter_item_id=0&game_biz=hyg_global&lang=en-us", options);
+                    const board = await fetch("https://sg-act-public-api.hoyoverse.com/event/hyg_wet_market/market/list?type=" + type + "&filter_item_id=0&game_biz=hyg_global&lang=en-us", options);
                     if (board.status === 401) return "sign_in";
-                    if (!board.ok) return "board_unavailable";
+                    if (!board.ok) return unavailable;
                     const listing = await board.json();
                     if (listing.retcode === -100) return "sign_in";
-                    if (listing.retcode !== 0 || !Array.isArray(listing.data?.entries)) return "board_unavailable";
+                    if (listing.retcode !== 0 || !Array.isArray(listing.data?.entries)) return unavailable;
                     const offers = [];
                     for (const row of listing.data.entries) {
-                        const id = itemID(row?.item?.item_id);
+                        const id = itemID(row?.item?.item_id)?.trim();
                         const code = typeof row?.visit_code === "string" ? row.visit_code.trim() : "";
                         if (row?.stale_period === false && id && code) {
-                            offers.push({itemID: id, code, unitPrice: price(row.item.price),
+                            offers.push({itemID: id, code, unitPrice: seed ? undefined : price(row.item.price),
                                          name: typeof row.item.name === "string" ? row.item.name.trim() : null});
                         }
                     }
-                    display.board = {rowsSeen: listing.data.entries.length, offers,
-                                     deadline: deadline(listing.data.cur_refresh_end_time)};
-                } catch { return "board_unavailable"; }
+                    display[seed ? "seedBoard" : "board"] = {
+                        rowsSeen: listing.data.entries.length, offers, deadline: deadline(listing.data.cur_refresh_end_time)
+                    };
+                } catch { return unavailable; }
             }
             return JSON.stringify(display);
             """
         let raw = try await browser.callAsyncJavaScript(script, arguments: [
-            "expectedOrigin": "https://act.hoyoverse.com", "expectedPath": page.path, "includingBoard": includingBoard
+            "expectedOrigin": "https://act.hoyoverse.com", "expectedPath": page.path,
+            "includingBoard": includingBoard, "includingSeeds": includingSeeds
         ], in: nil, contentWorld: .defaultClient)
         guard !browser.isLoading, isShopPage(browser.url) else { throw Failure.wrongPage }
         guard let value = raw as? String else { throw Failure.unavailable }
@@ -80,16 +86,18 @@ public enum StarmigoShop {
         case "wrong_page": throw Failure.wrongPage
         case "sign_in": throw Failure.signIn
         case "board_unavailable": throw Failure.boardUnavailable
+        case "seed_board_unavailable": throw Failure.seedBoardUnavailable
         case "unavailable": throw Failure.unavailable
         default:
             struct Display: Decodable {
-                struct Board: Decodable { let rowsSeen: Int; let offers: [CropBoard.Offer]; let deadline: Int? }
+                struct Board<Row: Decodable>: Decodable { let rowsSeen: Int; let offers: [Row]; let deadline: Int? }
                 let bids: [HomeShopReading.Bid]
                 let seeds: [ShopShelf.Item]?
                 let goods: [ShopShelf.Item]?
                 let deadline: Int?
                 let seedEnd, goodsEnd: Int?
-                let board: Board?
+                let board: Board<CropBoard.Offer>?
+                let seedBoard: Board<SeedBoard.Listing>?
             }
             let display = try JSONDecoder().decode(Display.self, from: Data(value.utf8))
             let now = Date()
@@ -98,6 +106,10 @@ public enum StarmigoShop {
                 CropBoard(observedAt: now, rowsSeen: board.rowsSeen, offers: board.offers,
                           endsAt: board.deadline.map { Date(timeIntervalSince1970: Double($0)) })
             })
+            if let seeds = display.seedBoard {
+                reading.seedBoard = SeedBoard(observedAt: now, rowsSeen: seeds.rowsSeen, offers: seeds.offers,
+                                              endsAt: seeds.deadline.map { Date(timeIntervalSince1970: Double($0)) })
+            }
             reading.shelves = try ShopShelf.merged(ShopShelf.readings(at: now, seeds: display.seeds, goods: display.goods,
                 seedEnd: display.seedEnd.map { Date(timeIntervalSince1970: Double($0)) },
                 goodsEnd: display.goodsEnd.map { Date(timeIntervalSince1970: Double($0)) }))

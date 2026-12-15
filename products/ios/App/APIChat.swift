@@ -105,7 +105,7 @@ private struct ProviderSetup: View {
                 Text("\(provider.rawValue) receives what you type here, this conversation’s history, tool descriptions and results. Earlier chats and drafts stay separate. Each request can incur API charges, including follow-ups after a tool runs.")
                 Toggle("Include this journal", isOn: $includeJournal)
                 if includeJournal {
-                    Text("Results can include planet IDs, login times, notes, counts and buyer codes. Changes you request are saved in this plan.")
+                    Text("Results can include planet IDs, login times, notes, counts, buyer codes and seed visit codes. Changes you request are saved in this plan.")
                 } else {
                     Text("Public guides only. The model can’t read or change your saved journal.")
                 }

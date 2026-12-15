@@ -13,6 +13,7 @@ public struct HomeShopReading: Codable, Equatable, Sendable {
     public let endsAt: Date?
     public let bids: [Bid]
     public internal(set) var board: CropBoard?
+    public internal(set) var seedBoard: SeedBoard?
     // Older single-display journals decode with no history.
     var otherPrices: [HomePrices]?
     var shelves: [ShopShelf]?
@@ -134,8 +135,9 @@ public actor HomeShopJournal {
         guard var latest = displays.max(by: { $0.observedAt < $1.observedAt }) else { throw ImportError.noCropDisplay }
         guard displays.allSatisfy({ $0.observedAt != latest.observedAt || $0 == latest }) else { throw ImportError.conflictingReadings }
         if let shop = packet.markets?.shop, try shop.display() == latest,
-           let visit = shop.visit, !visit.isEmpty, let board = packet.markets?.crop_list, board.visit == visit {
-            latest.board = board.display()
+           let visit = shop.visit, !visit.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if let board = packet.markets?.crop_list, board.visit == visit { latest.board = board.display() }
+            if let seeds = packet.markets?.seed_list, seeds.visit == visit { latest.seedBoard = seeds.seedDisplay() }
         }
         latest.otherPrices = try history(displays.map(HomePrices.init), excluding: latest.observedAt)
         var shelves = try (packet.home_stock_history ?? []).map { try $0.reading() }
@@ -154,13 +156,15 @@ private struct Packet: Decodable {
     struct Markets: Decodable {
         let shop: Shop?
         let crop_list: BoardPacket?
+        let seed_list: BoardPacket?
 
-        private enum CodingKeys: String, CodingKey { case shop, crop_list }
+        private enum CodingKeys: String, CodingKey { case shop, crop_list, seed_list }
         init(from decoder: Decoder) throws {
             let values = try decoder.container(keyedBy: CodingKeys.self)
             shop = try values.decodeIfPresent(Shop.self, forKey: .shop)
             // An unreadable optional board must leave a usable home display available.
             crop_list = try? values.decode(BoardPacket.self, forKey: .crop_list)
+            seed_list = try? values.decode(BoardPacket.self, forKey: .seed_list)
         }
     }
     let format: String
@@ -198,17 +202,32 @@ private struct BoardPacket: Decodable {
     let observed_at: String
     let facts: Facts
 
+    private func listings<T>(_ rows: [Entry], make: (String, String, String?, Int?) -> T) -> [T] {
+        rows.compactMap { row in
+            guard row.stale_period == false,
+                  let id = row.id?.text.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty,
+                  let code = row.visit_code?.trimmingCharacters(in: .whitespacesAndNewlines), !code.isEmpty else { return nil }
+            return make(id, code, row.name?.trimmingCharacters(in: .whitespacesAndNewlines), row.unit_price)
+        }
+    }
+
     func display() -> CropBoard? {
         guard source == "Starmigo", kind == "crop_list", let observed = PlanetReading.instant(observed_at),
               let entries = facts.entries else { return nil }
-        var offers: [CropBoard.Offer] = []
-        for row in entries where row.stale_period == false {
-            guard let id = row.id?.text, !id.isEmpty,
-                  let code = row.visit_code?.trimmingCharacters(in: .whitespacesAndNewlines), !code.isEmpty else { continue }
-            offers.append(.init(itemID: id, code: code, unitPrice: row.unit_price.flatMap { $0 >= 0 ? $0 : nil },
-                                name: row.name?.trimmingCharacters(in: .whitespacesAndNewlines)))
+        let offers = listings(entries) { id, code, name, price in
+            CropBoard.Offer(itemID: id, code: code, unitPrice: price.flatMap { $0 >= 0 ? $0 : nil }, name: name)
         }
         return CropBoard(observedAt: observed, rowsSeen: entries.count, offers: offers,
+                         endsAt: facts.board_refresh_end_unix?.deadline)
+    }
+
+    func seedDisplay() -> SeedBoard? {
+        guard source == "Starmigo", kind == "seed_list", let observed = PlanetReading.instant(observed_at),
+              let entries = facts.entries else { return nil }
+        let offers = listings(entries) { id, code, name, _ in
+            SeedBoard.Listing(itemID: id, code: code, name: name)
+        }
+        return SeedBoard(observedAt: observed, rowsSeen: entries.count, offers: offers,
                          endsAt: facts.board_refresh_end_unix?.deadline)
     }
 }

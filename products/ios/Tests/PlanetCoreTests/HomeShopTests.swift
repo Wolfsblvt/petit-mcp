@@ -16,6 +16,29 @@ final class HomeShopTests: XCTestCase {
         ])
     }
 
+    func testSeedImportNeedsTheSelectedShopVisitAndDoesNotBorrowADeadline() throws {
+        func read(visit: String, entries: [[String: Any]]) throws -> HomeShopReading {
+            var home = shop(1, crops: [])
+            home["visit"] = "joint"
+            let seeds: [String: Any] = [
+                "kind": "seed_list", "source": "Starmigo", "visit": visit,
+                "observed_at": "2026-12-01T12:01:00Z", "facts": ["entries": entries]
+            ]
+            let data = try JSONSerialization.data(withJSONObject: [
+                "format": "petit-readings-v4", "markets": ["shop": home, "seed_list": seeds]
+            ])
+            return try HomeShopJournal.latestDisplay(in: data)
+        }
+        let rows: [[String: Any]] = [["id": 13, "name": "Pear Seeds", "visit_code": "Vale", "stale_period": false]]
+        XCTAssertNil(try read(visit: "other", entries: rows).seedBoard)
+        XCTAssertEqual(try read(visit: "joint", entries: []).seedBoard?.rowsSeen, 0)
+        let display = try read(visit: "joint", entries: rows)
+        XCTAssertEqual(display.seedBoard?.offers.first?.itemID, "13")
+        let report = display.seedReport(query: "13", at: display.observedAt.addingTimeInterval(90))
+        XCTAssertTrue(report.contains("Pear Seeds [13]"), report)
+        XCTAssertFalse(report.contains("Vale"), report)
+    }
+
     func testReadingsFileReopensOfflineAndPersonalChatReportsPrices() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

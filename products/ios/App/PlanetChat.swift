@@ -654,7 +654,7 @@ private struct CloudConversation: View {
                         Text("Your on-device messages stay in that chat. Apple’s Private Cloud Compute receives this new conversation, tool instructions and the results used to answer you.")
                         Toggle("Include this journal", isOn: $includeJournal)
                         if includeJournal {
-                            Text("Results can include planet IDs, registration and login times, past online status, notes, counts and buyer codes. Changes you request are saved in the same journal on this phone.")
+                            Text("Results can include planet IDs, registration and login times, past online status, notes, counts, buyer codes and seed visit codes. Changes you request are saved in the same journal on this phone.")
                         } else {
                             Text("Public guides only. This chat can use what you type. It can’t read or change your saved journal.")
                         }

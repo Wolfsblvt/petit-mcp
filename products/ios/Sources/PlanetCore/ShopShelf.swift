@@ -1,5 +1,47 @@
 import Foundation
 
+/// One Starmigo seed display paired with the selected shop. Codes are absent from shelf history.
+public struct SeedBoard: Codable, Equatable, Sendable {
+    public struct Listing: Codable, Equatable, Sendable {
+        public let itemID: String
+        public let code: String
+        public let name: String?
+
+        public var label: String {
+            guard let name, !name.isEmpty else { return "Item \(itemID)" }
+            return "\(name) [\(itemID)]"
+        }
+
+        public func matches(_ query: String) -> Bool {
+            query.isEmpty || itemID == query || name?.localizedCaseInsensitiveContains(query) == true
+        }
+    }
+
+    public let observedAt: Date
+    public let rowsSeen: Int
+    public let offers: [Listing]
+    public let endsAt: Date?
+
+    public func inPeriod(at now: Date) -> Bool {
+        guard let endsAt else { return false }
+        return observedAt <= now && now < endsAt
+    }
+
+    public func report(query: String, at now: Date) -> String {
+        var lines = ["Starmigo seed board · \(observedAt.ISO8601Format()) · \(rowsSeen) rows in one display."]
+        if let endsAt { lines.append("Board refresh · " + endsAt.ISO8601Format()) }
+        let current = inPeriod(at: now)
+        if !current { lines.append("Read the seed board again before traveling. No confirmed current period.") }
+        let rows = offers.filter { $0.matches(query) }
+        if rows.isEmpty { lines.append("No matching reachable listing in this display.") }
+        for row in rows {
+            lines.append(current ? "\(row.label) · listed code \(row.code)" : row.label)
+        }
+        lines.append("Check availability in game. Prices and quantities are unknown.")
+        return lines.joined(separator: "\n")
+    }
+}
+
 /// One observed shelf. A missing section is not a reading of an empty shelf.
 struct ShopShelf: Codable, Equatable, Sendable {
     enum Section: String, Codable, CaseIterable, Sendable { case seeds, goods }
@@ -120,6 +162,24 @@ public struct ShopShelfComparison: Identifiable, Sendable {
 }
 
 extension HomeShopReading {
+    /// Keep a missing board separate from a display with no matching seeds.
+    public func seedReport(query: String, at now: Date) -> String {
+        var lines = ["Starmigo home seeds"]
+        if let shelf = shelves?.last(where: { $0.section == .seeds }), let summary = shopShelves.first {
+            lines.append(shelf.observedAt.ISO8601Format() + " · " + summary.period(at: now))
+            if let end = shelf.endsAt { lines.append("Shelf refresh · " + end.ISO8601Format()) }
+            let matches = shelf.items.filter {
+                query.isEmpty || $0.id == query || $0.name?.localizedCaseInsensitiveContains(query) == true
+            }
+            lines.append(matches.isEmpty ? "No match on this shelf." : matches.map(\.label).joined(separator: ", "))
+        } else {
+            lines.append("No saved home seed shelf.")
+        }
+        lines.append(seedBoard?.report(query: query, at: now) ??
+                     "No seed board from this shop visit. Include the seed board when reviewing the shop.")
+        return lines.joined(separator: "\n")
+    }
+
     public var shopShelves: [ShopShelfComparison] {
         ShopShelf.Section.allCases.map { ShopShelfComparison($0, readings: shelves ?? []) }
     }

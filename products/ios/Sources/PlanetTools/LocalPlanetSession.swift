@@ -589,6 +589,11 @@ public struct LocalPlanetSession: Sendable {
                  annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false))
         ] : []
         let shopTools = scope == .personal && homeShop != nil ? [
+            Tool(name: "find_seed_listings", title: "Where were seeds listed?",
+                 description: "Search the saved home shelf and visiting seed board by optional seed name or exact item ID. Listed visit codes are available only during the recorded board period. Verify stock in game.",
+                 inputSchema: ["type": "object", "additionalProperties": false,
+                               "properties": ["query": ["type": "string", "minLength": 1]]],
+                 annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "get_shop_stock_changes", title: "Which seeds and goods changed?",
                  description: "Read seed and goods shelf refresh times and compare the two most recent displays by item ID. Quantities and current availability are unknown.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
@@ -804,7 +809,7 @@ public struct LocalPlanetSession: Sendable {
                     return .text(text: report.text, annotations: nil, _meta: metadata)
                 })
             }
-            guard ["plan_play_session", "get_home_crop_bids", "check_price_watches", "change_price_watch", "compare_neighbor_rosters",
+            guard ["plan_play_session", "get_home_crop_bids", "find_seed_listings", "check_price_watches", "change_price_watch", "compare_neighbor_rosters",
                    "set_neighbor_visited", PlayGoalTools.list.name, PlayGoalTools.addTask.name, PlayGoalTools.setTask.name, PlayGoalTools.change.name].contains(request.name) || request.arguments?.isEmpty != false else {
                 throw MCPError.invalidParams("This operation uses the selected planet and takes no arguments.")
             }
@@ -856,6 +861,25 @@ public struct LocalPlanetSession: Sendable {
                     answer = "No price watch remains for \(id)."
                 } else {
                     throw MCPError.invalidParams("Set a positive minimum for a listed grade, or remove by ID without a minimum.")
+                }
+            case "find_seed_listings":
+                guard let homeShop else { throw MCPError.invalidParams("Open a home shop reading first.") }
+                let arguments = request.arguments ?? [:]
+                var query = ""
+                if !arguments.isEmpty {
+                    guard arguments.count == 1, case .string(let value) = arguments["query"],
+                          !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                        throw MCPError.invalidParams("Give one seed name or item ID as query, or omit it for all listings.")
+                    }
+                    query = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+                let seeds = homeShop.seedBoard
+                let time = sampleDate.map { max($0, seeds?.observedAt ?? $0) } ?? priceTime
+                answer = (sampleDate == nil ? "" : "Sample seeds.\n") + homeShop.seedReport(query: query, at: time)
+                if sampleDate == nil {
+                    let shelf = homeShop.shopShelves.first
+                    priceChange = [shelf?.observedAt, shelf?.endsAt, seeds?.observedAt, seeds?.endsAt]
+                        .compactMap { $0 }.filter { $0 > priceTime }.min()
                 }
             case "get_shop_stock_changes":
                 guard let homeShop else { throw MCPError.invalidParams("Open a home shop reading first.") }

@@ -85,12 +85,32 @@ struct BuyerListings: View {
     }
 }
 
+struct SeedListings: View {
+    let board: SeedBoard
+    var query = ""
+
+    var body: some View {
+        let rows = board.offers.filter { $0.matches(query.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        Text("\(board.rowsSeen) rows in one display · \(board.observedAt.formatted())").font(.footnote)
+        if let end = board.endsAt { LabeledContent("Board refresh", value: end.formatted()) }
+        TimelineView(.explicit([Date.now, board.observedAt, board.endsAt].compactMap { $0 }.sorted())) { context in
+            Text(board.inPeriod(at: context.date) ? "Check stock in game before traveling." :
+                 "Historical listings. Read the seed board again before traveling.").font(.footnote)
+        }
+        if rows.isEmpty { Text("No matching seed codes in this display.") }
+        ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+            LabeledContent(row.label, value: row.code).textSelection(.enabled)
+        }
+    }
+}
+
 struct StarmigoShopSheet: View {
     let save: (HomeShopReading) async throws -> Void
     @StateObject private var browser = ShopBrowser()
     @Environment(\.dismiss) private var dismiss
     @State private var reviewed: HomeShopReading?
     @State private var includingBoard = false
+    @State private var includingSeeds = false
     @State private var busy = false
     @State private var message: String?
 
@@ -125,6 +145,9 @@ struct StarmigoShopSheet: View {
                                 }
                             }
                         }
+                        if let seeds = reviewed.seedBoard {
+                            Section("Seed listings to save (\(seeds.offers.count))") { SeedListings(board: seeds) }
+                        }
                         if let board = reviewed.board {
                             Section {
                                 BuyerListings(board: board)
@@ -146,7 +169,7 @@ struct StarmigoShopSheet: View {
                             }
                             Button("Back to shop") { self.reviewed = nil }
                         } footer: {
-                            Text("Saving keeps dated home bids, seeds and goods on this device. The previous buyer list is replaced. Only the buyer listings shown here will be saved.")
+                            Text("Saving keeps dated home bids, seeds and goods on this device. Both previous boards are replaced. Only the buyer and seed codes shown here will be saved.")
                         }
                         .disabled(busy)
                     }
@@ -164,6 +187,8 @@ struct StarmigoShopSheet: View {
                             Toggle(boardLabel, isOn: $includingBoard)
                                 .labelsHidden().fixedSize().disabled(busy)
                         }.font(.subheadline).padding(.horizontal)
+                        Toggle("Include seed board and listed visit codes", isOn: $includingSeeds)
+                            .font(.subheadline).padding(.horizontal).disabled(busy)
                         HStack {
                             Button("Reopen shop") { browser.openShop() }
                             Spacer()
@@ -193,7 +218,9 @@ struct StarmigoShopSheet: View {
         busy = true
         Task { @MainActor in
             defer { busy = false }
-            do { reviewed = try await StarmigoShop.read(from: browser.view, includingBoard: includingBoard) }
+            do { reviewed = try await StarmigoShop.read(from: browser.view, includingBoard: includingBoard,
+                                                        includingSeeds: includingSeeds) }
+            catch StarmigoShop.Failure.seedBoardUnavailable { message = "The seed board was unavailable. Try again, or turn off the seed board to continue." }
             catch StarmigoShop.Failure.boardUnavailable { message = "The crop board was unavailable. Try again, or turn off the board to review just the home bids." }
             catch StarmigoShop.Failure.signIn { message = "Sign in on the official Starmigo page, open your home shop and try again." }
             catch StarmigoShop.Failure.wrongPage { message = "Open your Starmigo shop and wait for the page to finish loading." }
