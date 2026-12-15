@@ -39,7 +39,8 @@
         : "Today’s check-in status is unknown.";
       byId("last-reading").hidden = !saved || Boolean(today);
       byId("last-reading").textContent = saved
-        ? "Saved " + seenAt(saved.observed_at) + " · " + saved.days_claimed + " claimed then" : "";
+        ? "Saved " + seenAt(saved.observed_at) + (saved.checked_in ? " · Checked in then" : " · Not checked in then")
+          + " · " + saved.days_claimed + " claimed" : "";
       const past = byId("history");
       past.open = false;
       past.hidden = !history?.length;
@@ -75,8 +76,9 @@
         if (known) {
           const left = match.claim_number - count;
           position += left === 1 ? " · Next in sequence" : " · " + left + " more check-ins";
-          position += count === step.days_claimed && step.count_source === "live_status"
-            ? " from the live count" : " from your count";
+          if (count === step.days_claimed && step.count_source === "live_status") position += " from the live count";
+          else if (count === step.days_claimed && step.count_source === "saved_browser") position += " from the saved count (estimate)";
+          else position += " from your count";
         } else {
           position += " · First appearance this month";
         }

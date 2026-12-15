@@ -1,7 +1,7 @@
 """Read Petit Planet's HoYoLAB web check-in calendar and optional account status."""
 
 import asyncio
-from datetime import UTC
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -107,16 +107,22 @@ async def browser_status(directory: Path, channel: str, *, fixture=None) -> dict
         return {**source, "status": "source_schema_changed"}
 
 
-def next_reward(calendar: list[dict] | None, today: dict | None, days_claimed: int | None) -> dict:
-    """Compare a current count or a player scenario with the public sequence, never a saved observation."""
+def next_reward(calendar: list[dict] | None, today: dict | None, days_claimed: int | None,
+                saved_count: dict | None = None) -> dict:
+    """Prefer a player scenario, then live status, then a dated same-month estimate."""
     if days_claimed is not None:
         source = "player"
     elif today is not None:
         days_claimed = today["days_claimed"]
         source = "live_status"
+    elif saved_count is not None:
+        days_claimed = saved_count["days_claimed"]
+        source = "saved_browser"
     else:
         return {"status": "needs_count" if calendar else "calendar_unavailable"}
     basis = {"days_claimed": days_claimed, "count_source": source}
+    if source == "saved_browser":
+        basis.update(count_observed_at=saved_count["observed_at"], estimate=True)
     if not calendar:
         return {**basis, "status": "calendar_unavailable"}
     if not 0 <= days_claimed <= len(calendar):
@@ -126,26 +132,55 @@ def next_reward(calendar: list[dict] | None, today: dict | None, days_claimed: i
     return {**basis, "status": "next_in_sequence", "reward": calendar[days_claimed]}
 
 
-async def overview(client, history_limit: int, days_claimed: int | None = None) -> dict:
+class CalendarReward(BaseModel):
+    name: str
+    amount: int = Field(alias="cnt", ge=0)
+
+
+class MonthlyCalendar(BaseModel):
+    month: int | None = Field(default=None, ge=1, le=12)
+    awards: list[CalendarReward]
+
+
+async def monthly_calendar() -> MonthlyCalendar:
+    """Read the same public event as the SDK helper while retaining its month."""
+    client = genshin.Client(game=genshin.Game.PETIT_PLANET)
+    return MonthlyCalendar.model_validate(await client.request_daily_reward("home"))
+
+
+def matches_month(saved_at: str, calendar_at: str, month: int | None) -> bool:
+    """Avoid assuming a reset zone when the saved reading could belong to either month."""
+    saved_time = datetime.fromisoformat(saved_at).astimezone(UTC)
+    current = datetime.fromisoformat(calendar_at).astimezone(UTC)
+    if not month or saved_time > current:
+        return False
+    earliest = saved_time - timedelta(hours=12)
+    latest = saved_time + timedelta(hours=14)
+    return earliest.month == latest.month == month == current.month and earliest.year == latest.year == current.year
+
+
+async def overview(client, history_limit: int, days_claimed: int | None = None, *, browser: dict | None = None) -> dict:
     """Keep the public calendar available when the account session is absent or expired."""
-    calendar_client = genshin.Client(game=genshin.Game.PETIT_PLANET)
-    tasks = {"calendar": account.read(calendar_client.get_monthly_rewards())}
+    tasks = {"calendar": account.read(monthly_calendar())}
     if client:
         tasks["today"] = account.read(client.get_reward_info())
         if history_limit:
             tasks["history"] = account.read(client.claimed_rewards(limit=history_limit))
     sections = dict(zip(tasks, await asyncio.gather(*tasks.values()), strict=True))
-    calendar_status, rewards = sections["calendar"]
+    calendar_status, monthly = sections["calendar"]
+    observed_at = account.now()
+    month = monthly.month if monthly else None
+    saved_count = browser if browser and matches_month(browser["observed_at"], observed_at, month) else None
     today_status, today = sections.get("today", ("not_connected", None))
     history_status, claimed = sections.get("history", ("not_connected" if history_limit else "not_requested", None))
     statuses = [status for status, _ in sections.values()]
     status = "ok" if all(s == "ok" for s in statuses) else "partial" if "ok" in statuses else "unavailable"
     calendar = [{"claim_number": index, "name": item.name, "amount": item.amount}
-                for index, item in enumerate(rewards, 1)] if rewards is not None else None
+                for index, item in enumerate(monthly.awards, 1)] if monthly else None
     current = {"checked_in": today.signed_in, "days_claimed": today.claimed_rewards} if today is not None else None
     return {"status": status, "source": "HoYoLAB Petit Planet web check-in", "page": PAGE,
-            "observed_at": account.now(), "calendar_status": calendar_status,
-            "calendar": calendar, "next_reward": next_reward(calendar, current, days_claimed),
+            "observed_at": observed_at, "calendar_status": calendar_status, "calendar_month": month,
+            "calendar": calendar, "next_reward": next_reward(calendar, current, days_claimed, saved_count),
             "today_status": today_status, "today": current,
             "history_status": history_status,
             "history": [{"name": item.name, "amount": item.amount, "claimed_at": item.time.isoformat()}

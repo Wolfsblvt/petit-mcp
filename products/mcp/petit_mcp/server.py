@@ -218,9 +218,13 @@ async def plan_snowfall_keepsake(neighbor: Name | None = None, reward: Name | No
 async def get_web_check_in(history_limit: Annotated[int, Field(ge=0, le=31)] = 0,
                            days_claimed: Annotated[int, Field(strict=True, ge=0)] | None = None) -> dict[str, Any]:
     """Read the calendar, live SDK status when connected, and the last dated browser reading. For the next
-    reward, supply a player count for this month or omit days_claimed to use live status. Never claims rewards."""
-    overview = await checkin.overview(account.connected_client(), history_limit, days_claimed)
-    overview["last_browser_reading"] = saved_check_in(journal())
+    reward, use a player count, live status or a dated same-month browser estimate, in that order.
+    Refresh web_check_in first for current status. Never claims rewards."""
+    browser = saved_check_in(journal())
+    overview = await checkin.overview(account.connected_client(), history_limit, days_claimed, browser=browser)
+    overview["last_browser_reading"] = browser
+    if overview["next_reward"].get("estimate"):
+        overview["coverage"] += " This estimate uses the saved count at its reading time. Refresh web_check_in for current status."
     return overview
 
 

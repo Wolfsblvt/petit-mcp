@@ -3561,6 +3561,12 @@ async def browser_specimen():
                     await frame.get_by_text("Enter a whole count from 0 to 4").wait_for()
                     await count.fill("4")
                     await frame.get_by_text("That covers the whole sequence").wait_for()
+                    estimate = {**report, "next_reward": {"days_claimed": 2, "count_source": "saved_browser",
+                                "estimate": True, "count_observed_at": observed, "reward": calendar[2]}}
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": estimate})
+                    await frame.get_by_text("Claim 3 · Next in sequence from the saved count (estimate)").wait_for()
+                    await frame.get_by_text("Checked in then", exact=False).wait_for()
+                    await frame.get_by_text("Today’s check-in status is unknown.").wait_for()
                     live = {**report, "today": {"checked_in": True, "days_claimed": 1},
                             "next_reward": {"days_claimed": 1, "count_source": "live_status", "reward": calendar[1]}}
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": live})

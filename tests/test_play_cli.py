@@ -69,8 +69,8 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("Type 'tasks shared'", output)
 
     def test_saved_web_status_does_not_decide_the_next_monthly_reward(self):
-        calendar = [SimpleNamespace(name="Pear", amount=3), SimpleNamespace(name="Tea", amount=1)]
-        public = SimpleNamespace(get_monthly_rewards=AsyncMock(return_value=calendar))
+        calendar = [{"name": "Pear", "cnt": 3}, {"name": "Tea", "cnt": 1}]
+        public = SimpleNamespace(request_daily_reward=AsyncMock(return_value={"month": 4, "awards": calendar}))
         old = {"observed_at": "2026-03-01T10:00:00Z", "days_claimed": 2, "checked_in": True}
         with patch("builtins.input", side_effect=["checkin", "checkin -1", "checkin 1", ""]), \
                 patch("petit_mcp.server.saved_check_in", return_value=old), \
@@ -83,7 +83,7 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("Next in sequence from your count | Claim 2 | 1 x Tea", output)
         self.assertNotIn("covers the full reward sequence", output)
         self.assertNotIn("Checked in today", output)
-        self.assertEqual(public.get_monthly_rewards.await_count, 2)
+        self.assertEqual(public.request_daily_reward.await_count, 2)
 
     def test_seed_trip_uses_one_wallet_and_shows_only_confirmed_board_stops(self):
         role = ["--uid", "42", "--server", "one"]

@@ -2503,7 +2503,7 @@ def session_check_in(query: str) -> None:
         print("Today’s check-in status is unknown.")
     step = result["next_reward"]
     if reward := step.get("reward"):
-        basis = "your count" if step["count_source"] == "player" else "live status"
+        basis = {"player": "your count", "live_status": "live status", "saved_browser": "the saved count (estimate)"}[step["count_source"]]
         print(f"Next in sequence from {basis} | Claim {reward['claim_number']} | {reward['amount']} x {plain(reward['name'])}")
     elif step["status"] == "sequence_complete":
         print("That count covers the full reward sequence.")

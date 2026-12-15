@@ -26,7 +26,7 @@ class CheckIn(unittest.IsolatedAsyncioTestCase):
                          {"checked_in": False, "days_claimed": 0})
 
     async def test_signed_out_calendar_preserves_unknown_personal_status(self):
-        public = SimpleNamespace(get_monthly_rewards=AsyncMock(return_value=[SimpleNamespace(name="Tea", amount=2)]))
+        public = SimpleNamespace(request_daily_reward=AsyncMock(return_value={"awards": [{"name": "Tea", "cnt": 2}]}))
         with patch("petit_mcp.checkin.genshin.Client", return_value=public):
             result = await overview(None, 3)
         self.assertEqual(result["calendar"], [{"claim_number": 1, "name": "Tea", "amount": 2}])
@@ -35,8 +35,8 @@ class CheckIn(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["next_reward"]["status"], "needs_count")
 
     async def test_next_reward_uses_the_sequence_without_inventing_a_claim_today(self):
-        tea = SimpleNamespace(name="Tea", amount=2)
-        public = SimpleNamespace(get_monthly_rewards=AsyncMock(return_value=[tea, SimpleNamespace(name="Stone", amount=5), tea]))
+        tea = {"name": "Tea", "cnt": 2}
+        public = SimpleNamespace(request_daily_reward=AsyncMock(return_value={"awards": [tea, {"name": "Stone", "cnt": 5}, tea]}))
         private = SimpleNamespace(get_reward_info=AsyncMock(return_value=DailyRewardInfo(True, 1)))
         with patch("petit_mcp.checkin.genshin.Client", return_value=public):
             live = await overview(private, 0)
@@ -53,10 +53,31 @@ class CheckIn(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(repeated["today"])
         self.assertEqual(full["next_reward"]["status"], "sequence_complete")
         self.assertEqual(invalid["next_reward"]["status"], "check_count")
-        public.get_monthly_rewards.assert_called_with()
+        public.request_daily_reward.assert_called_with("home")
+
+    async def test_saved_count_is_dated_and_only_used_for_the_matching_event_month(self):
+        response = {"month": 3, "awards": [{"name": "Tea", "cnt": 2}, {"name": "Stone", "cnt": 1}]}
+        public = SimpleNamespace(request_daily_reward=AsyncMock(return_value=response))
+        saved = {"observed_at": "2026-03-04T15:00:00Z", "days_claimed": 1, "checked_in": True}
+        private = SimpleNamespace(get_reward_info=AsyncMock(return_value=DailyRewardInfo(False, 0)))
+        with patch("petit_mcp.checkin.account.now", return_value="2026-03-06T10:00:00Z"), \
+                patch("petit_mcp.checkin.genshin.Client", return_value=public):
+            estimate = await overview(None, 0, browser=saved)
+            self.assertIsNone(estimate["today"])
+            self.assertEqual(estimate["next_reward"], {"status": "next_in_sequence", "days_claimed": 1,
+                "count_source": "saved_browser", "count_observed_at": saved["observed_at"], "estimate": True,
+                "reward": {"claim_number": 2, "name": "Stone", "amount": 1}})
+            self.assertEqual((await overview(private, 0, browser=saved))["next_reward"]["count_source"], "live_status")
+            self.assertEqual((await overview(private, 0, 0, browser=saved))["next_reward"]["count_source"], "player")
+            for stamp in ("2026-02-20T10:00:00Z", "2025-03-04T10:00:00Z", "2026-03-01T04:30:00Z", "2026-03-07T10:00:00Z"):
+                result = await overview(None, 0, browser={**saved, "observed_at": stamp})
+                self.assertEqual(result["next_reward"]["status"], "needs_count")
+            for month in (2, None):
+                response["month"] = month
+                self.assertEqual((await overview(None, 0, browser=saved))["next_reward"]["status"], "needs_count")
 
     async def test_personal_status_and_claimed_history_survive_calendar_failure(self):
-        public = SimpleNamespace(get_monthly_rewards=AsyncMock(side_effect=TimeoutError()))
+        public = SimpleNamespace(request_daily_reward=AsyncMock(side_effect=TimeoutError()))
         when = datetime(2026, 12, 1, tzinfo=UTC)
         private = SimpleNamespace(get_reward_info=AsyncMock(return_value=DailyRewardInfo(False, 2)),
             claimed_rewards=AsyncMock(return_value=[SimpleNamespace(name="Tea", amount=1, time=when)]))
