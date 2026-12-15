@@ -176,10 +176,21 @@ public actor MemoryBook {
         return current[index]
     }
 
+    /// Resolve a one-based picture reference against the current book, including later privacy changes.
+    public func recalledPicture(on id: UUID, number: Int, in scope: PlayGoalScope) throws -> Data {
+        guard let page = try pages(in: scope).first(where: { $0.id == id && $0.allowsRecall }),
+              number > 0, number <= page.pictures.count else { throw Problem.unavailable }
+        return try original(page.pictures[number - 1], in: scope)
+    }
+
     public func picture(_ key: String, on page: MemoryPage, in scope: PlayGoalScope,
                         forAssistant: Bool) throws -> Data {
         guard page.pictures.contains(key), !forAssistant || page.allowsRecall,
               try pages(in: scope).contains(page) else { throw Problem.unavailable }
+        return try original(key, in: scope)
+    }
+
+    private func original(_ key: String, in scope: PlayGoalScope) throws -> Data {
         let data = try open().picture(key, in: scope)
         guard Self.digest(data) == key else { throw Problem.damaged }
         return data

@@ -140,10 +140,23 @@ final class MemoryBookTests: XCTestCase {
         XCTAssertEqual(duplicate.duplicates, 2)
         let visible = try await copy.recall("", in: target)
         XCTAssertEqual(visible, [first])
+        let reopened = try await copy.recalledPicture(on: first.id, number: 1, in: target)
+        XCTAssertEqual(reopened, png)
+        for (pageID, number, scope) in [(first.id, 0, target), (first.id, 2, target),
+                                        (privatePage.id, 1, target), (first.id, 1, PlayGoalScope.personal)] {
+            do {
+                _ = try await copy.recalledPicture(on: pageID, number: number, in: scope)
+                XCTFail("Opened a picture outside the current visible selection")
+            } catch MemoryBook.Problem.unavailable {}
+        }
         let key = try XCTUnwrap(privatePage.pictures.first)
         let picture = try await copy.picture(key, on: privatePage, in: target, forAssistant: false)
         XCTAssertEqual(picture, png)
         let changed = try await copy.revise(first, in: target, correction: "Done", allowsRecall: false)
+        do {
+            _ = try await copy.recalledPicture(on: first.id, number: 1, in: target)
+            XCTFail("Reused an old page reference after exclusion")
+        } catch MemoryBook.Problem.unavailable {}
         do {
             try await copy.restore(duplicate, in: target)
             XCTFail("Accepted an outdated preview")
