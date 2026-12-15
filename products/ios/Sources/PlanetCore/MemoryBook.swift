@@ -213,8 +213,10 @@ public actor MemoryBook {
     }
 
     /// The book index contains only words and references. Load original bytes on demand.
-    private final class Storage {
-        let context = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
+    // The only stored property is a private queue context. Every access runs inside performAndWait,
+    // and no managed object escapes that queue. Core Data cannot express that guarantee to Swift.
+    private final class Storage: @unchecked Sendable {
+        private let context = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
 
         init(directory: URL) throws {
             let folder = directory.appendingPathComponent("PlanetJournal", isDirectory: true)

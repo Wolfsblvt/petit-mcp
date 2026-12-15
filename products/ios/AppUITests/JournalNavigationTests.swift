@@ -2,6 +2,25 @@ import UIKit
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    func testQuietJournalStaysQuietAfterRelaunch() throws {
+        guard #available(iOS 27, *) else { throw XCTSkip("Picture chat requires iOS 27") }
+        let app = XCUIApplication()
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        let toggle = app.switches["Write along"].firstMatch
+        let enabled = app.staticTexts["Sprout can save milestones from pictures you send to this journal."]
+        let quiet = app.staticTexts["Sprout only saves when you ask."]
+        XCTAssertTrue(enabled.waitForExistence(timeout: 10), app.debugDescription)
+        toggle.tap()
+        XCTAssertTrue(quiet.waitForExistence(timeout: 5), app.debugDescription)
+        app.terminate()
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        XCTAssertTrue(quiet.waitForExistence(timeout: 10), app.debugDescription)
+        toggle.tap()
+        XCTAssertTrue(enabled.waitForExistence(timeout: 5), app.debugDescription)
+    }
+
     func testWritePersonalPageAndReadItAfterRelaunch() {
         let app = XCUIApplication()
         app.launch()
