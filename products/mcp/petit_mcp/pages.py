@@ -1,0 +1,257 @@
+"""Dated player and companion memories in the single-player journal."""
+
+import argparse
+import base64
+from datetime import UTC, datetime
+from hashlib import sha256
+import json
+from pathlib import Path
+import sqlite3
+from typing import Literal
+from uuid import UUID, uuid4
+
+from mcp.server.fastmcp import Image
+from pydantic import AwareDatetime, BaseModel, StrictBool
+
+from .ingredients import PlanetRole
+from .journal import Journal
+
+Voice = Literal["all", "player", "agent"]
+
+
+def scope(planet: PlanetRole | None) -> str:
+    return f"{planet.server}/{planet.uid}" if planet else "personal"
+
+
+def fingerprint(title: str, player_text: str, agent_note: str, event: str | None, digest: str | None) -> str:
+    return sha256(json.dumps([title, player_text, agent_note, event, digest]).encode()).hexdigest()
+
+
+def picture(encoded: str | None) -> tuple[bytes | None, str | None, str | None]:
+    """Keep the original bytes. Never resolve a supplied path or fetch a URL."""
+    if encoded is None:
+        return None, None, None
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except ValueError:
+        raise ValueError("Supply the original PNG or JPEG as base64, without a URL or prefix.") from None
+    if data.startswith(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR") and data.endswith(b"IEND\xaeB\x60\x82"):
+        kind = "png"
+    elif data.startswith(b"\xff\xd8\xff") and data.endswith(b"\xff\xd9"):
+        kind = "jpeg"
+    else:
+        raise ValueError("Expected a complete PNG or JPEG. No page was saved.")
+    return data, kind, sha256(data).hexdigest()
+
+
+def save(book: Journal, planet: PlanetRole | None, entry_id: UUID, title: str, player_text: str,
+         agent_note: str, happened_at: datetime | None, image_base64: str | None, *, recall: bool = True) -> dict:
+    """Commit both voices and the picture together. Reuse an ID only for the same save."""
+    image, kind, digest = picture(image_base64)
+    if not (player_text.strip() or agent_note.strip() or image):
+        raise ValueError("Include words or an original picture. A title alone is not a page.")
+    event = happened_at.isoformat() if happened_at else None
+    request_hash = fingerprint(title, player_text, agent_note, event, digest)
+    key = scope(planet), str(entry_id)
+    with book.open() as db:
+        created = db.execute("""
+            INSERT INTO journal_pages(scope,id,request_hash,recorded_at,happened_at,title,
+                                      player_text,agent_note,image,image_format,image_sha256,recall)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(scope,id) DO NOTHING
+        """, (*key, request_hash, datetime.now(UTC).isoformat(), event, title, player_text, agent_note,
+              image, kind, digest, recall)).rowcount
+        row = db.execute("SELECT request_hash,recorded_at,recall FROM journal_pages WHERE scope=? AND id=?", key).fetchone()
+        if row["request_hash"] != request_hash or bool(row["recall"]) != recall:
+            raise ValueError("This page ID already holds a different memory. Choose a new ID for a new page.")
+    return {"status": "saved" if created else "already_saved", "scope": key[0], "entry_id": key[1],
+            "recorded_at": row["recorded_at"], "happened_at": event, "image_sha256": digest,
+            "image_saved": image is not None, "title": title, "recall": recall}
+
+
+def set_recall(book: Journal, planet: PlanetRole | None, entry_id: UUID, enabled: bool) -> dict:
+    """Only the local player can make a withheld page visible again."""
+    with book.open() as db:
+        changed = db.execute("UPDATE journal_pages SET recall=? WHERE scope=? AND id=?",
+                             (enabled, scope(planet), str(entry_id))).rowcount
+        if not changed:
+            raise ValueError("No such page in this journal.")
+    return {"entry_id": str(entry_id), "scope": scope(planet), "recall": enabled}
+
+
+def search(book: Journal, planet: PlanetRole | None, query: str, voice: Voice,
+           entry_id: UUID | None, limit: int, offset: int, *, local_player: bool = False) -> dict:
+    """Search only the visible contributions. A result points to a picture without sending it."""
+    matches = []
+    needle = query.strip().casefold()
+    with book.open() as db:
+        rows = db.execute("""
+            SELECT id AS entry_id,title,recorded_at,happened_at,player_text,agent_note,
+                   image_format,image_sha256,correction,corrected_at,recall
+            FROM journal_pages WHERE scope=? AND (recall=1 OR ?) AND (? IS NULL OR id=?)
+            ORDER BY utc_instant(coalesce(happened_at,recorded_at)) DESC,recorded_at DESC,id
+        """, (scope(planet), local_player, str(entry_id) if entry_id else None, str(entry_id)))
+        for row in rows:
+            page = dict(row)
+            page["recall"] = bool(page["recall"])
+            if voice == "agent":
+                if not page["agent_note"].strip():
+                    continue
+                page["has_player_correction"] = bool(page["correction"])
+                for field in ("player_text", "correction", "corrected_at"):
+                    page.pop(field)
+            elif voice == "player":
+                page.pop("agent_note")
+                if not (page["player_text"].strip() or page["correction"] or page["image_format"]):
+                    continue
+            fields = ("title", "player_text", "agent_note", "correction")
+            if needle and not any(needle in (page.get(key) or "").casefold() for key in fields):
+                continue
+            if offset:
+                offset -= 1
+                continue
+            matches.append(page)
+            if len(matches) > limit:
+                break
+    return {"scope": scope(planet), "voice": voice, "pages": matches[:limit], "has_more": len(matches) > limit,
+            "coverage": "Text and picture references only. Use open_journal_picture to inspect an original. "
+                        "A player correction supersedes the earlier account. Memories do not verify game state."}
+
+
+def open_picture(book: Journal, planet: PlanetRole | None, entry_id: UUID, *, local_player: bool = False) -> Image:
+    with book.open() as db:
+        row = db.execute("SELECT image,image_format,image_sha256 FROM journal_pages WHERE scope=? AND id=? AND (recall=1 OR ?)",
+                         (scope(planet), str(entry_id), local_player)).fetchone()
+    if not row or not row["image"]:
+        raise ValueError("No picture is available for that page in this journal.")
+    if sha256(row["image"]).hexdigest() != row["image_sha256"]:
+        raise ValueError("The picture differs from the original saved bytes.")
+    return Image(data=row["image"], format=row["image_format"])
+
+
+def correct(book: Journal, planet: PlanetRole | None, entry_id: UUID, words: str) -> dict:
+    """Keep the historical page alongside the player's current correction."""
+    if not words.strip():
+        raise ValueError("Give the player's correction in their own words.")
+    now = datetime.now(UTC).isoformat()
+    with book.open() as db:
+        changed = db.execute("UPDATE journal_pages SET correction=?, corrected_at=? WHERE scope=? AND id=? AND recall=1",
+                             (words, now, scope(planet), str(entry_id))).rowcount
+        if not changed:
+            raise ValueError("No such page in this journal.")
+    return {"status": "corrected", "entry_id": str(entry_id), "scope": scope(planet), "corrected_at": now}
+
+
+def forget(book: Journal, planet: PlanetRole | None, entry_id: UUID, *, local_player: bool = False) -> dict:
+    with book.open() as db:
+        changed = db.execute("DELETE FROM journal_pages WHERE scope=? AND id=? AND (recall=1 OR ?)",
+                             (scope(planet), str(entry_id), local_player)).rowcount
+    return {"status": "removed" if changed else "not_found", "entry_id": str(entry_id), "scope": scope(planet)}
+
+
+class ArchivedPage(BaseModel):
+    """Full private backups carry original bytes and the retry identity of each page."""
+    scope: str
+    id: UUID
+    recorded_at: AwareDatetime
+    happened_at: AwareDatetime | None
+    title: str
+    player_text: str
+    agent_note: str
+    correction: str | None
+    corrected_at: AwareDatetime | None
+    image: str | None
+    image_sha256: str | None
+    request_hash: str
+    recall: StrictBool
+
+
+def export_pages(db: sqlite3.Connection) -> list[dict]:
+    records = []
+    for row in db.execute("SELECT * FROM journal_pages ORDER BY scope,id"):
+        record = dict(row)
+        record.pop("image_format")
+        record["recall"] = bool(row["recall"])
+        if row["image"]:
+            record["image"] = base64.b64encode(row["image"]).decode()
+        records.append(record)
+    return records
+
+
+def restore_pages(db: sqlite3.Connection, records: list[dict]) -> None:
+    """Check original pictures and page contents before publishing the restored journal."""
+    for record in records:
+        page = ArchivedPage.model_validate(record)
+        if page.scope != "personal":
+            server, _, uid = page.scope.partition("/")
+            PlanetRole(uid=uid, server=server)
+        data, kind, digest = picture(page.image)
+        event = page.happened_at.isoformat() if page.happened_at else None
+        if digest != page.image_sha256 or fingerprint(page.title, page.player_text, page.agent_note, event, digest) != page.request_hash:
+            raise ValueError("The journal page or its picture has changed since capture.")
+        if (page.correction is None) != (page.corrected_at is None):
+            raise ValueError("Incomplete journal correction.")
+        db.execute("""
+            INSERT INTO journal_pages(scope,id,request_hash,recorded_at,happened_at,title,player_text,
+                                      agent_note,image,image_format,image_sha256,correction,corrected_at,recall)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        """, (page.scope, str(page.id), page.request_hash, page.recorded_at.isoformat(), event, page.title,
+              page.player_text, page.agent_note, data, kind, digest, page.correction,
+              page.corrected_at.isoformat() if page.corrected_at else None, page.recall))
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Local player capture for clients without an image attachment transport."""
+    parser = argparse.ArgumentParser(description="Save a page for your private companion to recall.")
+    parser.add_argument("--state-dir", required=True, type=Path)
+    parser.add_argument("--image", type=Path, help="PNG or JPEG to copy with its original metadata")
+    parser.add_argument("--text", default="", help="Your own words")
+    parser.add_argument("--title", default="")
+    parser.add_argument("--happened-at", type=datetime.fromisoformat, help="ISO date and time with offset")
+    parser.add_argument("--uid")
+    parser.add_argument("--server")
+    parser.add_argument("--entry-id", type=UUID, help="Reuse a previous UUID only for an identical retry")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--private", action="store_true", help="Save for local reading only")
+    mode.add_argument("--set-recall", choices=["on", "off"], help="Change assistant recall for --entry-id")
+    mode.add_argument("--browse", action="store_true", help="Show local entries including private pages")
+    mode.add_argument("--copy-picture", type=Path, help="Copy the original for --entry-id into a new file")
+    mode.add_argument("--delete", action="store_true", help="Permanently remove --entry-id and its picture")
+    parser.add_argument("--offset", type=int, default=0, help="Skip this many entries when browsing")
+    args = parser.parse_args(argv)
+    if args.offset < 0 or (args.offset and not args.browse):
+        parser.error("Use a nonnegative --offset with --browse.")
+    if (args.set_recall or args.copy_picture or args.delete) and not args.entry_id:
+        parser.error("Specify the page with --entry-id.")
+    if (args.browse or args.set_recall or args.copy_picture or args.delete) and (
+        args.text or args.title or args.happened_at or args.image
+    ):
+        parser.error("Save a new page separately.")
+    if args.happened_at and args.happened_at.utcoffset() is None:
+        parser.error("Include a timezone offset or leave the event time unknown.")
+    if (args.uid is None) != (args.server is None):
+        parser.error("Give both --uid and --server, or neither for a personal page.")
+    try:
+        role = PlanetRole(uid=args.uid, server=args.server) if args.uid is not None else None
+        book = Journal(args.state_dir / "companion.sqlite3")
+        if args.browse:
+            receipt = search(book, role, "", "all", args.entry_id, 20, args.offset, local_player=True)
+        elif args.set_recall:
+            receipt = set_recall(book, role, args.entry_id, args.set_recall == "on")
+        elif args.delete:
+            receipt = forget(book, role, args.entry_id, local_player=True)
+        elif args.copy_picture:
+            original = open_picture(book, role, args.entry_id, local_player=True).to_image_content()
+            with args.copy_picture.open("xb") as target:
+                target.write(base64.b64decode(original.data))
+            receipt = {"status": "copied", "entry_id": str(args.entry_id), "type": original.mimeType}
+        else:
+            image = base64.b64encode(args.image.read_bytes()).decode() if args.image else None
+            receipt = save(book, role, args.entry_id or uuid4(), args.title, args.text, "", args.happened_at,
+                           image, recall=not args.private)
+    except (OSError, sqlite3.Error, ValueError) as error:
+        parser.exit(1, f"Journal operation failed ({type(error).__name__}). Check the page ID, planet, file and destination.\n")
+    print(json.dumps(receipt))
+
+
+if __name__ == "__main__":
+    main()

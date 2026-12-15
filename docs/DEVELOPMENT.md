@@ -12,6 +12,32 @@ For a practice connection, have your client run `uv run --locked petit-mcp --sam
 
 Run `uv run python -m unittest discover -s tests` for the offline suite, including a real MCP client session. Run `uv build` to create the wheel and source distribution. For the end-to-end optional browser connector specimen, install the browser extra and Microsoft Edge, then run `uv run --extra browser python tests/test_connector.py`. That test uses a dedicated temporary profile and synthetic shop response.
 
+## Recall a picture in a fresh conversation
+
+The single-player Python server has a journal for selected text and original PNG or JPEG files. A journal page is available to assistants connected to that installation. Use a private directory and a trusted client. An original can include location metadata, player names or a UID. Crop or redact a copy before saving if needed. The phone and community workspace have separate storage.
+
+Try a personal page from a checkout. Choose the same private state directory your MCP uses. Omit the photo for a text-only entry, or omit the words for a picture. To keep it on one planet, supply both `--uid` and `--server`.
+
+```sh
+uv run python -m petit_mcp.pages --state-dir PATH --image bench.png --title "River bench" --text "I moved it to face the sunset."
+```
+
+In a new conversation ask “Why did I move the bench? Open the original picture.” The assistant can search with `search_journal_pages`, then use the returned `entry_id` and the same planet selection in `open_journal_picture`. Search sends words and a picture reference. Opening returns the original image as MCP image content. A text-only client may be unable to show it. Search by a phrase from the title, player words, agent note or correction. Omit the query to browse newest first. The `voice` filter accepts `all`, `player` and `agent`.
+
+Add `--private` when saving to keep a page out of assistant recall from the start. Only the local command can change this setting. Use the same state directory and planet for each operation.
+
+```sh
+uv run python -m petit_mcp.pages --state-dir PATH --browse
+uv run python -m petit_mcp.pages --state-dir PATH --entry-id UUID --set-recall off
+uv run python -m petit_mcp.pages --state-dir PATH --entry-id UUID --copy-picture copy.png
+```
+
+Browse shows 20 pages at a time, including private ones. Continue with `--offset 20`. Replace `off` with `on` to allow future recall. Use `--delete` with the ID to permanently remove a page. An excluded page remains in personal backups. The setting controls access through these MCP tools. Anyone with filesystem access to the journal can still read it. Start a fresh conversation after excluding a page because a client may remember previous answers.
+
+Ask the assistant to “remember this” for a direct save. The `remember_journal_page` tool accepts exact player words and a separate agent note. Clients that supply the original bytes can pass one base64 image. A chat attachment is not guaranteed to reach the tool. Check `image_saved` in the receipt. The tool cannot read a local file path or fetch a URL. An identical retry with the same UUID returns the existing page. Use a new UUID for a second memory about the same picture.
+
+Use `correct_journal_page` to replace the current correction while retaining the original words. Use `forget_journal_page` to remove that page and its image from the active journal. This cannot recall copies already sent to clients or saved in backups. A full `petit-data export` with pages uses `petit-player-v16` and includes pictures and corrections. Restore into a fresh directory. Readings-only exports exclude the pages.
+
 ## Private player data
 
 ### Your first play plan

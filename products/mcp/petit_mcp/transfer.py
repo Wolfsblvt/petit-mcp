@@ -12,7 +12,7 @@ import tempfile
 from pydantic import TypeAdapter
 
 from .account import now
-from . import checkin, price_history, shop_stock
+from . import checkin, pages, price_history, shop_stock
 from .connect import save
 from .journal import Journal, utc_instant
 from .collection import CollectionEntry, Note
@@ -23,7 +23,7 @@ from .recipes import CraftingList
 from .visits import Visit
 
 MARKETS = ("shop", "crop_list", "seed_list")
-PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 16))
+PLAYER_FORMATS = tuple(f"petit-player-v{version}" for version in range(1, 17))
 READING_FORMATS = ("petit-readings-v1", "petit-readings-v2", "petit-readings-v3", "petit-readings-v4")
 
 
@@ -49,6 +49,7 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
     ingredients = []
     collection = []
     visits = []
+    memories = []
     preferences = {}
     web_status = None
     imported = {}
@@ -59,6 +60,7 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
             db.execute("BEGIN")
             web_status = checkin.saved(db)
             if not readings_only:
+                memories = pages.export_pages(db)
                 preferences = Journal.read_preferences(db)
                 goals = sorted(Journal.read_goals(db), key=lambda goal: goal["id"])
                 watches = [dict(row) for row in db.execute("SELECT crop, minimum_unit_bid FROM crop_watches ORDER BY crop_key")]
@@ -117,7 +119,7 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
     has_bookmarks = any("bookmark" in goal for goal in goals)
     has_crafts = any("crafts" in goal for goal in goals)
     has_pauses = any(goal.get("paused") for goal in goals)
-    if visits or "prioritize_reward" in preferences or has_screenshots or has_goal_notes or has_bookmarks or has_crafts or has_pauses:
+    if memories or visits or "prioritize_reward" in preferences or has_screenshots or has_goal_notes or has_bookmarks or has_crafts or has_pauses:
         backup.update(format="petit-player-v10" if "prioritize_reward" in preferences else "petit-player-v9",
                       crop_watches=watches, ingredient_counts=ingredients,
                       collection_entries=collection, play_preferences=preferences, home_price_history=history,
@@ -132,6 +134,8 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
             backup["format"] = "petit-player-v14"
         if has_pauses:
             backup["format"] = "petit-player-v15"
+        if memories:
+            backup.update(format="petit-player-v16", journal_pages=memories)
     result = {"goals": len(goals), "crop_watches": len(watches), "observations": len(observations), "markets": len(markets)}
     if ingredients:
         result["ingredient_counts"] = len(ingredients)
@@ -147,6 +151,8 @@ def player_packet(directory: Path, *, readings_only: bool, role: tuple[str, str]
         result["home_stock_readings"] = len(stock)
     if visits:
         result["neighbor_visits"] = len(visits)
+    if memories:
+        result["journal_pages"] = len(memories)
     return backup, result
 
 
@@ -290,6 +296,9 @@ def restore_player(source: Path, directory: Path) -> dict:
     ingredients = backup["ingredient_counts"] if version >= 3 else []
     collection = backup["collection_entries"] if version >= 5 else []
     visits = backup["neighbor_visits"] if version >= 9 else []
+    memories = backup["journal_pages"] if version >= 16 else []
+    if not isinstance(memories, list):
+        raise ValueError("Invalid journal pages.")
     preferences = PlayPreferences.model_validate(backup["play_preferences"]).model_dump(exclude_none=True) if version >= 6 else {}
     if not all(isinstance(rows, list) for rows in (goals, observations, watches, ingredients, collection, visits)) or not isinstance(markets, dict):
         raise ValueError("Incomplete player export.")
@@ -298,6 +307,7 @@ def restore_player(source: Path, directory: Path) -> dict:
         stage.mkdir(mode=0o700)
         book = Journal(stage / "companion.sqlite3")
         with book.open() as db:
+            pages.restore_pages(db, memories)
             history_count = restore_price_history(db, backup)
             stock_count = restore_stock_history(db, backup)
             db.executemany("INSERT INTO neighbor_visits VALUES (?,?,?,?,?,?,?)", [Visit.model_validate(v).values() for v in visits])
@@ -369,6 +379,8 @@ def restore_player(source: Path, directory: Path) -> dict:
         result["home_stock_readings"] = stock_count
     if visits:
         result["neighbor_visits"] = len(visits)
+    if memories:
+        result["journal_pages"] = len(memories)
     if collection:
         result["collection_entries"] = len(collection)
     if preferences:

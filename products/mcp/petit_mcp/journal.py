@@ -121,6 +121,14 @@ class Journal:
                         name TEXT NOT NULL, state TEXT NOT NULL, category TEXT, note TEXT NOT NULL,
                         observed_at TEXT NOT NULL, PRIMARY KEY(uid,server,entry_id)
                     );
+                    CREATE TABLE IF NOT EXISTS journal_pages (
+                        scope TEXT NOT NULL, id TEXT NOT NULL, request_hash TEXT NOT NULL,
+                        recorded_at TEXT NOT NULL, happened_at TEXT, title TEXT NOT NULL,
+                        player_text TEXT NOT NULL, agent_note TEXT NOT NULL,
+                        image BLOB, image_format TEXT, image_sha256 TEXT,
+                        correction TEXT, corrected_at TEXT, recall INTEGER NOT NULL,
+                        PRIMARY KEY(scope,id)
+                    );
                 """)
                 yield db
         finally:

@@ -1,0 +1,158 @@
+"""Reopen a saved picture in a new assistant process, using synthetic data only."""
+
+import base64
+from contextlib import redirect_stdout
+from io import StringIO
+import json
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from uuid import uuid4
+
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+from petit_mcp import pages, transfer
+from petit_mcp.journal import Journal
+
+
+PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+
+
+class JournalPages(unittest.IsolatedAsyncioTestCase):
+    def test_only_local_player_can_reopen_excluded_page_after_restore(self):
+        with TemporaryDirectory() as state:
+            root = Path(state)
+            entry = uuid4()
+            source = root / "bench.png"
+            source.write_bytes(base64.b64decode(PNG))
+            key = ["--entry-id", str(entry)]
+            with redirect_stdout(StringIO()):
+                pages.main(["--state-dir", state, *key, "--image", str(source), "--private"])
+            packet = root / "backup.json"
+            transfer.export_player(root, packet)
+            restored = root / "restored"
+            transfer.restore_player(packet, restored)
+            book = Journal(restored / "companion.sqlite3")
+            self.assertEqual(pages.search(book, None, "", "all", None, 10, 0)["pages"], [])
+            with self.assertRaises(ValueError):
+                pages.open_picture(book, None, entry)
+            with self.assertRaises(ValueError):
+                pages.correct(book, None, entry, "Don't change this.")
+            with self.assertRaises(ValueError):
+                pages.save(book, None, entry, "", "", "", None, PNG)
+            self.assertEqual(pages.forget(book, None, entry)["status"], "not_found")
+            args = ["--state-dir", str(restored), *key]
+            with redirect_stdout(StringIO()) as output:
+                pages.main([*args, "--browse"])
+            self.assertFalse(json.loads(output.getvalue())["pages"][0]["recall"])
+            copy = root / "copy.png"
+            with redirect_stdout(StringIO()):
+                pages.main([*args, "--copy-picture", str(copy)])
+                pages.main([*args, "--set-recall", "on"])
+                self.assertEqual(pages.open_picture(book, None, entry).to_image_content().data, PNG)
+                pages.main([*args, "--set-recall", "off"])
+                with self.assertRaises(ValueError):
+                    pages.open_picture(book, None, entry)
+                pages.main([*args, "--delete"])
+            self.assertEqual(copy.read_bytes(), source.read_bytes())
+            self.assertEqual(pages.search(book, None, "", "all", entry, 1, 0, local_player=True)["pages"], [])
+
+    def test_only_a_full_backup_restores_pictures_and_corrections(self):
+        with TemporaryDirectory() as state:
+            root = Path(state)
+            book = Journal(root / "companion.sqlite3")
+            entry = uuid4()
+            pages.save(book, None, entry, "River", "Bench", "", None, PNG)
+            pages.correct(book, None, entry, "Evening light")
+            readings, _ = transfer.player_packet(root, readings_only=True)
+            self.assertNotIn("journal_pages", readings)
+            self.assertNotIn(PNG, json.dumps(readings))
+            packet = root / "player.json"
+            transfer.export_player(root, packet)
+            restored = root / "restored"
+            self.assertEqual(transfer.restore_player(packet, restored)["journal_pages"], 1)
+            copy = Journal(restored / "companion.sqlite3")
+            self.assertEqual(pages.open_picture(copy, None, entry).to_image_content().data, PNG)
+            self.assertEqual(pages.search(copy, None, "light", "all", entry, 1, 0)["pages"][0]["correction"], "Evening light")
+            self.assertEqual(pages.save(copy, None, entry, "River", "Bench", "", None, PNG)["status"], "already_saved")
+            packet.write_text(packet.read_text().replace(PNG, PNG.replace("CAQ", "CBQ")))
+            with self.assertRaises(ValueError):
+                transfer.restore_player(packet, root / "broken")
+            self.assertFalse((root / "broken").exists())
+
+    def test_local_capture_keeps_a_copy_when_the_original_moves(self):
+        with TemporaryDirectory() as state:
+            path = Path(state) / "sample.png"
+            path.write_bytes(base64.b64decode(PNG))
+            entry = uuid4()
+            with redirect_stdout(StringIO()):
+                pages.main(["--state-dir", state, "--image", str(path), "--text", "View across the river",
+                            "--entry-id", str(entry)])
+            path.unlink()
+            book = Journal(Path(state) / "companion.sqlite3")
+            self.assertEqual(pages.open_picture(book, None, entry).to_image_content().data, PNG)
+            self.assertEqual(pages.search(book, None, "river", "player", None, 1, 0)["pages"][0]["entry_id"], str(entry))
+
+    async def test_return_to_the_bench(self):
+        with TemporaryDirectory() as state:
+            params = StdioServerParameters(command=sys.executable, args=["-m", "petit_mcp.server"],
+                                           env={"PETIT_STATE_DIR": state, "PETIT_HOYOLAB_SESSION": ""})
+            planet = {"uid": "42", "server": "garden"}
+            key = {"entry_id": str(uuid4()), "planet": planet}
+            page = {**key, "title": "River bench", "player_text": "I want to face the sunset.",
+                    "agent_note": "Perhaps try again in winter.", "image_base64": PNG,
+                    "happened_at": "2026-03-10T18:44:00+01:00"}
+            async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
+                await client.initialize()
+                receipt = await client.call_tool("remember_journal_page", page)
+                self.assertFalse(receipt.isError, receipt.content)
+                self.assertTrue(receipt.structuredContent["image_saved"])
+            async with stdio_client(params) as (rx, tx), ClientSession(rx, tx) as client:
+                await client.initialize()
+                retry = await client.call_tool("remember_journal_page", page)
+                self.assertEqual(retry.structuredContent["status"], "already_saved")
+                self.assertTrue((await client.call_tool("remember_journal_page", {**page, "title": "Other"})).isError)
+                for other in (None, {**planet, "server": "hill"}, {**planet, "uid": "43"}):
+                    query = {"planet": other}
+                    answer = await client.call_tool("search_journal_pages", query)
+                    self.assertEqual(answer.structuredContent["pages"], [])
+                    self.assertTrue((await client.call_tool("open_journal_picture", {**key, **query})).isError)
+                player = await client.call_tool("search_journal_pages", {"planet": planet, "query": "SUNSET", "voice": "player"})
+                item, = player.structuredContent["pages"]
+                self.assertEqual(item["player_text"], page["player_text"])
+                self.assertEqual(item["happened_at"], page["happened_at"])
+                self.assertNotIn("agent_note", item)
+                self.assertNotIn(PNG, str(player.content))
+                agent = await client.call_tool("search_journal_pages", {**key, "voice": "agent"})
+                note, = agent.structuredContent["pages"]
+                self.assertNotIn("player_text", note)
+                self.assertEqual(note["agent_note"], page["agent_note"])
+                picture = await client.call_tool("open_journal_picture", key)
+                image, = picture.content
+                self.assertEqual((image.type, image.mimeType, image.data), ("image", "image/png", PNG))
+                corrected = await client.call_tool("correct_journal_page", {**key, "player_correction": "It was the glare."})
+                self.assertFalse(corrected.isError)
+                recalled = await client.call_tool("search_journal_pages", {"query": "glare", "planet": planet})
+                entry, = recalled.structuredContent["pages"]
+                self.assertEqual(entry["player_text"], page["player_text"])
+                self.assertEqual(entry["correction"], "It was the glare.")
+                deleted = await client.call_tool("forget_journal_page", key)
+                self.assertEqual(deleted.structuredContent["status"], "removed")
+                self.assertTrue((await client.call_tool("open_journal_picture", key)).isError)
+                self.assertEqual((await client.call_tool("search_journal_pages", key)).structuredContent["pages"], [])
+
+    def test_picture_only_and_text_only_are_distinct_memories(self):
+        with TemporaryDirectory() as state:
+            book = Journal(Path(state) / "companion.sqlite3")
+            for bad in ["/local/path", "https://example.test/picture", PNG[:24], base64.b64encode(b"hello").decode()]:
+                with self.assertRaises(ValueError):
+                    pages.save(book, None, uuid4(), "", "Don't lose this.", "", None, bad)
+            for _ in range(2):
+                pages.save(book, None, uuid4(), "", "", "", None, PNG)
+            text = pages.save(book, None, uuid4(), "", "", "Bring tea.", None, None)
+            self.assertFalse(text["image_saved"])
+            self.assertEqual(len(pages.search(book, None, "", "all", None, 10, 0)["pages"]), 3)
+            self.assertEqual(len(pages.search(book, None, "", "player", None, 10, 0)["pages"]), 2)
+            self.assertEqual(pages.search(book, None, "tea", "player", None, 10, 0)["pages"], [])
