@@ -64,10 +64,14 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
                 sender.sendto.side_effect = lambda *_: ingest_packet(packet, path, from_pipe=True)
                 failed = await request_collection(path, "planet_card", wait_seconds=0)
                 unchanged = await request_collection(path, "planet_card", wait_seconds=0)
+                packet["collector_refresh"] = {"market": attempt}
+                market = await request_collection(path, "market", wait_seconds=0)
             self.assertEqual(failed["status"], "sign_in_required")
             self.assertIn("HoYoLAB", failed["action"])
             self.assertEqual(failed["updated"], [])
             self.assertEqual(unchanged["status"], "refresh_unconfirmed")
+            self.assertEqual(market["status"], "sign_in_required")
+            self.assertIn("Starmigo", market["action"])
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "Linux collector socket")
     async def test_coalesced_request_only_succeeds_after_import(self):
@@ -270,6 +274,8 @@ async def browser_specimen():
 
     async def login_fixture(page):
         await page.route(CARD_PAGE, lambda route: route.fulfill(content_type="text/html", body="<span>Log In</span>"))
+        await page.route(MARKET_PAGE, lambda route: route.fulfill(
+            content_type="text/html", body='<div class="pc-guest__btn">Log In</div>'))
 
     with tempfile.TemporaryDirectory() as root:
         path = Path(root)
@@ -278,7 +284,9 @@ async def browser_specimen():
             return await collect(*args, **kwargs, fixture=login_fixture)
         with patch("petit_mcp.connect.collect", side_effect=logged_out):
             result = await refresh_once(path, channel, "planet_card")
+            market = await refresh_once(path, channel, "market")
         assert result["status"] == "sign_in_required" and "HoYoLAB" in result["action"]
+        assert market["status"] == "sign_in_required" and "Starmigo" in market["action"]
 
     async def card_fixture(page, *, displayed_uid=None, roster_only=False):
         prefix = "https://sg-act-public-api.hoyolab.com/event/game_record_hyg/api/hyg/"

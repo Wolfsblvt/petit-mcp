@@ -7,7 +7,7 @@ from pathlib import Path
 import socket
 
 from . import checkin
-from .connect import CARD_LOGIN_ACTION
+from .connect import CARD_LOGIN_ACTION, MARKET_LOGIN_ACTION
 from .journal import Journal
 from .market import period, saved_market
 
@@ -60,12 +60,15 @@ def connection_status(directory: Path) -> dict:
             options.append({"action": "Collect this reading on the player's collector. If the journal is on "
                                       "another host, transfer it with petit-data export-readings and ingest-readings."})
     upstream = book.refresh_status(imported=True)
-    if upstream.get("planet_card", {}).get("status") == "sign_in_required":
-        upstream["planet_card"]["action"] = CARD_LOGIN_ACTION
+    local = book.refresh_status()
+    for attempts in (local, upstream):
+        for source, action in (("planet_card", CARD_LOGIN_ACTION), ("market", MARKET_LOGIN_ACTION)):
+            if attempts.get(source, {}).get("status") == "sign_in_required":
+                attempts[source]["action"] = action
     return {"status": "has_observations" if readings else "no_saved_observations",
             "collector_refresh": upstream,
             "planet_cards": cards, "market_views": market,
-            "web_check_in_observed_at": web["observed_at"] if web else None, "local_refresh": book.refresh_status(),
+            "web_check_in_observed_at": web["observed_at"] if web else None, "local_refresh": local,
             "local_browser_profile_present": browser, "sdk_connection_configured": sdk,
             "refresh_options": refresh,
             "coverage": "Saved observations confirm previous reads. A new source read is required to confirm a sign-in still works."}

@@ -26,6 +26,8 @@ class CollectorBrowserError(RuntimeError):
 
 CARD_LOGIN_ACTION = ("HoYoLAB showed Log In on the Planet Card. Reopen the dedicated Planet Card "
                      "on the collector, sign in and choose your role. Keep using dated readings until then.")
+MARKET_LOGIN_ACTION = ("Starmigo showed its guest login screen. Reopen the dedicated market on the collector "
+                       "and sign in. Refresh the shop and both boards before relying on current listings.")
 
 
 def save(path: Path, payload: dict) -> None:
@@ -182,13 +184,16 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
                     async with asyncio.timeout(45 if refresh else None):
                         while expected not in saved and not page.is_closed() and not errors:
                             changed.clear()
-                            if refresh and card_mode and not saved:
+                            if refresh and not saved:
                                 # Allow the account page to settle before interpreting its login prompt.
                                 try:
                                     await asyncio.wait_for(changed.wait(), timeout=8)
                                 except TimeoutError:
-                                    if await page.get_by_text("Log In", exact=True).first.is_visible() and not saved:
-                                        raise CollectorBrowserError("sign_in_required", CARD_LOGIN_ACTION)
+                                    prompt = (page.get_by_text("Log In", exact=True) if card_mode else
+                                              page.locator(".pc-guest__btn", has_text="Log In"))
+                                    if await prompt.first.is_visible() and not saved:
+                                        raise CollectorBrowserError("sign_in_required",
+                                                                    CARD_LOGIN_ACTION if card_mode else MARKET_LOGIN_ACTION)
                             else:
                                 await changed.wait()
                     if card_mode and expected in saved and "neighbors" not in saved:
