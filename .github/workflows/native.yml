@@ -1,5 +1,7 @@
 name: Test native companion
+run-name: ${{ github.event_name == 'workflow_dispatch' && 'Check journal recovery on iPhone' || github.event.pull_request.title || 'Test native companion' }}
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths: ['products/ios/**', '.github/workflows/native.yml']
@@ -20,6 +22,7 @@ jobs:
       - name: Test the Planet Card reader with synthetic provider data
         run: node --test Tests/Browser/planet-card.test.mjs
       - name: Test native game operations on macOS
+        if: github.event_name != 'workflow_dispatch'
         id: core
         shell: bash
         run: |
@@ -44,11 +47,25 @@ jobs:
              | {version: $version, name, udid}] | max_by(.version, .name).udid // empty')
           echo "JOURNAL_SIMULATOR=$phone" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$phone" -b
+          selection=()
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            selection=(
+              -only-testing:JournalUITests/JournalNavigationTests/testQuietJournalStaysQuietAfterRelaunch
+              -only-testing:JournalUITests/JournalNavigationTests/testResumeUnfinishedJournalPageAfterRelaunch
+              -only-testing:JournalUITests/JournalNavigationTests/testWritePersonalPageAndReadItAfterRelaunch
+            )
+          fi
+          set -o pipefail
           xcodebuild test -project PlanetJournal.xcodeproj -scheme PlanetJournal \
+            "${selection[@]}" \
             -destination "id=$phone" -parallel-testing-enabled NO \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
             -maximum-test-execution-time-allowance 420 \
-            -derivedDataPath "$RUNNER_TEMP/planet-ios" -resultBundlePath "$RUNNER_TEMP/journal-test.xcresult"
+            -derivedDataPath "$RUNNER_TEMP/planet-ios" -resultBundlePath "$RUNNER_TEMP/journal-test.xcresult" \
+            | tee "$RUNNER_TEMP/journal-test.log"
+          for selected in "${selection[@]}"; do
+            grep -E "Test Case .*${selected##*/}.* passed" "$RUNNER_TEMP/journal-test.log"
+          done
       - name: Identify an app launch crash
         if: failure() && env.JOURNAL_SIMULATOR != ''
         shell: python3 {0}
