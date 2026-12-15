@@ -29,7 +29,7 @@ struct ProfileActivitySection: View {
 
 /// Keep sign-in inside the provider's page. The native app receives only the fields available for review.
 @MainActor
-private final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
+final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     let view = WKWebView()
     static let page = URL(string: "https://act.hoyolab.com/app/hyg-game-record/index.html")!
     @Published var host = "act.hoyolab.com"
@@ -99,7 +99,7 @@ private final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationD
 
 private enum CardError: Error { case noCard, unavailable }
 
-private struct ProviderPage: UIViewRepresentable {
+struct ProviderPage: UIViewRepresentable {
     let browser: PlanetCardBrowser
     func makeUIView(context: Context) -> WKWebView { browser.view }
     func updateUIView(_ uiView: WKWebView, context: Context) {}

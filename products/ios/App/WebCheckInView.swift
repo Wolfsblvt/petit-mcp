@@ -9,16 +9,50 @@ struct WebCheckInView: View {
     @State private var loading = false
     @State private var failed = false
     @State private var sample = false
+    @State private var showingAccount = false
+    @State private var saved: WebCheckInReading?
+    @State private var storageError = false
 
     var body: some View {
         List {
+            if !sample {
+                Section {
+                    if let saved {
+                        CheckInSummary(reading: saved)
+                        if let calendar, count.isEmpty {
+                            if calendar.matches(saved) {
+                                Text("Estimate from the saved count").font(.subheadline)
+                                Text(calendar.next(after: saved.daysClaimed, reward: reward.isEmpty ? nil : reward))
+                                    .font(.headline)
+                            } else {
+                                Text("Check the month before using this count. Read the rewards again or enter a count below.")
+                            }
+                        }
+                    }
+                    Button("Check my HoYoLAB status") { showingAccount = true }.disabled(loading)
+                    if storageError { Text("Couldn’t open the saved check-in. Try saving a new reading or forget this one.") }
+                    if saved != nil || storageError {
+                        Button("Forget saved check-in", role: .destructive) {
+                            Task {
+                                do {
+                                    try await WebCheckInJournal.device.clear()
+                                    saved = nil
+                                    storageError = false
+                                } catch { storageError = true }
+                            }
+                        }
+                    }
+                } header: { Text("Last saved web check-in") } footer: {
+                    Text("Status belongs to the HoYoLAB account you used. This does not claim a reward.")
+                }
+            }
             Section {
                 Button(loading ? "Reading rewards…" : "Read this month’s rewards") {
                     loading = true
                 }
-                Button("Explore sample rewards") {
-                    sample = true
-                    calendar = .sample
+                Button(sample ? "Back to my web check-in" : "Explore sample rewards") {
+                    sample.toggle()
+                    calendar = sample ? .sample : nil
                     failed = false
                     count = ""
                     reward = ""
@@ -38,7 +72,7 @@ struct WebCheckInView: View {
                     }
                     .pickerStyle(.menu)
                     .accessibilityIdentifier("web-reward")
-                    if !count.isEmpty || !reward.isEmpty {
+                    if !count.isEmpty || (!reward.isEmpty && (sample || saved.map { !calendar.matches($0) } ?? true)) {
                         Text(calendar.next(after: count.isEmpty ? nil : (Int(count) ?? -1),
                                            reward: reward.isEmpty ? nil : reward))
                             .font(.headline)
@@ -46,7 +80,7 @@ struct WebCheckInView: View {
                 } header: {
                     Text(sample ? "Sample rewards" : calendar.monthName + " rewards")
                 } footer: {
-                    Text("Use the number of rewards already claimed, not the day of the month. Your count stays on this screen.")
+                    Text("Enter a count to try it instead of the saved count. Your entry stays on this screen.")
                 }
                 Section("In claim order") {
                     ForEach(calendar.rewardLines, id: \.self) { Text($0) }
@@ -57,6 +91,20 @@ struct WebCheckInView: View {
         }
         .navigationTitle("Web check-in")
         .scrollDismissesKeyboard(.immediately)
+        .task {
+            do { saved = try await WebCheckInJournal.device.read() }
+            catch { storageError = true }
+        }
+        .sheet(isPresented: $showingAccount) {
+            AccountCheckInSheet { reading in
+                saved = reading
+                storageError = false
+                count = ""
+                calendar = nil
+                reward = ""
+                loading = true
+            }
+        }
         .task(id: loading) {
             guard loading else { return }
             defer { loading = false }
@@ -75,6 +123,76 @@ struct WebCheckInView: View {
             } catch {
                 if !Task.isCancelled { failed = true }
             }
+        }
+    }
+}
+
+private struct CheckInSummary: View {
+    let reading: WebCheckInReading
+
+    var body: some View {
+        Text(reading.checkedIn ? "Checked in at this reading" : "Not checked in at this reading").font(.headline)
+        LabeledContent("Rewards claimed", value: String(reading.daysClaimed))
+        LabeledContent("Observed", value: reading.observedAt.formatted())
+    }
+}
+
+private struct AccountCheckInSheet: View {
+    let saved: (WebCheckInReading) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var browser = PlanetCardBrowser()
+    @State private var preview: WebCheckInReading?
+    @State private var busy = false
+    @State private var message: String?
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading) {
+                if let preview {
+                    List {
+                        CheckInSummary(reading: preview)
+                        Text("Saving replaces the previous account reading on this device and makes it available to device-plan chat. No planet ID is attached. Clearing website sign-ins removes this reading.")
+                        Button("Save and check next reward") {
+                            busy = true
+                            Task {
+                                defer { busy = false }
+                                do {
+                                    try await WebCheckInJournal.device.save(preview)
+                                    saved(preview)
+                                    dismiss()
+                                } catch { message = "Couldn’t save. Your reading is still here." }
+                            }
+                        }
+                        Button("Back to HoYoLAB") { self.preview = nil }
+                    }
+                } else {
+                    Text("Sign in on the Planet Card page. Review reads only your web check-in status and claimed count.")
+                        .font(.footnote).padding(.horizontal)
+                    Text(browser.host).font(.footnote).padding(.horizontal)
+                    ProviderPage(browser: browser)
+                    if let notice = browser.notice { Text(notice).font(.footnote).padding(.horizontal) }
+                    HStack {
+                        Button("Reopen card") { browser.openCard() }
+                        Spacer()
+                        Button(busy ? "Reading…" : "Review check-in") {
+                            busy = true
+                            Task {
+                                defer { busy = false }
+                                do { preview = try await WebCheckInReading.read(from: browser.view) }
+                                catch WebCheckInReading.Failure.signIn { message = "Sign in to HoYoLAB on the card page first." }
+                                catch { message = "Couldn’t read this account. Wait for the card to load or check the official web event." }
+                            }
+                        }.buttonStyle(.borderedProminent)
+                    }.padding(.horizontal)
+                }
+            }
+            .disabled(busy)
+            .navigationTitle("Review web check-in").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() }.disabled(busy && preview != nil) } }
+            .interactiveDismissDisabled(busy && preview != nil)
+            .alert("Web check-in", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+                Button("OK") { message = nil }
+            } message: { Text(message ?? "") }
         }
     }
 }

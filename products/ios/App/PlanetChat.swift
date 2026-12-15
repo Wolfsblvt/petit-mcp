@@ -654,7 +654,7 @@ private struct CloudConversation: View {
                         Text("Your on-device messages stay in that chat. Apple’s Private Cloud Compute receives this new conversation, tool instructions and the results used to answer you.")
                         Toggle("Include this journal", isOn: $includeJournal)
                         if includeJournal {
-                            Text("Results can include planet IDs, registration and login times, past online status, notes, counts, buyer codes and seed visit codes. Changes you request are saved in the same journal on this phone.")
+                            Text("Results can include planet IDs, registration and login times, past online status, web check-in status and counts, notes, buyer codes and seed visit codes. Changes you request are saved in the same journal on this phone.")
                         } else {
                             Text("Public guides only. This chat can use what you type. It can’t read or change your saved journal.")
                         }
@@ -793,7 +793,8 @@ private struct ApplePlanetChat: View {
                 var shop: HomeShopReading?
                 do { shop = try await HomeShopReading.forJournal(sample: sample) }
                 catch { messages.append(Message(speaker: "Journal", text: "The home shop couldn’t be read. You can still ask about your play plan.")) }
-                opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals, homeShop: shop, samplePrices: sample)
+                opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals, homeShop: shop,
+                                                           samplePrices: sample, checkIn: .device)
             }
             do {
                 let discovered = try await opened.catalogue()

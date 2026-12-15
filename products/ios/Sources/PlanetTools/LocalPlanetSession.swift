@@ -488,9 +488,11 @@ public struct LocalPlanetSession: Sendable {
     /// A personal plan can be opened before a player has connected or imported a planet.
     public static func open(in scope: PlayGoalScope, readings: [PlanetReading], goals: PlayGoalJournal, recipes: RecipeGuide = .shared,
                             homeShop: HomeShopReading? = nil, neighbors: NeighborGuide = .shared,
-                            gradeReader: CatalogueReader = .shared, samplePrices: Bool = false) async throws -> Self {
+                            gradeReader: CatalogueReader = .shared, samplePrices: Bool = false,
+                            checkIn: WebCheckInJournal? = nil) async throws -> Self {
         try await connect(in: scope, readings: readings, goals: goals, recipes: recipes, homeShop: homeShop,
-                          neighbors: neighbors, gradeReader: gradeReader, samplePrices: samplePrices, guidesOnly: false)
+                          neighbors: neighbors, gradeReader: gradeReader, samplePrices: samplePrices, guidesOnly: false,
+                          checkIn: scope == .personal && !samplePrices ? checkIn : nil)
     }
 
     /// Public lookups use an empty in-memory plan, without a handle to any saved journal or shop.
@@ -501,7 +503,8 @@ public struct LocalPlanetSession: Sendable {
 
     private static func connect(in scope: PlayGoalScope, readings: [PlanetReading], goals: PlayGoalJournal, recipes: RecipeGuide,
                                 homeShop: HomeShopReading?, neighbors: NeighborGuide, gradeReader: CatalogueReader,
-                                samplePrices: Bool, guidesOnly: Bool, webSession: URLSession = .shared) async throws -> Self {
+                                samplePrices: Bool, guidesOnly: Bool, webSession: URLSession = .shared,
+                                checkIn: WebCheckInJournal? = nil) async throws -> Self {
         let selected = readings.filter { $0.role == scope.role }.sorted {
             $0.observedAt == $1.observedAt ? $0.source < $1.source : $0.observedAt > $1.observedAt
         }
@@ -563,7 +566,8 @@ public struct LocalPlanetSession: Sendable {
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         ]
         let calendar = Tool(name: "get_web_check_in_calendar", title: "What are this month’s web rewards?",
-            description: "Read HoYoLAB’s public web check-in sequence. Use reward for an item by English name and days_claimed from the player for the number of check-ins left. Cannot check personal status or claim anything.",
+            description: "Read HoYoLAB’s public web check-in sequence. Use reward for an item by English name and days_claimed for a player-supplied count. Cannot claim rewards." +
+                (checkIn == nil ? "" : " Without an explicit count, estimate from the device’s last reviewed account reading if the month matches."),
             inputSchema: ["type": "object", "additionalProperties": false, "properties": [
                 "reward": ["type": "string", "minLength": 1],
                 "days_claimed": ["type": "integer", "minimum": 0]]],
@@ -571,7 +575,12 @@ public struct LocalPlanetSession: Sendable {
         let guides = [calendar, DailyLookup.search, DailyLookup.tool, SnowfallLookup.keepsake, SnowfallLookup.invitation, MemoLookup.tool,
                       ArborLookup.tool, CropGradeLookup.tool, FarmingLookup.tool, FarmingLookup.shopping,
                       RecipeLookup.tool, NeighborLookup.tool, OmnidexLookup.tool, CreatureOutingTool.sighting]
-        let sharedTools = guides + [NeighborLookup.plan, planTool, PlayGoalTools.list, PlayGoalTools.tasks,
+        let accountTools: [Tool] = checkIn == nil ? [] : [
+            Tool(name: "get_saved_web_check_in", title: "Did I check in on HoYoLAB?",
+                 description: "Read the last saved web check-in status, count and timestamp offline. This is account-level history. For a fresh reading open Web check-in rewards on the device.",
+                 inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false))
+        ]
+        let sharedTools = guides + accountTools + [NeighborLookup.plan, planTool, PlayGoalTools.list, PlayGoalTools.tasks,
                                    PlayGoalTools.addTask, DailyLookup.save, PlayGoalTools.setTask, PlayGoalTools.change]
         let watchTools = scope == .personal ? [
             Tool(name: "check_price_watches", title: homeShop == nil ? "What price targets have I saved?" : "Which price targets have been met?",
@@ -623,6 +632,12 @@ public struct LocalPlanetSession: Sendable {
         await server.withMethodHandler(ListTools.self) { _ in .init(tools: tools) }
         await server.withMethodHandler(CallTool.self) { request in
             guard tools.contains(where: { $0.name == request.name }) else { throw MCPError.invalidParams("Unknown operation for this plan.") }
+            if request.name == "get_saved_web_check_in", let checkIn {
+                guard request.arguments?.isEmpty != false else { throw MCPError.invalidParams("No arguments needed.") }
+                let saved = try await checkIn.read()
+                let report = saved?.report ?? "No saved account reading. Open Web check-in rewards and choose Check my HoYoLAB status."
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
             if request.name == calendar.name {
                 let arguments = request.arguments ?? [:]
                 guard arguments.keys.allSatisfy({ ["days_claimed", "reward"].contains($0) }) else {
@@ -643,7 +658,8 @@ public struct LocalPlanetSession: Sendable {
                     reward = name.trimmingCharacters(in: .whitespacesAndNewlines)
                 }
                 let rewards = try await WebCheckIn.load(session: webSession)
-                let report = rewards.report(daysClaimed: count, reward: reward)
+                let saved = count == nil ? try await checkIn?.read() : nil
+                let report = rewards.report(daysClaimed: count, reward: reward, saved: saved)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == DailyLookup.search.name {

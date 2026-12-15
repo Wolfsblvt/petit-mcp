@@ -198,10 +198,16 @@ struct PlanetJournalView: View {
                     websiteReset = .clearing
                     Task { @MainActor in
                         await WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+                        do { try await WebCheckInJournal.device.clear() }
+                        catch {
+                            websiteReset = .idle
+                            errorMessage = "Website sign-ins cleared. The saved web check-in couldn’t be removed. Open Web check-in rewards and choose Forget saved check-in."
+                            return
+                        }
                         websiteReset = .cleared
                     }
                 }
-            } message: { Text("This clears website data used by both connections. Your saved planet readings, shop display and play plans stay on this device.") }
+            } message: { Text("This clears website data and the saved web check-in. Your saved planet readings, shop display and play plans stay on this device.") }
             .sheet(isPresented: $managingData) {
                 SavedDataView(files: journal, cards: cardJournal, imported: $roles, viewed: $savedCards)
             }
@@ -1144,7 +1150,8 @@ struct PlanetQuestions: View {
                 var shop: HomeShopReading?
                 do { shop = try await HomeShopReading.forJournal(sample: sample) }
                 catch { failure = "Couldn’t read the home shop. Other planet questions are available." }
-                let opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals, homeShop: shop, samplePrices: sample)
+                let opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals, homeShop: shop,
+                                                               samplePrices: sample, checkIn: .device)
                 do {
                     let available = try await opened.questions()
                     try Task.checkCancellation()
@@ -1512,7 +1519,7 @@ struct JournalAnswerLinks: View {
                 SnowfallView(journal: goals, scope: scope, sample: sample)
             }
         }
-        if used.contains("get_web_check_in_calendar") {
+        if !used.isDisjoint(with: ["get_web_check_in_calendar", "get_saved_web_check_in"]) {
             NavigationLink("Open web check-in rewards") { WebCheckInView() }
         }
         if !used.isDisjoint(with: ["get_recorded_wallet", "plan_play_session", "list_play_goals", "list_saved_tasks",

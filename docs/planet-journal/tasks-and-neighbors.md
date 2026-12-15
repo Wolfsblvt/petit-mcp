@@ -88,6 +88,12 @@ To try it offline, open **Explore a sample planet → Memos and unlocks** and pl
 
 ## Web check-in rewards
 
+For your account, open **Web check-in rewards → Check my HoYoLAB status**. Use the Planet Card page to sign in, then tap **Review check-in**. Check the time, status and number of rewards claimed. **Save and check next reward** replaces the previous reading on this device and loads the public sequence. The estimate uses the saved count only when the month matches. Around a month boundary, check the event directly. The journal never claims rewards.
+
+On the device plan, ask **Did I check in on HoYoLAB?** for the saved result offline. The answer describes the time of the reading. Review again after claiming a reward. For a particular item, ask “How many web check-ins until the next tea?” The assistant can use the saved count or one you supply. Sample plans, individual planet plans and guide-only chat have no access to the saved account reading.
+
+HoYoLAB supplies no planet ID with this status. Before switching accounts, use **Forget saved check-in** or **Connection → Clear game website sign-ins**. Earlier chat answers are separate.
+
 Open **Web check-in rewards → Read this month’s rewards** for the public [HoYoLAB web event](https://act.hoyolab.com/planet/mx-community/signin/index.html#/pages/index?act_id=e202611201450041&biz=planet). Enter the number of rewards you’ve claimed this month to find the next one in order. With **Explore sample rewards**, enter 1 to see the tea at claim 2. Choose **Sample pear** under **Find a reward** to see how many more check-ins it takes to reach the next pear at claim 4. Clear the count to see the first occurrence. Your selection stays on this screen. The local tool `get_web_check_in_calendar` accepts optional `days_claimed` and `reward` (English name) in chat. The calendar cannot tell whether you’ve checked in today. Use **Open official web check-in** to see your account on HoYoLAB.
 
 [Planet Journal guide](README.md) · [Plan a visit](README.md#plan-the-first-move-on-your-phone)

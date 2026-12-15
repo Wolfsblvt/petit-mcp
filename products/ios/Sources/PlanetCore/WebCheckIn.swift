@@ -1,4 +1,77 @@
 import Foundation
+import WebKit
+
+/// One account-level observation. HoYoLAB supplies no planet identity in these fields.
+public struct WebCheckInReading: Codable, Equatable, Sendable {
+    public let checkedIn: Bool
+    public let daysClaimed: Int
+    public let observedAt: Date
+
+    public var report: String {
+        let state = checkedIn ? "Checked in" : "Not checked in"
+        return "HoYoLAB web event · \(observedAt.ISO8601Format())\n\(state) at that reading · \(daysClaimed) rewards claimed. " +
+            "The website account has no planet ID here. Read again for current status. In-game tasks are separate."
+    }
+
+    public enum Failure: Error { case signIn, unavailable }
+
+    /// Ask for only the status GET in the signed-in Card's isolated WebKit world.
+    @MainActor public static func read(from browser: WKWebView) async throws -> Self {
+        struct Reply: Decodable { let checkedIn: Bool; let daysClaimed: Int }
+        func onCard() -> Bool {
+            guard !browser.isLoading, let url = browser.url else { return false }
+            return url.scheme == "https" && url.host == "act.hoyolab.com" && url.path == "/app/hyg-game-record/index.html"
+                && url.user == nil && url.password == nil && (url.port == nil || url.port == 443)
+        }
+        guard onCard() else { throw Failure.unavailable }
+        let script = """
+            if (location.origin !== "https://act.hoyolab.com" || location.pathname !== "/app/hyg-game-record/index.html")
+                return "unavailable";
+            const response = await fetch("https://sg-act-public-api.hoyolab.com/event/luna/hyg/os/info?act_id=e202611201450041&lang=en-us", {
+                method: "GET", headers: {"x-rpc-signgame": "hyg"}, credentials: "include",
+                cache: "no-store", redirect: "error", referrerPolicy: "origin"
+            });
+            if (response.status === 401) return "sign_in";
+            if (!response.ok) return "unavailable";
+            const {retcode, data} = await response.json();
+            if (retcode === -100) return "sign_in";
+            if (retcode !== 0 || typeof data?.is_sign !== "boolean" ||
+                !Number.isSafeInteger(data.total_sign_day) || data.total_sign_day < 0) return "unavailable";
+            return JSON.stringify({checkedIn: data.is_sign, daysClaimed: data.total_sign_day});
+            """
+        let raw = try await browser.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .defaultClient)
+        guard onCard(), let value = raw as? String else { throw Failure.unavailable }
+        if value == "sign_in" { throw Failure.signIn }
+        guard let reply = try? JSONDecoder().decode(Reply.self, from: Data(value.utf8)) else { throw Failure.unavailable }
+        return Self(checkedIn: reply.checkedIn, daysClaimed: reply.daysClaimed, observedAt: .now)
+    }
+}
+
+/// The device keeps only the last reading the player chose to save. Sign-out removes it.
+public actor WebCheckInJournal {
+    public static let device = WebCheckInJournal(file: URL.applicationSupportDirectory
+        .appendingPathComponent("PlanetJournal", isDirectory: true).appendingPathComponent("web-check-in.json"))
+    private let file: URL
+    public init(file: URL) { self.file = file }
+
+    public func read() throws -> WebCheckInReading? {
+        do {
+            let saved = try JSONDecoder().decode(WebCheckInReading.self, from: Data(contentsOf: file))
+            guard saved.daysClaimed >= 0 else { throw URLError(.cannotParseResponse) }
+            return saved
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile { return nil }
+    }
+
+    public func save(_ reading: WebCheckInReading) throws {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(reading).write(to: file, options: .atomic)
+    }
+
+    public func clear() throws {
+        do { try FileManager.default.removeItem(at: file) }
+        catch let error as CocoaError where error.code == .fileNoSuchFile { return }
+    }
+}
 
 /// A public sequence of rewards, indexed by claims rather than days on the calendar.
 public struct WebCheckIn: Sendable {
@@ -76,11 +149,30 @@ public struct WebCheckIn: Sendable {
         return "Next in sequence · " + line(at: count)
     }
 
-    public func report(daysClaimed: Int?, reward: String? = nil) -> String {
+    /// Near a month boundary the event's reset zone can change which sequence a count belongs to.
+    public func matches(_ reading: WebCheckInReading) -> Bool {
+        guard reading.observedAt <= observedAt else { return false }
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+        return utc.component(.month, from: observedAt) == month && [-12, 14].allSatisfy { hours in
+            let shifted = reading.observedAt.addingTimeInterval(Double(hours) * 3600)
+            return utc.isDate(shifted, equalTo: observedAt, toGranularity: .month)
+        }
+    }
+
+    public func report(daysClaimed: Int?, reward: String? = nil, saved: WebCheckInReading? = nil) -> String {
         var lines = ["HoYoLAB · \(monthName) web check-in · read \(observedAt.ISO8601Format())",
                      "Public reward sequence. Today’s claim status and in-game daily tasks are unknown."]
         if let count = daysClaimed { lines.append("Using your count of \(count) for this month.") }
-        if daysClaimed != nil || reward != nil {
+        if daysClaimed == nil, let saved {
+            lines.append(saved.report)
+            if matches(saved) {
+                lines.append("Estimate from the saved count · " + next(after: saved.daysClaimed, reward: reward))
+            } else {
+                lines.append("The saved count could belong to another month. Check the event or supply this month’s count.")
+                if let reward { lines.append(next(after: nil, reward: reward)) }
+            }
+        } else if daysClaimed != nil || reward != nil {
             lines.append(next(after: daysClaimed, reward: reward))
         }
         lines += rewardLines
