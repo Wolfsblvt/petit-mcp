@@ -260,6 +260,34 @@ final class MemoryBookTests: XCTestCase {
     }
 
     @MainActor
+    func testRemovingAPictureKeepsBothVoicesAndOtherCopies() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let first = try await book.save(id: UUID(), in: .personal, playerText: "Bench", agentNote: "Lamp", pictures: [png, png])
+        let second = try await book.save(id: UUID(), in: .personal, pictures: [png])
+        let one = try await book.revise(first, in: .personal, correction: "Right", allowsRecall: true, removingPictures: [0])
+        XCTAssertEqual(one.pictures, second.pictures)
+        let none = try await book.revise(one, in: .personal, correction: "Right", allowsRecall: true, removingPictures: [0])
+        XCTAssertTrue(none.pictures.isEmpty)
+        XCTAssertEqual(none.playerText, "Bench")
+        XCTAssertEqual(none.agentNote, "Lamp")
+        XCTAssertEqual(none.correction, "Right")
+        do {
+            _ = try await book.recalledPicture(on: first.id, number: 1, in: .personal)
+            XCTFail("Opened a removed picture")
+        } catch MemoryBook.Problem.unavailable {}
+        do {
+            try await book.revise(second, in: .personal, correction: "", allowsRecall: true, removingPictures: [0])
+            XCTFail("Left an empty page")
+        } catch MemoryBook.Problem.empty {}
+        let reopened = MemoryBook(directory: directory)
+        let survivor = try await reopened.recalledPicture(on: second.id, number: 1, in: .personal)
+        XCTAssertEqual(survivor, png)
+    }
+
+    @MainActor
     func testFailedImageNeverSilentlyCreatesTextOnlyEntry() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

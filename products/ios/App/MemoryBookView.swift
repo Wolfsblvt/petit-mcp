@@ -225,6 +225,7 @@ private struct PageContent: View {
     let scope: PlayGoalScope
     let page: MemoryPage
     let voice: MemoryPage.Voice
+    var removals: Binding<Set<Int>>? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -232,6 +233,15 @@ private struct PageContent: View {
             if !page.title.isEmpty { Text(page.title).font(.title2.bold()) }
             ForEach(page.pictures.indices, id: \.self) { index in
                 JournalPicture(scope: scope, page: page, index: index)
+                if let removals {
+                    let marked = removals.wrappedValue.contains(index)
+                    Button(marked ? "Keep picture \(index + 1)" : "Remove picture \(index + 1)") {
+                        if marked { removals.wrappedValue.remove(index) }
+                        else { removals.wrappedValue.insert(index) }
+                    }
+                    .buttonStyle(.borderless)
+                    if marked { Text("Will be removed when you save changes.").font(.caption) }
+                }
             }
             if voice != .agent && !page.playerText.isEmpty {
                 Text("Me").font(.caption.bold()).foregroundStyle(.secondary)
@@ -429,6 +439,8 @@ struct ReviewMemoryPage: View {
     let page: MemoryPage
     @Environment(\.dismiss) private var dismiss
     @State private var correction = ""
+    @State private var removals: Set<Int> = []
+    @State private var confirmingRemoval = false
     @State private var privatePage = false
     @State private var deleting = false
     @State private var busy = false
@@ -436,15 +448,25 @@ struct ReviewMemoryPage: View {
 
     var body: some View {
         Form {
-            PageContent(scope: scope, page: page, voice: .all)
+            PageContent(scope: scope, page: page, voice: .all, removals: $removals)
             if !page.pictures.isEmpty {
                 NavigationLink("Look again or compare pictures") { PictureReunion(scope: scope, page: page) }
-                    .disabled(privatePage == page.allowsRecall || correction != (page.correction ?? ""))
+                    .disabled(!removals.isEmpty || privatePage == page.allowsRecall || correction != (page.correction ?? ""))
             }
             Section {
                 TextField("My correction", text: $correction, axis: .vertical)
                 Toggle("Keep just for me", isOn: $privatePage)
-                Button("Save changes") { change(delete: false) }
+                if wouldBeEmpty { Text("Add a correction to keep a text page, or delete the entire page below.") }
+                Button("Save changes") {
+                    if removals.isEmpty { change(delete: false) }
+                    else { confirmingRemoval = true }
+                }
+                .disabled(wouldBeEmpty)
+                .confirmationDialog(removals.count == 1 ? "Remove this picture?" : "Remove these \(removals.count) pictures?", isPresented: $confirmingRemoval, titleVisibility: .visible) {
+                    Button("Remove and save changes", role: .destructive) { change(delete: false) }
+                } message: {
+                    Text("The words on this page, pictures on other pages and existing backups stay as they are.")
+                }
             } header: { Text("Correct the record") } footer: {
                 Text("The original words stay on the page. Start a fresh chat after making a page private. Previous replies and copies may still contain it.")
             }
@@ -461,13 +483,20 @@ struct ReviewMemoryPage: View {
         }
     }
 
+    private var wouldBeEmpty: Bool {
+        page.wouldBeEmpty(removingPictures: removals, correction: correction)
+    }
+
     private func change(delete: Bool) {
         busy = true
         Task {
             defer { busy = false }
             do {
                 if delete { try await MemoryBook.device.forget(page, in: scope) }
-                else { try await MemoryBook.device.revise(page, in: scope, correction: correction, allowsRecall: !privatePage) }
+                else {
+                    try await MemoryBook.device.revise(page, in: scope, correction: correction,
+                                                       allowsRecall: !privatePage, removingPictures: removals)
+                }
                 dismiss()
             } catch { failure = true }
         }

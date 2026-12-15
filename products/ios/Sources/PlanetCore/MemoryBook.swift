@@ -14,10 +14,16 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
     public let playerText: String
     public fileprivate(set) var agentNote: String
     public fileprivate(set) var agentName: String?
-    public let pictures: [String]
+    public fileprivate(set) var pictures: [String]
     public fileprivate(set) var correction: String?
     public fileprivate(set) var allowsRecall: Bool
     public var date: Date { happenedAt ?? recordedAt }
+
+    public func wouldBeEmpty(removingPictures: Set<Int>, correction: String) -> Bool {
+        removingPictures.count == pictures.count && playerText.isEmpty && agentNote.isEmpty &&
+        title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        correction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     public func matches(_ phrase: String, voice: Voice) -> Bool {
         let player = [playerText, correction ?? ""]
@@ -165,13 +171,17 @@ public actor MemoryBook {
     /// Carry the reviewed version through edits so another window cannot silently replace a correction.
     @discardableResult
     public func revise(_ page: MemoryPage, in scope: PlayGoalScope, correction: String,
-                       allowsRecall: Bool) throws -> MemoryPage {
+                       allowsRecall: Bool, removingPictures: Set<Int> = []) throws -> MemoryPage {
         var current = try pages(in: scope)
         guard let index = current.firstIndex(of: page) else { throw Problem.changed }
         let trimmed = correction.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard removingPictures.isSubset(of: page.pictures.indices) else { throw Problem.changed }
+        let kept = page.pictures.indices.filter { !removingPictures.contains($0) }
+        guard !page.wouldBeEmpty(removingPictures: removingPictures, correction: trimmed) else { throw Problem.empty }
+        current[index].pictures = kept.map { page.pictures[$0] }
         current[index].correction = trimmed.isEmpty ? nil : trimmed
         current[index].allowsRecall = allowsRecall
-        try open().write(current, in: scope)
+        try open().write(current, in: scope, removing: Set(removingPictures.map { page.pictures[$0] }))
         revisions[scope, default: 0] += 1
         return current[index]
     }

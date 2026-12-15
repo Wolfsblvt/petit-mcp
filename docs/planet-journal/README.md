@@ -12,6 +12,8 @@ Tap **Write a page**. Add a sentence, choose pictures or do both. The title is o
 
 Search the words on the page, or switch between **All**, **Me** and **Agent**. **Open page** shows both voices. Add a correction there, change privacy or delete the page. A voice filter only changes the view. A private page still appears in your book.
 
+To take a picture off one page, tap **Remove picture** beneath it. You can change your mind with **Keep picture** until you tap **Save changes** and confirm. Both voices stay on the page, including any comments about the picture. Other pages and earlier backups keep their copies.
+
 **Write along** starts on in each book. In on-device chat on supported iOS 27 devices, **Send picture** lets Sprout answer and keep an occasional milestone, such as a newly named place. Picking a picture by itself saves nothing. Tap **Just look this time** to ask without adding a page, or switch off **Write along** in this journal. The switch leaves existing pages alone. The chat receipt lets you open a new page or undo it.
 
 In personal on-device chat, type your words, choose **Picture** if you want to keep a screenshot and tap **Remember this**. Or start your message with “Remember this. I moved the bench for the sunset.” The send button changes to **Send and save** or **Send and save picture**. This saves directly even with Write along off. “Remember this?” stays a question.
