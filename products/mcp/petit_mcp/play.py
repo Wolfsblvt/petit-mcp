@@ -57,6 +57,8 @@ def refresh_messages(report: dict) -> list[str]:
         label = "Market" if source == "market" else "Planet Card"
         saved = " | Saved " + plain(warning["observed_at"]) if warning.get("observed_at") else ""
         lines.append(f"{label} refresh failed{saved}. " + plain(warning["action"]))
+    if report.get("market_scope"):
+        lines.append(plain(report["market_scope"]))
     return lines
 
 
@@ -2253,6 +2255,8 @@ def session_seeds(args: argparse.Namespace, query: str, sale: dict | None) -> No
 
 def show_seed_trip(result: dict, planet: PlanetRole | None) -> None:
     """Keep dated market sightings separate from reference prices and player funds."""
+    for message in refresh_messages(result):
+        print(message)
     total = result["estimated_total_dough"]
     print(f"Reference total: {total} Dough" if total is not None else
           f"Known subtotal: {result['known_subtotal_dough']} Dough | some prices unknown")

@@ -46,6 +46,7 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         self.assertIn("HoYoLAB", saved["refresh_warnings"]["planet_card"]["action"])
         for result in (server.get_market_observation(), find_shop_stock("pepper"),
                        find_crop_buyers("Test crop"), server.plan_harvest_sale([HarvestStack(crop="14", quantity=2)])):
+            self.assertIn("no planet ID", result["market_scope"])
             warning = result["refresh_warnings"]["market"]
             self.assertEqual(warning["status"], "sign_in_required")
             self.assertIn("Starmigo", warning["action"])
@@ -70,6 +71,16 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(server.list_goals("bench", goal_id="garden")["goals"], [])
         server.delete_goal("garden")
         self.assertEqual(server.list_goals(goal_id="garden")["goals"], [])
+
+    async def test_switching_planets_does_not_bind_the_shop_to_either_bag(self):
+        self.assertNotIn("market_scope", await what_should_i_do_next())
+        self.market()
+        for region in ("one", "two"):
+            server.record_bag_counts("42", region, {"crop.14": 2})
+        for region in ("one", "two"):
+            plan = await what_should_i_do_next(uid="42", server=region, crop="Test crop")
+            self.assertEqual(plan["matching_planets"], [{"uid": "42", "server": region}])
+            self.assertIn("does not switch shops", plan["market_scope"])
 
     async def test_put_away_excludes_an_idea_from_visits_and_saved_recipe_lookups_until_reopened(self):
         server.save_goal("garden", "Reading corner", 5, 6, bookmark="Choose a lamp", crafts={"bench": 1})

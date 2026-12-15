@@ -67,6 +67,7 @@ class PlayerWallet(unittest.IsolatedAsyncioTestCase):
                 return await server.what_should_i_do_next(**role, seed_order=order, keep_in_bag={"crop.1": reserve})
 
             plan = await visit({"Rice": 3})
+            self.assertIn("no planet ID", plan["market_scope"])
             seeds = plan["seed_plan"]
             self.assertEqual(seeds["budget"]["available_dough"], 2)
             sale = seeds["after_sale"]

@@ -3,6 +3,7 @@
       <h1 id="total"></h1>
       <p id="funds"></p>
       <p class="source" id="wallet"></p>
+      <div id="market-notices"></div>
       <div id="smaller"></div>
       <div id="order"></div>
       <div id="stops"></div>
@@ -52,6 +53,7 @@
       byId("funds").textContent = funds;
       byId("wallet").textContent = [budget.source, budget.observed_at && seenAt(budget.observed_at),
         data.shop_label && "Shop " + data.shop_label].filter(Boolean).join(" · ");
+      byId("market-notices").replaceChildren(...refreshMessages(data));
       byId("order").replaceChildren(...data.seeds.map(seedLine));
       const stops = byId("stops");
       stops.replaceChildren();

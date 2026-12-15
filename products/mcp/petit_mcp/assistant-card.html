@@ -347,11 +347,13 @@
     }
 
     function refreshMessages(report) {
-      return Object.entries(report.refresh_warnings ?? {}).map(([source, warning]) => {
+      const messages = Object.entries(report.refresh_warnings ?? {}).map(([source, warning]) => {
         const label = source === "market" ? "Market" : "Planet Card";
         const saved = warning.observed_at ? " · Saved " + warning.observed_at : "";
         return element("p", label + " refresh failed" + saved + ". " + warning.action, "source");
       });
+      if (report.market_scope) messages.push(element("p", report.market_scope, "source"));
+      return messages;
     }
 
     function seenAt(stamp) {

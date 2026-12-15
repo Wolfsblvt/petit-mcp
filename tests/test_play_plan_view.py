@@ -2619,7 +2619,11 @@ async def browser_specimen():
                     await deliver(method="ui/notifications/tool-input", params={"arguments": trip})
                     board["facts"]["board_refresh_end_unix"] = 1
                     shelf["facts"]["seed_refresh_end_unix"] = 4102444800
-                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": await estimate(trip)})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
+                        **await estimate(trip), "market_scope": "Shop identity unconfirmed.",
+                        "refresh_warnings": {"market": {"action": "Reconnect the market."}}}})
+                    await frame.get_by_text("Shop identity unconfirmed.").wait_for()
+                    await frame.get_by_text("Market refresh failed. Reconnect the market.").wait_for()
                     await frame.get_by_text("Seed board expired. Refresh the market to check again.").wait_for()
                     await frame.get_by_text("Home seed shelf refreshes", exact=False).wait_for()
                     assert "Garden" not in await frame.locator("#card").inner_text()
@@ -2627,6 +2631,8 @@ async def browser_specimen():
                     shelf["facts"].pop("seed_refresh_end_unix")
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": await estimate(trip)})
                     await frame.get_by_text("At least 10 Dough · some prices unknown").wait_for()
+                    await frame.get_by_text("Shop identity unconfirmed.").wait_for(state="detached")
+                    assert not await frame.locator("#market-notices").inner_text()
                     card = frame.locator("#card")
                     assert "short by at least 2" in await card.inner_text()
                     assert "Exceeds listed limit of 4" in await card.inner_text()
