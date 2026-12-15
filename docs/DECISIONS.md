@@ -8,6 +8,12 @@ These choices explain why the companion is built this way. The current Python im
 
 Different players prioritize different activities. Wolf selected “what should I do next/first” as the opening question. Selling a harvest and completing a collection both belong in that decision. Recommendations should use actual evidence and the player's priorities.
 
+### Let players inspect what the assistant remembers
+
+Wolf chose a shared journal with player and agent contributions in December 2026. A later conversation needs the original picture and the reason a choice mattered. A chat transcript alone loses that connection when the player starts over or changes models. The intended memory is a collection of dated, editable pages with separate author attribution and permission to recall. A view filtered to one author changes what the player sees. A page kept private changes what the assistant can retrieve.
+
+Game readings, player reports and goals remain separate evidence. A photograph of a plan cannot prove it happened. The [native design](ios-companion.md#remembering-a-planet) describes how this should work across devices and clients.
+
 ### Preserve source access for hosted modifications
 
 Wolf selected AGPL-3.0-or-later. Use it for original project code. Upstream game data, art and catalogue material keep their own terms. The native architecture update does not change this license decision; the concrete App Store distribution and dependency terms still need to be resolved for that release.

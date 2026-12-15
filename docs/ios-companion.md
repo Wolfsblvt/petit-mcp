@@ -18,6 +18,20 @@ The full destination includes the existing MCP’s useful operation families and
 
 “Running on the phone” describes where application logic and private state live. Live account and market information still requires HTTPS requests to the original sources. Optional cloud inference sends selected context to the chosen model provider. Neither requires our own application server.
 
+## Remembering a planet
+
+The [journal experience](VISION.md#a-planet-worth-remembering) is a product destination. The current progress history and play plans do not yet provide this experience.
+
+The player can start a page offline before choosing an account. Show which personal or planet journal receives it. Support text, pictures or both, including a share from Photos and a save from a chat message. Let the player date a memory approximately, record why it mattered and link it to a place, project, visit or discovery. Keep capture time, event time and the time of writing distinct. A draft survives interruption. A successful save opens the actual page and offers Edit and Undo. Retrying a dropped save must not duplicate it.
+
+Offer **All**, **Me** and **Agent** in the timeline, gallery, search, place pages and recaps. Group related contributions without turning an agent’s interpretation into a player quote. Save on request by default. Let each journal opt into occasional observations from Sprout, review those additions and stop them. An ordinary bag scan or price question stays transient. Keep a separate control for excluding a page from recall.
+
+Use the same local operations from the app, Shortcuts and the in-process MCP. Retain selected originals independently of temporary photo access, model sessions and the frequently rewritten plan. Derive search text and previews separately. Resolve ambiguous matches with thumbnails. Where supported, inspect the original and let a new conversation compare it with another picture. Tell the player when only a caption was available. Offer side-by-side pages on iPad and a readable alternative to gestures and motion. Support large text, editable image descriptions and VoiceOver.
+
+Corrections and privacy changes must reach later answers, suggestions, indexes, recaps and widgets. Recheck access before displaying late results and discard conversation context that still exposes excluded material. Keep a page private even when the rest of the journal is shared with a model. Preview the actual pictures, extracted text and captions before optional external use. A screenshot can independently disclose a name or UID. Keep a crop or redaction local when sharing is declined.
+
+Private and community MCP installations need their own scoped capture and recall, including image return. A phone reference alone gives a remote client no access. Support deliberate transfer with authorship, duplicate detection and an explicit destination. Preserve the independence of personal, imported, connected and sample journals. A private archive with its originals and links needs a restore preview and verification on an empty installation. A readable album and a deliberately shared invitation have different audiences. Preview outgoing content, strip private metadata and explain that forwarded copies can survive deletion.
+
 ## Execution and code boundaries
 
 Use SwiftUI for the interface and a native Swift package for the companion core. Keep the current Python private/hosted product operational while porting behavior. The native application must not embed Python, depend on a Python bridge or call a hosted Petit backend to perform its ordinary work.
