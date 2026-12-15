@@ -12,6 +12,9 @@ struct WebCheckInView: View {
     @State private var showingAccount = false
     @State private var saved: WebCheckInReading?
     @State private var storageError = false
+    @State private var incoming: WebCheckInReading?
+    @State private var fileMessage: String?
+    @State private var saving = false
 
     var body: some View {
         List {
@@ -29,22 +32,55 @@ struct WebCheckInView: View {
                             }
                         }
                     }
-                    Button("Check my HoYoLAB status") { showingAccount = true }.disabled(loading)
+                    Button("Check my HoYoLAB status") { showingAccount = true }
+                        .disabled(loading || incoming != nil || saving)
                     if storageError { Text("Couldn’t open the saved check-in. Try saving a new reading or forget this one.") }
                     if saved != nil || storageError {
                         Button("Forget saved check-in", role: .destructive) {
+                            saving = true
                             Task {
+                                defer { saving = false }
                                 do {
                                     try await WebCheckInJournal.device.clear()
                                     saved = nil
                                     storageError = false
                                 } catch { storageError = true }
                             }
-                        }
+                        }.disabled(incoming != nil || saving)
                     }
                 } header: { Text("Last saved web check-in") } footer: {
                     Text("Status belongs to the HoYoLAB account you used. This does not claim a reward.")
                 }
+                Section {
+                    if let incoming {
+                        CheckInSummary(reading: incoming)
+                        if let saved, incoming.observedAt < saved.observedAt {
+                            Text("The file is older than your saved reading.").bold()
+                        } else if let saved, incoming.observedAt == saved.observedAt,
+                                  incoming.daysClaimed != saved.daysClaimed || incoming.checkedIn != saved.checkedIn {
+                            Text("These readings disagree at the same time. Check which account the file came from.").bold()
+                        }
+                        Text("Only the check-in will be saved. It has no account or planet ID. Device-plan chat can use it.")
+                        Button(saved == nil && !storageError ? "Save imported check-in" : "Replace saved check-in") {
+                            saving = true
+                            Task {
+                                defer { saving = false }
+                                do {
+                                    try await WebCheckInJournal.device.save(incoming)
+                                    accept(incoming)
+                                    self.incoming = nil
+                                } catch { fileMessage = "Couldn’t save. Your preview is still here." }
+                            }
+                        }
+                        Button("Cancel import", role: .cancel) { self.incoming = nil; fileMessage = nil }
+                    } else {
+                        JournalImportButton(title: "Import web check-in", select: preview)
+                    }
+                    if let fileMessage { Text(fileMessage) }
+                } header: {
+                    if incoming != nil { Text("Review the file") }
+                }
+                .disabled(loading || saving)
             }
             Section {
                 Button(loading ? "Reading rewards…" : "Read this month’s rewards") {
@@ -61,7 +97,7 @@ struct WebCheckInView: View {
             } footer: {
                 Text("The calendar uses HoYoLAB’s public reward list. It can’t check your sign-in or claim rewards. Daily tasks in the game are separate.")
             }
-            .disabled(loading)
+            .disabled(loading || incoming != nil || saving)
             if let calendar {
                 Section {
                     TextField("Rewards claimed this month", text: $count)
@@ -97,11 +133,7 @@ struct WebCheckInView: View {
         }
         .sheet(isPresented: $showingAccount) {
             AccountCheckInSheet { reading in
-                saved = reading
-                storageError = false
-                count = ""
-                calendar = nil
-                reward = ""
+                accept(reading)
                 loading = true
             }
         }
@@ -125,6 +157,34 @@ struct WebCheckInView: View {
             }
         }
     }
+
+    private func accept(_ reading: WebCheckInReading) {
+        saved = reading
+        storageError = false
+        count = ""
+        if calendar?.matches(reading) != true { calendar = nil }
+        reward = ""
+        failed = false
+        fileMessage = nil
+    }
+
+    private func preview(_ result: Result<URL, Error>) {
+        saving = true
+        fileMessage = nil
+        Task {
+            defer { saving = false }
+            do {
+                let url = try result.get()
+                let reading = try await WebCheckInJournal.device.previewImport(url)
+                try Task.checkCancellation()
+                incoming = reading
+            } catch {
+                if (error as NSError).code != NSUserCancelledError {
+                    fileMessage = "Choose a full readings export with a dated web check-in. Single-planet files leave it out."
+                }
+            }
+        }
+    }
 }
 
 private struct CheckInSummary: View {
@@ -134,6 +194,7 @@ private struct CheckInSummary: View {
         Text(reading.checkedIn ? "Checked in at this reading" : "Not checked in at this reading").font(.headline)
         LabeledContent("Rewards claimed", value: String(reading.daysClaimed))
         LabeledContent("Observed", value: reading.observedAt.formatted())
+        if reading.fromFile { Text("Imported from Files").font(.footnote) }
     }
 }
 

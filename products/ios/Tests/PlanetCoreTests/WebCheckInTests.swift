@@ -53,6 +53,66 @@ final class WebCheckInTests: XCTestCase {
         throw URLError(.timedOut)
     }
 
+    func testImportPreviewsOnlyTheAccountReadingAndKeepsItsOriginalDate() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("status.json")
+        let packet = directory.appendingPathComponent("readings.json")
+        let journal = WebCheckInJournal(file: file)
+        let original = WebCheckInReading(checkedIn: true, daysClaimed: 3, observedAt: .now)
+        try await journal.save(original)
+        let first = try Data(contentsOf: file)
+        for version in [3, 4] {
+            let json = #"""
+            {"format":"petit-readings-v\#(version)","exported_at":"2026-03-12T13:00:00Z",
+             "observations":[{"role":{"uid":"unrelated-player"}}],"markets":{},"home_price_history":[],
+             "web_check_in":{"observed_at":"2026-03-10T11:15:00.123456+00:00","checked_in":false,"days_claimed":0}}
+            """#
+            try Data(json.utf8).write(to: packet)
+            let preview = try await journal.previewImport(packet)
+            XCTAssertEqual(try Data(contentsOf: file), first)
+            XCTAssertEqual(preview.observedAt, PlanetReading.instant("2026-03-10T12:15:00.123456+01:00"))
+            XCTAssertTrue(preview.fromFile)
+            XCTAssertFalse(preview.checkedIn)
+            XCTAssertEqual(preview.daysClaimed, 0)
+            if version == 4 { try await journal.save(preview) }
+        }
+        XCTAssertFalse(try String(contentsOf: file, encoding: .utf8).contains("unrelated-player"))
+        let reopened = WebCheckInJournal(file: file)
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), checkIn: reopened)
+        let answer = try await session.answer("get_saved_web_check_in")
+        let coverage = try await session.answer("get_reading_coverage")
+        await session.close()
+        XCTAssertTrue(answer.contains("Imported HoYoLAB web event · 2026-03-10T11:15:00Z"), answer)
+        XCTAssertTrue(answer.contains("Not checked in at that reading · 0 rewards claimed"))
+        XCTAssertTrue(coverage.contains("Imported from Files"))
+    }
+
+    func testInvalidCheckInFilesLeaveTheSavedStatusAlone() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("status.json")
+        let packet = directory.appendingPathComponent("readings.json")
+        let journal = WebCheckInJournal(file: file)
+        try await journal.save(.init(checkedIn: true, daysClaimed: 2, observedAt: .now))
+        let before = try Data(contentsOf: file)
+        let valid = #"{"format":"petit-readings-v3","web_check_in":{"observed_at":"2026-03-10T11:00:00Z","checked_in":true,"days_claimed":1}}"#
+        for bad in [#"{"format":"petit-readings-v1","observations":[]}"#,
+                    valid.replacingOccurrences(of: "petit-readings-v3", with: "petit-player-v7"),
+                    valid.replacingOccurrences(of: "true", with: "1"),
+                    valid.replacingOccurrences(of: "2026-", with: "2999-"),
+                    valid.replacingOccurrences(of: "11:00:00Z", with: "11:00:00"),
+                    valid.replacingOccurrences(of: ":1}", with: ":-1}")] {
+            try Data(bad.utf8).write(to: packet)
+            do {
+                _ = try await journal.previewImport(packet)
+                XCTFail("Accepted invalid check-in: \(bad)")
+            } catch is DecodingError {} catch is URLError {}
+            XCTAssertEqual(try Data(contentsOf: file), before)
+        }
+    }
+
     @MainActor func testReadOnlyAccountStatusIsReviewedSavedAndForgotten() async throws {
         let web = try await accountPage("{retcode:0,data:{is_sign:false,total_sign_day:0,uid:'private-id'}}")
         let reading = try await WebCheckInReading.read(from: web)

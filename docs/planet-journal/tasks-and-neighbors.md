@@ -96,6 +96,10 @@ To try it offline, open **Explore a sample planet → Memos and unlocks** and pl
 
 For your account, open **Web check-in rewards → Check my HoYoLAB status**. Use the Planet Card page to sign in, then tap **Review check-in**. Check the time, status and number of rewards claimed. **Save and check next reward** replaces the previous reading on this device and loads the public sequence. The estimate uses the saved count only when the month matches. Around a month boundary, check the event directly. The journal never claims rewards.
 
+If you already [exported readings from a collector](../DEVELOPMENT.md), choose **Web check-in rewards → Import web check-in** and select the full readings JSON. Compare its date, status and claim count with the saved reading. **Cancel import** keeps the existing reading. Saving uses only those three fields, even if the file also contains planets and shops. The journal and offline answers mark the source as an import. Tap **Read this month’s rewards** to estimate what comes next.
+
+Single-planet exports leave out account data. Importing progress or a shop never changes the check-in. Keep the full file private. Forgetting the saved check-in leaves the original file in Files.
+
 On the device plan, ask **Did I check in on HoYoLAB?** for the saved result offline. The answer describes the time of the reading. Review again after claiming a reward. For a particular item, ask “How many web check-ins until the next tea?” The assistant can use the saved count or one you supply. Sample plans, individual planet plans and guide-only chat have no access to the saved account reading.
 
 HoYoLAB supplies no planet ID with this status. Before switching accounts, use **Forget saved check-in** or **Connection → Clear game website sign-ins**. Earlier chat answers are separate.

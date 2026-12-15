@@ -1092,9 +1092,11 @@ final class JournalNavigationTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         openJournalRow("Web check-in rewards", in: app)
+        XCTAssertTrue(app.buttons["Import web check-in"].waitForExistence(timeout: 5))
         app.buttons["Explore sample rewards"].tap()
         let count = app.textFields["Rewards claimed this month"]
         XCTAssertTrue(count.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Import web check-in"].exists)
         count.tap()
         count.typeText("1")
         XCTAssertTrue(app.staticTexts["Next in sequence · Claim 2 · 1 × Sample tea"].waitForExistence(timeout: 5))

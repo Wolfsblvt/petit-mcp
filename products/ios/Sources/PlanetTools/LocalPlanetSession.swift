@@ -819,6 +819,7 @@ public struct LocalPlanetSession: Sendable {
                     do {
                         if let reading = try await checkIn.read() {
                             text += "\nHoYoLAB web check-in · " + reading.observedAt.ISO8601Format()
+                                + (reading.fromFile ? " · Imported from Files" : "")
                                 + " · Account only. Read again for current status."
                         } else {
                             text += "\nNo saved account reading. Open Web check-in rewards to review your status."

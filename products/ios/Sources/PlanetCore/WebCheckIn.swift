@@ -6,10 +6,21 @@ public struct WebCheckInReading: Codable, Equatable, Sendable {
     public let checkedIn: Bool
     public let daysClaimed: Int
     public let observedAt: Date
+    // Older device readings predate Files import and came directly from HoYoLAB.
+    private let imported: Bool?
+    public var fromFile: Bool { imported == true }
+
+    init(checkedIn: Bool, daysClaimed: Int, observedAt: Date, imported: Bool? = nil) {
+        self.checkedIn = checkedIn
+        self.daysClaimed = daysClaimed
+        self.observedAt = observedAt
+        self.imported = imported
+    }
 
     public var report: String {
         let state = checkedIn ? "Checked in" : "Not checked in"
-        return "HoYoLAB web event · \(observedAt.ISO8601Format())\n\(state) at that reading · \(daysClaimed) rewards claimed. " +
+        let source = fromFile ? "Imported HoYoLAB web event" : "HoYoLAB web event"
+        return "\(source) · \(observedAt.ISO8601Format())\n\(state) at that reading · \(daysClaimed) rewards claimed. " +
             "The website account has no planet ID here. Read again for current status. In-game tasks are separate."
     }
 
@@ -53,6 +64,28 @@ public actor WebCheckInJournal {
         .appendingPathComponent("PlanetJournal", isDirectory: true).appendingPathComponent("web-check-in.json"))
     private let file: URL
     public init(file: URL) { self.file = file }
+
+    /// Read only the account status from a full collector export. A planet import never calls this.
+    public func previewImport(_ url: URL) throws -> WebCheckInReading {
+        struct Status: Decodable {
+            let observed_at: String
+            let checked_in: Bool
+            let days_claimed: Int
+        }
+        struct Packet: Decodable {
+            let format: String
+            let web_check_in: Status
+        }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let packet = try JSONDecoder().decode(Packet.self, from: Data(contentsOf: url))
+        let status = packet.web_check_in
+        guard ["petit-readings-v3", "petit-readings-v4"].contains(packet.format),
+              let date = PlanetReading.instant(status.observed_at), date <= Date.now,
+              status.days_claimed >= 0 else { throw URLError(.cannotParseResponse) }
+        return WebCheckInReading(checkedIn: status.checked_in, daysClaimed: status.days_claimed,
+                                 observedAt: date, imported: true)
+    }
 
     public func read() throws -> WebCheckInReading? {
         do {
