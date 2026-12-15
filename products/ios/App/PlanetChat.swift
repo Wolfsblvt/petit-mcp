@@ -86,7 +86,7 @@ struct PlanetChat: View {
             ToolbarItem(placement: .bottomBar) { Button("API chat") { showingAPI = true } }
         }
         .sheet(isPresented: $showingAPI) {
-            APIChatSetup(scope: scope, cards: cards, goals: goals, sample: sample)
+            APIChatSetup(scope: scope, cards: cards.map(\.withoutProfileNames), goals: goals, sample: sample)
         }
         .sheet(isPresented: $showingAnswer) {
             PlanetQuestions(scope: scope, cards: cards, goals: goals, sample: sample, savedGoal: savedGoal, clue: clue, visit: visit,
@@ -765,7 +765,7 @@ private struct ApplePlanetChat: View {
             if #available(iOS 27, *), !provider.isCloud {
                 ToolbarItem(placement: .bottomBar) {
                     NavigationLink("Private Cloud Compute") {
-                        CloudConversation(scope: scope, cards: cards, goals: goals, sample: sample)
+                        CloudConversation(scope: scope, cards: cards.map(\.withoutProfileNames), goals: goals, sample: sample)
                     }
                     .disabled(response != nil)
                 }

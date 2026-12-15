@@ -328,7 +328,8 @@ final class JournalNavigationTests: XCTestCase {
             "Open Dishes in your Omnidex. You have 7 of 8 discoveries.")).firstMatch
         XCTAssertTrue(advice.waitForExistence(timeout: 10), app.debugDescription)
         goBack(in: app)
-        let planet = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Planet 1", "fixture")).firstMatch
+        let planet = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@ AND label CONTAINS %@",
+                                                      "Mooncake", "fixture", "Little Dipper")).firstMatch
         guard planet.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
         planet.tap()
         XCTAssertTrue(app.staticTexts["Open Dishes in your Omnidex"].waitForExistence(timeout: 5))
@@ -2016,8 +2017,14 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("What’s in my latest planet reading?", in: app)
         let level = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Profile · Level: 5")).firstMatch
         XCTAssertTrue(level.waitForExistence(timeout: 10))
+        XCTAssertTrue(level.label.contains("Planet: Mooncake"))
+        XCTAssertTrue(level.label.contains("Galaxy: Little Dipper"))
         app.buttons["Open this reading"].tap()
         XCTAssertTrue(app.navigationBars["Synthetic Chronicle"].waitForExistence(timeout: 10))
+        for name in ["Mooncake", "Little Dipper"] {
+            let row = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value == %@", name, name))
+            XCTAssertTrue(row.firstMatch.waitForExistence(timeout: 5))
+        }
     }
 
     func testBrowseReadingsByDayAndCompareAnOlderPair() {

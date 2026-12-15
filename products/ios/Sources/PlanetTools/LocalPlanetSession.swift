@@ -564,7 +564,7 @@ public struct LocalPlanetSession: Sendable {
                  description: "See which sections are available for this planet and the latest saved source and date for each. Does not check sign-in or refresh the game.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "latest_planet_reading", title: "What’s in my latest planet reading?",
-                 description: "Read the latest saved profile, resident and Omnidex counters with their source and date. Includes registration, last login and status at observation when reported. Never infer current presence.",
+                 description: "Read the latest saved profile, planet and galaxy names when available, resident and Omnidex counters with their source and date. Includes registration, last login and status at observation when reported. Never infer current presence.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false))
         ]
         let calendar = Tool(name: "get_web_check_in_calendar", title: "What are this month’s web rewards?",
@@ -1211,6 +1211,8 @@ public struct LocalPlanetSession: Sendable {
     private static func describe(_ reading: PlanetReading?) -> String {
         guard let reading else { return "There are no saved readings for this planet." }
         var lines = ["\(reading.source) · \(reading.observedAt.ISO8601Format())"]
+        if let name = reading.planetName { lines.append("Planet: \(name)") }
+        if let name = reading.galaxyName { lines.append("Galaxy: \(name)") }
         if let date = reading.activity.registeredAt { lines.append("Registered: \(date.ISO8601Format())") }
         if let date = reading.activity.lastLoginAt { lines.append("Last login reported: \(date.ISO8601Format())") }
         if let online = reading.activity.onlineAtObservation {

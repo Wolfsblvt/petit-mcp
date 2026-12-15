@@ -33,7 +33,7 @@ async function visit({origin = page, regions = ["test_region"], changeRole = fal
         if (changeRole) displayed = "200000002";
         const data = url.pathname.endsWith("/index")
             ? {codex, npc_list: npcs}
-            : {main_land_name: "Unexported private name", level: "24", ...profile};
+            : {main_land_name: "  Pebble  ", galaxy_name: "Little Dipper", nickname: "private name", level: "24", ...profile};
         return {ok: true, json: async () => ({retcode: declined ? -1 : 0, data})};
     }
     const result = await read(origin, document, {getEntriesByType: () => resources}, fetch);
@@ -71,9 +71,16 @@ test("the reviewed card contains the displayed role and only supported progress"
     assert.equal(result.status, "ok");
     const {role, facts} = result.reading;
     assert.deepEqual(role, {uid, server: "test_region"});
-    assert.deepEqual(facts.profile, {level: 24, tree_level: null, active_days: null});
+    assert.deepEqual(facts.profile, {planet: "Pebble", galaxy: "Little Dipper", level: 24, tree_level: null, active_days: null});
     assert.deepEqual(facts.omnidex.categories, [{type_id: 3, collected: 7, total: 8}]);
     assert.equal(JSON.stringify(result).includes("private name"), false);
+});
+
+test("blank and malformed labels do not erase valid progress or become names", async () => {
+    for (const galaxy_name of [false, 0, "\n", "A\nB", "x".repeat(201)]) {
+        const {result} = await visit({profile: {main_land_name: " ", galaxy_name}});
+        assert.deepEqual(result.reading.facts.profile, {level: 24, tree_level: null, active_days: null});
+    }
 });
 
 test("a missing or unreadable list cannot replace the last category reading with an empty one", async () => {

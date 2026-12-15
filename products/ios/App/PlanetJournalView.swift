@@ -93,7 +93,7 @@ struct PlanetJournalView: View {
                     ForEach(savedCards, id: \.self) { role in
                         NavigationLink {
                             SavedPlanetView(role: role, journal: cardJournal)
-                        } label: { roleLabel(role) }
+                        } label: { PlanetLabel(role: role, journal: cardJournal, updating: showingCard) }
                     }
                 } header: { Text("Planet Cards") } footer: {
                     Text("Sign in on HoYoLAB, open a planet and review its progress before saving it here.")
@@ -106,7 +106,7 @@ struct PlanetJournalView: View {
                     }
                     ForEach(roles, id: \.self) { role in
                         NavigationLink(value: role) {
-                            roleLabel(role)
+                            PlanetLabel(role: role, journal: journal, updating: importing)
                         }
                     }
                 }
@@ -115,7 +115,7 @@ struct PlanetJournalView: View {
                                         select: importReadings, choosing: $choosingFile)
                         .disabled(loading || importing)
                 } footer: {
-                    Text("Import progress, resident rosters and any profile activity from a readings file, including login times and status when checked.")
+                    Text("Import planet and galaxy names, progress, resident rosters and any profile activity from a readings file, including login times and status when checked.")
                 }
                 Section {
                     if !planets.isEmpty {
@@ -255,10 +255,29 @@ struct PlanetJournalView: View {
         }
     }
 
-    private func roleLabel(_ role: PlanetReading.Role) -> some View {
-        VStack(alignment: .leading) {
-            Text("Planet \(role.uid)").font(.headline)
-            Text(role.server).font(.subheadline).foregroundStyle(.secondary)
+    private struct PlanetLabel: View {
+        let role: PlanetReading.Role
+        let journal: DeviceJournal
+        let updating: Bool
+        @State private var latest: PlanetReading?
+
+        var body: some View {
+            VStack(alignment: .leading) {
+                if let name = latest?.planetName {
+                    Text(name).font(.headline)
+                    Text("UID \(role.uid) · \(role.server)").font(.subheadline).foregroundStyle(.secondary)
+                } else {
+                    Text("Planet \(role.uid)").font(.headline)
+                    Text(role.server).font(.subheadline).foregroundStyle(.secondary)
+                }
+                if let galaxy = latest?.galaxyName { Text("Galaxy · \(galaxy)").font(.subheadline) }
+            }
+            .task(id: updating) {
+                guard !updating else { return }
+                // The UID remains usable even if the latest card cannot be decoded.
+                let reading = try? await journal.latest(for: role)
+                if !Task.isCancelled { latest = reading }
+            }
         }
     }
 
@@ -545,7 +564,7 @@ private struct SavedPlanetView: View {
             } else if failed { Text("Couldn’t read this planet’s history.") }
             else { ProgressView() }
         }
-        .navigationTitle("Planet \(role.uid)")
+        .navigationTitle(saved?.cards.first?.planetName ?? "Planet \(role.uid)")
         .task(id: role) {
             do {
                 let id = try await journal.journalID()
@@ -851,6 +870,9 @@ private struct SavedReadingView: View {
             }
             if timeline.count > 1 {
                 NavigationLink("Compare with another reading") { ReadingBrowser(cards: timeline, comparing: card) }
+            }
+            if card.planetName != nil || card.galaxyName != nil {
+                Section("At this reading") { ProfileNameRows(reading: card) }
             }
             ProfileActivitySection(activity: card.activity)
             if card.emptyCategoryList { Text(OmnidexProgress.emptyListNotice) }

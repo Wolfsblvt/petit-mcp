@@ -218,6 +218,33 @@ final class PlanetHistoryTests: XCTestCase {
         XCTAssertGreaterThan(results[0].observedAt, results[2].observedAt)
     }
 
+    func testNamesFollowTheDatedProfileAcrossRenamesAndPersonalExports() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let role = PlanetReading.Role(uid: "7", server: "fixture")
+        func reading(_ hour: Int, _ profile: String) throws -> PlanetReading {
+            let json = #"""
+            {"role":{"uid":"7","server":"fixture"},"source":"Card","observed_at":"2026-01-03T\#(hour):00:00Z",
+             "facts":{"profile":\#(profile)}}
+            """#
+            return try JSONDecoder().decode(PlanetReading.self, from: Data(json.utf8))
+        }
+        let source = try PlanetHistory(accountID: UUID(), directory: directory)
+        try source.remember([
+            reading(10, #"{"planet":" Pebble ","level":4}"#),
+            reading(10, #"{"galaxy":"Little Dipper"}"#),
+            reading(11, #"{"planet":"Mooncake","galaxy":42}"#),
+            reading(12, #"{"planet":" \n ","galaxy":"bad\nlabel","level":5}"#)
+        ])
+        let saved = try source.readings(for: role)
+        XCTAssertEqual(saved.map(\.planetName), [nil, "Mooncake", "Pebble"])
+        XCTAssertEqual(saved.map(\.galaxyName), [nil, nil, "Little Dipper"])
+        XCTAssertEqual(saved.first?.counters["profile.level"], 5)
+        let destination = try PlanetHistory(accountID: UUID(), directory: directory)
+        try destination.importProgress(PlanetReading.exportProgress(for: role, in: saved))
+        XCTAssertEqual(try destination.readings(for: role), saved)
+    }
+
     func testActivityExtendsOnlyTheSameObservationAndTravelsWithTheReading() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

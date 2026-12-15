@@ -24,6 +24,8 @@ extension PlanetReading {
         if hasCategoryList {
             sections["omnidex", default: [:]]["categories"] = categories.sorted { $0.key < $1.key }.map(\.value)
         }
+        if let planetName { sections["profile", default: [:]]["planet"] = planetName }
+        if let galaxyName { sections["profile", default: [:]]["galaxy"] = galaxyName }
         if !activity.isEmpty {
             var profile: [String: Any] = [:]
             profile["registered_at"] = activity.registeredAt.map(Self.exportTimestamp)

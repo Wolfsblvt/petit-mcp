@@ -48,6 +48,10 @@ The maintained genshin.py client already handles bound roles and Petit Planet Ch
 
 **Source:** Wolf’s 12 December correction and the current primary-source qualifications in [model providers](ios-companion.md#model-providers-and-access).
 
+### Keep planet and galaxy names with the reading
+
+On 15 December 2026 Wolf chose to include both names in the journal, personal exports and on-device assistant. They help players recognize the right planet and follow a rename across devices. The UID and region still identify the timeline. Planet Journal removes those two profile fields when preparing readings for cloud chat. That choice keeps the convenience of asking for a name offline without adding it to data sent to a provider. The [saved data guide](planet-journal/saved-data.md) explains what remains visible.
+
 ### Give Planet Journal a face
 
 The first sunrise over an open journal caught the mood, but Wolf wanted a cuter connection to the planet. He chose Sprout with the wider orbit. The ring makes the smiling sunrise read as a little planet even at Home Screen size. The [drawing](../brand/bundle/planet-journal/assets/icon-application/universal.svg) is original to the companion and uses no game artwork.

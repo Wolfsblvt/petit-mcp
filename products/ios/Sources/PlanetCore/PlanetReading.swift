@@ -32,6 +32,16 @@ public struct PlanetReading: Decodable, Hashable, Sendable {
     }
     public let roster: ResidentRoster?
     public let activity: Activity
+    public private(set) var planetName: String?
+    public private(set) var galaxyName: String?
+
+    /// Keep personal display names out of the tools offered to cloud conversations.
+    public var withoutProfileNames: Self {
+        var copy = self
+        copy.planetName = nil
+        copy.galaxyName = nil
+        return copy
+    }
 
     /// Display a stored counter consistently in the journal and local tool answers.
     public static func counterLabel(_ key: String) -> String {
@@ -40,7 +50,8 @@ public struct PlanetReading: Decodable, Hashable, Sendable {
     }
 
     init(role: Role, source: String, observedAt: Date, counters: [String: Int], roster: ResidentRoster? = nil,
-         activity: Activity = .init(), emptyCategoryList: Bool = false) {
+         activity: Activity = .init(), emptyCategoryList: Bool = false,
+         planetName: String? = nil, galaxyName: String? = nil) {
         self.role = role
         self.source = source
         self.observedAt = observedAt
@@ -48,6 +59,8 @@ public struct PlanetReading: Decodable, Hashable, Sendable {
         self.emptyCategoryList = emptyCategoryList
         self.roster = roster
         self.activity = activity
+        self.planetName = planetName
+        self.galaxyName = galaxyName
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -69,6 +82,8 @@ public struct PlanetReading: Decodable, Hashable, Sendable {
         emptyCategoryList = facts.emptyCategoryList
         roster = facts.roster
         activity = facts.activity
+        planetName = facts.planetName
+        galaxyName = facts.galaxyName
     }
 
     /// Parse a journal timestamp with its UTC offset, retaining fractional seconds.
@@ -104,7 +119,9 @@ private struct CardFacts: Decodable {
     let emptyCategoryList: Bool
     let roster: ResidentRoster?
     let activity: PlanetReading.Activity
-    private enum Profile: String, CodingKey { case activity }
+    let planetName: String?
+    let galaxyName: String?
+    private enum Profile: String, CodingKey { case activity, planet, galaxy }
     private enum ActivityKey: String, CodingKey { case registered_at, last_login_at, online_at_observation }
     private enum Sections: String, CodingKey { case profile, record_card, omnidex, neighbors }
     private enum Omnidex: String, CodingKey { case categories }
@@ -118,6 +135,15 @@ private struct CardFacts: Decodable {
     init(from decoder: Decoder) throws {
         let sections = try decoder.container(keyedBy: Sections.self)
         let profile = try? sections.nestedContainer(keyedBy: Profile.self, forKey: .profile)
+        func name(_ key: Profile) -> String? {
+            guard let raw = try? profile?.decode(String.self, forKey: key) else { return nil }
+            let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty, text.unicodeScalars.count <= 200,
+                  !text.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 }) else { return nil }
+            return text
+        }
+        planetName = name(.planet)
+        galaxyName = name(.galaxy)
         let details = try? profile?.nestedContainer(keyedBy: ActivityKey.self, forKey: .activity)
         func date(_ key: ActivityKey) -> Date? {
             guard let stamp = try? details?.decode(String.self, forKey: key),

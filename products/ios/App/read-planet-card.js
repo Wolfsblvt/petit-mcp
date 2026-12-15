@@ -86,7 +86,10 @@ async function readDisplayedCard() {
             data = body.data;
         } catch { continue; }
         if (section === "profile" && typeof data.main_land_name === "string") {
-            facts.profile = {level: count(data.level), tree_level: count(data.planet_tree_level),
+            const label = value => typeof value === "string" && value.trim() && [...value.trim()].length <= 200 &&
+                !/[\u0000-\u001f\u007f]/u.test(value.trim()) ? value.trim() : undefined;
+            facts.profile = {planet: label(data.main_land_name), galaxy: label(data.galaxy_name),
+                             level: count(data.level), tree_level: count(data.planet_tree_level),
                              active_days: count(data.cumulative_login_days)};
             const activity = {
                 registered_at: activityTime(data.register_time),

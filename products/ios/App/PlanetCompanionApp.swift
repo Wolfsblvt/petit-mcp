@@ -133,6 +133,9 @@ actor DeviceJournal {
     }
 
     func roles() throws -> [PlanetReading.Role] { try open().roles() }
+    func latest(for role: PlanetReading.Role) throws -> PlanetReading? {
+        try open().readings(for: role, limit: 1).first
+    }
     func journalID() throws -> UUID { try open().accountID }
     func readings(for role: PlanetReading.Role) throws -> [PlanetReading] { try open().readings(for: role) }
     func removeReadings(for role: PlanetReading.Role, matching reviewed: [PlanetReading]) throws {

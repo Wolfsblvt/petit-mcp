@@ -10,6 +10,10 @@ To try reading directly, choose **Open HoYoLAB Planet Card**, sign in on the pro
 
 **Import progress readings** reads the Planet Card and Chronicle observations from a `petit-data export-readings` JSON file through Files.
 
+Your journal shows planet and galaxy names when the latest reading supplies them. The UID and region keep the history together through a rename. To see the name at a particular date, open that entry under **Saved readings**. In the sample planet, ask **What’s in my latest planet reading?** and open the reading to see Mooncake in Little Dipper. The earlier Planet Card says Pebble.
+
+Personal readings exports include these names. Keep the file private. The on-device assistant can read the names. The app removes those two profile fields from the readings available to API chat and Apple Private Cloud Compute. Names you type in questions, notes or goals can still be shared with a provider when you choose to use it.
+
 When the provider supplies them, **Profile activity** shows the registration date, last login and whether the profile was online at the time of the reading. Review these fields before saving a card or open a date under **Saved readings**. The app shows dates in your device time zone. **What’s in my latest planet reading?** reports times in UTC for the latest reading only. A past status cannot tell you who is online now or how long a session lasted.
 
 ## Follow progress over several visits

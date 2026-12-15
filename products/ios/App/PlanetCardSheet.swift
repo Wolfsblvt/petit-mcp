@@ -2,6 +2,16 @@ import PlanetCore
 import SwiftUI
 import WebKit
 
+/// Names describe this observation. UID and region still identify the timeline.
+struct ProfileNameRows: View {
+    let reading: PlanetReading
+
+    var body: some View {
+        if let planet = reading.planetName { LabeledContent("Planet", value: planet) }
+        if let galaxy = reading.galaxyName { LabeledContent("Galaxy", value: galaxy) }
+    }
+}
+
 /// The review and the saved reading show the same dated facts.
 struct ProfileActivitySection: View {
     let activity: PlanetReading.Activity
@@ -119,6 +129,7 @@ struct PlanetCardSheet: View {
                 if let reviewed {
                     List {
                         Section("Card to save") {
+                            ProfileNameRows(reading: reviewed)
                             LabeledContent("Planet UID", value: reviewed.role.uid)
                             LabeledContent("Region", value: reviewed.role.server)
                             LabeledContent("Observed", value: reviewed.observedAt.formatted())
