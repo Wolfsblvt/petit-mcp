@@ -1,0 +1,220 @@
+import CoreData
+import CryptoKit
+import Foundation
+import ImageIO
+
+/// Both voices belong to one moment. Reading an agent's note never changes who said what.
+public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
+    public enum Voice: String, CaseIterable, Sendable { case all = "All", player = "Me", agent = "Agent" }
+
+    public let id: UUID
+    public let recordedAt: Date
+    public let happenedAt: Date?
+    public let title: String
+    public let playerText: String
+    public let agentNote: String
+    public let agentName: String?
+    public let pictures: [String]
+    public fileprivate(set) var correction: String?
+    public fileprivate(set) var allowsRecall: Bool
+    public var date: Date { happenedAt ?? recordedAt }
+
+    public func matches(_ phrase: String, voice: Voice) -> Bool {
+        let player = [playerText, correction ?? ""]
+        if voice == .player && pictures.isEmpty && player.allSatisfy({ $0.isEmpty }) { return false }
+        if voice == .agent && agentNote.isEmpty { return false }
+        var words = [title]
+        if voice != .player { words.append(agentNote) }
+        if voice != .agent { words += player }
+        return phrase.split(whereSeparator: \.isWhitespace).allSatisfy { term in
+            words.contains { $0.localizedStandardContains(String(term)) }
+        }
+    }
+}
+
+/// One writer for every window. Photos and entries commit together, separate from play plans and readings.
+public actor MemoryBook {
+    public static let device = MemoryBook(directory: .applicationSupportDirectory)
+    public enum Problem: Error { case empty, changed, unavailable, unreadableImage, damaged }
+    private let directory: URL
+    private var storage: Storage?
+    private var revisions: [PlayGoalScope: Int] = [:]
+
+    /// A live chat should discard context built from pages that have since been changed or removed.
+    public func revision(in scope: PlayGoalScope) -> Int { revisions[scope, default: 0] }
+
+    public init(directory: URL) { self.directory = directory }
+
+    private func open() throws -> Storage {
+        if let storage { return storage }
+        let store = try Storage(directory: directory)
+        storage = store
+        return store
+    }
+
+    /// The local player can always read their own private pages.
+    public func pages(in scope: PlayGoalScope) throws -> [MemoryPage] {
+        try open().read(scope)
+    }
+
+    /// The assistant cannot request a different visibility or a cached version.
+    public func recall(_ query: String, in scope: PlayGoalScope) throws -> [MemoryPage] {
+        try pages(in: scope).filter { $0.allowsRecall && $0.matches(query, voice: .all) }
+    }
+
+    @discardableResult
+    public func save(id: UUID, in scope: PlayGoalScope, title: String = "", playerText: String = "",
+                     agentNote: String = "", agentName: String = "Sprout", pictures: [Data] = [], happenedAt: Date? = nil,
+                     allowsRecall: Bool = true) throws -> MemoryPage {
+        let words = playerText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let note = agentNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty || !note.isEmpty || !pictures.isEmpty else { throw Problem.empty }
+        var originals: [String: Data] = [:]
+        let identifiers = try pictures.map { bytes in
+            guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
+                  CGImageSourceGetStatus(source) == .statusComplete,
+                  CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceThumbnailMaxPixelSize: 64
+                  ] as CFDictionary) != nil else { throw Problem.unreadableImage }
+            let key = Self.digest(bytes)
+            originals[key] = bytes
+            return key
+        }
+        let store = try open()
+        var pages = try store.read(scope)
+        let existing = pages.first { $0.id == id }
+        let page = MemoryPage(id: id, recordedAt: existing?.recordedAt ?? Date(), happenedAt: happenedAt,
+                              title: title, playerText: words, agentNote: note, agentName: note.isEmpty ? nil : agentName,
+                              pictures: identifiers,
+                              correction: existing?.correction, allowsRecall: allowsRecall)
+        if let existing {
+            guard existing == page else { throw Problem.changed }
+            return existing
+        }
+        pages.insert(page, at: 0)
+        pages.sort { $0.date > $1.date }
+        try store.write(pages, in: scope, adding: originals)
+        return page
+    }
+
+    /// Carry the reviewed version through edits so another window cannot silently replace a correction.
+    @discardableResult
+    public func revise(_ page: MemoryPage, in scope: PlayGoalScope, correction: String,
+                       allowsRecall: Bool) throws -> MemoryPage {
+        var current = try pages(in: scope)
+        guard let index = current.firstIndex(of: page) else { throw Problem.changed }
+        let trimmed = correction.trimmingCharacters(in: .whitespacesAndNewlines)
+        current[index].correction = trimmed.isEmpty ? nil : trimmed
+        current[index].allowsRecall = allowsRecall
+        try open().write(current, in: scope)
+        revisions[scope, default: 0] += 1
+        return current[index]
+    }
+
+    public func picture(_ key: String, on page: MemoryPage, in scope: PlayGoalScope,
+                        forAssistant: Bool) throws -> Data {
+        guard page.pictures.contains(key), !forAssistant || page.allowsRecall,
+              try pages(in: scope).contains(page) else { throw Problem.unavailable }
+        let data = try open().picture(key, in: scope)
+        guard Self.digest(data) == key else { throw Problem.damaged }
+        return data
+    }
+
+    public func forget(_ page: MemoryPage, in scope: PlayGoalScope) throws {
+        var current = try pages(in: scope)
+        guard let index = current.firstIndex(of: page) else { throw Problem.changed }
+        current.remove(at: index)
+        try open().write(current, in: scope, removing: Set(page.pictures))
+        revisions[scope, default: 0] += 1
+    }
+
+    public func clear(_ scope: PlayGoalScope, matching reviewed: [MemoryPage]) throws {
+        guard try pages(in: scope) == reviewed else { throw Problem.changed }
+        if !reviewed.isEmpty {
+            try open().write([], in: scope, removing: Set(reviewed.flatMap(\.pictures)))
+            revisions[scope, default: 0] += 1
+        }
+    }
+
+    private static func digest(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// The book index contains only words and references. Load original bytes on demand.
+    private final class Storage {
+        let context = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
+
+        init(directory: URL) throws {
+            let folder = directory.appendingPathComponent("PlanetJournal", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let entity = NSEntityDescription()
+            entity.name = "MemoryRecord"
+            entity.managedObjectClassName = NSStringFromClass(NSManagedObject.self)
+            let fields: [(String, NSAttributeType)] = [("book", .stringAttributeType), ("item", .stringAttributeType),
+                                                       ("payload", .binaryDataAttributeType)]
+            entity.properties = fields.map { name, type in
+                let field = NSAttributeDescription()
+                field.name = name
+                field.attributeType = type
+                field.isOptional = false
+                return field
+            }
+            entity.uniquenessConstraints = [["book", "item"]]
+            let model = NSManagedObjectModel()
+            model.entities = [entity]
+            let coordinator = NSPersistentStoreCoordinator(managedObjectModel: model)
+            try coordinator.addPersistentStore(ofType: NSSQLiteStoreType, configurationName: nil,
+                                               at: folder.appendingPathComponent("pages.sqlite"), options: nil)
+            context.performAndWait { context.persistentStoreCoordinator = coordinator }
+        }
+
+        private func row(_ scope: PlayGoalScope, _ item: String, create: Bool = false) throws -> NSManagedObject? {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            let book = try encoder.encode(scope).base64EncodedString()
+            let request = NSFetchRequest<NSManagedObject>(entityName: "MemoryRecord")
+            request.predicate = NSPredicate(format: "book == %@ AND item == %@", book, item)
+            if let found = try context.fetch(request).first { return found }
+            guard create else { return nil }
+            let record = NSEntityDescription.insertNewObject(forEntityName: "MemoryRecord", into: context)
+            record.setValue(book, forKey: "book")
+            record.setValue(item, forKey: "item")
+            return record
+        }
+
+        func read(_ scope: PlayGoalScope) throws -> [MemoryPage] {
+            try context.performAndWait {
+                guard let index = try row(scope, "pages") else { return [] }
+                guard let bytes = index.value(forKey: "payload") as? Data else { throw Problem.damaged }
+                return try JSONDecoder().decode([MemoryPage].self, from: bytes)
+            }
+        }
+
+        func picture(_ key: String, in scope: PlayGoalScope) throws -> Data {
+            try context.performAndWait {
+                guard let bytes = try row(scope, key)?.value(forKey: "payload") as? Data else { throw Problem.unavailable }
+                return bytes
+            }
+        }
+
+        func write(_ pages: [MemoryPage], in scope: PlayGoalScope, adding: [String: Data] = [:],
+                   removing: Set<String> = []) throws {
+            try context.performAndWait {
+                defer { context.reset() }
+                for (key, bytes) in adding {
+                    try row(scope, key, create: true)?.setValue(bytes, forKey: "payload")
+                }
+                for key in removing.subtracting(pages.flatMap(\.pictures)) {
+                    if let image = try row(scope, key) { context.delete(image) }
+                }
+                if pages.isEmpty {
+                    if let index = try row(scope, "pages") { context.delete(index) }
+                } else {
+                    try row(scope, "pages", create: true)?.setValue(JSONEncoder().encode(pages), forKey: "payload")
+                }
+                try context.save()
+            }
+        }
+    }
+}

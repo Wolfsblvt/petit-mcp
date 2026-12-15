@@ -2,6 +2,29 @@ import UIKit
 import XCTest
 
 final class JournalNavigationTests: XCTestCase {
+    func testWritePersonalPageAndReadItAfterRelaunch() {
+        let app = XCUIApplication()
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        let write = app.buttons["Write a page"]
+        XCTAssertTrue(write.waitForExistence(timeout: 10), app.debugDescription)
+        write.tap()
+        let input = app.descendants(matching: .any)["memory-words"].firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 5))
+        input.tap()
+        let words = "River bench " + String(UUID().uuidString.prefix(6))
+        input.typeText(words)
+        let save = app.buttons["Save page"]
+        for _ in 0..<3 where !save.isHittable { app.swipeUp() }
+        XCTAssertTrue(save.isHittable, app.debugDescription)
+        save.tap()
+        XCTAssertTrue(app.buttons["Save changes"].waitForExistence(timeout: 8), app.debugDescription)
+        app.terminate()
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 8), app.debugDescription)
+    }
+
     private func openJournalRow(_ name: String, in app: XCUIApplication) {
         let list = app.collectionViews.firstMatch
         guard list.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }

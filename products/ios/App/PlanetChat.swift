@@ -200,6 +200,7 @@ struct JournalMessage: Identifiable {
 
 struct JournalMessageRow: View {
     let message: JournalMessage
+    @State private var writingPage = false
     let catalogue: LocalPlanetSession.Catalogue?
     let busy: Bool
     let guidesOnly: Bool
@@ -216,6 +217,16 @@ struct JournalMessageRow: View {
                     .disabled(busy)
             }
             Text(message.text).textSelection(.enabled)
+            if !sample && !guidesOnly && message.speaker != "Journal" {
+                Button("Save to journal") { writingPage = true }
+                    .disabled(busy)
+                    .sheet(isPresented: $writingPage) {
+                        let mine = message.speaker == "You"
+                        WriteMemoryPage(scope: scope, name: scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? "Personal journal",
+                                        agentNote: mine ? "" : message.text, agentName: message.speaker,
+                                        onSave: { _ in }, words: mine ? message.text : "")
+                    }
+            }
             if !message.readings.isEmpty {
                 if message.speaker != "Journal" {
                     DisclosureGroup("Journal evidence") {
@@ -694,6 +705,7 @@ private struct ApplePlanetChat: View {
     @State private var connection: LocalPlanetSession?
     @State private var catalogue: LocalPlanetSession.Catalogue?
     @State private var transcript: Transcript?
+    @State private var memoryRevision: Int?
     @State private var contextStart = 0
     @State private var needsFreshQuestion = false
     @State private var interruptedReadings: [String] = []
@@ -794,7 +806,8 @@ private struct ApplePlanetChat: View {
                 do { shop = try await HomeShopReading.forJournal(sample: sample) }
                 catch { messages.append(Message(speaker: "Journal", text: "The home shop couldn’t be read. You can still ask about your play plan.")) }
                 opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals, homeShop: shop,
-                                                           samplePrices: sample, checkIn: .device)
+                                                           samplePrices: sample, checkIn: .device,
+                                                           memories: provider.isCloud || sample ? nil : .device)
             }
             do {
                 let discovered = try await opened.catalogue()
@@ -868,13 +881,21 @@ private struct ApplePlanetChat: View {
             interruptedReadings.removeAll()
             needsFreshQuestion = false
         }
-        let context = messages.dropFirst(contextStart).suffix(4)
-            .map { "\($0.speaker): \($0.text.prefix(600))" }.joined(separator: "\n")
         draft = ""
         notice = nil
         messages.append(Message(speaker: "You", text: prompt))
         response = Task { @MainActor in
             defer { response = nil }
+            let revision: Int? = guidesOnly || sample || provider.isCloud ? nil : await MemoryBook.device.revision(in: scope)
+            if let memoryRevision, revision != memoryRevision {
+                contextStart = max(0, messages.count - 1)
+                transcript = nil
+                interruptedReadings.removeAll()
+                notice = "Journal changed. Earlier messages stay visible but aren’t sent with this question."
+            }
+            memoryRevision = revision
+            let context = messages.dropLast().dropFirst(contextStart).suffix(4)
+                .map { "\($0.speaker): \($0.text.prefix(600))" }.joined(separator: "\n")
             do {
                 _ = await evidence.take()
                 var attachment = ""
@@ -907,12 +928,21 @@ private struct ApplePlanetChat: View {
                 let carry = interruptedReadings.isEmpty ? "" : "Journal results from interrupted responses; completed actions already took effect:\n" + interruptedReadings.joined(separator: "\n") + "\nPlayer request:\n"
                 let answer = try await model.respond(to: carry + attachment + prompt)
                 try Task.checkCancellation()
+                if let revision, await MemoryBook.device.revision(in: scope) != revision {
+                    _ = await evidence.take()
+                    notice = "Journal changed during this answer. Check any requested changes before asking again."
+                    return
+                }
                 transcript = model.transcript
                 interruptedReadings.removeAll()
                 let readings = await evidence.take()
                 messages.append(Message(speaker: "Planet companion", text: answer.content, readings: readings))
             } catch {
                 let observed = await evidence.take()
+                if let revision, await MemoryBook.device.revision(in: scope) != revision {
+                    notice = "Journal changed. Check any requested changes before asking again."
+                    return
+                }
                 if !observed.isEmpty {
                     interruptedReadings += observed.map(\.text)
                     messages.append(Message(speaker: "Journal", text: observed.map(\.text).joined(separator: "\n"), readings: observed))

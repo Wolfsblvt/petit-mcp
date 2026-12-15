@@ -55,6 +55,10 @@ struct PlanetJournalView: View {
                     }
                 }
                 .disabled(loading || importing)
+                NavigationLink("Open my journal") {
+                    MemoryBookView(files: journal, cards: cardJournal, planets: planets)
+                }
+                .disabled(loading || importing)
                 if !loading && planets.isEmpty {
                     NavigationLink {
                         SamplePlanetView()

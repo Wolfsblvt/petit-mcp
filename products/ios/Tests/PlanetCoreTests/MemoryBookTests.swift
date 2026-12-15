@@ -1,0 +1,105 @@
+import Foundation
+import XCTest
+@testable import PlanetCore
+import PlanetTools
+
+final class MemoryBookTests: XCTestCase {
+    @MainActor
+    func testFreshAssistantReadsCurrentCorrectionAndLosesAccessImmediately() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let page = try await book.save(id: UUID(), in: .personal, playerText: "Moved the bench",
+                                      agentNote: "Maybe winter")
+        let corrected = try await book.revise(page, in: .personal, correction: "Sunset", allowsRecall: true)
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), memories: book)
+        let tools = try await session.catalogue()
+        let query = #"{"query":"bench"}"#
+        let response = try await tools.perform("search_journal_pages", argumentsJSON: query)
+        XCTAssertTrue(response.contains("Sunset"))
+        XCTAssertTrue(response.contains("Maybe winter"))
+        try await book.revise(corrected, in: .personal, correction: "Sunset", allowsRecall: false)
+        let after = try await tools.perform("search_journal_pages", argumentsJSON: query)
+        XCTAssertFalse(after.contains("Sunset"))
+        XCTAssertFalse(after.contains("Maybe winter"))
+        await session.close()
+        let sample = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(),
+                                                       samplePrices: true, memories: book)
+        let sampleTools = try await sample.catalogue()
+        XCTAssertFalse(sampleTools.contains("search_journal_pages"))
+        await sample.close()
+        let ordinary = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal())
+        let defaultTools = try await ordinary.catalogue()
+        XCTAssertFalse(defaultTools.contains("search_journal_pages"))
+        await ordinary.close()
+    }
+
+    @MainActor
+    func testReunionAcrossRestartsScopesAndCorrections() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let role = PlanetReading.Role(uid: "42", server: "garden")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let id = UUID()
+        let date = Date(timeIntervalSince1970: 12345)
+        let first = try await MemoryBook(directory: directory).save(id: id, in: scope, playerText: "Face the sunset",
+            agentNote: "Try the bench in winter", pictures: [png], happenedAt: date)
+        let book = MemoryBook(directory: directory)
+        let retry = try await book.save(id: id, in: scope, playerText: "Face the sunset",
+            agentNote: "Try the bench in winter", pictures: [png], happenedAt: date)
+        XCTAssertEqual(first, retry)
+        let matches = try await book.recall("sunset bench", in: scope)
+        XCTAssertEqual(matches, [first])
+        XCTAssertFalse(first.matches("winter", voice: .player))
+        XCTAssertFalse(first.matches("sunset", voice: .agent))
+        let key = try XCTUnwrap(first.pictures.first)
+        let bytes = try await book.picture(key, on: first, in: scope, forAssistant: true)
+        XCTAssertEqual(bytes, png)
+        for other in [PlayGoalScope.personal, PlayGoalScope(journalID: UUID(), role: role),
+                      PlayGoalScope(journalID: try XCTUnwrap(scope.journalID), role: .init(uid: "43", server: "garden"))] {
+            let pages = try await book.pages(in: other)
+            XCTAssertTrue(pages.isEmpty)
+            do {
+                _ = try await book.picture(key, on: first, in: other, forAssistant: false)
+                XCTFail("Opened a picture in the wrong journal")
+            } catch MemoryBook.Problem.unavailable {}
+        }
+        let second = try await book.save(id: UUID(), in: scope, pictures: [png])
+        let changed = try await book.revise(first, in: scope, correction: "Actually it was glare", allowsRecall: false)
+        let visible = try await book.recall("", in: scope)
+        XCTAssertEqual(visible, [second])
+        for page in [first, changed] {
+            do {
+                _ = try await book.picture(key, on: page, in: scope, forAssistant: true)
+                XCTFail("Opened a private picture by using an old page or known ID")
+            } catch MemoryBook.Problem.unavailable {}
+        }
+        do {
+            try await book.clear(scope, matching: [second, first])
+            XCTFail("Deleted newer changes")
+        } catch MemoryBook.Problem.changed {}
+        try await book.forget(second, in: scope)
+        let local = try await book.picture(key, on: changed, in: scope, forAssistant: false)
+        XCTAssertEqual(local, png)
+        let reopened = MemoryBook(directory: directory)
+        let remaining = try await reopened.pages(in: scope)
+        XCTAssertEqual(remaining, [changed])
+        try await reopened.clear(scope, matching: remaining)
+        let empty = try await reopened.pages(in: scope)
+        XCTAssertTrue(empty.isEmpty)
+    }
+
+    @MainActor
+    func testFailedImageNeverSilentlyCreatesTextOnlyEntry() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        do {
+            try await book.save(id: UUID(), in: .personal, playerText: "My bridge", pictures: [Data([1, 2])])
+            XCTFail("Accepted invalid image")
+        } catch MemoryBook.Problem.unreadableImage {}
+        let pages = try await book.pages(in: .personal)
+        XCTAssertTrue(pages.isEmpty)
+    }
+}

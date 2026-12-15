@@ -4,10 +4,22 @@
 
 Start with a sample planet or plan a few minutes on your own. The journal works on the phone without a companion server. This guide follows the development version for iPhone and iPad. There’s no App Store release yet. To get the app running from source, [open the project in Xcode](../DEVELOPMENT.md#native-game-operations).
 
+## Keep a page
+
+Choose **Open my journal** on the home screen. Start in **Personal journal** even before sign-in. If you have saved planets, use the menu to switch to a Planet Card or an imported planet. Those books stay separate even if they show the same planet number.
+
+Tap **Write a page**. Add a sentence, choose pictures or do both. The title is optional. Choose when it happened if you’re writing about an earlier day. Turn on **Keep just for me** to exclude the page from assistant recall. **Save page** opens the saved copy. To keep something from a personal chat, tap **Save to journal** under the message. An assistant’s reply keeps its own byline. You can add your words and pictures before saving.
+
+Search the words on the page, or switch between **All**, **Me** and **Agent**. **Open page** shows both voices. Add a correction there, change privacy or delete the page. A voice filter only changes the view. A private page still appears in your book.
+
+On-device Apple Intelligence can search saved words on the selected planet or in your personal journal. Try “Why did I move the bench?” Search supplies dates, words, corrections and picture counts. Open the page to see the picture yourself. In this version the phone’s chat model can’t see those images. Cloud chats, sample planets and the public guide session don’t receive this search tool.
+
+These pages and pictures stay on this device. Play plan and readings exports omit them. Clearing a device plan keeps personal pages. Deleting a saved planet also deletes its pages and pictures. Keep another copy of important pictures. Earlier chat messages remain separate.
+
 ## Try a first visit offline
 
 <p align="center">
-  <a href="../images/iphone-first-visit.png"><img src="../images/iphone-first-visit.png" width="216" alt="The Planet journal screen offers Explore a sample planet beside Sprout, just below What should I do first?"></a>
+  <a href="../images/iphone-first-visit.png"><img src="../images/iphone-first-visit.png" width="216" alt="The Planet journal screen offers Explore a sample planet beside Sprout."></a>
   <a href="../images/iphone-sample-planet.png"><img src="../images/iphone-sample-planet.png" width="216" alt="The sample planet suggests Dishes and offers Discover a dish beneath its count of seven out of eight."></a>
 </p>
 <p align="center"><em>First launch and a sample planet in the iPhone simulator.</em></p>
