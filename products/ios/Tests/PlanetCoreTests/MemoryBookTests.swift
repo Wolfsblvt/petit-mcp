@@ -5,6 +5,33 @@ import PlanetTools
 
 final class MemoryBookTests: XCTestCase {
     @MainActor
+    func testLateAgentNoteCannotUndoPrivacyOrRecreateADeletedPage() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let page = try await book.save(id: UUID(), in: .personal, playerText: "Evening light")
+        let updated = try await book.annotate(page, in: .personal, note: "Lamp near a bench")
+        XCTAssertEqual(updated.agentName, "Sprout")
+        XCTAssertEqual(updated.playerText, page.playerText)
+        XCTAssertTrue(updated.matches("lamp", voice: .agent))
+        let second = try await book.save(id: UUID(), in: .personal, playerText: "The orchard")
+        let withheld = try await book.revise(second, in: .personal, correction: "", allowsRecall: false)
+        for candidate in [second, withheld] {
+            do {
+                _ = try await book.annotate(candidate, in: .personal, note: "Late note")
+                XCTFail("Annotated an excluded page")
+            } catch MemoryBook.Problem.changed {}
+        }
+        try await book.forget(withheld, in: .personal)
+        do {
+            _ = try await book.annotate(second, in: .personal, note: "Late note")
+            XCTFail("Recreated a deleted page")
+        } catch MemoryBook.Problem.changed {}
+        let remaining = try await book.pages(in: .personal)
+        XCTAssertEqual(remaining, [updated])
+    }
+
+    @MainActor
     func testPrivateBackupIntoAnotherInstallationKeepsCorrectionsAndNeverReplacesLocalEdits() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

@@ -12,6 +12,8 @@ Tap **Write a page**. Add a sentence, choose pictures or do both. The title is o
 
 Search the words on the page, or switch between **All**, **Me** and **Agent**. **Open page** shows both voices. Add a correction there, change privacy or delete the page. A voice filter only changes the view. A private page still appears in your book.
 
+In personal on-device chat, type your words, choose **Picture** if you want to keep a screenshot and tap **Remember this**. Open the saved page from the receipt. On supported iOS 27 devices, Sprout can add a separate visual observation after the original saves. If the observation fails or you leave the chat early, the saved picture remains. You can correct or delete the page from the receipt.
+
 On-device Apple Intelligence can search saved words on the selected planet or in your personal journal. Try “Why did I move the bench?” Search supplies dates, words, corrections and picture counts. Cloud chats, sample planets and the public guide session don’t receive this search tool.
 
 Open a page and choose **Look again or compare pictures** to see a saved view. Choose a second picture in the same journal to compare them together. On supported iOS 27 devices, **Ask Sprout on this device** sends the selected images and their page text to the local model. Try “Where did the lamp move?” Check its answer against the pictures. This is separate from text search in chat. You can compare private pictures by eye, with model access turned off.

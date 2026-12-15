@@ -1,5 +1,4 @@
 import PhotosUI
-import ImageIO
 #if canImport(FoundationModels) && compiler(>=6.4)
 import FoundationModels
 #endif
@@ -374,7 +373,7 @@ struct WriteMemoryPage: View {
     }
 }
 
-private struct ReviewMemoryPage: View {
+struct ReviewMemoryPage: View {
     let scope: PlayGoalScope
     let page: MemoryPage
     @Environment(\.dismiss) private var dismiss
@@ -576,13 +575,9 @@ private struct PictureReunion: View {
         }
     }
 
-    private func original(_ item: MemoryPage, _ index: Int) async throws -> (image: CGImage, orientation: CGImagePropertyOrientation) {
+    private func original(_ item: MemoryPage, _ index: Int) async throws -> MemoryPicture {
         let bytes = try await MemoryBook.device.picture(item.pictures[index], on: item, in: scope, forAssistant: true)
-        guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { throw MemoryBook.Problem.unreadableImage }
-        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-        let raw = properties?[kCGImagePropertyOrientation] as? UInt32 ?? 1
-        return (image, CGImagePropertyOrientation(rawValue: raw) ?? .up)
+        return try MemoryPicture(bytes)
     }
 
     private func caption(_ item: MemoryPage) -> String {

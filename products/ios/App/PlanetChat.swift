@@ -706,6 +706,7 @@ private struct ApplePlanetChat: View {
     @State private var catalogue: LocalPlanetSession.Catalogue?
     @State private var transcript: Transcript?
     @State private var memoryRevision: Int?
+    @State private var captureBusy = false
     @State private var contextStart = 0
     @State private var needsFreshQuestion = false
     @State private var interruptedReadings: [String] = []
@@ -764,7 +765,12 @@ private struct ApplePlanetChat: View {
                     }
                     TextField(guidesOnly ? "Ask about a public guide" : "Ask about this planet", text: $draft, axis: .vertical)
                         .textFieldStyle(.roundedBorder).lineLimit(1...4)
+                        .disabled(captureBusy)
                     if let response { Button("Stop response") { response.cancel() } }
+                    else if !guidesOnly && !sample && !provider.isCloud {
+                        JournalChatCapture(scope: scope, words: $draft, busy: $captureBusy,
+                                           sendTitle: needsFreshQuestion ? "Send as new question" : "Send", send: send)
+                    }
                     else {
                         Button(needsFreshQuestion ? "Send as new question" : "Send", action: send)
                             .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

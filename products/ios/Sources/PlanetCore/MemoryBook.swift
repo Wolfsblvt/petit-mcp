@@ -12,8 +12,8 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
     public let happenedAt: Date?
     public let title: String
     public let playerText: String
-    public let agentNote: String
-    public let agentName: String?
+    public fileprivate(set) var agentNote: String
+    public fileprivate(set) var agentName: String?
     public let pictures: [String]
     public fileprivate(set) var correction: String?
     public fileprivate(set) var allowsRecall: Bool
@@ -91,6 +91,20 @@ public actor MemoryBook {
         pages.sort { $0.date > $1.date }
         try store.write(pages, in: scope, adding: originals)
         return page
+    }
+
+    /// A slow model result can only annotate the exact eligible page it saw.
+    public func annotate(_ page: MemoryPage, in scope: PlayGoalScope, note: String) throws -> MemoryPage {
+        var current = try pages(in: scope)
+        guard page.allowsRecall, page.agentNote.isEmpty, let index = current.firstIndex(of: page)
+        else { throw Problem.changed }
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw Problem.empty }
+        current[index].agentNote = trimmed
+        current[index].agentName = "Sprout"
+        try open().write(current, in: scope)
+        revisions[scope, default: 0] += 1
+        return current[index]
     }
 
     /// Carry the reviewed version through edits so another window cannot silently replace a correction.
