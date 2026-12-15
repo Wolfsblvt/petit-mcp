@@ -90,7 +90,8 @@ private final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationD
         guard let json = result as? String else { throw CardError.unavailable }
         let reply = try JSONDecoder().decode(Reply.self, from: Data(json.utf8))
         if ["no_card", "no_region", "card_changed"].contains(reply.status) { throw CardError.noCard }
-        guard reply.status == "ok", let reading = reply.reading, !reading.counters.isEmpty || reading.emptyCategoryList
+        guard reply.status == "ok", let reading = reply.reading,
+              !reading.counters.isEmpty || reading.emptyCategoryList || reading.roster != nil
         else { throw CardError.unavailable }
         return reading
     }
@@ -132,10 +133,17 @@ struct PlanetCardSheet: View {
                             }
                         }.disabled(busy)
                         Button("Back to card") { self.reviewed = nil }.disabled(busy)
-                        Section("Progress on this card") {
-                            if reviewed.emptyCategoryList { Text(OmnidexProgress.emptyListNotice) }
-                            ForEach(reviewed.counters.keys.sorted(), id: \.self) { key in
-                                LabeledContent(PlanetReading.counterLabel(key), value: String(reviewed.counters[key, default: 0]))
+                        if let roster = reviewed.roster {
+                            Section("Residents on this card") {
+                                ForEach(roster.names, id: \.self) { name in Text(roster.label(for: name)) }
+                            }
+                        }
+                        if !reviewed.counters.isEmpty || reviewed.emptyCategoryList {
+                            Section("Progress on this card") {
+                                if reviewed.emptyCategoryList { Text(OmnidexProgress.emptyListNotice) }
+                                ForEach(reviewed.counters.keys.sorted(), id: \.self) { key in
+                                    LabeledContent(PlanetReading.counterLabel(key), value: String(reviewed.counters[key, default: 0]))
+                                }
                             }
                         }
                     }

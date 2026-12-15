@@ -536,10 +536,10 @@ public struct LocalPlanetSession: Sendable {
                                "properties": ["name": ["type": "string"], "visited": ["type": "boolean"]]],
                  annotations: .init(readOnlyHint: false, idempotentHint: true, openWorldHint: false)),
             Tool(name: "get_resident_roster", title: "Which Neighbors were listed?",
-                 description: "Read the displayed resident names from this planet's latest saved roster, with the source, date and unnamed entries. Current presence may have changed.",
+                 description: "Read resident names and reported favor levels from this planet's latest saved roster, with source, date and unnamed entries. Missing levels are unknown. Current presence may have changed.",
                  inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "compare_neighbor_rosters", title: "Who changed on my resident list?",
-                 description: "Compare displayed names between this planet's two latest dated rosters. Supply since to compare with the last roster saved at or before that time.",
+                 description: "Compare names and changes in favor levels reported on both dated rosters. Supply since to compare with the last roster saved at or before that time.",
                  inputSchema: ["type": "object", "additionalProperties": false,
                                "properties": ["since": ["type": "string", "format": "date-time"]]],
                  annotations: .init(readOnlyHint: true, openWorldHint: false)),
@@ -978,7 +978,8 @@ public struct LocalPlanetSession: Sendable {
                     if round.next == nil { lines.append("\(round.card.source) · \(round.card.observedAt.ISO8601Format())") }
                     lines += round.stops.map { stop in
                         let last = stop.lastReport.map { $0.ISO8601Format() } ?? "no recorded visit"
-                        return "\(stop.name) · \(stop.visitedToday ? "visited today · " : "")\(last)"
+                        let label = round.card.roster?.label(for: stop.name) ?? stop.name
+                        return "\(label) · \(stop.visitedToday ? "visited today · " : "")\(last)"
                             + (stop.giftNote.map { "\n" + $0 } ?? "")
                     }
                     let gifts = round.remainingGiftIDs
@@ -1001,7 +1002,7 @@ public struct LocalPlanetSession: Sendable {
                 }
             case "get_resident_roster":
                 if let card = rosterCard, let roster = card.roster {
-                    let lines = ["\(card.source) · \(card.observedAt.ISO8601Format())"] + roster.names + [roster.coverage]
+                    let lines = ["\(card.source) · \(card.observedAt.ISO8601Format())"] + roster.names.map { roster.label(for: $0) } + [roster.coverage]
                     answer = lines.filter { !$0.isEmpty }.joined(separator: "\n")
                 } else { answer = "No saved reading of this planet includes a resident roster. Import a Planet Card with a Neighbor list." }
             case "get_collection_progress":

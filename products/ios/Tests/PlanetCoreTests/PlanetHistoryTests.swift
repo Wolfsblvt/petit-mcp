@@ -261,12 +261,17 @@ final class PlanetHistoryTests: XCTestCase {
         do {
             let history = try PlanetHistory(accountID: account, directory: directory)
             try history.remember(reading(#"{"profile":{"level":2}}"#))
-            try history.remember(reading(#"{"neighbors":{"entries":[{"npc_name":" Cove "},{"name":"COVE"},null,{"npc_name":" " ,"name":"Hill"}],"returned_count":"6"}}"#))
+            try history.remember(reading(#"{"neighbors":{"entries":[{"npc_name":" Cove ","favor_level":3},{"name":"COVE","favor_level":4},null,{"npc_name":" " ,"name":"Hill","favor_level":0}],"returned_count":"6"}}"#))
             try history.remember(reading(#"{"record_card":{"residents":0},"neighbors":{"returned_count":0}}"#))
         }
         let reopened = try PlanetHistory(accountID: account, directory: directory)
         let card = try XCTUnwrap(reopened.readings(for: role).first)
         XCTAssertEqual(card.roster?.names, ["Cove", "Hill"])
+        XCTAssertNil(card.roster?.favorLevel(for: "Cove"))
+        XCTAssertEqual(card.roster?.favorLevel(for: "HILL"), 0)
+        let destination = try PlanetHistory(accountID: UUID(), directory: directory)
+        try destination.importProgress(PlanetReading.exportProgress(for: role, in: [card]))
+        XCTAssertEqual(try destination.readings(for: role).first?.roster, card.roster)
         XCTAssertEqual(card.roster?.unnamedCount, 3)
         XCTAssertEqual(card.counters, ["profile.level": 2, "record_card.residents": 0])
         try reopened.remember(reading(#"{"neighbors":{"entries":[]}}"#))

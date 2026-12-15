@@ -170,10 +170,12 @@ private struct CardNeighbors: Decodable {
     private enum Keys: String, CodingKey { case entries, returned_count }
     private struct Row: Decodable {
         let name: String?
-        private enum Keys: String, CodingKey { case npc_name, name }
+        let favorLevel: Int?
+        private enum Keys: String, CodingKey { case npc_name, name, favor_level }
 
         init(from decoder: Decoder) throws {
             let fields = try? decoder.container(keyedBy: Keys.self)
+            favorLevel = try? fields?.decode(Int.self, forKey: .favor_level)
             for key in [Keys.npc_name, .name] {
                 if let text = try? fields?.decode(String.self, forKey: key) {
                     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -191,11 +193,18 @@ private struct CardNeighbors: Decodable {
         var unnamed = max(0, reported - rows.count)
         var seen = Set<String>()
         var names: [String] = []
+        var levels: [String: Int] = [:]
         for row in rows {
             guard let name = row.name else { unnamed += 1; continue }
-            if seen.insert(name.folding(options: .caseInsensitive, locale: nil)).inserted { names.append(name) }
+            let key = ReportedVisit.nameKey(name)
+            guard seen.insert(key).inserted else {
+                levels.removeValue(forKey: key)
+                continue
+            }
+            names.append(name)
+            if let level = row.favorLevel, level >= 0 { levels[key] = level }
         }
-        roster = ResidentRoster(names: names, unnamedCount: unnamed)
+        roster = ResidentRoster(names: names, unnamedCount: unnamed, favorLevels: levels)
     }
 }
 
@@ -203,6 +212,23 @@ private struct CardNeighbors: Decodable {
 public struct ResidentRoster: Codable, Hashable, Sendable {
     public let names: [String]
     public let unnamedCount: Int
+    private let favorLevels: [String: Int]?
+
+    init(names: [String], unnamedCount: Int, favorLevels: [String: Int] = [:]) {
+        self.names = names
+        self.unnamedCount = unnamedCount
+        self.favorLevels = favorLevels.isEmpty ? nil : favorLevels
+    }
+
+    /// Only the level reported alongside this name on this dated card.
+    public func favorLevel(for name: String) -> Int? {
+        favorLevels?[ReportedVisit.nameKey(name)]
+    }
+
+    public func label(for name: String) -> String {
+        guard let level = favorLevel(for: name) else { return name }
+        return "\(name) · Favor \(level)"
+    }
 
     public var coverage: String {
         if unnamedCount == 1 { return "1 entry had no name." }

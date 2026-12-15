@@ -10,9 +10,16 @@ const api = "https://sg-act-public-api.hoyolab.com/event/game_record_hyg/api/hyg
 const uid = "100000001";
 
 async function visit({origin = page, regions = ["test_region"], changeRole = false, declined = false, profile = {},
-                      codex = {list: [{codex_type: 3, cur: "7", total: 8}], total_progress: {cur: 7, total: 8}}} = {}) {
+                      residents = [], npcs, codex = {list: [{codex_type: 3, cur: "7", total: 8}], total_progress: {cur: 7, total: 8}}} = {}) {
     let displayed = uid;
     const card = {getClientRects: () => [1], querySelector: () => ({textContent: "UID：" + displayed})};
+    card.querySelectorAll = selector => {
+        assert.equal(selector, "section .neighbors .neighbor");
+        return residents.map(([name, src, hidden]) => ({
+            getClientRects: () => hidden ? [] : [1],
+            querySelector: key => key === ".neighbor-name" ? {innerText: name} : {src}
+        }));
+    };
     const document = {querySelectorAll: () => [card]};
     const resources = regions.flatMap(region => ["role/basicInfo", "index"].map(section => ({
         name: api + section + "?region=" + region + "&uid=" + uid + "&unrelated=discard"
@@ -25,13 +32,38 @@ async function visit({origin = page, regions = ["test_region"], changeRole = fal
         assert.equal(options.credentials, "include");
         if (changeRole) displayed = "200000002";
         const data = url.pathname.endsWith("/index")
-            ? {codex}
+            ? {codex, npc_list: npcs}
             : {main_land_name: "Unexported private name", level: "24", ...profile};
         return {ok: true, json: async () => ({retcode: declined ? -1 : 0, data})};
     }
     const result = await read(origin, document, {getEntriesByType: () => resources}, fetch);
     return {result: JSON.parse(result), calls};
 }
+
+test("favor follows unique portraits across reordered lists without exporting assets or IDs", async () => {
+    const a = "https://example.test/a", b = "https://example.test/b";
+    const residents = [["A", a + "?size=1"], ["B", b], ["Hidden", a, true], ["C"]];
+    const npcs = [{icon: b, favor_level: 0}, {icon: a + "?private", favor_level: 4, id: "private"}];
+    const {result} = await visit({residents, npcs, codex: null});
+    assert.deepEqual(result.reading.facts.neighbors, {
+        entries: [{name: "A", favor_level: 4}, {name: "B", favor_level: 0}, {name: "C"}], returned_count: 3
+    });
+    assert.doesNotMatch(JSON.stringify(result), /private|example\.test/);
+    assert.equal((await visit({residents, npcs, changeRole: true})).result.status, "card_changed");
+    assert.equal((await visit({residents, npcs, declined: true})).result.status, "unavailable");
+});
+
+test("ambiguous portraits and invalid levels keep names only, unfinished lists stay absent", async () => {
+    const icon = "https://example.test/a";
+    const npc = {icon, favor_level: 2};
+    for (const npcs of [[npc, npc], [null], ...[-1, true, "3", 1.5].map(favor_level => [{icon, favor_level}])]) {
+        const {result} = await visit({residents: [["A", icon]], npcs});
+        assert.deepEqual(result.reading.facts.neighbors.entries, [{name: "A"}]);
+    }
+    const {result} = await visit({residents: [["A", icon], ["B", icon]], npcs: [npc]});
+    assert.deepEqual(result.reading.facts.neighbors.entries, [{name: "A"}, {name: "B"}]);
+    assert.equal((await visit({residents: [["A", icon], [""]]})).result.reading.facts.neighbors, undefined);
+});
 
 test("the reviewed card contains the displayed role and only supported progress", async () => {
     const {result, calls} = await visit();

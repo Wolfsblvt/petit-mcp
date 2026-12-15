@@ -4,6 +4,27 @@ import XCTest
 import PlanetTools
 
 final class NeighborRoundTests: XCTestCase {
+    func testFavorChangesNeedTwoLevelsOnTheSamePlanet() async throws {
+        func read(_ day: String, _ rows: String) throws -> PlanetReading {
+            let json = #"{"role":{"uid":"7","server":"fixture"},"source":"Card","observed_at":"2026-01-\#(day)T10:00:00Z","facts":{"neighbors":{"entries":[\#(rows)]}}}"#
+            return try JSONDecoder().decode(PlanetReading.self, from: Data(json.utf8))
+        }
+        let before = try read("01", #"{"name":"Cove","favor_level":0},{"name":"Hill","favor_level":1}"#)
+        let after = try read("02", #"{"name":"Hill","favor_level":true},{"name":"COVE","favor_level":2},{"name":"Vale","favor_level":-1}"#)
+        let session = try await LocalPlanetSession.open(for: after.role, readings: [before, after])
+        let roster = try await session.answer("get_resident_roster")
+        XCTAssertTrue(roster.contains("Hill\nCOVE · Favor 2\nVale"), roster)
+        XCTAssertFalse(roster.contains("Vale · Favor"), roster)
+        let comparison = try await session.answer("compare_neighbor_rosters")
+        XCTAssertTrue(comparison.contains("COVE · Favor 0 → 2"), comparison)
+        XCTAssertFalse(comparison.contains("Hill · Favor"), comparison)
+        let visit = try await session.answer("plan_neighbor_round")
+        XCTAssertTrue(visit.contains("COVE · Favor 2"), visit)
+        await session.close()
+        let legacy = try JSONDecoder().decode(ResidentRoster.self, from: Data(#"{"names":["Hill"],"unnamedCount":0}"#.utf8))
+        XCTAssertEqual(legacy.label(for: "Hill"), "Hill")
+    }
+
     func testReturningPlayerComparesOnlyDatedResidentListsOnTheSamePlanet() async throws {
         let role = PlanetReading.Role(uid: "7", server: "fixture")
         let other = PlanetReading.Role(uid: "7", server: "elsewhere")

@@ -660,7 +660,7 @@ private struct PlanetTimeline: View {
                         List {
                             Section {
                                 ForEach(roster.names, id: \.self) { name in
-                                    NavigationLink(name) {
+                                    NavigationLink(roster.label(for: name)) {
                                         NeighborGuideView(journal: goals, scope: .init(journalID: journalID, role: role),
                                                           sample: sample, initialName: name)
                                     }
@@ -850,7 +850,7 @@ private struct SavedReadingView: View {
             if card.emptyCategoryList { Text(OmnidexProgress.emptyListNotice) }
             if let roster = card.roster {
                 Section("Neighbors listed at this reading") {
-                    ForEach(roster.names, id: \.self) { name in Text(name) }
+                    ForEach(roster.names, id: \.self) { name in Text(roster.label(for: name)) }
                     if !roster.coverage.isEmpty { Text(roster.coverage).foregroundStyle(.secondary) }
                 }
             }
@@ -1009,7 +1009,7 @@ struct NeighborRoundView: View {
                     Section("Visit journal") {
                         ForEach(round.stops) { stop in
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(stop.name).font(.headline)
+                                Text(card.roster?.label(for: stop.name) ?? stop.name).font(.headline)
                                 Text(stop.lastReport.map { "Last reported visit: \($0.formatted())" } ?? "No visit recorded")
                                     .font(.footnote).foregroundStyle(.secondary)
                                 if let note = stop.giftNote { Text(note) }

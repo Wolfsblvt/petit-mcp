@@ -21,10 +21,10 @@ public struct RosterComparison: Sendable {
         guard let earlier, let before = earlier.roster else { return nil }
         self.earlier = earlier
         self.latest = latest
-        let oldNames = Set(before.names.map { $0.lowercased() })
-        let currentNames = Set(after.names.map { $0.lowercased() })
-        newlyListed = after.names.filter { !oldNames.contains($0.lowercased()) }
-        noLongerListed = before.names.filter { !currentNames.contains($0.lowercased()) }
+        let oldNames = Set(before.names.map(ReportedVisit.nameKey))
+        let currentNames = Set(after.names.map(ReportedVisit.nameKey))
+        newlyListed = after.names.filter { !oldNames.contains(ReportedVisit.nameKey($0)) }
+        noLongerListed = before.names.filter { !currentNames.contains(ReportedVisit.nameKey($0)) }
         earlierUnnamed = before.unnamedCount
         latestUnnamed = after.unnamedCount
     }
@@ -34,6 +34,13 @@ public struct RosterComparison: Sendable {
         if !newlyListed.isEmpty { lines.append("Newly listed: " + newlyListed.joined(separator: ", ")) }
         if !noLongerListed.isEmpty { lines.append("No longer listed: " + noLongerListed.joined(separator: ", ")) }
         if newlyListed.isEmpty && noLongerListed.isEmpty { lines.append("The displayed names stayed the same.") }
+        if let before = earlier.roster, let after = latest.roster {
+            for name in after.names {
+                guard let old = before.favorLevel(for: name), let new = after.favorLevel(for: name),
+                      old != new else { continue }
+                lines.append("\(name) · Favor \(old) → \(new)")
+            }
+        }
         if earlierUnnamed > 0 || latestUnnamed > 0 {
             lines.append("Unnamed entries: \(earlierUnnamed) earlier, \(latestUnnamed) latest.")
         }

@@ -32,7 +32,12 @@ extension PlanetReading {
             sections["profile", default: [:]]["activity"] = profile
         }
         if let roster {
-            sections["neighbors"] = ["entries": roster.names.map { ["npc_name": $0] },
+            let entries = roster.names.map { name -> [String: Any] in
+                var row: [String: Any] = ["npc_name": name]
+                row["favor_level"] = roster.favorLevel(for: name)
+                return row
+            }
+            sections["neighbors"] = ["entries": entries,
                                      "returned_count": roster.names.count + roster.unnamedCount]
         }
         return ["role": ["uid": role.uid, "server": role.server], "source": source,

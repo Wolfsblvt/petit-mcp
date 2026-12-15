@@ -1,5 +1,5 @@
 // Runs on request in WebKit's isolated client world on the official Planet Card.
-// Only return the progress and dated activity fields shown in the review.
+// Only return the fields shown in the review.
 async function readDisplayedCard() {
     const origin = "https://act.hoyolab.com";
     const path = "/app/hyg-game-record/index.html";
@@ -41,7 +41,41 @@ async function readDisplayedCard() {
         if (!seconds || seconds > 253402300799) return undefined;
         return new Date(seconds * 1000).toISOString();
     }
+    function portrait(value) {
+        try {
+            const url = new URL(value);
+            if (url.protocol === "https:" && url.pathname !== "/") return url.origin + url.pathname;
+        } catch { /* Missing or malformed asset. Keep the name alone. */ }
+        return null;
+    }
+    function residents(npcs) {
+        const rows = [...document.querySelectorAll(".record-page")].find(card => card.getClientRects().length)
+            .querySelectorAll("section .neighbors .neighbor");
+        const visible = [...rows].filter(row => row.getClientRects().length).map(row => {
+            const avatar = row.querySelector("img.neighbor-avatar, .neighbor-avatar img");
+            return {name: row.querySelector(".neighbor-name")?.innerText.trim(),
+                    key: portrait(avatar?.currentSrc || avatar?.src)};
+        });
+        if (!visible.length || visible.some(row => !row.name)) return;
+        // The index and the visible card can sort residents differently.
+        const levels = new Map();
+        for (const npc of npcs) {
+            const key = portrait(npc?.icon);
+            if (key) levels.set(key, levels.has(key) ? null : npc.favor_level);
+        }
+        const entries = visible.map(({name, key}) => {
+            const level = levels.get(key);
+            if (Number.isSafeInteger(level) && level >= 0 &&
+                visible.filter(row => row.key === key).length === 1 &&
+                visible.filter(row => row.name.toLowerCase() === name.toLowerCase()).length === 1) {
+                return {name, favor_level: level};
+            }
+            return {name};
+        });
+        return {entries, returned_count: entries.length};
+    }
     const facts = {};
+    let npcs;
     for (const [section, target] of resources) {
         let data;
         try {
@@ -61,6 +95,7 @@ async function readDisplayedCard() {
             };
             if (Object.values(activity).some(value => value !== undefined)) facts.profile.activity = activity;
         }
+        if (section === "omnidex" && Array.isArray(data.npc_list)) npcs = data.npc_list;
         if (section === "omnidex" && data.codex) {
             const codex = data.codex;
             facts.omnidex = {collected: count(codex.total_progress?.cur), total: count(codex.total_progress?.total),
@@ -75,6 +110,10 @@ async function readDisplayedCard() {
         }
     }
     if (displayedUID() !== uid) return {status: "card_changed"};
+    if (npcs || facts.omnidex || facts.profile) {
+        const roster = residents(npcs ?? []);
+        if (roster) facts.neighbors = roster;
+    }
     if (!Object.keys(facts).length) return {status: "unavailable"};
     const [server] = regions;
     return {status: "ok", reading: {role: {uid, server}, source: "HoYoLAB Planet Card",

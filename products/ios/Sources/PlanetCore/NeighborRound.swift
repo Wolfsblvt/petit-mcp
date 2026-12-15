@@ -59,7 +59,8 @@ public struct NeighborRound: Sendable {
     private func advice(for next: Stop) -> String {
         let reason = next.lastReport.map { "Your last recorded visit was \($0.ISO8601Format())." }
             ?? "Your journal has no visit recorded for them."
-        return "Look for \(next.name) for a Neighbor visit. \(reason) Source: \(card.source), \(card.observedAt.ISO8601Format())."
+        let favor = card.roster?.favorLevel(for: next.name).map { " Card favor level: \($0)." } ?? ""
+        return "Look for \(next.name) for a Neighbor visit.\(favor) \(reason) Source: \(card.source), \(card.observedAt.ISO8601Format())."
     }
 
     public init?(card: PlanetReading?, reports: [ReportedVisit], goals: [PlayGoal] = [],
