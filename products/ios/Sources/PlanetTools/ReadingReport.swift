@@ -17,6 +17,39 @@ struct ReadingReport {
             "offset": ["type": "integer", "minimum": 0]]],
         annotations: .init(readOnlyHint: true, openWorldHint: false))
 
+    /// These displays have no planet ID. Never attach them to a resident's planet history.
+    static func shopCoverage(_ shop: HomeShopReading, at now: Date) -> (text: String, next: Date?) {
+        var lines = ["Starmigo · No planet ID. These dates don’t confirm a live connection."]
+        var changes: [Date] = []
+        func display(_ name: String, _ seen: Date?, _ end: Date?) {
+            guard let seen else {
+                lines.append(name + " · No saved display in this visit.")
+                return
+            }
+            var line = name + " · " + seen.ISO8601Format()
+            if seen > now {
+                changes.append(seen)
+                line += " · Future reading. Check the clock."
+            } else if let end {
+                if end > now {
+                    changes.append(end)
+                    line += " · Recorded until " + end.ISO8601Format()
+                } else {
+                    line += " · Expired " + end.ISO8601Format()
+                }
+            } else {
+                line += " · Deadline unknown"
+            }
+            lines.append(line)
+        }
+        display("Home crop bids", shop.observedAt, shop.endsAt)
+        display("Buyer board (comparison period)", shop.board?.observedAt, shop.observedAt <= now ? shop.comparisonEnd : nil)
+        for shelf in shop.shopShelves { display(shelf.id + " shelf", shelf.observedAt, shelf.endsAt) }
+        display("Seed board", shop.seedBoard?.observedAt, shop.seedBoard?.endsAt)
+        lines.append("Read the shop and relevant boards together before traveling if a period ended or is unknown.")
+        return (lines.joined(separator: "\n"), changes.min())
+    }
+
     /// Keep each section with its own observation. A resident count is not a roster.
     static func coverage(_ selected: [PlanetReading]) -> [Self] {
         guard !selected.isEmpty else {

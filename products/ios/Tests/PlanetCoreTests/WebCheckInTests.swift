@@ -67,9 +67,14 @@ final class WebCheckInTests: XCTestCase {
         let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(),
                                                         checkIn: WebCheckInJournal(file: file))
         let answer = try await session.answer("get_saved_web_check_in")
+        let coverage = try await session.answer("get_reading_coverage")
+        XCTAssertTrue(coverage.contains("HoYoLAB web check-in · " + reading.observedAt.ISO8601Format()))
+        XCTAssertFalse(coverage.contains("rewards claimed"))
         XCTAssertTrue(answer.contains("Not checked in at that reading · 0 rewards claimed"), answer)
         try await journal.clear()
         let empty = try await session.answer("get_saved_web_check_in")
+        let cleared = try await session.answer("get_reading_coverage")
+        XCTAssertTrue(cleared.contains("No saved account reading"))
         XCTAssertTrue(empty.contains("No saved account reading"), empty)
         await session.close()
         try await journal.clear()
@@ -116,6 +121,9 @@ final class WebCheckInTests: XCTestCase {
                                                             samplePrices: sample, checkIn: journal)
             let catalogue = try await session.catalogue()
             XCTAssertFalse(catalogue.contains("get_saved_web_check_in"))
+            let dates = try await session.answer("get_reading_coverage")
+            XCTAssertFalse(dates.contains("account reading"))
+            XCTAssertFalse(dates.contains("HoYoLAB web check-in"))
             await session.close()
         }
     }

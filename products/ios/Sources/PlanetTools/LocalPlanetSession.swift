@@ -583,6 +583,9 @@ public struct LocalPlanetSession: Sendable {
         let sharedTools = guides + accountTools + [NeighborLookup.plan, planTool, PlayGoalTools.list, PlayGoalTools.tasks,
                                    PlayGoalTools.addTask, DailyLookup.save, PlayGoalTools.setTask, PlayGoalTools.change]
         let watchTools = scope == .personal ? [
+            Tool(name: "get_reading_coverage", title: "How fresh are my personal readings?",
+                 description: "Check saved Starmigo bids, comparison deadlines, shelves, boards and available web check-in dates. No planet ID, network refresh or sign-in check.",
+                 inputSchema: schema, annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "check_price_watches", title: homeShop == nil ? "What price targets have I saved?" : "Which price targets have been met?",
                  description: "List device price targets. With an open shop, check bids or try one unsaved target by supplying both an exact grade ID and minimum Dough per unit. Does not change watches.",
                  inputSchema: ["type": "object", "additionalProperties": false,
@@ -804,6 +807,26 @@ public struct LocalPlanetSession: Sendable {
                 let report = try await CropBagTools.report(request.name, arguments: request.arguments ?? [:], journal: goals, scope: scope, shop: homeShop, sampleDate: sampleDate)
                 let metadata = request.name == CropBagTools.sale.name ? Self.replyMetadata(priceChange: nextChange()) : nil
                 return .init(content: [.text(text: report, annotations: nil, _meta: metadata)])
+            }
+            if scope == .personal, request.name == "get_reading_coverage" {
+                guard request.arguments?.isEmpty != false else { throw MCPError.invalidParams("No arguments needed.") }
+                let market = homeShop.map { ReadingReport.shopCoverage($0, at: priceTime) }
+                var text = market?.text ?? "No home shop open. Read Starmigo or import a shop display."
+                if samplePrices { text = "Sample displays at their recorded time.\n" + text }
+                if let checkIn {
+                    do {
+                        if let reading = try await checkIn.read() {
+                            text += "\nHoYoLAB web check-in · " + reading.observedAt.ISO8601Format()
+                                + " · Account only. Read again for current status."
+                        } else {
+                            text += "\nNo saved account reading. Open Web check-in rewards to review your status."
+                        }
+                    } catch {
+                        text += "\nCouldn’t read the saved web check-in. Open Web check-in rewards to try again."
+                    }
+                }
+                let metadata = Self.replyMetadata(priceChange: samplePrices ? nil : market?.next)
+                return .init(content: [.text(text: text, annotations: nil, _meta: metadata)])
             }
             if ["compare_planet_readings", ReadingReport.timeline.name, "get_reading_coverage"].contains(request.name) {
                 let reports: [ReadingReport]

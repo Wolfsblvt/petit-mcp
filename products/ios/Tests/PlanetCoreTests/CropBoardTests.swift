@@ -40,6 +40,27 @@ final class CropBoardTests: XCTestCase {
         return try JSONSerialization.data(withJSONObject: packet)
     }
 
+    func testPersonalCoverageRechecksAtBoardEndWithoutDisclosingCodes() async throws {
+        let early = Date(timeIntervalSince1970: floor(end.timeIntervalSince1970) - 1200)
+        let shop = try HomeShopJournal.latestDisplay(in: packet(boardEnd: early))
+        let personal = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), homeShop: shop)
+        let reply = try await personal.reply("get_reading_coverage")
+        XCTAssertEqual(reply.nextPriceChange, early)
+        XCTAssertTrue(reply.text.contains("Buyer board (comparison period)"))
+        XCTAssertTrue(reply.text.contains("Recorded until " + early.ISO8601Format()))
+        XCTAssertTrue(reply.text.contains("Seed board · No saved display"))
+        XCTAssertFalse(reply.text.contains("Garden"))
+        XCTAssertTrue(reply.observations.isEmpty)
+        await personal.close()
+
+        let expired = try HomeShopJournal.latestDisplay(in: packet(boardEnd: observed.addingTimeInterval(60)))
+        let later = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), homeShop: expired)
+        let revised = try await later.reply("get_reading_coverage")
+        XCTAssertTrue(revised.text.contains("Expired "), revised.text)
+        XCTAssertEqual(revised.nextPriceChange, expired.endsAt)
+        await later.close()
+    }
+
     func testEarlierBoardDeadlineEndsTripsWhileHomeTargetsAndSalesRemainAvailable() async throws {
         let boardEnd = Date(timeIntervalSince1970: floor(observed.timeIntervalSince1970) + 900)
         let display = try HomeShopJournal.latestDisplay(in: packet(boardEnd: boardEnd))
