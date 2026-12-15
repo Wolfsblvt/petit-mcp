@@ -223,9 +223,12 @@ async def get_web_check_in(history_limit: Annotated[int, Field(ge=0, le=31)] = 0
     """Read the calendar, live SDK status when connected, and the last dated browser reading. For the next
     reward, use a player count, live status or a dated same-month browser estimate, in that order.
     Refresh web_check_in first for current status. Never claims rewards."""
-    browser = saved_check_in(journal())
+    book = journal()
+    browser = saved_check_in(book)
     overview = await checkin.overview(account.connected_client(), history_limit, days_claimed, browser=browser)
     overview["last_browser_reading"] = browser
+    if overview["today"] is None:
+        overview.update(refresh_warnings(book, web_check_in=browser["observed_at"] if browser else None))
     if overview["next_reward"].get("estimate"):
         overview["coverage"] += " This estimate uses the saved count at its reading time. Refresh web_check_in for current status."
     return overview

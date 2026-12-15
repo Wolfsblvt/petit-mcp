@@ -13,7 +13,7 @@ from .market import period, saved_market
 
 REFRESH_SOCKET = "refresh.sock"
 
-LOGIN_ACTIONS = {"planet_card": CARD_LOGIN_ACTION, "market": MARKET_LOGIN_ACTION}
+LOGIN_ACTIONS = {"planet_card": CARD_LOGIN_ACTION, "market": MARKET_LOGIN_ACTION, "web_check_in": checkin.LOGIN_ACTION}
 
 
 def refresh_warnings(book: Journal, **observations: str | None) -> dict:

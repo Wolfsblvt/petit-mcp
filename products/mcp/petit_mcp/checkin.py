@@ -14,6 +14,8 @@ EVENT_ID = "e202611201450041"
 PAGE = ("https://act.hoyolab.com/planet/mx-community/signin/index.html"
         f"#/pages/index?act_id={EVENT_ID}&biz=planet")
 INFO = "https://sg-act-public-api.hoyolab.com/event/luna/hyg/os/info"
+LOGIN_ACTION = ("Sign back in to HoYoLAB in the collector’s dedicated Planet Card browser, "
+                "then refresh web_check_in. The saved count may be out of date.")
 
 
 class AccountReading(BaseModel):
@@ -114,6 +116,8 @@ async def browser_status(directory: Path, channel: str, *, fixture=None) -> dict
                     await fixture(page)
                 await context.route("**/*", read_only)
                 reading = await event_status(page, BrowserTimeout)
+                if reading["status"] == "sign_in_required":
+                    reading["action"] = LOGIN_ACTION
                 return {**source, **reading, "observed_at": account.now()}
             finally:
                 await context.close()

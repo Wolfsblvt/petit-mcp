@@ -2,6 +2,7 @@
       <p class="label">HoYoLAB · Web check-in</p>
       <div id="reward-result" role="status"></div>
       <p id="account-status"></p>
+      <p id="check-in-warning" hidden></p>
       <p id="last-reading" class="source" hidden></p>
       <fieldset id="counts" hidden>
         <label>Claims this month
@@ -37,6 +38,9 @@
       byId("account-status").textContent = today
         ? (today.checked_in ? "Checked in" : "Not checked in") + " today · " + today.days_claimed + " claimed this month"
         : "Today’s check-in status is unknown.";
+      const warning = today ? null : report.refresh_warnings?.web_check_in;
+      byId("check-in-warning").hidden = !warning;
+      byId("check-in-warning").textContent = warning ? "Web check-in refresh failed. " + warning.action : "";
       byId("last-reading").hidden = !saved || Boolean(today);
       byId("last-reading").textContent = saved
         ? "Saved " + seenAt(saved.observed_at) + (saved.checked_in ? " · Checked in then" : " · Not checked in then")

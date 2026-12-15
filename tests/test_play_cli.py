@@ -79,6 +79,7 @@ class TerminalPlan(unittest.TestCase):
         self.assertIn("Type 'tasks shared'", output)
 
     def test_saved_web_status_does_not_decide_the_next_monthly_reward(self):
+        Journal(Path(os.environ["PETIT_STATE_DIR"]) / "companion.sqlite3").finish_refresh("web_check_in", "sign_in_required")
         calendar = [{"name": "Pear", "cnt": 3}, {"name": "Tea", "cnt": 1}]
         public = SimpleNamespace(request_daily_reward=AsyncMock(return_value={"month": 4, "awards": calendar}))
         old = {"observed_at": "2026-03-01T10:00:00Z", "days_claimed": 2, "checked_in": True}
@@ -89,6 +90,7 @@ class TerminalPlan(unittest.TestCase):
             output = self.run_plan("--interactive")
         self.assertIn("Last saved at", output)
         self.assertIn("2 claimed then", output)
+        self.assertIn("Web check-in refresh failed. Sign back in to HoYoLAB", output)
         self.assertIn("Claim 1 | 3 x Pear", output)
         self.assertIn("Next in sequence from your count | Claim 2 | 1 x Tea", output)
         self.assertNotIn("covers the full reward sequence", output)

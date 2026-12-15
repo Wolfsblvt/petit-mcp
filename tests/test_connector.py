@@ -66,6 +66,10 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
                 unchanged = await request_collection(path, "planet_card", wait_seconds=0)
                 packet["collector_refresh"] = {"market": attempt}
                 market = await request_collection(path, "market", wait_seconds=0)
+                packet["collector_refresh"] = {"web_check_in": attempt}
+                web = await request_collection(path, "web_check_in", wait_seconds=0)
+            self.assertIn("HoYoLAB", web["action"])
+            self.assertIn("web_check_in", web["action"])
             self.assertEqual(failed["status"], "sign_in_required")
             self.assertIn("HoYoLAB", failed["action"])
             self.assertEqual(failed["updated"], [])

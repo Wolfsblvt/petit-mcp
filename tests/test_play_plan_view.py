@@ -3553,12 +3553,14 @@ async def browser_specimen():
                                 enumerate(["Tea", "Stone", "Tea", "Pear"], 1)]
                     observed = "2026-03-01T10:00:00Z"
                     report = {"observed_at": observed, "calendar": calendar, "next_reward": {"status": "needs_count"},
+                              "refresh_warnings": {"web_check_in": {"action": "Sign back in to HoYoLAB."}},
                               "last_browser_reading": {"observed_at": observed, "days_claimed": 2, "checked_in": True}}
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": report})
                     count = frame.get_by_label("Claims this month", exact=True)
                     await frame.get_by_text("How many have you claimed?").wait_for()
                     assert await count.input_value() == ""
                     await frame.get_by_text("Today’s check-in status is unknown.").wait_for()
+                    await frame.get_by_text("Web check-in refresh failed. Sign back in to HoYoLAB.").wait_for()
                     wanted = frame.get_by_label("Find a reward")
                     await wanted.select_option("Tea")
                     await frame.get_by_text("Claim 1 · First appearance this month").wait_for()
@@ -3582,6 +3584,7 @@ async def browser_specimen():
                             "next_reward": {"days_claimed": 1, "count_source": "live_status", "reward": calendar[1]}}
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": live})
                     await frame.get_by_text("Claim 2 · Next in sequence from the live count").wait_for()
+                    assert await frame.locator("#check-in-warning").is_hidden()
                     assert await wanted.input_value() == ""
                     assert await frame.locator("#last-reading").is_hidden()
                     await count.fill("0")

@@ -2508,6 +2508,8 @@ def session_check_in(query: str) -> None:
         print(f"Last saved at {observation_time(saved['observed_at'])} | {status} | {saved['days_claimed']} claimed then")
     else:
         print("Today’s check-in status is unknown.")
+    if warning := result.get("refresh_warnings", {}).get("web_check_in"):
+        print("Web check-in refresh failed. " + plain(warning["action"]))
     step = result["next_reward"]
     if reward := step.get("reward"):
         basis = {"player": "your count", "live_status": "live status", "saved_browser": "the saved count (estimate)"}[step["count_source"]]
