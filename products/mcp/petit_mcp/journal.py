@@ -76,6 +76,10 @@ class Journal:
                         source TEXT PRIMARY KEY, status TEXT NOT NULL, finished_at TEXT NOT NULL,
                         last_success_at TEXT
                     );
+                    CREATE TABLE IF NOT EXISTS imported_refresh (
+                        source TEXT PRIMARY KEY, status TEXT NOT NULL, finished_at TEXT NOT NULL,
+                        last_success_at TEXT
+                    );
                     CREATE TABLE IF NOT EXISTS home_price_history (
                         at TEXT PRIMARY KEY, payload TEXT NOT NULL
                     );
@@ -154,11 +158,12 @@ class Journal:
                        (source, status, finished, finished if status == "refreshed" else None))
             return dict(db.execute("SELECT * FROM collector_refresh WHERE source=?", (source,)).fetchone())
 
-    def refresh_status(self):
+    def refresh_status(self, *, imported: bool = False):
         if not self.path.is_file():
             return {}
         with self.open() as db:
-            return {r["source"]: dict(r) for r in db.execute("SELECT * FROM collector_refresh")}
+            query = "SELECT * FROM imported_refresh" if imported else "SELECT * FROM collector_refresh"
+            return {r["source"]: dict(r) for r in db.execute(query)}
 
     def save_goal(self, key: str, title: str, priority: int, minutes: int | None, done: bool,
                   note: str | None = None, bookmark: str | None = None, crafts: CraftingList | None = None):

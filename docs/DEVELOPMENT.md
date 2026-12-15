@@ -165,7 +165,9 @@ When the Greenmarket Board opens, crop and seed listings can arrive in either or
 
 To keep both readings fresh while you play, close the sign-in window and run `petit-connect --refresh --all --interval-minutes 30 --state-dir PATH` on the collector host. It checks each source immediately, waits 30 minutes after both attempts finish, and repeats until you press Ctrl+C. Omit the interval for a single pass. If a browser session expires, the last saved readings remain available. Stop the repeating command, reconnect in the visible official page, and restart it.
 
-Ask “When did my collector last succeed?” on an MCP installation using that directory. `get_connection_status` reports the latest completed headless attempt and last successful refresh per source. Each reading still has its own observation time. An empty refresh history means this installation has no recorded headless attempt. These device-local results stay on the collector host when moving player readings to another installation.
+Ask “When did my collector last succeed?” The `get_connection_status` tool separates this installation’s attempts (`local_refresh`) from a separate collector’s attempts (`collector_refresh`). Each source reports its latest completed attempt and last success. Each reading still has its own observation time. Empty history means no attempt was recorded here.
+
+The full private `export-readings --stdout` to `ingest-readings --stdin` pipe carries source, status and timestamps for those attempts. Upgrade both ends to see failures on the receiver. File exports and single-role exports omit this history. If the English Planet Card shows “Log In” without returning any sections, a headless refresh can report `sign_in_required`. Reopen the dedicated collector for sign-in. Existing readings remain available.
 
 ### Crop price notifications
 

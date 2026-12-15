@@ -81,7 +81,7 @@ async def list_planets() -> dict:
 
 @mcp.tool(annotations=READ_LOCAL)
 def get_connection_status() -> dict:
-    """Check whether a connection produced readings. Report their dates and how to request a fresh read for each source."""
+    """Report reading dates and refresh options. Check collector_refresh and local_refresh for failures before advising a retry."""
     if sample_active.get():
         return {"status": "sample", "action": SAMPLE_NOTICE, "roles": journal().saved_roles()}
     return connection_status(private_dir())

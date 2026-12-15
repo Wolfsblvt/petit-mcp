@@ -7,6 +7,7 @@ from pathlib import Path
 import socket
 
 from . import checkin
+from .connect import CARD_LOGIN_ACTION
 from .journal import Journal
 from .market import saved_market
 
@@ -21,7 +22,7 @@ def saved_check_in(book: Journal) -> dict | None:
 
 
 def connection_status(directory: Path) -> dict:
-    """Summarize private observations and device-local refresh receipts."""
+    """Summarize private observations and separate local and upstream refresh receipts."""
     book = Journal(directory / "companion.sqlite3")
     roles = book.saved_roles() if book.path.is_file() else []
     cards = []
@@ -54,7 +55,11 @@ def connection_status(directory: Path) -> dict:
         if not options:
             options.append({"action": "Collect this reading on the player's collector. If the journal is on "
                                       "another host, transfer it with petit-data export-readings and ingest-readings."})
+    upstream = book.refresh_status(imported=True)
+    if upstream.get("planet_card", {}).get("status") == "sign_in_required":
+        upstream["planet_card"]["action"] = CARD_LOGIN_ACTION
     return {"status": "has_observations" if readings else "no_saved_observations",
+            "collector_refresh": upstream,
             "planet_cards": cards, "market_views": market,
             "web_check_in_observed_at": web["observed_at"] if web else None, "local_refresh": book.refresh_status(),
             "local_browser_profile_present": browser, "sdk_connection_configured": sdk,
@@ -75,7 +80,9 @@ def reading_times(status: dict, source: str) -> dict[str, str]:
 
 async def request_collection(directory: Path, source: str, *, wait_seconds: float = 25) -> dict:
     """Signal a separate collector and verify new observations in this server's journal."""
-    before = reading_times(connection_status(directory), source)
+    initial = connection_status(directory)
+    before = reading_times(initial, source)
+    previous = initial["collector_refresh"].get(source)
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
             sender.setblocking(False)
@@ -99,6 +106,10 @@ async def request_collection(directory: Path, source: str, *, wait_seconds: floa
                         "action": "Use only matching lists and check crop_period_expired before recommending a sale."}
         elif advanced:
             return {**answer, "status": "refreshed"}
+        attempt = status["collector_refresh"].get(source)
+        if attempt and attempt != previous and attempt["status"] != "refreshed":
+            return {**answer, **attempt, "action": attempt.get("action",
+                    "The collector could not complete this read. Check the source and use dated readings.")}
         if asyncio.get_running_loop().time() >= deadline:
             return {**answer, "status": "refresh_unconfirmed",
                     "action": "No complete new reading confirmed yet. Check get_connection_status before retrying."}

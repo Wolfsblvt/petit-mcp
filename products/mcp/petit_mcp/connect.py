@@ -24,6 +24,10 @@ class CollectorBrowserError(RuntimeError):
         super().__init__(action)
 
 
+CARD_LOGIN_ACTION = ("HoYoLAB showed Log In on the Planet Card. Reopen the dedicated Planet Card "
+                     "on the collector, sign in and choose your role. Keep using dated readings until then.")
+
+
 def save(path: Path, payload: dict) -> None:
     """Publish a complete file even if a later page interaction fails."""
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as handle:
@@ -178,7 +182,15 @@ async def collect(directory: Path, channel: str, refresh: bool, page_url: str = 
                     async with asyncio.timeout(45 if refresh else None):
                         while expected not in saved and not page.is_closed() and not errors:
                             changed.clear()
-                            await changed.wait()
+                            if refresh and card_mode and not saved:
+                                # Allow the account page to settle before interpreting its login prompt.
+                                try:
+                                    await asyncio.wait_for(changed.wait(), timeout=8)
+                                except TimeoutError:
+                                    if await page.get_by_text("Log In", exact=True).first.is_visible() and not saved:
+                                        raise CollectorBrowserError("sign_in_required", CARD_LOGIN_ACTION)
+                            else:
+                                await changed.wait()
                     if card_mode and expected in saved and "neighbors" not in saved:
                         async with asyncio.timeout(5):
                             while "neighbors" not in saved and not page.is_closed() and not errors:

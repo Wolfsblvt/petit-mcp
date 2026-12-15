@@ -34,6 +34,23 @@ class MarketTests(unittest.TestCase):
 
 
 class RefreshTests(unittest.IsolatedAsyncioTestCase):
+    async def test_only_a_new_upstream_failure_explains_a_refresh(self):
+        from petit_mcp.transfer import ingest_packet
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            attempt = {"finished_at": "2026-03-02T10:00:00Z", "status": "sign_in_required"}
+            packet = {"format": "petit-readings-v1", "observations": [], "markets": {},
+                      "collector_refresh": {"planet_card": attempt}}
+            with patch("petit_mcp.connection_status.socket") as transport:
+                sender = transport.socket.return_value.__enter__.return_value
+                sender.sendto.side_effect = lambda *_: ingest_packet(packet, path, from_pipe=True)
+                failed = await request_collection(path, "planet_card", wait_seconds=0)
+                unchanged = await request_collection(path, "planet_card", wait_seconds=0)
+            self.assertEqual(failed["status"], "sign_in_required")
+            self.assertIn("HoYoLAB", failed["action"])
+            self.assertEqual(failed["updated"], [])
+            self.assertEqual(unchanged["status"], "refresh_unconfirmed")
+
     @unittest.skipUnless(sys.platform.startswith("linux"), "Linux collector socket")
     async def test_coalesced_request_only_succeeds_after_import(self):
         with tempfile.TemporaryDirectory(dir="/tmp") as root, patch.dict(os.environ, {"PETIT_STATE_DIR": root}), \
@@ -228,6 +245,18 @@ async def browser_specimen():
             renewed = await fresh_reading(path, selected)
         assert renewed.label == selected.label and renewed.board_observed_at > selected.board_observed_at
         assert renewed.listings == []
+
+    async def login_fixture(page):
+        await page.route(CARD_PAGE, lambda route: route.fulfill(content_type="text/html", body="<span>Log In</span>"))
+
+    with tempfile.TemporaryDirectory() as root:
+        path = Path(root)
+        (path / "browser").mkdir()
+        async def logged_out(*args, **kwargs):
+            return await collect(*args, **kwargs, fixture=login_fixture)
+        with patch("petit_mcp.connect.collect", side_effect=logged_out):
+            result = await refresh_once(path, channel, "planet_card")
+        assert result["status"] == "sign_in_required" and "HoYoLAB" in result["action"]
 
     async def card_fixture(page, *, displayed_uid=None, roster_only=False):
         prefix = "https://sg-act-public-api.hoyolab.com/event/game_record_hyg/api/hyg/"

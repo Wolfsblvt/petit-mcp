@@ -188,7 +188,24 @@ def ingest_readings(source: Path, directory: Path) -> dict:
     return ingest_packet(json.loads(source.read_text(encoding="utf-8")), directory)
 
 
-def ingest_packet(packet: dict, directory: Path) -> dict:
+def import_refresh_attempts(db, attempts: dict) -> None:
+    """Keep the last attempt per upstream source, separate from this device's own attempts."""
+    for source in ("planet_card", "market", "web_check_in"):
+        row = attempts.get(source)
+        if not isinstance(row, dict):
+            continue
+        status = row.get("status")
+        if not isinstance(status, str) or not status.isascii() or not status.replace("_", "").isalpha():
+            raise ValueError("Invalid collector result.")
+        finished = utc_instant(row["finished_at"])
+        success = utc_instant(row["last_success_at"]) if row.get("last_success_at") else None
+        db.execute("""INSERT INTO imported_refresh VALUES(?,?,?,?)
+            ON CONFLICT(source) DO UPDATE SET status=excluded.status, finished_at=excluded.finished_at,
+            last_success_at=excluded.last_success_at WHERE excluded.finished_at > imported_refresh.finished_at""",
+                   (source, status, finished, success))
+
+
+def ingest_packet(packet: dict, directory: Path, *, from_pipe: bool = False) -> dict:
     """Merge a trusted same-player packet, preserving local plans and newer observations."""
     if not isinstance(packet, dict) or packet.get("format") not in (*PLAYER_FORMATS, *READING_FORMATS):
         raise ValueError("Unknown observation format.")
@@ -198,6 +215,8 @@ def ingest_packet(packet: dict, directory: Path) -> dict:
     added = updated = 0
     with Journal(directory / "companion.sqlite3").open() as db:
         db.execute("BEGIN IMMEDIATE")
+        if from_pipe and isinstance(packet.get("collector_refresh"), dict):
+            import_refresh_attempts(db, packet["collector_refresh"])
         history_added = restore_price_history(db, packet)
         stock_added = restore_stock_history(db, packet)
         web_updated = None
@@ -380,12 +399,14 @@ def main(argv: list[str] | None = None):
     try:
         if args.stdout:
             packet, _ = player_packet(args.state_dir, readings_only=True, role=role)
+            if not role:
+                packet["collector_refresh"] = Journal(args.state_dir / "companion.sqlite3").refresh_status()
             # ASCII JSON escapes preserve non-English names even in a text-mode shell pipeline.
             json.dump(packet, sys.stdout, ensure_ascii=True, separators=(",", ":"))
             sys.stdout.flush()
             return
         if args.stdin:
-            result = ingest_packet(json.load(sys.stdin.buffer), args.state_dir)
+            result = ingest_packet(json.load(sys.stdin.buffer), args.state_dir, from_pipe=True)
         elif args.operation in {"export", "export-readings"}:
             result = export_player(args.state_dir, args.file, readings_only=args.operation == "export-readings", role=role)
         elif args.operation == "ingest-readings":

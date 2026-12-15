@@ -155,6 +155,8 @@ class PlayerTransfer(unittest.TestCase):
             source = Journal(collector / "companion.sqlite3")
             receiver = Journal(server / "companion.sqlite3")
             source.save_goal("garden", "Collector goal", 3, 5, False)
+            source.finish_refresh("planet_card", "refreshed")
+            failure = source.finish_refresh("planet_card", "sign_in_required")
             receiver.save_goal("garden", "Server goal", 5, 15, False)
             role = {"uid": "42", "server": "test"}
             source.remember({"role": role, "source": "card", "observed_at": "2026-03-01T10:00:00Z",
@@ -181,6 +183,14 @@ class PlayerTransfer(unittest.TestCase):
             self.assertEqual(receive(packet)["observations_added_or_extended"], 0)
             self.assertEqual(receiver.observed_neighbors(**role)["entries"], [{"name": "Étoile 星"}])
             self.assertEqual(receiver.list_goals()[0]["title"], "Server goal")
+            self.assertEqual(receiver.refresh_status(), {})
+            imported = receiver.refresh_status(imported=True)["planet_card"]
+            self.assertEqual(imported["status"], "sign_in_required")
+            self.assertEqual(imported["last_success_at"], failure["last_success_at"])
+            earlier = json.loads(packet)
+            earlier["collector_refresh"]["planet_card"].update(status="refreshed", finished_at="2025-01-01T00:00:00Z")
+            receive(json.dumps(earlier).encode())
+            self.assertEqual(receiver.refresh_status(imported=True)["planet_card"], imported)
 
     def test_restored_planet_uses_capture_instants_for_card_categories_and_roster(self):
         with tempfile.TemporaryDirectory() as temp:
