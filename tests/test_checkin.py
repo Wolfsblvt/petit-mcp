@@ -3,14 +3,33 @@
 from datetime import UTC, datetime
 from types import SimpleNamespace
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from genshin.models.genshin.daily import DailyRewardInfo
 
-from petit_mcp.checkin import INFO, overview, personal_info_response, today_from_page
+from petit_mcp.checkin import INFO, PAGE, event_status, overview, personal_info_response, today_from_page
 
 
 class CheckIn(unittest.IsolatedAsyncioTestCase):
+    async def test_quiet_event_uses_only_the_fixed_status_get(self):
+        page = MagicMock(url=PAGE, goto=AsyncMock())
+        page.expect_response.return_value.__aexit__.side_effect = TimeoutError
+        get = page.request.get = AsyncMock()
+        get.return_value = SimpleNamespace(status=200, json=AsyncMock(return_value={
+            "retcode": 0, "data": {"is_sign": False, "total_sign_day": 0}}))
+        self.assertEqual((await event_status(page, TimeoutError))["today"], {"checked_in": False, "days_claimed": 0})
+        get.assert_awaited_once_with(INFO, params={"act_id": "e202611201450041", "lang": "en-us"},
+                                     headers={"x-rpc-signgame": "hyg"}, max_redirects=0, timeout=8000)
+        get.return_value = SimpleNamespace(status=401)
+        self.assertEqual((await event_status(page, TimeoutError))["status"], "sign_in_required")
+        get.return_value = SimpleNamespace(status=302)
+        self.assertEqual((await event_status(page, TimeoutError))["status"], "personal_read_unavailable")
+        page.url = "https://example.org/"
+        get.reset_mock()
+        with self.assertRaises(TimeoutError):
+            await event_status(page, TimeoutError)
+        get.assert_not_awaited()
+
     def test_browser_status_needs_the_expected_event_read_and_typed_personal_fields(self):
         response = SimpleNamespace(url=INFO + "?act_id=e202611201450041", request=SimpleNamespace(method="GET"))
         self.assertTrue(personal_info_response(response))

@@ -10,8 +10,9 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool
 
 from . import account
 
+EVENT_ID = "e202611201450041"
 PAGE = ("https://act.hoyolab.com/planet/mx-community/signin/index.html"
-        "#/pages/index?act_id=e202611201450041&biz=planet")
+        f"#/pages/index?act_id={EVENT_ID}&biz=planet")
 INFO = "https://sg-act-public-api.hoyolab.com/event/luna/hyg/os/info"
 
 
@@ -46,7 +47,7 @@ def remember(db, record: dict) -> int:
 def personal_info_response(response) -> bool:
     url = urlsplit(response.url)
     return (response.request.method == "GET" and url._replace(query="", fragment="").geturl() == INFO
-            and parse_qs(url.query).get("act_id") == ["e202611201450041"])
+            and parse_qs(url.query).get("act_id") == [EVENT_ID])
 
 
 def today_from_page(envelope) -> dict:
@@ -58,13 +59,37 @@ def today_from_page(envelope) -> dict:
     data = envelope.get("data")
     if not isinstance(data, dict) or type(data.get("is_sign")) is not bool:
         return {"status": "source_schema_changed", "today": None}
-    if type(data.get("total_sign_day")) is not int or data["total_sign_day"] < 0:
+    if type(data.get("total_sign_day")) is not int or not 0 <= data["total_sign_day"] < 2**63:
         return {"status": "source_schema_changed", "today": None}
     return {"status": "ok", "today": {"checked_in": data["is_sign"], "days_claimed": data["total_sign_day"]}}
 
 
+async def event_status(page, timeout_error) -> dict:
+    """Prefer the event's own response, then ask only for status if no reply arrived."""
+    # Leave time for browser startup and the fallback within a 25-second agent refresh.
+    timeout_ms = 8000
+    try:
+        async with page.expect_response(personal_info_response, timeout=timeout_ms) as found:
+            await page.goto(PAGE, wait_until="domcontentloaded", timeout=timeout_ms)
+        response = await found.value
+    except timeout_error:
+        # The event shell sometimes renders without requesting personal data. Stay in the
+        # same browser profile and never follow a redirect to another host or action.
+        if page.url.split("#")[0] != PAGE.split("#")[0]:
+            raise
+        response = await page.request.get(
+            INFO, params={"act_id": EVENT_ID, "lang": "en-us"},
+            headers={"x-rpc-signgame": "hyg"}, max_redirects=0, timeout=timeout_ms,
+        )
+    if response.status == 401:
+        return {"status": "sign_in_required", "today": None}
+    if response.status != 200:
+        return {"status": "personal_read_unavailable", "today": None}
+    return today_from_page(await response.json())
+
+
 async def browser_status(directory: Path, channel: str, *, fixture=None) -> dict:
-    """Observe the check-in page's own status read. The page cannot submit a reward claim."""
+    """Read account status in the dedicated profile without submitting a reward claim."""
     source = {"source": "HoYoLAB Petit Planet web check-in", "page": PAGE, "today": None}
     if not (directory / "browser").is_dir():
         return {**source, "status": "not_connected", "action": "Sign in through the dedicated Planet Card collector."}
@@ -88,12 +113,7 @@ async def browser_status(directory: Path, channel: str, *, fixture=None) -> dict
                 if fixture:
                     await fixture(page)
                 await context.route("**/*", read_only)
-                async with page.expect_response(personal_info_response, timeout=15000) as found:
-                    await page.goto(PAGE, wait_until="domcontentloaded", timeout=15000)
-                response = await found.value
-                if response.status != 200:
-                    return {**source, "status": "personal_read_unavailable"}
-                reading = today_from_page(await response.json())
+                reading = await event_status(page, BrowserTimeout)
                 return {**source, **reading, "observed_at": account.now()}
             finally:
                 await context.close()

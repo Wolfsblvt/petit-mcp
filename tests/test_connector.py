@@ -377,6 +377,11 @@ async def browser_specimen():
             reading = checkin.saved(db)
         assert reading["checked_in"] is True and reading["days_claimed"] == 3
         assert not forwarded
+        with patch("petit_mcp.checkin.browser_status", return_value={"status": "sign_in_required", "today": None}):
+            signed_out = await refresh_once(Path(root), channel, "web_check_in")
+        assert signed_out["status"] == "sign_in_required"
+        with Journal(Path(root) / "companion.sqlite3").open() as db:
+            assert checkin.saved(db) == reading
 
 
 if __name__ == "__main__":
