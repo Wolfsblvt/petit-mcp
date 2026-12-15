@@ -15,6 +15,7 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
 from .journal import Journal
+from .visits import favor_levels
 from .connect import refresh_once
 from .market import latest_market
 from .collector_metadata import client_metadata, document
@@ -39,7 +40,7 @@ class RefreshError(ShareError):
         super().__init__(f"Collector refresh ended with {reason}. No reading was uploaded.")
 
 
-def roster_reading(role, observed_at, section) -> SubmittedRoster:
+def roster_reading(role, observed_at, section, *, include_favor=False) -> SubmittedRoster:
     entries = section.get("entries")
     if not isinstance(entries, list):
         raise RefreshError("selected_reading_unavailable")
@@ -49,11 +50,15 @@ def roster_reading(role, observed_at, section) -> SubmittedRoster:
             name = row.get("npc_name") or row.get("name")
             if isinstance(name, str) and name.strip():
                 names.append(name.strip())
-    return SubmittedRoster(role=role, observed_at=observed_at, names=names,
+    levels = None
+    if include_favor:
+        matched = favor_levels(section)
+        levels = {name: matched[name.casefold()] for name in names if name.casefold() in matched}
+    return SubmittedRoster(role=role, observed_at=observed_at, names=names, favor_levels=levels,
                            unnamed_rows=max(len(entries), section.get("returned_count", len(entries))) - len(names))
 
 
-def local_card(directory: Path, uid: str | None, region: str | None, *, roster=False) -> SubmittedCard | SubmittedRoster:
+def local_card(directory: Path, uid: str | None, region: str | None, *, roster=False, include_favor=False) -> SubmittedCard | SubmittedRoster:
     book = Journal(directory / "companion.sqlite3")
     if not book.path.is_file():
         raise ShareError("Open petit-connect --planet-card to save a Planet Card first.")
@@ -68,7 +73,7 @@ def local_card(directory: Path, uid: str | None, region: str | None, *, roster=F
         reading = book.observed_neighbors(role["uid"], role["server"])
         if reading["status"] != "observed" or reading["source"] != "HoYoLAB Planet Card":
             raise ShareError("This planet has no saved Planet Card Neighbor section. Open the Neighbor view in the collector.")
-        return roster_reading(role, reading["observed_at"], reading)
+        return roster_reading(role, reading["observed_at"], reading, include_favor=include_favor)
     card = book.latest(role["uid"], role["server"], profile_or_omnidex=True)
     if card is None:
         raise ShareError("This planet has no saved profile or Omnidex reading to share.")
@@ -145,7 +150,8 @@ async def fresh_reading(directory: Path, selected: Reading) -> Reading:
         if isinstance(selected, SubmittedRoster) and row.get("role") == selected.role.model_dump() and row.get("source") == "HoYoLAB Planet Card":
             section = row.get("facts", {}).get("neighbors")
             if isinstance(section, dict) and isinstance(section.get("entries"), list):
-                return roster_reading(selected.role, row["observed_at"], section)
+                return roster_reading(selected.role, row["observed_at"], section,
+                                      include_favor=selected.favor_levels is not None)
     raise RefreshError("selected_reading_unavailable")
 
 
@@ -159,7 +165,11 @@ async def share_to_workspace(session, login, reading: Reading, confirm, *, refre
     if not isinstance(reading, SubmittedCard):
         # A colon cannot appear in a label, region or UID. Approvals remain specific to each display.
         if isinstance(reading, SubmittedRoster):
-            approval_key = f"roster:{reading.role.uid}:{reading.role.server}"
+            with_levels = reading.favor_levels is not None
+            if with_levels and workspace.get("supports_favor_levels") is not True:
+                raise ShareError("This workspace does not support favor levels yet. No roster was sent.")
+            prefix = "roster-favor" if with_levels else "roster"
+            approval_key = f"{prefix}:{reading.role.uid}:{reading.role.server}"
             name, argument = "share_neighbor_roster", "roster"
         elif isinstance(reading, SubmittedSeedBoard):
             approval_key, name, argument = "seed:" + reading.label, "share_seed_board", "board"
@@ -215,6 +225,7 @@ async def run(args):
                 raise ShareError("Choose --uid and --region to forget repeat sharing for that planet's Neighbor roster.")
             role = Role(uid=args.uid, server=args.region)
             CollectorLogin.forget_display(login_path, args.server, f"roster:{role.uid}:{role.server}")
+            CollectorLogin.forget_display(login_path, args.server, f"roster-favor:{role.uid}:{role.server}")
             return "Local repeat-sharing permission cleared for this Neighbor roster and service."
         if market_label:
             prefix = "board:" if args.crop_board else "seed:" if args.seed_board else ""
@@ -251,10 +262,11 @@ async def run(args):
                   "Use a separate collector directory for each player.")
             print(json.dumps(reading.facts.model_dump(exclude_none=True), indent=2))
     else:
-        reading = local_card(args.state_dir, args.uid, args.region, roster=args.neighbor_roster)
+        reading = local_card(args.state_dir, args.uid, args.region, roster=args.neighbor_roster,
+                             include_favor=args.include_favor_levels)
         if not args.non_interactive and isinstance(reading, SubmittedRoster):
             print("Selected Neighbor roster, planet and observation time:")
-            print(reading.model_dump_json(indent=2))
+            print(reading.model_dump_json(indent=2, exclude_none=True))
         elif not args.non_interactive:
             sections = ", ".join(reading.projected_facts())
             print(f"Selected planet {json.dumps(reading.role.uid)} on {json.dumps(reading.role.server)}. "
@@ -278,7 +290,9 @@ async def run(args):
             return False
         print(f"Destination {json.dumps(args.server)}, workspace {workspace['workspace_id'][:12]}.")
         if isinstance(reading, SubmittedRoster):
-            description = "planet's displayed Neighbor roster"
+            description = "planet's displayed Neighbor names"
+            if reading.favor_levels is not None:
+                description += " and available favor levels"
         elif isinstance(reading, SubmittedBoard):
             description = "crop board, home bids and listed visit codes"
         elif isinstance(reading, SubmittedSeedBoard):
@@ -320,6 +334,7 @@ def main():
     parser.add_argument("--region")
     market = parser.add_mutually_exclusive_group()
     market.add_argument("--neighbor-roster", action="store_true", help="Share only the displayed Neighbor names for the selected planet")
+    parser.add_argument("--include-favor-levels", action="store_true", help="Include matched favor levels with --neighbor-roster")
     market.add_argument("--home-shop", metavar="LABEL", help="Share this directory's latest home shop under a name you choose (e.g. garden)")
     market.add_argument("--crop-board", metavar="LABEL", help="Share paired home bids and crop listings, including listed visit codes")
     market.add_argument("--seed-board", metavar="LABEL", help="Share seed listings, including their displayed visit codes")
@@ -330,6 +345,8 @@ def main():
     mode.add_argument("--non-interactive", action="store_true", help="Use an already approved workspace and planet")
     mode.add_argument("--forget", action="store_true", help="Remove this service's saved sign-in and permissions on this device")
     args = parser.parse_args()
+    if args.include_favor_levels and not args.neighbor_roster:
+        parser.error("--include-favor-levels requires --neighbor-roster")
     if any(label is not None and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", label)
            for label in (args.crop_board, args.seed_board, args.home_shop)):
         parser.error("Use a short lowercase shop label containing letters, digits and hyphens.")

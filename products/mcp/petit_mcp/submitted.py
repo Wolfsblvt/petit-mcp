@@ -13,7 +13,7 @@ from .market import SaleTravel, crop_quotes, watch_result
 Count = Annotated[int, Field(ge=0)]
 ShopLabel = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")]
 RefreshFailure = Literal["not_connected", "browser_extra_required", "browser_unavailable", "profile_in_use",
-                         "no_complete_observation", "selected_reading_unavailable"]
+                         "no_complete_observation", "selected_reading_unavailable", "sign_in_required"]
 
 
 class ShopItem(BaseModel):
@@ -155,12 +155,23 @@ class Facts(BaseModel):
 
 
 class SubmittedRoster(BaseModel):
-    """Names displayed in the separately selected Planet Card Neighbor section."""
+    """Displayed Neighbor names and, when selected, unambiguous Planet Card favor levels."""
 
     role: Role
     observed_at: Annotated[AwareDatetime, PastDatetime]
     names: list[Name] = Field(max_length=1000)
     unnamed_rows: int = Field(default=0, ge=0, le=2147483647)
+    favor_levels: dict[str, Annotated[int, Field(strict=True, ge=0)]] | None = None
+
+    @model_validator(mode="after")
+    def match_levels(self):
+        if self.favor_levels:
+            from collections import Counter
+            counts = Counter(name.casefold() for name in self.names)
+            for name in self.favor_levels:
+                if name not in self.names or counts[name.casefold()] != 1:
+                    raise ValueError("Each favor level needs one matching displayed name.")
+        return self
 
 
 class SubmittedCard(BaseModel):

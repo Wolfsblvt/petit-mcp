@@ -442,6 +442,17 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             native = await self.http.get(path, headers=headers)
             self.assertEqual(native.json(), await answer(reader, "get_observed_neighbors", role))
             self.assertEqual(native.json()["entries"], [{"name": "Vale"}])
+            self.assertTrue((await answer(reader, "get_workspace"))["supports_favor_levels"])
+            detailed = {**args, "roster": {**args["roster"], "favor_levels": {"Vale": 0}}}
+            self.assertEqual((await answer(writer, "share_neighbor_roster", detailed))["status"], "extended")
+            self.assertEqual((await answer(writer, "share_neighbor_roster", args))["status"], "already_saved")
+            detailed["roster"]["favor_levels"]["Vale"] = 2
+            self.assertEqual((await answer(writer, "share_neighbor_roster", detailed))["status"], "conflicting_observation")
+            roster = await answer(reader, "get_observed_neighbors", role)
+            self.assertEqual(roster["entries"], [{"name": "Vale", "favor_level": 0}])
+            self.assertEqual((await self.http.get(path, headers=headers)).json(), roster)
+            export = await answer(reader, "export_workspace_data")
+            self.assertEqual(export["records"]["neighbor_rosters"][0]["favor_levels"], {"Vale": 0})
             self.assertEqual((await answer(reader, "list_shared_neighbor_rosters"))["roles"][0]["uid"], "42")
             first = await answer(reader, "what_should_i_do_next", {})
             self.assertEqual(first["recommendations"][0]["neighbor"], "Vale")
@@ -452,6 +463,7 @@ class HostedPlayerJourney(unittest.IsolatedAsyncioTestCase):
             await answer(writer, "record_neighbor_visit", {**role, "name": "Guest", "visited_at": "2026-03-01T09:00:00Z"})
             itinerary = await answer(reader, "plan_neighbor_round", role)
             self.assertEqual([entry["name"] for entry in itinerary["suggestions"]], ["Vale"])
+            self.assertEqual(itinerary["suggestions"][0]["favor_level"], 0)
             stack = {**role, "readings": [{"name": "Wildgrass", "quantity": 1}]}
             index = [{"id": "forage.1", "name": "Wildgrass"}]
             with patch("petit_mcp.catalogue.fetch", return_value={"status": "ok", "data": index}) as fetch:

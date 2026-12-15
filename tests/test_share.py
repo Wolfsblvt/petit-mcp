@@ -98,7 +98,8 @@ class CollectorJourney(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ShareError, "no saved Planet Card Neighbor"):
             local_card(self.directory, "42", "test", roster=True)
         self.journal.remember({**CARD, "observed_at": "2026-03-05T10:00:00Z", "facts": {"neighbors": {"entries": [
-            {"npc_name": "Aster", "npc_id": "unshared id", "level": 9}, {"name": "Vale"}, {"status": "unshared status"}]}}})
+            {"npc_name": "Aster", "npc_id": "unshared id", "level": 9}, {"name": "Vale", "favor_level": 0},
+            {"status": "unshared status"}]}}})
         self.assertEqual(local_card(self.directory, "42", "test").projected_facts(), {"profile": {"level": 9}})
         self.journal.remember({**CARD, "observed_at": "2026-03-06T10:00:00Z"})
         selected = local_card(self.directory, "42", "test", roster=True)
@@ -109,6 +110,9 @@ class CollectorJourney(unittest.IsolatedAsyncioTestCase):
         preview = subprocess.run([*args, "--preview"], capture_output=True, text=True, timeout=30)
         self.assertEqual(preview.returncode, 0, preview.stderr)
         self.assertIn("Aster", preview.stdout)
+        self.assertNotIn("favor_levels", preview.stdout)
+        detailed = local_card(self.directory, "42", "test", roster=True, include_favor=True)
+        self.assertEqual(detailed.favor_levels, {"Vale": 0})
         self.assertNotIn("unshared", preview.stdout)
         self.assertFalse(self.database.exists())
         workspace = {"workspace_id": "b" * 64, "write_allowed": True}
@@ -124,10 +128,37 @@ class CollectorJourney(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(tool_name, "share_neighbor_roster")
             self.assertEqual(payload["roster"], {"role": CARD["role"], "observed_at": "2026-03-05T10:00:00Z",
                                                "names": ["Aster", "Vale"], "unnamed_rows": 1})
+            call.side_effect = None
+            with self.assertRaisesRegex(ShareError, "does not support"):
+                await share_to_workspace(None, login, detailed, lambda *_: True)
+            workspace["supports_favor_levels"] = True
+            self.assertEqual(await share_to_workspace(None, login, detailed, lambda *_: False), "cancelled")
+            call.side_effect = [workspace, {"status": "extended"}]
+            self.assertEqual(await share_to_workspace(None, login, detailed, lambda *_: True), "extended")
+            self.assertEqual(call.await_args.args[2]["roster"]["favor_levels"], {"Vale": 0})
+            self.assertTrue(login.display_approved(workspace["workspace_id"], "roster-favor:42:test"))
         forgotten = subprocess.run([*args, "--forget"], capture_output=True, text=True, timeout=30)
         self.assertEqual(forgotten.returncode, 0, forgotten.stderr)
         self.assertFalse(login.display_approved(workspace["workspace_id"], "roster:42:test"))
+        self.assertFalse(login.display_approved(workspace["workspace_id"], "roster-favor:42:test"))
         self.assertTrue(login.approved(workspace["workspace_id"], selected.role))
+
+    async def test_roster_refresh_respects_selection_and_drops_ambiguous_matches(self):
+        from petit_mcp.share import roster_reading
+        fresh = {**CARD, "facts": {"neighbors": {"entries": [
+            {"name": "Vale", "favor_level": 2}, {"name": "Aster", "favor_level": 7},
+            {"name": "ASTER"}, {"name": "Mist", "favor_level": False}]}}}
+        async def collect(*args, completed_readings, **kwargs):
+            completed_readings.append(fresh)
+            return {"status": "refreshed"}
+        with patch("petit_mcp.share.refresh_once", side_effect=collect):
+            for enabled in (True, False):
+                initial = roster_reading(CARD["role"], CARD["observed_at"], {"entries": []}, include_favor=enabled)
+                latest = await fresh_reading(self.directory, initial)
+                self.assertEqual(latest.favor_levels, {"Vale": 2} if enabled else None)
+                for bad in ({"Vale": True}, {"Vale": -1}, {"Unknown": 1}, {"Aster": 3}):
+                    with self.assertRaises(ValueError):
+                        type(latest).model_validate({**latest.model_dump(), "favor_levels": bad})
 
     async def test_browser_callback_accepts_the_current_consent(self):
         consent = BrowserConsent()

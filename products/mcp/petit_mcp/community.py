@@ -208,6 +208,8 @@ class CommunityJournal:
                 issuer text NOT NULL, player text NOT NULL, uid text NOT NULL, server text NOT NULL,
                 observed_at timestamptz NOT NULL, names text[] NOT NULL, unnamed_rows integer NOT NULL,
                 PRIMARY KEY (issuer,player,uid,server))""")
+            await conn.execute("""ALTER TABLE petit_neighbor_rosters ADD COLUMN IF NOT EXISTS
+                favor_levels jsonb NOT NULL DEFAULT '{}'::jsonb""")
             await conn.execute("""CREATE TABLE IF NOT EXISTS petit_home_shops (
                 issuer text NOT NULL, player text NOT NULL, label text NOT NULL, observed_at timestamptz NOT NULL,
                 facts jsonb NOT NULL, PRIMARY KEY (issuer, player, label, observed_at))""")
@@ -468,34 +470,46 @@ class CommunityJournal:
             return {"status": "extended"}
 
     async def share_roster(self, player: str, roster: SubmittedRoster) -> dict:
+        from psycopg.types.json import Jsonb
+        levels = roster.favor_levels or {}
         key = (self.settings.issuer, player, roster.role.uid, roster.role.server)
         async with self.connect() as conn:
             written = await conn.execute("""INSERT INTO petit_neighbor_rosters
-                (issuer,player,uid,server,observed_at,names,unnamed_rows) VALUES (%s,%s,%s,%s,%s,%s,%s)
+                (issuer,player,uid,server,observed_at,names,unnamed_rows,favor_levels) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT (issuer,player,uid,server) DO UPDATE SET observed_at=excluded.observed_at,
-                names=excluded.names, unnamed_rows=excluded.unnamed_rows
+                names=excluded.names, unnamed_rows=excluded.unnamed_rows, favor_levels=excluded.favor_levels
                 WHERE petit_neighbor_rosters.observed_at < excluded.observed_at""",
-                (*key, roster.observed_at, roster.names, roster.unnamed_rows))
+                (*key, roster.observed_at, roster.names, roster.unnamed_rows, Jsonb(levels)))
             if written.rowcount:
                 return {"status": "saved"}
-            current = await conn.execute("""SELECT observed_at,names,unnamed_rows FROM petit_neighbor_rosters
-                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s""", key)
+            current = await conn.execute("""SELECT observed_at,names,unnamed_rows,favor_levels FROM petit_neighbor_rosters
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s FOR UPDATE""", key)
             row = await current.fetchone()
             if row["observed_at"] > roster.observed_at:
                 return {"status": "newer_roster_preserved"}
             same = row["names"] == roster.names and row["unnamed_rows"] == roster.unnamed_rows
-            return {"status": "already_saved" if same else "conflicting_observation"}
+            prior = row["favor_levels"]
+            if not same or any(prior[n] != levels[n] for n in prior.keys() & levels.keys()):
+                return {"status": "conflicting_observation"}
+            if levels.keys() <= prior.keys():
+                return {"status": "already_saved"}
+            await conn.execute("""UPDATE petit_neighbor_rosters SET favor_levels=%s
+                WHERE issuer=%s AND player=%s AND uid=%s AND server=%s""", (Jsonb({**prior, **levels}), *key))
+            return {"status": "extended"}
 
     async def roster(self, player: str, uid: str, server: str) -> dict:
         async with self.connect() as conn:
-            result = await conn.execute("""SELECT observed_at,names,unnamed_rows FROM petit_neighbor_rosters
+            result = await conn.execute("""SELECT observed_at,names,unnamed_rows,favor_levels FROM petit_neighbor_rosters
                 WHERE issuer=%s AND player=%s AND uid=%s AND server=%s""", (self.settings.issuer, player, uid, server))
             row = await result.fetchone()
         if row is None:
             return {"status": "no_neighbor_observation"}
+        levels = row["favor_levels"]
+        entries = [{"name": n, "favor_level": levels[n]} if n in levels else {"name": n} for n in row["names"]]
         return {"status": "observed", "source": "player-shared Planet Card", "role": {"uid": uid, "server": server},
-                "observed_at": row["observed_at"].isoformat(), "entries": [{"name": n} for n in row["names"]],
-                "unnamed_rows": row["unnamed_rows"], "coverage": "Names on the dated display. Bond levels and residency are unknown."}
+                "observed_at": row["observed_at"].isoformat(), "entries": entries,
+                "unnamed_rows": row["unnamed_rows"], "coverage": "Dated display with optional reported favor levels. "
+                "Missing levels, Bond equivalence, presence and encounter counts are unknown."}
 
     async def roster_roles(self, player: str) -> list:
         async with self.connect() as conn:
@@ -914,7 +928,7 @@ class CommunityJournal:
             reports = await conn.execute("""SELECT uid,server,name,visited_at,gift,note FROM petit_neighbor_visits
                 WHERE issuer=%s AND player=%s ORDER BY uid,server,name_key,visited_at""", owner)
             data["neighbor_visits"] = self.visit_rows(await reports.fetchall())
-            rosters = await conn.execute("""SELECT uid,server,observed_at,names,unnamed_rows FROM petit_neighbor_rosters
+            rosters = await conn.execute("""SELECT uid,server,observed_at,names,unnamed_rows,favor_levels FROM petit_neighbor_rosters
                 WHERE issuer=%s AND player=%s ORDER BY uid,server""", owner)
             data["neighbor_rosters"] = await rosters.fetchall()
             boards = await conn.execute("SELECT reading FROM petit_crop_boards WHERE issuer=%s AND player=%s ORDER BY label", owner)
@@ -1227,6 +1241,7 @@ def application(settings: CommunitySettings, keys=None):
     async def get_workspace(include_data_summary: bool = False) -> dict:
         """Identify the authenticated workspace before sharing a planet or changing plans."""
         result = workspace_identity(settings.issuer)
+        result["supports_favor_levels"] = True
         if include_data_summary:
             result.update(await journal.workspace_data(player_subject(), include_records=False))
         return result
@@ -1302,12 +1317,12 @@ def application(settings: CommunitySettings, keys=None):
 
     @app.tool(annotations=READ_LOCAL)
     async def get_observed_neighbors(uid: PlanetUid, server: Region) -> dict:
-        """Read the latest displayed Neighbor names you shared for this planet."""
+        """Read the latest shared Neighbor names and any reported favor levels for this planet."""
         return await journal.roster(player_subject(), uid, server)
 
     @app.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False))
     async def share_neighbor_roster(roster: SubmittedRoster, expected_workspace: str) -> dict:
-        """Save the dated names from a separately selected Planet Card Neighbor display."""
+        """Save displayed Neighbor names. Include matched favor levels only when the player selected them."""
         player = player_subject(write=True)
         if expected_workspace != workspace_id(settings.issuer, player):
             raise PermissionError("The signed-in workspace changed. Confirm the destination again.")

@@ -46,9 +46,13 @@ petit-share --server https://companion.example.org/mcp --state-dir /path/to/priv
 
 Ask “Who on my roster should I visit first?” The assistant can use `list_shared_neighbor_rosters` to find the planet and `plan_neighbor_round` to compare its displayed names with your own visit reports. You can also read the dated names with `get_observed_neighbors`. An empty shared roster stays empty. Giving the planner your own list lets you visit someone else. The collector shares the UID, region, reading time, names and the count of rows without a name. Residency, Bond and Starsea encounter counts remain unknown.
 
+To answer “What favor level did the Card show for each Neighbor?”, add `--include-favor-levels` to the roster preview above. Remove `--preview` to authorize that selection separately. Keep the flag on future runs if you want to send levels. A names-only approval never authorizes levels. A service that lacks support will refuse this selection before upload.
+
+The assistant can read matched levels alongside names in the roster and visit plan. Zero is a reported level. An absent value is unknown. A newer roster replaces the previous one, so it never gives old levels a new date. Sharing levels for the same reading can fill gaps without changing existing values.
+
 Ask “What gifts can I take on that round?” With `plan_neighbor_gift_round`, the assistant can pack from the dated counts you recorded for that planet. One shared stack can be divided across visits. If there are too few items, the plan identifies the Neighbors who still need a gift and any favorites you can check in your bag.
 
-The usual Planet Card share covers profile and Omnidex data. The roster has its own repeat-sharing permission for each planet and workspace. Add `--refresh-first --non-interactive` to upload a new roster after approval. To stop repeat sharing just this roster, add `--forget` to its selector. To erase the hosted names and keep your other planet data, use `remove_shared_neighbor_roster`.
+The usual Planet Card share covers profile and Omnidex data. The roster has its own repeat-sharing permission for each planet and workspace. Add `--refresh-first --non-interactive` to upload a new roster after approval. Add `--forget` to the roster selector to clear both roster permissions locally. To erase the hosted names and levels and keep your other planet data, use `remove_shared_neighbor_roster`.
 
 ### Read your account from a native client
 
@@ -60,7 +64,7 @@ A client can use the development origin directly over HTTPS. Request an OAuth ac
 | `POST /mcp/v1/play-plan` | `planet.read` | Ranked recommendations, time budget, goal counts, selected planets and optional reward or harvest comparisons |
 | `GET /mcp/v1/returning-brief` | `planet.read` | Changes in your shared Planet Card, home crop bids, seeds and goods. Optional query fields are `since` (timestamp with offset), `uid`, `server` and `shop_label`. |
 | `GET /mcp/v1/planets/{server}/{uid}` | `planet.read` | Latest shared Planet Card, its observation and receipt times, reported source and available facts |
-| `GET /mcp/v1/planets/{server}/{uid}/neighbors` | `planet.read` | Latest separately shared Neighbor names and observation time. An empty reading returns 200. A missing reading returns 404. |
+| `GET /mcp/v1/planets/{server}/{uid}/neighbors` | `planet.read` | Latest separately shared Neighbor names, optional favor levels and observation time. An empty reading returns 200. A missing reading returns 404. |
 | `GET /mcp/v1/shops/{label}` | `planet.read` | Latest shared home shop, its observation and receipt times, stock sections and crop price expiry |
 | `PATCH /mcp/v1/preferences` | `planet.read planet.write` | The player's preferences after the change |
 
