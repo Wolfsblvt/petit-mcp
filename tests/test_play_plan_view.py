@@ -4290,6 +4290,28 @@ async def browser_specimen():
                     assert await panel.locator("li").all_text_contents() == ["Vale · Favor 0", "Rue · Favor unknown"]
 
                     await page.evaluate("requests.length = 0")
+                    ready_args = {"minutes": 15}
+                    open_visit = {"recommendations": [{"action": "Check the orchard."}],
+                                  "market_refresh_available": True, "home_crop_period": {
+                                      "observed_at": "2026-03-01T08:00:00Z",
+                                      "period_ends_unix": 4102444800, "period_expired": False}}
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": ready_args})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": open_visit})
+                    await frame.get_by_text("Check the orchard.", exact=True).wait_for()
+                    assert not await frame.get_by_role("button", name="Refresh market", exact=True).count()
+                    expired_visit = {**open_visit, "home_crop_period": {
+                        **open_visit["home_crop_period"], "period_ends_unix": 1772366400, "period_expired": True}}
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": expired_visit})
+                    await frame.locator("#first").get_by_text("Home crop bids have expired.", exact=False).wait_for()
+                    await frame.locator("#first").get_by_role("button", name="Refresh market", exact=True).click()
+                    await page.wait_for_function("requests.length === 1")
+                    refresh_request = await page.evaluate("requests[0]")
+                    assert refresh_request["params"] == {"name": "refresh_player_data", "arguments": {"source": "market"}}
+                    await deliver(id=refresh_request["id"], result={"structuredContent": {
+                        "source": "market", "status": "sign_in_required", "action": "Sign in again on the collector."}})
+                    await frame.locator("#first").get_by_text("Sign in again on the collector.", exact=True).wait_for()
+                    await page.evaluate("requests.length = 0")
+
                     sale_args = {"minutes": 15, "harvest": [{"crop": "41", "quantity": 8}],
                                  "target_dough": 40, "home_only": True}
                     answer = await client.call_tool("what_should_i_do_next", sale_args)

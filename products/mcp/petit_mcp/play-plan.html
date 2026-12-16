@@ -1562,11 +1562,27 @@
           if (trip?.visit_code) option("Skip " + trip.visit_code, {skip_buyer_codes: [...skipped, trip.visit_code]});
         }
         if (plan.home_only || skipped.length) option("Compare all buyers", {home_only: false, skip_buyer_codes: []});
-        if (plan.market_refresh_available === true && (sale || plan.seed_plan || toolArguments.crop)) {
+        if (canRefreshMarket(plan) && hasMarketQuestion(plan, sale)) {
           area.append(marketRefreshButton());
         }
       }
       area.hidden = !area.childElementCount;
+    }
+
+    function canRefreshMarket(plan) {
+      return hostCapabilities.serverTools && toolArguments !== null && plan.market_refresh_available === true;
+    }
+
+    function hasMarketQuestion(plan, sale) {
+      return Boolean(sale || plan.seed_plan || toolArguments?.crop);
+    }
+
+    function showMarketRefreshBesideReadings(plan, sale) {
+      if (!canRefreshMarket(plan) || hasMarketQuestion(plan, sale)) return;
+      const period = plan.home_crop_period;
+      const open = period?.period_expired === false &&
+        Number.isSafeInteger(period.period_ends_unix) && period.period_ends_unix > Date.now() / 1000;
+      if (!open || plan.refresh_warnings?.market) byId("first").append(marketRefreshButton());
     }
 
     function marketRefreshButton() {
@@ -2120,6 +2136,7 @@
       }
       showMoves(plan, rows, sale, skipped);
       byId("first").append(...refreshMessages(plan));
+      showMarketRefreshBesideReadings(plan, sale);
       if (plan.reward_message) byId("first").append(element("p", plan.reward_message, "source"));
       if (plan.birthday_plan?.message) byId("first").append(element("p", plan.birthday_plan.message, "source"));
       const roles = plan.matching_planets ?? [];

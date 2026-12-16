@@ -219,6 +219,8 @@ If you know the recipe, ask “I want to make four Gingerbread Cookies. Which in
 
 Ask “Refresh market prices now, then compare selling 16 Wheat here and away.” The private MCP tool **Refresh now** (`refresh_player_data`) accepts one source. Use `market` for current bids, `planet_card` after progress or a resident change, and `web_check_in` to check the web reward status. A check never claims the reward. Use saved readings for follow-up questions.
 
+On a play card that supports tool calls, **Refresh market** also appears beside the reading status when bids are missing, expired or unverified. It keeps your visit choices and reports if the collector needs you to sign in again.
+
 The refresh can return `readings_to_open` with the tool and arguments for each newly verified reading. When a board is missing or belongs to an earlier market visit, the list leaves it out. Check each reading’s validity before using prices or visit codes.
 
 On an installation with a [separate collector](DEVELOPMENT.md#refresh-on-demand), concurrent requests for the same source share a pass. The result lists which readings actually advanced. Check the returned role and date before using the Planet Card. For sales check that the price period is open and both lists belong to the same visit as the shop. A partial result can have a new shop and an older list. If the result is unconfirmed, check the dates with `get_connection_status` before retrying. Collection may still be running.
