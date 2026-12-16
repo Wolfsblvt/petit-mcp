@@ -387,16 +387,41 @@ struct HomeShopView: View {
 
 private struct HomeBidAssessmentView: View {
     let reading: HomeShopReading
-    @State private var table: CropTable?
+    @State private var references: [HomeBidReference]?
+    @State private var query = ""
     @State private var loadFailed = false
     @State private var attempt = 0
 
+    private var matches: [HomeBidReference] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (references ?? []).filter {
+            term.isEmpty || $0.itemID == term || $0.name.localizedCaseInsensitiveContains(term)
+        }
+    }
+
     var body: some View {
         List {
-            if let table {
+            Section {
+                LabeledContent("Observed", value: reading.observedAt.formatted())
                 TimelineView(.explicit(([Date.now, reading.observedAt] + [reading.endsAt].compactMap { $0 }).sorted())) { clock in
-                    Text(table.homeBidAssessment(reading, at: clock.date))
-                        .textSelection(.enabled)
+                    Text(reading.period(at: clock.date))
+                }
+            }
+            if let references {
+                Section {
+                    if references.isEmpty {
+                        Text("No crops were listed in this display.")
+                    } else if matches.isEmpty {
+                        Text("No matching crop grade in this display.")
+                    }
+                    ForEach(Array(matches.enumerated()), id: \.offset) { _, reference in
+                        referenceRow(reference)
+                    }
+                } footer: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("The published range describes the catalogue. Check the bid period before selling.")
+                        Link("Miracle Parade crop grades", destination: CropTable.source)
+                    }
                 }
             } else if loadFailed {
                 Text("Couldn’t open the crop catalogue. Your saved bids are still available.")
@@ -406,11 +431,34 @@ private struct HomeBidAssessmentView: View {
             }
         }
         .navigationTitle("Published price ranges")
+        .searchable(text: $query, prompt: Text("Crop name or item ID"))
         .task(id: attempt) {
             loadFailed = false
-            do { table = try await CropTable.load() }
-            catch { if !Task.isCancelled { loadFailed = true } }
+            do {
+                let table = try await CropTable.load()
+                try Task.checkCancellation()
+                references = table.homeBidReferences(for: reading)
+            } catch {
+                if !Task.isCancelled { loadFailed = true }
+            }
         }
+    }
+
+    private func referenceRow(_ reference: HomeBidReference) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(reference.title).font(.headline)
+            Text(reference.bidLabel).font(.title3.weight(.semibold)).monospacedDigit()
+            if let range = reference.range {
+                if let bid = reference.bid, range.contains(bid), range.lowerBound < range.upperBound {
+                    ProgressView(value: Double(bid - range.lowerBound), total: Double(range.upperBound - range.lowerBound))
+                        .accessibilityHidden(true)
+                }
+                LabeledContent("Published range", value: "\(range.lowerBound)–\(range.upperBound) Dough")
+            }
+            if let base = reference.base { LabeledContent("Base price", value: "\(base) Dough") }
+            if let detail = reference.comparison { Text(detail).font(.footnote).foregroundStyle(.secondary) }
+        }
+        .textSelection(.enabled)
     }
 }
 

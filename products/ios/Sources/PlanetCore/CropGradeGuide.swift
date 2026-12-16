@@ -126,6 +126,25 @@ private struct SeedOrderLine {
     }
 }
 
+/// One dated bid paired with the catalogue reference for an exact harvest grade.
+public struct HomeBidReference: Sendable {
+    public let name: String
+    public let itemID: String?
+    public let bid: Int?
+    public let bidLabel: String
+    public let base: Int?
+    public let range: ClosedRange<Int>?
+    public let comparison: String?
+
+    public var title: String { itemID.map { "\(name) [\($0)]" } ?? name }
+
+    var report: String {
+        [title, bidLabel, base.map { "Base \($0) Dough" },
+         range.map { "Published range \($0.lowerBound)–\($0.upperBound)" }, comparison]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
 /// Seed and harvest details from the same public table used by the market picker.
 public struct CropTable: Decodable, Sendable {
     public static let source = URL(string: "https://api.miracleparade.com/v1/datasets/crop-grades?langs=eng")!
@@ -172,6 +191,15 @@ public struct CropTable: Decodable, Sendable {
 
     /// Compare confirmed bids to the exact grade's catalogue range, independently of period validity.
     public func homeBidAssessment(_ shop: HomeShopReading, at now: Date) -> String {
+        var lines = ["Starmigo home shop · \(shop.observedAt.ISO8601Format())", shop.period(at: now)]
+        lines += homeBidReferences(for: shop).map(\.report)
+        if shop.bids.isEmpty { lines.append("No crops were listed in this display.") }
+        lines += ["Published bounds describe the catalogue. Check the bid period before selling.", Self.source.absoluteString]
+        return lines.joined(separator: "\n")
+    }
+
+    /// Keep range data and the missing-data reason together for the screen and assistant.
+    public func homeBidReferences(for shop: HomeShopReading) -> [HomeBidReference] {
         var index: [String: [Section.Row]] = [:]
         for row in sections.flatMap(\.rows) {
             for item in row.item ?? [] {
@@ -180,31 +208,32 @@ public struct CropTable: Decodable, Sendable {
         }
         let display = HomePrices(shop)
         var seen = Set<String>()
-        var lines = ["Starmigo home shop · \(shop.observedAt.ISO8601Format())", shop.period(at: now)]
-        for bid in shop.bids {
+        return shop.bids.compactMap { bid in
             guard let id = bid.itemID, !id.isEmpty else {
-                lines.append("\(bid.label) · Unknown item ID. No grade comparison.")
-                continue
+                return .init(name: bid.label, itemID: nil, bid: nil, bidLabel: "Unknown item ID",
+                             base: nil, range: nil, comparison: "No grade comparison")
             }
-            guard seen.insert(id).inserted else { continue }
+            guard seen.insert(id).inserted else { return nil }
             let quote = display.quote(for: id)
-            let label = quote.value.map { $0 >= 0 ? quote.label : "Price unknown" } ?? quote.label
-            var line = "\(bid.label) [\(id)] · \(label)"
-            if let value = quote.value, value >= 0 {
-                let matches = index[id] ?? []
-                if matches.count == 1, let row = matches.first {
-                    if let base = row.sell?.value, base >= 0 { line += " · Base \(base) Dough" }
-                    if let low = row.market_low?.value, let high = row.market_high?.value, 0 <= low, low <= high {
-                        line += " · Published range \(low)–\(high)"
-                        line += (low...high).contains(value) ? " · \(high - value) below the published maximum" : " · Outside the published range"
-                    } else { line += " · Published range unavailable" }
-                } else { line += matches.isEmpty ? " · No catalogue grade for this ID" : " · Ambiguous catalogue grade" }
+            guard let value = quote.value, value >= 0 else {
+                let label = quote.value == nil ? quote.label : "Price unknown"
+                return .init(name: bid.label, itemID: id, bid: nil, bidLabel: label, base: nil, range: nil, comparison: nil)
             }
-            lines.append(line)
+            let matches = index[id] ?? []
+            guard matches.count == 1, let row = matches.first else {
+                let reason = matches.isEmpty ? "No catalogue grade for this ID" : "Ambiguous catalogue grade"
+                return .init(name: bid.label, itemID: id, bid: value, bidLabel: quote.label, base: nil, range: nil, comparison: reason)
+            }
+            let base = (row.sell?.value).flatMap { $0 >= 0 ? $0 : nil }
+            guard let low = row.market_low?.value, let high = row.market_high?.value, 0 <= low, low <= high else {
+                return .init(name: bid.label, itemID: id, bid: value, bidLabel: quote.label, base: base,
+                             range: nil, comparison: "Published range unavailable")
+            }
+            let range = low...high
+            let comparison = range.contains(value) ? "\(high - value) below the published maximum" : "Outside the published range"
+            return .init(name: bid.label, itemID: id, bid: value, bidLabel: quote.label, base: base,
+                         range: range, comparison: comparison)
         }
-        if shop.bids.isEmpty { lines.append("No crops were listed in this display.") }
-        lines += ["Published bounds describe the catalogue. Check the bid period before selling.", Self.source.absoluteString]
-        return lines.joined(separator: "\n")
     }
 
     /// Price a shopping list at catalogue rates. Unknown prices cannot establish affordability.
