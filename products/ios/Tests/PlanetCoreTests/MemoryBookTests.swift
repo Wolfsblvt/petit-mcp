@@ -113,6 +113,12 @@ final class MemoryBookTests: XCTestCase {
         let newPage = try await reopened.save(id: UUID(), in: .personal, playerText: "A new picture")
         let filed = try await reopened.revise(newPage, in: .personal, correction: "", allowsRecall: true, place: "Blue dock")
         XCTAssertEqual(filed.place, "Lantern landing")
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let screenshot = try await reopened.save(id: UUID(), in: .personal, pictures: [png], place: "Blue dock")
+        XCTAssertEqual(screenshot.place, "Lantern landing")
+        let picture = try await reopened.picture(try XCTUnwrap(screenshot.pictures.first), on: screenshot,
+                                                 in: .personal, forAssistant: false)
+        XCTAssertEqual(picture, png)
     }
 
     func testJournalPeriodsUseLocalBoundariesAndTheLastFinishedWeekend() throws {

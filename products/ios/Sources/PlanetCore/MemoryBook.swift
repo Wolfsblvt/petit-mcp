@@ -137,13 +137,13 @@ public actor MemoryBook {
 
     /// A shared screenshot may already be on a private page. Never make another searchable copy automatically.
     public func keepScene(_ picture: Data, in scope: PlayGoalScope, revision: Int,
-                          observation: String, captured: Date?) throws -> MemoryPage? {
+                          observation: String, captured: Date?, place: String? = nil) throws -> MemoryPage? {
         guard revisions[scope, default: 0] == revision, try writesAlong(in: scope),
               !observation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         let key = Self.digest(picture)
         guard try !pages(in: scope).contains(where: { $0.pictures.contains(key) }),
               try !drafts(in: scope).contains(where: { $0.pictures.contains(key) }) else { return nil }
-        return try save(id: UUID(), in: scope, agentNote: observation, pictures: [picture], happenedAt: captured)
+        return try save(id: UUID(), in: scope, agentNote: observation, pictures: [picture], happenedAt: captured, place: place)
     }
 
     public init(directory: URL) { self.directory = directory }
@@ -168,7 +168,7 @@ public actor MemoryBook {
     @discardableResult
     public func save(id: UUID, in scope: PlayGoalScope, title: String = "", playerText: String = "",
                      agentNote: String = "", agentName: String = "Sprout", pictures: [Data] = [], happenedAt: Date? = nil,
-                     allowsRecall: Bool = true) throws -> MemoryPage {
+                     allowsRecall: Bool = true, place: String? = nil) throws -> MemoryPage {
         let words = playerText.trimmingCharacters(in: .whitespacesAndNewlines)
         let note = agentNote.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty || !note.isEmpty || !pictures.isEmpty else { throw Problem.empty }
@@ -176,10 +176,11 @@ public actor MemoryBook {
         let store = try open()
         var pages = try store.read(scope)
         let existing = pages.first { $0.id == id }
+        let currentPlace = place.map { Self.placePage(named: $0, in: pages)?.place ?? $0 }
         let page = MemoryPage(id: id, recordedAt: existing?.recordedAt ?? Date(), happenedAt: happenedAt,
                               title: title, playerText: words, agentNote: note, agentName: note.isEmpty ? nil : agentName,
                               pictures: identifiers,
-                              correction: existing?.correction, allowsRecall: allowsRecall, place: existing?.place,
+                              correction: existing?.correction, allowsRecall: allowsRecall, place: currentPlace ?? existing?.place,
                               formerPlaceNames: existing?.formerPlaceNames)
         if let existing {
             guard existing == page else { throw Problem.changed }

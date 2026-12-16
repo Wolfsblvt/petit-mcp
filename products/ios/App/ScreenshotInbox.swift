@@ -23,6 +23,7 @@ struct ScreenshotButton: View {
     var files: DeviceJournal?
     var cards: DeviceJournal?
     var shared: SharedScreenshots.Batch?
+    var place: String?
     var changed: () -> Void = {}
     @State private var presenting = false
     @State private var target: FirstMoveView.Planet?
@@ -31,7 +32,8 @@ struct ScreenshotButton: View {
         if planets.isEmpty {
             Button { presenting = true } label: { label }
                 .sheet(isPresented: $presenting, onDismiss: changed) {
-                    ScreenshotInbox(scope: scope, name: name ?? scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? "Personal journal", shared: shared)
+                    ScreenshotInbox(scope: scope, name: name ?? scope.role.map { "Planet \($0.uid) · \($0.server)" } ?? "Personal journal",
+                                    shared: shared, place: place)
                 }
         } else {
             Menu {
@@ -93,6 +95,7 @@ private struct DroppedScreenshot: Transferable {
 private struct ScreenshotInbox: View {
     let scope: PlayGoalScope
     let name: String
+    let place: String?
     @Environment(\.dismiss) private var dismiss
     @State private var photos: [PhotosPickerItem] = []
     @State private var sources: [ScreenshotSource]
@@ -106,9 +109,10 @@ private struct ScreenshotInbox: View {
     @State private var reviewing = false
     @State private var writing = false
 
-    init(scope: PlayGoalScope, name: String, shared: SharedScreenshots.Batch?) {
+    init(scope: PlayGoalScope, name: String, shared: SharedScreenshots.Batch?, place: String? = nil) {
         self.scope = scope
         self.name = name
+        self.place = place
         _sources = State(initialValue: shared?.pictures.map(ScreenshotSource.shared) ?? [])
     }
 
@@ -121,6 +125,7 @@ private struct ScreenshotInbox: View {
                     ScrollView {
                         VStack(spacing: 20) {
                             Text(name).font(.headline)
+                            if let place, place != name { Text("Place · " + place) }
                             Text("With Write along on, Sprout can save clear game scenes to this journal automatically on supported devices.")
                                 .font(.footnote)
                             Text(scope.role == nil ? "Keep moments and reference pictures here. Open a saved planet to update its bag."
@@ -230,7 +235,7 @@ private struct ScreenshotInbox: View {
         defer { processing = false }
         let selection = sources
         while items.count < selection.count && !stopAfterCurrent && !Task.isCancelled {
-            let item = ScreenshotItem(scope: scope, source: selection[items.count])
+            let item = ScreenshotItem(scope: scope, source: selection[items.count], place: place)
             await item.load(keepOriginal: selection.count == 1)
             items.append(item)
         }
@@ -301,12 +306,14 @@ private enum ScreenshotSource {
 private final class ScreenshotItem: ObservableObject {
     let scope: PlayGoalScope
     let source: ScreenshotSource
+    let place: String?
     var preview: CGImage?
     private var singlePicture: Data?
 
-    init(scope: PlayGoalScope, source: ScreenshotSource) {
+    init(scope: PlayGoalScope, source: ScreenshotSource, place: String?) {
         self.scope = scope
         self.source = source
+        self.place = place
     }
     @Published var text: ScreenshotText?
     @Published var subject = ScreenshotText.Subject.memory
@@ -359,7 +366,7 @@ private final class ScreenshotItem: ObservableObject {
         } else if !draftIsCurrent {
             draft = try await MemoryBook.device.keepDraft(id: draft?.id ?? UUID(), replacing: draft, in: scope,
                 title: current.title, playerText: current.words, pictures: draft == nil ? [bytes] : nil,
-                happenedAt: current.time, allowsRecall: !current.privatePage)
+                happenedAt: current.time, allowsRecall: !current.privatePage, place: place)
         }
     }
 
@@ -464,7 +471,7 @@ private final class ScreenshotItem: ObservableObject {
             try Task.checkCancellation()
             guard answer.isMoment else { return }
             saved = try await MemoryBook.device.keepScene(bytes, in: scope, revision: revision,
-                                                          observation: answer.detail, captured: captured)
+                                                          observation: answer.detail, captured: captured, place: place)
         } catch { status = "Sprout couldn’t file this picture. You can still keep it yourself." }
     }
     #endif
@@ -488,6 +495,7 @@ private struct ScreenshotCard: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text(name).font(.headline)
+                if let place = item.saved?.place ?? item.place, place != name { Text("Place · " + place) }
                 if let data, let image = UIImage(data: data) {
                     Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Selected screenshot")
                     if !item.slots.isEmpty, image.imageOrientation == .up, let source = image.cgImage {
@@ -667,7 +675,7 @@ private struct ScreenshotCard: View {
                 } else {
                     item.saved = try await MemoryBook.device.save(id: UUID(), in: scope, title: item.edits.title,
                         playerText: item.words, pictures: [bytes], happenedAt: item.edits.time,
-                        allowsRecall: !item.privatePage)
+                        allowsRecall: !item.privatePage, place: item.place)
                 }
                 item.draftFailed = false
                 item.problem = nil

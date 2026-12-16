@@ -191,7 +191,7 @@ struct DatedPages: View {
             }
         }
         .searchable(text: $query, prompt: "Search page words and places")
-        .toolbar { ScreenshotButton(scope: scope, name: name) { Task { await reload() } } }
+        .toolbar { ScreenshotButton(scope: scope, name: name, place: place) { Task { await reload() } } }
         .alert("Rename this place", isPresented: $renamingPlace) {
             TextField("Place name", text: $newPlaceName)
             Button("Rename") {

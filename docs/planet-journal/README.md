@@ -78,7 +78,7 @@ Give a saved page a **Place** such as “Blue dock.” Reuse that name on anothe
 
 From **Open my journal**, select a **Place** and tap **Rename place** to update the name on all its pages. You and Sprout can still find the place by its old name. Choose a different name if that name already belongs to another place in the same journal.
 
-Tap **Write a page** from a selected place to start a page there. The place stays with the unfinished draft. If you rename the place while the draft is open, the saved page joins the renamed place.
+Tap **Write a page** or **Add screenshots** from a selected place to start there. A page saved from that screen joins the place. An unfinished draft also keeps the place. If you rename it while the draft is open, the saved page joins the renamed place.
 
 From a saved picture, open **Look again** and tap **Make a postcard**. Compare two views first to put both on the same postcard. Add a caption if you like and check the preview for visible names or account details. **Share postcard** sends the image shown in the preview. The recipient can open it without Planet Journal.
 
