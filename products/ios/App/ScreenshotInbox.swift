@@ -227,6 +227,12 @@ private struct ScreenshotCard: View {
         if subject == .setup { Text("These are required materials. They won’t change what’s in your bag.") }
         if subject == .placement { Text("This shows a possible location. Placement is still unconfirmed.") }
         if subject == .quest { Text("Keep the objective as a clue. Tracking a quest doesn’t complete it.") }
+        if let text, subject == text.suggestedSubject, let note = text.referenceNote, !words.contains(note) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(note).font(.callout).textSelection(.enabled)
+                Button("Add to my note") { words += (words.isEmpty ? "" : "\n") + note }
+            }
+        }
         DatePicker("When", selection: $time, in: ...Date.now)
         if needsTime, subject == .inventory, let text {
             Button("Use this time for matching stacks") {

@@ -1,0 +1,34 @@
+import Foundation
+import XCTest
+@testable import PlanetCore
+
+final class ScreenshotReferenceTests: XCTestCase {
+    private func reading(_ values: [(String, CGFloat, CGFloat)]) -> ScreenshotText {
+        ScreenshotText(lines: values.map { $0.0 }, boxes: values.map {
+            CGRect(x: $0.1, y: $0.2, width: 0.1, height: 0.02)
+        })
+    }
+
+    func testReadsSelectedObjectiveAcrossColumnsWithoutOtherQuestOrAccountText() {
+        let photo = reading([
+            ("Time Remaining: 9d", 0.53, 0.9), ("Find the orchard", 0.52, 0.85),
+            ("Current Area", 0.52, 0.8), ("Collect shells", 0.1, 0.79),
+            ("Visit the farm", 0.54, 0.73), ("The old farm is quiet.", 0.52, 0.67),
+            ("Stop Tracking", 0.86, 0.1), ("UID 1234", 0.93, 0.02)
+        ])
+        XCTAssertEqual(photo.referenceNote, "Tracked quest · Find the orchard\nVisit the farm\nAt capture · Time Remaining: 9d")
+        XCTAssertNil(reading([("Current Area", 0.5, 0.8), ("Stop Tracking", 0.8, 0.1)]).referenceNote)
+    }
+
+    func testSetupUsesOnlyMatchedRowsAndKeepsRewardSeparate() {
+        let photo = reading([
+            ("Pocket park", 0.7, 0.85), ("• Setup Checklist", 0.71, 0.78),
+            ("Bench", 0.74, 0.7), ("x2", 0.91, 0.702), ("Trees × 3", 0.74, 0.6),
+            ("Fence", 0.74, 0.51), ("x4", 0.91, 0.47), ("Requirements", 0.71, 0.4),
+            ("Size up to 3 × 3", 0.72, 0.3), ("Setup Reward", 0.04, 0.2),
+            ("300", 0.05, 0.1), ("Not Set Up", 0.47, 0.1)
+        ])
+        XCTAssertEqual(photo.referenceNote, "Setup checklist · Pocket park\nBench x2\nTrees × 3\nSize up to 3 × 3\nNot set up at capture")
+        XCTAssertTrue(photo.automaticStacks().isEmpty)
+    }
+}

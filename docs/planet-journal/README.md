@@ -16,6 +16,8 @@ Tap **Add screenshots** on the home screen, in Saved data, or while looking at a
 
 On an inventory screen, a clear named stack such as “Wheat × 12” can update the bag automatically. The app checks the capture time, looks up the public crop list and checks ingredients in open goals. The picture stays on the device. **Undo automatic counts** reverses that picture’s changes before you move on, provided the rows haven’t changed since. When a time or grade is uncertain, check **When** and **Review crop counts**. The app leaves unseen stacks alone.
 
+For an English quest log or vignette setup screen, look for a suggested objective or materials list below the picture. Tap **Add to my note**, check it against the picture and edit any misread or missing details before **Save reference**. This records what you saw at the time. It leaves tasks and inventory unchanged.
+
 Use **Save moment** for a visit with friends. For a blueprint or game setting, choose the subject, tap useful lines to add them to your note and **Save reference**. Sprout can find the page later unless you choose **Keep just for me**. A blueprint picture alone doesn’t unlock a recipe. **Undo page** removes the page separately from any bag updates. **Next picture** and **Done** leave unsaved pictures and notes behind.
 
 With **Write along** on and a supported iOS 27 on-device model, Sprout can keep a clear landscape or picture with friends automatically. The same original already in this book or an unfinished draft won’t be filed automatically again. If the bag screenshot lacks capture metadata, check **When** and tap **Use this time for matching stacks** to apply clear matches together.

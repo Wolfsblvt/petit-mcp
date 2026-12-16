@@ -22,9 +22,11 @@ public struct ScreenshotCount: Equatable, Sendable {
 public struct ScreenshotText: Sendable {
     private let lines: [String]
     private let confident: [String]
-    init(lines: [String], confident: [String] = []) {
+    public let referenceNote: String?
+    init(lines: [String], confident: [String] = [], boxes: [CGRect] = []) {
         self.lines = lines
         self.confident = confident
+        referenceNote = Self.reference(lines: lines, boxes: boxes)
     }
 
     /// Require both the bag heading and the complete named stack in high-confidence observations.
@@ -126,10 +128,12 @@ public struct ScreenshotText: Sendable {
             request.recognitionLevel = level
             request.usesLanguageCorrection = false
             try VNImageRequestHandler(data: data, orientation: orientation, options: [:]).perform([request])
-            let results = (request.results ?? []).compactMap { $0.topCandidates(1).first }
-            return Self(lines: results.map(\.string), confident: results.filter {
-                level == .accurate && $0.confidence >= 0.95
-            }.map(\.string))
+            let results = (request.results ?? []).compactMap { observation in
+                observation.topCandidates(1).first.map { (text: $0, box: observation.boundingBox) }
+            }
+            return Self(lines: results.map { $0.text.string }, confident: results.filter {
+                level == .accurate && $0.text.confidence >= 0.95
+            }.map { $0.text.string }, boxes: results.map { $0.box })
         }
         do { return try recognize(.accurate) }
         catch {
