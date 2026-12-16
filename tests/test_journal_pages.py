@@ -24,6 +24,21 @@ PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY4
 
 
 class JournalPages(unittest.IsolatedAsyncioTestCase):
+    def test_search_combines_terms_across_visible_fields(self):
+        with TemporaryDirectory() as state:
+            book = Journal(Path(state) / "companion.sqlite3")
+            bench = uuid4()
+            pages.save(book, None, bench, "River bench", "I moved it to face the sunset.", "Watched the swans.",
+                       None, None)
+            pages.save(book, None, uuid4(), "Other bench", "The sunset was lovely.", "", None, None, recall=False)
+            for query in ("bench sunset", "SUNSET  bench", "bench swans"):
+                with self.subTest(query=query):
+                    result = pages.search(book, None, query, "all", None, 10, 0)
+                    self.assertEqual([page["entry_id"] for page in result["pages"]], [str(bench)])
+            for query, voice in (("bench swans", "player"), ("bench sunset", "agent"), ("bench pear", "all")):
+                with self.subTest(query=query, voice=voice):
+                    self.assertEqual(pages.search(book, None, query, voice, None, 10, 0)["pages"], [])
+
     def test_picture_window_filters_before_pagination(self):
         with TemporaryDirectory() as state:
             book = Journal(Path(state) / "companion.sqlite3")

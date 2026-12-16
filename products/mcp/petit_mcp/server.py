@@ -97,7 +97,8 @@ def search_journal_pages(query: str = "", voice: pages.Voice = "all", entry_id: 
                          before: AwareDatetime | None = None, pictures_only: bool = False) -> dict[str, Any]:
     """Recall places, choices and reasons by words, page ID or recent history. Omit planet for personal pages.
     Use since (inclusive) and before (exclusive) with time zones for the event time, falling back to save time.
-    Set pictures_only for screenshots. Query searches words on the page, not text inside the image.
+    Set pictures_only for screenshots. All query terms must appear in the selected voices or page title, in any order.
+    Search reads page text. Use open_journal_picture to see text inside a screenshot.
     Choose player, agent or all voices. Read all voices for current advice. Pictures require a separate open."""
     return pages.search(journal(), planet, query, voice, entry_id, limit, offset,
                         since=since, before=before, pictures_only=pictures_only)

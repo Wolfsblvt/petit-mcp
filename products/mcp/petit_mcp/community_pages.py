@@ -108,7 +108,8 @@ def register(app: FastMCP, journal, player_subject) -> None:
                                    before: AwareDatetime | None = None, pictures_only: bool = False) -> dict[str, Any]:
         """Recall the reasons behind earlier choices in this workspace. Omit planet for personal pages.
         Use since (inclusive) and before (exclusive) with time zones for the event time, falling back to save time.
-        Set pictures_only for screenshots. Query searches words on the page, not text inside the image.
+        Set pictures_only for screenshots. All query terms must appear in the selected voices or page title, in any order.
+        Search reads page text. Use open_journal_picture to see text inside a screenshot.
         Use all voices for current advice. Read player corrections first. Open pictures separately."""
         player = owner()
         async with journal.connect() as conn:

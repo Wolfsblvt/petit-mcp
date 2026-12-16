@@ -100,7 +100,8 @@ def search_results(rows, planet: PlanetRole | None, query: str, voice: Voice, li
     if since and before and since >= before:
         raise ValueError("Choose a since time earlier than before.")
     matches = []
-    needle = query.strip().casefold()
+    terms = query.casefold().split()
+    fields = ("title", "player_text", "agent_note", "correction")
     for row in rows:
         page = dict(row)
         if pictures_only and not page["image_format"]:
@@ -120,9 +121,10 @@ def search_results(rows, planet: PlanetRole | None, query: str, voice: Voice, li
             page.pop("agent_note")
             if not (page["player_text"].strip() or page["correction"] or page["image_format"]):
                 continue
-        fields = ("title", "player_text", "agent_note", "correction")
-        if needle and not any(needle in (page.get(key) or "").casefold() for key in fields):
-            continue
+        if terms:
+            visible_text = [(page.get(field) or "").casefold() for field in fields]
+            if not all(any(term in words for words in visible_text) for term in terms):
+                continue
         if offset:
             offset -= 1
             continue
