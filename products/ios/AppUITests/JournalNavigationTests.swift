@@ -3761,6 +3761,9 @@ final class JournalNavigationTests: XCTestCase {
 
     func testOpenASampleReadingWithoutCreatingPersonalHistory() {
         let app = XCUIApplication()
+        // A first visit starts with empty reading stores even when another journey already imported a planet.
+        app.launchArguments += ["-importedPlanetJournal", UUID().uuidString,
+                                "-viewedPlanetCardJournal", UUID().uuidString]
         app.launch()
         XCTAssertTrue(app.staticTexts["No readings saved on this device."].waitForExistence(timeout: 10))
         let invitation = app.buttons["Explore a sample planet"]
