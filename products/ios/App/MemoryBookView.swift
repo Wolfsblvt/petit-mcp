@@ -801,13 +801,6 @@ struct ReviewMemoryPage: View {
                     Text("Sprout can read saved goals. They stay in your plan even if you hide or delete this page.")
                 }
             }
-            .sheet(item: $goalDraft) { draft in
-                PlayGoalEditor(goal: draft, existing: false, journal: .device, scope: scope, sample: false,
-                               save: { edited in
-                                   try await PlayGoalJournal.device.save(edited, in: scope)
-                                   savedGoal = edited.title
-                               }, delete: {})
-            }
             Section("The moment") {
                 if page.playerText.isEmpty {
                     ScreenshotNoteSuggestion(note: suggestedNote, words: $firstWords)
@@ -832,6 +825,13 @@ struct ReviewMemoryPage: View {
             Button("Delete page", role: .destructive) { deleting = true }
         }
         .navigationTitle("Journal page")
+        .sheet(item: $goalDraft) { draft in
+            PlayGoalEditor(goal: draft, existing: false, journal: .device, scope: scope, sample: false,
+                           save: { edited in
+                               try await PlayGoalJournal.device.save(edited, in: scope)
+                               savedGoal = edited.title
+                           }, delete: {})
+        }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button(hasChanges ? "Cancel" : "Done") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
