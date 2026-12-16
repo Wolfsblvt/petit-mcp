@@ -37,10 +37,12 @@ struct ReadingReport {
         let dateArguments = arguments.filter { $0.key == "since" }
         let since = try LocalPlanetSession.comparisonStart(dateArguments)
         var sections = ["Saved readings only. Each section uses its own dates. Events between readings are unknown."]
+        var comparison: Self?
         var next: Int?
         if let role = scope.role {
             if offset == 0 {
                 let progress = try reports(selected, arguments: arguments.filter { $0.key != "offset" }, history: false)
+                comparison = progress.first
                 sections.append("Planet progress\n" + progress.map(\.text).joined(separator: "\n"))
                 let roster = RosterComparison(for: role, in: selected, since: since?.instant)
                 sections.append("Neighbor lists\n" + (roster?.report ?? "No two saved resident lists for this comparison."))
@@ -68,7 +70,8 @@ struct ReadingReport {
                 sections.append("No home shop display is saved. Read Starmigo to start comparing its bids and shelves.")
             }
         }
-        return Self(text: sections.joined(separator: "\n\n"), nextOffset: next)
+        return Self(text: sections.joined(separator: "\n\n"), earlierIndex: comparison?.earlierIndex,
+                    latestIndex: comparison?.latestIndex, nextOffset: next)
     }
 
     /// These displays have no planet ID. Never attach them to a resident's planet history.

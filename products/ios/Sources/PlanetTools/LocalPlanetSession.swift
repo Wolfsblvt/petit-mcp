@@ -24,6 +24,14 @@ public struct LocalPlanetSession: Sendable {
     private static let sightingKey = "planet-journal/sighting"
     private static let priceChangeKey = "planet-journal/price-change-unix"
 
+    private static func readingMetadata(_ report: ReadingReport) -> Metadata? {
+        var fields: [String: Value] = [:]
+        if let from = report.earlierIndex { fields[earlierKey] = .int(from) }
+        if let to = report.latestIndex { fields[latestKey] = .int(to) }
+        if let next = report.nextOffset { fields[nextOffsetKey] = .int(next) }
+        return fields.isEmpty ? nil : Metadata(additionalFields: fields)
+    }
+
     private static func replyMetadata(_ category: String? = nil, wanted: CollectionNote.Category? = nil,
                                       priceChange: Date? = nil, links: [PlayGoal] = []) -> Metadata? {
         var fields: [String: Value] = [:]
@@ -400,7 +408,7 @@ public struct LocalPlanetSession: Sendable {
                case .int(let index) = metadata?[Self.latestKey], readings.indices.contains(index) {
                 observations.append(ReadingEvidence(earlier: nil, latest: readings[index]))
             }
-            if name == "compare_planet_readings" || name == ReadingReport.timeline.name,
+            if ["compare_planet_readings", ReadingReport.timeline.name, ReadingReport.returning.name].contains(name),
                case .int(let earlier) = metadata?[Self.earlierKey], readings.indices.contains(earlier),
                case .int(let latest) = metadata?[Self.latestKey], readings.indices.contains(latest) {
                 observations.append(ReadingEvidence(earlier: readings[earlier], latest: readings[latest]))
@@ -800,11 +808,9 @@ public struct LocalPlanetSession: Sendable {
             if request.name == ReadingReport.returning.name {
                 let report = try await ReadingReport.returningBrief(selected, arguments: request.arguments ?? [:],
                     scope: scope, journal: goals, shop: homeShop, shopUnavailable: shopUnavailable, at: priceTime)
-                var fields: [String: Value] = [:]
-                if let offset = report.nextOffset { fields[Self.nextOffsetKey] = .int(offset) }
-                let metadata = fields.isEmpty ? nil : Metadata(additionalFields: fields)
                 let prefix = samplePrices ? "Sample readings.\n" : ""
-                return .init(content: [.text(text: prefix + report.text, annotations: nil, _meta: metadata)])
+                return .init(content: [.text(text: prefix + report.text, annotations: nil,
+                                            _meta: Self.readingMetadata(report))])
             }
             if request.name == RecipeLookup.tool.name {
                 let inputs = request.arguments ?? [:]
@@ -920,12 +926,7 @@ public struct LocalPlanetSession: Sendable {
                                                         history: request.name == ReadingReport.timeline.name)
                 }
                 return .init(content: reports.map { report in
-                    var fields: [String: Value] = [:]
-                    if let from = report.earlierIndex { fields[Self.earlierKey] = .int(from) }
-                    if let to = report.latestIndex { fields[Self.latestKey] = .int(to) }
-                    if let next = report.nextOffset { fields[Self.nextOffsetKey] = .int(next) }
-                    let metadata = fields.isEmpty ? nil : Metadata(additionalFields: fields)
-                    return .text(text: report.text, annotations: nil, _meta: metadata)
+                    .text(text: report.text, annotations: nil, _meta: Self.readingMetadata(report))
                 })
             }
             guard ["plan_play_session", "get_home_crop_bids", "find_seed_listings", "get_shop_stock_changes", "check_price_watches", "change_price_watch", "compare_neighbor_rosters",

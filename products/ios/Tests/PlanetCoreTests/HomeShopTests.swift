@@ -33,6 +33,11 @@ final class HomeShopTests: XCTestCase {
         for unexpected in ["Other Card", "Other iris", "Another neighbor", "Sample Brook"] {
             XCTAssertFalse(brief.text.contains(unexpected), brief.text)
         }
+        XCTAssertEqual(brief.observations.count, 1)
+        XCTAssertEqual(brief.observations.first?.earlier, readings[0])
+        XCTAssertEqual(brief.observations.first?.latest, readings[1])
+        let noBaseline = try await session.reply("get_returning_player_brief", since: "2026-02-27T12:00:00Z")
+        XCTAssertTrue(noBaseline.observations.isEmpty)
         await session.close()
     }
 

@@ -184,6 +184,13 @@ final class JournalNavigationTests: XCTestCase {
         guard compare.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
         changeSwitch(compare, to: "1")
         XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        changeSwitch(compare, to: "0")
+
+        let comparison = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Open this comparison")).firstMatch
+        for _ in 0..<6 where !comparison.isHittable { app.swipeUp() }
+        guard comparison.isHittable else { return XCTFail(app.debugDescription) }
+        comparison.tap()
+        XCTAssertTrue(app.navigationBars["Reading changes"].waitForExistence(timeout: 8), app.debugDescription)
     }
 
     func testExportKeepsakeFromDatedJournalPages() {
