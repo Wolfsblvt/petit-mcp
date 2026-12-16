@@ -4,6 +4,68 @@ import XCTest
 @testable import PlanetTools
 
 final class MemoryBookTests: XCTestCase {
+    func testMoveKeepsBothVoicesAndPicturesAndFollowsTheGoalLink() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let planet = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "fixture"))
+        let other = PlayGoalScope(journalID: UUID(), role: .init(uid: "43", server: "fixture"))
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let page = try await book.save(id: UUID(), in: .personal, playerText: "Moved the bench",
+                                      agentNote: "Caught the sunset", pictures: [png])
+        let sharedPicture = try await book.save(id: UUID(), in: .personal, pictures: [png])
+        let goalPageID = try XCTUnwrap(page.goalDraft().journalPageID)
+        try await book.move(page, from: .personal, to: planet)
+
+        let reopened = MemoryBook(directory: directory)
+        let sourcePages = try await reopened.pages(in: .personal)
+        let planetPages = try await reopened.pages(in: planet)
+        let keptPicture = try await reopened.recalledPicture(on: sharedPicture.id, number: 1, in: .personal)
+        let movedPicture = try await reopened.recalledPicture(on: goalPageID, number: 1, in: planet)
+        let goalLink = try await reopened.linkedPage(goalPageID, from: .personal)
+        let unrelatedLink = try await reopened.linkedPage(goalPageID, from: other)
+        let sourceRecall = try await reopened.recall("Moved the bench", in: .personal)
+        XCTAssertEqual(sourcePages, [sharedPicture])
+        XCTAssertEqual(planetPages, [page])
+        XCTAssertEqual(keptPicture, png)
+        XCTAssertEqual(movedPicture, png)
+        XCTAssertEqual(goalLink?.scope, planet)
+        XCTAssertEqual(goalLink?.page, page)
+        XCTAssertNil(unrelatedLink)
+        XCTAssertTrue(sourceRecall.isEmpty)
+
+        let hidden = try await reopened.revise(page, in: planet, correction: "", allowsRecall: false)
+        try await reopened.move(hidden, from: planet, to: other)
+        let privateLink = try await reopened.linkedPage(goalPageID, from: .personal)
+        let privatePages = try await reopened.pages(in: other)
+        XCTAssertNil(privateLink)
+        XCTAssertEqual(privatePages, [hidden])
+
+        try await reopened.clear(planet, matching: [])
+        _ = try await reopened.revise(hidden, in: other, correction: "", allowsRecall: true)
+        let clearedLink = try await reopened.linkedPage(goalPageID, from: .personal)
+        let visibleLink = try await reopened.linkedPage(goalPageID, from: other)
+        XCTAssertNil(clearedLink)
+        XCTAssertEqual(visibleLink?.page.id, goalPageID)
+    }
+
+    func testMoveRefusesAnExistingPageIDInTheDestination() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let planet = PlayGoalScope(journalID: UUID(), role: .init(uid: "42", server: "fixture"))
+        let first = try await book.save(id: UUID(), in: .personal, playerText: "My words")
+        let copy = try await book.save(id: first.id, in: planet, playerText: "The other copy")
+        do {
+            try await book.move(first, from: .personal, to: planet)
+            XCTFail("Moving onto an existing page should be refused")
+        } catch MemoryBook.Problem.changed {}
+        let personalPages = try await book.pages(in: .personal)
+        let planetPages = try await book.pages(in: planet)
+        XCTAssertEqual(personalPages, [first])
+        XCTAssertEqual(planetPages, [copy])
+    }
+
     func testOfflineAlbumKeepsSelectedPicturesAndEscapesBothVoices() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

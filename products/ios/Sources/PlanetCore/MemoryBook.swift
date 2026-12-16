@@ -364,6 +364,46 @@ public actor MemoryBook {
         revisions[scope, default: 0] += 1
     }
 
+    /// Move the reviewed page and its originals in one transaction. Existing goal links follow the move.
+    public func move(_ page: MemoryPage, from source: PlayGoalScope, to destination: PlayGoalScope) throws {
+        guard source != destination else { return }
+        var sourcePages = try pages(in: source)
+        var destinationPages = try pages(in: destination)
+        guard let index = sourcePages.firstIndex(of: page),
+              !destinationPages.contains(where: { $0.id == page.id }),
+              try !drafts(in: destination).contains(where: { $0.id == page.id }) else { throw Problem.changed }
+        var pictures: [String: Data] = [:]
+        for key in Set(page.pictures) { pictures[key] = try original(key, in: source) }
+        sourcePages.remove(at: index)
+        destinationPages.append(page)
+        destinationPages.sort { $0.date > $1.date }
+        try open().move(page.id, from: source, sourcePages: sourcePages,
+                        to: destination, destinationPages: destinationPages, pictures: pictures)
+        revisions[source, default: 0] += 1
+        revisions[destination, default: 0] += 1
+    }
+
+    public struct LinkedPage: Identifiable, Sendable {
+        public let scope: PlayGoalScope
+        public let page: MemoryPage
+        public var id: UUID { page.id }
+    }
+
+    /// Follow the recorded move of this page without searching other journals by ID.
+    public func linkedPage(_ id: UUID, from source: PlayGoalScope) throws -> LinkedPage? {
+        let store = try open()
+        var scope = source
+        var checked = Set<PlayGoalScope>()
+        while checked.insert(scope).inserted {
+            if let page = try store.read(scope).first(where: { $0.id == id }) {
+                return page.allowsRecall ? LinkedPage(scope: scope, page: page) : nil
+            }
+            guard let destination = try store.moveDestination(id, from: scope) else { return nil }
+            scope = destination
+        }
+        return nil
+    }
+
     public func clear(_ scope: PlayGoalScope, matching reviewed: [MemoryPage], drafts reviewedDrafts: [MemoryPage] = []) throws {
         guard try pages(in: scope) == reviewed, try drafts(in: scope) == reviewedDrafts else { throw Problem.changed }
         try open().write([], in: scope, removing: Set((reviewed + reviewedDrafts).flatMap(\.pictures)), drafts: [], clearSettings: true)
@@ -431,10 +471,14 @@ public actor MemoryBook {
             context.performAndWait { context.persistentStoreCoordinator = coordinator }
         }
 
-        private func row(_ scope: PlayGoalScope, _ item: String, create: Bool = false) throws -> NSManagedObject? {
+        private func bookKey(_ scope: PlayGoalScope) throws -> String {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
-            let book = try encoder.encode(scope).base64EncodedString()
+            return try encoder.encode(scope).base64EncodedString()
+        }
+
+        private func row(_ scope: PlayGoalScope, _ item: String, create: Bool = false) throws -> NSManagedObject? {
+            let book = try bookKey(scope)
             let request = NSFetchRequest<NSManagedObject>(entityName: "MemoryRecord")
             request.predicate = NSPredicate(format: "book == %@ AND item == %@", book, item)
             if let found = try context.fetch(request).first { return found }
@@ -482,26 +526,56 @@ public actor MemoryBook {
                    removing: Set<String> = [], drafts: [MemoryPage]? = nil, clearSettings: Bool = false) throws {
             try context.performAndWait {
                 defer { context.reset() }
-                if clearSettings, let quiet = try row(scope, "quiet") { context.delete(quiet) }
-                for (key, bytes) in adding {
-                    try row(scope, key, create: true)?.setValue(bytes, forKey: "payload")
+                if clearSettings {
+                    if let quiet = try row(scope, "quiet") { context.delete(quiet) }
+                    let moves = NSFetchRequest<NSManagedObject>(entityName: "MemoryRecord")
+                    moves.predicate = NSPredicate(format: "book == %@ AND item BEGINSWITH %@", try bookKey(scope), "moved-")
+                    for record in try context.fetch(moves) { context.delete(record) }
                 }
-                if !removing.isEmpty {
-                    let saved = try pages ?? readIndex(scope, "pages")
-                    let unfinished = try drafts ?? readIndex(scope, "drafts")
-                    for key in removing.subtracting((saved + unfinished).flatMap(\.pictures)) {
-                        if let image = try row(scope, key) { context.delete(image) }
-                    }
-                }
-                for (item, entries) in [("pages", pages), ("drafts", drafts)] {
-                    guard let entries else { continue }
-                    if entries.isEmpty {
-                        if let index = try row(scope, item) { context.delete(index) }
-                    } else {
-                        try row(scope, item, create: true)?.setValue(JSONEncoder().encode(entries), forKey: "payload")
-                    }
-                }
+                try update(pages, in: scope, adding: adding, removing: removing, drafts: drafts)
                 try context.save()
+            }
+        }
+
+        func move(_ id: UUID, from source: PlayGoalScope, sourcePages: [MemoryPage],
+                  to destination: PlayGoalScope, destinationPages: [MemoryPage], pictures: [String: Data]) throws {
+            try context.performAndWait {
+                defer { context.reset() }
+                try update(destinationPages, in: destination, adding: pictures)
+                try update(sourcePages, in: source, removing: Set(pictures.keys))
+                let key = "moved-" + id.uuidString
+                try row(source, key, create: true)?.setValue(JSONEncoder().encode(destination), forKey: "payload")
+                if let prior = try row(destination, key) { context.delete(prior) }
+                try context.save()
+            }
+        }
+
+        func moveDestination(_ id: UUID, from scope: PlayGoalScope) throws -> PlayGoalScope? {
+            try context.performAndWait {
+                guard let bytes = try row(scope, "moved-" + id.uuidString)?.value(forKey: "payload") as? Data else { return nil }
+                return try JSONDecoder().decode(PlayGoalScope.self, from: bytes)
+            }
+        }
+
+        private func update(_ pages: [MemoryPage]?, in scope: PlayGoalScope, adding: [String: Data] = [:],
+                            removing: Set<String> = [], drafts: [MemoryPage]? = nil) throws {
+            for (key, bytes) in adding {
+                try row(scope, key, create: true)?.setValue(bytes, forKey: "payload")
+            }
+            if !removing.isEmpty {
+                let saved = try pages ?? readIndex(scope, "pages")
+                let unfinished = try drafts ?? readIndex(scope, "drafts")
+                for key in removing.subtracting((saved + unfinished).flatMap(\.pictures)) {
+                    if let image = try row(scope, key) { context.delete(image) }
+                }
+            }
+            for (item, entries) in [("pages", pages), ("drafts", drafts)] {
+                guard let entries else { continue }
+                if entries.isEmpty {
+                    if let index = try row(scope, item) { context.delete(index) }
+                } else {
+                    try row(scope, item, create: true)?.setValue(JSONEncoder().encode(entries), forKey: "payload")
+                }
             }
         }
     }

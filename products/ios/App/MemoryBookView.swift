@@ -6,6 +6,12 @@ import PlanetCore
 import SwiftUI
 import UniformTypeIdentifiers
 
+struct PageMoveDestination: Identifiable {
+    let id: FirstMoveView.Planet?
+    let title: String
+    let resolveScope: () async throws -> PlayGoalScope
+}
+
 /// A personal book works before sign-in. Imports and viewed Planet Cards retain separate books.
 struct MemoryBookView: View {
     let files: DeviceJournal
@@ -31,11 +37,24 @@ struct MemoryBookView: View {
                 Text("Couldn’t open this journal. Choose another or try again.").padding()
                 Button("Try again") { Task { await load() } }
             } else if let scope, loaded == selected {
-                DatedPages(scope: scope, name: selected?.title ?? "Personal journal").id(scope)
+                DatedPages(scope: scope, name: selected?.title ?? "Personal journal",
+                           moveDestinations: moveDestinations) { selected = $0.id }
+                    .id(scope)
             } else { ProgressView() }
         }
         .navigationTitle("My journal")
         .task(id: selected) { await load() }
+    }
+
+    private var moveDestinations: [PageMoveDestination] {
+        var choices = planets.filter { $0 != selected }.map { planet in
+            let journal = planet.origin == .planetCard ? cards : files
+            return PageMoveDestination(id: planet, title: planet.title) {
+                PlayGoalScope(journalID: try await journal.journalID(), role: planet.role)
+            }
+        }
+        if selected != nil { choices.insert(PageMoveDestination(id: nil, title: "Personal journal") { .personal }, at: 0) }
+        return choices
     }
 
     private func load() async {
@@ -72,6 +91,8 @@ struct DatedPages: View {
     let scope: PlayGoalScope
     let name: String
     private let allowsPlaceRename: Bool
+    private let moveDestinations: [PageMoveDestination]
+    private let didMove: ((PageMoveDestination) -> Void)?
     @State private var pages: [MemoryPage] = []
     @State private var query = ""
     @State private var voice = MemoryPage.Voice.all
@@ -90,9 +111,12 @@ struct DatedPages: View {
     @State private var editing: MemoryPage?
     @State private var failure = false
 
-    init(scope: PlayGoalScope, name: String, startingAt place: String? = nil) {
+    init(scope: PlayGoalScope, name: String, startingAt place: String? = nil,
+         moveDestinations: [PageMoveDestination] = [], didMove: ((PageMoveDestination) -> Void)? = nil) {
         self.scope = scope
         self.name = name
+        self.moveDestinations = moveDestinations
+        self.didMove = didMove
         allowsPlaceRename = place == nil
         _place = State(initialValue: place)
     }
@@ -254,7 +278,9 @@ struct DatedPages: View {
             }
         }
         .sheet(item: $editing, onDismiss: { Task { await reload() } }) { page in
-            NavigationStack { ReviewMemoryPage(scope: scope, page: page) }
+            NavigationStack {
+                ReviewMemoryPage(scope: scope, page: page, moveDestinations: moveDestinations, didMove: didMove)
+            }
         }
     }
 
@@ -888,6 +914,8 @@ struct ReviewMemoryPage: View {
     var suggestedNote: String? = nil
     var changed: ((MemoryPage?) -> Void)? = nil
     var canStartGoal = true
+    var moveDestinations: [PageMoveDestination] = []
+    var didMove: ((PageMoveDestination) -> Void)? = nil
     @State private var goalDraft: PlayGoal?
     @State private var savedGoal: String?
     @State private var firstWords = ""
@@ -906,6 +934,7 @@ struct ReviewMemoryPage: View {
     @State private var exportDocument: JournalExportDocument?
     @State private var exporting = false
     @State private var exportMessage: String?
+    @State private var moveTarget: PageMoveDestination?
 
     var body: some View {
         Form {
@@ -950,6 +979,14 @@ struct ReviewMemoryPage: View {
                 Text("The original words stay on the page. Start a fresh chat after making a page private. Previous replies and copies may still contain it.")
             }
             Section {
+                if !moveDestinations.isEmpty {
+                    Menu("Move to another journal") {
+                        ForEach(moveDestinations) { destination in
+                            Button(destination.title) { moveTarget = destination }
+                        }
+                    }
+                    .disabled(hasChanges)
+                }
                 Button("Export this page to Files") { exportPage() }
                     .disabled(hasChanges)
                 if let exportMessage { Text(exportMessage).font(.footnote) }
@@ -1006,6 +1043,28 @@ struct ReviewMemoryPage: View {
         }
         .confirmationDialog("Delete this page and its pictures from the journal?", isPresented: $deleting, titleVisibility: .visible) {
             Button("Delete page", role: .destructive) { change(delete: true) }
+        }
+        .confirmationDialog("Move this page?", isPresented: Binding(get: { moveTarget != nil }, set: {
+            if !$0 { moveTarget = nil }
+        }), titleVisibility: .visible, presenting: moveTarget) { target in
+            Button("Move to " + target.title) { movePage(to: target) }
+            Button("Cancel", role: .cancel) {}
+        } message: { target in
+            Text("The page and its pictures will go to \(target.title). Its privacy choice goes with it.")
+        }
+    }
+
+    private func movePage(to target: PageMoveDestination) {
+        busy = true
+        failure = false
+        Task {
+            defer { busy = false }
+            do {
+                let destination = try await target.resolveScope()
+                try await MemoryBook.device.move(page, from: scope, to: destination)
+                dismiss()
+                didMove?(target)
+            } catch { failure = true }
         }
     }
 

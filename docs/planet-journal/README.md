@@ -54,6 +54,8 @@ The editor automatically keeps unfinished pages on this device. **Draft on this 
 
 Search the words on the page, or switch between **All**, **Me** and **Agent**. **Open page** shows both voices. Add a correction there, change privacy or delete the page. A voice filter only changes the view. A private page still appears in your book.
 
+From **My journal**, open a saved page and choose **Move to another journal**. Pick a saved planet or **Personal journal** and confirm. Its date, pictures, both voices and privacy choice travel with it. An existing goal stays in its own plan and can still open the moved page while the page is available to Sprout.
+
 Forgot what you called a screenshot? Choose **Pictures** once you have saved a picture. Tap a thumbnail to see that original or compare it with another view. **Open page** takes you to the words that went with it. When a journal spans several months, choose **Month** to narrow either view by when things happened. Pictures use the same search and voice filters as **Pages**.
 
 In **Pictures**, type a word such as “Wheat” and tap **Search inside pictures**. Your device checks the screenshots in the selected month and voice, even on pages with no matching words. Tap a result to inspect the original. Text recognition can miss or misread words. It doesn’t save a transcript or send it to Sprout.

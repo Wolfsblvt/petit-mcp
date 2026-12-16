@@ -434,7 +434,7 @@ struct PlayGoalEditor: View {
     @State private var saving = false
     @State private var failure = false
     @State private var confirmDelete = false
-    @State private var linkedPage: MemoryPage?
+    @State private var linkedPage: MemoryBook.LinkedPage?
     @State private var linkedPageUnavailable = false
     @Environment(\.dismiss) private var dismiss
     let existing: Bool
@@ -475,8 +475,7 @@ struct PlayGoalEditor: View {
                 if existing, !sample, let pageID = goal.journalPageID {
                     Button("Open original journal page") {
                         Task {
-                            let pages = try? await MemoryBook.device.recall("", in: scope)
-                            linkedPage = pages?.first { $0.id == pageID }
+                            linkedPage = try? await MemoryBook.device.linkedPage(pageID, from: scope)
                             linkedPageUnavailable = linkedPage == nil
                         }
                     }
@@ -569,8 +568,8 @@ struct PlayGoalEditor: View {
                 if failure { Text("Couldn’t update this goal. Your changes are still here.") }
             }
             .navigationTitle("Play goal").navigationBarTitleDisplayMode(.inline)
-            .sheet(item: $linkedPage) { page in
-                NavigationStack { ReviewMemoryPage(scope: scope, page: page, canStartGoal: false) }
+            .sheet(item: $linkedPage) { link in
+                NavigationStack { ReviewMemoryPage(scope: link.scope, page: link.page, canStartGoal: false) }
             }
             .alert("Original page unavailable", isPresented: $linkedPageUnavailable) {
                 Button("OK", role: .cancel) {}
