@@ -365,6 +365,17 @@
       for (const [date, labels] of readings) {
         messages.push(element("p", labels.join(", ") + " observed " + date, "source"));
       }
+      const cropPeriod = report.home_crop_period;
+      if (cropPeriod?.observed_at) {
+        const deadline = cropPeriod.period_ends_unix;
+        const expired = cropPeriod.period_expired === true ||
+          (Number.isSafeInteger(deadline) && deadline <= Date.now() / 1000);
+        const state = expired ? "Home crop bids have expired."
+          : cropPeriod.period_expired !== false ? "Home crop bid validity is unknown." : "";
+        if (state) {
+          messages.push(element("p", state + " Saved " + seenAt(cropPeriod.observed_at) + ".", "source"));
+        }
+      }
       if (report.market_scope) messages.push(element("p", report.market_scope, "source"));
       return messages;
     }

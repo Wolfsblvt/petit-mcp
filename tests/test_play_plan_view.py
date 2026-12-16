@@ -166,11 +166,14 @@ async def browser_specimen():
                         "recommendations": [], "action": "Choose a dish to cook.",
                         "reading_times": {"shop": "2026-03-01T10:00:00Z", "seed_list": "2026-03-01T10:00:00Z",
                                           "neighbors": "2026-02-25T10:00:00Z"},
+                        "home_crop_period": {"observed_at": "2026-03-01T10:00:00Z", "period_ends_unix": 1772362800,
+                                             "period_expired": True},
                         "refresh_warnings": {"market": {"action": "Sign in again."}},
                         "birthday_plan": {"message": "Share a roster for this planet to check birthdays."}}})
                     await frame.get_by_role("heading", name="Choose a dish to cook.").wait_for()
                     assert "Share a roster" in await frame.locator("#first").inner_text()
                     assert "Market refresh failed. Sign in again." in await frame.locator("#first").inner_text()
+                    assert "Home crop bids have expired." in await frame.locator("#first").inner_text()
                     assert "Shop, Seed board observed " in await frame.locator("#first").inner_text()
                     assert "Neighbors observed " in await frame.locator("#first").inner_text()
                     assert not await frame.locator("#planet-picker").is_visible()
@@ -180,6 +183,7 @@ async def browser_specimen():
                     await frame.get_by_role("button", name="orchard").click()
                     assert "Share a roster" not in await frame.locator("#first").inner_text()
                     assert "Market refresh failed" not in await frame.locator("#first").inner_text()
+                    assert "Home crop bids have expired." not in await frame.locator("#first").inner_text()
                     await page.wait_for_function("requests.length === 6")
                     assert await page.evaluate("requests[5].params.arguments") == {
                         **original, "uid": "42", "server": "garden", "shop_label": "orchard"}
