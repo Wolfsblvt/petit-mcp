@@ -1,5 +1,5 @@
 name: Test native companion
-run-name: ${{ inputs.swift_only && 'Test native Swift tools' || github.event_name == 'workflow_dispatch' && 'Check journal recovery on iPhone' || github.event.pull_request.title || 'Test native companion' }}
+run-name: ${{ inputs.swift_only && 'Test native Swift tools' || inputs.ipad_only && 'Check the journal on iPad' || github.event_name == 'workflow_dispatch' && 'Check journal recovery on iPhone' || github.event.pull_request.title || 'Test native companion' }}
 on:
   workflow_dispatch:
     inputs:
@@ -9,6 +9,10 @@ on:
         default: false
       include_ipad:
         description: Exercise the journal on iPad after the focused iPhone run
+        type: boolean
+        default: false
+      ipad_only:
+        description: Build and run the focused iPad journeys without starting an iPhone simulator
         type: boolean
         default: false
   push:
@@ -50,7 +54,7 @@ jobs:
           path: ${{ runner.temp }}/planet-swift.log
       - name: Exercise the journal, local tools and chat availability on iPhone
         id: simulator
-        if: ${{ !cancelled() && !inputs.swift_only }}
+        if: ${{ !cancelled() && !inputs.swift_only && !inputs.ipad_only }}
         run: |
           test -d "$(xcrun --sdk iphonesimulator --show-sdk-path)/System/Library/Frameworks/FoundationModels.framework"
           # Use a numbered portrait iPhone for the full phone journey, independent of device listing order.
@@ -84,26 +88,6 @@ jobs:
           for selected in "${selection[@]}"; do
             grep -E "Test Case .*${selected##*/}.* passed" "$RUNNER_TEMP/journal-test.log"
           done
-      - name: Identify an app launch crash
-        if: failure() && env.JOURNAL_SIMULATOR != ''
-        shell: python3 {0}
-        run: |
-          import json, os
-          from pathlib import Path
-          home = Path.home() / "Library"
-          folders = [home / "Logs/DiagnosticReports",
-                     home / "Developer/CoreSimulator/Devices" / os.environ["JOURNAL_SIMULATOR"] / "data/Library/Logs/CrashReporter"]
-          reports = sorted((p for folder in folders for p in folder.glob("PlanetJournal*.ips")), key=lambda p: p.stat().st_mtime)
-          for report in reports[-2:]:
-              header, rest = report.read_text().split("\n", 1)
-              crash = json.loads(rest)
-              print(crash.get("exception", {}).get("type"), crash.get("termination", {}).get("namespace"),
-                    crash.get("termination", {}).get("code"))
-              for thread in crash.get("threads", []):
-                  if thread.get("triggered"):
-                      print([frame.get("symbol", "unsymbolicated") for frame in thread.get("frames", [])[:14]])
-          if not reports:
-              print("No PlanetJournal crash report found in the simulator or runner crash directory.")
       - name: Export simulator screenshots
         id: phone_results
         if: ${{ !cancelled() && steps.simulator.outcome != 'skipped' }}
@@ -119,7 +103,7 @@ jobs:
           name: sample-planet-screen
           path: ${{ runner.temp }}/journal-screens/*.png
       - name: Exercise the journal on iPad
-        if: ${{ !cancelled() && (github.event_name == 'pull_request' || inputs.include_ipad) && (steps.simulator.outcome == 'success' || steps.phone_results.outputs.built == 'true') }}
+        if: ${{ !cancelled() && !inputs.swift_only && (inputs.ipad_only || ((github.event_name == 'pull_request' || inputs.include_ipad) && (steps.simulator.outcome == 'success' || steps.phone_results.outputs.built == 'true'))) }}
         id: tablet
         run: |
           tablet=$(xcrun simctl list devices available --json | jq -er '
@@ -127,8 +111,12 @@ jobs:
              | (.key | capture("[.]iOS-(?<version>[0-9]+(?:-[0-9]+)*)").version | split("-") | map(tonumber)) as $version
              | select($version[0] >= 26) | .value[] | select(.name | startswith("iPad Pro"))
              | {version: $version, name, udid}] | max_by(.version, .name).udid // empty')
-          # A failed phone test can leave the simulator already shut down.
-          if ! xcrun simctl shutdown "$JOURNAL_SIMULATOR"; then
+          echo "JOURNAL_TABLET=$tablet" >> "$GITHUB_ENV"
+          action=test-without-building
+          if [[ -z "$JOURNAL_SIMULATOR" ]]; then
+            action=test
+          elif ! xcrun simctl shutdown "$JOURNAL_SIMULATOR"; then
+            # A failed phone test can leave the simulator already shut down.
             xcrun simctl list devices --json | jq -e --arg phone "$JOURNAL_SIMULATOR" \
               'any(.devices[][]; .udid == $phone and .state == "Shutdown")'
           fi
@@ -141,7 +129,7 @@ jobs:
             )
           fi
           set -o pipefail
-          xcodebuild test-without-building -project PlanetJournal.xcodeproj -scheme PlanetJournal \
+          xcodebuild "$action" -project PlanetJournal.xcodeproj -scheme PlanetJournal \
             -destination "id=$tablet" -parallel-testing-enabled NO \
             "${selection[@]}" \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 300 \
@@ -151,6 +139,33 @@ jobs:
           for selected in "${selection[@]}"; do
             grep -E "Test Case .*${selected##*/}.* passed" "$RUNNER_TEMP/tablet-test.log"
           done
+      - name: Identify any Planet Journal simulator crash
+        if: failure() && (steps.simulator.outcome == 'failure' || steps.tablet.outcome == 'failure')
+        shell: python3 {0}
+        run: |
+          import json, os
+          from pathlib import Path
+          home = Path.home() / "Library"
+          folders = [home / "Logs/DiagnosticReports"]
+          for variable in ("JOURNAL_SIMULATOR", "JOURNAL_TABLET"):
+              if device := os.environ.get(variable):
+                  folders.append(home / "Developer/CoreSimulator/Devices" / device / "data/Library/Logs/CrashReporter")
+          reports = sorted((p for folder in folders for p in folder.glob("PlanetJournal*.ips")), key=lambda p: p.stat().st_mtime)
+          for report in reports[-4:]:
+              print(report.name)
+              try:
+                  _, body = report.read_text().split("\n", 1)
+                  crash = json.loads(body)
+              except (OSError, ValueError) as error:
+                  print("Could not read the crash report:", error)
+                  continue
+              print(crash.get("exception", {}).get("type"), crash.get("termination", {}).get("namespace"),
+                    crash.get("termination", {}).get("code"))
+              for thread in crash.get("threads", []):
+                  if thread.get("triggered"):
+                      print([frame.get("symbol", "unsymbolicated") for frame in thread.get("frames", [])[:14]])
+          if not reports:
+              print("No PlanetJournal crash report found in the simulator or runner crash directory.")
       - name: Export iPad screenshots
         if: ${{ !cancelled() && steps.tablet.outcome != 'skipped' }}
         run: xcrun xcresulttool export attachments --path "$RUNNER_TEMP/tablet-test.xcresult" --output-path "$RUNNER_TEMP/tablet-screens"
