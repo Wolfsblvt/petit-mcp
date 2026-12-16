@@ -28,7 +28,7 @@ enum RecipeLookup {
         annotations: .init(readOnlyHint: true, openWorldHint: true))
 
     static let gathering = Tool(name: "plan_gathering_trip", title: "Plan a gathering trip",
-        description: "Plan where to get materials to reach stated final quantities on the open planet. Pass exact public item IDs from a recipe, gift or recorded ingredients in get_crop_bag. Unknown or possibly spent stacks need a recount. Only catalogue IDs go to Miracle Parade.",
+        description: "Plan where to get materials to reach stated final quantities on the open planet. Use exact public item IDs from search_catalogue, a recipe, a gift or the recorded ingredients in get_crop_bag. Unknown or possibly spent stacks need a recount. Only public IDs go to Miracle Parade.",
         inputSchema: ["type": "object", "additionalProperties": false, "required": ["targets"],
                       "properties": ["targets": ["type": "object", "minProperties": 1, "maxProperties": 50,
                                                   "additionalProperties": ["type": "integer", "minimum": 1]]]],

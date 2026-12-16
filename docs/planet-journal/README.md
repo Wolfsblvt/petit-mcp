@@ -211,7 +211,7 @@ Choose **Check this goal offline** to read the current bookmark, notes and any p
 
 For an open recipe or gift on a saved planet, tap **Check ingredients** or **Check the gift** beside the goal in **Find goals and clues** or in a journal answer. The bag opens on that planet with the latest counts. You can rename the goal and still follow the link. If you swapped the recipe or gift, finished the goal or put it away, open the current plan to see what’s changed.
 
-On a saved planet, ask Sprout “I want five of this ingredient in my bag. Where should I look for the rest?” Start from an exact item in your recipe, gift or recorded ingredient bag. Sprout compares that target with the dated count and looks up possible stops in Miracle Parade. When the count is missing or a finished recipe may have used it up, Sprout asks you to check the stack first.
+On a saved planet, ask Sprout “I want five Wheat. Where should I look for the rest?” Sprout can search Miracle Parade for a public game name and check which item you mean if several match. You can also start from an item in a recipe, gift or your recorded ingredient bag. Sprout compares the target with the dated count and looks up possible stops. When the count is missing or a finished recipe may have used it up, the plan asks you to check the stack first.
 
 If that bookmark has a saved recipe or gift on this planet, you can check your bag directly under **Where I left it**. The first comparison uses just this goal, even if it doesn’t fit today’s visit. Correct a count and go back to see the updated advice beside your bookmark.
 

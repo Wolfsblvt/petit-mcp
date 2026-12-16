@@ -24,6 +24,36 @@ public actor CatalogueReader {
         }
     }
 
+    /// A named entry in the public catalogue. Keep its kind and ID so similar names can be disambiguated.
+    public struct SearchMatch: Decodable, Sendable {
+        public let id: String
+        public let kind: String
+        public let slug: String
+        public let name: String
+    }
+
+    private struct SearchResponse: Decodable, Sendable {
+        struct Group: Decodable, Sendable { let results: [SearchMatch] }
+        let groups: [Group]
+    }
+
+    /// Look up a public name without including a planet or its saved data in the request.
+    public func searchEntries(_ query: String, limit: Int = 8) async throws -> [SearchMatch] {
+        let name = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (1...100).contains(name.count), (1...25).contains(limit) else { throw Failure.invalidQuery }
+        let reply = try await read(SearchResponse.self, path: "search", route: "search", params: [
+            .init(name: "q", value: name), .init(name: "limit", value: String(limit)), .init(name: "lang", value: "eng")
+        ])
+        var seen = Set<String>()
+        var exact: [SearchMatch] = []
+        var related: [SearchMatch] = []
+        for match in reply.groups.flatMap(\.results) where seen.insert(match.id).inserted {
+            if match.name.caseInsensitiveCompare(name) == .orderedSame { exact.append(match) }
+            else { related.append(match) }
+        }
+        return Array((exact + related).prefix(limit))
+    }
+
     func read<T: Decodable & Sendable>(_ type: T.Type, path: String, route: String, params: [URLQueryItem]) async throws -> T {
         var url = URLComponents(string: "https://api.miracleparade.com")!
         url.path = "/v1/" + path

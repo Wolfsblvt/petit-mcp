@@ -256,6 +256,9 @@ extension RecipeGuide {
                 lines += items.needed + items.check
             }
         }
+        if !sample && !pending.isEmpty && !catalogueUnavailable {
+            lines.append("Acquisition clues and possible stops from Miracle Parade.")
+        }
         lines.append("Check access and availability in game. Counts describe what was saved at the time shown.")
         return lines.joined(separator: "\n")
     }

@@ -51,6 +51,13 @@ private final class FixtureRecipes: URLProtocol, @unchecked Sendable {
         } else if url.path == "/v1/neighbor/orchard-friend", fields == ["langs": "eng"] {
             body = #"{"id":"neighbor.1","kind":"neighbor","slug":"orchard-friend","name":{"eng":"Orchard Friend"},"lovedGifts":[{"id":"crop.001"}]}"#
             status = 200
+        } else if url.path == "/v1/search", fields == ["langs": "eng", "lang": "eng", "q": "Pear", "limit": "2"] {
+            body = """
+            {"groups":[{"results":[{"id":"recipe.9","kind":"recipe","slug":"fruit-tart","name":"Pear Tart"}]},
+                        {"results":[{"id":"crop.001","kind":"crop","slug":"pear","name":"Pear"},
+                                    {"id":"forage.77","kind":"forage","slug":"pear-share","name":"Pear"}]}]}
+            """
+            status = 200
         } else if url.path == "/v1/entities", fields == ["langs": "eng", "ids": "crop.001"] {
             body = #"[{"id":"crop.001","name":{"eng":"Prize Pear"}}]"#
             status = 200
@@ -197,8 +204,12 @@ final class RecipeGuideTests: XCTestCase {
                                           now: Date(timeIntervalSince1970: 3600))
         let before = try await journal.read(scope)
         let date = try XCTUnwrap((before.ingredientBag + before.cropBag).first).observedAt.ISO8601Format()
-        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: guide)
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, recipes: guide, gradeReader: guide.reader)
         let tools = try await session.catalogue()
+        let matches = try await tools.perform("search_catalogue", argumentsJSON: #"{"query":"Pear","limit":2}"#)
+        XCTAssertTrue(matches.contains("Pear · crop · catalogue ID crop.001"), matches)
+        XCTAssertTrue(matches.contains("Pear · forage · catalogue ID forage.77"), matches)
+        XCTAssertFalse(matches.contains("Pear Tart"), matches)
         let request = #"{"targets":{"crop.001":5,"forage.77":4}}"#
         let report = try await tools.perform("plan_gathering_trip", argumentsJSON: request)
         XCTAssertTrue(report.contains("2 counted · player count · \(date) · gather 3"), report)
