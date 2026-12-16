@@ -13,6 +13,11 @@ on:
   pull_request:
     paths: ['products/ios/**', '.github/workflows/native.yml']
 
+# Main only needs a full witness for its newest revision. Keep deliberate simulator runs independent.
+concurrency:
+  group: native-companion-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
 permissions:
   contents: read
 
