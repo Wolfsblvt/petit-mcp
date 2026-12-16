@@ -1,9 +1,11 @@
     <section id="card" hidden>
-      <p class="label">First move</p>
-      <div id="first"></div>
-      <p id="time" hidden></p>
+      <div class="visit-opening">
+        <p class="label" id="visit-first-label" hidden>First move</p>
+        <div id="first"></div>
+        <p id="time" hidden></p>
+      </div>
       <div id="first-choice"></div>
-      <details id="rest" hidden><summary id="rest-title"></summary><ol id="later" start="2"></ol></details>
+      <details class="visit-following" id="rest" hidden><summary id="rest-title"></summary><ol id="later" start="2"></ol></details>
       <div id="plot-result"></div>
       <div id="checklist"></div>
       <!-- task search -->
@@ -1986,6 +1988,7 @@
       const local = time => new Date(time).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "medium"});
       if (row.gift_matches?.length) {
         const checks = document.createElement("ul");
+        checks.className = "visit-gift-checks";
         for (const match of row.gift_matches) {
           const label = [match.grade, match.name, match.item_id].filter(Boolean).join(" · ");
           const item = element("li", label);
@@ -2079,7 +2082,7 @@
 
     function showMoves(plan, rows, sale, skipped) {
       const first = byId("first");
-      const primary = element("div", "");
+      const primary = element("div", "", "visit-lead");
       primary.setAttribute("aria-live", "polite");
       const ended = element("div", "");
       const drafts = element("div", "");
@@ -2122,6 +2125,7 @@
           }
         }
         if (!lead) primary.replaceChildren();
+        byId("visit-first-label").hidden = !lead;
         if (live.length !== rows.length) ended.replaceChildren(closedPrices(lead, live));
         byId("rest").hidden = !count;
         byId("rest-title").textContent = lead?.gift_matches?.length
@@ -2221,7 +2225,7 @@
       byId("time").hidden = !budget;
       if (budget) {
         byId("time").textContent = budget.planned_minutes + " of " + budget.available_minutes +
-          " min allocated to goals · " + budget.remaining_minutes + " min unallocated";
+          " min planned for goals · " + budget.remaining_minutes + " min left to plan";
       }
       showFirstChoice(plan, rows, args => choose("this visit", args), "Replan with your assistant.", refreshGoals);
       showGoalTimes(plan, rows, "Your assistant receives the new time for this visit. Saved goals stay the same.",
