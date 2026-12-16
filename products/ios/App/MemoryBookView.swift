@@ -1825,7 +1825,9 @@ struct ReviewMemoryPage: View {
         observationTask = Task { @MainActor in
             defer { observationTask = nil }
             do {
-                let picture = try await MemoryBook.device.recalledPicture(on: page.id, number: number, in: scope)
+                let picture = try await MemoryBook.device.picture(page.pictures[number - 1], on: page,
+                                                                  in: scope, forAssistant: true)
+                try Task.checkCancellation()
                 let note = try await sproutObservation(of: picture)
                 try Task.checkCancellation()
                 guard !hasChanges else {
