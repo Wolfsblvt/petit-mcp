@@ -302,7 +302,7 @@ struct JournalMessageRow: View {
 
 #if canImport(FoundationModels)
 @available(iOS 26, *)
-private actor JournalEvidence {
+actor JournalEvidence {
     private var answers: [LocalPlanetSession.Reply] = []
     func record(_ answer: String, operation: String) {
         record(.init(operation: operation, text: answer))
@@ -321,7 +321,7 @@ private actor JournalEvidence {
 
 #if compiler(>=6.4)
 @available(iOS 27, *)
-private struct OpenJournalPicture: FoundationModels.Tool {
+struct OpenJournalPicture: FoundationModels.Tool {
     let name = "open_journal_picture"
     let description = "See a saved picture. First use search_journal_pages this turn (entry_id for an earlier result), then pass the exact page UUID and picture number. Only open pictures relevant to the question."
     let scope: PlayGoalScope
@@ -354,6 +354,36 @@ private struct OpenJournalPicture: FoundationModels.Tool {
         } catch {
             return Prompt { "Picture unavailable. Do not claim to see it. Check the current page and picture count." }
         }
+    }
+}
+
+@available(iOS 27, *)
+struct RecallForPicture: FoundationModels.Tool {
+    let name = "search_journal_pages"
+    let description = "Read saved reasons, dates, and corrections in the current journal. Search using page words or a place. Pass a known page UUID to read it again before opening its picture."
+    let catalogue: LocalPlanetSession.Catalogue
+    let evidence: JournalEvidence
+
+    @Generable struct Arguments {
+        @Guide(description: "Words the player may have written about this view.") var query: String?
+        @Guide(description: "An exact named place, when known.") var place: String?
+        @Guide(description: "The exact UUID of a previously returned journal page.") var entryID: String?
+        @Guide(description: "Words visible inside a saved screenshot, when relevant.") var pictureText: String?
+        @Guide(description: "An offset returned by the previous search.") var offset: Int?
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        var filters: [String: String] = [:]
+        filters["query"] = arguments.query
+        filters["place"] = arguments.place
+        filters["entry_id"] = arguments.entryID
+        filters["picture_text"] = arguments.pictureText
+        var input: [String: Any] = filters
+        if let offset = arguments.offset { input["offset"] = offset }
+        let body = try JSONSerialization.data(withJSONObject: input)
+        let result = try await catalogue.reply(name, argumentsJSON: String(decoding: body, as: UTF8.self))
+        await evidence.record(result)
+        return result.text
     }
 }
 #endif
@@ -817,6 +847,7 @@ private struct ApplePlanetChat: View {
     @State private var connectionCards: [PlanetReading] = []
     @State private var transcript: Transcript?
     @State private var memoryRevision: Int?
+    @State private var pictureContext: String?
     @State private var captureBusy = false
     @State private var contextStart = 0
     @State private var needsFreshQuestion = false
@@ -878,11 +909,20 @@ private struct ApplePlanetChat: View {
                         .textFieldStyle(.roundedBorder).lineLimit(1...4)
                         .disabled(captureBusy)
                     if let response { Button("Stop response") { response.cancel() } }
-                    else if !guidesOnly && !sample && !provider.isCloud {
-                        JournalChatCapture(scope: scope, words: $draft, busy: $captureBusy,
-                                           sendTitle: needsFreshQuestion ? "Send as new question" : "Send", send: send) { text, answer in
+                    else if !guidesOnly && !sample && !provider.isCloud, let catalogue {
+                        JournalChatCapture(scope: scope, catalogue: catalogue, words: $draft, busy: $captureBusy,
+                                           sendTitle: needsFreshQuestion ? "Send as new question" : "Send", send: send) { text, answer, readings, revision in
+                            if let revision {
+                                if let memoryRevision, revision != memoryRevision {
+                                    contextStart = messages.count
+                                    transcript = nil
+                                    interruptedReadings.removeAll()
+                                }
+                                memoryRevision = revision
+                                pictureContext = "Player: \(text.prefix(600))\nSprout: \(answer.prefix(1200))"
+                            }
                             messages.append(Message(speaker: "You", text: text.isEmpty ? "Picture" : text))
-                            messages.append(Message(speaker: "Sprout", text: answer))
+                            messages.append(Message(speaker: "Sprout", text: answer, readings: readings))
                         }
                     }
                     else {
@@ -1023,6 +1063,7 @@ private struct ApplePlanetChat: View {
             messages.append(Message(speaker: "Journal", text: "New question · Earlier messages stay here for reference."))
             contextStart = messages.count
             transcript = nil
+            pictureContext = nil
             interruptedReadings.removeAll()
             needsFreshQuestion = false
         }
@@ -1035,6 +1076,7 @@ private struct ApplePlanetChat: View {
             if let memoryRevision, revision != memoryRevision {
                 contextStart = max(0, messages.count - 1)
                 transcript = nil
+                pictureContext = nil
                 interruptedReadings.removeAll()
                 notice = "Journal changed. Earlier messages stay visible but aren’t sent with this question."
             }
@@ -1073,7 +1115,8 @@ private struct ApplePlanetChat: View {
                 try Task.checkCancellation()
                 let model = try answeringSession(choice?.content.operations ?? [], catalogue: catalogue, connection: connection)
                 let carry = interruptedReadings.isEmpty ? "" : "Journal results from interrupted responses; completed actions already took effect:\n" + interruptedReadings.joined(separator: "\n") + "\nPlayer request:\n"
-                let answer = try await model.respond(to: carry + attachment + prompt)
+                let pictureHistory = pictureContext.map { "Previous picture exchange, text only:\n\($0)\nPlayer request:\n" } ?? ""
+                let answer = try await model.respond(to: carry + pictureHistory + attachment + prompt)
                 try Task.checkCancellation()
                 if let revision, await MemoryBook.device.revision(in: scope) != revision {
                     _ = await evidence.take()
@@ -1081,6 +1124,7 @@ private struct ApplePlanetChat: View {
                     return
                 }
                 transcript = model.transcript
+                pictureContext = nil
                 interruptedReadings.removeAll()
                 let readings = await evidence.take()
                 messages.append(Message(speaker: "Planet companion", text: answer.content, readings: readings))
