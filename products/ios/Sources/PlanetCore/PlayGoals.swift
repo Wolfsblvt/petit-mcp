@@ -75,6 +75,45 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
         sighting?.valid != false && sightingReports.allSatisfy { $0.sighting.valid }
             && Set(sightingReports.map(\.id)).count == sightingReports.count
     }
+
+    /// What the player tried or thought at the time, preserved independently of any identification.
+    public struct StoryEntry: Codable, Equatable, Identifiable, Sendable {
+        public enum Kind: String, Codable, CaseIterable, Identifiable, Sendable {
+            case attempt, guess
+
+            public var id: Self { self }
+            public var title: String {
+                switch self {
+                case .attempt: "Attempt"
+                case .guess: "Guess"
+                }
+            }
+        }
+
+        public let id: UUID
+        public let kind: Kind
+        public let text: String
+        public let savedAt: Date
+    }
+    private var recordedStory: [StoryEntry]?
+    public var storyEntries: [StoryEntry] { recordedStory ?? [] }
+
+    /// Append the player's own words. Empty input leaves the story untouched.
+    public mutating func recordStory(_ kind: StoryEntry.Kind, text: String, at date: Date = .now) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        recordedStory = storyEntries + [StoryEntry(id: UUID(), kind: kind, text: trimmed, savedAt: date)]
+    }
+
+    public mutating func removeStoryEntry(_ id: UUID) {
+        let remaining = storyEntries.filter { $0.id != id }
+        recordedStory = remaining.isEmpty ? nil : remaining
+    }
+
+    var validStoryEntries: Bool {
+        storyEntries.allSatisfy { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            && Set(storyEntries.map(\.id)).count == storyEntries.count
+    }
     /// The original page in the same journal, if it is still available.
     public var journalPageID: UUID?
 
@@ -168,6 +207,7 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
 public enum PlayGoalChange: String, Sendable {
     case save, pause, finish, reopen
     case recordSighting = "record_sighting"
+    case recordStory = "record_story"
     case linkDiscovery = "link_discovery"
     case clearIdentification = "clear_identification"
 }
@@ -285,6 +325,7 @@ public struct PlayGoals: Codable, Equatable, Sendable {
             return words.allSatisfy { word in
                 fields.contains { $0?.localizedStandardContains(word) == true }
                     || goal.sightingReports.contains { $0.sighting.clues.localizedStandardContains(word) }
+                    || goal.storyEntries.contains { $0.text.localizedStandardContains(word) }
                     || items.contains { $0.matches(word) }
             }
         }
@@ -663,13 +704,14 @@ public actor PlayGoalJournal {
     public func change(_ action: PlayGoalChange, title: String, id: UUID? = nil, priority: Int? = nil,
                        minutes: Int? = nil, recipe: SavedRecipe? = nil, note: String? = nil,
                        bookmark: String? = nil, sighting: CreatureGuide.Sighting? = nil,
-                       discoveryName: String? = nil,
+                       discoveryName: String? = nil, storyKind: PlayGoal.StoryEntry.Kind? = nil,
                        in scope: PlayGoalScope) throws -> PlayGoal {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw InputError.invalidGoal }
         let plan = try read(scope)
         let goals = plan.goals
         guard action == .linkDiscovery || discoveryName == nil else { throw InputError.invalidGoal }
+        guard action == .recordStory || storyKind == nil else { throw InputError.invalidGoal }
         // A guide re-save uses the default title. An explicitly named project can use the
         // same recipe as another goal without renaming it or taking over its bookmark.
         let guideMatches: [PlayGoal]
@@ -708,6 +750,13 @@ public actor PlayGoalJournal {
             if goal.sightingReports.last?.sighting != sighting {
                 goal.recordSighting(sighting)
             }
+        case .recordStory:
+            guard priority == nil, minutes == nil, recipe == nil, bookmark == nil, sighting == nil,
+                  let storyKind, let text = note?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !text.isEmpty else { throw InputError.invalidGoal }
+            if goal.storyEntries.last?.text != text || goal.storyEntries.last?.kind != storyKind {
+                goal.recordStory(storyKind, text: text)
+            }
         case .linkDiscovery, .clearIdentification:
             guard scope.role != nil, priority == nil, minutes == nil, recipe == nil,
                   note == nil, bookmark == nil, sighting == nil else { throw InputError.invalidGoal }
@@ -735,7 +784,7 @@ public actor PlayGoalJournal {
         var edited = goal
         edited.title = goal.title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !edited.title.isEmpty, (1...5).contains(edited.priority),
-              edited.validSightings,
+              edited.validSightings, edited.validStoryEntries,
               edited.minutes.map({ (1...1440).contains($0) }) != false else { throw InputError.invalidGoal }
         return try update(scope) { plan in
             let index = plan.goals.firstIndex(where: { $0.id == edited.id })

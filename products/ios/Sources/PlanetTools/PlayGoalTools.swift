@@ -23,18 +23,19 @@ enum PlayGoalTools {
     static let list = Tool(name: "list_play_goals", title: "Which goals have I saved?",
                            description: "Recall where the player left off. Find saved goals with IDs, notes and estimates, or check which open recipes and gifts can use a crop grade. Use plan_play_session for visit order.",
                            inputSchema: ["type": "object", "additionalProperties": false, "properties": [
-                               "query": ["type": "string", "description": "Words from a title, bookmark, sighting, note, recipe, ingredient, gift or Neighbor, or an exact catalogue item ID."],
+                               "query": ["type": "string", "description": "Words from a title, bookmark, sighting, story entry, note, recipe, ingredient, gift or Neighbor, or an exact catalogue item ID."],
                                "market_id": ["type": "string", "minLength": 1, "description": "On a planet, use the exact market grade ID from get_crop_bag, including leading zeros. Omit query and goal_id."],
                                "goal_id": ["type": "string", "format": "uuid", "description": "Read one saved goal by ID instead of searching. Omit all fields to list all goals, newest bookmarks first."]
                            ]],
                            annotations: .init(readOnlyHint: true, openWorldHint: false))
     static let change = Tool(name: "change_play_goal", title: "Change a play goal",
-                             description: "Save, pause, finish or reopen a goal when requested. Pause puts the goal away. For a one-time skip, use plan_play_session. Use record_sighting for a separate encounter, or save to correct the original. When the player identifies a creature, link_discovery connects the story to a discovery already recorded on this planet. clear_identification removes the link while keeping the story. For a rename or duplicate titles, use its ID from list_play_goals.",
+                             description: "Save, pause, finish or reopen a goal when requested. Pause puts the goal away. For a one-time skip, use plan_play_session. Use record_sighting for a separate encounter, or save to correct the original. Use record_story to keep a player's attempt or guess in their own words. When the player identifies a creature, link_discovery connects the story to a discovery already recorded on this planet. clear_identification removes the link while keeping the story. For a rename or duplicate titles, use its ID from list_play_goals.",
                              inputSchema: ["type": "object", "additionalProperties": false, "required": ["action", "title"], "properties": [
-                                "action": ["type": "string", "enum": ["save", "pause", "finish", "reopen", "record_sighting", "link_discovery", "clear_identification"]],
+                                "action": ["type": "string", "enum": ["save", "pause", "finish", "reopen", "record_sighting", "record_story", "link_discovery", "clear_identification"]],
                                 "title": ["type": "string", "minLength": 1],
                                 "goal_id": ["type": "string", "format": "uuid"],
-                                "note": ["type": "string", "description": "On save, set the player's note. Omit to keep the existing note. An empty string clears it."],
+                                "note": ["type": "string", "description": "On save, set the player's note. Omit to preserve it or use empty text to clear. On record_story, supply the player's words for the new entry."],
+                                "story_kind": ["type": "string", "enum": ["attempt", "guess"], "description": "On record_story only, an attempt or a guess reported by the player."],
                                 "bookmark": ["type": "string", "description": "On save, remember where the player left off in their own words. Omit to preserve. Empty clears only the bookmark."],
                                 "sighting": CreatureOutingTool.savedClues,
                                 "discovery_name": ["type": "string", "minLength": 1, "description": "On link_discovery only, the name of the creature already marked discovered by the player on this planet."],
@@ -147,12 +148,13 @@ enum PlayGoalTools {
         let gift = goal.giftVisit.map { "\n\($0.packingNote) Gift item ID \($0.giftID). Saved \($0.savedAt.ISO8601Format()) from \($0.source?.absoluteString ?? "Sample planet")" } ?? ""
         let reports = goal.sightingReports.map { "\nSeparate sighting (saved \($0.savedAt.ISO8601Format())): " + $0.sighting.clues }
         let identification = goal.identifiedCreature.map { "\nPlayer's identification: " + $0 } ?? ""
-        return "\(goal.title) · \(status) · priority \(goal.priority)/5 · \(estimate) · ID \(goal.id.uuidString)"
-            + dish + gift + playerNotes(goal) + reports.joined() + identification
+        let story = goal.storyEntries.map { "\nPlayer's \($0.kind.title.lowercased()) (saved \($0.savedAt.ISO8601Format())): " + $0.text }
+        let summary = "\(goal.title) · \(status) · priority \(goal.priority)/5 · \(estimate) · ID \(goal.id.uuidString)"
+        return [summary, dish, gift, playerNotes(goal), reports.joined(), story.joined(), identification].joined()
     }
 
     static func apply(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope, recipes: RecipeGuide) async throws -> PlayGoal {
-        let fields = ["action", "title", "goal_id", "priority", "estimated_minutes", "recipe_slug", "note", "bookmark", "sighting", "discovery_name"]
+        let fields = ["action", "title", "goal_id", "priority", "estimated_minutes", "recipe_slug", "note", "bookmark", "sighting", "discovery_name", "story_kind"]
         guard arguments.keys.allSatisfy(fields.contains),
               case .string(let verb) = arguments["action"], let action = PlayGoalChange(rawValue: verb),
               case .string(let title) = arguments["title"] else {
@@ -171,13 +173,21 @@ enum PlayGoalTools {
         do {
             func savedText(_ field: String) throws -> String? {
                 guard let value = arguments[field] else { return nil }
-                guard action == .save, case .string(let text) = value else {
-                    throw MCPError.invalidParams("Supply \(field) text only when saving a goal.")
+                guard action == .save || (action == .recordStory && field == "note"),
+                      case .string(let text) = value else {
+                    throw MCPError.invalidParams("Supply bookmark text on save and note text on save or record_story.")
                 }
                 return text
             }
             let note = try savedText("note")
             let bookmark = try savedText("bookmark")
+            let storyKind = try arguments["story_kind"].map { value -> PlayGoal.StoryEntry.Kind in
+                guard action == .recordStory, case .string(let name) = value,
+                      let kind = PlayGoal.StoryEntry.Kind(rawValue: name) else {
+                    throw MCPError.invalidParams("For record_story, choose attempt or guess.")
+                }
+                return kind
+            }
             let sighting = try arguments["sighting"].map(CreatureOutingTool.savedSighting)
             let discovery = try arguments["discovery_name"].map { value -> String in
                 guard action == .linkDiscovery, case .string(let name) = value else {
@@ -193,7 +203,8 @@ enum PlayGoalTools {
             }
             return try await journal.change(action, title: title, id: id, priority: integer("priority"),
                                                 minutes: integer("estimated_minutes"), recipe: recipe, note: note,
-                                                bookmark: bookmark, sighting: sighting, discoveryName: discovery, in: scope)
+                                                bookmark: bookmark, sighting: sighting, discoveryName: discovery,
+                                                storyKind: storyKind, in: scope)
         } catch PlayGoalJournal.InputError.ambiguousGoal {
             throw MCPError.invalidParams("Several goals match that title or recipe. List this plan’s goals and use the matching goal ID.")
         } catch PlayGoalJournal.InputError.missingGoal {
@@ -201,6 +212,9 @@ enum PlayGoalTools {
         } catch PlayGoalJournal.InputError.invalidCollectionNote {
             throw MCPError.invalidParams("Use a creature already marked discovered on this planet.")
         } catch PlayGoalJournal.InputError.invalidGoal {
+            if action == .recordStory {
+                throw MCPError.invalidParams("To add to the story, supply the existing goal, attempt or guess, and the player's words.")
+            }
             if action == .recordSighting {
                 throw MCPError.invalidParams("For a separate sighting, supply the existing goal and reported clues only.")
             }

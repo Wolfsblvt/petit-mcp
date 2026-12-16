@@ -3058,6 +3058,21 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(habitat.waitForExistence(timeout: 8))
         XCTAssertTrue(app.staticTexts["Air"].exists)
         XCTAssertFalse(app.buttons["Show possible names"].exists)
+        goBack(in: app)
+        openJournalSheetRow("Add an attempt or guess", in: app)
+        let attempt = app.descendants(matching: .any)["goal-story-entry"].firstMatch
+        XCTAssertTrue(attempt.waitForExistence(timeout: 8), app.debugDescription)
+        attempt.tap()
+        attempt.typeText("Waited until dusk and saw nothing.")
+        openJournalSheetRow("Add to story", in: app)
+        XCTAssertTrue(app.navigationBars["Play goal"].waitForExistence(timeout: 8))
+        app.buttons["Save"].tap()
+        XCTAssertTrue(goal.waitForExistence(timeout: 8))
+        goal.tap()
+        XCTAssertTrue(app.navigationBars["Play goal"].waitForExistence(timeout: 8))
+        let entry = app.staticTexts["Waited until dusk and saw nothing."]
+        for _ in 0..<4 where !entry.isHittable { app.swipeUp() }
+        XCTAssertTrue(entry.isHittable, app.debugDescription)
     }
 
     func testRevealASightingAndTakeOneNameBackWithoutRecordingIt() {

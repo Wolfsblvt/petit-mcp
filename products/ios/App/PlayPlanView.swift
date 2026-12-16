@@ -553,6 +553,30 @@ struct PlayGoalEditor: View {
                         Text("Link a creature you marked as discovered on this planet. Save to apply the identification.")
                     }
                 }
+                if existing {
+                    Section {
+                        ForEach(goal.storyEntries.reversed()) { entry in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(entry.kind.title + " · " + entry.savedAt.formatted(date: .abbreviated, time: .shortened))
+                                    .font(.footnote).foregroundStyle(.secondary)
+                                Text(entry.text)
+                            }
+                            Button("Remove \(entry.kind.title.lowercased())", role: .destructive) {
+                                goal.removeStoryEntry(entry.id)
+                            }
+                            .accessibilityLabel("Remove entry: " + entry.text)
+                        }
+                        NavigationLink("Add an attempt or guess") {
+                            AddGoalStoryEntry { kind, text in
+                                goal.recordStory(kind, text: text)
+                            }
+                        }
+                    } header: {
+                        Text("Story so far")
+                    } footer: {
+                        Text("Save the goal to keep story edits.")
+                    }
+                }
                 if let visit = goal.giftVisit {
                     Section("Gift for " + visit.neighborName) {
                         LabeledContent("Bring", value: visit.giftName)
@@ -655,6 +679,31 @@ struct PlayGoalEditor: View {
                 }
             }
         }
+    }
+}
+
+private struct AddGoalStoryEntry: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var kind = PlayGoal.StoryEntry.Kind.attempt
+    @State private var text = ""
+    let add: (PlayGoal.StoryEntry.Kind, String) -> Void
+
+    var body: some View {
+        Form {
+            Picker("Entry", selection: $kind) {
+                ForEach(PlayGoal.StoryEntry.Kind.allCases) { kind in
+                    Text(kind.title).tag(kind)
+                }
+            }
+            TextField(kind == .attempt ? "What did you try?" : "What did you think it was?", text: $text, axis: .vertical)
+                .accessibilityIdentifier("goal-story-entry")
+            Button("Add to story") {
+                add(kind, text)
+                dismiss()
+            }
+            .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        .navigationTitle("Add to story")
     }
 }
 

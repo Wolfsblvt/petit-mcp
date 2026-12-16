@@ -832,6 +832,38 @@ final class LocalPlanetSessionTests: XCTestCase {
         XCTAssertTrue(plan.collectionNotes.isEmpty)
     }
 
+    func testStoryEntriesRemainSearchableAfterReopeningAndRestoringThePlan() async throws {
+        let journal = PlayGoalJournal()
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
+        let title = "The Shadow under the Bridge"
+        _ = try await session.changeGoalReply(action: "save", title: title, note: "Check the bridge.")
+        let attempt = "Waited through dusk and saw nothing."
+        _ = try await session.changeGoalReply(action: "record_story", title: title, note: attempt, storyKind: "attempt")
+        let guess = "Maybe an old boot."
+        let saved = try await session.changeGoalReply(action: "record_story", title: title, note: guess, storyKind: "guess")
+        let repeated = try await session.changeGoalReply(action: "record_story", title: title, note: guess, storyKind: "guess")
+        XCTAssertEqual(saved.goal, repeated.goal)
+        _ = try await session.changeGoalReply(action: "finish", title: title)
+        let reopened = try await session.changeGoalReply(action: "reopen", title: title)
+        let goal = try XCTUnwrap(reopened.goal)
+        XCTAssertEqual(goal.note, "Check the bridge.")
+        XCTAssertEqual(goal.storyEntries.map(\.kind), [.attempt, .guess])
+        XCTAssertEqual(goal.storyEntries.map(\.text), [attempt, guess])
+        XCTAssertNil(goal.identifiedCreature)
+        XCTAssertNil(goal.sighting)
+        let search = try await session.reply("list_play_goals", goalQuery: "old boot")
+        XCTAssertEqual(search.goal?.id, goal.id)
+        XCTAssertTrue(search.text.contains(attempt))
+        await session.close()
+
+        let bytes = try await journal.exportPlan(in: .personal)
+        let restored = PlayGoalJournal()
+        let preview = try await restored.previewPlan(bytes, in: .personal)
+        _ = try await restored.restore(preview)
+        let plan = try await restored.read(.personal)
+        XCTAssertEqual(plan.findGoals("dusk").first, goal)
+    }
+
     func testIdentifyingAStoryUsesThisPlanDiscoveryAndCanBeReconsidered() async throws {
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "one", server: "fixture"))
         let other = PlayGoalScope(journalID: UUID(), role: .init(uid: "two", server: "fixture"))

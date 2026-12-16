@@ -624,22 +624,25 @@ private struct LookUpRecipe: FoundationModels.Tool {
 @available(iOS 26, *)
 private struct ChangePlayGoal: FoundationModels.Tool {
     let name = "change_play_goal"
-    let description = "Save, pause, finish or reopen a goal when requested. Use recordSighting for a separate encounter and save to correct the original. Use linkDiscovery when the player identifies a story with a creature already marked discovered on this planet. Use clearIdentification to leave the mystery open. For a single visit use plan_play_session. Use a known goal ID when renaming or when titles match several goals."
+    let description = "Save, pause, finish or reopen a goal when requested. Use recordSighting for a separate encounter and save to correct the original. Use recordStory to remember an attempt or guess reported by the player, using their words. Use linkDiscovery when the player identifies a story with a creature already marked discovered on this planet. Use clearIdentification to leave the mystery open. For a single visit use plan_play_session. Use a known goal ID when renaming or when titles match several goals."
     let session: LocalPlanetSession
     let evidence: JournalEvidence
 
     @Generable enum Action: String {
-        case save, pause, finish, reopen, recordSighting, linkDiscovery, clearIdentification
+        case save, pause, finish, reopen, recordSighting, recordStory, linkDiscovery, clearIdentification
 
         var toolValue: String {
             switch self {
             case .recordSighting: PlayGoalChange.recordSighting.rawValue
+            case .recordStory: PlayGoalChange.recordStory.rawValue
             case .linkDiscovery: PlayGoalChange.linkDiscovery.rawValue
             case .clearIdentification: PlayGoalChange.clearIdentification.rawValue
             default: rawValue
             }
         }
     }
+    @Generable enum StoryKind: String { case attempt, guess }
+
     @Generable struct Arguments {
         var action: Action
         var title: String
@@ -649,8 +652,10 @@ private struct ChangePlayGoal: FoundationModels.Tool {
         var priority: Int?
         @Guide(description: "Estimated duration for this goal in minutes, only for a save when specified.")
         var estimatedMinutes: Int?
-        @Guide(description: "The player's own note for this goal. Only on save: omit to preserve it, or use an empty string when asked to clear it.")
+        @Guide(description: "On save, the player's goal note. Omit to preserve it, or use empty text to clear. On recordStory, the player's own words for the attempt or guess.")
         var note: String?
+        @Guide(description: "On recordStory only, choose which kind of player report to remember.")
+        var storyKind: StoryKind?
         @Guide(description: "On save, the player’s own words about where they left off. Omit to preserve or use empty text to clear.")
         var bookmark: String?
         @Guide(description: "Only when asked to save sighting clues. JSON object with habitat and reported shadow_size, biome, weather, season or planet_hour from narrow_creature_sighting. Omit names, reveal_names and offset.")
@@ -668,7 +673,7 @@ private struct ChangePlayGoal: FoundationModels.Tool {
                                                     id: arguments.goalID, priority: arguments.priority, minutes: arguments.estimatedMinutes,
                                                     recipeSlug: arguments.recipeSlug, note: arguments.note,
                                                     bookmark: arguments.bookmark, sightingJSON: arguments.sightingJSON,
-                                                    discoveryName: arguments.discoveryName)
+                                                    discoveryName: arguments.discoveryName, storyKind: arguments.storyKind?.rawValue)
             await evidence.record(goal)
             return "Saved goal: " + goal.text
         } catch {
