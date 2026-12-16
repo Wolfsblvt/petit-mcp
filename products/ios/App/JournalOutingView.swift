@@ -19,7 +19,7 @@ struct JournalOutingView: View {
     @State private var round = 0
     @State private var offered = false
     @State private var revealed = false
-    @State private var started = false
+    @State private var startedOuting: JournalOuting?
     @State private var memoryDestination: MemoryDestination?
     @State private var saved = false
     @State private var journalChanged = false
@@ -92,7 +92,7 @@ struct JournalOutingView: View {
                         Button("Try loading again") { reload() }
                     }
                     if journalChanged {
-                        Text("The journal changed. Open the outing again to see what fits now.")
+                        Text("The journal changed. Choose whether to start the idea shown now.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     if offered {
@@ -131,8 +131,8 @@ struct JournalOutingView: View {
         .onReceive(NotificationCenter.default.publisher(for: MemoryBook.recallDidChange).receive(on: RunLoop.main)) { change in
             guard let scope = change.object as? PlayGoalScope, scope == loadingScope else { return }
             if offered {
-                journalChanged = true
                 revealed = false
+                pendingAction = nil
             }
             reload()
         }
@@ -154,6 +154,7 @@ struct JournalOutingView: View {
 
     private func invitation(_ context: Context) -> some View {
         let outing = suggestion(context)
+        let started = startedOuting == outing
         return VStack(alignment: .leading, spacing: 13) {
             Text(started ? "Outing started · \(minutes) min" : "A hint for \(minutes) minutes")
                 .font(.headline)
@@ -199,7 +200,7 @@ struct JournalOutingView: View {
         round = 0
         offered = false
         revealed = false
-        started = false
+        startedOuting = nil
         journalChanged = false
     }
 
@@ -222,10 +223,13 @@ struct JournalOutingView: View {
         case .reroll:
             round += 1
             revealed = false
+            startedOuting = nil
         case .start:
-            started = true
+            startedOuting = suggestion(context)
+            saved = false
         case .keep:
             let outing = suggestion(context)
+            guard startedOuting == outing else { return }
             let place = revealed ? context.pages.first { $0.id == outing.pageID }?.place : nil
             memoryDestination = MemoryDestination(scope: context.scope, name: name, place: place)
         }
@@ -247,6 +251,12 @@ struct JournalOutingView: View {
             let pages = try? await MemoryBook.device.recall("", in: scope)
             guard !Task.isCancelled else { return }
             let loaded = Context(scope: scope, pages: pages ?? [], plan: plan, incomplete: pages == nil || plan == nil)
+            if let startedOuting, startedOuting != suggestion(loaded) {
+                self.startedOuting = nil
+                revealed = false
+                journalChanged = true
+                pendingAction = nil
+            }
             context = loaded
             applyPendingAction(with: loaded)
         } catch {
