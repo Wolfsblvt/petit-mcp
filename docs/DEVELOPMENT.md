@@ -491,7 +491,7 @@ Select **Run the Swift package tests on macOS and skip iPhone and iPad simulator
 
 Select **Build and run the focused iPad journeys without starting an iPhone simulator** to exercise harvest comparison, screenshot search, and journal recovery on a fresh iPad simulator independently.
 
-Set `phone_test` to a method name from `JournalNavigationTests` to reproduce a single journey on iPhone. The run records that method and fails if the test never passes.
+Set `phone_test` to a method name from `JournalNavigationTests` to reproduce a journey on iPhone. Separate related method names with commas and no spaces to run them on the same simulator without rebuilding between tests. The run fails if any selected method has no passing result.
 
 A main-branch push queues a full native run while the current run finishes. GitHub keeps the newest pending revision. Simulator results still apply to the revision tested. [GitHub Actions concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
 

@@ -16,7 +16,7 @@ on:
         type: boolean
         default: false
       phone_test:
-        description: Run one JournalNavigationTests method on iPhone, for reproducing a failure
+        description: Run specific JournalNavigationTests methods on iPhone, separated by commas
         type: string
         default: ''
   push:
@@ -62,8 +62,8 @@ jobs:
         env:
           PHONE_TEST: ${{ inputs.phone_test }}
         run: |
-          if [[ -n "$PHONE_TEST" && ! "$PHONE_TEST" =~ ^test[A-Za-z0-9_]+$ ]]; then
-            echo "Choose one JournalNavigationTests method"
+          if [[ -n "$PHONE_TEST" && ! "$PHONE_TEST" =~ ^test[A-Za-z0-9_]+(,test[A-Za-z0-9_]+)*$ ]]; then
+            echo "Enter JournalNavigationTests method names separated by commas without spaces"
             exit 1
           fi
           test -d "$(xcrun --sdk iphonesimulator --show-sdk-path)/System/Library/Frameworks/FoundationModels.framework"
@@ -77,7 +77,10 @@ jobs:
           xcrun simctl bootstatus "$phone" -b
           selection=()
           if [[ -n "$PHONE_TEST" ]]; then
-            selection=("-only-testing:JournalUITests/JournalNavigationTests/$PHONE_TEST")
+            IFS=, read -r -a methods <<< "$PHONE_TEST"
+            for method in "${methods[@]}"; do
+              selection+=("-only-testing:JournalUITests/JournalNavigationTests/$method")
+            done
           elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             selection=(
               -only-testing:JournalUITests/JournalNavigationTests/testAddScreenshotAndUndoPageWithoutLeavingJournal
@@ -99,7 +102,7 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/planet-ios" -resultBundlePath "$RUNNER_TEMP/journal-test.xcresult" \
             | tee "$RUNNER_TEMP/journal-test.log"
           for selected in "${selection[@]}"; do
-            grep -E "Test Case .*${selected##*/}.* passed" "$RUNNER_TEMP/journal-test.log"
+            grep -F "${selected##*/}]' passed" "$RUNNER_TEMP/journal-test.log"
           done
       - name: Export simulator screenshots
         id: phone_results
