@@ -352,6 +352,19 @@
         const saved = warning.observed_at ? " · Saved " + warning.observed_at : "";
         return element("p", label + " refresh failed" + saved + ". " + warning.action, "source");
       });
+      const sections = {omnidex: "Omnidex", neighbors: "Neighbors", shop: "Shop",
+        crop_list: "Crop board", seed_list: "Seed board"};
+      const readings = new Map();
+      for (const [section, label] of Object.entries(sections)) {
+        const stamp = report.reading_times?.[section];
+        if (!stamp) continue;
+        const date = seenAt(stamp);
+        if (!readings.has(date)) readings.set(date, []);
+        readings.get(date).push(label);
+      }
+      for (const [date, labels] of readings) {
+        messages.push(element("p", labels.join(", ") + " observed " + date, "source"));
+      }
       if (report.market_scope) messages.push(element("p", report.market_scope, "source"));
       return messages;
     }

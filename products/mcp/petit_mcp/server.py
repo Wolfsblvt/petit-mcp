@@ -215,7 +215,13 @@ def get_collection_progress(uid: str | None = None, server: Region | None = None
         return card
     book = journal()
     focus = focus or book.play_preferences().get("collection_focus", "nearest_finish")
-    return {**collection_progress(book.collection_card(card), focus), "role": card["role"]}
+    return {**collection_progress(book.collection_card(card), focus), "role": card["role"],
+            **_card_warnings(card)}
+
+
+def _card_warnings(reading: dict) -> dict:
+    """Keep the original refresh result when projecting a saved observation into a plan."""
+    return {"refresh_warnings": reading["refresh_warnings"]} if reading.get("refresh_warnings") else {}
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -227,7 +233,8 @@ async def plan_omnidex_rewards(uid: str | None = None, server: Region | None = N
         if subgroup_counts and latest.get("status") != "choose_role":
             return await omnidex_rewards.plan({}, {}, subgroup_counts, language)
         return latest
-    return await omnidex_rewards.plan(latest, journal().collection_card(latest), subgroup_counts, language)
+    rewards = await omnidex_rewards.plan(latest, journal().collection_card(latest), subgroup_counts, language)
+    return {**rewards, **_card_warnings(latest)}
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -355,7 +362,9 @@ async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None,
 @mcp.tool(annotations=READ_LOCAL)
 def get_observed_neighbors(uid: PlanetUid, server: Region) -> dict:
     """Read dated residents and their Planet Card favor levels when matched. Missing levels and daily gift state are unknown."""
-    return journal().observed_neighbors(uid, server)
+    book = journal()
+    return {**book.observed_neighbors(uid, server),
+            **refresh_warnings(book, planet_card=book.last_planet_card_at(uid, server))}
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
@@ -385,9 +394,10 @@ def plan_neighbor_round(uid: PlanetUid, server: Region, candidates: visits.Candi
     """Plan a round from names, roster or reports. Give since to skip visits. Use keep_order for a supplied route
     or lowest_favor_first for the lowest dated Card levels first, unknown last."""
     book = journal()
-    roster = book.observed_neighbors(uid, server) if candidates is None or lowest_favor_first else {}
-    return visits.plan(book.latest_visits(uid, server), roster, candidates, since, limit,
-                       keep_order=keep_order, lowest_favor_first=lowest_favor_first)
+    roster = get_observed_neighbors(uid, server) if candidates is None or lowest_favor_first else {}
+    route = visits.plan(book.latest_visits(uid, server), roster, candidates, since, limit,
+                        keep_order=keep_order, lowest_favor_first=lowest_favor_first)
+    return {**route, **_card_warnings(roster)}
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -408,8 +418,10 @@ async def plan_resident_birthdays(uid: PlanetUid, server: Region, starting: date
     """Find birthdays among residents on your dated Planet Card and choose gifts. Supply the calendar date shown
     in game and the number of dates to include, counting that date as the first. Check birthday events in game."""
     book = journal()
-    return await neighbors.birthdays(book.observed_neighbors(uid, server), book.ingredient_counts(uid, server),
-                                     starting, days, language, book.gift_times(uid, server))
+    roster = get_observed_neighbors(uid, server)
+    result = await neighbors.birthdays(roster, book.ingredient_counts(uid, server),
+                                       starting, days, language, book.gift_times(uid, server))
+    return {**result, **_card_warnings(roster)}
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -1010,6 +1022,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                                lowest_favor_first: bool = False) -> PrivatePlayPlan:
     """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, reward priority or
     seasonal invitation target. Give birthdays_on for the in-game birthday date.
+    Check reading_times for each saved section. For current decisions refresh the relevant source if needed.
     To price this planet's recorded crops, pass keep_in_bag
     with reserve quantities by catalogue ID, {} for all surplus, or crafts_before_sale with the planned crafts per recipe slug.
     Packed birthday gifts are set aside before allocating ingredients and pricing the remainder.
@@ -1156,10 +1169,15 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     include_gift_check(suggestions, bag_sale, shopping)
     birthday_visits = neighbors.birthday_moves(birthday_plan) if birthday_plan else []
     outing_plan = None
+    stamps = {}
     if len(roles) == 1:
         role = roles[0]
         card = book.collection_card(book.latest(**role) or {})
         suggestion = collection_suggestion(card, collection_focus)
+        if suggestion:
+            stamps["omnidex"] = card["observed_at"]
+        if roster.get("observed_at") and (visit_moves or birthday_plan or neighbor_round):
+            stamps["neighbors"] = roster["observed_at"]
         if creature_outing is not None:
             page = book.collection_entries(**role, state="wanted", category=None, limit=25,
                                            offset=creature_outing.offset, creatures_only=True, query=creature_outing.query)
@@ -1207,9 +1225,14 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     uses_market = (shopping is not None or sale is not None or (bag_sale or {}).get("sale") or comparison or watches
                    or any(move.get("source") == "Starmigo shop" for move in suggestions))
     has_market = any(view.get("observed_at") for view in (shop, board, seed_board))
+    if uses_market:
+        for key, view in (("shop", shop), ("crop_list", board), ("seed_list", seed_board)):
+            if stamp := view.get("observed_at"):
+                stamps[key] = stamp
     if len(roles) == 1:
         observed["planet_card"] = book.last_planet_card_at(**roles[0])
     return {"recommendations": suggestions, **goals, "session_settings": settings, "market_status": shop["status"],
+            **({"reading_times": stamps} if stamps else {}),
             **({"market_scope": MARKET_SCOPE} if uses_market and has_market else {}),
             **refresh_warnings(book, **observed),
             "suggest_task_search": suggest_tasks, "write_allowed": True,

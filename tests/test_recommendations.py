@@ -59,6 +59,25 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
                        "facts": {"profile": {"level": 8}}})
         self.assertNotIn("refresh_warnings", server.get_saved_planet())
 
+    async def test_followups_keep_failed_card_refresh_and_date_each_section(self):
+        role = {"uid": "42", "server": "test"}
+        book = server.journal()
+        common = {"role": role, "source": "HoYoLAB Planet Card"}
+        older, newer = "2026-01-02T10:00:00Z", "2026-01-03T10:00:00Z"
+        book.remember({**common, "observed_at": older, "facts": {
+            "omnidex": {"categories": [{"type_id": 2, "collected": 7, "total": 10}]}}})
+        book.remember({**common, "observed_at": newer, "facts": {"neighbors": {"entries": [{"name": "Vale"}]}}})
+        plan = await what_should_i_do_next()
+        self.assertEqual(plan["reading_times"], {"omnidex": older, "neighbors": newer})
+        self.assertNotIn("refresh_warnings", plan)
+        book.finish_refresh("planet_card", "sign_in_required")
+        for result in (get_collection_progress(**role), server.get_observed_neighbors(**role),
+                       server.plan_neighbor_round(**role), await what_should_i_do_next()):
+            self.assertEqual(result["refresh_warnings"]["planet_card"]["status"], "sign_in_required")
+        self.assertNotIn("refresh_warnings", server.plan_neighbor_round(**role, candidates=["Vale"]))
+        book.finish_refresh("planet_card", "refreshed")
+        self.assertNotIn("refresh_warnings", server.get_observed_neighbors(**role))
+
     def test_exact_goal_follows_renames_without_substituting_a_namesake(self):
         server.save_goal("garden", "Reading corner", 5, 6, bookmark="Choose a lamp")
         server.save_goal("orchard", "Reading corner", 1, 2, bookmark="Move a bench")

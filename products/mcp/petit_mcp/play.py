@@ -53,6 +53,11 @@ def observation_time(value: str, *, seconds: bool = False) -> str:
 def refresh_messages(report: dict) -> list[str]:
     """Explain why dates in a plan or comparison can lag behind play."""
     lines = []
+    labels = {"omnidex": "Omnidex", "neighbors": "Neighbors", "shop": "Shop",
+              "crop_list": "Crop board", "seed_list": "Seed board"}
+    for section, stamp in (report.get("reading_times") or {}).items():
+        if section in labels:
+            lines.append(f"{labels[section]} observed {observation_time(stamp)}")
     for source, warning in (report.get("refresh_warnings") or {}).items():
         label = "Market" if source == "market" else "Planet Card"
         saved = " | Saved " + plain(warning["observed_at"]) if warning.get("observed_at") else ""
@@ -2457,6 +2462,8 @@ def session_round(args: argparse.Namespace, birthdays: dict | None, *, gifts: bo
     role = roles[0]
     since = args.visits_since or datetime.now().astimezone()
     itinerary = plan_neighbor_round(**role, since=since, limit=100, lowest_favor_first=args.lowest_favor_first)
+    for message in refresh_messages(itinerary):
+        print(message)
     if itinerary["status"] == "no_named_candidates":
         print("No names to visit yet. Save a Planet Card with residents or record a visit by name.")
         return False

@@ -164,11 +164,15 @@ async def browser_specimen():
                     # A workspace may have a useful next step even before the first goal.
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
                         "recommendations": [], "action": "Choose a dish to cook.",
+                        "reading_times": {"shop": "2026-03-01T10:00:00Z", "seed_list": "2026-03-01T10:00:00Z",
+                                          "neighbors": "2026-02-25T10:00:00Z"},
                         "refresh_warnings": {"market": {"action": "Sign in again."}},
                         "birthday_plan": {"message": "Share a roster for this planet to check birthdays."}}})
                     await frame.get_by_role("heading", name="Choose a dish to cook.").wait_for()
                     assert "Share a roster" in await frame.locator("#first").inner_text()
                     assert "Market refresh failed. Sign in again." in await frame.locator("#first").inner_text()
+                    assert "Shop, Seed board observed " in await frame.locator("#first").inner_text()
+                    assert "Neighbors observed " in await frame.locator("#first").inner_text()
                     assert not await frame.locator("#planet-picker").is_visible()
                     await deliver(method="ui/notifications/tool-result", params={"structuredContent": {
                         "recommendations": [{"action": "Choose a shop for this bag."}],
