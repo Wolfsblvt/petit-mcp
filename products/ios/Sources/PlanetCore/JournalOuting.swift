@@ -101,17 +101,30 @@ public struct JournalOuting: Equatable, Sendable {
     }
 
     private static func uniquePlaces(_ pages: [MemoryPage]) -> [MemoryPage] {
-        var seen = Set<String>()
-        return pages.sorted { $0.date > $1.date }.filter { page in
-            guard page.allowsRecall, let name = page.place else { return false }
-            return seen.insert(name.lowercased()).inserted
+        var places: [MemoryPage] = []
+        var positions: [String: Int] = [:]
+        for page in pages.sorted(by: { $0.date > $1.date }) {
+            guard page.allowsRecall, let name = page.place?.lowercased() else { continue }
+            if let position = positions[name] {
+                if reasonWords(places[position]) == nil, reasonWords(page) != nil {
+                    // Keep the place in recent activity order, and link to the page that explains it.
+                    places[position] = page
+                }
+            } else {
+                positions[name] = places.count
+                places.append(page)
+            }
         }
+        return places
     }
 
     private static func rememberedReason(_ page: MemoryPage) -> String {
-        let reason = (page.correction ?? page.playerText).split(whereSeparator: \.isNewline).first
         return "From your journal · \(page.title.isEmpty ? (page.place ?? "Saved place") : page.title)"
-            + (reason.map { "\n" + String($0.prefix(180)) } ?? "")
+            + (reasonWords(page).map { "\n" + String($0.prefix(180)) } ?? "")
+    }
+
+    private static func reasonWords(_ page: MemoryPage) -> Substring? {
+        (page.correction ?? page.playerText).split(whereSeparator: \.isNewline).first
     }
 
     private static func invitation(_ hint: String, _ opening: String, _ optionalStep: String?, short: Bool) -> JournalOuting {

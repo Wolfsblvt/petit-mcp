@@ -70,6 +70,37 @@ final class MemoryBookTests: XCTestCase {
         XCTAssertTrue(recall.isEmpty)
     }
 
+    func testNewPhotoKeepsTheEarlierReasonForAnOutingAtTheSamePlace() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let earlier = Date(timeIntervalSince1970: 1_767_225_600)
+        let later = earlier.addingTimeInterval(86_400)
+        let story = try await book.save(id: UUID(), in: .personal, title: "First sunset",
+                                        playerText: "I moved the bench for the view.", happenedAt: earlier,
+                                        place: "River bench")
+        let photo = try await book.save(id: UUID(), in: .personal, title: "The following day",
+                                        pictures: [png], happenedAt: later, place: "River bench")
+        let pages = try await book.pages(in: .personal)
+        let route = JournalOuting.suggest(mood: .unwind, minutes: 12, pages: pages, plan: nil)
+        XCTAssertEqual(route.pageID, story.id)
+        XCTAssertTrue(route.reason?.contains("I moved the bench for the view.") == true)
+
+        try await book.revise(story, in: .personal, correction: "", allowsRecall: false)
+        let visible = try await book.pages(in: .personal)
+        let next = JournalOuting.suggest(mood: .unwind, minutes: 12, pages: visible, plan: nil)
+        XCTAssertEqual(next.pageID, photo.id)
+        XCTAssertFalse(next.reason?.contains("I moved the bench for the view.") == true)
+
+        try await book.revise(photo, in: .personal, correction: "", allowsRecall: true,
+                              firstWords: "Now that the lamp is fixed, I like this corner after dark.")
+        let updated = try await book.pages(in: .personal)
+        let revised = JournalOuting.suggest(mood: .unwind, minutes: 12, pages: updated, plan: nil)
+        XCTAssertEqual(revised.pageID, photo.id)
+        XCTAssertTrue(revised.reason?.contains("I like this corner after dark.") == true)
+    }
+
     func testOutingUsesThePlayersReasonAndKeepsPrivatePlacesOutOfHints() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
