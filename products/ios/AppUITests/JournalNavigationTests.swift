@@ -516,6 +516,9 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["I picked the river bench."].waitForExistence(timeout: 8))
         openJournalSheetRow("Keep a private journal copy", in: app)
         openJournalSheetRow("Open the saved invitation page", in: app)
+        XCTAssertTrue(app.staticTexts["Kept card"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertFalse(app.staticTexts["Me"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["page-first-words"].firstMatch.exists)
         openJournalSheetRow("Open traveling invitation", in: app)
         XCTAssertTrue(app.staticTexts["I picked the river bench."].waitForExistence(timeout: 8))
     }

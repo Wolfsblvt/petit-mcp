@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import XCTest
 @testable import PlanetCore
@@ -10,16 +11,62 @@ final class TravelingRecipeTests: XCTestCase {
         let reply = try original.replacing(1, with: "1 apple", title: "Apple evening", note: "The crisp one.")
         let book = MemoryBook(directory: directory.appendingPathComponent("original"))
         let page = try await book.save(id: UUID(), in: .personal, title: "Traveling recipe",
-                                       playerText: reply.readableCard, allowsRecall: false, travelingRecipe: reply)
-        let archive = try await book.backup(page, in: .personal)
+                                       allowsRecall: false, travelingRecipe: reply)
+        XCTAssertEqual(page.playerText, "")
+        let annotated = try await book.revise(page, in: .personal, correction: "", allowsRecall: false,
+                                              firstWords: "Try it after sundown.")
+        let originalPages = try await book.pages(in: .personal)
+        let album = try await book.album(in: .personal, name: "Evening", matching: originalPages, includePrivate: true)
+        let html = try XCTUnwrap(String(data: album, encoding: .utf8))
+        XCTAssertTrue(html.contains("Kept card"))
+        XCTAssertTrue(html.contains("Try it after sundown."))
+        let archive = try await book.backup(annotated, in: .personal)
         let restored = MemoryBook(directory: directory.appendingPathComponent("restored"))
         let preview = try await restored.preview(archive, in: .personal)
         try await restored.restore(preview, in: .personal)
         let pages = try await restored.pages(in: .personal)
         let visible = try await restored.recall("Apple evening", in: .personal)
         XCTAssertEqual(pages.first?.travelingRecipe, reply)
+        XCTAssertEqual(pages.first?.keptCardText, reply.readableCard)
+        XCTAssertEqual(pages.first?.playerText, "Try it after sundown.")
         XCTAssertEqual(pages.first?.allowsRecall, false)
         XCTAssertTrue(visible.isEmpty)
+    }
+
+    func testOlderBackupSeparatesCopiedCardWordsAndPreservesAnAuthoredNote() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = MemoryBook(directory: directory.appendingPathComponent("source"))
+        let book = MemoryBook(directory: directory.appendingPathComponent("restored"))
+        let recipe = try TravelingRecipe(title: "Night Orchard Bowl", ingredients: ["1 pear"], note: "")
+        let copied = try await source.save(id: UUID(), in: .personal, title: "Copied card",
+                                           allowsRecall: false, travelingRecipe: recipe)
+        let written = try await source.save(id: UUID(), in: .personal, title: "With a note",
+                                            playerText: "For the picnic.", allowsRecall: false, travelingRecipe: recipe)
+        let latest = try await source.pages(in: .personal)
+        let backup = try await source.backup(in: .personal, matching: latest)
+        var archive = try XCTUnwrap(JSONSerialization.jsonObject(with: backup) as? [String: Any])
+        let indexText = try XCTUnwrap(archive["index"] as? String)
+        let indexBytes = try XCTUnwrap(Data(base64Encoded: indexText))
+        var index = try XCTUnwrap(JSONSerialization.jsonObject(with: indexBytes) as? [String: Any])
+        var pages = try XCTUnwrap(index["pages"] as? [[String: Any]])
+        for position in pages.indices {
+            pages[position].removeValue(forKey: "keptCardText")
+            if pages[position]["title"] as? String == copied.title {
+                pages[position]["playerText"] = recipe.readableCard
+            }
+        }
+        index["pages"] = pages
+        let olderIndex = try JSONSerialization.data(withJSONObject: index)
+        archive["index"] = olderIndex.base64EncodedString()
+        archive["indexSHA256"] = SHA256.hash(data: olderIndex).map { String(format: "%02x", $0) }.joined()
+
+        let preview = try await book.preview(JSONSerialization.data(withJSONObject: archive), in: .personal)
+        try await book.restore(preview, in: .personal)
+        let restored = try await book.pages(in: .personal)
+        XCTAssertEqual(restored.first { $0.id == copied.id }?.playerText, "")
+        XCTAssertEqual(restored.first { $0.id == copied.id }?.keptCardText, recipe.readableCard)
+        XCTAssertEqual(restored.first { $0.id == written.id }?.playerText, "For the picnic.")
     }
 
     func testTwoFriendsCanSendDifferentVariationsAndChooseWhatHistoryTravels() throws {

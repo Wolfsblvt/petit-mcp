@@ -24,6 +24,8 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
     public fileprivate(set) var travelingRecipe: TravelingRecipe?
     public fileprivate(set) var travelingInvitation: TravelingInvitation?
     public fileprivate(set) var postcard: TravelingPostcard.Captions?
+    /// Words from the saved card, including when its pictures are removed later.
+    public fileprivate(set) var keptCardText: String?
     fileprivate var screenshotDraft: Bool?
     public var date: Date { happenedAt ?? recordedAt }
 
@@ -62,21 +64,33 @@ public struct MemoryPage: Codable, Equatable, Identifiable, Sendable {
     }
 
     public func wouldBeEmpty(removingPictures: Set<Int>, correction: String) -> Bool {
-        removingPictures.count == pictures.count && playerText.isEmpty && agentNote.isEmpty &&
+        removingPictures.count == pictures.count && playerText.isEmpty && agentNote.isEmpty && keptCardText == nil &&
         title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
         correction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     public func matches(_ phrase: String, voice: Voice) -> Bool {
         let player = [playerText, correction ?? ""]
-        if voice == .player && pictures.isEmpty && player.allSatisfy({ $0.isEmpty }) { return false }
+        if voice == .player && (pictures.isEmpty || keptCardText != nil) && player.allSatisfy({ $0.isEmpty }) { return false }
         if voice == .agent && agentNote.isEmpty { return false }
         var words = [title, place ?? ""] + (formerPlaceNames ?? [])
         if voice != .player { words.append(agentNote) }
         if voice != .agent { words += player }
+        if voice == .all, let keptCardText { words.append(keptCardText) }
         return phrase.split(whereSeparator: \.isWhitespace).allSatisfy { term in
             words.contains { $0.localizedStandardContains(String(term)) }
         }
+    }
+
+    fileprivate func restoringCardAttribution() -> Self {
+        guard keptCardText == nil,
+              let card = travelingRecipe?.readableCard ?? travelingInvitation?.readableCard ?? postcard?.readableCard
+        else { return self }
+        var page = self
+        page.keptCardText = card
+        // Earlier saves copied the full rendered card into the player's words.
+        if playerText == card.trimmingCharacters(in: .whitespacesAndNewlines) { page.playerText = "" }
+        return page
     }
 }
 
@@ -245,7 +259,8 @@ public actor MemoryBook {
                      travelingInvitation: TravelingInvitation? = nil, postcard: TravelingPostcard.Captions? = nil) throws -> MemoryPage {
         let words = playerText.trimmingCharacters(in: .whitespacesAndNewlines)
         let note = agentNote.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty || !note.isEmpty || !pictures.isEmpty else { throw Problem.empty }
+        let card = travelingRecipe?.readableCard ?? travelingInvitation?.readableCard ?? postcard?.readableCard
+        guard !words.isEmpty || !note.isEmpty || !pictures.isEmpty || card != nil else { throw Problem.empty }
         let (identifiers, originals) = try Self.preparePictures(pictures)
         let store = try open()
         var pages = try store.read(scope)
@@ -258,7 +273,7 @@ public actor MemoryBook {
                               formerPlaceNames: existing?.formerPlaceNames, referencePicture: existing?.referencePicture,
                               travelingRecipe: travelingRecipe ?? existing?.travelingRecipe,
                               travelingInvitation: travelingInvitation ?? existing?.travelingInvitation,
-                              postcard: postcard)
+                              postcard: postcard, keptCardText: card ?? existing?.keptCardText)
         if let existing {
             guard existing == page else { throw Problem.changed }
             return existing
@@ -271,7 +286,7 @@ public actor MemoryBook {
 
     public func savePostcard(_ card: TravelingPostcard, id: UUID, in scope: PlayGoalScope) throws -> MemoryPage {
         let pictures = [card.front.picture, card.reply?.picture].compactMap { $0 }
-        return try save(id: id, in: scope, title: "Traveling postcard", playerText: card.readableCard,
+        return try save(id: id, in: scope, title: "Traveling postcard",
                         pictures: pictures, allowsRecall: false, postcard: card.captions)
     }
 
@@ -646,7 +661,7 @@ public actor MemoryBook {
         private func readIndex(_ scope: PlayGoalScope, _ item: String) throws -> [MemoryPage] {
             guard let index = try row(scope, item) else { return [] }
             guard let bytes = index.value(forKey: "payload") as? Data else { throw Problem.damaged }
-            return try JSONDecoder().decode([MemoryPage].self, from: bytes)
+            return try JSONDecoder().decode([MemoryPage].self, from: bytes).map { $0.restoringCardAttribution() }
         }
 
         func picture(_ key: String, in scope: PlayGoalScope) throws -> Data {
@@ -801,19 +816,20 @@ extension MemoryBook {
         else { throw ArchiveProblem.damagedArchive }
         let index = try JSONDecoder().decode(Index.self, from: archive.index)
         guard index.role == scope.role else { throw ArchiveProblem.wrongBook }
-        guard !index.pages.isEmpty, Set(index.pages.map(\.id)).count == index.pages.count
+        let restoredPages = index.pages.map { $0.restoringCardAttribution() }
+        guard !restoredPages.isEmpty, Set(restoredPages.map(\.id)).count == restoredPages.count
         else { throw ArchiveProblem.damagedArchive }
-        for key in Set(index.pages.flatMap(\.pictures)) {
+        for key in Set(restoredPages.flatMap(\.pictures)) {
             guard let bytes = archive.pictures[key] else { throw ArchiveProblem.missingPicture }
             guard Self.digest(bytes) == key else { throw ArchiveProblem.damagedArchive }
             try Self.validateImage(bytes)
         }
         let reviewed = try pages(in: scope)
         let current = Dictionary(uniqueKeysWithValues: reviewed.map { ($0.id, $0) })
-        let additions = index.pages.filter { current[$0.id] == nil }
-        let conflicts = index.pages.filter { current[$0.id] != nil && current[$0.id] != $0 }
+        let additions = restoredPages.filter { current[$0.id] == nil }
+        let conflicts = restoredPages.filter { current[$0.id] != nil && current[$0.id] != $0 }
         let required = Set(additions.flatMap(\.pictures))
-        return RestorePreview(additions: additions, duplicates: index.pages.count - additions.count - conflicts.count,
+        return RestorePreview(additions: additions, duplicates: restoredPages.count - additions.count - conflicts.count,
                               conflicts: conflicts, scope: scope, reviewed: reviewed,
                               originals: archive.pictures.filter { required.contains($0.key) })
     }

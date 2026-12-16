@@ -47,6 +47,7 @@ enum JournalAlbum {
                 let bytes = try picture(key)
                 try appendPicture(bytes, number: index + 1, to: &document)
             }
+            if voice == .all, let card = page.keptCardText { appendWords(card, by: "Kept card", to: &document) }
             if voice != .agent { appendWords(page.playerText, by: "Me", to: &document) }
             if voice != .player { appendWords(page.agentNote, by: page.agentName ?? "Sprout", to: &document) }
             if voice != .agent { appendWords(page.correction ?? "", by: "My correction", to: &document) }

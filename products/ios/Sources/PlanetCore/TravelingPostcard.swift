@@ -28,15 +28,17 @@ public struct TravelingPostcard: Sendable {
     public struct Captions: Codable, Equatable, Sendable {
         public let front: String
         public let reply: String?
+
+        var readableCard: String {
+            let message = front.isEmpty ? "A postcard for you" : front
+            return message + (reply.map { "\n\nPicture reply" + ($0.isEmpty ? "" : "\n" + $0) } ?? "")
+        }
     }
 
     public let front: Side
     public let reply: Side?
     public var captions: Captions { Captions(front: front.caption, reply: reply?.caption) }
-    public var readableCard: String {
-        let front = self.front.caption.isEmpty ? "A postcard for you" : self.front.caption
-        return front + (reply.map { "\n\nPicture reply" + ($0.caption.isEmpty ? "" : "\n" + $0.caption) } ?? "")
-    }
+    public var readableCard: String { captions.readableCard }
 
     public init(image: CGImage, caption: String) throws {
         try self.init(front: Side(image: image, caption: caption), reply: nil)

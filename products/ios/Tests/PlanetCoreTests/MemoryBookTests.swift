@@ -38,10 +38,13 @@ final class MemoryBookTests: XCTestCase {
         let page = try await book.savePostcard(decoded, id: UUID(), in: .personal)
         XCTAssertEqual(page.pictures.count, 2)
         XCTAssertFalse(page.allowsRecall)
+        XCTAssertEqual(page.playerText, "")
+        XCTAssertFalse(page.matches("", voice: .player))
         let reopened = try await MemoryBook(directory: directory).openPostcard(on: page, in: .personal)
         XCTAssertEqual(reopened.captions, paired.captions)
         let edited = try await book.revise(page, in: .personal, correction: "", allowsRecall: false, removingPictures: [1])
         XCTAssertNil(edited.postcard)
+        XCTAssertEqual(edited.keptCardText, paired.readableCard)
     }
 
     func testTravelingInvitationSharesOnlyItsChosenTextAndReopensFromAPrivatePage() async throws {
@@ -57,10 +60,12 @@ final class MemoryBookTests: XCTestCase {
         XCTAssertThrowsError(try TravelingInvitation(file: Data(#"{"format":"planet-journal-traveling-recipe-1"}"#.utf8)))
 
         let page = try await book.save(id: UUID(), in: .personal, title: returned.title,
-                                       playerText: returned.readableCard, allowsRecall: false, travelingInvitation: returned)
+                                       allowsRecall: false, travelingInvitation: returned)
         let reopened = MemoryBook(directory: directory)
         let pages = try await reopened.pages(in: .personal)
         XCTAssertEqual(pages.first { $0.id == page.id }?.travelingInvitation, returned)
+        XCTAssertTrue(page.matches("quiet spot", voice: .all))
+        XCTAssertFalse(page.matches("quiet spot", voice: .player))
         let recall = try await reopened.recall("bookshop", in: .personal)
         XCTAssertTrue(recall.isEmpty)
     }

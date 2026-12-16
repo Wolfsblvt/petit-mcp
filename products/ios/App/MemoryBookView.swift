@@ -603,6 +603,10 @@ private struct PageContent: View {
                     if marked { Text("Will be removed when you save changes.").font(.caption) }
                 }
             }
+            if voice == .all, let card = page.keptCardText {
+                Text("Kept card").font(.caption.bold()).foregroundStyle(.secondary)
+                Text(card)
+            }
             if voice != .agent && !page.playerText.isEmpty {
                 Text("Me").font(.caption.bold()).foregroundStyle(.secondary)
                 Text(page.playerText)
@@ -1745,7 +1749,8 @@ struct ReviewMemoryPage: View {
                 }
                 if page.playerText.isEmpty {
                     ScreenshotNoteSuggestion(note: suggestedNote, words: $firstWords)
-                    TextField("My side of the story", text: $firstWords, axis: .vertical)
+                    TextField(page.keptCardText == nil ? "My side of the story" : "My note about this card",
+                              text: $firstWords, axis: .vertical)
                         .accessibilityIdentifier("page-first-words")
                 }
                 DatePicker("When", selection: Binding(get: { moment ?? page.date }, set: { moment = $0 }))
@@ -2195,6 +2200,7 @@ private struct PictureReunion: View {
     private func caption(_ item: MemoryPage) -> String {
         """
         Page dated \(item.date.formatted()) · \(item.title)
+        Kept card: \(item.keptCardText ?? "")
         Player words: \(item.playerText)
         Earlier assistant note: \(item.agentNote)
         Player correction: \(item.correction ?? "")

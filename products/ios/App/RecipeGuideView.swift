@@ -373,7 +373,7 @@ private struct TravelingRecipeShare: View {
             defer { savingPage = false }
             do {
                 _ = try await MemoryBook.device.save(id: pageID, in: scope, title: "Traveling recipe",
-                    playerText: selection.readableCard, allowsRecall: false, travelingRecipe: selection)
+                    allowsRecall: false, travelingRecipe: selection)
                 kept = true
             } catch { feedback = "Couldn’t keep this recipe. Try saving again." }
         }

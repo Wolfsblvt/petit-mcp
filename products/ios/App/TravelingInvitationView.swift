@@ -196,7 +196,7 @@ private struct InvitationShare: View {
             defer { saving = false }
             do {
                 saved = try await MemoryBook.device.save(id: pageID, in: scope, title: chosen.title,
-                    playerText: chosen.readableCard, allowsRecall: false, travelingInvitation: chosen)
+                    allowsRecall: false, travelingInvitation: chosen)
                 message = "Saved a private journal page."
             } catch { message = "Couldn’t save this invitation to the journal." }
         }
