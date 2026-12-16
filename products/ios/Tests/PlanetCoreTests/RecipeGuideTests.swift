@@ -743,6 +743,15 @@ final class RecipeGuideTests: XCTestCase {
         try await journal.undoScreenshot(update)
         let restored = try await journal.read(scope)
         XCTAssertEqual(restored.recordedIngredients, learned.recordedIngredients)
+        let stack = try XCTUnwrap(restored.recordedIngredients.first)
+        let cleared = try await journal.forgetBackpackIcon(stack, in: scope)
+        let savedCount = try XCTUnwrap(cleared.recordedIngredients.first)
+        XCTAssertNil(savedCount.iconSample)
+        XCTAssertEqual(savedCount.quantity, stack.quantity)
+        XCTAssertEqual(savedCount.observedAt, stack.observedAt)
+        XCTAssertEqual(savedCount.origin, stack.origin)
+        let unlearned = try await journal.applySlots([visible], takenAt: old.addingTimeInterval(120), in: scope)
+        XCTAssertNil(unlearned)
     }
 
     func testSharedBagReassignsFlexibleFruitBeforePricingTheSurplus() async throws {

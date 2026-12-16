@@ -911,6 +911,26 @@ public actor PlayGoalJournal {
         }
     }
 
+    /// Remove the match for future screenshots while keeping the recorded count.
+    public func forgetBackpackIcon(_ stack: BagCrop, in scope: PlayGoalScope) throws -> PlayGoals {
+        guard stack.iconSample != nil else { throw InputError.changedPlan }
+        return try update(scope) { plan in
+            var cleared = stack
+            cleared.iconSample = nil
+            if let index = plan.cropBag.firstIndex(of: stack) {
+                var crops = plan.cropBag
+                crops[index] = cleared
+                plan.reportedCrops = crops
+            } else if let index = plan.ingredientBag.firstIndex(of: stack) {
+                var ingredients = plan.ingredientBag
+                ingredients[index] = cleared
+                plan.reportedIngredients = ingredients
+            } else {
+                throw InputError.changedPlan
+            }
+        }
+    }
+
     public struct ScreenshotUpdate: Sendable {
         fileprivate let scope: PlayGoalScope
         fileprivate let before: [BagCrop]

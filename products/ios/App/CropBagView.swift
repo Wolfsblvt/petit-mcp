@@ -55,6 +55,7 @@ struct CropBagView: View {
                             }
                         }
                         .accessibilityIdentifier("bag-crop-\(crop.itemID)")
+                        .swipeActions(allowsFullSwipe: false) { forgetIconAction(crop) }
                         if scope.role != nil, let first = uses.first {
                             let label = uses.count == 1 ? "Check \(crop.label) for \(first.title)"
                                 : "Check \(crop.label) for \(uses.count) goals"
@@ -81,7 +82,7 @@ struct CropBagView: View {
                                 }
                                 Text("\(stack.itemID) · \(stack.sourceLabel) · \(stack.observedAt.formatted())")
                                     .font(.caption).foregroundStyle(.secondary)
-                            }
+                            }.swipeActions(allowsFullSwipe: false) { forgetIconAction(stack) }
                         }
                     }
                 }
@@ -98,6 +99,7 @@ struct CropBagView: View {
                                         catch { self.error = "Couldn’t remove this count. Reopen the bag to check it." }
                                     }
                                 }
+                                forgetIconAction(stack)
                             }
                         }
                     }
@@ -137,6 +139,17 @@ struct CropBagView: View {
                     guard let count = Int(value.units) else { throw PlayGoalJournal.InputError.invalidBagCount }
                     plan = try await journal.recordCrop(itemID: value.itemID, name: value.name, quantity: count,
                                                         in: scope, screenshotTakenAt: value.screenshotTakenAt)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func forgetIconAction(_ stack: BagCrop) -> some View {
+        if stack.iconSample != nil {
+            Button("Forget icon") {
+                Task {
+                    do { self.plan = try await journal.forgetBackpackIcon(stack, in: scope) }
+                    catch { self.error = "Couldn’t remove the icon match. Reopen the bag to check the latest count." }
                 }
             }
         }
