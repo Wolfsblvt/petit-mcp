@@ -21,6 +21,7 @@ public struct LocalPlanetSession: Sendable {
     private static let outingQueryKey = "planet-journal/outing-query"
     private static let goalKey = "planet-journal/goal"
     private static let pageKey = "planet-journal/pages"
+    private static let sightingKey = "planet-journal/sighting"
     private static let priceChangeKey = "planet-journal/price-change-unix"
 
     private static func replyMetadata(_ category: String? = nil, wanted: CollectionNote.Category? = nil,
@@ -351,6 +352,7 @@ public struct LocalPlanetSession: Sendable {
         var goal: GoalLink?
         var matchingBag: BagLink?
         var pageIDs: [UUID] = []
+        var savedSighting: CreatureGuide.Sighting?
         var observations: [ReadingEvidence] = []
         if name == "latest_planet_reading", let latest = readings.first {
             observations.append(ReadingEvidence(earlier: nil, latest: latest))
@@ -360,10 +362,13 @@ public struct LocalPlanetSession: Sendable {
         }
         for case .text(let text, _, let metadata) in result.content {
             lines.append(text)
-            if name == "search_journal_pages", case .array(let ids) = metadata?[Self.pageKey] {
+            if case .array(let ids) = metadata?[Self.pageKey] {
                 for case .string(let value) in ids {
                     if let id = UUID(uuidString: value) { pageIDs.append(id) }
                 }
+            }
+            if case .string(let value) = metadata?[Self.sightingKey] {
+                savedSighting = try JSONDecoder().decode(CreatureGuide.Sighting.self, from: Data(value.utf8))
             }
             if let value = metadata?[Self.goalKey] {
                 if case .array(let entries) = value {
@@ -400,7 +405,7 @@ public struct LocalPlanetSession: Sendable {
                 outing = CreatureOutingSelection(query: query, conditions: .init())
             }
         }
-        let sighting = name == CreatureOutingTool.sighting.name ? try CreatureOutingTool.clues(arguments ?? [:]) : nil
+        let sighting = name == CreatureOutingTool.sighting.name ? try CreatureOutingTool.clues(arguments ?? [:]) : savedSighting
         let check = try nextPriceChange.map { date in
             var inputs = arguments ?? [:]
             // Reprice a saved recipe without repeating an optional online gathering search.
@@ -662,7 +667,12 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == JournalOutingTool.tool.name, let memories {
                 let result = try await JournalOutingTool.suggest(request.arguments ?? [:], in: scope, memories: memories, goals: goals)
-                let metadata = result.pageID.map { Metadata(additionalFields: [Self.pageKey: .array([.string($0.uuidString)])]) }
+                var fields: [String: Value] = [:]
+                if let id = result.pageID { fields[Self.pageKey] = .array([.string(id.uuidString)]) }
+                if let sighting = result.sighting {
+                    fields[Self.sightingKey] = .string(String(decoding: try JSONEncoder().encode(sighting), as: UTF8.self))
+                }
+                let metadata = fields.isEmpty ? nil : Metadata(additionalFields: fields)
                 return .init(content: [.text(text: result.text, annotations: nil, _meta: metadata)])
             }
             if request.name == "get_saved_web_check_in", let checkIn {

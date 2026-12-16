@@ -22,6 +22,7 @@ public struct JournalOuting: Equatable, Sendable {
     public let optionalStep: String?
     public let reason: String?
     public let pageID: UUID?
+    public private(set) var sighting: CreatureGuide.Sighting? = nil
 
     /// Rotate through distinct invitations for the same mood without changing the saved journal.
     public static func suggest(mood: Mood, minutes: Int, pages: [MemoryPage], plan: PlayGoals?,
@@ -31,7 +32,9 @@ public struct JournalOuting: Equatable, Sendable {
         let choice = mood == .surprise ? options[turn % options.count] : mood
         let round = mood == .surprise ? turn / options.count : turn
         let places = uniquePlaces(pages)
-        let clues = plan?.goals.filter { $0.isOpen && ($0.sighting != nil || !$0.sightingReports.isEmpty) } ?? []
+        let clues = plan?.goals.filter { goal in
+            goal.isOpen && goal.identifiedCreature == nil && (goal.sighting != nil || !goal.sightingReports.isEmpty)
+        } ?? []
         let short = minutes <= 5
 
         switch choice {
@@ -59,7 +62,8 @@ public struct JournalOuting: Equatable, Sendable {
                 return JournalOuting(hint: "An old sighting could use a second look.",
                                      opening: "Look where you remember “\(goal.title)”.",
                                      optionalStep: short ? nil : "See whether anything about the spot or conditions feels different this time.",
-                                     reason: sighting.map { "Your saved clue · " + $0.clues }, pageID: nil)
+                                     reason: sighting.map { "Your saved clue · " + $0.clues }, pageID: nil,
+                                     sighting: sighting)
             }
             return round % 2 == 0
                 ? invitation("See what’s moving near a place you tend to pass.",

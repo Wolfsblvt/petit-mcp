@@ -2849,9 +2849,16 @@ final class JournalNavigationTests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["What should I do first?"].waitForExistence(timeout: 45), app.debugDescription)
         openJournalRow("Take me somewhere", in: app)
+        app.buttons["Set a different time"].tap()
+        let minutes = app.alerts["Minutes for this outing"].textFields["Minutes"]
+        XCTAssertTrue(minutes.waitForExistence(timeout: 8), app.debugDescription)
+        minutes.tap()
+        minutes.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2) + "3")
+        app.buttons["Use minutes"].tap()
         let hint = app.buttons["Give me a hint"]
         XCTAssertTrue(hint.waitForExistence(timeout: 8), app.debugDescription)
         hint.tap()
+        XCTAssertTrue(app.staticTexts["A hint for 3 minutes"].waitForExistence(timeout: 8))
         let route = app.buttons["Show the outing"]
         XCTAssertTrue(route.waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertFalse(app.buttons["Keep a memory"].exists)

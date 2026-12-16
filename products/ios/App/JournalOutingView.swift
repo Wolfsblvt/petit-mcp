@@ -8,6 +8,8 @@ struct JournalOutingView: View {
     @State private var planet: FirstMoveView.Planet?
     @State private var mood: JournalOuting.Mood = .unwind
     @State private var minutes = 15
+    @State private var customMinutes = ""
+    @State private var editingMinutes = false
     @State private var context: Context?
     @State private var failed = false
     @State private var retry = 0
@@ -61,8 +63,13 @@ struct JournalOutingView: View {
                 }
                 Picker("Time to spend", selection: $minutes) {
                     ForEach([5, 15, 30], id: \.self) { Text("\($0) min").tag($0) }
+                    if ![5, 15, 30].contains(minutes) { Text("\(minutes) min").tag(minutes) }
                 }
                 .pickerStyle(.segmented)
+                Button("Set a different time") {
+                    customMinutes = String(minutes)
+                    editingMinutes = true
+                }
                 if let context {
                     if context.incomplete {
                         Text("Some saved details couldn’t be read. You can still take an outing.")
@@ -90,6 +97,14 @@ struct JournalOutingView: View {
             .frame(maxWidth: .infinity)
         }
         .navigationTitle("Take me somewhere")
+        .alert("Minutes for this outing", isPresented: $editingMinutes) {
+            TextField("Minutes", text: $customMinutes).keyboardType(.numberPad)
+            Button("Cancel", role: .cancel) {}
+            Button("Use minutes") {
+                if let value = Int(customMinutes), value > 0 { minutes = value }
+            }
+            .disabled(Int(customMinutes).map { $0 <= 0 } ?? true)
+        }
         .onChange(of: planet) { _ in
             context = nil
             reset()
@@ -127,6 +142,9 @@ struct JournalOutingView: View {
                 Text(outing.opening).fontWeight(.medium)
                 if let step = outing.optionalStep { Text(step) }
                 if let reason = outing.reason { Text(reason).font(.footnote).foregroundStyle(.secondary) }
+                if let sighting = outing.sighting {
+                    SavedSightingLink(sighting: sighting, scope: context.scope, sample: false)
+                }
                 if let page = context.pages.first(where: { $0.id == outing.pageID }) {
                     NavigationLink("Open the journal page") {
                         ReviewMemoryPage(scope: context.scope, page: page)

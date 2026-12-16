@@ -6,7 +6,9 @@ Start with a sample planet or plan a few minutes on your own. The journal works 
 
 ## Take a little outing
 
-Open **Take me somewhere**, choose how you feel and how much time you have, then tap **Give me a hint**. **Show the outing** reveals what to try and why a saved place or clue came up. **Try another idea** keeps the mood and time. You can start from the hint alone, keep a memory afterward, or end the outing whenever you like. This works offline, including with an empty journal. Private pages stay out of automatic suggestions.
+Open **Take me somewhere**, choose how you feel and how much time you have, then tap **Give me a hint**. Use **Set a different time** when the presets don’t fit. **Show the outing** reveals what to try and why a saved place or clue came up. From a revealed creature outing, **Check saved clues** opens the guide with the original conditions. You can try different conditions there without editing your report.
+
+**Try another idea** keeps the mood and time. You can start from the hint alone, keep a memory afterward, or end the outing whenever you like. This works offline, including with an empty journal. Private pages stay out of automatic suggestions.
 
 In chat with journal access, try “I have fifteen minutes and want to unwind. Give me a hint.” Ask Sprout to show the outing when you want the details.
 

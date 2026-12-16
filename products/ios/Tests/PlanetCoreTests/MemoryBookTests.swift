@@ -26,7 +26,11 @@ final class MemoryBookTests: XCTestCase {
         XCTAssertNotNil(detour.optionalStep)
         XCTAssertFalse(detour.opening.contains("Hidden hollow"))
 
-        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), memories: book)
+        let goals = PlayGoalJournal()
+        let sighting = CreatureGuide.Sighting(habitat: "InlandRiver", shadow: .small,
+                                              conditions: .init(weather: .rain, hour: 22))
+        try await goals.save(sighting.goal(), in: .personal)
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: goals, memories: book)
         let tools = try await session.catalogue()
         let hint = try await tools.reply("suggest_journal_outing", argumentsJSON: #"{"mood":"unwind","minutes":5}"#)
         XCTAssertTrue(hint.pageIDs.isEmpty)
@@ -36,6 +40,13 @@ final class MemoryBookTests: XCTestCase {
         XCTAssertEqual(reveal.pageIDs, [bench.id])
         XCTAssertTrue(reveal.text.contains("River bench"))
         XCTAssertFalse(reveal.text.contains("Hidden hollow"))
+        let clueHint = try await tools.reply("suggest_journal_outing", argumentsJSON: #"{"mood":"discover","minutes":3}"#)
+        XCTAssertNil(clueHint.sighting)
+        XCTAssertFalse(clueHint.text.contains(sighting.clues))
+        let clue = try await tools.reply("suggest_journal_outing",
+                                        argumentsJSON: #"{"mood":"discover","minutes":3,"reveal_outing":true}"#)
+        XCTAssertEqual(clue.sighting, sighting)
+        XCTAssertTrue(clue.pageIDs.isEmpty)
         await session.close()
     }
 
