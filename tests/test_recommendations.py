@@ -44,12 +44,14 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         saved = server.get_saved_planet()
         self.assertEqual(saved["facts"]["profile"]["level"], 7)
         self.assertIn("HoYoLAB", saved["refresh_warnings"]["planet_card"]["action"])
+        self.assertIn("petit-connect --planet-card --state-dir", saved["refresh_warnings"]["planet_card"]["action"])
         for result in (server.get_market_observation(), find_shop_stock("pepper"),
                        find_crop_buyers("Test crop"), server.plan_harvest_sale([HarvestStack(crop="14", quantity=2)])):
             self.assertIn("no planet ID", result["market_scope"])
             warning = result["refresh_warnings"]["market"]
             self.assertEqual(warning["status"], "sign_in_required")
             self.assertIn("Starmigo", warning["action"])
+            self.assertIn("petit-connect --state-dir", warning["action"])
         visit = await what_should_i_do_next()
         self.assertEqual(set(visit["refresh_warnings"]), {"planet_card", "market"})
         book.finish_refresh("market", "refreshed")

@@ -24,10 +24,12 @@ class CollectorBrowserError(RuntimeError):
         super().__init__(action)
 
 
-CARD_LOGIN_ACTION = ("HoYoLAB showed Log In on the Planet Card. Reopen the dedicated Planet Card "
-                     "on the collector, sign in and choose your role. Keep using dated readings until then.")
-MARKET_LOGIN_ACTION = ("Starmigo showed its guest login screen. Reopen the dedicated market on the collector "
-                       "and sign in. Refresh the shop and both boards before relying on current listings.")
+CARD_LOGIN_ACTION = ("HoYoLAB showed Log In on the Planet Card. On the collector, use its reconnect launcher "
+                     "or run petit-connect --planet-card --state-dir PATH with its existing private state directory. "
+                     "Sign in and choose your role. Keep using dated readings until then.")
+MARKET_LOGIN_ACTION = ("Starmigo showed its guest login screen. On the collector, use its reconnect launcher "
+                       "or run petit-connect --state-dir PATH with its existing private state directory. Sign in, then "
+                       "refresh the shop and both boards before relying on current listings.")
 
 
 def save(path: Path, payload: dict) -> None:
