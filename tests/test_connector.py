@@ -52,6 +52,31 @@ class MarketTests(unittest.TestCase):
 
 
 class RefreshTests(unittest.IsolatedAsyncioTestCase):
+    async def test_local_card_refresh_names_the_updated_role_and_requires_a_new_read(self):
+        with tempfile.TemporaryDirectory() as root, patch("petit_mcp.server.private_dir", return_value=Path(root)):
+            book = Journal(Path(root) / "companion.sqlite3")
+            garden = {"server": "test", "uid": "42"}
+            hill = {"server": "test", "uid": "43"}
+            facts = {"profile": {"level": 1}, "omnidex": {"score": 10}}
+            for role in (garden, hill):
+                book.remember({"role": role, "source": "HoYoLAB Planet Card", "facts": facts,
+                               "observed_at": "2026-03-01T10:00:00Z"})
+
+            async def visit(directory, channel, source):
+                book.remember({"role": garden, "source": "HoYoLAB Planet Card", "facts": facts,
+                               "observed_at": "2026-03-02T10:00:00Z"})
+                return {"source": source, "status": "refreshed"}
+
+            with patch("petit_mcp.connect.refresh_once", side_effect=visit):
+                ready = await refresh_player_data("planet_card")
+                self.assertEqual(ready["status"], "refreshed")
+                self.assertEqual(ready["updated"], ["test/42"])
+                self.assertEqual(ready["readings_to_open"], [{"tool": "get_saved_planet", "arguments": garden}])
+                unchanged = await refresh_player_data("planet_card")
+                self.assertEqual(unchanged["status"], "refresh_unconfirmed")
+                self.assertEqual(unchanged["updated"], [])
+                self.assertNotIn("readings_to_open", unchanged)
+
     async def test_local_market_checks_saved_views_before_promising_a_complete_refresh(self):
         with tempfile.TemporaryDirectory() as root, patch("petit_mcp.server.private_dir", return_value=Path(root)):
             path = Path(root)
