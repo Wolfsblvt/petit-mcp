@@ -66,6 +66,39 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Write a page"].waitForExistence(timeout: 8))
     }
 
+    func testResumeScreenshotNoteAfterRelaunch() {
+        let app = XCUIApplication()
+        app.launchArguments += ["-ImportScreenshot"]
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        app.buttons["Add screenshots"].firstMatch.tap()
+        app.buttons["Use sample screenshot"].tap()
+        let input = app.descendants(matching: .any)["screenshot-words"].firstMatch
+        guard input.waitForExistence(timeout: 30) else { return XCTFail(app.debugDescription) }
+        XCTAssertFalse(app.staticTexts["screenshot-draft-saved"].exists)
+        for _ in 0..<4 where !input.isHittable { app.swipeUp() }
+        let words = "Garden " + String(UUID().uuidString.prefix(6))
+        input.tap()
+        input.typeText(words)
+        guard app.staticTexts["screenshot-draft-saved"].waitForExistence(timeout: 12) else {
+            return XCTFail(app.debugDescription)
+        }
+        app.terminate()
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        let resume = app.buttons["Resume"].firstMatch
+        guard resume.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        resume.tap()
+        let recovered = app.descendants(matching: .any)["memory-words"].firstMatch
+        XCTAssertTrue(recovered.waitForExistence(timeout: 10))
+        XCTAssertEqual(recovered.value as? String, words)
+        XCTAssertTrue(app.images["Selected picture 1"].waitForExistence(timeout: 10), app.debugDescription)
+        let save = app.buttons["Save page"]
+        for _ in 0..<4 where !save.isHittable { app.swipeUp() }
+        save.tap()
+        XCTAssertTrue(app.buttons["Save changes"].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
     func testResumeUnfinishedJournalPageAfterRelaunch() {
         let app = XCUIApplication()
         app.launch()

@@ -55,6 +55,7 @@ jobs:
               -only-testing:JournalUITests/JournalNavigationTests/testFindScreenshotByVisibleTextAndOpenOriginal
               -only-testing:JournalUITests/JournalNavigationTests/testQuietJournalStaysQuietAfterRelaunch
               -only-testing:JournalUITests/JournalNavigationTests/testResumeUnfinishedJournalPageAfterRelaunch
+              -only-testing:JournalUITests/JournalNavigationTests/testResumeScreenshotNoteAfterRelaunch
               -only-testing:JournalUITests/JournalNavigationTests/testWritePersonalPageAndReadItAfterRelaunch
             )
           fi

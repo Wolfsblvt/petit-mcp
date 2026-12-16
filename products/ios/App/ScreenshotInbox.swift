@@ -103,6 +103,7 @@ private struct ScreenshotInbox: View {
     @State private var processing = false
     @State private var reviewOnly = false
     @State private var reviewing = false
+    @State private var writing = false
 
     private var total: Int { shared?.pictures.count ?? (photos.isEmpty ? drops.count : photos.count) }
     var body: some View {
@@ -142,7 +143,7 @@ private struct ScreenshotInbox: View {
                         return !items.isEmpty
                     }
                 } else if let selected {
-                    ScreenshotCard(item: items[selected], name: name, busy: $reviewing,
+                    ScreenshotCard(item: items[selected], name: name, busy: $reviewing, writing: $writing,
                                    done: total == 1 ? "Done" : "Back to batch") {
                         if total == 1 { dismiss() } else { self.selected = nil }
                     }.id(selected)
@@ -153,9 +154,9 @@ private struct ScreenshotInbox: View {
             .navigationTitle(total > 1 ? (selected.map { "Picture \($0 + 1) of \(total)" } ?? "Screenshots") : "Add screenshots")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) {
-                Button("Close") { dismiss() }.disabled(reviewing || processing)
+                Button("Close") { dismiss() }.disabled(reviewing || processing || writing)
             } }
-            .interactiveDismissDisabled(reviewing || processing)
+            .interactiveDismissDisabled(reviewing || processing || writing)
             .task(id: total) {
                 guard total > 0, items.isEmpty else { return }
                 await process()
@@ -180,7 +181,7 @@ private struct ScreenshotInbox: View {
                 if !processing && items.count > 1 {
                     Toggle("Hide saved pages", isOn: $reviewOnly)
                 }
-                Text("Open a picture to check details or undo. Closing keeps saved pages and counts only.")
+                Text("Open a picture to check details or undo. Find drafts in this journal under Unfinished.")
                     .font(.footnote).foregroundStyle(.secondary)
             } header: { Text(name) }
             ForEach(items.indices, id: \.self) { i in
@@ -228,7 +229,8 @@ private struct ScreenshotRow: View {
                 } else if item.needsTime { Text("Check capture time") }
                 else if item.reviewed { Text("Counts saved") }
                 else if item.saved == nil && item.problem == nil {
-                    Text(item.words.isEmpty ? "Review" : "Unsaved note")
+                    if item.draftFailed { Text("Note not saved").foregroundStyle(.red) }
+                    else { Text(item.draft == nil ? "Review" : "Draft in journal") }
                 }
             }.font(.subheadline)
         }
@@ -259,6 +261,8 @@ private final class ScreenshotItem: ObservableObject {
     @Published var problem: String?
     @Published var status: String?
     @Published var saved: MemoryPage?
+    @Published var draft: MemoryPage?
+    @Published var draftFailed = false
     @Published var applied: PlayGoalJournal.ScreenshotUpdate?
     @Published var bag: [BagCrop] = []
     @Published var named: [BagCrop] = []
@@ -267,6 +271,40 @@ private final class ScreenshotItem: ObservableObject {
     @Published var shop: HomeShopReading?
     @Published var reviewed = false
     @Published var needsTime = false
+
+    struct Edits: Equatable {
+        let title: String
+        let words: String
+        let time: Date
+        let privatePage: Bool
+    }
+
+    var edits: Edits {
+        Edits(title: subject == .memory ? "" : subject.rawValue + " · Screenshot",
+              words: words, time: time, privatePage: privatePage)
+    }
+
+    var draftIsCurrent: Bool {
+        guard let draft else { return false }
+        let current = edits
+        return draft.title == current.title && draft.playerText == current.words &&
+            draft.happenedAt == current.time && draft.allowsRecall == !current.privatePage
+    }
+
+    /// Only writing a note starts recovery. A bag review alone leaves no new picture in the book.
+    func checkpoint(_ bytes: Data) async throws {
+        let current = edits
+        if current.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if let draft {
+                try await MemoryBook.device.discardDraft(draft, in: scope)
+                self.draft = nil
+            }
+        } else if !draftIsCurrent {
+            draft = try await MemoryBook.device.keepDraft(id: draft?.id ?? UUID(), replacing: draft, in: scope,
+                title: current.title, playerText: current.words, pictures: draft == nil ? [bytes] : nil,
+                happenedAt: current.time, allowsRecall: !current.privatePage)
+        }
+    }
 
     func original() async throws -> Data {
         if let singlePicture { return singlePicture }
@@ -382,6 +420,8 @@ private struct ScreenshotCard: View {
     let name: String
     @State private var editing: MemoryPage?
     @Binding var busy: Bool
+    @Binding var writing: Bool
+    @State private var writer: Task<Void, Never>?
     let done: String
     let advance: () -> Void
     @State private var data: Data?
@@ -422,7 +462,7 @@ private struct ScreenshotCard: View {
                 if busy { ProgressView("Working on this device…") }
                 if let problem = item.problem { Text(problem).foregroundStyle(.red) }
                 if !busy {
-                    Button(done, action: advance)
+                    Button(done, action: advance).disabled(writing)
                 }
             }.padding().frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -498,6 +538,15 @@ private struct ScreenshotCard: View {
         }
         TextField(item.subject == .memory ? "What do you want to remember?" : "What does this show?",
                   text: $item.words, axis: .vertical).textFieldStyle(.roundedBorder)
+            .accessibilityIdentifier("screenshot-words")
+            .onChange(of: item.edits) { _, _ in keepDraft(data) }
+        if item.draftFailed {
+            Text("Draft not saved. Try again before closing or you could lose your changes.").foregroundStyle(.red)
+            Button("Retry draft") { keepDraft(data) }
+        } else if item.draftIsCurrent && !writing {
+            Text("Draft saved in Unfinished · Only on this device").font(.footnote)
+                .accessibilityIdentifier("screenshot-draft-saved")
+        }
         if let text = item.text, !text.snippets.isEmpty {
             Text("Tap a line to keep it in your note").font(.caption)
             ScrollView(.horizontal, showsIndicators: false) {
@@ -517,14 +566,41 @@ private struct ScreenshotCard: View {
             .accessibilityIdentifier("save-screenshot")
     }
 
+    private func keepDraft(_ bytes: Data) {
+        guard !writing, !busy else { return }
+        writing = true
+        writer = Task { @MainActor in
+            defer { writing = false; writer = nil }
+            // Fold keystrokes that arrived during a write into the next snapshot.
+            while true {
+                let edits = item.edits
+                do {
+                    try await item.checkpoint(bytes)
+                    item.draftFailed = false
+                } catch {
+                    item.draftFailed = true
+                    return
+                }
+                if item.edits == edits { return }
+            }
+        }
+    }
+
     private func save(_ bytes: Data) {
         busy = true
         Task {
             defer { busy = false }
+            await writer?.value
             do {
-                item.saved = try await MemoryBook.device.save(id: UUID(), in: scope,
-                    title: item.subject == .memory ? "" : item.subject.rawValue + " · Screenshot",
-                    playerText: item.words, pictures: [bytes], happenedAt: item.time, allowsRecall: !item.privatePage)
+                try await item.checkpoint(bytes)
+                if let draft = item.draft {
+                    item.saved = try await MemoryBook.device.finishDraft(draft, in: scope)
+                    item.draft = nil
+                } else {
+                    item.saved = try await MemoryBook.device.save(id: UUID(), in: scope, title: item.edits.title,
+                        playerText: item.words, pictures: [bytes], happenedAt: item.time, allowsRecall: !item.privatePage)
+                }
+                item.draftFailed = false
                 item.problem = nil
             } catch { item.problem = "Couldn’t save the page. Check space on this device and try again." }
         }
