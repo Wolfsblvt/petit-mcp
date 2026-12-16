@@ -603,6 +603,27 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(find_shop_stock("14")["seed_board"], result["seed_board"])
         self.assertEqual(find_shop_stock("honey")["home_seeds"]["matching_rows"], 0)
 
+    def test_find_stock_keeps_previous_matches_when_a_partial_shop_omits_the_shelf(self):
+        from petit_mcp import shop_stock
+
+        shelf_at = "2026-01-01T10:00:00.000000+00:00"
+        with server.journal().open() as db:
+            shop_stock.remember(db, [shop_stock.reading("seeds", shelf_at, [{"name": "Pepper Seeds", "id": 14}])])
+        shop = {"source": "Starmigo", "observed_at": "2026-01-02T00:00:00+00:00", "kind": "shop",
+                "facts": {"crops": [{"name": "Wheat", "id": 5, "unit_price": 7}]}}
+        save(self.root / "shop.json", shop)
+        seeds = find_shop_stock("pepper")["home_seeds"]
+        self.assertEqual(seeds["status"], "historical_shelf")
+        self.assertEqual(seeds["observed_at"], shelf_at)
+        self.assertEqual(seeds["matches"], [])
+        self.assertEqual(seeds["previous_matches"], [{"name": "Pepper Seeds", "id": "14"}])
+
+        save(self.root / "shop.json", {**shop, "facts": {**shop["facts"], "seeds": []}})
+        current = find_shop_stock("pepper")["home_seeds"]
+        self.assertEqual(current["observed_at"], shop["observed_at"])
+        self.assertEqual(current["matches"], [])
+        self.assertNotIn("previous_matches", current)
+
     async def test_buyer_advice_uses_the_earlier_deadline_and_explains_expired_listings(self):
         self.market()
         board = {"source": "Starmigo", "observed_at": "2026-01-02T00:00:00+00:00", "visit": "single-read",

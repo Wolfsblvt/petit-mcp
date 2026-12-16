@@ -856,21 +856,43 @@ def with_market_warning(result: dict, *views: dict) -> dict:
     return result
 
 
+def _home_stock_matches(book: Journal, shop: dict, section: shop_stock.Shelf, term: str, limit: int) -> dict:
+    current = stock_matches(shop, section, term, limit)
+    if current["status"] != "section_unavailable":
+        return current
+    with book.open() as db:
+        prior = shop_stock.saved(db, section, 1)
+    if not prior:
+        return current
+    shelf = prior[0]
+    # Shelf history preserves displayed items and dates without stock deadlines.
+    display = {"observed_at": shelf["observed_at"], "facts": {section: shelf["items"]}}
+    historical = stock_matches(display, section, term, limit)
+    return {"status": "historical_shelf", "observed_at": shelf["observed_at"], "rows_seen": historical["rows_seen"],
+            "matches": [], "previous_matches": historical["matches"],
+            "action": "The latest shop reading omitted this shelf. Refresh the market before using these earlier sightings.",
+            **refresh_warnings(book, market=shelf["observed_at"])}
+
+
 @mcp.tool(annotations=READ_LOCAL)
 def find_shop_stock(query: Annotated[str, Field(min_length=1, max_length=100)],
                     limit: Annotated[int, Field(ge=1, le=20)] = 5) -> dict:
-    """Find a seed or good by display name, part of its name or exact Starmigo item ID."""
+    """Find a seed or good by display name, part of its name or exact Starmigo item ID.
+    If the latest shop read lacks a shelf, previous_matches are dated sightings. Refresh before relying on them."""
     term = query.strip().casefold()
     if not term:
         raise ValueError("Enter part of an item name or a Starmigo item ID.")
     shop = get_market_observation("shop")
     board = get_market_observation("seed_list")
-    result = {"source": "Starmigo", "query": query, "home_seeds": stock_matches(shop, "seeds", term, limit),
-            "home_goods": stock_matches(shop, "goods", term, limit),
+    book = journal()
+    seeds = _home_stock_matches(book, shop, "seeds", term, limit)
+    goods = _home_stock_matches(book, shop, "goods", term, limit)
+    result = {"source": "Starmigo", "query": query, "home_seeds": seeds,
+            "home_goods": goods,
             "seed_board": stock_matches(board, "entries", term, limit),
             "coverage": "Dated home stock and one displayed seed board. Confirm availability before visiting. "
                         "A missing match does not establish that other planets lack the item."}
-    return with_market_warning(result, shop, board)
+    return with_market_warning(result, seeds, goods, shop, board)
 
 
 @mcp.tool(annotations=READ_SOURCE)
