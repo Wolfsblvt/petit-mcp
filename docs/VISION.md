@@ -2,7 +2,7 @@
 
 ## Meaning
 
-Help a player answer “what should I do next?” using their actual planet, the time and interests they bring to this session, and the evidence available. Help them remember why they made this place their own. A recommendation should explain why it rose to the top and where its facts came from. Make that help available to ordinary community players through a complete native app as well as MCP clients. This vision includes experiences still in development.
+**Dear Little Planet** is a companion that helps a player enjoy their planet today and remember it tomorrow. Help a player answer “what should I do next?” using their actual planet, the time and interests they bring to this session, and the evidence available. Help them remember why they made this place their own. A recommendation should explain why it rose to the top and where its facts came from. Make that help available to ordinary community players through a complete native app as well as MCP clients. This vision includes experiences still in development. The [identity and voice](BRANDING.md) describes the product's character and name without narrowing this horizon.
 
 ## Origin
 
@@ -11,6 +11,8 @@ Wolf wanted agents to make playing Petit Planet easier, both for his own play an
 On 12 December 2026, Wolf clarified the native destination: “I want an app, running solely on the phone. One that is public, that we can submit to the app store, and people use.” The app is a community product containing its own integrations and tools, rather than a requirement for each player to operate or connect to a Petit backend.
 
 On 15 December, Wolf and Nyxara imagined what would make a player want to come back to the journal after the daily tasks were done. Wolf wanted both the player and the agent to be able to save pictures with their own explanations. “It can see past screenshots, read what you did and why.”
+
+On 16 December, Wolf selected Dear Little Planet for the public identity, with Dear Planet as its Home Screen short name. The new name expresses the relationship with a little world rather than describing just its journal.
 
 ## A planet worth remembering
 

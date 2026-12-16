@@ -10,7 +10,7 @@
 
 Water the orchard. You gave it top priority and estimated ten minutes. The cake needs eight, so save it for later. If you have time on the way back, your fishing note says to try the pond near home.
 
-Petit Planet MCP is an unofficial companion that builds answers like this from your goals, notes and dated game readings. Start with a local journal, use it with an assistant, or explore a sample planet in Planet Journal for iPhone and iPad.
+Petit Planet MCP is an unofficial companion that builds answers like this from your goals, notes and dated game readings. Start with a local journal, use it with an assistant, or explore a sample planet in the native iPhone and iPad app, **Dear Little Planet** (currently called Planet Journal in development builds).
 
 **[Try a short play session](#try-a-short-play-session)** · [Try Planet Journal in Xcode](#try-planet-journal-in-xcode) · [Connect an assistant](#connect-an-assistant)
 
@@ -54,7 +54,7 @@ Ready to keep a goal? Run `uv run --locked petit-plan --interactive` and type `a
 
 **Chat on this device** needs a compatible iPhone with Apple Intelligence ready. Live sign-in and model conversations still need verification on a physical phone.
 
-**[Planet Journal player guide](docs/planet-journal/README.md)** · [Build and test](docs/DEVELOPMENT.md#native-game-operations) · [Native companion design](docs/ios-companion.md)
+**[Dear Little Planet player guide](docs/planet-journal/README.md)** · [Build and test](docs/DEVELOPMENT.md#native-game-operations) · [Native companion design](docs/ios-companion.md) · [Identity and voice](docs/BRANDING.md)
 
 ## Connect an assistant
 
