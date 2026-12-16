@@ -97,6 +97,13 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
                        server.plan_neighbor_round(**role), await what_should_i_do_next()):
             self.assertEqual(result["refresh_warnings"]["planet_card"]["status"], "sign_in_required")
         self.assertNotIn("refresh_warnings", server.plan_neighbor_round(**role, candidates=["Vale"]))
+        book.remember({**common, "observed_at": "2099-01-02T00:00:00Z", "facts": {"profile": {"level": 8}}})
+        self.assertNotIn("refresh_warnings", server.get_saved_planet(**role))
+        for result, used_date in ((get_collection_progress(**role), older),
+                                  (server.get_observed_neighbors(**role), newer),
+                                  (server.plan_neighbor_round(**role), newer),
+                                  (await what_should_i_do_next(), older)):
+            self.assertEqual(result["refresh_warnings"]["planet_card"]["observed_at"], used_date)
         book.finish_refresh("planet_card", "refreshed")
         self.assertNotIn("refresh_warnings", server.get_observed_neighbors(**role))
 

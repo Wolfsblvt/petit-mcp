@@ -228,13 +228,21 @@ def get_collection_progress(uid: str | None = None, server: Region | None = None
         return card
     book = journal()
     focus = focus or book.play_preferences().get("collection_focus", "nearest_finish")
-    return {**collection_progress(book.collection_card(card), focus), "role": card["role"],
-            **_card_warnings(card)}
+    categories = book.collection_card(card)
+    return {**collection_progress(categories, focus), "role": card["role"],
+            **_collection_warnings(book, categories, card)}
 
 
 def _card_warnings(reading: dict) -> dict:
     """Keep the original refresh result when projecting a saved observation into a plan."""
     return {"refresh_warnings": reading["refresh_warnings"]} if reading.get("refresh_warnings") else {}
+
+
+def _collection_warnings(book: Journal, categories: dict, latest: dict) -> dict:
+    """Use the reading that supplied categories, even when today's profile is newer."""
+    if categories.get("source") == "HoYoLAB Planet Card":
+        return refresh_warnings(book, planet_card=categories["observed_at"])
+    return _card_warnings(latest)
 
 
 @mcp.tool(annotations=READ_SOURCE)
@@ -246,8 +254,10 @@ async def plan_omnidex_rewards(uid: str | None = None, server: Region | None = N
         if subgroup_counts and latest.get("status") != "choose_role":
             return await omnidex_rewards.plan({}, {}, subgroup_counts, language)
         return latest
-    rewards = await omnidex_rewards.plan(latest, journal().collection_card(latest), subgroup_counts, language)
-    return {**rewards, **_card_warnings(latest)}
+    book = journal()
+    categories = book.collection_card(latest)
+    rewards = await omnidex_rewards.plan(latest, categories, subgroup_counts, language)
+    return {**rewards, **_collection_warnings(book, categories, latest)}
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -383,8 +393,8 @@ async def plan_neighbor_visit(slug: str, candidates: list[ItemId] | None = None,
 def get_observed_neighbors(uid: PlanetUid, server: Region) -> dict:
     """Read dated residents and their Planet Card favor levels when matched. Missing levels and daily gift state are unknown."""
     book = journal()
-    return {**book.observed_neighbors(uid, server),
-            **refresh_warnings(book, planet_card=book.last_planet_card_at(uid, server))}
+    roster = book.observed_neighbors(uid, server)
+    return {**roster, **refresh_warnings(book, planet_card=roster.get("observed_at"))}
 
 
 @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=True, openWorldHint=False))
@@ -1194,14 +1204,19 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     birthday_visits = neighbors.birthday_moves(birthday_plan) if birthday_plan else []
     outing_plan = None
     stamps = {}
+    card_times = []
     if len(roles) == 1:
         role = roles[0]
         card = book.collection_card(book.latest(**role) or {})
         suggestion = collection_suggestion(card, collection_focus)
         if suggestion:
             stamps["omnidex"] = card["observed_at"]
+            if card.get("source") == "HoYoLAB Planet Card":
+                card_times.append(card["observed_at"])
         if roster.get("observed_at") and (visit_moves or birthday_plan or neighbor_round):
             stamps["neighbors"] = roster["observed_at"]
+            if roster.get("source") == "HoYoLAB Planet Card":
+                card_times.append(roster["observed_at"])
         if creature_outing is not None:
             page = book.collection_entries(**role, state="wanted", category=None, limit=25,
                                            offset=creature_outing.offset, creatures_only=True, query=creature_outing.query)
@@ -1254,7 +1269,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
             if stamp := view.get("observed_at"):
                 stamps[key] = stamp
     if len(roles) == 1:
-        observed["planet_card"] = book.last_planet_card_at(**roles[0])
+        observed["planet_card"] = (min(card_times, key=datetime.fromisoformat) if card_times
+                                   else book.last_planet_card_at(**roles[0]))
     home_crop_period = {"observed_at": shop["observed_at"], **period(shop, "crops")} if shop.get("observed_at") else None
     directory = book.path.parent
     refresh_available = not sample_active.get() and (
