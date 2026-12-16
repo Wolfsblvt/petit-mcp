@@ -149,9 +149,9 @@ final class CropBagTests: XCTestCase {
         let result = try await journal.applyScreenshotBatch(
             [photo("Wheat × 12", "Pear × 4"), photo("Wheat × 10", "Apple × 2")],
             grades: grades, takenAt: time.addingTimeInterval(60), in: scope)
-        XCTAssertEqual(result.repeatedItems, 1)
-        let first = try XCTUnwrap(result.pictures[0])
-        let second = try XCTUnwrap(result.pictures[1])
+        XCTAssertEqual(result.map(\.repeatedStacks), [["Wheat"], ["Wheat"]])
+        let first = try XCTUnwrap(result[0].update)
+        let second = try XCTUnwrap(result[1].update)
         XCTAssertEqual(first.applied.map(\.itemID), ["1"])
         XCTAssertEqual(second.applied.map(\.itemID), ["2"])
         let combined = try await journal.read(scope)

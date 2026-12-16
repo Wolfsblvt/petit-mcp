@@ -18,7 +18,7 @@ Pictures are read on the device. If a shared batch contains an image the app can
 
 The journal processes the pictures in order and shows them in one list. You can stop after the current picture, review what’s ready and resume the rest while the sheet stays open. Use **Hide saved pages** to focus on pictures that still need attention. Open any row to review it or undo a change.
 
-If several inventory pictures were taken together and need a timestamp, choose **Use one capture time**. Select the matching pictures and confirm the time. A stack seen in more than one selected picture stays for individual review. Open each picture to undo the counts it updated.
+If several inventory pictures were taken together and need a timestamp, choose **Use one capture time**. Select the matching pictures and confirm the time. A stack seen in more than one selected picture stays for individual review. The rows name those stacks beside each matching picture. Open a picture to undo the counts it updated.
 
 On an inventory screen, a clear named stack such as “Wheat × 12” can update the bag automatically. The app checks the capture time, looks up the public crop list and checks ingredients in open goals. The picture stays on the device. **Undo automatic counts** reverses that picture’s changes before you move on, provided the rows haven’t changed since. When a time or grade is uncertain, check **When** and **Review crop counts**. The app leaves unseen stacks alone.
 

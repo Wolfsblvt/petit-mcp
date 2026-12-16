@@ -234,7 +234,7 @@ private struct ScreenshotInbox: View {
                     .font(.footnote).foregroundStyle(.secondary)
             } header: { Text(name) }
             ForEach(items.indices, id: \.self) { i in
-                if !reviewOnly || items[i].saved == nil || items[i].problem != nil || items[i].applied != nil {
+                if !reviewOnly || items[i].saved == nil || items[i].problem != nil || items[i].applied != nil || !items[i].repeatedStacks.isEmpty {
                     Button { selected = i } label: { ScreenshotRow(item: items[i], number: i + 1) }
                         .buttonStyle(.plain)
                         .disabled(processing)
@@ -294,13 +294,14 @@ private struct ScreenshotInbox: View {
                 if let plan = try? await PlayGoalJournal.device.read(scope) {
                     for item in items { item.refreshBag(plan) }
                 }
-                for (selection, update) in zip(selected, result.pictures) {
+                for (selection, picture) in zip(selected, result) {
                     selection.item.inventoryTime = time
                     if !selection.item.hasEventTime { selection.item.time = time }
-                    selection.item.finishCounts(update)
+                    selection.item.finishCounts(picture.update)
+                    selection.item.repeatedStacks = picture.repeatedStacks
                 }
-                let count = result.pictures.compactMap { $0 }.reduce(0) { $0 + $1.applied.count }
-                batchTimeReceipt = "Updated \(count) counts. Repeated items to review: \(result.repeatedItems)."
+                let count = result.compactMap(\.update).reduce(0) { $0 + $1.applied.count }
+                batchTimeReceipt = "Updated \(count) counts."
                 choosingBatchTime = false
             } catch {
                 batchTimeProblem = "Couldn’t update the bag. Try again or review the pictures individually."
@@ -343,6 +344,9 @@ private struct ScreenshotRow: View {
                 else if item.saved == nil && item.problem == nil {
                     if item.draftFailed { Text("Note not saved").foregroundStyle(.red) }
                     else { Text(item.draft == nil ? "Review" : "Draft in journal") }
+                }
+                if !item.repeatedStacks.isEmpty {
+                    Text("Repeated in this batch: " + item.repeatedStacks.joined(separator: ", "))
                 }
             }.font(.subheadline)
         }
@@ -409,6 +413,7 @@ private final class ScreenshotItem: ObservableObject {
     @Published var draft: MemoryPage?
     @Published var draftFailed = false
     @Published var applied: PlayGoalJournal.ScreenshotUpdate?
+    @Published var repeatedStacks: [String] = []
     @Published var bag: [BagCrop] = []
     @Published var named: [BagCrop] = []
     @Published var recognized: [BackpackSlot] = []
@@ -615,6 +620,9 @@ private struct ScreenshotCard: View {
                     Button("Undo automatic counts") { undo(applied) }
                 }
                 if let status = item.status { Text(status).foregroundStyle(.secondary) }
+                if !item.repeatedStacks.isEmpty {
+                    Text("Repeated in this batch: " + item.repeatedStacks.joined(separator: ", "))
+                }
                 if let saved = item.saved {
                     Text("Saved to \(name)").font(.headline)
                     if !saved.agentNote.isEmpty { Text("Sprout · " + saved.agentNote) }

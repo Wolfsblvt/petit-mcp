@@ -799,14 +799,14 @@ public actor PlayGoalJournal {
         case slots([BackpackSlot])
     }
 
-    public struct ScreenshotBatchUpdate: Sendable {
-        public let pictures: [ScreenshotUpdate?]
-        public let repeatedItems: Int
+    public struct ScreenshotBatchPicture: Sendable {
+        public let update: ScreenshotUpdate?
+        public let repeatedStacks: [String]
     }
 
     /// Resolve every picture against the same bag before writing. Leave repeated stacks for review.
     public func applyScreenshotBatch(_ pictures: [ScreenshotInventory], grades: [CropGrade], takenAt: Date,
-                                     in scope: PlayGoalScope, now: Date = .now) throws -> ScreenshotBatchUpdate {
+                                     in scope: PlayGoalScope, now: Date = .now) throws -> [ScreenshotBatchPicture] {
         guard scope.role != nil, takenAt <= now else { throw InputError.invalidBagCount }
         let plan = try read(scope)
         let proposals = pictures.map { picture in
@@ -820,14 +820,16 @@ public actor PlayGoalJournal {
         for row in proposals.compactMap({ $0 }).flatMap(\.applied) where !seen.insert(row.itemID).inserted {
             repeated.insert(row.itemID)
         }
-        let updates: [ScreenshotUpdate?] = proposals.map { proposal in
-            guard let proposal else { return nil }
+        let results = proposals.map { proposal -> ScreenshotBatchPicture in
+            guard let proposal else { return .init(update: nil, repeatedStacks: []) }
             let rows = proposal.applied.filter { !repeated.contains($0.itemID) }
-            guard !rows.isEmpty else { return nil }
+            let labels = proposal.applied.filter { repeated.contains($0.itemID) }.map(\.label).sorted()
             let before = proposal.before.filter { !repeated.contains($0.itemID) }
-            return ScreenshotUpdate(scope: scope, before: before, ingredients: proposal.ingredients, applied: rows)
+            let update = rows.isEmpty ? nil : ScreenshotUpdate(scope: scope, before: before,
+                                                               ingredients: proposal.ingredients, applied: rows)
+            return .init(update: update, repeatedStacks: labels)
         }
-        let accepted = updates.compactMap { $0 }
+        let accepted = results.compactMap(\.update)
         if !accepted.isEmpty {
             let ingredients = accepted.reduce(into: Set<String>()) { ids, change in
                 ids.formUnion(change.applied.lazy.map(\.itemID).filter { change.ingredients.contains($0) })
@@ -835,7 +837,7 @@ public actor PlayGoalJournal {
             try replaceScreenshotRows(.init(scope: scope, before: accepted.flatMap(\.before),
                                             ingredients: ingredients, applied: accepted.flatMap(\.applied)), undo: false)
         }
-        return ScreenshotBatchUpdate(pictures: updates, repeatedItems: repeated.count)
+        return results
     }
 
     /// Resolve a whole image against the same catalogue and plan. Repeated images replace counts, never add them.
