@@ -202,3 +202,18 @@ class PrivateOriginTests(unittest.IsolatedAsyncioTestCase):
                         original = await reopened.call_tool("open_journal_picture", memory)
                         self.assertEqual(original.content[0].data, picture_bytes)
                         https.assert_not_called()
+                    book = Journal(Path(state) / "companion.sqlite3")
+                    roster_at = "2026-03-02T10:00:00+00:00"
+                    book.remember({"role": role, "source": "HoYoLAB Planet Card", "observed_at": roster_at,
+                                   "facts": {"neighbors": {"entries": [{"name": "Vale"}, {"name": "Fern"}]}}})
+                    book.finish_refresh("planet_card", "sign_in_required")
+                    profile_at = (datetime.now(UTC) + timedelta(seconds=1)).isoformat()
+                    book.remember({"role": role, "source": "HoYoLAB Planet Card", "observed_at": profile_at,
+                                   "facts": {"profile": {"level": 3}}})
+                    recent = json.loads((await reopened.call_tool("get_saved_planet", role)).content[0].text)
+                    self.assertEqual(recent["observed_at"], profile_at)
+                    brief = (await reopened.call_tool("get_returning_player_brief", role)).structuredContent
+                    self.assertEqual(brief["neighbor_roster"]["newly_listed"], ["Fern"])
+                    self.assertEqual(brief["refresh_warnings"]["planet_card"]["observed_at"], roster_at)
+                    coverage = (await reopened.call_tool("get_reading_coverage", role)).structuredContent
+                    self.assertEqual(coverage["refresh_warnings"]["planet_card"]["status"], "sign_in_required")

@@ -286,7 +286,13 @@ async def plan_luca_arbor(planet: PlanetRole | None = None, current_level: farmi
 def get_reading_coverage(uid: PlanetUid, server: Region) -> dict[str, Any]:
     """Find the last saved date and source per planet section, including older Neighbor lists. No live check."""
     book = journal()
-    return {**book.coverage(uid, server), **refresh_warnings(book, planet_card=book.last_planet_card_at(uid, server))}
+    coverage = book.coverage(uid, server)
+    card_dates = [row["observed_at"] for row in coverage["sections"].values()
+                  if row and row["source"] == "HoYoLAB Planet Card"]
+    # A newer partial Card can cover one section while the others still predate the failed read.
+    warning_date = (min(card_dates, key=datetime.fromisoformat) if card_dates
+                    else book.last_planet_card_at(uid, server))
+    return {**coverage, **refresh_warnings(book, planet_card=warning_date)}
 
 
 @mcp.tool(annotations=READ_LOCAL)
@@ -812,6 +818,9 @@ def get_returning_player_brief(since: AwareDatetime | None = None, uid: PlanetUi
             bids.extend(price_history.saved(db, 1, cutoff, inclusive=True))
     readings = price_history.combine(bids, book.imported_market("shop"), latest_market(private_dir(), "shop", None))
     warnings = dict(card.get("refresh_warnings", {}))
+    roster_at = roster.get("observed_at") if roster.get("status") == "compared" else roster.get("last_seen")
+    if roster_at:
+        warnings.update(refresh_warnings(book, planet_card=roster_at).get("refresh_warnings", {}))
     warnings.update(refresh_warnings(book, market=readings[-1]["observed_at"] if readings else None).get("refresh_warnings", {}))
     return {"requested_since": since.isoformat() if since else None, "planet_progress": progress, "neighbor_roster": roster,
             "refresh_warnings": warnings,
