@@ -878,6 +878,7 @@ private struct ApplePlanetChat: View {
     @State private var attempt = 0
 
     private typealias Message = JournalMessage
+    private var canKeepJournalPage: Bool { !guidesOnly && !sample && !provider.isCloud }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -888,7 +889,7 @@ private struct ApplePlanetChat: View {
                             JournalMessageRow(message: message, catalogue: catalogue, busy: response != nil,
                                               guidesOnly: guidesOnly, scope: scope, cards: cards, goals: goals, sample: sample)
                         }
-                        if catalogue == nil && !draft.isEmpty {
+                        if catalogue == nil && !canKeepJournalPage && !draft.isEmpty {
                             Text("Unsent question").font(.caption).foregroundStyle(.secondary)
                             Text(draft).textSelection(.enabled)
                         }
@@ -914,20 +915,24 @@ private struct ApplePlanetChat: View {
                     if let latest { scroll.scrollTo(latest, anchor: .bottom) }
                 }
             }
-            if catalogue != nil {
+            if catalogue != nil || canKeepJournalPage {
                 Divider()
                 VStack(alignment: .leading, spacing: 8) {
                     Text(provider.name + (guidesOnly ? " · Public guides only" : "")).font(.caption).foregroundStyle(.secondary)
-                    Text("Catalogue lookups send the recipe or Neighbor name or slug to Miracle Parade. Web rewards use HoYoLAB’s public calendar without sending your count to HoYoLAB.").font(.caption).foregroundStyle(.secondary)
+                    if catalogue != nil {
+                        Text("Catalogue lookups send the recipe or Neighbor name or slug to Miracle Parade. Web rewards use HoYoLAB’s public calendar without sending your count to HoYoLAB.").font(.caption).foregroundStyle(.secondary)
+                    }
                     if needsFreshQuestion {
                         Text("This conversation is too long for the model. Earlier messages stay visible. Check any completed changes above, then ask a shorter question that stands on its own.")
                             .font(.footnote)
                     }
-                    TextField(guidesOnly ? "Ask about a public guide" : "Ask about this planet", text: $draft, axis: .vertical)
+                    TextField(catalogue == nil ? "Write a journal note" : (guidesOnly ? "Ask about a public guide" : "Ask about this planet"),
+                              text: $draft, axis: .vertical)
                         .textFieldStyle(.roundedBorder).lineLimit(1...4)
                         .disabled(captureBusy)
+                        .accessibilityIdentifier("planet-chat-draft")
                     if let response { Button("Stop response") { response.cancel() } }
-                    else if !guidesOnly && !sample && !provider.isCloud, let catalogue {
+                    else if canKeepJournalPage {
                         JournalChatCapture(scope: scope, catalogue: catalogue, words: $draft, busy: $captureBusy,
                                            sendTitle: needsFreshQuestion ? "Send as new question" : "Send", send: send) { question, answer, revision in
                             if let revision {

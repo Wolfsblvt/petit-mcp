@@ -134,6 +134,25 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Ask the journal"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
+    func testSaveJournalNoteDirectlyFromPlanetChat() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-ImportScreenshot"]
+        app.launch()
+        openJournalRow("My play plan", in: app)
+        openJournalRow("Chat about this plan", in: app)
+        let input = app.descendants(matching: .any)["planet-chat-draft"].firstMatch
+        guard input.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        let note = "The window frames the orchard."
+        input.tap()
+        input.typeText(note)
+        app.buttons["Remember this"].tap()
+        let savedPage = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Open saved page")).firstMatch
+        guard savedPage.waitForExistence(timeout: 10) else { return XCTFail(app.debugDescription) }
+        savedPage.tap()
+        XCTAssertTrue(app.staticTexts[note].waitForExistence(timeout: 10), app.debugDescription)
+    }
+
     func testExportKeepsakeFromDatedJournalPages() {
         continueAfterFailure = false
         let app = XCUIApplication()

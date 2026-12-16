@@ -80,7 +80,7 @@ struct WriteAlongSwitch: View {
 /// A selected picture stays in the local composer. The ordinary text-only Send never drops an attachment.
 struct JournalChatCapture: View {
     let scope: PlayGoalScope
-    let catalogue: LocalPlanetSession.Catalogue
+    let catalogue: LocalPlanetSession.Catalogue?
     @Binding var words: String
     @Binding var busy: Bool
     let sendTitle: String
@@ -112,7 +112,7 @@ struct JournalChatCapture: View {
                     Button("Remove picture") { selected = nil }
                 }
                 #if canImport(FoundationModels) && compiler(>=6.4)
-                if #available(iOS 27, *) {
+                if #available(iOS 27, *), catalogue != nil {
                     WriteAlongSwitch(scope: scope, writing: $writing)
                     if (writing == true || MemoryBook.requestsMemory(words)) && !MemoryBook.declinesMemory(words) {
                         Button("Just look this time") { sendPicture(once: true) }
@@ -169,15 +169,15 @@ struct JournalChatCapture: View {
     }
 
     @ViewBuilder private var actions: some View {
-        if selected == nil {
+        if selected == nil && catalogue != nil {
             Button(MemoryBook.requestsMemory(words) ? "Send and save" : sendTitle) {
                 if MemoryBook.requestsMemory(words) { remember(fromChat: true) }
                 else { send() }
             }.disabled(empty)
-        } else if MemoryBook.requestsMemory(words) {
+        } else if selected != nil && catalogue != nil && MemoryBook.requestsMemory(words) {
             Button("Send and save picture") { remember(fromChat: true) }
                 .disabled(loading || selected != loaded || photo == nil)
-        } else {
+        } else if selected != nil && catalogue != nil {
             #if canImport(FoundationModels) && compiler(>=6.4)
             if #available(iOS 27, *) {
                 Button("Send picture") { sendPicture(once: false) }
@@ -186,7 +186,7 @@ struct JournalChatCapture: View {
             #endif
         }
         PhotosPicker("Picture", selection: $selected, matching: .images, preferredItemEncoding: .current)
-        if !MemoryBook.requestsMemory(words) && !MemoryBook.declinesMemory(words) {
+        if (catalogue == nil || !MemoryBook.requestsMemory(words)) && !MemoryBook.declinesMemory(words) {
             Button(busy ? "Saving…" : "Remember this") { remember() }
                 .disabled(loading || selected != loaded || (empty && photo == nil))
         }
@@ -244,7 +244,7 @@ struct JournalChatCapture: View {
     #if canImport(FoundationModels) && compiler(>=6.4)
     @available(iOS 27, *)
     private func sendPicture(once: Bool) {
-        guard let photo, selected == loaded else { return }
+        guard let catalogue, let photo, selected == loaded else { return }
         let text = words
         let permitsSaving = !once && !MemoryBook.declinesMemory(text)
         let eligible = writing == true && permitsSaving
