@@ -798,4 +798,36 @@ final class LocalPlanetSessionTests: XCTestCase {
         XCTAssertFalse(separate.goals[0].completed)
         await session.close()
     }
+
+    func testSeparateSightingsSurviveCorrectingAndReopeningAnExistingGoal() async throws {
+        let journal = PlayGoalJournal()
+        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal)
+        let title = "The Shadow under the Bridge"
+        let original = #"{"habitat":"InlandRiver","shadow_size":"Small","planet_hour":12}"#
+        let later = #"{"habitat":"InlandRiver","weather":"rain","planet_hour":22}"#
+        _ = try await session.changeGoalReply(action: "save", title: title, sightingJSON: original)
+        let saved = try await session.changeGoalReply(action: "record_sighting", title: title, sightingJSON: later)
+        let repeated = try await session.changeGoalReply(action: "record_sighting", title: title, sightingJSON: later)
+        XCTAssertEqual(saved.goal, repeated.goal)
+        _ = try await session.changeGoal(action: "finish", title: title)
+        let corrected = #"{"habitat":"InlandRiver","shadow_size":"Small","planet_hour":13}"#
+        _ = try await session.changeGoalReply(action: "save", title: title, sightingJSON: corrected)
+        let reopened = try await session.changeGoalReply(action: "reopen", title: title)
+        let goal = try XCTUnwrap(reopened.goal)
+        XCTAssertEqual(goal.sighting?.conditions.hour, 13)
+        XCTAssertEqual(goal.sightingReports.map(\.sighting.conditions.hour), [22])
+        XCTAssertEqual(goal.bookmark?.text, goal.sighting?.clues)
+        XCTAssertTrue(goal.isOpen)
+        let search = try await session.reply("list_play_goals", goalQuery: "rain")
+        XCTAssertEqual(search.goal, goal)
+        await session.close()
+
+        let bytes = try await journal.exportPlan(in: .personal)
+        let restored = PlayGoalJournal()
+        let preview = try await restored.previewPlan(bytes, in: .personal)
+        _ = try await restored.restore(preview)
+        let plan = try await restored.read(.personal)
+        XCTAssertEqual(plan.findGoals("rain").first, goal)
+        XCTAssertTrue(plan.collectionNotes.isEmpty)
+    }
 }

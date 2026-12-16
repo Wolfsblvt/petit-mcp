@@ -512,6 +512,31 @@ struct PlayGoalEditor: View {
                         }
                     }
                 }
+                if existing {
+                    Section {
+                        ForEach(goal.sightingReports.reversed()) { report in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Saved " + report.savedAt.formatted())
+                                    .font(.footnote).foregroundStyle(.secondary)
+                                Text(report.sighting.clues)
+                            }
+                            SavedSightingLink(sighting: report.sighting, scope: scope, sample: sample)
+                                .accessibilityLabel("Check clues for " + report.sighting.clues)
+                            Button("Remove this sighting", role: .destructive) {
+                                goal.removeSightingReport(report.id)
+                            }
+                            .accessibilityLabel("Remove sighting for " + report.sighting.clues)
+                        }
+                        NavigationLink("Add a separate sighting") {
+                            CreatureSightingView(journal: nil, scope: scope, sample: sample,
+                                                 addToGoal: { goal.recordSighting($0) })
+                        }
+                    } header: {
+                        Text("Other sightings")
+                    } footer: {
+                        Text("Each report keeps its own clues. Save the goal to keep these edits.")
+                    }
+                }
                 if let visit = goal.giftVisit {
                     Section("Gift for " + visit.neighborName) {
                         LabeledContent("Bring", value: visit.giftName)

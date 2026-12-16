@@ -237,6 +237,7 @@ struct CreatureSightingView: View {
     let scope: PlayGoalScope
     let sample: Bool
     let choose: ((String, CreatureGuide.Conditions) -> Void)?
+    let addToGoal: ((CreatureGuide.Sighting) -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var directory: CreatureGuide.Directory?
     @State private var sighting: CreatureGuide.Sighting
@@ -248,11 +249,13 @@ struct CreatureSightingView: View {
 
     init(journal: PlayGoalJournal?, scope: PlayGoalScope, sample: Bool = false, directory: CreatureGuide.Directory? = nil,
          initial: CreatureGuide.Sighting = .init(habitat: ""),
+         addToGoal: ((CreatureGuide.Sighting) -> Void)? = nil,
          choose: ((String, CreatureGuide.Conditions) -> Void)? = nil) {
         self.journal = journal
         self.scope = scope
         self.sample = sample
         self.choose = choose
+        self.addToGoal = addToGoal
         _directory = State(initialValue: directory)
         _sighting = State(initialValue: initial)
     }
@@ -304,7 +307,12 @@ struct CreatureSightingView: View {
                                 revealed = showingNames ? nil : sighting
                             }
                         }
-                        if journal != nil {
+                        if let addToGoal {
+                            Button("Add this sighting") {
+                                addToGoal(sighting)
+                                dismiss()
+                            }
+                        } else if journal != nil {
                             if let saved {
                                 Text("In your plan · \(saved)").foregroundStyle(.secondary)
                             } else {

@@ -29,9 +29,9 @@ enum PlayGoalTools {
                            ]],
                            annotations: .init(readOnlyHint: true, openWorldHint: false))
     static let change = Tool(name: "change_play_goal", title: "Change a play goal",
-                             description: "Save, pause, finish or reopen a goal when requested. Pause puts an open goal away until reopened, removing it from visits and packing. For just this visit use plan_play_session. A unique title identifies an existing goal. For a rename or duplicate titles, specify its ID from list_play_goals. Omitted estimates and priorities are preserved.",
+                             description: "Save, pause, finish or reopen a goal when requested. Use record_sighting with the reported sighting to add a separate encounter to an existing goal. Use save with sighting to correct the original clues. Pause puts a goal away. For just this visit use plan_play_session. For a rename or duplicate titles, use its ID from list_play_goals.",
                              inputSchema: ["type": "object", "additionalProperties": false, "required": ["action", "title"], "properties": [
-                                "action": ["type": "string", "enum": ["save", "pause", "finish", "reopen"]],
+                                "action": ["type": "string", "enum": ["save", "pause", "finish", "reopen", "record_sighting"]],
                                 "title": ["type": "string", "minLength": 1],
                                 "goal_id": ["type": "string", "format": "uuid"],
                                 "note": ["type": "string", "description": "On save, set the player's note. Omit to keep the existing note. An empty string clears it."],
@@ -144,7 +144,9 @@ enum PlayGoalTools {
         let status = goal.isPutAway ? "put away · excluded from visits and packing" : (goal.completed ? "completed" : "open")
         let dish = goal.recipe.map { " · saved recipe: " + $0.title } ?? ""
         let gift = goal.giftVisit.map { "\n\($0.packingNote) Gift item ID \($0.giftID). Saved \($0.savedAt.ISO8601Format()) from \($0.source?.absoluteString ?? "Sample planet")" } ?? ""
-        return "\(goal.title) · \(status) · priority \(goal.priority)/5 · \(estimate) · ID \(goal.id.uuidString)" + dish + gift + playerNotes(goal)
+        let reports = goal.sightingReports.map { "\nSeparate sighting (saved \($0.savedAt.ISO8601Format())): " + $0.sighting.clues }
+        return "\(goal.title) · \(status) · priority \(goal.priority)/5 · \(estimate) · ID \(goal.id.uuidString)"
+            + dish + gift + playerNotes(goal) + reports.joined()
     }
 
     static func apply(_ arguments: [String: Value], journal: PlayGoalJournal, scope: PlayGoalScope, recipes: RecipeGuide) async throws -> PlayGoal {
@@ -152,7 +154,7 @@ enum PlayGoalTools {
         guard arguments.keys.allSatisfy(fields.contains),
               case .string(let verb) = arguments["action"], let action = PlayGoalChange(rawValue: verb),
               case .string(let title) = arguments["title"] else {
-            throw MCPError.invalidParams("Supply a goal title and a save, pause, finish or reopen action.")
+            throw MCPError.invalidParams("Supply a goal title and a save, pause, finish, reopen or record_sighting action.")
         }
         var id: UUID?
         if let value = arguments["goal_id"] {
@@ -189,6 +191,9 @@ enum PlayGoalTools {
         } catch PlayGoalJournal.InputError.missingGoal {
             throw MCPError.invalidParams("This plan has no matching goal. List its goals to choose one.")
         } catch PlayGoalJournal.InputError.invalidGoal {
+            if action == .recordSighting {
+                throw MCPError.invalidParams("For a separate sighting, supply the existing goal and reported clues only.")
+            }
             throw MCPError.invalidParams("Save needs a title, optional priority 1–5 and optional estimate 1–1440. Pause an unfinished goal to put it away. Pause, finish and reopen only need the matching goal.")
         }
     }

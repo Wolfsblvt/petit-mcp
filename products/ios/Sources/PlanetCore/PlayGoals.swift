@@ -40,6 +40,29 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     public var giftVisit: SavedGiftVisit?
     /// Keep the observation separate from the player's editable "where I left it" text.
     public var sighting: CreatureGuide.Sighting?
+    public struct SightingReport: Codable, Equatable, Identifiable, Sendable {
+        public let id: UUID
+        public let sighting: CreatureGuide.Sighting
+        public let savedAt: Date
+    }
+    private var additionalSightings: [SightingReport]?
+    public var sightingReports: [SightingReport] { additionalSightings ?? [] }
+
+    /// Keep a distinct report without changing the original clue or its bookmark.
+    public mutating func recordSighting(_ clues: CreatureGuide.Sighting, at date: Date = .now) {
+        guard clues.valid else { return }
+        additionalSightings = sightingReports + [SightingReport(id: UUID(), sighting: clues, savedAt: date)]
+    }
+
+    public mutating func removeSightingReport(_ id: UUID) {
+        let remaining = sightingReports.filter { $0.id != id }
+        additionalSightings = remaining.isEmpty ? nil : remaining
+    }
+
+    var validSightings: Bool {
+        sighting?.valid != false && sightingReports.allSatisfy { $0.sighting.valid }
+            && Set(sightingReports.map(\.id)).count == sightingReports.count
+    }
     /// The original page in the same journal, if it is still available.
     public var journalPageID: UUID?
 
@@ -130,7 +153,10 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-public enum PlayGoalChange: String, Sendable { case save, pause, finish, reopen }
+public enum PlayGoalChange: String, Sendable {
+    case save, pause, finish, reopen
+    case recordSighting = "record_sighting"
+}
 
 public struct PlayAgenda: Sendable {
     public let selected: [PlayGoal]
@@ -244,6 +270,7 @@ public struct PlayGoals: Codable, Equatable, Sendable {
             let items = goal.packingItems
             return words.allSatisfy { word in
                 fields.contains { $0?.localizedStandardContains(word) == true }
+                    || goal.sightingReports.contains { $0.sighting.clues.localizedStandardContains(word) }
                     || items.contains { $0.matches(word) }
             }
         }
@@ -657,6 +684,13 @@ public actor PlayGoalJournal {
             }
             if let bookmark { goal.setBookmark(bookmark) }
             if let recipe { goal.recipe = recipe.updating(goal.recipe) }
+        case .recordSighting:
+            guard priority == nil, minutes == nil, recipe == nil, note == nil, bookmark == nil,
+                  let sighting, sighting.valid else { throw InputError.invalidGoal }
+            // A repeated chat call has no per-encounter ID. The native action can record identical clues deliberately.
+            if goal.sightingReports.last?.sighting != sighting {
+                goal.recordSighting(sighting)
+            }
         case .finish, .pause, .reopen:
             guard priority == nil, minutes == nil, recipe == nil, note == nil, bookmark == nil,
                   sighting == nil else { throw InputError.invalidGoal }
@@ -673,7 +707,7 @@ public actor PlayGoalJournal {
         var edited = goal
         edited.title = goal.title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !edited.title.isEmpty, (1...5).contains(edited.priority),
-              edited.sighting?.valid != false,
+              edited.validSightings,
               edited.minutes.map({ (1...1440).contains($0) }) != false else { throw InputError.invalidGoal }
         return try update(scope) { plan in
             if let index = plan.goals.firstIndex(where: { $0.id == edited.id }) { plan.goals[index] = edited }

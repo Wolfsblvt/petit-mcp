@@ -2843,6 +2843,41 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(keep.waitForExistence(timeout: 5))
     }
 
+    func testAddASeparateSightingToASavedGoalOffline() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["JOURNAL_TEST_OFFLINE_SIGHTING"] = "1"
+        app.launch()
+        XCTAssertTrue(app.buttons["What should I do first?"].waitForExistence(timeout: 45), app.debugDescription)
+        openJournalRow("What did I see?", in: app)
+        let habitat = app.descendants(matching: .any)["sighting-habitat"].firstMatch
+        XCTAssertTrue(habitat.waitForExistence(timeout: 10), app.debugDescription)
+        habitat.tap()
+        app.buttons["Inland river"].tap()
+        openJournalRow("Keep clue in personal plan", in: app)
+        XCTAssertTrue(app.textFields["Goal title"].waitForExistence(timeout: 8))
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.staticTexts["In your plan · Revisit a sighting · Inland river"].waitForExistence(timeout: 8))
+        goBack(in: app)
+        openJournalRow("My play plan", in: app)
+        let goal = app.buttons["latest-bookmark"]
+        XCTAssertTrue(goal.waitForExistence(timeout: 8), app.debugDescription)
+        goal.tap()
+        openJournalSheetRow("Add a separate sighting", in: app)
+        XCTAssertTrue(habitat.waitForExistence(timeout: 8), app.debugDescription)
+        habitat.tap()
+        app.buttons["Air"].tap()
+        openJournalSheetRow("Add this sighting", in: app)
+        XCTAssertTrue(app.navigationBars["Play goal"].waitForExistence(timeout: 8))
+        app.buttons["Save"].tap()
+        XCTAssertTrue(goal.waitForExistence(timeout: 8))
+        goal.tap()
+        openJournalSheetRow("Check clues for Air", in: app)
+        XCTAssertTrue(habitat.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Air"].exists)
+        XCTAssertFalse(app.buttons["Show possible names"].exists)
+    }
+
     func testRevealASightingAndTakeOneNameBackWithoutRecordingIt() {
         executionTimeAllowance = 300
         continueAfterFailure = false

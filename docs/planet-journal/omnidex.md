@@ -62,6 +62,8 @@ To come back later, tap **Keep clue in personal plan** from the home guide or **
 
 In a chat with journal access, try “I saw a small shadow in the river at noon. Keep those clues as Bridge without revealing names.” Open the saved goal to check its clues. Correct a detail by saying “For Bridge, save the same small river shadow at 10 pm instead.” The automatic bookmark follows the correction. A bookmark you wrote stays in your own words.
 
+Saw something else on your next trip? Open the same goal, tap **Add a separate sighting**, pick the clues, then tap **Add this sighting → Save**. Or tell Sprout “Add a separate sighting to Bridge. This one was in the river during rain.” Each report shows when you saved it and opens its own clues with possible names hidden. Reports stay searchable and travel with a play-plan export. You can remove one from the goal and save the edit.
+
 In **First move**, tap **Check saved clues** before you choose how much time to spend on a sighting. If it’s already in this visit, look for the link beside the scheduled goal. Going back keeps your time estimate.
 
 You can also tap **Check saved clues** under **Where I left it** or open the goal and use the same button. The guide starts with the original habitat, shadow and conditions, with names hidden. Try a different hour or weather without changing the saved observation. You can revise the bookmark and still search for the original clues. **Remove clues from goal** takes out the filters and clears the original automatic bookmark if it’s still unchanged. Tap **Save** to keep that edit or **Cancel** to undo it. Earlier text-only bookmarks remain searchable.
