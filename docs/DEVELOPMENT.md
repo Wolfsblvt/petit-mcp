@@ -207,6 +207,8 @@ To keep both readings fresh while you play, close the sign-in window and run `pe
 
 Ask “When did my collector last succeed?” The `get_connection_status` tool separates this installation’s attempts (`local_refresh`) from a separate collector’s attempts (`collector_refresh`). Each source reports its latest completed attempt and last success. Each reading still has its own observation time. Empty history means no attempt was recorded here.
 
+An interactive reconnect updates each source’s status as soon as its page closes with a saved reading. If you finish the shop and close the Planet Card early, the shop success stands. Web check-in needs its own successful read. On a separate server, check again after the next transfer.
+
 The private first-move plan includes `reading_times` for saved sections behind suggestions, even when no failure was reported. Omnidex and Neighbor dates can differ when a later card omitted a section. The shop, crop board and seed board also have separate dates. For a time-sensitive choice, refresh the relevant source and check the new section dates. A completed refresh can still leave an older section in use.
 
 The full private `export-readings --stdout` to `ingest-readings --stdin` pipe carries source, status and timestamps for those attempts. Upgrade both ends to see failures on the receiver. File exports and single-role exports omit this history. A headless refresh can report `sign_in_required` when the English Planet Card or Starmigo guest screen shows “Log In” without returning any sections. Reopen the dedicated collector for the affected page. If both sessions need sign-in, use `petit-connect --all --state-dir PATH` and finish the shop first, then the Planet Card. Existing readings remain available.

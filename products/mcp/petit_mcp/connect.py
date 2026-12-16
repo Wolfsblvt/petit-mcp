@@ -333,10 +333,21 @@ def main():
             if destination is not None and not args.refresh:
                 sources = []
             complete = asyncio.run(refresh_sources(directory, args.channel, sources, args.interval_minutes, destination))
+            if not complete:
+                parser.exit(1, "Check the collector result above. Saved readings remain available.\n")
         else:
-            results = [asyncio.run(collect(directory, args.channel, False, page_url=page, advance_when_saved=args.all))
-                       for page in pages]
-            complete = all(results)
+            book = Journal(directory / "companion.sqlite3")
+            missing = []
+            for page in pages:
+                saved = asyncio.run(collect(directory, args.channel, False, page_url=page, advance_when_saved=args.all))
+                if saved:
+                    # Preserve a successful reconnect even if the player closes the next page early.
+                    book.finish_refresh("planet_card" if page == CARD_PAGE else "market", "refreshed")
+                else:
+                    missing.append("Planet Card" if page == CARD_PAGE else "Starmigo shop")
+            if missing:
+                parser.exit(1, f"No complete new reading for {', '.join(missing)}. "
+                            "Other saved readings remain available. Check sign-in and role selection on the missing page.\n")
     except KeyboardInterrupt:
         parser.exit(130, "Collector stopped. Saved readings remain available.\n")
     except ModuleNotFoundError:
@@ -345,9 +356,5 @@ def main():
         parser.exit(1, f"{error}\n")
     except (OSError, RuntimeError, sqlite3.Error):
         parser.exit(1, "Could not open private storage or the dedicated browser. Check the directory and browser installation.\n")
-    if not complete:
-        if destination is not None or args.refresh or args.web_check_in:
-            parser.exit(1, "Check the collector result above. Saved readings remain available.\n")
-        parser.exit(1, "No complete new observation. Saved sections remain available. Reopen the connection to check sign-in and role selection.\n")
     if destination is None or args.refresh:
         print("Observation saved. Your MCP can read it from this private directory.")

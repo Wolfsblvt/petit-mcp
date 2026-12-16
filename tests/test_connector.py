@@ -175,6 +175,27 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(market["crop_list"]["same_visit_as_shop"])
             self.assertTrue(market["seed_list"]["same_visit_as_shop"])
 
+    def test_reconnect_clears_only_sign_in_prompts_with_a_new_reading(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)
+            book = Journal(path / "companion.sqlite3")
+            for source in ("planet_card", "market", "web_check_in"):
+                book.finish_refresh(source, "sign_in_required")
+            with patch.object(sys, "argv", ["petit-connect", "--all", "--state-dir", root]), \
+                    patch("petit_mcp.connect.collect", side_effect=[True, False]) as visit, \
+                    patch("petit_mcp.server.private_dir", return_value=path):
+                with patch("sys.stderr") as error, self.assertRaises(SystemExit) as stopped:
+                    main()
+                self.assertEqual(stopped.exception.code, 1)
+                self.assertIn("Planet Card", error.write.call_args.args[0])
+                self.assertNotIn("Starmigo", error.write.call_args.args[0])
+                self.assertEqual([call.kwargs["page_url"] for call in visit.await_args_list], [MARKET_PAGE, CARD_PAGE])
+                attempts = get_connection_status()["local_refresh"]
+                self.assertEqual(attempts["market"]["status"], "refreshed")
+                self.assertNotIn("action", attempts["market"])
+                self.assertEqual(attempts["planet_card"]["status"], "sign_in_required")
+                self.assertEqual(attempts["web_check_in"]["status"], "sign_in_required")
+
     def test_status_command_reads_saved_sections_without_identifying_the_player(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "collector"

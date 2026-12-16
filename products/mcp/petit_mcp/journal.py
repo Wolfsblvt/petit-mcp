@@ -155,7 +155,7 @@ class Journal:
             return self.read_preferences(db)
 
     def finish_refresh(self, source: str, status: str):
-        """Record a completed local headless attempt independently of its saved observations."""
+        """Record a local background attempt or a successful interactive reading."""
         with self.open() as db:
             db.execute("BEGIN IMMEDIATE")
             finished = datetime.now(UTC).isoformat()
