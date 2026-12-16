@@ -37,6 +37,9 @@ struct DailyGuideView: View {
 
     private var boards: some View {
         List {
+            if openIDs.isEmpty {
+                NavigationLink("In-game launch rewards") { LaunchRewardsView() }
+            }
             if openIDs.isEmpty, let checklist {
                 NavigationLink("Saved checklist") {
                     SavedChecklistView(journal: journal, scope: scope, checklist: checklist, sample: sample)
@@ -209,6 +212,39 @@ struct DailyGuideView: View {
             } catch {
                 saveError = "Couldn’t save this checklist. Reopen Daily tasks to check the current plan."
             }
+        }
+    }
+}
+
+struct LaunchRewardsView: View {
+    @State private var guide: LaunchRewardGuide?
+    @State private var failure = false
+
+    var body: some View {
+        List {
+            if let guide {
+                Text("Complete \(guide.unlockMemo) to unlock the Event Center.")
+                ForEach(guide.events) { event in
+                    Section(event.title) {
+                        Text(event.nextStep(at: .now)).font(.headline)
+                        Text(event.description)
+                        if let end = event.endsExclusive {
+                            Text("Event Center deadline · \(end.formatted())").font(.footnote)
+                        }
+                        Link("Official notice", destination: event.source)
+                    }
+                }
+                Text(LaunchRewardGuide.coverage).font(.footnote)
+            } else if failure {
+                Text("Couldn’t open the launch reward guide.")
+            } else {
+                ProgressView()
+            }
+        }
+        .navigationTitle("In-game launch rewards")
+        .task {
+            do { guide = try LaunchRewardGuide.load() }
+            catch { failure = true }
         }
     }
 }

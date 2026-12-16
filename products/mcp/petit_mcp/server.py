@@ -20,7 +20,7 @@ from pydantic import AwareDatetime, Field
 
 from . import account, catalogue, checkin, crop_prices, farming, gathering, hunting, neighbors, omnidex_rewards, price_history, recipes, shop_stock, visits
 from .journal import Journal
-from . import arbor, bag_names, daily_tasks, memos, pages, seed_shopping, snowfall, wallet
+from . import arbor, bag_names, daily_tasks, launch_rewards, memos, pages, seed_shopping, snowfall, wallet
 from .connection_status import (REFRESH_SOCKET, connection_status, reading_times, refresh_progress, refresh_warnings,
                                 request_collection, saved_check_in)
 from .harvest import (BuyerCodes, ConflictingHarvest, DoughTarget, Harvest, HarvestStack, harvest_sale, include_gift_check, include_harvest,
@@ -41,6 +41,7 @@ MARKET_SCOPE = ("Starmigo readings have no planet ID. Selecting a planet does no
 instructions = (
     "Use what_should_i_do_next for a first move with the player's time and priorities. "
     "Use search_daily_tasks to identify a partial task name before planning from confirmed tasks. "
+    "Use get_launch_reward_rules for Event Center launch rewards and where to check, without inferring claims. "
     "Use get_returning_player_brief for changes since a visit. For connection questions, "
     "use get_connection_status and give the reading time and available refresh options. "
     "When accurate right-now data matters, use refresh_player_data for the relevant source before advising. "
@@ -272,6 +273,13 @@ def get_progress_timeline(uid: PlanetUid, server: Region, since: AwareDatetime |
                           limit: Annotated[int, Field(ge=1, le=50)] = 10, source: ReadingSource | None = None) -> dict[str, Any]:
     """Walk from the first saved reading or a chosen time. Continue with next_since as since and the same source."""
     return journal().timeline(uid, server, since, limit, source)
+
+
+@mcp.tool(title="Find the in-game launch rewards", annotations=READ_LOCAL)
+def get_launch_reward_rules() -> dict:
+    """Find official rules for the launch letter, Seven Cups of Tea and Planet Growth Rewards.
+    Check player counters and claims in the game. For HoYoLAB, use the separate web check-in tool."""
+    return launch_rewards.guide()
 
 
 @mcp.tool(title="Plan a Snowfall Keepsake", annotations=READ_SOURCE, meta={"ui": {"resourceUri": SNOWFALL_VIEW}})

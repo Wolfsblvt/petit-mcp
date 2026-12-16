@@ -1643,6 +1643,9 @@ struct JournalAnswerLinks: View {
                 PlayPlanView(journal: goals, scope: scope, sample: sample, readings: cards, openedFromAnswer: true)
             }
         }
+        if used.contains("get_launch_reward_rules") {
+            NavigationLink("Open in-game launch rewards") { LaunchRewardsView() }
+        }
         if !sample, !used.isDisjoint(with: ["search_daily_tasks", "plan_daily_tasks", "save_daily_tasks", "plan_play_session"]) {
             NavigationLink("Open Daily tasks") {
                 DailyGuideView(journal: goals, scope: scope, sample: sample)

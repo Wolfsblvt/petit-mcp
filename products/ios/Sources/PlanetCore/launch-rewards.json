@@ -1,0 +1,29 @@
+{
+  "verified": "2026-12-16",
+  "unlock_memo": "Miracle Parade Station",
+  "events": [
+    {
+      "id": "launch-letter",
+      "title": "A Letter to Planet Tenders",
+      "source": "https://planet.hoyoverse.com/en-us/news/167634",
+      "description": "Check the preregistration rewards, including the Sproutling Outfit and 100 Bazaar Jellies.",
+      "where": "Event Center",
+      "ends_exclusive": "2027-01-02T22:00:00Z",
+      "after": "Check the PuffPost Box for any unclaimed rewards."
+    },
+    {
+      "id": "seven-cups",
+      "title": "Seven Cups of Tea Beneath the Boughs",
+      "source": "https://planet.hoyoverse.com/en-us/news/167612",
+      "description": "Claim log-in rewards across seven days for ten Curio Sea Whistles in total. The daily rewards reset at 06:00 server time. This event closes the day after you claim everything.",
+      "where": "Event Center"
+    },
+    {
+      "id": "planet-growth",
+      "title": "Planet Growth Rewards",
+      "source": "https://planet.hoyoverse.com/en-us/news/167611",
+      "description": "Collect milestone rewards as your Luca Arbor grows. The milestones through level 30 offer ten Sea Whistles in total. This event closes the day after you claim everything.",
+      "where": "Event Center"
+    }
+  ]
+}

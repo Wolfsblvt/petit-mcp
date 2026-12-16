@@ -589,7 +589,7 @@ public struct LocalPlanetSession: Sendable {
                 "reward": ["type": "string", "minLength": 1],
                 "days_claimed": ["type": "integer", "minimum": 0]]],
             annotations: .init(readOnlyHint: true, openWorldHint: true))
-        let guides = [calendar, DailyLookup.search, DailyLookup.tool, SnowfallLookup.keepsake, SnowfallLookup.invitation, MemoLookup.tool,
+        let guides = [calendar, DailyLookup.launchRewards, DailyLookup.search, DailyLookup.tool, SnowfallLookup.keepsake, SnowfallLookup.invitation, MemoLookup.tool,
                       ArborLookup.tool, CropGradeLookup.tool, FarmingLookup.tool, FarmingLookup.shopping,
                       RecipeLookup.tool, NeighborLookup.tool, OmnidexLookup.tool, CreatureOutingTool.sighting]
         let accountTools: [Tool] = checkIn == nil ? [] : [
@@ -687,6 +687,11 @@ public struct LocalPlanetSession: Sendable {
                 let rewards = try await WebCheckIn.load(session: webSession)
                 let saved = count == nil ? try await checkIn?.read() : nil
                 let report = rewards.report(daysClaimed: count, reward: reward, saved: saved)
+                return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
+            }
+            if request.name == DailyLookup.launchRewards.name {
+                guard request.arguments?.isEmpty != false else { throw MCPError.invalidParams("No player data is needed.") }
+                let report = try DailyLookup.launchRewardReport(at: .now)
                 return .init(content: [.text(text: report, annotations: nil, _meta: nil)])
             }
             if request.name == DailyLookup.search.name {

@@ -3,6 +3,21 @@ import MCP
 import PlanetCore
 
 enum DailyLookup {
+    static let launchRewards = Tool(name: "get_launch_reward_rules", title: "Where do I check the in-game launch rewards?",
+        description: "Read the official rules for the launch letter, Seven Cups of Tea and Planet Growth Rewards. This is separate from HoYoLAB web check-in. Never infer player eligibility or claims.",
+        inputSchema: ["type": "object", "additionalProperties": false],
+        annotations: .init(readOnlyHint: true, openWorldHint: false))
+
+    static func launchRewardReport(at now: Date) throws -> String {
+        let guide = try LaunchRewardGuide.load()
+        let rules = guide.events.map { event in
+            let deadline = event.endsExclusive.map { "\nEvent Center deadline · \($0.formatted())" } ?? ""
+            return "\(event.title)\n\(event.nextStep(at: now))\n\(event.description)\(deadline)\n\(event.source.absoluteString)"
+        }
+        return (["Complete \(guide.unlockMemo) to unlock the Event Center. Official rules checked \(guide.verified)."]
+                + rules + [LaunchRewardGuide.coverage]).joined(separator: "\n\n")
+    }
+
     private static let boardSchema: Value = ["type": "string", "enum": .array(DailyGuide.Board.allCases.map { .string($0.rawValue) })]
     static let search = Tool(name: "search_daily_tasks", title: "Find a task on the boards",
         description: "Give a partial English task name, objective, board or set. Or set shared_only to find activities on multiple boards. Optional query and board then include matching tasks and their counterparts. Confirm open tasks before plan_daily_tasks.",
