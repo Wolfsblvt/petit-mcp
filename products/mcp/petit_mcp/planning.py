@@ -178,8 +178,15 @@ class PlayPlan(GoalPlan):
     neighbor_round: NotRequired[dict[str, Any] | None]
 
 
+class HomeCropPeriod(TypedDict):
+    observed_at: str
+    period_ends_unix: NotRequired[int]
+    period_expired: NotRequired[bool]
+
+
 class PrivatePlayPlan(PlayPlan):
     market_status: str
+    home_crop_period: NotRequired[HomeCropPeriod | None]
     reading_times: NotRequired[dict[str, str] | None]
     market_scope: NotRequired[str | None]
     refresh_warnings: NotRequired[dict[str, Any] | None]

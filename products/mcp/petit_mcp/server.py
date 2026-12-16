@@ -1024,6 +1024,8 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
     """Choose a first move from goals, time and dated readings. Supply a checklist, harvest, reward priority or
     seasonal invitation target. Give birthdays_on for the in-game birthday date.
     Check reading_times for each saved section. For current decisions refresh the relevant source if needed.
+    Check home_crop_period before using saved home crop bids. A missing deadline leaves validity unknown.
+    Use refresh_player_data for market if the player needs to trade now and the period is expired or unverified.
     To price this planet's recorded crops, pass keep_in_bag
     with reserve quantities by catalogue ID, {} for all surplus, or crafts_before_sale with the planned crafts per recipe slug.
     Packed birthday gifts are set aside before allocating ingredients and pricing the remainder.
@@ -1232,7 +1234,9 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
                 stamps[key] = stamp
     if len(roles) == 1:
         observed["planet_card"] = book.last_planet_card_at(**roles[0])
+    home_crop_period = {"observed_at": shop["observed_at"], **period(shop, "crops")} if shop.get("observed_at") else None
     return {"recommendations": suggestions, **goals, "session_settings": settings, "market_status": shop["status"],
+            **({"home_crop_period": home_crop_period} if home_crop_period else {}),
             **({"reading_times": stamps} if stamps else {}),
             **({"market_scope": MARKET_SCOPE} if uses_market and has_market else {}),
             **refresh_warnings(book, **observed),
