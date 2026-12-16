@@ -1248,6 +1248,7 @@ async def what_should_i_do_next(minutes: Minutes | None = None, crop: str | None
         (directory / REFRESH_SOCKET).is_socket() or (directory / "browser").is_dir())
     return {"recommendations": suggestions, **goals, "session_settings": settings, "market_status": shop["status"],
             "market_refresh_available": refresh_available,
+            "planet_card_refresh_available": refresh_available,
             **({"home_crop_period": home_crop_period} if home_crop_period else {}),
             **({"reading_times": stamps} if stamps else {}),
             **({"market_scope": MARKET_SCOPE} if uses_market and has_market else {}),

@@ -187,6 +187,7 @@ class HomeCropPeriod(TypedDict):
 class PrivatePlayPlan(PlayPlan):
     market_status: str
     market_refresh_available: NotRequired[bool]
+    planet_card_refresh_available: NotRequired[bool]
     home_crop_period: NotRequired[HomeCropPeriod | None]
     reading_times: NotRequired[dict[str, str] | None]
     market_scope: NotRequired[str | None]

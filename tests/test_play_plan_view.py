@@ -4338,6 +4338,24 @@ async def browser_specimen():
                     assert replan["params"] == {"name": "what_should_i_do_next", "arguments": sale_args}
                     await deliver(id=replan["id"], result={"structuredContent": plan})
                     await frame.get_by_text("Shop refreshed. Some boards are still missing.", exact=True).wait_for()
+
+                    await page.evaluate("requests.length = 0")
+                    card_args = {**sale_args, **role}
+                    card_plan = {**plan, "matching_planets": [role], "planet_card_refresh_available": True}
+                    await deliver(method="ui/notifications/tool-input", params={"arguments": card_args})
+                    await deliver(method="ui/notifications/tool-result", params={"structuredContent": card_plan})
+                    await frame.get_by_role("button", name="Refresh Planet Card", exact=True).click()
+                    await page.wait_for_function("requests.length === 1")
+                    request = await page.evaluate("requests[0]")
+                    assert request["params"] == {"name": "refresh_player_data", "arguments": {"source": "planet_card"}}
+                    await deliver(id=request["id"], result={"structuredContent": {
+                        "source": "planet_card", "status": "refreshed", "updated": ["hill/89"]}})
+                    await page.wait_for_function("requests.length === 2")
+                    replan = await page.evaluate("requests[1]")
+                    assert replan["params"] == {"name": "what_should_i_do_next", "arguments": card_args}
+                    await deliver(id=replan["id"], result={"structuredContent": card_plan})
+                    await frame.get_by_text("Another Planet Card refreshed. No new reading was confirmed for this planet.",
+                                            exact=True).wait_for()
                 finally:
                     await context.close()
 

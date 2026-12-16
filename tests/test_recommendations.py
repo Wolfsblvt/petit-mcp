@@ -63,6 +63,7 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         empty = await what_should_i_do_next(minutes=15)
         self.assertNotIn("home_crop_period", empty)
         self.assertFalse(empty["market_refresh_available"])
+        self.assertFalse(empty["planet_card_refresh_available"])
         (self.root / "browser").mkdir()
         observed = "2026-01-02T00:00:00+00:00"
         self.market(end="")
@@ -78,6 +79,7 @@ class Recommendations(unittest.IsolatedAsyncioTestCase):
         current = await what_should_i_do_next(minutes=15)
         self.assertFalse(current["home_crop_period"]["period_expired"])
         self.assertTrue(current["market_refresh_available"])
+        self.assertTrue(current["planet_card_refresh_available"])
 
     async def test_followups_keep_failed_card_refresh_and_date_each_section(self):
         role = {"uid": "42", "server": "test"}
