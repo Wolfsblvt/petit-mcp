@@ -153,6 +153,24 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts[note].waitForExistence(timeout: 10), app.debugDescription)
     }
 
+    func testReadTheReturningPlayerBriefFromPlanetChat() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        openSampleGuide("Chat on this device", in: app)
+        app.buttons["Ask the journal"].tap()
+        openJournalSheetRow("What changed since I last played?", in: app)
+
+        let containsSections = NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                           "Planet progress", "Starmigo home shop")
+        let brief = app.staticTexts.matching(containsSections).firstMatch
+        guard brief.waitForExistence(timeout: 15) else { return XCTFail(app.debugDescription) }
+        XCTAssertTrue(brief.label.contains("No planet ID"), brief.label)
+        let compare = app.switches["Compare from a date"]
+        guard compare.waitForExistence(timeout: 5) else { return XCTFail(app.debugDescription) }
+        changeSwitch(compare, to: "1")
+        XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+    }
+
     func testExportKeepsakeFromDatedJournalPages() {
         continueAfterFailure = false
         let app = XCUIApplication()
