@@ -14,7 +14,7 @@ Your journal holds the pages, original pictures, unfinished drafts, plans, bag c
 
 | When you use | Who receives the request and why |
 | --- | --- |
-| Planet Card, Starmigo or web check-in | HoYoverse serves the game pages. You sign in on its pages and your session stays in the app’s website data. The journal saves readings you choose to keep. [HoYoverse privacy policy](https://planet.hoyoverse.com/en-us/home?terms=privacy) |
+| Planet Card, Starmigo or web check-in | HoYoverse serves the game pages. You sign in on its pages and your session stays in the app’s website data. The journal saves readings you choose to keep. While a saved planet’s visit is open, it can also save a newer Planet Card automatically when HoYoverse shows the matching UID and region. [HoYoverse privacy policy](https://planet.hoyoverse.com/en-us/home?terms=privacy) |
 | Community guides | Miracle Parade receives the public catalogue request, such as a recipe or creature lookup. Its requests do not include your HoYoverse sign-in. [Miracle Parade API terms](https://github.com/ptrlrd/miracle-parade/blob/main/API_TERMS.md) |
 | Apple Private Cloud Compute | Apple receives the cloud conversation, tool instructions and results used to answer it. The ordinary on-device chat is a separate conversation. [Apple Private Cloud Compute security guide](https://security.apple.com/documentation/private-cloud-compute/) |
 | OpenAI or Claude API chat | The provider you choose receives your API key for authentication and the messages, conversation context, tool instructions and results needed for the request. If you choose to retain the key, Planet Journal saves it in this device’s Keychain. [OpenAI API data controls](https://developers.openai.com/api/docs/guides/your-data) · [Anthropic commercial data retention](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data) |
@@ -24,7 +24,7 @@ Cloud conversations start with public guides. **Include this journal** can also 
 ## Keep, share or remove a copy
 
 - **Delete a journal page**, remove a picture, or discard an unfinished draft inside that journal. To remove an imported or connected planet, use **Connection → Manage saved data** and check its source before deleting it. [Remove saved data](saved-data.md#switch-accounts-or-remove-local-data)
-- **Clear game website sign-ins** in **Connection** to remove game website data and the saved check-in. Delete any saved planet or shop history separately. [Switch accounts](saved-data.md#switch-accounts-or-remove-local-data)
+- **Clear game website sign-ins** in **Connection** to remove game website data and the saved check-in and stop automatic Card checks. Delete any saved planet or shop history separately. [Switch accounts](saved-data.md#switch-accounts-or-remove-local-data)
 - To remove an API key from the device, use **Forget saved key** in API chat. To revoke it or manage data already sent, use the provider’s account controls.
 - Files exports and shares make separate copies. Check the destination and who can open them. For example, a file in iCloud Drive uses your Files provider, and a postcard shared to another app uses that app. Manage those copies and any original Photos or Files items where they live.
 

@@ -3429,6 +3429,52 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(receipt.exists)
     }
 
+    func testOpeningAVisitRefreshesTheSavedCardAutomatically() throws {
+        continueAfterFailure = false
+        executionTimeAllowance = 240
+        let app = XCUIApplication()
+        app.launchArguments += ["-viewedPlanetCardJournal", UUID().uuidString]
+        let uid = "100000095"
+        let region = "test_region"
+
+        func card(name: String, instant: Date, count: Int) throws -> String {
+            let response: [String: Any] = ["status": "ok", "reading": [
+                "role": ["uid": uid, "server": region], "source": "HoYoLAB Planet Card",
+                "observed_at": ISO8601DateFormatter().string(from: instant),
+                "facts": ["profile": ["planet": name], "omnidex": ["categories": [
+                    ["type_id": 3, "collected": count, "total": 8]
+                ]]]
+            ]]
+            return String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self)
+        }
+
+        app.launchEnvironment["JOURNAL_TEST_PLANET_CARD"] = try card(
+            name: "Quiet Landing", instant: .now.addingTimeInterval(-3600), count: 5)
+        app.launch()
+        openJournalRow("Open HoYoLAB Planet Card", in: app)
+        app.buttons["Review this card"].tap()
+        openJournalSheetRow("Save to this device", in: app)
+        let savedCard = "saved-card-\(uid)-\(region)"
+        XCTAssertTrue(app.buttons[savedCard].waitForExistence(timeout: 8), app.debugDescription)
+        app.terminate()
+
+        app.launchEnvironment["JOURNAL_TEST_AUTOMATIC_PLANET_CARD"] = try card(
+            name: "Lantern Landing", instant: .now, count: 7)
+        app.launch()
+        openJournalRow(savedCard, in: app)
+        openJournalRow("What should I do first?", in: app)
+        let budget = app.textFields["Minutes for this visit"]
+        XCTAssertTrue(budget.waitForExistence(timeout: 8), app.debugDescription)
+        budget.tap()
+        budget.typeText("13")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.staticTexts["Planet Card updated for this visit."].waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertFalse(app.navigationBars["HoYoLAB Planet Card"].exists)
+        XCTAssertEqual(budget.value as? String, "13")
+        goBack(in: app)
+        XCTAssertTrue(app.navigationBars["Lantern Landing"].waitForExistence(timeout: 12), app.debugDescription)
+    }
+
     func testOpenASampleReadingWithoutCreatingPersonalHistory() {
         let app = XCUIApplication()
         app.launch()

@@ -140,6 +140,7 @@ struct FirstMoveView: View {
 }
 
 private struct FirstMoveDetails<Controls: View>: View {
+    private static var cardCheckInterval: TimeInterval { 15 * 60 }
     let goals: PlayGoalJournal
     let sample: Bool
     let readings: @MainActor () async throws -> (PlayGoalScope, [PlanetReading])
@@ -177,6 +178,9 @@ private struct FirstMoveDetails<Controls: View>: View {
     @State private var readingShop = false
     @State private var failed = false
     @State private var attempt = 0
+    @Environment(\.scenePhase) private var phase
+    @State private var checkingCard = false
+    @State private var cardCheckMessage: String?
 
     @ViewBuilder private func priceTargets(_ saved: Visit, at now: Date, lead: String?) -> some View {
         if saved.scope == .personal, let shop, let end = shop.endsAt {
@@ -223,13 +227,57 @@ private struct FirstMoveDetails<Controls: View>: View {
         if let cardJournal, let saved, let role = saved.scope.role, let latest = saved.readings.first {
             Section("Planet Card for this visit") {
                 LabeledContent("Observed", value: latest.observedAt.formatted())
+                if checkingCard {
+                    ProgressView("Checking Planet Card…")
+                } else if let cardCheckMessage {
+                    Text(cardCheckMessage).font(.footnote).foregroundStyle(.secondary)
+                }
                 RefreshPlanetCardButton(journal: cardJournal, role: role) { cards in
-                    guard let current = self.saved, current.scope == saved.scope else { return }
-                    self.saved = Visit(scope: current.scope, readings: cards,
-                                       progress: OmnidexProgress(for: role, in: cards), plan: current.plan)
-                    cardsChanged?(cards)
+                    applyCardReadings(cards, scope: saved.scope, role: role)
                 }
             }
+        }
+    }
+
+    private func applyCardReadings(_ cards: [PlanetReading], scope: PlayGoalScope, role: PlanetReading.Role) {
+        guard let current = saved, current.scope == scope else { return }
+        guard current.readings != cards else { return }
+        saved = Visit(scope: scope, readings: cards,
+                      progress: OmnidexProgress(for: role, in: cards), plan: current.plan)
+        cardCheckMessage = "Planet Card updated for this visit."
+        cardsChanged?(cards)
+    }
+
+    @MainActor private func keepCardCurrent(in scope: PlayGoalScope) async {
+        guard let role = scope.role, let cardJournal, PlanetCardBrowser.canCheckAutomatically else { return }
+        let interval = Self.cardCheckInterval
+        while !Task.isCancelled {
+            var nextCheck = interval
+            do {
+                if let current = saved?.readings.first,
+                   let latest = try await cardJournal.latest(for: role), latest.observedAt > current.observedAt {
+                    let cards = try await cardJournal.readings(for: role)
+                    try Task.checkCancellation()
+                    applyCardReadings(cards, scope: scope, role: role)
+                }
+                if let latest = saved?.readings.first, Date.now.timeIntervalSince(latest.observedAt) < interval {
+                    nextCheck = min(interval, max(1, latest.observedAt.addingTimeInterval(interval).timeIntervalSinceNow))
+                } else if let generation = try await cardJournal.beginAutomaticCardCheck(for: role, interval: interval) {
+                    try Task.checkCancellation()
+                    checkingCard = true
+                    defer { checkingCard = false }
+                    let card = try await PlanetCardBrowser.checkAutomatically(for: role)
+                    if let cards = try await cardJournal.saveAutomaticCard(card, for: role, generation: generation),
+                       !Task.isCancelled {
+                        applyCardReadings(cards, scope: scope, role: role)
+                    }
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                cardCheckMessage = "Couldn’t update this planet. You can reopen its card to check the sign-in."
+            }
+            do { try await Task.sleep(for: .seconds(nextCheck)) }
+            catch { return }
         }
     }
 
@@ -642,6 +690,10 @@ private struct FirstMoveDetails<Controls: View>: View {
         .alert("Couldn’t update this goal", isPresented: $changeFailed) {
             Button("Reload plan") { attempt += 1 }
         } message: { Text("Your visit time is unchanged. Check the saved plan and try again.") }
+        .task(id: phase == .active ? saved?.scope : nil) {
+            guard phase == .active, let scope = saved?.scope else { return }
+            await keepCardCurrent(in: scope)
+        }
         .task(id: attempt) {
             failed = false
             do {

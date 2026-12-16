@@ -40,15 +40,24 @@ struct ProfileActivitySection: View {
 /// Keep sign-in inside the provider's page. The native app receives only the fields available for review.
 @MainActor
 final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
-    let view = WKWebView()
+    let view: WKWebView
+    private let interactive: Bool
     static let page = URL(string: "https://act.hoyolab.com/app/hyg-game-record/index.html")!
     @Published var host = "act.hoyolab.com"
     @Published var notice: String?
     #if targetEnvironment(simulator)
-    private let fixture = ProcessInfo.processInfo.environment["JOURNAL_TEST_PLANET_CARD"]
+    private let fixture: String?
     #endif
 
-    override init() {
+    init(interactive: Bool = true) {
+        self.interactive = interactive
+        // A detached view still needs a mobile viewport for the provider's displayed card.
+        view = WKWebView(frame: interactive ? .zero : CGRect(x: 0, y: 0, width: 390, height: 844),
+                         configuration: WKWebViewConfiguration())
+        #if targetEnvironment(simulator)
+        let fixtures = ProcessInfo.processInfo.environment
+        fixture = fixtures[interactive ? "JOURNAL_TEST_PLANET_CARD" : "JOURNAL_TEST_AUTOMATIC_PLANET_CARD"]
+        #endif
         super.init()
         view.navigationDelegate = self
         view.uiDelegate = self
@@ -75,7 +84,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        if action.targetFrame?.isMainFrame == false || providerPage(action.request.url) {
+        if action.targetFrame?.isMainFrame == false || (interactive ? providerPage(action.request.url) : cardPage(action.request.url)) {
             decisionHandler(.allow)
         } else {
             notice = "This sign-in page opens outside HoYoLAB or HoYoverse. Choose another sign-in method on the provider page."
@@ -85,7 +94,7 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
 
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if action.targetFrame == nil, providerPage(action.request.url) { webView.load(action.request) }
+        if interactive, action.targetFrame == nil, providerPage(action.request.url) { webView.load(action.request) }
         return nil
     }
 
@@ -100,11 +109,15 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         }
     }
 
+    private func cardPage(_ url: URL?) -> Bool {
+        providerPage(url) && url?.host == Self.page.host && url?.path == Self.page.path
+    }
+
     private func response(expecting role: PlanetReading.Role?) async throws -> String {
         #if targetEnvironment(simulator)
         if let fixture { return fixture }
         #endif
-        guard let url = view.url, url.scheme == "https", url.host == Self.page.host, url.path == Self.page.path,
+        guard !view.isLoading, cardPage(view.url),
               let file = Bundle.main.url(forResource: "read-planet-card", withExtension: "js") else { throw CardError.noCard }
         let script = try String(contentsOf: file, encoding: .utf8)
         let expected = role.map { ["uid": $0.uid, "server": $0.server] as Any } ?? NSNull()
@@ -117,7 +130,8 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         struct Reply: Decodable { let status: String; let reading: PlanetReading? }
         let json = try await response(expecting: role)
         let reply = try JSONDecoder().decode(Reply.self, from: Data(json.utf8))
-        if ["no_card", "no_region", "card_changed"].contains(reply.status) { throw CardError.noCard }
+        if ["no_card", "no_region"].contains(reply.status) { throw CardError.noCard }
+        if reply.status == "card_changed" { throw CardError.cardChanged }
         if reply.status == "different_planet" { throw CardError.differentPlanet }
         guard reply.status == "ok", let reading = reply.reading,
               !reading.counters.isEmpty || reading.emptyCategoryList || reading.roster != nil
@@ -125,9 +139,34 @@ final class PlanetCardBrowser: NSObject, ObservableObject, WKNavigationDelegate,
         guard role == nil || reading.role == role else { throw CardError.differentPlanet }
         return reading
     }
+
+    static var canCheckAutomatically: Bool {
+        #if targetEnvironment(simulator)
+        let environment = ProcessInfo.processInfo.environment
+        if environment["JOURNAL_TEST_PLANET_CARD"] != nil {
+            return environment["JOURNAL_TEST_AUTOMATIC_PLANET_CARD"] != nil
+        }
+        #endif
+        return true
+    }
+
+    /// Wait for HoYoLAB to display its usual card. Account or planet selection stays visible and manual.
+    static func checkAutomatically(for role: PlanetReading.Role) async throws -> PlanetReading {
+        let browser = PlanetCardBrowser(interactive: false)
+        defer { browser.view.stopLoading() }
+        let deadline = ContinuousClock.now.advanced(by: .seconds(15))
+        while true {
+            try Task.checkCancellation()
+            if browser.notice != nil { throw CardError.noCard }
+            do { return try await browser.read(expecting: role) }
+            catch CardError.noCard where ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(500))
+            }
+        }
+    }
 }
 
-private enum CardError: Error { case noCard, differentPlanet, unavailable }
+private enum CardError: Error { case noCard, differentPlanet, unavailable, cardChanged }
 
 struct ProviderPage: UIViewRepresentable {
     let browser: PlanetCardBrowser
@@ -218,6 +257,7 @@ struct PlanetCardSheet: View {
                                 do { reviewed = try await browser.read(expecting: expectedRole) }
                                 catch CardError.differentPlanet { message = "This card shows another planet or region. Open the saved planet shown above to refresh it." }
                                 catch CardError.noCard { message = "Open the planet you want to save and wait for its card to finish loading." }
+                                catch CardError.cardChanged { message = "The open card changed while reading. Review the planet again." }
                                 catch { message = "The provider didn’t return progress for this card. Check your sign-in and try again." }
                             }
                         }.buttonStyle(.borderedProminent)

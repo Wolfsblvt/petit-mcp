@@ -11,7 +11,7 @@ struct PlanetJournalView: View {
         .flatMap { UIImage(contentsOfFile: $0.path) }
 
     @State private var journal = DeviceJournal(.files)
-    @State private var cardJournal = DeviceJournal(.planetCard)
+    private let cardJournal = DeviceJournal.connectedCards
     @State private var savedCards: [PlanetReading.Role] = []
     @State private var recentPlanet: FirstMoveView.Planet?
     @State private var showingCard = false
@@ -227,6 +227,7 @@ struct PlanetJournalView: View {
                 Button("Clear sign-in", role: .destructive) {
                     websiteReset = .clearing
                     Task { @MainActor in
+                        await cardJournal.stopAutomaticCardChecks()
                         await WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
                         do { try await WebCheckInJournal.device.clear() }
                         catch {

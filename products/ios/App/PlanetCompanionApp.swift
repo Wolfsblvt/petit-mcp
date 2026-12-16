@@ -118,10 +118,14 @@ struct PlanetJournalShortcuts: AppShortcutsProvider {
 
 /// Files and player-selected web cards have distinct local histories. A viewed card does not prove account ownership.
 actor DeviceJournal {
+    static let connectedCards = DeviceJournal(.planetCard)
     enum Origin: String, Sendable { case files = "importedPlanetJournal", planetCard = "viewedPlanetCardJournal" }
     enum RefreshError: Error { case differentPlanet, missingPlanet }
     let origin: Origin
     private var history: PlanetHistory?
+    private let automaticRefreshKey = "keepViewedPlanetCardCurrent"
+    private var automaticRefreshGeneration = UUID()
+    private var nextCardCheck: [PlanetReading.Role: Date] = [:]
 
     init(_ origin: Origin) { self.origin = origin }
 
@@ -154,6 +158,7 @@ actor DeviceJournal {
     func save(_ card: PlanetReading) throws -> [PlanetReading.Role] {
         let store = try open()
         try store.remember(card)
+        if origin == .planetCard { UserDefaults.standard.set(true, forKey: automaticRefreshKey) }
         return try store.roles()
     }
 
@@ -163,7 +168,37 @@ actor DeviceJournal {
         let store = try open()
         guard !(try store.readings(for: role, limit: 1)).isEmpty else { throw RefreshError.missingPlanet }
         try store.remember(card)
+        UserDefaults.standard.set(true, forKey: automaticRefreshKey)
         return try store.readings(for: role)
+    }
+
+    /// Keep a second window or a quick return to the same visit from opening the provider twice.
+    func beginAutomaticCardCheck(for role: PlanetReading.Role, interval: TimeInterval) throws -> UUID? {
+        guard origin == .planetCard, automaticCardChecksEnabled, let latest = try latest(for: role) else { return nil }
+        let now = Date.now
+        guard now.timeIntervalSince(latest.observedAt) >= interval,
+              nextCardCheck[role].map({ $0 <= now }) ?? true else { return nil }
+        nextCardCheck[role] = now.addingTimeInterval(interval)
+        return automaticRefreshGeneration
+    }
+
+    func saveAutomaticCard(_ card: PlanetReading, for role: PlanetReading.Role, generation: UUID) throws -> [PlanetReading]? {
+        try Task.checkCancellation()
+        guard generation == automaticRefreshGeneration, automaticCardChecksEnabled else { return nil }
+        guard card.role == role else { throw RefreshError.differentPlanet }
+        guard let latest = try latest(for: role) else { throw RefreshError.missingPlanet }
+        if card.observedAt <= latest.observedAt { return try readings(for: role) }
+        return try refreshCard(card, for: role)
+    }
+
+    func stopAutomaticCardChecks() {
+        UserDefaults.standard.set(false, forKey: automaticRefreshKey)
+        automaticRefreshGeneration = UUID()
+        nextCardCheck.removeAll()
+    }
+
+    private var automaticCardChecksEnabled: Bool {
+        (UserDefaults.standard.object(forKey: automaticRefreshKey) as? Bool) ?? true
     }
 
     func importProgress(from url: URL) throws -> (all: [PlanetReading.Role], imported: Set<PlanetReading.Role>) {
