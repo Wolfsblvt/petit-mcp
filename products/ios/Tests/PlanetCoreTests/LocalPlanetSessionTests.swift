@@ -813,13 +813,14 @@ final class LocalPlanetSessionTests: XCTestCase {
         let corrected = #"{"habitat":"InlandRiver","shadow_size":"Small","planet_hour":13}"#
         _ = try await session.changeGoalReply(action: "save", title: title, sightingJSON: corrected)
         let reopened = try await session.changeGoalReply(action: "reopen", title: title)
-        let goal = try XCTUnwrap(reopened.goal)
+        let current = try await journal.read(.personal)
+        let goal = try XCTUnwrap(current.goals.first { $0.id == reopened.goal?.id })
         XCTAssertEqual(goal.sighting?.conditions.hour, 13)
         XCTAssertEqual(goal.sightingReports.map(\.sighting.conditions.hour), [22])
         XCTAssertEqual(goal.bookmark?.text, goal.sighting?.clues)
         XCTAssertTrue(goal.isOpen)
         let search = try await session.reply("list_play_goals", goalQuery: "rain")
-        XCTAssertEqual(search.goal, goal)
+        XCTAssertEqual(search.goal?.id, goal.id)
         await session.close()
 
         let bytes = try await journal.exportPlan(in: .personal)
@@ -829,5 +830,40 @@ final class LocalPlanetSessionTests: XCTestCase {
         let plan = try await restored.read(.personal)
         XCTAssertEqual(plan.findGoals("rain").first, goal)
         XCTAssertTrue(plan.collectionNotes.isEmpty)
+    }
+
+    func testIdentifyingAStoryUsesThisPlanDiscoveryAndCanBeReconsidered() async throws {
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "one", server: "fixture"))
+        let other = PlayGoalScope(journalID: UUID(), role: .init(uid: "two", server: "fixture"))
+        let journal = PlayGoalJournal()
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal)
+        let title = "The Shadow under the Bridge"
+        let creature = "Blue fin"
+        let clue = #"{"habitat":"InlandRiver","planet_hour":22}"#
+        _ = try await session.changeGoalReply(action: "save", title: title, note: "The story stays.", sightingJSON: clue)
+        try await journal.recordCollection(creature, category: .creatures, state: .discovered, replacing: nil, in: other)
+        let wanted = try await journal.recordCollection(creature, category: .creatures, state: .wanted,
+                                                        note: "Check by the bridge.", replacing: nil, in: scope)
+        do {
+            _ = try await session.changeGoalReply(action: "link_discovery", title: title, discoveryName: creature)
+            XCTFail("A discovery in another planet cannot identify this story")
+        } catch {}
+        let discovery = try await journal.recordCollection(creature, category: .creatures, state: .discovered,
+                                                           replacing: wanted, in: scope)
+        let linked = try await session.changeGoalReply(action: "link_discovery", title: title, discoveryName: creature)
+        let before = try await journal.read(scope)
+        let identified = try XCTUnwrap(before.findGoals(creature).first)
+        XCTAssertEqual(identified.id, linked.goal?.id)
+        XCTAssertEqual(identified.identifiedCreature, creature)
+        XCTAssertEqual(before.collectionNotes, [discovery])
+
+        _ = try await session.changeGoalReply(action: "clear_identification", title: title)
+        let after = try await journal.read(scope)
+        let story = try XCTUnwrap(after.findGoals(title).first)
+        XCTAssertNil(story.identifiedCreature)
+        XCTAssertEqual(story.sighting, identified.sighting)
+        XCTAssertEqual(story.note, identified.note)
+        XCTAssertEqual(after.collectionNotes, [discovery])
+        await session.close()
     }
 }

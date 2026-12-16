@@ -537,6 +537,22 @@ struct PlayGoalEditor: View {
                         Text("Each report keeps its own clues. Save the goal to keep these edits.")
                     }
                 }
+                if existing, scope.role != nil,
+                   goal.sighting != nil || !goal.sightingReports.isEmpty || goal.identifiedCreature != nil {
+                    Section {
+                        if let name = goal.identifiedCreature {
+                            LabeledContent("Your identification", value: name)
+                            Button("Clear identification") { goal.clearIdentification() }
+                        }
+                        NavigationLink(goal.identifiedCreature == nil ? "Link a discovery" : "Choose another discovery") {
+                            CollectionNotesView(journal: journal, scope: scope, sample: sample, category: .creatures,
+                                                search: .init(state: .discovered),
+                                                chooseDiscovery: { goal.linkDiscovery($0) })
+                        }
+                    } footer: {
+                        Text("Link a creature you marked as discovered on this planet. Save to apply the identification.")
+                    }
+                }
                 if let visit = goal.giftVisit {
                     Section("Gift for " + visit.neighborName) {
                         LabeledContent("Bring", value: visit.giftName)

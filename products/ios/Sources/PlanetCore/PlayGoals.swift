@@ -40,6 +40,18 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
     public var giftVisit: SavedGiftVisit?
     /// Keep the observation separate from the player's editable "where I left it" text.
     public var sighting: CreatureGuide.Sighting?
+    /// The player's identification of this story, independent of any later edits to their collection.
+    public private(set) var identifiedCreature: String?
+
+    public mutating func linkDiscovery(_ entry: CollectionNote) {
+        guard entry.category == .creatures, entry.state == .discovered else { return }
+        identifiedCreature = entry.name
+    }
+
+    public mutating func clearIdentification() {
+        identifiedCreature = nil
+    }
+
     public struct SightingReport: Codable, Equatable, Identifiable, Sendable {
         public let id: UUID
         public let sighting: CreatureGuide.Sighting
@@ -156,6 +168,8 @@ public struct PlayGoal: Codable, Equatable, Identifiable, Sendable {
 public enum PlayGoalChange: String, Sendable {
     case save, pause, finish, reopen
     case recordSighting = "record_sighting"
+    case linkDiscovery = "link_discovery"
+    case clearIdentification = "clear_identification"
 }
 
 public struct PlayAgenda: Sendable {
@@ -266,7 +280,7 @@ public struct PlayGoals: Codable, Equatable, Sendable {
         return goals.filter { goal in
             guard !words.isEmpty else { return true }
             let fields: [String?] = [goal.title, goal.note, goal.bookmark?.text, goal.sighting?.clues, goal.recipe?.title,
-                                     goal.giftVisit?.neighborName]
+                                     goal.giftVisit?.neighborName, goal.identifiedCreature]
             let items = goal.packingItems
             return words.allSatisfy { word in
                 fields.contains { $0?.localizedStandardContains(word) == true }
@@ -649,10 +663,13 @@ public actor PlayGoalJournal {
     public func change(_ action: PlayGoalChange, title: String, id: UUID? = nil, priority: Int? = nil,
                        minutes: Int? = nil, recipe: SavedRecipe? = nil, note: String? = nil,
                        bookmark: String? = nil, sighting: CreatureGuide.Sighting? = nil,
+                       discoveryName: String? = nil,
                        in scope: PlayGoalScope) throws -> PlayGoal {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw InputError.invalidGoal }
-        let goals = try read(scope).goals
+        let plan = try read(scope)
+        let goals = plan.goals
+        guard action == .linkDiscovery || discoveryName == nil else { throw InputError.invalidGoal }
         // A guide re-save uses the default title. An explicitly named project can use the
         // same recipe as another goal without renaming it or taking over its bookmark.
         let guideMatches: [PlayGoal]
@@ -691,6 +708,17 @@ public actor PlayGoalJournal {
             if goal.sightingReports.last?.sighting != sighting {
                 goal.recordSighting(sighting)
             }
+        case .linkDiscovery, .clearIdentification:
+            guard scope.role != nil, priority == nil, minutes == nil, recipe == nil,
+                  note == nil, bookmark == nil, sighting == nil else { throw InputError.invalidGoal }
+            if action == .linkDiscovery {
+                guard let discoveryName,
+                      let entry = plan.collectionEntry(named: discoveryName, category: .creatures),
+                      entry.state == .discovered else { throw InputError.invalidCollectionNote }
+                goal.linkDiscovery(entry)
+            } else {
+                goal.clearIdentification()
+            }
         case .finish, .pause, .reopen:
             guard priority == nil, minutes == nil, recipe == nil, note == nil, bookmark == nil,
                   sighting == nil else { throw InputError.invalidGoal }
@@ -710,7 +738,15 @@ public actor PlayGoalJournal {
               edited.validSightings,
               edited.minutes.map({ (1...1440).contains($0) }) != false else { throw InputError.invalidGoal }
         return try update(scope) { plan in
-            if let index = plan.goals.firstIndex(where: { $0.id == edited.id }) { plan.goals[index] = edited }
+            let index = plan.goals.firstIndex(where: { $0.id == edited.id })
+            if let name = edited.identifiedCreature,
+               index.flatMap({ plan.goals[$0].identifiedCreature }) != name {
+                guard scope.role != nil,
+                      plan.collectionEntry(named: name, category: .creatures)?.state == .discovered else {
+                    throw InputError.invalidCollectionNote
+                }
+            }
+            if let index { plan.goals[index] = edited }
             else { plan.goals.append(edited) }
         }
     }

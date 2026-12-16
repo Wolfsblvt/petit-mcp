@@ -278,7 +278,7 @@ public struct LocalPlanetSession: Sendable {
     /// Retain the saved destination for the on-device conversation.
     public func changeGoalReply(action: String, title: String, id: String? = nil, priority: Int? = nil,
                                 minutes: Int? = nil, recipeSlug: String? = nil, note: String? = nil,
-                                bookmark: String? = nil, sightingJSON: String? = nil) async throws -> Reply {
+                                bookmark: String? = nil, sightingJSON: String? = nil, discoveryName: String? = nil) async throws -> Reply {
         var arguments: [String: Value] = ["action": .string(action), "title": .string(title)]
         arguments["goal_id"] = id.map(Value.string)
         arguments["priority"] = priority.map(Value.int)
@@ -286,6 +286,7 @@ public struct LocalPlanetSession: Sendable {
         arguments["recipe_slug"] = recipeSlug.map(Value.string)
         arguments["note"] = note.map(Value.string)
         arguments["bookmark"] = bookmark.map(Value.string)
+        arguments["discovery_name"] = discoveryName.map(Value.string)
         if let sightingJSON {
             arguments["sighting"] = try JSONDecoder().decode(Value.self, from: Data(sightingJSON.utf8))
         }

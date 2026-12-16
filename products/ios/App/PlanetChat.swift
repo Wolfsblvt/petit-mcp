@@ -624,11 +624,22 @@ private struct LookUpRecipe: FoundationModels.Tool {
 @available(iOS 26, *)
 private struct ChangePlayGoal: FoundationModels.Tool {
     let name = "change_play_goal"
-    let description = "Save, pause, finish or reopen a goal when requested. Use recordSighting for a separate encounter the player wants added to an existing goal, and save to correct the original sighting. For a single visit use plan_play_session. Use a known goal ID when renaming or when titles match several goals."
+    let description = "Save, pause, finish or reopen a goal when requested. Use recordSighting for a separate encounter and save to correct the original. Use linkDiscovery when the player identifies a story with a creature already marked discovered on this planet. Use clearIdentification to leave the mystery open. For a single visit use plan_play_session. Use a known goal ID when renaming or when titles match several goals."
     let session: LocalPlanetSession
     let evidence: JournalEvidence
 
-    @Generable enum Action: String { case save, pause, finish, reopen, recordSighting }
+    @Generable enum Action: String {
+        case save, pause, finish, reopen, recordSighting, linkDiscovery, clearIdentification
+
+        var toolValue: String {
+            switch self {
+            case .recordSighting: PlayGoalChange.recordSighting.rawValue
+            case .linkDiscovery: PlayGoalChange.linkDiscovery.rawValue
+            case .clearIdentification: PlayGoalChange.clearIdentification.rawValue
+            default: rawValue
+            }
+        }
+    }
     @Generable struct Arguments {
         var action: Action
         var title: String
@@ -644,6 +655,8 @@ private struct ChangePlayGoal: FoundationModels.Tool {
         var bookmark: String?
         @Guide(description: "Only when asked to save sighting clues. JSON object with habitat and reported shadow_size, biome, weather, season or planet_hour from narrow_creature_sighting. Omit names, reveal_names and offset.")
         var sightingJSON: String?
+        @Guide(description: "For linkDiscovery only, the creature's name in this planet's player-reported discoveries. Never infer it from a guess or catalogue match.")
+        var discoveryName: String?
         @Guide(description: "Only when asked to keep a recipe with a goal. Use its Miracle Parade slug and the existing goal ID if attaching to a saved idea. Omit for ordinary edits.")
         var recipeSlug: String?
     }
@@ -651,11 +664,11 @@ private struct ChangePlayGoal: FoundationModels.Tool {
     func call(arguments: Arguments) async throws -> String {
         try Task.checkCancellation()
         do {
-            let action = arguments.action == .recordSighting ? PlayGoalChange.recordSighting.rawValue : arguments.action.rawValue
-            let goal = try await session.changeGoalReply(action: action, title: arguments.title,
+            let goal = try await session.changeGoalReply(action: arguments.action.toolValue, title: arguments.title,
                                                     id: arguments.goalID, priority: arguments.priority, minutes: arguments.estimatedMinutes,
                                                     recipeSlug: arguments.recipeSlug, note: arguments.note,
-                                                    bookmark: arguments.bookmark, sightingJSON: arguments.sightingJSON)
+                                                    bookmark: arguments.bookmark, sightingJSON: arguments.sightingJSON,
+                                                    discoveryName: arguments.discoveryName)
             await evidence.record(goal)
             return "Saved goal: " + goal.text
         } catch {

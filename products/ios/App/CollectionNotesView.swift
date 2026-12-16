@@ -81,6 +81,8 @@ struct CollectionNotesView: View {
     let scope: PlayGoalScope
     let sample: Bool
     let category: CollectionNote.Category?
+    let chooseDiscovery: ((CollectionNote) -> Void)?
+    @Environment(\.dismiss) private var dismiss
     @State private var entries: [CollectionNote] = []
     @State private var search: CollectionSearch
     @State private var editor: Draft?
@@ -88,11 +90,13 @@ struct CollectionNotesView: View {
     @State private var failed = false
 
     init(journal: PlayGoalJournal, scope: PlayGoalScope, sample: Bool = false,
-         category: CollectionNote.Category? = nil, search: CollectionSearch = .init()) {
+         category: CollectionNote.Category? = nil, search: CollectionSearch = .init(),
+         chooseDiscovery: ((CollectionNote) -> Void)? = nil) {
         self.journal = journal
         self.scope = scope
         self.sample = sample
         self.category = category
+        self.chooseDiscovery = chooseDiscovery
         _search = State(initialValue: search)
     }
 
@@ -136,7 +140,14 @@ struct CollectionNotesView: View {
                     if !group.isEmpty {
                         Section("\(state.rawValue.capitalized) · \(group.count)") {
                             ForEach(group) { entry in
-                                Button { editor = Draft(existing: entry) } label: {
+                                Button {
+                                    if let chooseDiscovery, entry.state == .discovered {
+                                        chooseDiscovery(entry)
+                                        dismiss()
+                                    } else {
+                                        editor = Draft(existing: entry)
+                                    }
+                                } label: {
                                     VStack(alignment: .leading, spacing: 5) {
                                         Text(entry.name).font(.headline)
                                         if !entry.note.isEmpty { Text(entry.note).foregroundStyle(.primary) }
@@ -151,7 +162,8 @@ struct CollectionNotesView: View {
                 }
             }
         }
-        .navigationTitle(category.map { "My notes · " + $0.rawValue.capitalized } ?? "Collection notes")
+        .navigationTitle(chooseDiscovery != nil ? "Choose a discovery"
+                         : category.map { "My notes · " + $0.rawValue.capitalized } ?? "Collection notes")
         .toolbar { if !sample { ScreenshotButton(scope: scope) } }
         .searchable(text: $search.query, prompt: "Name, category or clue")
         .task { await reload() }

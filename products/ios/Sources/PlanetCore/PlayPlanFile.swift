@@ -95,6 +95,7 @@ private extension PlayGoals {
         return goals.allSatisfy { goal in
             guard !goal.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   goal.bookmark?.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != true,
+                  goal.identifiedCreature.map({ !$0.isEmpty && $0 == $0.trimmingCharacters(in: .whitespacesAndNewlines) }) != false,
                   goal.validSightings,
                   !(goal.completed && goal.isPutAway),
                   (1...5).contains(goal.priority), goal.minutes.map({ (1...1440).contains($0) }) != false,
