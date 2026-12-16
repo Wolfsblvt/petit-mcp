@@ -57,10 +57,14 @@ extension PlayGoals {
 
     public var bagReport: String {
         guard !cropBag.isEmpty else { return "No crop counts recorded for this planet." }
-        return (["Player-reported crop bag"] + cropBag.map { stackReport($0) }).joined(separator: "\n")
+        return (["Player-reported crop bag"] + cropBag.map(cropReport)).joined(separator: "\n")
     }
 
     /// Keep a stack's date and recount warning with the quantity in a focused answer.
+    func cropReport(_ crop: BagCrop) -> String {
+        stackReport(crop)
+    }
+
     private func stackReport(_ stack: BagCrop, ingredientID: String? = nil) -> String {
         let check = needsRecount(stack, ingredientID: ingredientID)
             ? " · Recount after finishing a recipe or gift. The remaining quantity is unknown." : ""
