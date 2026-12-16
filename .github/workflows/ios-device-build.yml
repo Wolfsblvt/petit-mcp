@@ -38,6 +38,11 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$share/Info.plist")" = com.wolfsblvt.petitplanet.journal.share
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$share/Info.plist")" = "$GITHUB_RUN_NUMBER"
           test "$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$share/Info.plist")" = com.apple.share-services
+          widget="$app/PlugIns/JournalPlanetWidget.appex"
+          test -x "$widget/JournalPlanetWidget"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$widget/Info.plist")" = com.wolfsblvt.petitplanet.journal.widget
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$widget/Info.plist")" = "$GITHUB_RUN_NUMBER"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$widget/Info.plist")" = com.apple.widgetkit-extension
           sdk=$(/usr/libexec/PlistBuddy -c 'Print :DTSDKName' "$app/Info.plist")
           [[ "$sdk" == iphoneos27.* ]]
           echo "Device SDK $sdk" >> "$GITHUB_STEP_SUMMARY"

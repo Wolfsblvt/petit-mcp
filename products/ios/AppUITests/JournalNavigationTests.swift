@@ -129,6 +129,22 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["An afternoon harvest"].exists)
     }
 
+    func testWidgetLinkReopensChosenLandmark() throws {
+        guard #available(iOS 17, *) else { throw XCTSkip("The widget link test uses URL-based launch.") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-JournalPictureSearch", "-JournalPlanet"]
+        app.launch()
+        openJournalRow("Open my journal", in: app)
+        openJournalRow("My little planet", in: app)
+        openJournalRow("widget-landmark-choice", in: app)
+        app.buttons["Pond"].firstMatch.tap()
+        app.terminate()
+        app.open(try XCTUnwrap(URL(string: "planetjournal-widget://landmark")))
+        XCTAssertTrue(app.navigationBars["Pond"].waitForExistence(timeout: 20), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["The earlier garden"].exists)
+    }
+
     func testKeepsakeTitleSurvivesRelaunch() {
         continueAfterFailure = false
         let app = XCUIApplication()

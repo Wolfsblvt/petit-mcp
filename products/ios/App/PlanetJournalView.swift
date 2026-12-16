@@ -181,6 +181,8 @@ struct PlanetJournalView: View {
                     SavedGoalSearch(files: journal, cards: cardJournal, planets: planets, query: query)
                 case .shop(let end):
                     HomeShopView(reminderEnd: end)
+                case .widgetLandmark:
+                    WidgetLandmarkDestination(files: journal, cards: cardJournal, planets: planets)
                 case nil:
                     EmptyView()
                 }

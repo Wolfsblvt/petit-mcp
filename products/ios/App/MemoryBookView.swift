@@ -600,6 +600,47 @@ private struct PageContent: View {
     }
 }
 
+/// The destination is stored in the app. A widget tap carries no journal identifier.
+private struct WidgetLandmarkChoice: Codable {
+    let scope: PlayGoalScope
+    let pageID: UUID
+
+    static let key = "journal-widget-landmark"
+}
+
+struct WidgetLandmarkDestination: View {
+    let files: DeviceJournal
+    let cards: DeviceJournal
+    let planets: [FirstMoveView.Planet]
+    @AppStorage(WidgetLandmarkChoice.key) private var selection = Data()
+    @State private var found: MemoryBook.LinkedPage?
+    @State private var loaded = false
+
+    var body: some View {
+        Group {
+            if let found, let place = found.page.place {
+                DatedPages(scope: found.scope, name: "My journal", startingAt: place)
+                    .navigationTitle(place)
+            } else if loaded {
+                MemoryBookView(files: files, cards: cards, planets: planets)
+            } else {
+                ProgressView("Opening journal…")
+            }
+        }
+        .task(id: selection) {
+            found = nil
+            loaded = false
+            let choice = try? JSONDecoder().decode(WidgetLandmarkChoice.self, from: selection)
+            if let choice {
+                let page = try? await MemoryBook.device.linkedPage(choice.pageID, from: choice.scope)
+                guard !Task.isCancelled else { return }
+                found = page
+            }
+            loaded = true
+        }
+    }
+}
+
 private struct JournalPlanetView: View {
     let scope: PlayGoalScope
     let name: String
@@ -609,6 +650,7 @@ private struct JournalPlanetView: View {
     @GestureState private var drag: Double = 0
     @State private var failure: String?
     @State private var saving = false
+    @AppStorage(WidgetLandmarkChoice.key) private var widgetChoice = Data()
 
     var body: some View {
         List {
@@ -639,6 +681,7 @@ private struct JournalPlanetView: View {
                     .onMove { from, to in arrange(landmarks, from: from, to: to) }
                     if saving { ProgressView("Saving landmark order…") }
                 }
+                widgetSettings(landmarks)
             } else if landmarks != nil {
                 Text("Name a place on a journal page to add it to your planet.")
             } else if failure == nil {
@@ -657,6 +700,39 @@ private struct JournalPlanetView: View {
                 DatedPages(scope: scope, name: name, startingAt: selected.name)
                     .navigationTitle(selected.name)
             }
+        }
+    }
+
+    private func widgetSettings(_ landmarks: [JournalLandmark]) -> some View {
+        let eligible = landmarks.filter { $0.pages.contains { $0.allowsRecall } }
+        let choice = try? JSONDecoder().decode(WidgetLandmarkChoice.self, from: widgetChoice)
+        let current = choice.flatMap { pinned in
+            pinned.scope == scope ? eligible.first { $0.pages.contains { $0.id == pinned.pageID && $0.allowsRecall } } : nil
+        }
+        let setting = Binding(get: { current?.name }, set: { name in
+            if let name, let page = eligible.first(where: { $0.name == name })?.pages.first(where: { $0.allowsRecall }) {
+                if let encoded = try? JSONEncoder().encode(WidgetLandmarkChoice(scope: scope, pageID: page.id)) {
+                    widgetChoice = encoded
+                }
+            } else {
+                widgetChoice = Data()
+            }
+        })
+        return Section {
+            Picker("Open from widget", selection: setting) {
+                Text("Journal").tag(nil as String?)
+                ForEach(eligible) { place in Text(place.name).tag(Optional(place.name)) }
+            }
+            .pickerStyle(.menu)
+            .accessibilityIdentifier("widget-landmark-choice")
+            if let choice, choice.scope != scope {
+                Text("The widget opens a place in another journal. Choose a place here to change it.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Home Screen widget")
+        } footer: {
+            Text("The Home Screen shows a globe. Add My little planet from the widget gallery.")
         }
     }
 
@@ -690,23 +766,7 @@ private struct JournalPlanetView: View {
         GeometryReader { geometry in
             let diameter = max(1, min(geometry.size.width - 22, geometry.size.height - 18))
             ZStack {
-                Circle()
-                    .fill(RadialGradient(colors: [Color(red: 0.66, green: 0.85, blue: 0.66),
-                                                  Color(red: 0.16, green: 0.44, blue: 0.47),
-                                                  Color(red: 0.12, green: 0.24, blue: 0.36)],
-                                         center: .topLeading, startRadius: 0, endRadius: diameter))
-                ZStack {
-                    Ellipse().stroke(.white.opacity(0.25), lineWidth: 1)
-                        .frame(width: diameter, height: diameter * 0.48)
-                        .rotationEffect(.degrees(-15))
-                    Ellipse().fill(.mint.opacity(0.20))
-                        .frame(width: diameter * 0.63, height: diameter * 0.24)
-                        .rotationEffect(.degrees(29))
-                        .offset(x: CGFloat(sin(bearing + drag)) * diameter * 0.38, y: diameter * 0.17)
-                    Circle().strokeBorder(.white.opacity(0.28), lineWidth: 2)
-                }
-                .clipShape(Circle())
-                .accessibilityHidden(true)
+                JournalPlanetIllustration(rotation: bearing + drag).accessibilityHidden(true)
                 ForEach(pins(landmarks, diameter: diameter)) { pin in
                     Button { selected = pin.landmark } label: {
                         landmarkPin(pin.landmark)

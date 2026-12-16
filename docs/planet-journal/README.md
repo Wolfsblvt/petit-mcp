@@ -90,6 +90,8 @@ Give a saved page a **Place** such as “Blue dock.” Reuse that name on anothe
 
 Open **My little planet** after naming a place. Turn the illustrated globe by dragging or using the turn buttons. Tap a landmark or its name in the list to open that place’s pages. A pinned picture can be the landmark’s face. Use **Edit** to arrange places around the globe. Each journal remembers its own arrangement, including after a place is renamed.
 
+On a build that includes the Home Screen widget, add **My little planet** from the widget gallery. In the app’s globe view, use **Open from widget** to choose a landmark with a page available for recall. The widget shows an illustrated globe. Tapping it opens the selected place, or opens the journal if that page has been removed or made private.
+
 From **Open my journal**, select a **Place** and tap **Rename place** to update the name on all its pages. You and Sprout can still find the place by its old name. Choose a different name if that name already belongs to another place in the same journal.
 
 Try asking Sprout “Show me the pictures from Blue dock last weekend.” Sprout can check the named place and the date together. Pages that simply mention the name somewhere else stay out of those results.

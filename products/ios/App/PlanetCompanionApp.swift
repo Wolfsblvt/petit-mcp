@@ -10,7 +10,14 @@ struct PlanetCompanionApp: App {
     }
 
     var body: some Scene {
-        WindowGroup { PlanetJournalView() }
+        WindowGroup {
+            PlanetJournalView()
+                .onOpenURL { url in
+                    if url == JournalWidgetRoute.landmark {
+                        JournalRequest.shared.pending = .widgetLandmark
+                    }
+                }
+        }
     }
 }
 
@@ -21,6 +28,7 @@ final class JournalRequest: NSObject, ObservableObject, UNUserNotificationCenter
         case firstMove(String)
         case findGoals(String)
         case shop(reminderEnd: Date?)
+        case widgetLandmark
     }
 
     static let shared = JournalRequest()
