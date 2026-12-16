@@ -20,6 +20,24 @@ final class ScreenshotReferenceTests: XCTestCase {
         XCTAssertNil(reading([("Current Area", 0.5, 0.8), ("Stop Tracking", 0.8, 0.1)]).referenceNote)
     }
 
+    func testGameplayPhotoOffersWrappedObjectiveWithoutTurningIntoAQuestLog() {
+        for x: CGFloat in [0.032, 0.045] {
+            let photo = reading([
+                ("Backpack", 0.9, 0.9), ("Planetmaker", 0.8, 0.9),
+                ("The orchard", x, 0.76), ("Go to the farm", x, 0.72),
+                ("via the bridge", x, 0.69), ("Another label", x, 0.60),
+                ("Show Cursor", x, 0.04), ("UID 1234", 0.91, 0.01)
+            ])
+            XCTAssertNil(photo.suggestedSubject)
+            XCTAssertEqual(photo.referenceNote, "Tracked quest · The orchard\nGo to the farm via the bridge")
+            XCTAssertTrue(photo.automaticStacks().isEmpty)
+        }
+        XCTAssertNil(reading([("Backpack", 0.9, 0.9), ("The orchard", 0.04, 0.76),
+                              ("Go to the farm", 0.04, 0.72)]).referenceNote)
+        XCTAssertNil(reading([("Backpack", 0.9, 0.9), ("Starcove", 0.8, 0.9),
+                              ("The orchard", 0.04, 0.76), ("Outside", 0.04, 0.56)]).referenceNote)
+    }
+
     func testSetupUsesOnlyMatchedRowsAndKeepsRewardSeparate() {
         let photo = reading([
             ("Pocket park", 0.7, 0.85), ("• Setup Checklist", 0.71, 0.78),

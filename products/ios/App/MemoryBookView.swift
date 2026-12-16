@@ -761,6 +761,7 @@ struct ReviewMemoryPage: View {
     let scope: PlayGoalScope
     let page: MemoryPage
     var albumHint: Date? = nil
+    var suggestedNote: String? = nil
     var changed: ((MemoryPage?) -> Void)? = nil
     @State private var firstWords = ""
     @State private var moment: Date?
@@ -783,6 +784,7 @@ struct ReviewMemoryPage: View {
             }
             Section("The moment") {
                 if page.playerText.isEmpty {
+                    ScreenshotNoteSuggestion(note: suggestedNote, words: $firstWords)
                     TextField("My side of the story", text: $firstWords, axis: .vertical)
                         .accessibilityIdentifier("page-first-words")
                 }

@@ -1,7 +1,7 @@
 import Foundation
 
 extension ScreenshotText {
-    /// Vision rectangles use a bottom-left origin. Read only the detail column and leave the draft editable.
+    /// Vision rectangles use a bottom-left origin. Leave the suggested text editable.
     static func reference(lines: [String], boxes: [CGRect]) -> String? {
         guard boxes.count == lines.count else { return nil }
         let rows = zip(lines, boxes).map { ReferenceLine(text: $0.0, box: $0.1) }
@@ -10,8 +10,8 @@ extension ScreenshotText {
         if let checklist = rows.first(where: { $0.key == "setup checklist" }) {
             return setupNote(rows, heading: checklist)
         }
-        guard let area = rows.first(where: { $0.key == "current area" }),
-              rows.contains(where: { $0.key == "stop tracking" }) else { return nil }
+        guard rows.contains(where: { $0.key == "stop tracking" }) else { return overlayNote(rows) }
+        guard let area = rows.first(where: { $0.key == "current area" }) else { return nil }
         let panel = rows.filter { area.aligned($0) }
         guard let title = panel.last(where: { $0.box.midY > area.box.maxY }),
               let step = panel.first(where: { $0.box.midY < area.box.minY }),
@@ -21,6 +21,31 @@ extension ScreenshotText {
             note.append("At capture · " + timer.text)
         }
         return note.joined(separator: "\n")
+    }
+
+    /// The same tracked objective can appear over a photo. Keep the scene as the primary subject.
+    private static func overlayNote(_ rows: [ReferenceLine]) -> String? {
+        let shortcuts = Set(rows.filter { $0.box.midY > 0.84 && $0.box.midX > 0.5 }.map(\.key))
+        guard shortcuts.contains("backpack"),
+              !shortcuts.isDisjoint(with: ["planetmaker", "starcove", "loomix", "starsea"]) else { return nil }
+        let panel = rows.filter {
+            $0.box.minX < 0.13 && $0.box.midY > 0.52 && $0.box.midY < 0.82 &&
+                $0.text.contains(where: \.isLetter)
+        }
+        guard let title = panel.first, title.box.midY > 0.68, title.box.height > 0,
+              let first = panel.dropFirst().first, title.aligned(first),
+              title.box.midY - first.box.midY >= title.box.height,
+              title.box.midY - first.box.midY <= 3 * title.box.height else { return nil }
+        var step = [first.text]
+        var previous = first
+        for line in panel.dropFirst(2) {
+            let gap = previous.box.midY - line.box.midY
+            guard gap > 0, gap <= 1.8 * first.box.height,
+                  abs(first.box.minX - line.box.minX) <= first.box.height else { break }
+            step.append(line.text)
+            previous = line
+        }
+        return "Tracked quest · " + title.text + "\n" + step.joined(separator: " ")
     }
 
     private static func setupNote(_ rows: [ReferenceLine], heading: ReferenceLine) -> String? {

@@ -430,7 +430,8 @@ private struct ScreenshotCard: View {
         .scrollDismissesKeyboard(.interactively)
         .sheet(item: $editing) { page in
             NavigationStack {
-                ReviewMemoryPage(scope: scope, page: page, albumHint: item.albumHint, changed: { updated in
+                ReviewMemoryPage(scope: scope, page: page, albumHint: item.albumHint,
+                                 suggestedNote: suggestedNote, changed: { updated in
                     item.saved = updated
                     if let updated {
                         item.privatePage = !updated.allowsRecall
@@ -457,6 +458,15 @@ private struct ScreenshotCard: View {
         }
     }
 
+    private var suggestedNote: String? {
+        guard let text = item.text else { return nil }
+        if text.suggestedSubject == nil && (item.subject == .memory || item.subject == .quest) {
+            return text.referenceNote
+        }
+        guard item.subject == .quest || item.subject == .setup else { return nil }
+        return item.subject == text.suggestedSubject ? text.referenceNote : nil
+    }
+
     @ViewBuilder private func editor(_ data: Data) -> some View {
         Picker("Keep as", selection: $item.subject) {
             ForEach(ScreenshotText.Subject.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -464,12 +474,7 @@ private struct ScreenshotCard: View {
         if item.subject == .setup { Text("These are required materials. They won’t change what’s in your bag.") }
         if item.subject == .placement { Text("This shows a possible location. Placement is still unconfirmed.") }
         if item.subject == .quest { Text("Keep the objective as a clue. Tracking a quest doesn’t complete it.") }
-        if let text = item.text, item.subject == text.suggestedSubject, let note = text.referenceNote, !item.words.contains(note) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(note).font(.callout).textSelection(.enabled)
-                Button("Add to my note") { item.words += (item.words.isEmpty ? "" : "\n") + note }
-            }
-        }
+        ScreenshotNoteSuggestion(note: suggestedNote, words: $item.words)
         DatePicker("When", selection: $item.time, in: ...Date.now)
         if item.needsTime, item.subject == .inventory, let text = item.text {
             Button("Use this time for matching stacks") {
@@ -553,6 +558,20 @@ private struct ScreenshotCard: View {
 private extension CGImage {
     func bagIcon(_ rect: CGRect) -> CGImage? {
         cropping(to: rect.applying(.init(scaleX: CGFloat(width), y: CGFloat(height))))
+    }
+}
+
+struct ScreenshotNoteSuggestion: View {
+    let note: String?
+    @Binding var words: String
+
+    var body: some View {
+        if let note, !words.contains(note) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(note).font(.callout).textSelection(.enabled)
+                Button("Add to my note") { words += (words.isEmpty ? "" : "\n") + note }
+            }
+        }
     }
 }
 
