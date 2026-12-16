@@ -806,6 +806,32 @@ final class RecipeGuideTests: XCTestCase {
         XCTAssertTrue(report.contains("covered by saved count"), report)
     }
 
+    func testConfirmedCropLinkSurvivesScreenshotRecountAndPlanTransfer() async throws {
+        let role = PlanetReading.Role(uid: "fixture", server: "one")
+        let scope = PlayGoalScope(journalID: UUID(), role: role)
+        let journal = PlayGoalJournal()
+        let time = Date(timeIntervalSince1970: 3600)
+        let icon = BackpackSlot(sample: Data(repeating: 100, count: 240), quantity: 3, confident: true)
+        let grade = CropGrade(id: "crop.555", itemID: "555", name: "Garden pear")
+        _ = try await journal.identifySlot(icon, name: "", grade: grade, quantity: 3,
+                                           replacing: nil, in: scope, takenAt: time)
+        let newer = BackpackSlot(sample: icon.sample, quantity: 5, confident: true)
+        _ = try await journal.applySlots([newer], takenAt: time.addingTimeInterval(60), in: scope)
+        let oldPlan = try await journal.exportPlan(in: scope)
+        let restoredJournal = PlayGoalJournal()
+        let restoredScope = PlayGoalScope(journalID: UUID(), role: role)
+        let preview = try await restoredJournal.previewPlan(oldPlan, in: restoredScope)
+        let restored = try await restoredJournal.restore(preview)
+        XCTAssertEqual(restored.cropBag.first?.catalogueItemID, grade.id)
+        XCTAssertTrue(restored.backpackReport.contains("catalogue crop.555"))
+
+        // The fixture's grade list omits this item. Only the player's confirmed link can establish the count.
+        let report = try await guide().gathering(targets: [grade.id: 5], in: restored)
+        XCTAssertTrue(report.contains("Garden pear [crop.555]"), report)
+        XCTAssertTrue(report.contains("5 counted"), report)
+        XCTAssertTrue(report.contains("covered by saved count"), report)
+    }
+
     func testLearnedScreenshotIngredientUpdatesTheSavedRecipeAndCanBeUndone() async throws {
         let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
         let journal = PlayGoalJournal()

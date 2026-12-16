@@ -92,6 +92,10 @@ private extension PlayGoals {
                   bag.allSatisfy({ !$0.itemID.isEmpty && $0.quantity >= 0 &&
                       ($0.iconSample == nil || $0.iconSample?.count == 240) }) else { return false }
         }
+        guard ingredientBag.allSatisfy({ $0.catalogueItemID == nil }), cropBag.allSatisfy({ stack in
+            guard let id = stack.catalogueItemID else { return true }
+            return (id.hasPrefix("crop.") || id.hasPrefix("forage.")) && RecipeGuide.isGatheringItemID(id)
+        }) else { return false }
         return goals.allSatisfy { goal in
             guard !goal.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   goal.bookmark?.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != true,

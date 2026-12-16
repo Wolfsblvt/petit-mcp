@@ -10,6 +10,8 @@ public struct BagCrop: Codable, Equatable, Sendable, Identifiable {
     public internal(set) var origin: Origin? = nil
     /// Only a player-labelled backpack slot has a local visual reference. The source picture stays separate.
     public internal(set) var iconSample: Data? = nil
+    /// The public catalogue ID of a confirmed harvest grade, separate from its market ID.
+    public internal(set) var catalogueItemID: String? = nil
     public var isPersonalItem: Bool { itemID.hasPrefix("personal.") }
     public var sourceLabel: String {
         switch origin {
@@ -66,9 +68,10 @@ extension PlayGoals {
     }
 
     private func stackReport(_ stack: BagCrop, ingredientID: String? = nil) -> String {
-        let check = needsRecount(stack, ingredientID: ingredientID)
+        let reference = stack.catalogueItemID.map { " · catalogue \($0)" } ?? ""
+        let check = needsRecount(stack, ingredientID: ingredientID ?? stack.catalogueItemID)
             ? " · Recount after finishing a recipe or gift. The remaining quantity is unknown." : ""
-        return "\(stack.label) [\(stack.itemID)] · \(stack.quantity) counted · \(stack.observedAt.ISO8601Format()) · \(stack.sourceLabel)\(check)"
+        return "\(stack.label) [\(stack.itemID)] · \(stack.quantity) counted · \(stack.observedAt.ISO8601Format()) · \(stack.sourceLabel)\(reference)\(check)"
     }
 
     public var openPackingGoals: [PlayGoal] {

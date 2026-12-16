@@ -57,6 +57,8 @@ For a desktop backpack, tap a visible slot to enlarge its icon and corner count.
 
 If you named an icon yourself, you can pick an exact item when you review it again. **Link item and save count** replaces the personal label on that planet and uses the dated count you confirm. Use a newer picture if that stack already has a later reading.
 
+When you confirm a crop grade from a picture, the journal keeps its catalogue ID as well as its market ID. Later count updates and plan transfers keep that link, so a gathering plan can recognize the saved stack offline.
+
 The planet’s play plan and its exports keep a small colour sample with the count. A newer screenshot can update a learned item automatically when the icon matches uniquely and the number is clear. A missing number stays unknown. Check the listed changes and use **Undo automatic counts** before moving on. In the crop bag, swipe a learned stack and choose **Forget icon** to stop automatic matching while keeping the count. For a personally named item, **Forget** removes the count and icon together.
 
 Start a note under an unsaved screenshot and look for **Draft saved in Unfinished**. The picture, words, date and privacy choice stay on this device in the selected journal. Reopen the same screenshot in the same journal and place to continue the draft, or use **Unfinished**. If several drafts match the same picture, pick one from **Unfinished**. Clear the note in the import screen to remove its draft. Reviewing bag counts alone creates no draft. Closing leaves saved pages and bag changes in place.

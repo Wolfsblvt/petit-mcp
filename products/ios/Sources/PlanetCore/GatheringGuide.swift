@@ -173,6 +173,9 @@ extension RecipeGuide {
     public func gathering(targets: [String: Int], in plan: PlayGoals, sample: Bool = false) async throws -> String {
         let targets = targets.filter { Self.isGatheringItemID($0.key) && $0.value > 0 }
         var savedLinks: [String: Set<String>] = [:]
+        for stack in plan.cropBag {
+            if let id = stack.catalogueItemID, targets[id] != nil { savedLinks[id, default: []].insert(stack.itemID) }
+        }
         for goal in plan.goals {
             for (id, grade) in goal.marketIDs ?? [:] where targets[id] != nil {
                 savedLinks[id, default: []].insert(grade)

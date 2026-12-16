@@ -629,12 +629,13 @@ public actor PlayGoalJournal {
 
     private static func setCount(_ item: RecipeIngredient, market: String?, quantity: Int?,
                                  in plan: inout PlayGoals, now: Date, screenshotTakenAt: Date?) throws {
-        let record = try quantity.map { units in
+        var record = try quantity.map { units in
             try Self.stack(itemID: market ?? item.id, name: item.name, quantity: units,
                            previous: plan.count(for: item, marketID: market), now: now, screenshotTakenAt: screenshotTakenAt)
         }
         var pantry = plan.ingredientBag.filter { $0.itemID != item.id }
         if let market {
+            record?.catalogueItemID = item.id
             var crops = plan.cropBag.filter { $0.itemID != market }
             if let record { crops.append(record) }
             plan.reportedCrops = crops.sorted { ($0.label, $0.itemID) < ($1.label, $1.itemID) }
@@ -653,7 +654,8 @@ public actor PlayGoalJournal {
             throw InputError.supersededCount
         }
         return BagCrop(itemID: itemID, name: name, quantity: quantity, observedAt: screenshotTakenAt ?? now,
-                       origin: screenshotTakenAt == nil ? nil : .screenshot, iconSample: previous?.iconSample)
+                       origin: screenshotTakenAt == nil ? nil : .screenshot, iconSample: previous?.iconSample,
+                       catalogueItemID: previous?.catalogueItemID)
     }
 
     /// Save a player's count for an exact market grade in this planet's journal.
@@ -911,6 +913,7 @@ public actor PlayGoalJournal {
             var stack = try Self.stack(itemID: id, name: label, quantity: quantity, previous: previous,
                                        now: .now, screenshotTakenAt: takenAt)
             stack.iconSample = slot.sample
+            if let marketGrade { stack.catalogueItemID = marketGrade.id }
             if let personalLabel {
                 plan.reportedIngredients = plan.ingredientBag.filter { $0.itemID != personalLabel.itemID }
             }
@@ -1018,9 +1021,11 @@ public actor PlayGoalJournal {
         guard !grades.isEmpty else { return nil }
         var matches: [String: Set<String>] = [:]
         var names: [String: String] = [:]
+        var catalogueIDs: [String: String] = [:]
         for grade in grades {
             matches[grade.name.lowercased(), default: []].insert(grade.itemID)
             names[grade.itemID] = grade.name
+            catalogueIDs[grade.itemID] = grade.id
         }
         var ingredients = Set<String>()
         for item in plan.screenshotIngredients {
@@ -1037,13 +1042,15 @@ public actor PlayGoalJournal {
             let other = ingredient ? plan.cropBag : plan.ingredientBag
             guard !other.contains(where: { $0.itemID == id }) else { continue }
             let bag = ingredient ? plan.ingredientBag : plan.cropBag
-            if let previous = bag.first(where: { $0.itemID == id }) {
+            let previous = bag.first { $0.itemID == id }
+            if let previous {
                 guard previous.observedAt < takenAt else { continue }
                 before.append(previous)
             }
             applied.append(BagCrop(itemID: id, name: names[id], quantity: units,
                                    observedAt: takenAt, origin: .automaticScreenshot,
-                                   iconSample: bag.first { $0.itemID == id }?.iconSample))
+                                   iconSample: previous?.iconSample,
+                                   catalogueItemID: ingredient ? nil : catalogueIDs[id] ?? previous?.catalogueItemID))
         }
         guard !applied.isEmpty else { return nil }
         return ScreenshotUpdate(scope: scope, before: before, ingredients: ingredients, applied: applied)
@@ -1074,7 +1081,8 @@ public actor PlayGoalJournal {
                   let slot = found.first, let units = slot.automaticQuantity else { continue }
             before.append(row)
             applied.append(BagCrop(itemID: row.itemID, name: row.name, quantity: units, observedAt: takenAt,
-                                   origin: .automaticScreenshot, iconSample: row.iconSample))
+                                   origin: .automaticScreenshot, iconSample: row.iconSample,
+                                   catalogueItemID: row.catalogueItemID))
         }
         guard !applied.isEmpty else { return nil }
         return ScreenshotUpdate(scope: scope, before: before, ingredients: ingredients, applied: applied)
