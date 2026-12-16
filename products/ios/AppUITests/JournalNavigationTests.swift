@@ -165,6 +165,7 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertEqual(title.value as? String, "First Snow")
     }
 
+    @MainActor
     func testPreviewPrintableKeepsakeShowsItsCoverAndPages() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -174,10 +175,25 @@ final class JournalNavigationTests: XCTestCase {
         openJournalRow("Make a keepsake", in: app)
         openJournalRow("Preview printable book", in: app)
         XCTAssertTrue(app.navigationBars["Book preview"].waitForExistence(timeout: 12), app.debugDescription)
-        let book = app.webViews.firstMatch
-        XCTAssertTrue(book.staticTexts["Planet Journal"].waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(book.staticTexts["The earlier garden"].exists)
-        XCTAssertTrue(app.buttons["Print"].exists)
+        // iPad exposes multiple nested WebViews. Search their text before choosing the first match.
+        let bookText = app.webViews.descendants(matching: .staticText)
+        let cover = bookText.matching(NSPredicate(format: "label == %@", "Planet Journal")).firstMatch
+        let firstPage = bookText.matching(NSPredicate(format: "label == %@", "The earlier garden")).firstMatch
+        XCTAssertTrue(cover.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(firstPage.exists, app.debugDescription)
+        XCTAssertTrue(app.buttons["Print"].isEnabled)
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            let device = XCUIDevice.shared
+            defer { device.orientation = .portrait }
+            device.orientation = .landscapeLeft
+            let window = app.windows.firstMatch
+            let orientation = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                window.frame.width > window.frame.height
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [orientation], timeout: 12), .completed, app.debugDescription)
+            XCTAssertTrue(cover.waitForExistence(timeout: 12), app.debugDescription)
+            XCTAssertTrue(firstPage.exists, app.debugDescription)
+        }
         app.buttons["Done"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Make a keepsake"].waitForExistence(timeout: 8))
     }
