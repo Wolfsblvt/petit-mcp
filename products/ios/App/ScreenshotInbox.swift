@@ -498,7 +498,9 @@ private final class ScreenshotItem: ObservableObject {
                 #endif
             }
             guard subject == .inventory, scope.role != nil else { return }
-            if !slots.isEmpty {
+            if slots.isEmpty {
+                guard reading.hasAutomaticCounts else { return }
+            } else {
                 status = "Tap an icon to teach this planet its name and count."
                 let known = (bag + named).filter { $0.iconSample != nil }
                 guard !known.isEmpty, let image = UIImage(data: bytes), image.imageOrientation == .up,
@@ -509,7 +511,7 @@ private final class ScreenshotItem: ObservableObject {
                         recognized.append(match)
                     }
                 }
-                guard !recognized.isEmpty else { return }
+                guard recognized.contains(where: { $0.automaticQuantity != nil }) else { return }
             }
             guard let capture, capture <= Date.now else {
                 needsTime = true

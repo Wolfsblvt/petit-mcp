@@ -29,6 +29,9 @@ public struct ScreenshotText: Sendable {
         referenceNote = Self.reference(lines: lines, boxes: boxes)
     }
 
+    /// Indicates whether any text could update the bag after an exact catalogue match.
+    public var hasAutomaticCounts: Bool { !automaticStacks().isEmpty }
+
     /// Require both the bag heading and the complete named stack in high-confidence observations.
     /// A price, a bare number or a name beside a different row's quantity is never joined by proximity.
     func automaticStacks() -> [(String, Int)] {

@@ -8,6 +8,9 @@ public struct BackpackSlot: Sendable {
     public let quantity: Int?
     let confident: Bool
 
+    /// A quantity read clearly enough to use with a unique, player-taught icon match.
+    public var automaticQuantity: Int? { confident ? quantity : nil }
+
     init(sample: Data, quantity: Int?, confident: Bool) {
         self.sample = sample
         self.quantity = quantity

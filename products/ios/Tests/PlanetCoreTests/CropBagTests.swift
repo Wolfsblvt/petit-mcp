@@ -77,8 +77,11 @@ final class CropBagTests: XCTestCase {
         XCTAssertTrue(card.automaticStacks().isEmpty)
         XCTAssertEqual(ScreenshotText(lines: ["Rotate 90°", "Confirm", "Exit"]).suggestedSubject, .placement)
         XCTAssertEqual(ScreenshotText(lines: ["Current Area", "Stop Tracking"]).suggestedSubject, .quest)
-        XCTAssertEqual(ScreenshotText(lines: ["• Other", "Default", "154"]).suggestedSubject, .inventory)
-        XCTAssertEqual(ScreenshotText(lines: ["• Consumables", "52"]).suggestedSubject, .inventory)
+        for lines in [["• Other", "Default", "154"], ["• Consumables", "52"]] {
+            let bag = ScreenshotText(lines: lines, confident: lines)
+            XCTAssertEqual(bag.suggestedSubject, .inventory)
+            XCTAssertFalse(bag.hasAutomaticCounts)
+        }
         XCTAssertEqual(ScreenshotText(lines: ["UID: 12345", "Story"]).snippets, ["Story"])
     }
 
@@ -115,7 +118,8 @@ final class CropBagTests: XCTestCase {
         }
         let lines = ["Inventory", "Wheat × 12", "Pear x 9", "Apple x 3", "Bean × 2", "Plum × 8"]
         let text = ScreenshotText(lines: lines + ["Bean × 5"], confident: Array(lines.dropLast()))
-        XCTAssertTrue(ScreenshotText(lines: lines).automaticStacks().isEmpty)
+        XCTAssertFalse(ScreenshotText(lines: lines).hasAutomaticCounts)
+        XCTAssertTrue(text.hasAutomaticCounts)
         let original = try await journal.recordCrop(itemID: "3", name: "Apple", quantity: 7, in: scope, now: time)
         let result = try await journal.applyScreenshot(text, grades: grades, takenAt: time, in: scope)
         let update = try XCTUnwrap(result)
