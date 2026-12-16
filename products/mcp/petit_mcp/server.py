@@ -776,7 +776,8 @@ def get_shop_stock_changes(section: shop_stock.Shelf, since: AwareDatetime | Non
                 cutoff = since.astimezone(UTC).isoformat(timespec="microseconds")
                 rows.extend(shop_stock.saved(db, section, 1, cutoff))
     records = shop_stock.combine(rows, book.imported_market("shop"), latest_market(private_dir(), "shop", None))
-    return shop_stock.changes(records, section, since)
+    report = shop_stock.changes(records, section, since)
+    return {**report, **refresh_warnings(book, market=report.get("observed_at"))}
 
 
 class ReturningBrief(TypedDict):
@@ -821,12 +822,15 @@ def get_returning_player_brief(since: AwareDatetime | None = None, uid: PlanetUi
     roster_at = roster.get("observed_at") if roster.get("status") == "compared" else roster.get("last_seen")
     if roster_at:
         warnings.update(refresh_warnings(book, planet_card=roster_at).get("refresh_warnings", {}))
-    warnings.update(refresh_warnings(book, market=readings[-1]["observed_at"] if readings else None).get("refresh_warnings", {}))
+    home_bids = price_history.bid_changes(readings, since)
+    shelves = {shelf: get_shop_stock_changes(shelf, since) for shelf in shop_stock.SHELVES}
+    market_dates = [row["observed_at"] for row in (home_bids, *shelves.values()) if row.get("observed_at")]
+    market_at = min(market_dates, key=datetime.fromisoformat, default=None)
+    warnings.update(refresh_warnings(book, market=market_at).get("refresh_warnings", {}))
     return {"requested_since": since.isoformat() if since else None, "planet_progress": progress, "neighbor_roster": roster,
             "refresh_warnings": warnings,
             "collection_reports": reports,
-            "home_crop_bids": price_history.bid_changes(readings, since),
-            "home_shelves": {shelf: get_shop_stock_changes(shelf, since) for shelf in shop_stock.SHELVES},
+            "home_crop_bids": home_bids, "home_shelves": shelves,
             "coverage": "Each section compares its own dated observations. Shop data belongs to this player's "
                         "collector and has no planet identifier. Events between readings are unknown."}
 

@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from petit_mcp import play, price_history, shop_stock
-from petit_mcp.server import (get_returning_player_brief, journal, list_collection_entries,
+from petit_mcp.server import (get_returning_player_brief, get_shop_stock_changes, journal, list_collection_entries,
                               record_collection_entry, record_collection_page)
 
 
@@ -38,6 +38,33 @@ class ReturningBrief(unittest.TestCase):
         self.assertEqual(set(get_returning_player_brief(**role)["refresh_warnings"]), {"planet_card"})
         self.book.remember({**card, "observed_at": "2099-01-01T11:00:00Z"})
         self.assertEqual(get_returning_player_brief(**role)["refresh_warnings"], {})
+
+    def test_new_crop_bids_do_not_hide_a_failed_refresh_for_older_shelves(self):
+        shop = {"kind": "shop", "source": "Starmigo", "observed_at": "2026-03-01T10:00:00Z",
+                "facts": {"seeds": [{"id": 17, "name": "Fern Seeds"}]}}
+        with self.book.open() as db:
+            shop_stock.remember(db, shop_stock.from_shop(shop))
+        self.book.finish_refresh("market", "sign_in_required")
+        new_bid = {**shop, "observed_at": "2099-03-02T10:00:00Z",
+                   "facts": {"crops": [{"id": 5, "name": "Wheat", "unit_price": 7}]}}
+        with self.book.open() as db:
+            price_history.remember(db, new_bid)
+
+        brief = get_returning_player_brief()
+        self.assertEqual(brief["home_crop_bids"]["listed_bids"][0]["unit_price"], 7)
+        shelf = get_shop_stock_changes("seeds")
+        self.assertEqual(shelf["listed_items"][0]["name"], "Fern Seeds")
+        for result in (brief, shelf):
+            warning = result["refresh_warnings"]["market"]
+            self.assertEqual(warning["status"], "sign_in_required")
+            self.assertEqual(warning["observed_at"], shelf["observed_at"])
+
+        # A newer explicitly empty shelf is evidence and clears the old warning.
+        with self.book.open() as db:
+            shop_stock.remember(db, shop_stock.from_shop({**new_bid, "facts": {"seeds": []}}))
+        current = get_returning_player_brief()
+        self.assertEqual(current["home_shelves"]["seeds"]["listed_items"], [])
+        self.assertEqual(current["refresh_warnings"], {})
 
     def test_collection_reports_use_their_own_dates_and_latest_state_without_notes(self):
         role = {"uid": "123", "server": "test"}
