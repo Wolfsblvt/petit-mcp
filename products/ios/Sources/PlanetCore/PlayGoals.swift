@@ -899,7 +899,11 @@ public actor PlayGoalJournal {
             guard slot.match(in: known) == old else { throw InputError.changedPlan }
             if let ingredient, !plan.screenshotIngredients.contains(ingredient) { throw InputError.changedPlan }
             let id = marketGrade?.itemID ?? ingredient?.id ?? catalogueItem?.id ?? old?.itemID ?? ("personal." + UUID().uuidString)
-            if let old, old.itemID != id { throw InputError.changedPlan }
+            let personalLabel = old.flatMap { $0.itemID == id ? nil : $0 }
+            if let personalLabel {
+                guard personalLabel.isPersonalItem else { throw InputError.changedPlan }
+                guard takenAt >= personalLabel.observedAt else { throw InputError.supersededCount }
+            }
             let isCrop = marketGrade != nil || (old.map { plan.cropBag.contains($0) } ?? false)
             let other = isCrop ? plan.ingredientBag : plan.cropBag
             guard !other.contains(where: { $0.itemID == id }) else { throw InputError.changedPlan }
@@ -907,6 +911,9 @@ public actor PlayGoalJournal {
             var stack = try Self.stack(itemID: id, name: label, quantity: quantity, previous: previous,
                                        now: .now, screenshotTakenAt: takenAt)
             stack.iconSample = slot.sample
+            if let personalLabel {
+                plan.reportedIngredients = plan.ingredientBag.filter { $0.itemID != personalLabel.itemID }
+            }
             if isCrop {
                 plan.reportedCrops = (plan.cropBag.filter { $0.itemID != id } + [stack])
                     .sorted { ($0.label, $0.itemID) < ($1.label, $1.itemID) }

@@ -781,8 +781,19 @@ final class RecipeGuideTests: XCTestCase {
         let journal = PlayGoalJournal()
         let time = Date(timeIntervalSince1970: 3600)
         let icon = BackpackSlot(sample: Data(repeating: 100, count: 240), quantity: 3, confident: true)
+        let unlinked = try await journal.identifySlot(icon, name: "Yellow stems", grade: nil,
+                                                     quantity: 3, replacing: nil, in: scope, takenAt: time)
+        let label = try XCTUnwrap(unlinked.namedStacks.first)
+        do {
+            _ = try await journal.identifySlot(icon, name: "", grade: nil, catalogueItem: item, quantity: 2,
+                                               replacing: label, in: scope, takenAt: time.addingTimeInterval(-60))
+            XCTFail("An older picture replaced the current personal count")
+        } catch PlayGoalJournal.InputError.supersededCount { }
+        let afterOlderPicture = try await journal.read(scope)
+        XCTAssertEqual(afterOlderPicture, unlinked)
         let linked = try await journal.identifySlot(icon, name: "", grade: nil, catalogueItem: item,
-                                                   quantity: 3, replacing: nil, in: scope, takenAt: time)
+                                                   quantity: 3, replacing: label, in: scope, takenAt: time)
+        XCTAssertTrue(linked.namedStacks.isEmpty)
         XCTAssertEqual(linked.recordedIngredients.first?.itemID, "material.2")
         XCTAssertEqual(linked.recordedIngredients.first?.observedAt, time)
         let newer = BackpackSlot(sample: icon.sample, quantity: 5, confident: true)

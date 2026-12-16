@@ -969,6 +969,10 @@ private struct SlotEditor: View {
     @State private var problem: String?
     @State private var saving = false
 
+    private var linkingPersonalLabel: Bool {
+        previous?.isPersonalItem == true && (grade != nil || ingredient != nil || catalogueItem != nil)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let slot {
@@ -982,14 +986,12 @@ private struct SlotEditor: View {
                     Button("Change \(catalogueItem.name)") { self.catalogueItem = nil }
                 } else {
                     TextField("My name for this item", text: $name)
-                    if previous == nil {
-                        NavigationLink("Find the item in Miracle Parade") { BackpackItemPicker { catalogueItem = $0 } }
-                        NavigationLink("Choose a crop grade") { CropGradePicker { grade = $0 } }
-                        if !ingredients.isEmpty {
-                            Menu("Choose an item from a saved goal") {
-                                ForEach(ingredients) { item in
-                                    Button(item.name == item.id ? item.name : "\(item.name) · \(item.id)") { ingredient = item }
-                                }
+                    NavigationLink("Find the item in Miracle Parade") { BackpackItemPicker { catalogueItem = $0 } }
+                    NavigationLink("Choose a crop grade") { CropGradePicker { grade = $0 } }
+                    if !ingredients.isEmpty {
+                        Menu("Choose an item from a saved goal") {
+                            ForEach(ingredients) { item in
+                                Button(item.name == item.id ? item.name : "\(item.name) · \(item.id)") { ingredient = item }
                             }
                         }
                     }
@@ -1008,9 +1010,10 @@ private struct SlotEditor: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 DatePicker("Taken", selection: $time, in: ...Date.now)
-                Text("Check the count. Future pictures can update this item on this planet when the icon and number are clear.")
+                Text(linkingPersonalLabel ? "This replaces your personal label for this icon with the selected item." :
+                        "Check the count. Future pictures can update this item on this planet when the icon and number are clear.")
                     .font(.footnote)
-                Button("Save count and remember icon") { save(slot) }
+                Button(linkingPersonalLabel ? "Link item and save count" : "Save count and remember icon") { save(slot) }
                     .buttonStyle(.borderedProminent)
                     .disabled(saving || (Int(count) ?? 0) <= 0 ||
                               (grade == nil && ingredient == nil && catalogueItem == nil && name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
