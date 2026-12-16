@@ -209,6 +209,11 @@ struct StarmigoShopSheet: View {
     private func review() {
         #if targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard") {
+            if let fixture = ProcessInfo.processInfo.environment["JOURNAL_TEST_REVIEW_SHOP"] {
+                do { reviewed = try JSONDecoder().decode(HomeShopReading.self, from: Data(fixture.utf8)) }
+                catch { message = "Couldn’t open the test shop." }
+                return
+            }
             guard includingBoard else { message = "Turn on the sample buyer list to review the board."; return }
             do { reviewed = try HomeShopReading.bundledSample() }
             catch { message = "Couldn’t open the sample shop." }

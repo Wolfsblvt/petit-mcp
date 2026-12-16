@@ -3,10 +3,21 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
 
+extension HomeShopJournal {
+    static let appDisplay: HomeShopJournal = {
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard") {
+            return HomeShopJournal(file: URL.temporaryDirectory.appendingPathComponent("review-sample-shop.json"))
+        }
+        #endif
+        return .device
+    }()
+}
+
 extension HomeShopReading {
     static func forJournal(sample: Bool) async throws -> Self? {
         if sample { return try bundledSample() }
-        return try await HomeShopJournal.device.read()
+        return try await HomeShopJournal.appDisplay.read()
     }
 
     static func bundledSample() throws -> Self {
@@ -154,14 +165,7 @@ private struct ShopShelvesView: View {
 }
 
 struct HomeShopView: View {
-    private let journal: HomeShopJournal = {
-        #if targetEnvironment(simulator)
-        if ProcessInfo.processInfo.arguments.contains("-ReviewSampleBoard") {
-            return HomeShopJournal(file: URL.temporaryDirectory.appendingPathComponent("review-sample-shop.json"))
-        }
-        #endif
-        return .device
-    }()
+    private let journal = HomeShopJournal.appDisplay
     @State private var reading: HomeShopReading?
     @State private var picking = false
     @State private var connecting = false

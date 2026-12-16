@@ -80,6 +80,8 @@ If a bid closes in ten minutes, three minutes of watering followed by ten minute
 
 Leave an offline **Ask the journal** answer open to follow the same deadline. A visit with a matching watch updates when the bid moves inside your budget or a different goal would run past it. Bid, watch and bag sale answers also recheck the saved display when the price period ends. This works locally. To see newer prices, refresh the shop and reopen the questions. Sample answers and past chat messages keep their original times.
 
+In **First move**, **Market for this visit** appears when the device plan has price watches or the selected planet has saved crops. Tap **Read current Starmigo prices**, review the official display and save it. The visit checks the new bids with the same minutes, goal order, skips and packing choices. To compare buyers, include the crop board in that read. Your current visit can also keep using its saved display if you close the shop without saving.
+
 Each check uses the saved home display and any paired buyer board within its recorded period. Open a new reading to check newer bids. A watch does not start background polling or schedule a notification.
 
 If you’ve cleared the shop or restored a plan without prices, open **My play plan → Chat about this plan → Ask the journal → What price targets have I saved?** to see the grades and minimums. You can still remove a target in **Home crop bids → Price watches**.

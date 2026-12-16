@@ -140,6 +140,7 @@ private struct FirstMoveDetails<Controls: View>: View {
         let progress: OmnidexProgress?
         var plan: PlayGoals
         var rosterCard: PlanetReading? { readings.first { $0.roster != nil } }
+        var usesShop: Bool { scope == .personal ? !plan.watches.isEmpty : !plan.cropBag.isEmpty }
     }
 
     @State private var saved: Visit?
@@ -159,6 +160,7 @@ private struct FirstMoveDetails<Controls: View>: View {
     @State private var changeFailed = false
     @State private var shop: HomeShopReading?
     @State private var shopFailed = false
+    @State private var readingShop = false
     @State private var failed = false
     @State private var attempt = 0
 
@@ -180,6 +182,25 @@ private struct FirstMoveDetails<Controls: View>: View {
                     Text("Shop observed " + shop.observedAt.formatted()).font(.footnote)
                     Text("Check the bid in game. This shop has no planet ID.").font(.footnote)
                 }
+            }
+        }
+    }
+
+    @ViewBuilder private func marketReading(at now: Date) -> some View {
+        if !sample, saved?.usesShop == true {
+            Section("Market for this visit") {
+                if let shop {
+                    LabeledContent("Observed", value: shop.observedAt.formatted())
+                    Text(shop.period(at: now)).font(.footnote).foregroundStyle(.secondary)
+                    if shop.board != nil, let end = shop.comparisonEnd, now >= end {
+                        Text("The saved buyer comparison has ended. Read the crop board with the home bids before traveling.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text(shopFailed ? "Couldn’t open the saved shop display." : "No home bids saved on this device.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Button("Read current Starmigo prices") { readingShop = true }
             }
         }
     }
@@ -453,7 +474,6 @@ private struct FirstMoveDetails<Controls: View>: View {
                     }
                     .disabled(updating)
                     if saved.scope.role != nil, !saved.plan.cropBag.isEmpty, let current = Binding($saved) {
-                        if shopFailed { Text("Couldn’t open the shop. You can still check what to keep.") }
                         NavigationLink("Compare this visit’s surplus") {
                             BagSaleView(savedPlan: current.plan, journal: goals, scope: saved.scope, shop: $shop,
                                         sample: sample, estimates: estimates, availableMinutes: Int(visitMinutes),
@@ -494,7 +514,6 @@ private struct FirstMoveDetails<Controls: View>: View {
                     }
                 }
                 if saved.scope == .personal, !saved.plan.watches.isEmpty {
-                    if shopFailed { Text("Couldn’t open the shop to check price targets.") }
                     NavigationLink("Check price watches") { HomeShopView() }
                 }
                 if let card = saved.rosterCard {
@@ -530,6 +549,7 @@ private struct FirstMoveDetails<Controls: View>: View {
         TimelineView(.explicit([now] + updates.filter { $0 > now })) { context in
             List {
                 controls()
+                marketReading(at: context.date)
                 suggestions(at: context.date, visit: visit, agenda: agenda)
             }
         }
@@ -560,6 +580,12 @@ private struct FirstMoveDetails<Controls: View>: View {
                                    estimates[goal.id] = nil
                                    self.saved?.plan = plan
                                })
+            }
+        }
+        .sheet(isPresented: $readingShop) {
+            StarmigoShopSheet { display in
+                shop = try await HomeShopJournal.appDisplay.save(display)
+                shopFailed = false
             }
         }
         .alert("Time for this visit", isPresented: Binding(get: { estimating != nil }, set: {
@@ -593,8 +619,8 @@ private struct FirstMoveDetails<Controls: View>: View {
                 let (scope, cards) = try await readings()
                 let progress = scope.role.flatMap { OmnidexProgress(for: $0, in: cards) }
                 let plan = try await goals.read(scope)
-                let needsShop = scope == .personal ? !plan.watches.isEmpty : !plan.cropBag.isEmpty
-                if needsShop {
+                let loadedVisit = Visit(scope: scope, readings: cards, progress: progress, plan: plan)
+                if loadedVisit.usesShop {
                     do { shop = try await HomeShopReading.forJournal(sample: sample); shopFailed = false }
                     catch { shop = nil; shopFailed = true }
                 } else {
@@ -612,7 +638,7 @@ private struct FirstMoveDetails<Controls: View>: View {
                     firstGoalID = plan.goals.first { $0.id == initialGoalID && $0.isOpen }?.id
                     unavailableChoice = firstGoalID == nil
                 }
-                saved = Visit(scope: scope, readings: cards, progress: progress, plan: plan)
+                saved = loadedVisit
             } catch {
                 if !Task.isCancelled { saved = nil; failed = true }
             }

@@ -1902,6 +1902,56 @@ final class JournalNavigationTests: XCTestCase {
         checkListings()
     }
 
+    func testRefreshMarketFromFirstMoveWithoutLosingVisitTime() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments += ["-ReviewSampleBoard"]
+        let now = Date()
+        let grade = "test-visit-wheat-" + UUID().uuidString
+        func display(observed: Date, ends: Date, price: Int) throws -> String {
+            let value: [String: Any] = [
+                "observedAt": observed.timeIntervalSinceReferenceDate,
+                "endsAt": ends.timeIntervalSinceReferenceDate,
+                "bids": [["itemID": grade, "name": "Visit wheat", "unitPrice": price]]
+            ]
+            return String(decoding: try JSONSerialization.data(withJSONObject: value), as: UTF8.self)
+        }
+        app.launchEnvironment["JOURNAL_TEST_HOME_SHOP"] = try display(
+            observed: now.addingTimeInterval(-7200), ends: now.addingTimeInterval(-3600), price: 2)
+        app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP"] = try display(
+            observed: now, ends: now.addingTimeInterval(3600), price: 27)
+        app.launch()
+        openJournalRow("Home crop bids", in: app)
+        app.buttons["Price watches"].tap()
+        let target = app.textFields["Minimum Dough per unit"]
+        XCTAssertTrue(target.waitForExistence(timeout: 8), app.debugDescription)
+        target.tap()
+        target.typeText("19")
+        app.buttons["Watch this price"].tap()
+        XCTAssertTrue(app.buttons["Update target"].waitForExistence(timeout: 8), app.debugDescription)
+        goBack(in: app)
+        goBack(in: app)
+        openJournalRow("What should I do first?", in: app)
+        if app.buttons["Plan"].exists {
+            app.buttons["Plan"].tap()
+            app.buttons["My device plan"].tap()
+        }
+        let budget = app.textFields["Minutes for this visit"]
+        XCTAssertTrue(budget.waitForExistence(timeout: 8))
+        budget.tap()
+        budget.typeText("13")
+        app.buttons["Done"].tap()
+        openJournalRow("Read current Starmigo prices", in: app)
+        XCTAssertTrue(app.buttons["Review crop bids"].waitForExistence(timeout: 8))
+        app.buttons["Review crop bids"].tap()
+        openJournalSheetRow("Save this display", in: app)
+        XCTAssertTrue(app.staticTexts["Within recorded price period"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(budget.value as? String, "13")
+        let result = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Target met · 27 Dough per unit")).firstMatch
+        for _ in 0..<4 where !result.isHittable { app.swipeUp() }
+        XCTAssertTrue(result.isHittable, app.debugDescription)
+    }
+
     func testOpenHomeShopBeforeConnectingAPlanet() {
         let app = XCUIApplication()
         app.launch()
