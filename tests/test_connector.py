@@ -10,7 +10,8 @@ import unittest
 import sys
 from unittest.mock import AsyncMock, patch
 
-from petit_mcp.connect import CollectorBrowserError, collect, main, open_profile, refresh_once, refresh_sources, sign_in_browser
+from petit_mcp.connect import (CollectorBrowserError, collect, main, open_profile, refresh_once, refresh_sources,
+                               reserve_browser_profile, sign_in_browser)
 from petit_mcp.server import get_connection_status, get_saved_planet, get_shop_stock_changes, refresh_player_data
 from petit_mcp.connection_status import REFRESH_SOCKET, request_collection
 from petit_mcp.card import CARD_PAGE, resident_entries
@@ -92,17 +93,24 @@ class BrowserSignInTests(unittest.TestCase):
             browser.assert_not_called()
 
 
-class RefreshTests(unittest.IsolatedAsyncioTestCase):
     @unittest.skipUnless(sys.platform.startswith("linux"), "Regular Chrome reconnect runs on Linux")
-    async def test_regular_sign_in_cannot_slip_between_collector_launch_and_close(self):
+    def test_regular_sign_in_and_collection_use_the_same_reservation(self):
+        from subprocess import CompletedProcess
+
         with tempfile.TemporaryDirectory() as work:
             root = Path(work).resolve()
             executable = root / "chrome"
             executable.touch(mode=0o700)
-            driver = AsyncMock()
-            with patch("petit_mcp.connect.subprocess.run") as browser:
-                browser.return_value.returncode = 0
-                async with open_profile(driver, root, "chrome", headless=True):
+
+            def running_browser(args, **_):
+                with self.assertRaises(CollectorBrowserError) as problem:
+                    with reserve_browser_profile(root):
+                        self.fail("An automated visit entered during sign-in.")
+                self.assertEqual(problem.exception.status, "profile_in_use")
+                return CompletedProcess(args, 0)
+
+            with patch("petit_mcp.connect.subprocess.run", side_effect=running_browser) as browser:
+                with reserve_browser_profile(root):
                     with self.assertRaises(CollectorBrowserError) as problem:
                         sign_in_browser(root, executable, [MARKET_PAGE])
                     self.assertEqual(problem.exception.status, "profile_in_use")
@@ -110,6 +118,8 @@ class RefreshTests(unittest.IsolatedAsyncioTestCase):
                 sign_in_browser(root, executable, [MARKET_PAGE])
                 browser.assert_called_once()
 
+
+class RefreshTests(unittest.IsolatedAsyncioTestCase):
     async def test_local_callers_share_the_same_refresh_when_first_chat_disconnects(self):
         with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {"PETIT_STATE_DIR": root}):
             entered = asyncio.Event()
