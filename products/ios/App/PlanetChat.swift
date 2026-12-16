@@ -129,6 +129,7 @@ private struct JournalPriceAdvice: View {
     @State private var request: UUID?
     @State private var failed = false
     @State private var readingShop = false
+    @State private var previousShop: HomeShopReading?
 
     var body: some View {
         let next = refreshed.isEmpty ? checks.map(\.date).min() : refreshed.compactMap(\.nextPriceChange).min()
@@ -145,7 +146,12 @@ private struct JournalPriceAdvice: View {
                 Button(request == nil ? "Recheck saved prices" : "Checking…") { request = UUID() }
                     .disabled(catalogue == nil || request != nil)
                 if !sample {
-                    Button("Read current Starmigo prices") { readingShop = true }
+                    Button("Read current Starmigo prices") {
+                        Task { @MainActor in
+                            previousShop = try? await HomeShopJournal.device.read()
+                            readingShop = true
+                        }
+                    }
                         .disabled(catalogue == nil || request != nil)
                 }
                 if !refreshed.isEmpty {
@@ -160,7 +166,7 @@ private struct JournalPriceAdvice: View {
             .font(.footnote)
         }
         .sheet(isPresented: $readingShop) {
-            StarmigoShopSheet { display in
+            StarmigoShopSheet(previous: previousShop) { display in
                 try await HomeShopJournal.device.save(display)
                 request = UUID()
             }

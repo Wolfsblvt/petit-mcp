@@ -2,6 +2,12 @@ import Foundation
 
 /// One dated home crop display. Starmigo does not attach a planet ID to this reading.
 public struct HomeShopReading: Codable, Equatable, Sendable {
+    public enum BoardKind: String, Codable, Hashable, Sendable {
+        case crops, seeds
+
+        public var title: String { self == .crops ? "Crop board" : "Seed board" }
+    }
+
     public struct Bid: Codable, Equatable, Sendable {
         public let itemID: String?
         public let name: String?
@@ -14,6 +20,8 @@ public struct HomeShopReading: Codable, Equatable, Sendable {
     public let bids: [Bid]
     public internal(set) var board: CropBoard?
     public internal(set) var seedBoard: SeedBoard?
+    /// A requested board that Starmigo did not return. An empty board still has an observation.
+    public internal(set) var unavailableBoards: [BoardKind]?
     // Older single-display journals decode with no history.
     var otherPrices: [HomePrices]?
     var shelves: [ShopShelf]?
@@ -45,6 +53,7 @@ public struct HomeShopReading: Codable, Equatable, Sendable {
         var lines = ["Starmigo home shop · " + observedAt.ISO8601Format(), period(at: now)]
         if let endsAt { lines.append("Period ends: " + endsAt.ISO8601Format()) }
         lines.append(board?.coverage ?? "No crop board from the same visit is attached.")
+        for board in unavailableBoards ?? [] { lines.append(board.title + " was unavailable during this read.") }
         if bids.isEmpty { lines.append("No crops were listed in this display.") }
         for bid in bids {
             let id = bid.itemID.map { " [\($0)]" } ?? ""

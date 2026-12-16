@@ -175,8 +175,13 @@ extension HomeShopReading {
         } else {
             lines.append("No saved home seed shelf.")
         }
-        lines.append(seedBoard?.report(query: query, at: now) ??
-                     "No seed board from this shop visit. Include the seed board when reviewing the shop.")
+        if let seedBoard {
+            lines.append(seedBoard.report(query: query, at: now))
+        } else if unavailableBoards?.contains(.seeds) == true {
+            lines.append("The requested seed board was unavailable. Read the shop and seed board again before traveling.")
+        } else {
+            lines.append("No seed board from this shop visit. Include the seed board when reviewing the shop.")
+        }
         return lines.joined(separator: "\n")
     }
 

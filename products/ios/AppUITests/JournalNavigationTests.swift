@@ -1942,18 +1942,19 @@ final class JournalNavigationTests: XCTestCase {
         app.launchArguments += ["-ReviewSampleBoard"]
         let now = Date()
         let grade = "test-visit-wheat-" + UUID().uuidString
-        func display(observed: Date, ends: Date, price: Int) throws -> String {
+        func display(observed: Date, ends: Date, price: Int, unavailableBoards: [String] = []) throws -> String {
             let value: [String: Any] = [
                 "observedAt": observed.timeIntervalSinceReferenceDate,
                 "endsAt": ends.timeIntervalSinceReferenceDate,
-                "bids": [["itemID": grade, "name": "Visit wheat", "unitPrice": price]]
+                "bids": [["itemID": grade, "name": "Visit wheat", "unitPrice": price]],
+                "unavailableBoards": unavailableBoards
             ]
             return String(decoding: try JSONSerialization.data(withJSONObject: value), as: UTF8.self)
         }
         app.launchEnvironment["JOURNAL_TEST_HOME_SHOP"] = try display(
             observed: now.addingTimeInterval(-7200), ends: now.addingTimeInterval(-3600), price: 2)
         app.launchEnvironment["JOURNAL_TEST_REVIEW_SHOP"] = try display(
-            observed: now, ends: now.addingTimeInterval(3600), price: 27)
+            observed: now, ends: now.addingTimeInterval(3600), price: 27, unavailableBoards: ["seeds"])
         app.launch()
         openJournalRow("Home crop bids", in: app)
         app.buttons["Price watches"].tap()
@@ -1977,13 +1978,22 @@ final class JournalNavigationTests: XCTestCase {
         app.buttons["Done"].tap()
         openJournalRow("Read current Starmigo prices", in: app)
         XCTAssertTrue(app.buttons["Review crop bids"].waitForExistence(timeout: 8))
+        let seedToggle = app.switches["Include seed board and listed visit codes"].firstMatch
+        XCTAssertTrue(seedToggle.waitForExistence(timeout: 8), app.debugDescription)
+        if seedToggle.value as? String != "1" { seedToggle.tap() }
         app.buttons["Review crop bids"].tap()
+        XCTAssertTrue(app.staticTexts["Seed board didn’t return a reading."].waitForExistence(timeout: 8))
         openJournalSheetRow("Save this display", in: app)
         XCTAssertTrue(app.staticTexts["Within recorded price period"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Seed board was unavailable during this read."].exists)
         XCTAssertEqual(budget.value as? String, "13")
         let result = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Target met · 27 Dough per unit")).firstMatch
         for _ in 0..<4 where !result.isHittable { app.swipeUp() }
         XCTAssertTrue(result.isHittable, app.debugDescription)
+        for _ in 0..<4 where !app.buttons["Read current Starmigo prices"].isHittable { app.swipeDown() }
+        openJournalRow("Read current Starmigo prices", in: app)
+        XCTAssertTrue(seedToggle.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(seedToggle.value as? String, "1")
     }
 
     func testOpenHomeShopBeforeConnectingAPlanet() {

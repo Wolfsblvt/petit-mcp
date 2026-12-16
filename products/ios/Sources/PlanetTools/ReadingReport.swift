@@ -46,6 +46,7 @@ struct ReadingReport {
         display("Buyer board (comparison period)", shop.board?.observedAt, shop.observedAt <= now ? shop.comparisonEnd : nil)
         for shelf in shop.shopShelves { display(shelf.id + " shelf", shelf.observedAt, shelf.endsAt) }
         display("Seed board", shop.seedBoard?.observedAt, shop.seedBoard?.endsAt)
+        for board in shop.unavailableBoards ?? [] { lines.append(board.title + " was unavailable during this read.") }
         lines.append("Read the shop and relevant boards together before traveling if a period ended or is unknown.")
         return (lines.joined(separator: "\n"), changes.min())
     }

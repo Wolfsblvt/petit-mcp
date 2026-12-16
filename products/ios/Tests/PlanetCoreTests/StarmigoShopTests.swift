@@ -170,13 +170,43 @@ final class StarmigoShopTests: XCTestCase {
         let answer = try await plan.answer("get_home_crop_bids", cropUnits: 8)
         await plan.close()
         for expected in ["Garden", "168 Dough for 8", "32 more than home"] { XCTAssertTrue(answer.contains(expected), expected) }
-        let unavailable = try await browser(reply: home, boardReply: "{retcode:0,data:{}}")
-        do { _ = try await StarmigoShop.read(from: unavailable, includingBoard: true); XCTFail("Missing board passed as a display") }
-        catch StarmigoShop.Failure.boardUnavailable { }
-        let homeOnly = try await StarmigoShop.read(from: unavailable)
-        XCTAssertNil(homeOnly.board)
         let empty = try await browser(reply: home, boardReply: "{retcode:0,data:{entries:[]}}")
         let emptyBoard = try await StarmigoShop.read(from: empty, includingBoard: true)
         XCTAssertEqual(emptyBoard.board?.rowsSeen, 0)
+        XCTAssertNil(emptyBoard.unavailableBoards)
+    }
+
+    @MainActor func testPartialMarketReadKeepsHomeBidsAndNeverReusesOldBuyerCodes() async throws {
+        let home = "{retcode:0,data:{crops:[{item_id:41,name:'Wheat',price:17}],crop_countdown:{refresh_end_time:4102444800}}}"
+        let web = try await browser(reply: home, boardReply: "{retcode:0,data:{}}", seedReply: """
+          {retcode:0,data:{cur_refresh_end_time:4102444200,entries:[
+            {stale_period:false,visit_code:'Orchard',item:{item_id:42,name:'Pear Seeds'}}
+          ]}}
+          """)
+        let homeOnly = try await StarmigoShop.read(from: web)
+        XCTAssertNil(homeOnly.board)
+        XCTAssertNil(homeOnly.unavailableBoards)
+        let partial = try await StarmigoShop.read(from: web, includingBoard: true, includingSeeds: true)
+        XCTAssertEqual(partial.bids.map(\.unitPrice), [17])
+        XCTAssertNil(partial.board)
+        XCTAssertEqual(partial.seedBoard?.offers.map(\.code), ["Orchard"])
+        XCTAssertEqual(partial.unavailableBoards, [.crops])
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("shop.json")
+        let journal = HomeShopJournal(file: file)
+        let original = try XCTUnwrap(Bundle.module.url(forResource: "sample-shop", withExtension: "json", subdirectory: "Fixtures"))
+        _ = try await journal.importFile(original)
+        _ = try await journal.save(partial)
+        let saved = try await HomeShopJournal(file: file).read()
+        XCTAssertEqual(saved?.unavailableBoards, [.crops])
+        let plan = try await LocalPlanetSession.open(in: .personal, readings: [], goals: PlayGoalJournal(), homeShop: saved)
+        let bids = try await plan.answer("get_home_crop_bids", cropUnits: 8)
+        let coverage = try await plan.answer("get_reading_coverage")
+        await plan.close()
+        XCTAssertTrue(bids.contains("136 Dough for 8"), bids)
+        XCTAssertFalse(bids.contains("Sample Garden"), bids)
+        XCTAssertTrue(coverage.contains("Crop board was unavailable during this read."), coverage)
     }
 }

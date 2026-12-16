@@ -6,7 +6,7 @@ import WebKit
 public enum StarmigoShop {
     public static let page = URL(string: "https://act.hoyoverse.com/planet/event/e20261204market-r3pqf8/index.html?game_biz=hyg_global&lang=en-us")!
 
-    public enum Failure: Error { case wrongPage, signIn, unavailable, boardUnavailable, seedBoardUnavailable }
+    public enum Failure: Error { case wrongPage, signIn, unavailable }
 
     public static func isShopPage(_ url: URL?) -> Bool {
         guard let url else { return false }
@@ -51,15 +51,12 @@ public enum StarmigoShop {
             for (const type of ["Crop", "Seed"]) {
                 const seed = type === "Seed";
                 if (!(seed ? includingSeeds : includingBoard)) continue;
-                const unavailable = seed ? "seed_board_unavailable" : "board_unavailable";
                 if (location.origin !== expectedOrigin || location.pathname !== expectedPath) return "wrong_page";
                 try {
                     const board = await fetch("https://sg-act-public-api.hoyoverse.com/event/hyg_wet_market/market/list?type=" + type + "&filter_item_id=0&game_biz=hyg_global&lang=en-us", options);
-                    if (board.status === 401) return "sign_in";
-                    if (!board.ok) return unavailable;
+                    if (!board.ok) continue;
                     const listing = await board.json();
-                    if (listing.retcode === -100) return "sign_in";
-                    if (listing.retcode !== 0 || !Array.isArray(listing.data?.entries)) return unavailable;
+                    if (listing?.retcode !== 0 || !Array.isArray(listing.data?.entries)) continue;
                     const offers = [];
                     for (const row of listing.data.entries) {
                         const id = itemID(row?.item?.item_id)?.trim();
@@ -72,7 +69,7 @@ public enum StarmigoShop {
                     display[seed ? "seedBoard" : "board"] = {
                         rowsSeen: listing.data.entries.length, offers, deadline: deadline(listing.data.cur_refresh_end_time)
                     };
-                } catch { return unavailable; }
+                } catch { /* Let Swift identify missing requested boards without losing the home display. */ }
             }
             return JSON.stringify(display);
             """
@@ -85,8 +82,6 @@ public enum StarmigoShop {
         switch value {
         case "wrong_page": throw Failure.wrongPage
         case "sign_in": throw Failure.signIn
-        case "board_unavailable": throw Failure.boardUnavailable
-        case "seed_board_unavailable": throw Failure.seedBoardUnavailable
         case "unavailable": throw Failure.unavailable
         default:
             struct Display: Decodable {
@@ -110,6 +105,10 @@ public enum StarmigoShop {
                 reading.seedBoard = SeedBoard(observedAt: now, rowsSeen: seeds.rowsSeen, offers: seeds.offers,
                                               endsAt: seeds.deadline.map { Date(timeIntervalSince1970: Double($0)) })
             }
+            var unavailable: [HomeShopReading.BoardKind] = []
+            if includingBoard, reading.board == nil { unavailable.append(.crops) }
+            if includingSeeds, reading.seedBoard == nil { unavailable.append(.seeds) }
+            reading.unavailableBoards = unavailable.isEmpty ? nil : unavailable
             reading.shelves = try ShopShelf.merged(ShopShelf.readings(at: now, seeds: display.seeds, goods: display.goods,
                 seedEnd: display.seedEnd.map { Date(timeIntervalSince1970: Double($0)) },
                 goodsEnd: display.goodsEnd.map { Date(timeIntervalSince1970: Double($0)) }))

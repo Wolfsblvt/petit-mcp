@@ -114,6 +114,13 @@ struct StarmigoShopSheet: View {
     @State private var busy = false
     @State private var message: String?
 
+    init(previous: HomeShopReading? = nil, save: @escaping (HomeShopReading) async throws -> Void) {
+        self.save = save
+        let unavailable = previous?.unavailableBoards ?? []
+        _includingBoard = State(initialValue: previous?.board != nil || unavailable.contains(.crops))
+        _includingSeeds = State(initialValue: previous?.seedBoard != nil || unavailable.contains(.seeds))
+    }
+
     var body: some View {
         NavigationStack {
             Group {
@@ -124,6 +131,14 @@ struct StarmigoShopSheet: View {
                             if let end = reviewed.endsAt { LabeledContent("Period ends", value: end.formatted()) }
                             Text(reviewed.period(at: .now))
                             if let board = reviewed.board { LabeledContent("Crop board", value: "\(board.rowsSeen) listings") }
+                        }
+                        if let unavailable = reviewed.unavailableBoards, !unavailable.isEmpty {
+                            Section("Listings unavailable") {
+                                ForEach(unavailable, id: \.self) { board in Text(board.title + " didn’t return a reading.") }
+                                Text("Save the readings shown here or try the shop and boards together again before choosing a trip.")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                                Button(busy ? "Reading…" : "Read this display again") { review() }.disabled(busy)
+                            }
                         }
                         ForEach(reviewed.shopShelves) { shelf in
                             if shelf.observedAt != nil {
@@ -176,7 +191,7 @@ struct StarmigoShopSheet: View {
                 } else {
                     VStack(alignment: .leading) {
                         Text(browser.host).font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
-                        ShopWebPage(browser: browser)
+                        ShopWebPage(browser: browser).allowsHitTesting(!busy)
                         // Keep the opt-in still while the browser adds or removes a notice.
                         if let notice = browser.notice { Text(notice).font(.footnote).padding(.horizontal) }
                         // Keep the switch target independent of line wrapping in the caption.
@@ -225,8 +240,6 @@ struct StarmigoShopSheet: View {
             defer { busy = false }
             do { reviewed = try await StarmigoShop.read(from: browser.view, includingBoard: includingBoard,
                                                         includingSeeds: includingSeeds) }
-            catch StarmigoShop.Failure.seedBoardUnavailable { message = "The seed board was unavailable. Try again, or turn off the seed board to continue." }
-            catch StarmigoShop.Failure.boardUnavailable { message = "The crop board was unavailable. Try again, or turn off the board to review just the home bids." }
             catch StarmigoShop.Failure.signIn { message = "Sign in on the official Starmigo page, open your home shop and try again." }
             catch StarmigoShop.Failure.wrongPage { message = "Open your Starmigo shop and wait for the page to finish loading." }
             catch { message = "Starmigo didn’t return a crop display. Check your connection and try again." }

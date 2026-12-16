@@ -224,6 +224,9 @@ struct HomeShopView: View {
                     } else {
                         TimelineView(.explicit(([Date.now, reading.observedAt] + [reading.endsAt].compactMap { $0 }).sorted())) { context in
                             Text(reading.period(at: context.date))
+                            ForEach(reading.unavailableBoards ?? [], id: \.self) { board in
+                                Text(board.title + " was unavailable during this read.")
+                            }
                         }
                     }
                     if let end = reading.endsAt { LabeledContent("Period ends", value: end.formatted()) }
@@ -305,7 +308,7 @@ struct HomeShopView: View {
         .onAppear(perform: receiveReminder)
         .onChange(of: requests.pending) { _ in receiveReminder() }
         .sheet(isPresented: $connecting) {
-            StarmigoShopSheet { display in
+            StarmigoShopSheet(previous: reading) { display in
                 reading = try await journal.save(display)
                 sample = nil
                 quantity = ""

@@ -672,8 +672,8 @@ struct BagSaleView: View {
         }
         .navigationTitle("Bag surplus")
         .sheet(isPresented: $readingShop) {
-            StarmigoShopSheet { display in
-                shop = try await HomeShopJournal.device.save(display)
+            StarmigoShopSheet(previous: shop) { display in
+                shop = try await HomeShopJournal.appDisplay.save(display)
             }
         }
         .alert("Update crop count", isPresented: Binding(get: { recount != nil }, set: {

@@ -210,6 +210,9 @@ private struct FirstMoveDetails<Controls: View>: View {
                 if let shop {
                     LabeledContent("Observed", value: shop.observedAt.formatted())
                     Text(shop.period(at: now)).font(.footnote).foregroundStyle(.secondary)
+                    ForEach(shop.unavailableBoards ?? [], id: \.self) { board in
+                        Text(board.title + " was unavailable during this read.").font(.footnote).foregroundStyle(.secondary)
+                    }
                     if shop.board != nil, let end = shop.comparisonEnd, now >= end {
                         Text("The saved buyer comparison has ended. Read the crop board with the home bids before traveling.")
                             .font(.footnote).foregroundStyle(.secondary)
@@ -660,7 +663,7 @@ private struct FirstMoveDetails<Controls: View>: View {
             }
         }
         .sheet(isPresented: $readingShop) {
-            StarmigoShopSheet { display in
+            StarmigoShopSheet(previous: shop) { display in
                 shop = try await HomeShopJournal.appDisplay.save(display)
                 shopFailed = false
             }
