@@ -546,19 +546,23 @@ final class CropBoardTests: XCTestCase {
         await session.close()
     }
 
-    func testAnOpenChatUsesTheNextSavedShopForTheSameHarvestAndTarget() async throws {
+    func testAnOpenPlanetChatUsesTheNextSavedShopForTheSameHarvestAndTarget() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let shop = HomeShopJournal(file: directory.appendingPathComponent("shop.json"))
         let journal = PlayGoalJournal()
-        let session = try await LocalPlanetSession.open(in: .personal, readings: [], goals: journal, shopJournal: shop)
+        let scope = PlayGoalScope(journalID: UUID(), role: .init(uid: "fixture", server: "one"))
+        let session = try await LocalPlanetSession.open(in: scope, readings: [], goals: journal, shopJournal: shop)
         let tools = try await session.catalogue()
         XCTAssertTrue(tools.contains("get_home_crop_bids"))
+        XCTAssertTrue(tools.contains("find_shop_stock"))
+        XCTAssertFalse(tools.contains("change_price_watch"))
 
         _ = try await shop.importReading(packet())
         let harvest = [HarvestStack(crop: "41", quantity: 8)]
         let original = try await session.reply("get_home_crop_bids", harvest: harvest, targetDough: 40)
         XCTAssertTrue(original.text.contains("42 Dough"), original.text)
+        XCTAssertTrue(original.text.contains("The display has no planet ID."), original.text)
         let check = try XCTUnwrap(original.priceCheck)
 
         // The next display has a better competing buyer. Repeat the old question without reconnecting.
@@ -567,6 +571,8 @@ final class CropBoardTests: XCTestCase {
         XCTAssertTrue(revised.text.contains("Meadow"), revised.text)
         XCTAssertTrue(revised.text.contains("Target 40 Dough · 1 unit"), revised.text)
         XCTAssertTrue(original.text.contains("Target 40 Dough · 2 units"), original.text)
+        let coverage = try await tools.reply("get_reading_coverage", argumentsJSON: "{}")
+        XCTAssertFalse(coverage.text.contains("Starmigo"), coverage.text)
         await session.close()
     }
 }

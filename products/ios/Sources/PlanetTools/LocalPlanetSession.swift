@@ -650,10 +650,11 @@ public struct LocalPlanetSession: Sendable {
                                    "minimum": ["type": "integer", "minimum": 1]]],
                  annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false))
         ] : []
-        let shopTools = scope == .personal && canReadShop ? [
+        // Starmigo is a device-level market source, including when a planet's plan is open.
+        let shopTools = canReadShop ? [
             FarmingLookup.homeBidAssessment,
             Tool(name: "find_shop_stock", title: "Where did I see a seed or shop good?",
-                 description: "Search both saved home shelves and the last paired seed board by item name or exact ID. Each section gives its own date. Confirm stock in game before traveling.",
+                 description: "Search this device’s saved Starmigo shelves and last paired seed board by item name or exact ID. The display has no planet ID. Each section gives its own date. Confirm stock in game before traveling.",
                  inputSchema: ["type": "object", "additionalProperties": false,
                                "properties": ["query": ["type": "string", "minLength": 1]]],
                  annotations: .init(readOnlyHint: true, openWorldHint: false)),
@@ -676,7 +677,7 @@ public struct LocalPlanetSession: Sendable {
                                    "limit": ["type": "integer", "minimum": 1, "maximum": 100]]],
                  annotations: .init(readOnlyHint: true, openWorldHint: false)),
             Tool(name: "get_home_crop_bids", title: "What did my home shop offer?",
-                 description: "Read home and board bids. Supply harvest with crop names or grade IDs and quantities to compare home and up to one buyer. With harvest, set target_dough to raise an amount with the fewest units, home_only to stay home or skip_buyer_codes to exclude unavailable buyers. Alternatively use crop_units to estimate each crop separately.",
+                 description: "Read home and board bids from this device’s saved Starmigo display, which has no planet ID. Supply harvest with crop names or grade IDs and quantities to compare home and up to one buyer. With harvest, set target_dough to raise an amount with the fewest units, home_only to stay home or skip_buyer_codes to exclude unavailable buyers. Alternatively use crop_units to estimate each crop separately.",
                  inputSchema: ["type": "object", "additionalProperties": false, "properties": [
                     "crop_units": ["type": "integer", "minimum": 1],
                     "target_dough": ["type": "integer", "minimum": 1],
@@ -804,6 +805,7 @@ public struct LocalPlanetSession: Sendable {
                 return .init(content: [.text(text: answer, annotations: nil, _meta: nil)])
             }
             // Read a single display for the whole answer, including its validity and next boundary.
+            let marketContext = scope.role != nil && !samplePrices ? "Saved Starmigo display on this device. The display has no planet ID.\n" : ""
             let currentShop: HomeShopReading?
             var shopUnavailable = false
             if let shopJournal {
@@ -844,7 +846,7 @@ public struct LocalPlanetSession: Sendable {
                 }
                 let table = try await CropTable.load(using: gradeReader)
                 let report = table.homeBidAssessment(homeShop, at: priceTime)
-                return .init(content: [.text(text: report, annotations: nil, _meta: Self.replyMetadata(priceChange: nextChange()))])
+                return .init(content: [.text(text: marketContext + report, annotations: nil, _meta: Self.replyMetadata(priceChange: nextChange()))])
             }
             if request.name == RecipeLookup.tool.name {
                 let inputs = request.arguments ?? [:]
@@ -903,8 +905,8 @@ public struct LocalPlanetSession: Sendable {
             }
             if request.name == "get_crop_price_history" {
                 let arguments = request.arguments ?? [:]
-                guard scope == .personal, let homeShop,
-                      arguments.keys.allSatisfy({ ["crop", "before", "limit", "minimum_unit_bid"].contains($0) }),
+                guard let homeShop else { throw MCPError.invalidParams("Open a home shop reading first.") }
+                guard arguments.keys.allSatisfy({ ["crop", "before", "limit", "minimum_unit_bid"].contains($0) }),
                       case .string(let crop) = arguments["crop"], !crop.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                       case .int(let limit) = arguments["limit"] ?? .int(14), (1...100).contains(limit) else {
                     throw MCPError.invalidParams("Use a crop name or grade ID and an optional limit of 1 to 100 displays.")
@@ -925,7 +927,7 @@ public struct LocalPlanetSession: Sendable {
                     minimum = amount
                 }
                 let report = homeShop.priceHistoryReport(crop: crop, limit: limit, before: before, minimumUnitBid: minimum)
-                return .init(content: [.text(text: prefix + report, annotations: nil, _meta: nil)])
+                return .init(content: [.text(text: marketContext + prefix + report, annotations: nil, _meta: nil)])
             }
             if bagTools.contains(where: { $0.name == request.name }) {
                 let report = try await CropBagTools.report(request.name, arguments: request.arguments ?? [:], journal: goals, scope: scope, shop: homeShop, sampleDate: sampleDate)
@@ -1237,7 +1239,8 @@ public struct LocalPlanetSession: Sendable {
                 throw MCPError.invalidParams("Unknown planet operation.")
             }
             let metadata = Self.replyMetadata(collection?.category, wanted: wantedCategory, priceChange: priceChange, links: linkedGoals)
-            return .init(content: [.text(text: answer, annotations: nil, _meta: metadata)])
+            let context = shopTools.contains { $0.name == request.name } ? marketContext : ""
+            return .init(content: [.text(text: context + answer, annotations: nil, _meta: metadata)])
         }
         let client = Client(name: "Planet Journal", version: "0.1")
         let (clientSide, serverSide) = await InMemoryTransport.createConnectedPair()

@@ -173,7 +173,7 @@ private struct JournalPriceAdvice: View {
                 if !sample {
                     Button("Read current Starmigo prices") {
                         Task { @MainActor in
-                            previousShop = try? await HomeShopJournal.device.read()
+                            previousShop = try? await HomeShopJournal.appDisplay.read()
                             readingShop = true
                         }
                     }
@@ -192,7 +192,7 @@ private struct JournalPriceAdvice: View {
         }
         .sheet(isPresented: $readingShop) {
             StarmigoShopSheet(previous: previousShop) { display in
-                try await HomeShopJournal.device.save(display)
+                try await HomeShopJournal.appDisplay.save(display)
                 request = UUID()
             }
         }
@@ -1029,7 +1029,7 @@ private struct ApplePlanetChat: View {
             opened = try await LocalPlanetSession.open(in: scope, readings: current, goals: goals, homeShop: shop,
                                                        samplePrices: sample, checkIn: .device,
                                                        memories: provider.isCloud || sample ? nil : .device,
-                                                       shopJournal: sample ? nil : .device)
+                                                       shopJournal: sample ? nil : .appDisplay)
         }
         let discovered: LocalPlanetSession.Catalogue
         do {

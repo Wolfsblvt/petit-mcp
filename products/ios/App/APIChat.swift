@@ -299,7 +299,7 @@ private struct APIConversation: View {
                     let shop = sample ? try HomeShopReading.bundledSample() : nil
                     opened = try await LocalPlanetSession.open(in: scope, readings: cards, goals: goals,
                                                                homeShop: shop, samplePrices: sample, checkIn: .device,
-                                                               shopJournal: sample ? nil : .device)
+                                                               shopJournal: sample ? nil : .appDisplay)
                 } else {
                     opened = try await LocalPlanetSession.openGuides()
                 }
