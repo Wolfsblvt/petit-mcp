@@ -501,6 +501,15 @@ extension MemoryBook {
         return try JSONEncoder().encode(archive)
     }
 
+    /// Export a browser-readable album without any account fields beyond the reviewed page content.
+    public func album(in scope: PlayGoalScope, name: String, matching reviewed: [MemoryPage],
+                      includePrivate: Bool) throws -> Data {
+        guard try pages(in: scope) == reviewed else { throw Problem.changed }
+        let included = reviewed.filter { includePrivate || $0.allowsRecall }
+        guard !included.isEmpty else { throw Problem.empty }
+        return try JournalAlbum.render(name: name, pages: included) { try original($0, in: scope) }
+    }
+
     public func preview(from url: URL, in scope: PlayGoalScope) throws -> RestorePreview {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }

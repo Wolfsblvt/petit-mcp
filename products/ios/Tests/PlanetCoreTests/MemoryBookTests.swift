@@ -4,6 +4,29 @@ import XCTest
 @testable import PlanetTools
 
 final class MemoryBookTests: XCTestCase {
+    func testOfflineAlbumKeepsSelectedPicturesAndEscapesBothVoices() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let book = MemoryBook(directory: directory)
+        let png = try XCTUnwrap(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        let page = try await book.save(id: UUID(), in: .personal, playerText: "<script>unexpected</script>",
+            agentNote: "I saw a paper & lantern display", pictures: [png])
+        _ = try await book.revise(page, in: .personal, correction: "A dock", allowsRecall: true, place: "Blue dock")
+        _ = try await book.save(id: UUID(), in: .personal, playerText: "my private note", allowsRecall: false)
+        let pages = try await book.pages(in: .personal)
+        let album = try await book.album(in: .personal, name: "Winter & Spring", matching: pages, includePrivate: false)
+        let html = String(decoding: album, as: UTF8.self)
+        XCTAssertTrue(html.contains("Winter &amp; Spring"))
+        XCTAssertTrue(html.contains("Blue dock"))
+        XCTAssertTrue(html.contains("paper &amp; lantern"))
+        XCTAssertTrue(html.contains("&lt;script&gt;unexpected&lt;/script&gt;"))
+        XCTAssertFalse(html.contains("<script>"))
+        XCTAssertFalse(html.contains("my private note"))
+        XCTAssertTrue(html.contains("data:image/png;base64," + png.base64EncodedString()))
+        let complete = try await book.album(in: .personal, name: "My journal", matching: pages, includePrivate: true)
+        XCTAssertTrue(String(decoding: complete, as: UTF8.self).contains("my private note"))
+    }
+
     func testNamedPlaceRecallsOnlyVisiblePagesInItsJournal() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

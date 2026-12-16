@@ -353,7 +353,10 @@ private struct MemoryTransferView: View {
     let name: String
     @State private var reviewed: [MemoryPage]?
     @State private var preview: MemoryBook.RestorePreview?
-    @State private var document: JournalJSONDocument?
+    @State private var document: JournalExportDocument?
+    @State private var album = false
+    @State private var albumTitle = ""
+    @State private var includePrivateInAlbum = false
     @State private var exporting = false
     @State private var importing = false
     @State private var busy = false
@@ -368,7 +371,19 @@ private struct MemoryTransferView: View {
                     Button("Export this book to Files") { export(reviewed) }.disabled(reviewed.isEmpty)
                 }
             } header: { Text(name) } footer: {
-                Text("This readable file contains both voices and original pictures, including any location metadata. Keep it somewhere private.")
+                Text("The backup includes both voices and original pictures with their metadata. Keep it somewhere private.")
+            }
+            if let reviewed, !reviewed.isEmpty {
+                Section("Offline album") {
+                    TextField("Album title (optional)", text: $albumTitle)
+                    if reviewed.contains(where: { !$0.allowsRecall }) {
+                        Toggle("Include pages kept just for me", isOn: $includePrivateInAlbum)
+                    }
+                    Button("Export offline album") { export(reviewed, asAlbum: true) }
+                        .disabled(!includePrivateInAlbum && !reviewed.contains(where: \.allowsRecall))
+                    Text("Open or print the HTML file in a browser. Original pictures can include location metadata.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
             }
             if let message { Text(message) }
             Section {
@@ -393,12 +408,13 @@ private struct MemoryTransferView: View {
         .navigationTitle("Journal backup")
         .disabled(busy)
         .task { await load() }
-        .fileExporter(isPresented: $exporting, document: document, contentType: .json, defaultFilename: "Planet Journal backup") { result in
+        .fileExporter(isPresented: $exporting, document: document, contentType: album ? .html : .json,
+                      defaultFilename: album ? "Planet Journal album" : "Planet Journal backup") { result in
             document = nil
             switch result {
             case .success(let url): message = "Saved " + url.lastPathComponent
             case .failure(let error):
-                if (error as NSError).code != NSUserCancelledError { message = "Couldn’t save the backup." }
+                if (error as NSError).code != NSUserCancelledError { message = "Couldn’t save the file." }
             }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
@@ -425,13 +441,22 @@ private struct MemoryTransferView: View {
         catch { reviewed = nil; message = "Couldn’t read this book. Close it and try again." }
     }
 
-    private func export(_ pages: [MemoryPage]) {
+    private func export(_ pages: [MemoryPage], asAlbum: Bool = false) {
         busy = true
         message = nil
         Task {
             defer { busy = false }
             do {
-                document = JournalJSONDocument(data: try await MemoryBook.device.backup(in: scope, matching: pages))
+                let data: Data
+                if asAlbum {
+                    let title = albumTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                    data = try await MemoryBook.device.album(in: scope, name: title.isEmpty ? "Planet Journal" : title, matching: pages,
+                                                             includePrivate: includePrivateInAlbum)
+                } else {
+                    data = try await MemoryBook.device.backup(in: scope, matching: pages)
+                }
+                document = JournalExportDocument(data: data)
+                album = asAlbum
                 exporting = true
             } catch {
                 message = "Couldn’t export the reviewed book. Check the current pages and try again."

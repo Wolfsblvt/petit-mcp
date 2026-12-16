@@ -1,0 +1,82 @@
+import Foundation
+import ImageIO
+import UniformTypeIdentifiers
+
+/// A self-contained, printable view of a journal. The restorable backup has its own format.
+enum JournalAlbum {
+    static func render(name: String, pages: [MemoryPage], picture: (String) throws -> Data) throws -> Data {
+        var document = Data("""
+        <!doctype html>
+        <html lang="en"><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
+        <title>\(escape(name))</title>
+        <style>
+        body { margin: 0 auto; max-width: 46rem; padding: 2rem 1rem; color: #24211c; background: #faf6ea; font: 1.1rem Georgia, serif }
+        h1, h2 { overflow-wrap: anywhere }
+        article { border-top: 1px solid #c8c0af; padding: 1.5rem 0 }
+        p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55 }
+        img { display: block; max-width: 100%; max-height: 38rem; object-fit: contain; margin: 1rem auto }
+        a { color: #23546a }
+        @media print { body { background: white; color: black } article + article { break-before: page } }
+        </style>
+        <main><h1>\(escape(name))</h1>
+        """.utf8)
+        for page in pages {
+            try Task.checkCancellation()
+            let date = page.date.formatted(date: .long, time: .shortened)
+            document.append(contentsOf: "<article><header><time datetime=\"\(page.date.ISO8601Format())\">\(page.happenedAt == nil ? "Saved " : "")\(escape(date))</time>".utf8)
+            if let place = page.place { document.append(contentsOf: "<p>\(escape(place))</p>".utf8) }
+            if !page.title.isEmpty { document.append(contentsOf: "<h2>\(escape(page.title))</h2>".utf8) }
+            if !page.allowsRecall { document.append(contentsOf: "<small>Just for me</small>".utf8) }
+            document.append(contentsOf: "</header>".utf8)
+            for (index, key) in page.pictures.enumerated() {
+                try Task.checkCancellation()
+                let bytes = try picture(key)
+                try appendPicture(bytes, number: index + 1, to: &document)
+            }
+            appendWords(page.playerText, by: "Me", to: &document)
+            appendWords(page.agentNote, by: page.agentName ?? "Sprout", to: &document)
+            appendWords(page.correction ?? "", by: "My correction", to: &document)
+            document.append(contentsOf: "</article>".utf8)
+        }
+        document.append(contentsOf: "</main></html>".utf8)
+        return document
+    }
+
+    private static func appendWords(_ words: String, by author: String, to document: inout Data) {
+        guard !words.isEmpty else { return }
+        document.append(contentsOf: "<p><strong>\(escape(author))</strong><br>\(escape(words))</p>".utf8)
+    }
+
+    private static func appendPicture(_ bytes: Data, number: Int, to document: inout Data) throws {
+        let type = CGImageSourceCreateWithData(bytes as CFData, nil).flatMap(CGImageSourceGetType)
+            .flatMap { UTType($0 as String) }
+        let webTypes = [UTType.jpeg, .png, .gif]
+        if let type, webTypes.contains(type), let mime = type.preferredMIMEType {
+            document.append(contentsOf: "<img alt=\"Picture \(number)\" src=\"data:\(mime);base64,".utf8)
+            document.append(bytes.base64EncodedData())
+            document.append(contentsOf: "\">".utf8)
+        } else {
+            let image = try MemoryBook.preview(bytes, pixels: 1200)
+            let preview = NSMutableData()
+            guard let writer = CGImageDestinationCreateWithData(preview as CFMutableData, UTType.jpeg.identifier as CFString, 1, nil)
+            else { throw MemoryBook.Problem.unreadableImage }
+            CGImageDestinationAddImage(writer, image, nil)
+            guard CGImageDestinationFinalize(writer) else { throw MemoryBook.Problem.unreadableImage }
+            document.append(contentsOf: "<img alt=\"Picture \(number)\" src=\"data:image/jpeg;base64,".utf8)
+            document.append((preview as Data).base64EncodedData())
+            let suffix = type?.preferredFilenameExtension?.filter { $0.isASCII && ($0.isLetter || $0.isNumber) } ?? ""
+            let filename = "picture-\(number)" + (suffix.isEmpty ? "" : "." + suffix)
+            document.append(contentsOf: "\"><a download=\"\(filename)\" href=\"data:application/octet-stream;base64,".utf8)
+            document.append(bytes.base64EncodedData())
+            document.append(contentsOf: "\">Save original picture \(number)</a>".utf8)
+        }
+    }
+
+    private static func escape(_ value: String) -> String {
+        value.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+    }
+}
