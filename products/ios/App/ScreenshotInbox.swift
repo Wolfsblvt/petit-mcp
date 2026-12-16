@@ -185,7 +185,9 @@ struct ScreenshotInbox: View {
             .navigationTitle(total > 1 ? (selected.map { "Picture \($0 + 1) of \(total)" } ?? "Screenshots") : "Add screenshots")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) {
-                Button("Close") { dismiss() }.disabled(reviewing || processing || writing)
+                Button("Close") { dismiss() }
+                    .accessibilityIdentifier("close-screenshot-import")
+                    .disabled(reviewing || processing || writing)
             } }
             .interactiveDismissDisabled(reviewing || processing || writing)
             .onChange(of: photos) { accept($0.map(ScreenshotSource.photo)) }

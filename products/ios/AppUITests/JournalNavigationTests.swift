@@ -130,7 +130,15 @@ final class JournalNavigationTests: XCTestCase {
         XCTAssertTrue(sample.waitForExistence(timeout: 10), app.debugDescription)
         sample.tap()
         XCTAssertTrue(app.images["Selected screenshot"].waitForExistence(timeout: 30), app.debugDescription)
-        app.buttons["Close"].firstMatch.tap()
+        let closeImport = app.buttons["close-screenshot-import"]
+        let readyToClose = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            closeImport.exists && closeImport.isHittable && closeImport.isEnabled
+        }, object: nil)
+        guard XCTWaiter.wait(for: [readyToClose], timeout: 10) == .completed else {
+            return XCTFail("Screenshot import never became ready to close. " + app.debugDescription)
+        }
+        closeImport.tap()
+        XCTAssertTrue(closeImport.waitForNonExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(app.buttons["Ask the journal"].waitForExistence(timeout: 10), app.debugDescription)
     }
 
