@@ -174,6 +174,10 @@ final class JournalNavigationTests: XCTestCase {
         preview.tap()
         XCTAssertTrue(app.images["Postcard preview"].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(app.buttons["Share postcard"].exists)
+        let postcardScreen = XCTAttachment(screenshot: app.screenshot())
+        postcardScreen.name = "Synthetic journal postcard preview"
+        postcardScreen.lifetime = .keepAlways
+        add(postcardScreen)
     }
 
     func testWritePersonalPageAndReadItAfterRelaunch() {

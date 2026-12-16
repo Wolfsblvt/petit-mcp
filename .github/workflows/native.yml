@@ -2,6 +2,11 @@ name: Test native companion
 run-name: ${{ github.event_name == 'workflow_dispatch' && 'Check journal recovery on iPhone' || github.event.pull_request.title || 'Test native companion' }}
 on:
   workflow_dispatch:
+    inputs:
+      include_ipad:
+        description: Exercise the journal on iPad after the focused iPhone run
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: ['products/ios/**', '.github/workflows/native.yml']
@@ -104,8 +109,8 @@ jobs:
         with:
           name: sample-planet-screen
           path: ${{ runner.temp }}/journal-screens/*.png
-      - name: Compare a mixed harvest on iPad
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && (steps.simulator.outcome == 'success' || steps.phone_results.outputs.built == 'true') }}
+      - name: Exercise the journal on iPad
+        if: ${{ !cancelled() && (github.event_name == 'pull_request' || inputs.include_ipad) && (steps.simulator.outcome == 'success' || steps.phone_results.outputs.built == 'true') }}
         id: tablet
         run: |
           tablet=$(xcrun simctl list devices available --json | jq -er '
@@ -119,12 +124,24 @@ jobs:
               'any(.devices[][]; .udid == $phone and .state == "Shutdown")'
           fi
           xcrun simctl bootstatus "$tablet" -b
+          selection=(-only-testing:JournalUITests/JournalNavigationTests/testCompareTwoStacksAtOneBuyer)
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            selection+=(
+              -only-testing:JournalUITests/JournalNavigationTests/testFindScreenshotByVisibleTextAndOpenOriginal
+              -only-testing:JournalUITests/JournalNavigationTests/testWritePersonalPageAndReadItAfterRelaunch
+            )
+          fi
+          set -o pipefail
           xcodebuild test-without-building -project PlanetJournal.xcodeproj -scheme PlanetJournal \
             -destination "id=$tablet" -parallel-testing-enabled NO \
-            -only-testing:JournalUITests/JournalNavigationTests/testCompareTwoStacksAtOneBuyer \
+            "${selection[@]}" \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 300 \
             -maximum-test-execution-time-allowance 300 \
-            -derivedDataPath "$RUNNER_TEMP/planet-ios" -resultBundlePath "$RUNNER_TEMP/tablet-test.xcresult"
+            -derivedDataPath "$RUNNER_TEMP/planet-ios" -resultBundlePath "$RUNNER_TEMP/tablet-test.xcresult" \
+            | tee "$RUNNER_TEMP/tablet-test.log"
+          for selected in "${selection[@]}"; do
+            grep -E "Test Case .*${selected##*/}.* passed" "$RUNNER_TEMP/tablet-test.log"
+          done
       - name: Export iPad screenshots
         if: ${{ !cancelled() && steps.tablet.outcome != 'skipped' }}
         run: xcrun xcresulttool export attachments --path "$RUNNER_TEMP/tablet-test.xcresult" --output-path "$RUNNER_TEMP/tablet-screens"
